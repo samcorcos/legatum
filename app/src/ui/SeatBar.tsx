@@ -14,12 +14,12 @@ import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { seatRows } from '../onlineSeats';
 import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
-import { connectionWord } from '../connectionWords';
+import { connectionOver, connectionWord, turnHeld } from '../connectionWords';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
 import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
-import { teamName } from '../diplomacy';
+import { teamName, withLocalDiplomacy } from '../diplomacy';
 import { describeOrder, removeOrderAt } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
@@ -42,6 +42,7 @@ import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
 import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
+import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { useCityAlarms } from './useCityAlarms';
 
@@ -69,7 +70,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const err = errors.find((e) => e.index === i);
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
-        <span><Amounts text={description} /></span>
+        <span><OrderText order={o} view={view} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => removeOrderAt(ord, i))} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
@@ -170,6 +171,8 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const myErrors = seatErrors.filter((e) => e.index >= 0);
 
+  const held = !!remote && !!net && turnHeld(net, !!next && !ready[seat]);
+
   let cta: { label: string; sub: string; onClick: () => void; kind: string; disabled?: boolean; act?: string };
   if (view.finished && view.history) {
     cta = { label: 'Game over', sub: 'Game report', onClick: () => useGame.getState().openGameReport(), kind: 'todo' };
@@ -190,6 +193,8 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       kind: 'waiting',
       disabled: true,
     };
+  } else if (held) {
+    cta = { label: connectionWord(net), sub: '', onClick: () => {}, kind: 'waiting', disabled: true };
   } else if (ready[seat]) {
     cta = {
       label: waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
@@ -287,7 +292,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
         </button>
         <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={view}
+          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
             busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
         </div>
       </div>}
@@ -311,7 +316,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     </button>
   );
   const countdown = remote && !view.finished && net?.turnSecondsLeft != null && <div className="turn-countdown" role="timer">
-    {disconnected ? `Timer unavailable · ${connectionWord(net.conn).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
+    {disconnected ? held && !eliminated ? 'Timer unavailable' : `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
   </div>;
   const phoneEndAnyway = phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && (
     <div className="phone-turn-anyway-foot">
@@ -341,11 +346,11 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
-            <span className="cta-sub">
-              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
-            </span>
+            {cta.sub && <span className="cta-sub">
+              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
+            </span>}
             {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>
           {observerCanAdvance && (
@@ -355,12 +360,12 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           )}
           {cta.kind === 'todo' && !ready[seat] && !view.finished && (
             <button className="ready-anyway" onClick={readyAndPass} disabled={!!busy || disconnected}>
-              Ready anyway {!touch && <Kbd>Shift+Return</Kbd>}
+              Ready anyway {!touch && !disconnected && <Kbd>Shift+Return</Kbd>}
             </button>
           )}
           {!eliminated && (
             <div className="touch-turn-controls touch-only">
-              <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || disconnected}>Next decision</button>
+              <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || (disconnected && (!net || connectionOver(net)))}>Next decision</button>
               <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
                 {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
               </button>
@@ -396,7 +401,7 @@ export function OnlineSeats() {
               {' · '}
               {row.orders} order{row.orders === 1 ? '' : 's'}
             </span>
-            <span className={`seat-ready ${row.ready ? 'on' : ''}${row.status.startsWith('Away') ? (st.stand_in ? ' away stand-in' : ' away') : ''}`}>{row.status === 'Ready' ? <><Icon name="ui-check" size={12} className="ui-mark" /> Ready</> : row.status}</span>
+            {row.status && <span className={`seat-ready ${row.ready ? 'on' : ''}${row.status.startsWith('Away') ? (st.stand_in ? ' away stand-in' : ' away') : ''}`}>{row.status === 'Ready' ? <><Icon name="ui-check" size={12} className="ui-mark" /> Ready</> : row.status}</span>}
             {row.canOpen && (
               <OpenSeatButton name={st.name} disabled={conn !== 'open'} onOpen={() => releaseSeat(seat)} />
             )}

@@ -16,6 +16,9 @@
 }
 .conn-dot.warn {
   background: var(--y-gold);
+}
+/* It blinks only while the app is retrying by itself. */
+.conn-dot.retrying {
   animation: blink 1s ease-in-out infinite;
 }
 .net {
@@ -30,11 +33,16 @@
   border-left: 1px solid var(--rule);
   cursor: help;
 }
+/* A connection banner is centred on the open map: beside the sidebar, and beside an open unit or city panel. */
 .conn-banner {
+  --conn-room: calc(100% - var(--conn-left, 0px) - var(--conn-right, 0px));
   position: absolute;
   top: 68px;
-  left: 50%;
+  left: calc(var(--conn-left, 0px) + var(--conn-room) / 2);
   transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(560px, calc(var(--conn-room) - 24px));
   z-index: 45;
   display: flex;
   align-items: center;
@@ -652,11 +660,6 @@ div.seat {
     grid-template-columns: 36px minmax(0, 1fr);
     grid-template-rows: auto auto auto;
   }
-  .game .seatbar .seats > .seat > .seat-meta {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .game .seatbar .seats > .seat > .seat-ready {
     grid-column: 2;
     grid-row: 3;
@@ -664,27 +667,27 @@ div.seat {
     margin-top: 4px;
   }
 }
-/* Someone is away: the banner sits in the open map between the selection panel and the sidebar, so it never
-   covers a selected unit's or city's card. It wraps instead of widening into them. */
-.conn-banner.away-banner {
-  left: 344px;
-  right: 296px;
-  width: max-content;
-  max-width: calc(100% - 640px);
-  margin: 0 auto;
-  transform: none;
-  font-size: 15px;
-}
-/* The connection is over: why, then the way back in, over the open map. */
-.conn-banner.closed-banner { flex-wrap: wrap; width: max-content; max-width: min(560px, calc(100% - 24px)); }
+/* What is wrong with the connection, then the way on, over the open map. */
+.conn-banner > .conn-dot { flex: none; margin: 0; }
+.conn-banner.closed-banner { flex-wrap: wrap; }
 .closed-acts { display: flex; flex: none; gap: 12px; }
 .closed-why { flex: 1 1 220px; }
+/* One short line keeps its own width, so the buttons stay beside it where they fit. */
+.closed-why:not(:has(p)) { flex-basis: auto; }
+.spinner + .closed-why:not(:has(p)) { flex-basis: 120px; }
 .closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
+@media (min-width: 700px) {
+  .game:not(.mobile-game, .desk-game) { --conn-right: var(--story-right); }
+  /* Story cards and the turn report start below the banner. */
+  .game:not(.mobile-game, .desk-game):has(> .conn-banner) { --story-top: calc(76px + var(--conn-h, 0px)); }
+}
+/* No free column is left between an open panel and the sidebar: the panel opens under the banner too. :where() lets a story
+   card's own rule win, which puts the panel under the card (touch.css). */
+@media (min-width: 700px) and (max-width: 960px) {
+  .game:where(:not(.mobile-game, .desk-game):has(> .conn-banner)) .left-dock { top: var(--story-top); }
+}
 @media (min-width: 961px) {
-  .conn-banner.closed-banner {
-    left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2);
-    max-width: min(560px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px));
-  }
+  .game:not(.mobile-game, .desk-game):has(.left-dock > *) { --conn-left: var(--story-left); }
   /* Any later notice goes under the banner, never over its buttons. */
   .game .closed-banner ~ .toast.game-error-toast { top: 250px; }
 }

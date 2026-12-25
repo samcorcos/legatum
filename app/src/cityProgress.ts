@@ -86,6 +86,12 @@ export function yieldsText(y: Yields): string {
   return parts.length ? parts.join(', ') : 'no yield';
 }
 
+/** What a tile gives up, without the plus signs: "gives up 1 Food, 1 Production", or "gives up nothing". */
+export function givesUpText(lost: Yields | null | undefined): string {
+  const text = lost ? yieldsText(lost) : 'no yield';
+  return `gives up ${text === 'no yield' ? 'nothing' : text.replace(/(^|, )\+/g, '$1')}`;
+}
+
 /** Changed yields as before → after (e.g. "Food 2 → 4"). */
 export function yieldChangeText(before: Yields, after: Yields): string {
   const parts = YIELD_NAMES.filter(([k]) => after[k] !== before[k]).map(([k, name]) => `${name} ${before[k]} → ${after[k]}`);
@@ -153,7 +159,7 @@ export function productionStallText(
   switch (stall.kind) {
     case 'Population': {
       const subject = item ? itemName(item, faction) : 'This build';
-      return `Build stalled: ${subject} needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
+      return `Build stalled: ${subject} needs population ${stall.required} (${stall.available} after growth next turn). Its progress is kept; grow the city or choose another build.`;
     }
     case 'SpawnBlocked':
       return 'Build stalled: no room for the new unit. Move a unit away from the city.';

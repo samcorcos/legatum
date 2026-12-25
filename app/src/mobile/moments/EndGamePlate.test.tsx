@@ -45,3 +45,11 @@ it('keeps your own total when the podium cuts you, even a score of 0', () => {
   expect(show([12, 8, 5, 3], 4)[1]).toBe('You 300 · 3 cities: 300');
   expect(show([12, 8, 5, 0], 4)[1]).toBe('You 0');
 });
+
+it('calls the winner 1st and the ranking leader 2nd when the win was not on VP', () => {
+  const [rival, third] = view.standings.map((s) => s.team).filter((t) => t !== view.team);
+  const standings = view.standings.map((s) => ({ ...s, vp: s.team === rival ? 3 : s.team === view.team ? 8 : s.team === third ? 2 : 0 }));
+  act(() => { useGame.setState({ views: [{ ...view, standings, finished: true, winner: rival! }] }); root.render(<EndGamePlate />); });
+  // The winner stands in the middle.
+  expect([...host.querySelectorAll('[data-testid="end-podium"] li')].map((li) => li.getAttribute('aria-label')!.replace(/^.*: /, ''))).toEqual(['8 VP, 2nd', '3 VP, 1st', '2 VP, 3rd']);
+});

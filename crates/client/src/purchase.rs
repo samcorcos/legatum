@@ -8,6 +8,7 @@
 
 use crate::founding::empire_of_player;
 use crate::pickers::item_name;
+use crate::report::with_the;
 use legatum_core::view::PlayerView;
 use legatum_core::{
     CityBuildFocus, CityId, Order, PlayerId, ProductionItem, ScienceConversion, TechId,
@@ -271,7 +272,7 @@ fn buy_blocker(view: &PlayerView, owner: PlayerId, blocker: &str) -> String {
     if reason.contains("at War with") {
         format!(
             "Make Peace with {} to buy it",
-            empire_of_player(view, owner)
+            with_the(&empire_of_player(view, owner))
         )
     } else {
         reason.trim_end_matches('.').to_string()
@@ -476,7 +477,8 @@ pub fn goal_techs(view: &PlayerView, orders: &[Order]) -> Vec<GoalTech> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use legatum_core::{BuildingKind, Hex};
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::{BuildingKind, Faction, Hex};
 
     #[test]
     fn a_city_has_one_purchase_a_turn() {
@@ -498,5 +500,19 @@ mod tests {
             set_buy_item(&mut orders, city, item, on);
             assert!(orders.is_empty());
         }
+    }
+
+    /// At War, the way out names the owner; a plural people takes "the" (TS `buyBlocker`).
+    #[test]
+    fn a_blocked_purchase_names_the_peace_it_needs() {
+        let factions = [Faction::Byzantium, Faction::Mongols, Faction::Sparta];
+        let state = crate::tests::game_with(&[0, 1, 2], &factions, RelationState::War);
+        let view = crate::tests::view_of(state, 0);
+        let line = |owner: u8| {
+            let reason = format!("You are at War with P{owner}");
+            buy_blocker(&view, PlayerId(owner), &reason)
+        };
+        assert_eq!(line(1), "Make Peace with the Mongols to buy it");
+        assert_eq!(line(2), "Make Peace with Sparta to buy it");
     }
 }

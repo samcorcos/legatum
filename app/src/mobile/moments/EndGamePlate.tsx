@@ -9,14 +9,15 @@ import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { canKeepPlaying, endTurn, gameWonReason, outcomeFor } from '../../gameOutcome';
-import { pluralPeople } from '../../plural';
+import { canKeepPlaying, endTurn, finalPlace, gameWonReason, outcomeFor, winnerFirst } from '../../gameOutcome';
+import { pluralName, upperFirst } from '../../plural';
 import { postGame } from '../../postgame';
 import { hostingHere } from '../../remote';
+import { withThe } from '../../resources';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
 import { HOLD_TURNS } from '../../victoryHold';
 import { buildTracks } from '../../vp';
-import { isScoreGame, teamScores, thousands, type ScoreRow } from '../../score';
+import { isScoreGame, ordinal, teamScores, thousands, type ScoreRow } from '../../score';
 import { useCelebration } from '../shared';
 import { ScoreParts } from '../../ui/ScoreParts';
 import { GameReportPage } from './GameReportPage';
@@ -76,13 +77,13 @@ export default function EndGamePlate() {
   const canContinue = canKeepPlaying(view, client, { observer: watching, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
   // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
   const winnerName = o.winner?.label ?? null;
+  // "The Mongols & Rome win": the " & " stays, since the title breaks between its empires there.
   // The winner is the title of a loss (spec section 15) and of a watched game; a fallen empire's plate says Defeat.
-  const title = (watching || o.tone === 'lost') && winnerName ? `${winnerName} ${o.winner!.members.length > 1 || pluralPeople(winnerName) ? 'win' : 'wins'}` : o.title;
+  const title = (watching || o.tone === 'lost') && winnerName ? `${upperFirst(winnerName.split(' & ').map(withThe).join(' & '))} ${pluralName(winnerName) ? 'win' : 'wins'}` : o.title;
   // The world's era, as every phone plate paints it (the core's own era lags: `worldEra`).
   const art = eraArt(worldEra(view, Math.max(1, ...o.hero.map((m) => m.era ?? 1))));
-  // The winner stands first even on a tie (the race sorts you first among equals), then the rest by the race.
   const byScore = scores ? scores.map((r) => tracks.find((t) => t.team === r.team)!).filter(Boolean) : tracks;
-  const ranked = o.winner ? [o.winner, ...byScore.filter((t) => t !== o.winner)] : byScore;
+  const ranked = winnerFirst(byScore, o.winner);
   const podium = ranked.filter((t) => t.alive || t.isMine || t === o.winner).slice(0, 3);
   const top = o.winner ?? podium[0];
   // The winner (or first) stands in the middle, a step up.
@@ -120,7 +121,7 @@ export default function EndGamePlate() {
         {order.map((t) => {
           const lead = t.members[0]!;
           const small = leaderPortraitUrl(lead.faction, true), big = leaderPortraitUrl(lead.faction);
-          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={scoreOf(t) ? `${t.label}: score ${thousands(scoreOf(t)!.score)}, ${['first', 'second', 'third'][ranked.indexOf(t)] ?? ''}` : `${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
+          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${scoreOf(t) ? `score ${thousands(scoreOf(t)!.score)}` : `${t.vp} VP`}, ${ordinal(finalPlace(scores ?? tracks, o.winner, scoreOf(t) ?? t))}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
             <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : <SeatLines name={t.label} stack />}</small>
           </li>;

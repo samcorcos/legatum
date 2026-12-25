@@ -8,6 +8,7 @@ import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
 import { RelationBadge } from './ringMedallion';
 import { CityBuy } from './CityBuy';
+import { useConnectionOver } from './turnLead';
 
 /** Where you stand with a rival city's empire, and the attack at hand (foreignCity.ts, shared with the phone's city tray). */
 export { foreignCityChoice };
@@ -20,6 +21,7 @@ export { foreignCityChoice };
 export function ForeignCityActions({ city, view }: { city: CityView; view: PlayerView }) {
   const attackerId = useGame((s) => s.attacker);
   const orders = useGame((s) => s.orders[s.seat] ?? []);
+  const quiet = useConnectionOver();
   const choice = foreignCityChoice(view, city, attackerId, orders);
   if (!choice) return null;
   const { team, relation, state, atWar, war, declared, unit, ranged, bow, canShoot, tiles, reach, inRange, canAttack } = choice;
@@ -61,9 +63,9 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
     {/* Byzantium's Buy a city, and any offer running on this city (core `buy_city`). */}
     <CityBuy view={view} city={city} />
     <div className="foreign-city-buttons">
-      {canAttack && <button className="btn primary" onClick={attack}>{attackLabel}</button>}
+      {canAttack && <button className={`btn${quiet ? '' : ' primary'}`} onClick={attack}>{attackLabel}</button>}
       {canShoot && <button className="btn" onClick={shoot}>{shootLabel}</button>}
-      {/* Pillar 9: the turn's own call to action stays the primary unless an attack is at hand. */}
+      {/* Pillar 9: the turn's own call to action stays the primary unless an attack is at hand; once an online connection is over, the banner's Rejoin is. */}
       {!unmet && <button className="btn" onClick={diplomacy}>Diplomacy with {them}</button>}
       {!atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
     </div>

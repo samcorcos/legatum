@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -302,8 +302,6 @@ export function formatBreakdown(b: Breakdown): string {
   return `${total} (${parts.join(', ')})`;
 }
 
-/** "Sparta's" and "Mongols'". */
-const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 /** "Rome is", "Mongols are": the verb after an empire's name. */
 const isOrAre = (name: string) => (pluralName(name) ? 'are' : 'is');
 /** A player as a sentence names them: "You", or their empire ("the Celts", "Sparta"), never a raw seat name. */
@@ -999,7 +997,8 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
       return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and with it every city of ${whom(ctx, e.player)}${n ? `: ${n} more ${n === 1 ? 'city' : 'cities'}` : ''}`, {
         at: ctx.cityPos(e.capital), players: [e.player, e.captor], weight: 2, icon: 'emblem-captured',
         tone: mine(e.captor) ? 'good' : mine(e.player) ? 'bad' : 'neutral',
-        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), 'Taking a Byzantine capital takes every Byzantine city.'],
+        // The rule names Byzantium, so it waits until this seat has met it (`capitalFallLine`).
+        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : ['Taking a Byzantine capital takes every Byzantine city.'])],
       });
     }
   }
@@ -2258,7 +2257,7 @@ function cityProductionFailure(reason: string): { city: string; text: string } |
   const stopped = /^(.+?) can no longer produce (.+?): (.+?)(?:; its (\d+) Production stays banked)?$/s.exec(reason);
   if (stopped) {
     const [, city, item, why, banked] = stopped;
-    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production stays banked for the ${item}. ` : ''}Choose a new build.` };
+    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
   }
   const skipped = /^(.+?) skipped queued (.+?): (.+?)(; kept in queue)?$/s.exec(reason);
   if (skipped) {

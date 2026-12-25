@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { battleCues, cueSpot, cuesAt, spreadCues, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { battleCues, cueSpot, cuesAt, replayCues, spreadCues, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { buildCombatPlan } from './combatFx';
 import type { Event, PlayerView } from '../types';
 
 const view = {
@@ -31,6 +32,21 @@ it('holds, then fades out, and never drifts with reduced motion', () => {
   expect(cuesAt(cues, CUE_HOLD_MS + CUE_FADE_MS / 2, false)[0].alpha).toBeCloseTo(0.5);
   expect(cuesAt(cues, CUE_HOLD_MS + CUE_FADE_MS + 1, false).map((c) => c.alpha)).toEqual([0, 0]);
   expect(cuesAt(cues, 2000, true)[0].rise).toBe(0);
+});
+
+it('a replayed fight shows its own results and none of the turn\'s others (#2428)', () => {
+  // Unit 7 fought from (5,3) and has since moved to (3,3); a second fight and a bombing are far away.
+  const events = [
+    battle({ attacker_at: { q: 5, r: 3 }, attacker_hp_after: 94, defender_hp_after: 0 }),
+    { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Scout', at: { q: 4, r: 3 } } as Event,
+    battle({ attacker: 8, attacker_at: { q: 20, r: 9 }, defender: { kind: 'Unit', unit: 10, owner: 2, unit_kind: 'Scout' }, at: { q: 21, r: 9 }, damage_to_attacker: 0, damage_to_defender: 40, attacker_hp_after: 100, defender_hp_after: 60 }),
+    { type: 'CityBombarded', city: 5, owner: 2, population_lost: 1, at: { q: 30, r: 5 } } as unknown as Event,
+  ];
+  const map = { ...view, me: 0, width: 40, height: 30, cities: [], aircraft: [] } as unknown as PlayerView;
+  const beats = buildCombatPlan(events, map, map, { queue: true })!.queue!.beats;
+  const texts = beats.map((b) => replayCues(b, map).map((c) => c.text));
+  expect(texts).toEqual([['Destroyed', '−6'], ['−40']]);
+  expect(battleCues(events, map)).toHaveLength(4);
 });
 
 it('a city shot marks only the unit it hit', () => {

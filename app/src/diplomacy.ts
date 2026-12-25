@@ -1,4 +1,6 @@
-import { empireTitle } from './empires';
+import { empireOfPlayer, empireTitle } from './empires';
+import { possessiveName, verbFor } from './plural';
+import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
@@ -161,17 +163,23 @@ export function unqueuedTeams(view: PlayerView, orders: Order[], teams: TeamId[]
  */
 export const endsOffers = (o: Order) => o.type === 'DeclareWar' || (o.type === 'BreakTreaty' && o.agreement !== 'OpenBorders');
 
+/** Whether `order` also puts you at War with `team`: a defender of the empire it names, or an enemy a new ally is defending against. */
+export const bringsWar = (view: PlayerView, order: Order, team: TeamId): boolean =>
+  !!view.diplomacy.actions.find((a) => sameDiplomaticAction(a.order, order))?.new_wars?.some((w) => (w.team === team && w.enemy === view.team) || (w.team === view.team && w.enemy === team));
+
 // Exits and declarations resolve before joins. A decline can still be recorded first.
-export function endsCall(order: Order, call: WarCall): boolean {
-  return order.type === 'DeclareWar' ? order.against === call.ally || order.against === call.target
+export function endsCall(view: PlayerView, order: Order, call: WarCall): boolean {
+  // A declaration on the target's ally brings the target in against you, which voids the call too.
+  return order.type === 'DeclareWar' ? order.against === call.ally || order.against === call.target || bringsWar(view, order, call.target)
     : order.type === 'BreakTreaty' && order.agreement !== 'OpenBorders' && order.with === call.ally;
 }
 
 /** Plans are in seat order. Only the first order in each ordinary team slot can end a call. */
 export function callEnding(view: PlayerView, plans: { order: Order }[], call: WarCall): Order | undefined {
-  for (const team of [call.ally, call.target]) {
-    const order = plans.find((q) => diplomacySlot(view, q.order) === team)?.order;
-    if (order && endsCall(order, call)) return order;
+  const slots = plans.map((q) => diplomacySlot(view, q.order));
+  for (const team of new Set([call.ally, call.target, ...slots])) {
+    const order = plans[slots.indexOf(team)]?.order;
+    if (order && endsCall(view, order, call)) return order;
   }
 }
 
@@ -181,9 +189,13 @@ export function callEnding(view: PlayerView, plans: { order: Order }[], call: Wa
  * its Alliance offer as the turn's primary decision, and answering it again cancelled the war).
  */
 export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
+  return queued.find((q) => q.order.type === 'RespondToProposal' && q.order.proposal === p.id)?.order ?? offerEnding(view, queued, p);
+}
+
+/** The queued war or exit toward its sender that ends incoming offer `p`, whatever the reply. */
+export function offerEnding(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
   const other = proposalCounterparty(view, p, view.team);
-  return queued.find((q) => (q.order.type === 'RespondToProposal' && q.order.proposal === p.id)
-    || (endsOffers(q.order) && otherTeam(view, q.order) === other))?.order;
+  return queued.find((q) => endsOffers(q.order) && otherTeam(view, q.order) === other)?.order;
 }
 
 /** The orders a new diplomatic order to TEAM would keep: `queueDiplomacy` replaces the one already queued to it. */
@@ -246,6 +258,40 @@ export function withLocalDiplomacy(view: PlayerView, humans: number[], orders: O
   queued.sort((a, b) => a.player - b.player);
   return { ...view, diplomacy: { ...view.diplomacy, queued } };
 }
+// A teammate's lower-numbered seat can win this call with a decline.
+export function willJoin(view: PlayerView, call: WarCall): boolean {
+  const plans = view.diplomacy.queued;
+  const reply = plans.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order;
+  return reply?.type === 'RespondToProposal' && reply.accept && !callEnding(view, plans, call);
+}
+/** Another call you already plan to join that brings War with this call's target (the first to resolve). */
+export const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefined =>
+  incomingCalls(forecastView).filter((c) => c.id !== call.id && willJoin(forecastView, c)
+    && (c.target === call.target || bringsWar(forecastView, { type: 'RespondToProposal', proposal: c.id, accept: true }, call.target)))
+    .sort((a, b) => a.id - b.id)[0];
+/** The teammate who queued `order`, as a sentence names them, or null when it is this seat's own. */
+export function plannedByTeammate(forecastView: PlayerView, order: Order | undefined): string | null {
+  const plan = forecastView.diplomacy.queued.find((q) => q.order === order);
+  return plan && plan.player !== forecastView.me ? withThe(empireOfPlayer(forecastView, plan.player)) : null;
+}
+/** The teammate who queued the Join on `call`, or null when it is this seat's own. */
+export const joinPlannedBy = (forecastView: PlayerView, call: WarCall): string | null =>
+  plannedByTeammate(forecastView, forecastView.diplomacy.queued.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order);
+/** Why a Join on `call` would do nothing, in a few words for a list's row, or null when it stands: a plan ends the call first, or an earlier Join brings its war. */
+export function joinLapse(forecastView: PlayerView, call: WarCall): string | null {
+  const ending = callEnding(forecastView, forecastView.diplomacy.queued, call);
+  if (ending) {
+    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
+    const mate = plannedByTeammate(forecastView, ending);
+    return mate ? `${mate} ${verbFor(mate, 'declare')} War first` : 'you declare War first';
+  }
+  const other = joinedCall(forecastView, call);
+  if (!other || other.id > call.id) return null;
+  const mate = joinPlannedBy(forecastView, other), them = (team: TeamId) => withThe(teamName(forecastView, team));
+  // One ally can call you to two wars: then the war it is on tells them apart.
+  return `${mate ? `${mate} ${verbFor(mate, 'join')}` : 'you join'} ${possessiveName(them(other.ally))} war${other.ally === call.ally ? ` on ${them(other.target)}` : ''} first`;
+}
+
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */
 export const offerLabel = (p: { kind?: TreatyKind | null }) => treatyLabel(p.kind);
 export const treatyLabel = (kind?: TreatyKind | null) => kind === 'OpenBorders' ? 'Open Borders' : kind ?? 'Peace';

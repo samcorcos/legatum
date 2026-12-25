@@ -4,8 +4,9 @@ import type { Box } from '../map/placeCard';
  * side, or how far each side reaches from the center.
  * Candidate coordinates are the screen edges and obstacle edges: any nearest free point lies
  * on one of those boundaries (or at the original coordinate). No camera movement if already clear.
+ * `from`: where the tile is now. Of two points about as near the origin, the one nearer to it wins.
  */
-export function visibleTilePoint(origin: { x: number; y: number }, margin: number | Box, area: Box, obstacles: Box[]) {
+export function visibleTilePoint(origin: { x: number; y: number }, margin: number | Box, area: Box, obstacles: Box[], from?: { x: number; y: number }) {
   const m = typeof margin === 'number' ? { left: margin, top: margin, right: margin, bottom: margin } : margin;
   const left = area.left + m.left, right = area.right - m.right;
   const top = area.top + m.top, bottom = area.bottom - m.bottom;
@@ -18,7 +19,7 @@ export function visibleTilePoint(origin: { x: number; y: number }, margin: numbe
   for (const x of xs) for (const y of ys) {
     if (x < left || x > right || y < top || y > bottom) continue;
     if (obstacles.some((b) => x + m.right > b.left && x - m.left < b.right && y + m.bottom > b.top && y - m.top < b.bottom)) continue;
-    const d = (x - origin.x) ** 2 + (y - origin.y) ** 2;
+    const d = Math.hypot(x - origin.x, y - origin.y) + (from ? Math.hypot(x - from.x, y - from.y) / 10 : 0);
     if (d < distance) { best = { x, y }; distance = d; }
   }
   return best;

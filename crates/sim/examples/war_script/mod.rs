@@ -9,9 +9,8 @@
 //! else, the defender above all, is played by the AI. Orders that no longer fit the position (a
 //! target that moved, a unit that died) are skipped by the engine, as in any turn.
 //!
-//! The scripts are `scenarios/war/scripts/<scenario id>.orders.json`, written by
-//! `legatum-sim war-build` from `orders-<seat>.json`, which `tools/scenarios/extract-war-states.sh`
-//! records from the save's tape with the engine it was made on.
+//! The scripts are `scenarios/war/scripts/<scenario id>.orders.json`, recorded from the save's tape
+//! with the engine it was made on.
 use legatum_core::{Order, PlayerId};
 use serde::Deserialize;
 use std::collections::BTreeMap;

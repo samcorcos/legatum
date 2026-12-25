@@ -11,6 +11,7 @@ import { isNoGoldPlayer } from '../../../data';
 import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
+import { callHeadline, queuedCallText } from '../../../diplomacyTerms';
 import { TRADE_TREATIES, type TradeRow } from '../../../quickTrade';
 import { holdHeadline, holdWhen, holdWords, rowIsPlural, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
@@ -25,6 +26,7 @@ import { Icon } from '../../../ui/index';
 import { ScoreParts } from '../../../ui/ScoreParts';
 import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
 import { RULES } from '../../../data';
+import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { possessiveName, upperFirst, verbFor } from '../../../plural';
 import { withThe } from '../../../resources';
@@ -200,9 +202,10 @@ function LedgerPage({ model, row, e, gold }: { model: VpModel; row: VpRow; e: Vp
     <ul className="m-rows m-vr-ways" aria-label={`${who}: ways to score`}>
       {lines.map((l) => <li key={l.key} className="m-row" data-testid={`ledger-line-${l.kind}`}>
         <span className="m-row-art m-emblem"><Icon name={l.icon} size={20} /></span>
-        <span className="m-row-text"><span className="m-row-line"><b>{l.label}</b></span><small>{l.value}</small></span>
-        {l.progress ? <span className="m-vr-meter" role="progressbar" aria-label={l.progress.label} aria-valuemin={0} aria-valuemax={l.progress.target} aria-valuenow={Math.min(l.progress.value, l.progress.target)}>
-          <i style={{ width: `${Math.min(100, (l.progress.value / Math.max(1, l.progress.target)) * 100)}%` }} />
+        <span className="m-row-text"><span className="m-row-line"><b>{l.label}</b></span><small>{l.value}</small>{l.progress && <small data-testid="ledger-progress">{l.progress.label}</small>}</span>
+        {/* The progress line gives the count, or what a full bar still waits for. A goal of one step has nothing to measure. */}
+        {l.progress ? l.progress.target > 1 && <span className="m-vr-meter" aria-hidden="true">
+          <i style={{ width: `${Math.min(100, (l.progress.value / l.progress.target) * 100)}%` }} />
         </span> : l.vp > 0 ? <b className="m-vr-plus">+{l.vp}</b> : null}
       </li>)}
     </ul>
@@ -216,15 +219,15 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const rows = useTradeRows(view, orders);
   const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
   const sections = quickDealSections(rows, kinds);
-  const editOrders = useGame((s) => s.editOrders);
-  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${upperFirst(withThe(empireTitle(view, c.ally)))} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, what: 'the call to arms', yes: 'Join' })),
-    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, what: `${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, yes: 'Accept' }))];
+  const endedLine = useEnded(view);
+  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: callHeadline(c, view), answer: (yes: boolean) => queuedCallText(yes, c, view), kind: 'War' as const, ended: endedLine.call(c) })),
+    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, answer: (yes: boolean) => `${yes ? 'Accept' : 'Decline'} ${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, kind: p.kind ?? ('Peace' as const), ended: endedLine.offer(p) }))];
   // Your queued answer to one: its line with Cancel in the place of the Answer row.
   const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   return <div className="m-vr-deals" data-testid="race-deals">
     {offers.map((o) => { const a = answered(o.id);
-      return a ? <QueuedLine key={o.id} name={`${a.order.type === 'RespondToProposal' && a.order.accept ? o.yes : 'Decline'} ${o.what}`} testId="deals-answered"
-        onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, a.order)))}>when you end the turn</QueuedLine>
+      return a ? <AnsweredLine key={o.id} view={view} action={a} name={o.answer} testId="deals-answered" />
+        : o.ended ? <EndedNote key={o.id} kind={o.kind} headline={o.text} line={o.ended} testId={o.kind === 'War' ? 'deals-call-ended' : 'deals-offer-ended'} />
         : <button key={o.id} type="button" className="m-vr-offer" data-testid="deals-offer" onClick={() => { onAnswer(o.id); feel.select(); }}>
           <Portrait faction={view.players.find((p) => p.team === o.team)?.faction} size={36} />
           <span className="m-row-text"><b>{o.text}</b><small>Waits for your answer</small></span>

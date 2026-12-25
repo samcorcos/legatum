@@ -2,7 +2,11 @@
    names its part and the increment of docs/design/desktop-native/03-plan.md that deletes it. */
 /* The old layout's reservations, re-aimed at the new frame: a 32 px strip, no race column, a 104 px console. */
 :root .game.desk-game { --hud-height: 32px; --race-top: 44px; --race-width: 0px; --story-right: 16px; --lens-bottom: 112px; }
-.desk-game:has(.d-rail) { --story-right: 300px; }
+:root .game.desk-game:has(.d-rail) { --story-right: 300px; }
+/* The connection banner centres on the open map: beside an open unit or city panel, and beside the rail's list. */
+.desk-game { --conn-left: 0px; --conn-right: 0px; }
+.desk-game:has(.left-dock > *) { --conn-left: 292px; }
+.desk-game:has(.d-rail) { --conn-right: 284px; }
 .desk-game .seat-frame { display: none; }
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
@@ -49,6 +53,7 @@
 
 /* Turn report (increment 6 puts it in the rail): it ends above the console, with or without a moment card over it. */
 :root .game.desk-game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - 116px); }
+:root .game.desk-game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - 124px); }
 :root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
 
 /* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */
@@ -59,6 +64,10 @@
 .d-rail .phone-turn-row:hover:not(:disabled) { background: var(--panel-2); }
 /* End turn anyway is under the turn block: the list does not repeat it. */
 .d-rail .phone-turn-anyway-foot { display: none; }
+
+/* Online seats: the rail is as narrow as a short window's sidebar, so the badge takes the row under the seat's line (online.css). */
+.d-rail .seats > .seat { grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto auto; }
+.d-rail .seats > .seat > .seat-ready { grid-column: 2; grid-row: 3; justify-self: start; margin-top: 4px; white-space: nowrap; }
 
 /* The Victory race (increments 5 and 6): today's race panel, fitted to the rail's column. */
 :root:root .game .d-rail .right-sidebar { position: static; display: block; max-width: none; pointer-events: auto; }

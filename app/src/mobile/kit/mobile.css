@@ -291,6 +291,8 @@ div.m-row { cursor: default; }
 .m-menu-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-menu-who h2 { font: 600 26px/1 var(--display); margin: 0 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-menu-who .m-mut { overflow: hidden; text-overflow: ellipsis; }
+/* How the game is kept wraps: cut off, it loses "keep the game open". */
+.m-menu-who .m-mut:last-child { white-space: normal; text-wrap: balance; }
 .m-menu-head .m-x { align-self: flex-start; margin-top: -4px; }
 .m-row-val { flex: none; font: 700 15px var(--sans); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
 .m-menu-sheet .m-row.quiet .m-row-line { color: var(--ink-2); }
@@ -331,12 +333,17 @@ div.m-row { cursor: default; }
 .m-unit-head { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
 .m-unit-mini { width: 64px; height: 64px; flex: none; object-fit: contain; filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--ink) 40%, transparent)); }
 .m-unit-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.m-unit-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
-/* A name wraps rather than cut beside Name unit at 320 px (a veteran's name is long: two lines, then the ellipsis). */
-.m-unit-name h2 { font: 600 26px/1.05 var(--display); margin: 0; min-width: 0; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Beside a name too wide for one row, Name unit takes its own line. */
+.m-unit-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; min-width: 0; container-type: inline-size; }
+/* Two lines, then the ellipsis. A very long word (--word: its letters, about 0.45em each) shrinks the name to stay on
+   one line, down to 17px; past that, or in wide capitals, it breaks. iOS 15 has no container units: the name keeps 26px. */
+.m-unit-name h2 { font: 600 26px/1.15 var(--display); margin: 0; min-width: 0; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+@supports (width: 1cqi) { .m-unit-name h2 { font-size: clamp(17px, 100cqi / (var(--word, 1) * 0.45), 26px); } }
 .m-unit-who > .m-mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-unit-class { cursor: pointer; }
-.m-unit-name .m-rename-btn { flex: none; min-height: 44px; margin: -8px 0; font-size: 13px; }
+.m-unit-page .m-unit-who > .m-mut { white-space: normal; overflow-wrap: anywhere; }
+/* Its 44 px target runs into the head's bottom padding, not into Rename's. */
+.m-unit-class { cursor: pointer; margin-bottom: -8px; }
+.m-unit-name .m-rename-btn { flex: none; min-height: 44px; margin: -8px 0 -2px; font-size: 13px; }
 .m-unit-head .m-x { align-self: flex-start; margin-top: -4px; }
 .m-rename { display: flex; gap: 8px; align-items: center; }
 .m-rename input { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 10px; background: var(--tip-bg); color: var(--ink); font: 600 17px var(--sans); }

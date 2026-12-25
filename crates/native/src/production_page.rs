@@ -13,6 +13,7 @@ use legatum_client::empire_lists::tomb_on;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
 use legatum_client::plan::{Plan, effective_production, queue_after_build, wonder_elsewhere};
 use legatum_client::purchase::city_automated;
+use legatum_client::report::with_the;
 use legatum_core::data::{
     MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT, available_to_faction, building_family,
     building_min_population, building_name_for, has_unlimited_air_range, is_aircraft,
@@ -438,7 +439,7 @@ impl<'a> Ctx<'a> {
         } else if self.producing.is_none() {
             Some(self.wait_reason(0))
         } else if self.d.walls_blocked && is_walls(&item) {
-            Some("Waits while the city is under attack.".into())
+            Some("Under attack".into())
         } else if matches!(item, ProductionItem::Project { .. }) {
             None
         } else {
@@ -781,7 +782,7 @@ impl<'a> Ctx<'a> {
         };
         if let Some(from) = self.city.occupation_lock {
             let team = self.view.players.iter().find(|p| p.id == from)?.team;
-            let with = empire_name(self.view, team);
+            let with = with_the(&empire_name(self.view, team));
             return say(
                 "Occupied",
                 format!("It builds nothing until Peace with {with}."),
@@ -1022,7 +1023,7 @@ fn large_art(art: RowArt) -> RowArt {
     }
 }
 
-fn class_line(item: &ProductionItem) -> String {
+pub(super) fn class_line(item: &ProductionItem) -> String {
     match *item {
         ProductionItem::Unit { unit } => match unit_class(unit) {
             Some(UnitClass::Melee) => "Melee line",
@@ -1043,7 +1044,7 @@ fn class_line(item: &ProductionItem) -> String {
     .into()
 }
 
-/// The page of `city`. `advised` is the build the advisor points at: its row stands for the tile the advisor planned.
+/// The page of `city`. `advised` is the build the advisor points at: its row stands for the tile the advisor names.
 fn production_page(
     view: &PlayerView,
     plan: &Plan,
@@ -1578,12 +1579,17 @@ mod tests {
             .find(|p| p.id != s.view.me)
             .unwrap()
             .id;
+        let public = s.view.players.iter_mut().find(|p| p.id == rival).unwrap();
+        public.faction = legatum_core::types::Faction::Mongols;
         let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
         own.occupation_lock = Some(rival);
         let p = made(&s);
         let idle = p.idle.unwrap();
         assert_eq!(idle.head, "Occupied");
-        assert!(idle.line.starts_with("It builds nothing until Peace with "));
+        assert!(
+            idle.line
+                .starts_with("It builds nothing until Peace with the Mongols")
+        );
         assert!(p.groups.is_empty() && p.now.is_none() && p.queue.is_empty());
     }
 
@@ -1673,7 +1679,7 @@ mod tests {
         assert!(calm.line.starts_with("3 turns · "), "{}", calm.line);
         let attacked = now(UPGRADE_WALLS, &[UPGRADE_WALLS], true);
         assert_eq!(attacked.level.as_deref(), level);
-        assert_eq!(attacked.line, "Waits while the city is under attack.");
+        assert_eq!(attacked.line, "Under attack");
         // One upgrade, or another build before several, has no level to say.
         assert_eq!(now(UPGRADE_WALLS, &[SPEARMAN], false).level, None);
         let two = [UPGRADE_WALLS, UPGRADE_WALLS];
@@ -1830,7 +1836,20 @@ mod tests {
     /// A building whose first stage is missing is queued behind it.
     #[test]
     fn an_upgrade_brings_the_building_it_needs() {
-        let (mut s, city) = session(Faction::Switzerland);
+        let mut setup = solo_setup(7, Faction::Switzerland);
+        for p in setup.players.iter_mut().filter(|p| !p.is_human) {
+            p.difficulty = legatum_core::AiDifficulty::Easy;
+        }
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
+        let city = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .id;
+        call(&mut s, json!({ "m": "open_production", "city": city }));
         let mill = ProductionItem::Building {
             building: BuildingKind::Mill,
         };

@@ -1,5 +1,7 @@
 # VP-hold containment and coalition alliances on and off: paired Hard games (#607)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 `docs/status/state-of-the-ai.md` lists `vp_hold_contain_coalition` (PR #611) as an opt-in gene
 with "paired hill-suite/AI-gate validation pending before any default promotion". This is a
 public paired run of it: 1,200 paired games, shipped Hard (`vp_hold_contain_coalition=0`, "off")

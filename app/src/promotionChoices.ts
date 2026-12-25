@@ -51,6 +51,11 @@ export function cleanUnitName(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ');
 }
 
+/** Characters in a name's longest word: a narrow heading sizes itself so that word stays on one line. */
+export function longestWord(name: string): number {
+  return Math.max(1, ...name.split(/\s+/).map((w) => Array.from(w).length));
+}
+
 /** Whether a cleaned name is one a veteran can take: not empty and at most `MAX_UNIT_NAME_CHARS` characters
  * (counted as the player sees them, so an accented letter or an emoji counts once). */
 export function unitNameFits(name: string): boolean {

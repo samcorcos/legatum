@@ -5,7 +5,7 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { distance, hexAt, hexEq, neighbors } from '../hex';
-import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -308,7 +308,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
  * At war beside a walled enemy city with no unit that can break Walls (rules, combat "Breakable Walls"): units without
  * Siege do half damage to Walls. Siege is equipped on a unit in your own territory once Mathematics is known, using 1
  * Iron, and is easy to miss because it sits under the unit's Improve section. The tip names the step that is missing:
- * Mathematics, a unit to equip, Iron, or a unit back in your territory.
+ * Mathematics, a unit to equip, Iron, or a unit back in your territory. Iron comes before the trip home: a unit is
+ * sent back only when there is Iron for it to use there.
  */
 function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const mine = v.units.filter((u) => u.owner === v.me && landMilitary(u) && u.hp > 0);
@@ -357,7 +358,13 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
   const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
-  if (blockers.some((b) => b.includes('Iron'))) {
+  // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
+  // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
+  const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
+  // A unit that city fire destroys this turn never makes the trip.
+  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(v, u));
+  const noIron = !!outside && SIEGE_USES_IRON && (spend.available({ type: 'UpgradeSiege', unit: outside.id }).supply.get('Iron') ?? 0) >= spareIron;
+  if (noIron || blockers.some((b) => b.includes('Iron'))) {
     // A Levy takes new Iron too, so there is nothing to do until it ends.
     if (v.players.find((p) => p.id === v.me)?.levy?.resources.includes('Iron')) return null;
     const iron = v.supply?.find((s) => s.resource === 'Iron');
@@ -365,7 +372,6 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       why: `${walls} Each unit needs 1 spare Iron to equip Siege.`,
       steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
   }
-  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory'));
   const home = outside && nearest(cities, outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);

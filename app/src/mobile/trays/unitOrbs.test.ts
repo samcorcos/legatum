@@ -78,4 +78,20 @@ describe('unitOrbs', () => {
     expect(o).toMatchObject({ label: 'Leave campaign' });
     expect(o?.sub).toBeUndefined();
   });
+
+  it('fills no orb once an online connection is over, and keeps each in its place: a waiting promotion, a Colonia, a last shot', () => {
+    const veteran = { ...unit, pillage: null, siege_offer: null } as unknown as UnitView;
+    for (const [key, extra] of [
+      ['promote', { lead: 'promote' }],
+      ['promote', { lead: 'promote', campaignCity: 7, campaignName: 'Sardis' }],
+      ['found', { lead: 'found', canFound: true, foundLabel: 'Found Colonia', foundBlocked: null }],
+      ['ranged', { doomed: true, lastShot: true }],
+      ['upgrade', { doomed: true, upgradeSavesIt: true, upgrade: { blocker: null } }],
+    ] as const) {
+      const live = unitOrbs(card(extra), veteran, view), over = unitOrbs(card({ ...extra, quiet: true }), veteran, view);
+      expect(live.filter((o) => o.primary).map((o) => o.key)).toEqual([key]);
+      expect(over.filter((o) => o.primary)).toEqual([]);
+      expect(over.map((o) => o.key)).toEqual(live.map((o) => o.key));
+    }
+  });
 });

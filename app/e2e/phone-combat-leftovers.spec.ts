@@ -120,6 +120,8 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(why.getByTestId('why-assault')).toHaveCount(0);
     await expect(why.getByTestId('why-result')).toBeVisible();
     await phoneRules(page, '[data-testid="forecast-why"]');
+    // The sheet slides in for 200 ms: measure it where it stops.
+    await why.evaluate((el) => Promise.all((el.closest('.m-sheet') ?? el).getAnimations().map((a) => a.finished)));
     const box = (await why.boundingBox())!;
     expect(Math.abs(box.y + box.height - size.height)).toBeLessThanOrEqual(2);
     await page.waitForTimeout(300);
@@ -233,9 +235,9 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const fits = () => status.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
     expect(await fits()).toBe(true);
     // Measured on a copy in the same place, so React's own node is left alone.
-    for (const words of ['Switzerland and an unknown empire', 'Switzerland and 2 unknown empires']) expect(await status.evaluate((el, words) => {
+    for (const words of ['At Peace with Switzerland and an unknown empire', 'At Peace with Switzerland and 2 unknown empires', 'Not at War with Switzerland and an unknown empire']) expect(await status.evaluate((el, words) => {
       const copy = el.cloneNode() as HTMLElement;
-      copy.textContent = `At Peace with ${words}`;
+      copy.textContent = words;
       el.after(copy);
       const ok = copy.scrollHeight <= copy.clientHeight + 1;
       copy.remove();
@@ -246,7 +248,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const sheet = page.getByTestId('air-target-sheet');
     const peace = sheet.locator('[data-testid="air-target-row"][data-relation="Peace"]');
     await expect(peace).toHaveCount(1);
-    await expect(peace).toContainText('Declare War first');
+    await expect(peace).toContainText('Declare War and strike');
     await snap(page, size.width, '3-air-peace-list');
     await peace.tap();
     const plate = page.getByTestId('war-plate');

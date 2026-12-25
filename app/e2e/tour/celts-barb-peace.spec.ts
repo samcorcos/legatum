@@ -127,7 +127,6 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
         await report.locator('.report-group[data-category="combat"]').first().scrollIntoViewIfNeeded().catch(() => undefined);
         await page.mouse.move(5, size.height / 2);
         await shot(page, size, `cb-${label}-08-report-combat`);
-        await deferPeaceTalks(page);
         await closeReportIfOpen(page);
       }
     });

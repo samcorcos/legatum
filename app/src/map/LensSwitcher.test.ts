@@ -113,6 +113,20 @@ it('Yields stacks over either lens and shows its one-line key', () => {
   } finally { m.done(); }
 });
 
+it('phone sheet: Settle drops the line that introduces Yields, and keeps the key once Yields is on', () => {
+  const m = mount({ shell: true });
+  const note = () => m.host.querySelector('[data-testid="lens-note"]')?.textContent;
+  try {
+    expect(note()).toBe('Yields shows what each tile gives.');
+    m.lens = 'settle';
+    expect(note()).toBeUndefined();
+    act(() => checkbox(m.host, 'Yields').click());
+    expect(note()).toBe('One icon per point; 5 or more shows a number.');
+    m.lens = 'default';
+    expect(note()).toBe('One icon per point; 5 or more shows a number.');
+  } finally { m.done(); }
+});
+
 it('arrow keys wrap between the two lenses and leave Yields on', () => {
   setOverlay('yields', true);
   const m = mount();
@@ -155,6 +169,12 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
     expect(host.querySelector('[data-testid="settle-colonia-none"]')?.textContent).toMatch(/^No site you know founds your Colonia Victrix\. A site counts if/);
     render([site(1, false)], false);
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for this Settler, marked on the map:');
+    // Known Colonia sites, none of them safe and near: the line is about those, not about every spot.
+    const unranked = (colonia: boolean) => ({ ...site(1, colonia), rank: null });
+    render([unranked(true), unranked(false)], true, 'Spearman');
+    expect(host.querySelector('.lens-legend')?.textContent).toContain('No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.');
+    render([unranked(false)], true, 'Spearman');
+    expect(host.querySelector('.lens-legend')?.textContent).toContain('No safe spot within reach. Explore more or clear nearby threats.');
     // No founder selected: the sites are for the first one on the map.
     render([site(1, false)], false, undefined, false);
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for your Settler, marked on the map:');
@@ -183,4 +203,46 @@ it('docked mode keeps the compact single-row strip open with no popover, puts th
     expect(m.lens).toBe('settle');
     expect(m.host.querySelector('.settle-legend')).not.toBeNull();
   } finally { m.done(); matchMedia.mockRestore(); }
+});
+
+it('the open sheet closes on Esc from the map too, and that Esc does nothing else (#2428)', () => {
+  const m = mount({ collapsed: true });
+  const map = document.body.appendChild(document.createElement('div')), dialog = document.createElement('dialog');
+  const game = vi.fn();
+  window.addEventListener('keydown', game);
+  const open = () => !m.host.querySelector<HTMLDivElement>('.lens-content')!.hidden;
+  const esc = () => act(() => { map.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+  map.tabIndex = 0;
+  try {
+    act(() => m.host.querySelector<HTMLButtonElement>('.lens-toggle')!.click());
+    act(() => checkbox(m.host, 'Yields').click());
+    act(() => map.focus());
+    // A dialog over the sheet keeps its Esc.
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+    esc();
+    expect([open(), game.mock.calls.length], 'under a dialog').toEqual([true, 1]);
+    dialog.remove();
+    esc();
+    expect([open(), game.mock.calls.length, document.activeElement === map], 'from the map').toEqual([false, 1, true]);
+    // Closed, it leaves Esc to the game.
+    esc();
+    expect(game).toHaveBeenCalledTimes(2);
+  } finally { window.removeEventListener('keydown', game); dialog.remove(); map.remove(); m.done(); }
+});
+
+it('on a phone the Lens button is back on the page before closing the sheet gives it focus (#2428)', () => {
+  const m = mount({ shell: true });
+  const toggle = m.host.querySelector<HTMLButtonElement>('.lens-toggle')!, sheet = m.host.querySelector('.map-lenses')!;
+  // The phone's styles hide the button while the sheet is open, and a browser won't focus a hidden button.
+  const openAtFocus: (string | null)[] = [];
+  toggle.addEventListener('focus', () => openAtFocus.push(sheet.getAttribute('data-open')));
+  try {
+    act(() => toggle.click());
+    act(() => { radio(m.host, 'Default').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    act(() => toggle.click());
+    act(() => m.host.querySelector<HTMLButtonElement>('.lens-sheet-close')!.click());
+    expect(openAtFocus).toEqual(['false', 'false']);
+    expect(document.activeElement).toBe(toggle);
+  } finally { m.done(); }
 });

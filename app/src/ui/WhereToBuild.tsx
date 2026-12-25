@@ -2,7 +2,7 @@
 // item is chosen, so nobody opens every city to compare. One line says the fastest city and its turns; a small list
 // shows every city with its turns (progress already made counted), why one can't build it yet, and Build here / Queue
 // here. The turns are the core's own (`whereToBuild.ts` picks them from the view; nothing is forecast here).
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { isGreatWork, itemKey, itemName } from '../data';
 import { saysEveryRow, showsWhereToBuild, siteOffers, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
@@ -28,7 +28,7 @@ function siteNote(s: BuildSite, cost: number): ReactNode {
   // A stopped city with nothing else to make holds the choice at the head of its queue.
   else if (s.state === 'queued' || (s.waits && s.position)) parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
   else if (s.stored > 0) parts.push(<span key="s" className="wtb-sub">{s.stored}/{cost} already made</span>);
-  if (s.replaces) parts.push(<span key="r" className="wtb-sub" title={`${s.replaces} stops for now. Its progress stays banked in this city and resumes when you build it again.`}>pauses {s.replaces}, progress kept</span>);
+  if (s.replaces) parts.push(<span key="r" className="wtb-sub" title={`${s.replaces} stops for now. Its progress is kept in this city and resumes when you build it again.`}>pauses {s.replaces}, progress kept</span>);
   else if (s.idle && s.state === 'ready' && !s.waits) parts.push(<span key="i" className="wtb-sub">city is idle</span>);
   return <>{parts.map((p, i) => <span key={i} className="wtb-bit">{p}</span>)}</>;
 }
@@ -40,6 +40,7 @@ function siteNote(s: BuildSite, cost: number): ReactNode {
  */
 export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNone = false }: { item: ProductionItem; here?: number; preview?: boolean; onEdit?: (from: Element) => void; open?: boolean; hideNone?: boolean }) {
   const w = useWhereToBuild(item);
+  const [listed, setListed] = useState(!!open);
   const editOrders = useGame((s) => s.editOrders);
   const finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const faction = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction; });
@@ -58,12 +59,12 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
   };
   const goTo = (site: BuildSite) => useGame.getState().select({ kind: 'city', id: site.cityId }, true);
   return (
-    <details className={`wtb ${summary.kind}`} data-testid="where-to-build" data-item={itemKey(item)} open={open}>
+    <details className={`wtb ${summary.kind}`} data-testid="where-to-build" data-item={itemKey(item)} open={listed} onToggle={(e) => setListed(e.currentTarget.open)}>
       <summary>
         {/* Once the list is open and scrolled, its sticky head still says which item it is about. */}
         <span className="wtb-item">{name}</span>
         <span className="wtb-line" data-testid="where-line">{summary.text}</span>
-        <span className="wtb-toggle">Compare all {w.sites.length} cities</span>
+        <span className="wtb-toggle">{listed ? 'Hide the list' : `Compare all ${w.sites.length} cities`}</span>
       </summary>
       <ul className="wtb-list" aria-label={`Where to build ${name}`}>
         {w.sites.map((s) => {

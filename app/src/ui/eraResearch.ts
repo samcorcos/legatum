@@ -15,6 +15,9 @@ export function researchCatalog(r: ResearchView): TechOption[] {
   return r.catalog.filter((t) => !skipped.has(t.tech));
 }
 
+/** Every technology this faction researches is known: nothing is left to choose. */
+export const allResearched = (r: ResearchView): boolean => researchCatalog(r).every((t) => r.known.includes(t.tech));
+
 // ---- Queue forecast --------------------------------------------------------------------------
 
 export interface QueueSlot {
@@ -112,12 +115,12 @@ export function treatisePause(view: ForecastView): { turns: number | null; resum
 }
 
 /** The one-line Treatise notice for research screens, null with no Treatise being paid. */
-export function treatiseNotice(view: ForecastView): string | null {
+export function treatiseNotice(view: ForecastView, watching = false): string | null {
   const pause = treatisePause(view);
   if (!pause) return null;
-  const n = pause.turns;
-  if (n === null) return 'Your Treatise takes all Science; research waits until it is paid.';
-  return `Your Treatise takes all Science ${n === 1 ? 'this turn' : `for ${n} more turns`}; research resumes on turn ${pause.resumes}.`;
+  const n = pause.turns, whose = watching ? 'The' : 'Your';
+  if (n === null) return `${whose} Treatise takes all Science; research waits until it is paid.`;
+  return `${whose} Treatise takes all Science ${n === 1 ? 'this turn' : `for ${n} more turns`}; research resumes on turn ${pause.resumes}.`;
 }
 
 export const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;

@@ -1567,7 +1567,7 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
             Tone::Plain,
             format!(
                 "Stays as {city}'s garrison until Peace with {}.",
-                empire(view, against)
+                with_the(&empire(view, against))
             ),
         ));
     }

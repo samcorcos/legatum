@@ -47,15 +47,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn expansion_room(&self) -> bool {
-        self.ctx.site_score.iter().enumerate().any(|(i, score)| {
-            let h = self.ctx.hex_at(i);
-            score.is_some_and(|s| s >= self.decisions.settler_min_site_score)
-                && self.ctx.own_cities.iter().any(|home| {
-                    home.pos.distance(h) <= self.decisions.settler_max_site_distance
-                        && self.ctx.reachable(home.pos, h)
-                })
-                && !self.ctx.in_danger(h)
-        })
+        self.count_good_sites(1) > 0
     }
 
     /// Germany's Ruhr Foundries goal scores (an ablation can switch it off).

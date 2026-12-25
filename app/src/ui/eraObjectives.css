@@ -1,4 +1,4 @@
-/* The Age cards in the sidebar (EraObjectives.tsx): one card face up, the other open Ages as tabs, scored Ages as a line.
+/* The Age cards in the sidebar (EraObjectives.tsx): one card face up (on a short window with a city alert, only one you can pay or have ordered), the other open Ages as tabs, scored Ages as a line.
    The card itself is ageCard/ageCard.css. */
 .age-cards { display: grid; gap: 6px; }
 .age-cards > h3 { margin: 0; }
@@ -10,5 +10,30 @@
   .right-sidebar .agc { gap: 4px; padding-block: 7px; }
   .right-sidebar .agc-name { font-size: 19px; }
   .right-sidebar .agc.is-ready .agc-fact, .right-sidebar .agc-reveal { display: none; }
+  /* Under a victory countdown every line counts: "Scored: ..." already says the cards so far are scored. */
+  .right-sidebar:has(.race-headline) .agc-none:has(+ .agc-scored) { display: none; }
+  .right-sidebar:has(.race-headline) .sidebar-objective.age-cards { gap: 4px; padding-block: 5px; }
+  /* Above folded cards (below), a countdown keeps who wins and when, and how to stop it. */
+  .right-sidebar:has(.age-cards.is-folded :is(.agc, .agc-tab)) .vhc-hold :is(.vhc-hold-text small, .vhc-hold-meter) { display: none; }
 }
 
+/* A countdown and a city alert (under attack, or an army closing) together: the same two lines go on taller windows too, so "Scored: ..." is whole (#2462). */
+@media (max-height: 960px) {
+  .right-sidebar:has(.race-headline):has(.siege-alerts) :is(.agc-reveal, .agc-none:has(+ .agc-scored)) { display: none; }
+}
+/* With a city alert on a shorter window, an open card keeps its rule and its count; the fine print under them goes, so one open card is whole with one city alert from about 780px tall (#2462). */
+@media (max-height: 820px) {
+  .right-sidebar:has(.siege-alerts) :is(.agc-count ~ .agc-fact, .agc.is-ready .agc-fact) { display: none; }
+}
+/* Shorter still, no face-up card fits beside a city alert, and EraObjectives.tsx folds them (.is-folded): a row each, naming the card and any count it has. One you can pay, or have ordered, keeps its button on that row; the Pay plate spells out the trade. */
+.right-sidebar .sidebar-objective.age-cards.is-folded { gap: 3px; padding-block: 4px; }
+.age-cards.is-folded > h3, .is-folded .agc-tab-age { display: none; }
+.is-folded .agc-tab { padding-block: 4px; }
+.is-folded .agc-tab .agc-state { letter-spacing: .04em; }
+.is-folded .agc-tab .agc-tab-count { font: 600 11.5px/1.25 var(--sans); letter-spacing: 0; text-transform: none; }
+.is-folded :is(.agc.is-ready, .agc.is-queued) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 1px 1px 1px 9px; }
+.is-folded .agc.is-queued { padding-block: 4px; padding-right: 10px; }
+.is-folded :is(.agc.is-ready, .agc.is-queued) :is(.agc-age, .agc-rule, .agc-fact, .agc-next, .agc-count) { display: none; }
+.is-folded :is(.agc-tab-name, .agc.is-ready .agc-name, .agc.is-queued .agc-name) { font-size: 15px; }
+.is-folded :is(.agc.is-ready, .agc.is-queued) :is(.agc-blocker, .agc-refusal) { grid-column: 1 / -1; }
+.is-folded .agc-pay { width: auto; min-height: 28px; padding-block: 2px; }

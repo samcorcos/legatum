@@ -2,7 +2,8 @@
 // builds' files stay on the site, so an open tab keeps its art after a deploy).
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,9 +21,39 @@ function site(files) {
 const check = (dir) => spawnSync(process.execPath, [join(tools, 'check-dist-refs.mjs'), dir], { encoding: 'utf8' });
 
 describe('refsIn', () => {
+  it('recognizes relative entries only in the cached preload list', () => {
+    const js = `const __vite__mapDeps = (i,cache=__vite__mapDeps,d=(cache.f || (cache.f = [
+      './screen.css', "../assets/page.js", "./worker.mjs", "./ignored.png"
+    ]))) => i.map(i=>d[i]); const other = ["./ignored.css"]; __vite__mapDeps([0]);`;
+    expect(refsIn(js, '.mjs')).toEqual(['./screen.css', '../assets/page.js', './worker.mjs']);
+  });
+
+  it('finds a lazy stylesheet in the actual relative-base Vite output', async () => {
+    const root = site({
+      'index.html': '<script type="module" src="./entry.js"></script>',
+      'entry.js': 'window.load = () => import("./screen.js")',
+      'screen.js': 'import "./screen.css"; export const screen = 1',
+      'screen.css': 'main { color: red }',
+    });
+    try {
+      const { build } = await import('vite');
+      await build({ root, base: './', configFile: false, logLevel: 'silent' });
+      const dist = join(root, 'dist');
+      const css = readdirSync(join(dist, 'assets')).filter(f => f.endsWith('.css'));
+      expect(css).toHaveLength(1);
+      expect(check(dist).status).toBe(0);
+      rmSync(join(dist, 'assets', css[0]));
+      const result = check(dist);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(css[0]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('finds art, chunks, preloads, styles and page links', () => {
     const js = 'const a=new URL(`tank-AbC_12xy.webp`,import.meta.url).href,b=new URL("city-Q.png", import.meta.url);'
-      + 'import("./lazy-X1.js");import{x}from"./dep-Y.js";__vite__mapDeps(["assets/lazy-Z.css"]);const k={"./assets/units/tank.png":a};';
+      + 'import("./lazy-X1.js");import{x}from"./dep-Y.js";const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/lazy-Z.css"])))=>i.map(i=>d[i]);const k={"./assets/units/tank.png":a};';
     expect(refsIn(js, '.js')).toEqual(['tank-AbC_12xy.webp', 'city-Q.png', './lazy-X1.js', './dep-Y.js', 'assets/lazy-Z.css']);
     expect(refsIn('a{background:url(./paper-1.webp)}b{src:url("font-2.woff2")}', '.css')).toEqual(['./paper-1.webp', 'font-2.woff2']);
     expect(refsIn('<script src="./assets/index-1.js"></script><a href="https://x.org">', '.html')).toEqual(['./assets/index-1.js', 'https://x.org']);
@@ -57,6 +88,44 @@ describe('check-dist-refs', () => {
 });
 
 describe('carry-assets', () => {
+  it.each([true, false])('checks expired preload dependencies when old CSS is available: %s', async (available) => {
+    const preload = 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./screen.css"])))=>i.map(i=>d[i]);';
+    const prior = { files: { 'assets/screen.css': '2000-01-01', 'assets/old.js': '2000-01-01' } };
+    const server = createServer((req, res) => {
+      if (req.url === '/asset-history.json') return res.end(JSON.stringify(prior));
+      if (req.url === '/assets/old.js') return res.end(preload);
+      if (available && req.url === '/assets/screen.css') return res.end('div {background: url(./paper.webp)}');
+      if (req.url === '/assets/paper.webp') return res.end('paper');
+      res.writeHead(404).end();
+    });
+    const dist = site({ 'index.html': '<script src="./assets/current.js"></script>', 'assets/current.js': 'export {}' });
+    await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+    try {
+      mkdirSync(join(dist, 'v/old'), { recursive: true });
+      writeFileSync(join(dist, 'v/old/index.html'), '<base href="../../"><script src="./assets/old.js"></script>');
+      await promisify(execFile)(process.execPath, [join(tools, 'carry-assets.mjs'), dist, '--from', `http://127.0.0.1:${server.address().port}`]);
+      expect(existsSync(join(dist, 'assets/old.js'))).toBe(true);
+      expect(existsSync(join(dist, 'assets/screen.css'))).toBe(available);
+      expect(existsSync(join(dist, 'assets/paper.webp'))).toBe(available);
+      const retained = check(dist);
+      expect(retained.status).toBe(0);
+      if (available) {
+        rmSync(join(dist, 'assets/screen.css'));
+        expect(check(dist).status).toBe(1);
+      } else {
+        expect(retained.stderr).toContain('assets/old.js -> ./screen.css');
+        // A current chunk naming that same missing CSS must still break the build.
+        writeFileSync(join(dist, 'assets/current.js'), preload);
+        const current = check(dist);
+        expect(current.status).toBe(1);
+        expect(current.stderr).toContain('assets/current.js -> ./screen.css');
+      }
+    } finally {
+      server.close();
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
   it('copies another build\'s images and fonts without replacing this build\'s files, and records them', () => {
     const dist = site({ 'index.html': '<p>', 'assets/tank-NEW.webp': 'new' });
     const old = site({ 'index.html': '<p>', 'assets/tank-OLD.png': 'old', 'assets/tank-NEW.webp': 'other', 'assets/index-OLD.js': 'js' });

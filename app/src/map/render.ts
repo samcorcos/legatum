@@ -65,7 +65,7 @@ import { constructionStage, sitesOf, type ConstructionSite } from './constructio
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
 import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
-import { drawImproveHot, drawImproveTiles, drawPlaceTiles, drawPriceChips, drawQueuedBuys } from './pickerDraw';
+import { drawImproveHot, drawImproveTiles, drawKeptChip, drawPlaceTiles, drawPriceChips, drawQueuedBuys } from './pickerDraw';
 import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { aircraftAsUnit } from '../airWing';
@@ -261,7 +261,7 @@ export interface RenderInput {
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
   improve?: ImproveOverlay | null;
   /** A tile-chosen build being placed: every eligible tile, and the one under the pointer. */
-  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The phone's previewed tile: the confirm mark. */ mark?: ConfirmMark | null } | null;
+  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The phone's previewed tile: the confirm mark. */ mark?: ConfirmMark | null; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null } | null;
   /** Tiles with a queued purchase, each marked with its price. */
   tileBuys?: { tile: Hex; price: number }[];
   /** The selected own city's aircraft: their range rings, and the open strike or rebase picker's candidates. */
@@ -830,13 +830,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   }
 
   // The aircraft in the selected city: each range as a ring (the labels follow in screen space).
+  const labelRects: Rect[] = [];
   if (inp.air?.rings.length) {
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     // Labels under every token and banner: screen space, then back to the world transform.
     screenT();
     // A gap beside each panel, so a label never reads as part of a chip above it.
     const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
-    drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]);
+    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]));
     worldT();
   }
 
@@ -1096,7 +1097,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // Lettering: seas, ranges and regions. Names never print over one another (seas first, then
   // ranges, then regions), and zoomed out they keep clear of the city seals. The choice depends on
   // zoom only, not on the pan, so a name never flickers as the map scrolls.
-  const labelRects: Rect[] = [];
   const lscale = Math.max(0.8, Math.min(1.35, Math.sqrt(z / 0.9)));
   if (!inp.lens || inp.lens === 'default') {
     const rank = { sea: 0, range: 1, land: 2 } as const;
@@ -1653,6 +1653,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     screenT();
   }
   if (chips.length && hexPx >= 22) drawPriceChips(ctx, chips, S2, hexPx, inp.seatColor, S, FONTS[look].sans);
+  // The tile that holds the progress of the wonder being placed, above the counters too.
+  const kept = inp.place?.kept, keptAt = kept && hexPx >= 22 ? S2(kept.tile) : null;
+  if (kept && keptAt) drawKeptChip(ctx, kept.text, keptAt, hexPx, inp.seatColor, S, FONTS[look].sans);
 
   // Planned air strikes and recons: the aircraft stays home, so the order's mark is on its target, above the unit
   // counters so the unit struck never hides it. A strike wears a reticle, a recon a plain ring.

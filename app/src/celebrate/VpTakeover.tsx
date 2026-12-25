@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { feel, useCombatFx } from '../feel';
-import { CrestMedallion } from '../brand/ornaments';
-import { EmpireCrest } from '../ui/vpParts';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import type { Moment } from './moments';
 import type { VpCard } from './vpCards';
+import { TrackPile } from './TrackPile';
 import './eraTakeover.css';
 import './scoreCheck.css';
 import './vpTakeover.css';
@@ -97,10 +96,7 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
           </div>
           <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
             {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
-              <span className="vp-pieces">
-                {s.pieces.map((p) => <span key={p.id} className={`vp-piece${p.isMine ? ' mine' : ''}${s.vp === card.total && card.ours.includes(p.id) ? ' ours' : ''}`} title={`${p.name}: ${s.vp} VP`}>
-                  {p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>)}
-              </span>
+              <TrackPile space={s} prefix="vp" size={CREST} ours={(p) => s.vp === card.total && card.ours.includes(p.id)} />
               <span className="vp-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
             </li>)}
           </ol>

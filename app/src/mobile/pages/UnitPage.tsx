@@ -5,13 +5,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { possessiveName } from '../../plural';
 import { ownerName } from '../../barbarians';
-import { unseated } from '../../capitalMark';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
 import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, ignoresWounds, itemName, SIEGE_USES_IRON } from '../../data';
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
 import { perkName, perkSummary } from '../../promotion';
-import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
+import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
 import { coloniaSiteKnown } from '../../settlement';
 import { useGame } from '../../store';
@@ -25,7 +24,7 @@ import { useUnitCard } from '../../ui/unitCardModel';
 import { CampaignSection } from '../campaigns/Campaigns';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
-import { improvementReason } from '../shared';
+import { improvementReason, openNameField } from '../shared';
 import { blockedImprovements, classWords, lowerFirst, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
@@ -36,7 +35,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const input = useRef<HTMLInputElement>(null);
   const disarm = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(disarm.current), []);
-  useEffect(() => { if (editing) { input.current?.focus(); input.current?.select(); } }, [editing]);
+  useEffect(() => { if (editing && input.current) openNameField(input.current); }, [editing]);
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;
@@ -64,7 +63,6 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
 
   // The rules text: what the unit is for, its class, then whatever is true of it where it stands now.
   const notes: string[] = [];
-  if (!m.mine && m.teammate) notes.push(`Commanded by ${m.owner?.name}.`);
   notes.push(m.stats.blurb);
   if (unit.siege || builtInSiege(unit.kind as UnitKind)) notes.push(siegeNote(view, unit));
   if (firesIndirect(unit.kind)) notes.push(ARTILLERY_HEADLINE);
@@ -74,7 +72,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (m.closed) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
     if (unit.unsupplied) notes.push(`Short of ${unit.unsupplied}: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
     if (m.onRoad) notes.push(`The open road: ${possessiveName(ownerName(view, m.roadOwner!))} Yam Relay Station lets every empire cross their land at Peace.`);
-    if (isColoniaFounder(view, unit.id)) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${coloniaSiteKnown(view) === false ? `: a site within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
+    const colonia = isColoniaFounder(view, unit.id), wounded = unit.hp < 100;
+    if (colonia) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${wounded ? ' once at full health' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
     if (unit.military && unit.fortify > 0) notes.push(`Resting defence +${unit.fortify}.`);
     if (!m.exploring && !m.closed && !m.doomed && unit.resting_heal && unit.hp < 100) notes.push(`Resting here heals up to ${Math.min(unit.resting_heal.total, 100 - unit.hp)} health a turn.`);
     if (m.healOffered && m.healBlocked && m.standing !== 'Heal') notes.push(m.healBlocked);
@@ -85,7 +84,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
       improvementReason(unit.siege_offer ? m.siegeBlocked : null, SIEGE_USES_IRON ? 'Iron' : null, view)));
     // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
     if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
-    if (m.canFound && m.foundBlocked) notes.push(`${m.foundLabel}: ${lowerFirst(m.foundBlocked)}.`);
+    // A wounded Colonia founder's line above already gives the reason.
+    if (m.canFound && m.foundBlocked && !(colonia && wounded)) notes.push(`${m.foundLabel}: ${lowerFirst(m.foundBlocked)}.`);
   }
 
   // It covers the map but asks no decision (data-dismissible): the advisor keeps teaching, and rings what is on it.
@@ -93,7 +93,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-unit-page" role="dialog" aria-label={name} data-testid="unit-page" data-game-overlay="" data-dismissible="unit-page">
       <header className="m-unit-head">
-        {art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
+        {/* While you type a name, its field takes the picture's room. */}
+        {editing ? null : art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
         <span className="m-unit-who">
           {editing ? (
             <form className="m-rename" data-testid="unit-rename-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -103,15 +104,15 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
               <button type="submit" className="m-btn" data-testid="unit-rename-save">Save</button>
             </form>
           ) : (
-            <span className="m-unit-name">
+            <span className="m-unit-name" style={{ ['--word' as string]: longestWord(name) }}>
               <h2 data-testid={m.veteranName ? 'unit-veteran-name' : undefined}>{name}</h2>
               {m.canRename && <button type="button" className="m-link m-rename-btn" data-testid="unit-rename-btn" data-advisor-target="renameVeteran"
                 onClick={() => { setDraft(m.veteranName ?? ''); setEditing(true); feel.select(); }}>{m.veteranName ? 'Rename' : 'Name unit'}</button>}
             </span>
           )}
           {/* The class in words; a tap gives its rule in the triangle (law 4). */}
-          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(m.observerActive ? unseated(view) : view, unit.owner)}` : ''}</Tip>
-            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(m.observerActive ? unseated(view) : view, unit.owner)}` : ''}</span>}
+          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}</Tip>
+            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}</span>}
         </span>
         <button type="button" className="m-x" aria-label={`Close ${name}`} onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

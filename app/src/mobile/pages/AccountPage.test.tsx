@@ -168,11 +168,14 @@ it('puts the keyboard back on a synced game whose download failed', async () => 
   await act(async () => row().click());
   expect(host.querySelector('.m-save.armed')).toBeNull();
   expect(row().disabled).toBe(true);
+  // Only the game being opened is marked, so it alone keeps its full strength (turnPages.css).
+  expect([...host.querySelectorAll('.m-save-go.loading')]).toEqual([row()]);
   // A browser takes the focus from the row while it is off; happy-dom doesn't.
   (document.activeElement as HTMLElement).blur();
   await act(async () => answer(new Response('', { status: 500 })));
   await settled(() => expect(row().disabled).toBe(false));
   expect(document.activeElement).toBe(row());
+  expect(host.querySelector('.m-save-go.loading')).toBeNull();
 });
 
 it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {

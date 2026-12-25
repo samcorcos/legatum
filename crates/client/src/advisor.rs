@@ -14,7 +14,7 @@
 //! The plan is the caller's (the native session asks the Hard brain for this seat, as the web's
 //! `advisor_orders` does), so this stays a pure function of what is on screen.
 
-use crate::pickers::{item_name, unit_name};
+use crate::pickers::{item_name, on_held_tile, unit_name};
 use crate::plan::{Decision, pending_decisions, research_chosen, unit_action, wonder_elsewhere};
 use crate::rel::team_of;
 use legatum_core::data::{attacks_in_melee, building_stats_for, tech_name};
@@ -1247,6 +1247,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                let item = item.map(|i| on_held_tile(city, i));
                 // One world wonder at a time: with another city's queued, the planned one can't be built.
                 let item = item.filter(|i| {
                     !legatum_core::data::is_great_work_item(*i)

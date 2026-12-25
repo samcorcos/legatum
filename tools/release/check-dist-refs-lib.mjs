@@ -10,7 +10,13 @@ export function refsIn(text, ext) {
     // Side-effect imports are dependency edges too (Vite emits import"./chunk.js").
     add(/\bimport\s*(["'])(\.{1,2}\/[^"']+)\1/g, 2);
     add(/\bfrom\s*(["'])(\.{1,2}\/[^"']+)\1/g, 2);
-    // Vite's preload list (__vite__mapDeps) names chunks and styles from the site root: "assets/x.css".
+    // Vite emits chunk-relative paths with base './'. Only read the cached preload
+    // array, not arbitrary strings in the bundle or calls with dependency indexes.
+    const lists = /\b__vite__mapDeps\s*=\s*\([^;[\]]*?([\w$]+)\.f\s*\|\|\s*\(\s*\1\.f\s*=\s*\[([^\]]*)\]/g;
+    for (const [, , list] of text.matchAll(lists)) {
+      for (const [, , path] of list.matchAll(/(["'])(\.{1,2}\/[\w./-]+\.(?:m?js|css))\1/g)) out.push(path);
+    }
+    // Root-based builds use "assets/x.css".
     add(/(["'`])(assets\/[A-Za-z0-9_.-]+\.[a-z0-9]+)\1/g, 2);
   } else if (ext === '.css') {
     add(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, 2);

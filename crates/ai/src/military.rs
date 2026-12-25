@@ -177,7 +177,7 @@ impl Planner<'_> {
         // Gene `siege_stance`: shoot a city down that the shooters can zero within a few turns.
         self.pass("siege_stance_cities");
         self.siege_stance_cities(&army);
-        if self.faction != Faction::Sparta || self.decisions.siege_storm_first == 0 {
+        if self.faction != Faction::Sparta {
             self.pass("siege_war");
             self.siege_war(&army, true);
         }
@@ -226,7 +226,7 @@ impl Planner<'_> {
         self.pillage_standing(&army);
         // Let Sparta's sorties, rush siege and coordinated assault take their units first.
         // The early siege then moves only unused shooters toward a running campaign.
-        if self.faction == Faction::Sparta && self.decisions.siege_storm_first > 0 {
+        if self.faction == Faction::Sparta {
             self.pass("siege_war#2");
             self.siege_war(&army, true);
         }
@@ -259,7 +259,7 @@ impl Planner<'_> {
         self.seize_open_city(&army);
         // Gene `war_siege`: after home defence, every war the plan fights sieges a city or
         // strikes field units before the campaign's safe staging parks the army.
-        if self.faction != Faction::Sparta || self.decisions.siege_storm_first == 0 {
+        if self.faction != Faction::Sparta {
             self.pass("siege_war#3");
             self.siege_war(&army, false);
         }
@@ -292,7 +292,7 @@ impl Planner<'_> {
         }
         // A storm or staged expedition owns its melee wing first. Unused troops still
         // answer the war's siege objective after the campaign pass.
-        if self.faction == Faction::Sparta && self.decisions.siege_storm_first > 0 {
+        if self.faction == Faction::Sparta {
             self.pass("siege_war#3");
             self.siege_war(&army, false);
         }
@@ -431,7 +431,7 @@ impl Planner<'_> {
     /// Rules-50 seed 21999: Karakorum has two land neighbours, one held by Egypt's own CombatDrone
     /// with two more Drones behind it, and stayed at 0 HP for 888 turns.
     pub(crate) fn storm_fallen(&mut self, army: &[&UnitView]) {
-        if self.decisions.storm_fallen == 0 || !self.hard_defense() || self.takes_no_cities() {
+        if self.decisions.storm_fallen == 0 || !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -483,7 +483,7 @@ impl Planner<'_> {
             // ordinary strike and assault passes can stage there and keep their own timing.
             let blocked = c.pos.ring(1).into_iter().all(|h| {
                 v.index(h).is_none_or(|i| {
-                    self.ctx.land_region[i].is_none()
+                    !self.ctx.is_passable_land(i)
                         || self.ctx.move_cost(h).is_none()
                         || self.ctx.occupied[i]
                 })
@@ -566,7 +566,7 @@ impl Planner<'_> {
                 self.ctx.move_cost(h).is_some()
                     && !self.ctx.hostile_at[i]
                     && !self.ctx.neutral_at[i]
-                    && self.ctx.land_region[i].is_some()
+                    && self.ctx.is_passable_land(i)
             })
         };
         let starts: Vec<Hex> = city
@@ -619,7 +619,7 @@ impl Planner<'_> {
     /// free field units within reach of the most open city at war, the runaway's first, go
     /// at it together.
     pub(crate) fn seize_open_city(&mut self, army: &[&UnitView]) {
-        if !self.hard_defense() || self.takes_no_cities() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -817,11 +817,7 @@ impl Planner<'_> {
     /// nearby Barbarian units/camps while at peace with rivals so Rome earns early level-1
     /// founders instead of stalling at 1–2 cities.
     fn rome_barbarian_xp_hunt(&mut self, army: &[&UnitView]) {
-        if self.faction != Faction::Rome
-            || !self.hard_defense()
-            || self.decisions.roman_founders == 0
-            || !self.rome_wants_more_cities()
-        {
+        if self.faction != Faction::Rome || !self.hard_defense() || !self.rome_wants_more_cities() {
             return;
         }
         let v = self.view();
@@ -1106,7 +1102,7 @@ impl Planner<'_> {
     /// nearest barbarian unit or camp within 8 hexes (user, 2026-10-07: "the AI just needs to
     /// be better at getting units more experience").
     fn drill_veterans(&mut self, army: &[&UnitView], seek: bool) {
-        let roman = self.faction == Faction::Rome && self.decisions.roman_founders > 0;
+        let roman = self.faction == Faction::Rome;
         let count = if roman {
             4
         } else {
@@ -1292,7 +1288,6 @@ impl Planner<'_> {
     fn drill_rome_opening_close_barbarians(&mut self, army: &[&UnitView]) {
         if self.faction != Faction::Rome
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.ctx.own_cities.len() > 2
             || !self.rome_opening_city().is_some_and(|c| !c.walls)
         {
@@ -1811,9 +1806,6 @@ impl Planner<'_> {
     }
 
     fn occupy_rush_city(&mut self, army: &[&UnitView]) {
-        if self.takes_no_cities() {
-            return;
-        }
         if !self.rushing() {
             return;
         }
@@ -2025,9 +2017,6 @@ impl Planner<'_> {
     /// Coordinate the whole local force, including archers that already fired. A
     /// siege must not dissolve when the general planner reserves half its support.
     fn rush_siege(&mut self, army: &[&UnitView]) {
-        if self.takes_no_cities() {
-            return;
-        }
         if !self.rushing() {
             return;
         }
@@ -2222,17 +2211,35 @@ impl Planner<'_> {
 
     /// A tile the unit may stand on: not reserved, and not held by another friendly military
     /// unit or anything hostile.
+    #[inline]
     pub(crate) fn free_tile_for(&self, u: &UnitView, h: Hex) -> bool {
-        if h == u.pos {
-            return !self.mil_dest.contains(&h);
-        }
         let Some(i) = self.ctx.view.index(h) else {
             return false;
         };
+        if h == u.pos {
+            return !self.mil_dest.contains_index(i);
+        }
         !self.ctx.occupied[i]
-            && self.ctx.move_costs[i].is_some()
-            && self.ctx.reachable(u.pos, h)
-            && !self.mil_dest.contains(&h)
+            && self.ctx.move_costs[i] != 0
+            && !self.mil_dest.contains_index(i)
+            && self.ctx.reachable_to_index(u.pos, i)
+    }
+
+    #[inline]
+    pub(crate) fn free_tile_for_index(
+        &self,
+        u_idx: Option<usize>,
+        u_region: u32,
+        i: usize,
+    ) -> bool {
+        if u_idx == Some(i) {
+            return !self.mil_dest.contains_index(i);
+        }
+        !self.ctx.occupied[i]
+            && self.ctx.move_costs[i] != 0
+            && !self.mil_dest.contains_index(i)
+            && u_region != 0
+            && self.ctx.move_region[i] == u_region
     }
 
     pub(crate) fn hold_or_upgrade(&mut self, u: &UnitView) {
@@ -3302,9 +3309,6 @@ impl Planner<'_> {
     /// beside a safe ruin step onto it this turn rather than walking away; the unbounded pass
     /// later competes with routine garrisons and resting.
     fn collect_ruins(&mut self, army: &[&UnitView], max_distance: Option<i32>) {
-        if self.decisions.ruin_collect == 0 {
-            return;
-        }
         let adjacent_only = max_distance == Some(1);
         let ruins: Vec<Hex> = self
             .ctx
@@ -3471,7 +3475,7 @@ impl Planner<'_> {
             });
         }
         for c in &ctx.enemy_cities {
-            if self.takes_no_cities() || !self.assessed_campaign_allowed(c) {
+            if !self.assessed_campaign_allowed(c) {
                 continue;
             }
             if !c.visible && !include_fogged_cities {
@@ -4240,11 +4244,13 @@ impl Planner<'_> {
     }
 
     pub(crate) fn has_reachable_enemy_city(&self) -> bool {
-        self.ctx.enemy_cities.iter().any(|e| {
-            self.ctx
-                .own_cities
-                .iter()
-                .any(|c| self.ctx.reachable(c.pos, e.pos))
+        *self.has_reachable_enemy_city_cache.get_or_init(|| {
+            self.ctx.enemy_cities.iter().any(|e| {
+                self.ctx
+                    .own_cities
+                    .iter()
+                    .any(|c| self.ctx.reachable(c.pos, e.pos))
+            })
         })
     }
 
@@ -4255,10 +4261,15 @@ impl Planner<'_> {
         let Some(i) = self.view().index(pos) else {
             return self.compute_safe_campaign_tile(pos);
         };
+        self.safe_campaign_tile_index(i)
+    }
+
+    #[inline]
+    pub(crate) fn safe_campaign_tile_index(&self, i: usize) -> bool {
         if let Some(safe) = self.safe_memo.borrow().get(i).copied().flatten() {
             return safe;
         }
-        let safe = self.compute_safe_campaign_tile(pos);
+        let safe = self.exposure_at_index(i) == 0 && self.outside_remembered_reach_index(i);
         let mut memo = self.safe_memo.borrow_mut();
         if memo.is_empty() {
             memo.resize(self.view().tiles.len(), None);
@@ -4286,7 +4297,60 @@ impl Planner<'_> {
         })
     }
 
+    fn build_remembered_reach_grid(&self) -> Vec<bool> {
+        let v = self.view();
+        let w = v.width;
+        let h_dim = v.height;
+        let mut inside = vec![false; v.tiles.len()];
+        for o in &self.ctx.remembered_threats {
+            let stats = v
+                .rule_experiments
+                .unit_stats_for(v.faction_of(o.owner), o.kind);
+            let ranged_r = if stats.ranged > 0 { stats.range } else { -1 };
+            let moves_r = forecast_moves(v, o.owner, o.kind);
+            if let Some(oi) = v.index(o.pos) {
+                if ranged_r >= 0 {
+                    legatum_core::settlement::for_each_within(w, h_dim, oi, ranged_r, |j| {
+                        inside[j] = true;
+                    });
+                }
+                let o_reg = self.ctx.move_region[oi];
+                if o_reg != 0 && moves_r >= 0 {
+                    legatum_core::settlement::for_each_within(w, h_dim, oi, moves_r, |j| {
+                        if self.ctx.move_region[j] == o_reg {
+                            inside[j] = true;
+                        }
+                    });
+                }
+            } else if ranged_r >= 0 {
+                for (j, slot) in inside.iter_mut().enumerate() {
+                    if o.pos.distance(self.ctx.hex_at(j)) <= ranged_r {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+        inside
+    }
+
+    #[inline]
+    pub(crate) fn outside_remembered_reach_index(&self, i: usize) -> bool {
+        if self.ctx.remembered_threats.is_empty() {
+            return true;
+        }
+        let grid = self
+            .remembered_reach_grid
+            .get_or_init(|| self.build_remembered_reach_grid());
+        !grid[i]
+    }
+
     pub(crate) fn outside_remembered_reach(&self, pos: Hex) -> bool {
+        if self.ctx.remembered_threats.is_empty() {
+            return true;
+        }
+        if let Some(i) = self.view().index(pos) {
+            return self.outside_remembered_reach_index(i);
+        }
         self.ctx.remembered_threats.iter().all(|o| {
             let stats = self
                 .view()
@@ -4319,8 +4383,11 @@ impl Planner<'_> {
         let reach = &*reach;
         // find_path_by_index reads only the map's geometry; costs come from the closures.
         let map = self.movement_map();
-        let safe_at = |idx: usize, h: Hex| {
-            if u.kind == UnitKind::Scout {
+        let u_idx = map.index(u.pos);
+        let u_region = u_idx.map_or(0, |ui| self.ctx.move_region[ui]);
+        let is_scout = u.kind == UnitKind::Scout;
+        let safe_at_idx = |idx: usize| {
+            if is_scout {
                 {
                     let memo = reach.safe_tile.borrow();
                     if let Some(&v) = memo.get(idx)
@@ -4329,7 +4396,7 @@ impl Planner<'_> {
                         return v == 2;
                     }
                 }
-                let ok = self.safe_scout_tile(u, h);
+                let ok = self.safe_scout_tile(u, map.hex_at(idx));
                 let mut memo = reach.safe_tile.borrow_mut();
                 if memo.is_empty() {
                     memo.resize(map.len(), 0);
@@ -4337,19 +4404,20 @@ impl Planner<'_> {
                 memo[idx] = if ok { 2 } else { 1 };
                 ok
             } else {
-                self.safe_campaign_tile(h)
+                self.safe_campaign_tile_index(idx)
             }
         };
         let safe = |h: Hex| {
             map.index(h)
-                .map_or_else(|| self.safe_campaign_tile(h), |idx| safe_at(idx, h))
+                .map_or_else(|| self.safe_campaign_tile(h), safe_at_idx)
         };
         if to == u.pos {
             return safe(to).then_some(to);
         }
         let cost_idx = |_ai: usize, bi: usize| {
-            let h = map.hex_at(bi);
-            self.ctx.move_costs[bi].filter(|_| self.free_tile_for(u, h))
+            self.ctx
+                .move_cost_at(bi)
+                .filter(|_| self.free_tile_for_index(u_idx, u_region, bi))
         };
         let index = map.index(to);
         let blocked = |set: &std::cell::OnceCell<Vec<bool>>| {
@@ -4363,15 +4431,14 @@ impl Planner<'_> {
         if blocked(&reach.safe) {
             debug_assert!(
                 legatum_core::path::find_path_by_index(map, u.pos, to, |ai, bi| {
-                    cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)))
+                    cost_idx(ai, bi).filter(|_| safe_at_idx(bi))
                 })
                 .is_none(),
                 "safe flood excludes a goal with a safe path"
             );
             return None;
         }
-        let safe_cost_idx =
-            |ai: usize, bi: usize| cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)));
+        let safe_cost_idx = |ai: usize, bi: usize| cost_idx(ai, bi).filter(|_| safe_at_idx(bi));
         let safe_step =
             || match legatum_core::path::find_path_by_index(map, u.pos, to, safe_cost_idx) {
                 Some(path) => path.first().copied(),
@@ -4382,10 +4449,25 @@ impl Planner<'_> {
                     None
                 }
             };
-        let danger_nearby = u
-            .pos
-            .within_iter(u.max_moves)
-            .any(|h| map.index(h).is_some_and(|idx| !safe_at(idx, h)));
+        let danger_nearby = if let Some(ui) = u_idx {
+            let mut danger = false;
+            legatum_core::settlement::for_each_within(
+                map.width,
+                map.height,
+                ui,
+                u.max_moves,
+                |idx| {
+                    if !danger && !safe_at_idx(idx) {
+                        danger = true;
+                    }
+                },
+            );
+            danger
+        } else {
+            u.pos
+                .within_iter(u.max_moves)
+                .any(|h| map.index(h).is_some_and(|idx| !safe_at_idx(idx)))
+        };
         // With danger nearby the answer is the safe route's first step whatever the
         // unfiltered route is (no unfiltered route means no safe one either).
         if danger_nearby {
@@ -4408,21 +4490,19 @@ impl Planner<'_> {
     /// `data::HOPLITE_PHALANX_STRENGTH`): a neighbour that holds another of our Hoplites now or
     /// is in `reserved` (tiles taken this turn). Gene `phalanx_formation`; false for any other unit.
     fn phalanx_spot_among(&self, u: &UnitView, h: Hex, reserved: &crate::analysis::HexSet) -> bool {
-        self.decisions.phalanx_formation != 0
-            && legatum_core::data::is_hoplite_rules(
-                self.view().rule_experiments.faction_rules_off,
-                self.faction,
-                u.kind,
-            )
-            && h.neighbors().into_iter().any(|n| {
-                n != u.pos
-                    && (reserved.contains(&n)
-                        || self
-                            .ctx
-                            .own_units
-                            .iter()
-                            .any(|o| o.id != u.id && o.pos == n && o.kind == u.kind))
-            })
+        legatum_core::data::is_hoplite_rules(
+            self.view().rule_experiments.faction_rules_off,
+            self.faction,
+            u.kind,
+        ) && h.neighbors().into_iter().any(|n| {
+            n != u.pos
+                && (reserved.contains(&n)
+                    || self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .any(|o| o.id != u.id && o.pos == n && o.kind == u.kind))
+        })
     }
 
     pub(crate) fn phalanx_spot(&self, u: &UnitView, h: Hex) -> bool {
@@ -4485,9 +4565,6 @@ impl Planner<'_> {
     /// split its defence; the assault itself keeps every forecast gate (user, 2026-10-17: "at a
     /// minimum, if part of a coalition, open up another front").
     fn open_front(&self, army: &[&UnitView], against: TeamId) -> Option<Hex> {
-        if self.decisions.coalition_front == 0 || self.takes_no_cities() {
-            return None;
-        }
         let v = self.view();
         self.ctx
             .enemy_cities
@@ -4538,10 +4615,9 @@ impl Planner<'_> {
         against: Option<TeamId>,
         contain: bool,
     ) -> Option<Hex> {
-        if self.takes_no_cities()
-            || (self.faction == Faction::Germany
-                && self.difficulty != legatum_core::AiDifficulty::Hard
-                && !contain)
+        if self.faction == Faction::Germany
+            && self.difficulty != legatum_core::AiDifficulty::Hard
+            && !contain
         {
             return None;
         }
@@ -4601,7 +4677,6 @@ impl Planner<'_> {
                 // that the campaign layer will abandon on the next turn.
                 if contain
                     && self.decisions.contain_march_outlook > 0
-                    && self.decisions.contain_commit > 0
                     && self.campaign_outlook(city).is_none()
                 {
                     return None;
@@ -4777,9 +4852,6 @@ impl Planner<'_> {
     /// distinct tiles just outside strike range of the weakest nearby enemy city they could
     /// take together; `attack_targets` storms it once enough of them have arrived.
     fn campaign(&mut self, army: &[&UnitView]) {
-        if self.takes_no_cities() {
-            return;
-        }
         let undefended = self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
             if self.rush_ignores_home_barbarians(i) {
                 return false;
@@ -5068,10 +5140,7 @@ impl Planner<'_> {
             // ring when fewer than two spawn tiles are left (goals-3 stalls: a rich 9-VP
             // empire couldn't buy the Army title for 600 turns because its idle army filled
             // every city's ring).
-            if self.hard_defense()
-                && self.decisions.endgame_push > 0
-                && u.pos.distance(city.pos) == 1
-            {
+            if self.hard_defense() && u.pos.distance(city.pos) == 1 {
                 let free = std::iter::once(city.pos)
                     .chain(city.pos.neighbors())
                     .filter(|h| {

@@ -1,8 +1,9 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useCoarsePointer } from './useCoarsePointer';
-import { BreakdownTable, Icon, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
+import { BreakdownTable, Icon, signed, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
 import { Amounts } from './Amounts';
+import { thousands } from '../score';
 
 type Placement = 'bottom' | 'top' | 'left' | 'right';
 type Mode = 'hover' | 'pinned' | null;
@@ -76,7 +77,7 @@ function summarize(table: ReactElement | null): string | null {
   if (!table) return null;
   if (table.type === BreakdownTable) {
     const { b, title, unit } = table.props as Parameters<typeof BreakdownTable>[0];
-    return `${title ?? 'Total'}: ${b.total}${unit ? ` ${unit}` : ''}`;
+    return `${title ?? 'Total'}: ${b.total < 0 ? signed(b.total) : thousands(b.total)}${unit ? ` ${unit}` : ''}`;
   }
   if (table.type === YieldSourceTable) {
     const { yields, k } = table.props as Parameters<typeof YieldSourceTable>[0];
@@ -243,18 +244,22 @@ export function Tip({
       else if (ref.current) setRect(ref.current.getBoundingClientRect());
     };
     const reposition = () => { if (modeRef.current && ref.current) setRect(ref.current.getBoundingClientRect()); };
+    // A phone sheet or tray slides in: a tip placed on the way is measured again where it stops.
+    const settled = (e: AnimationEvent) => { if ((e.target as Element).matches('.m-sheet, .m-tray')) reposition(); };
     // A hover tip whose trigger leaves the view without a scroll (a panel collapses, a list reflows) goes too.
     const gone = mode === 'hover' && ref.current && typeof IntersectionObserver !== 'undefined'
       ? new IntersectionObserver((entries) => { if (entries.some((x) => !x.isIntersecting && x.boundingClientRect.width > 0)) close(); })
       : null;
     if (gone && ref.current) gone.observe(ref.current);
     window.addEventListener('resize', reposition);
+    document.addEventListener('animationend', settled, true);
     document.addEventListener('scroll', scrolled, true);
     document.addEventListener('keydown', dismiss, true);
     document.addEventListener('pointerdown', outside, true);
     return () => {
       gone?.disconnect();
       window.removeEventListener('resize', reposition);
+      document.removeEventListener('animationend', settled, true);
       document.removeEventListener('scroll', scrolled, true);
       document.removeEventListener('keydown', dismiss, true);
       document.removeEventListener('pointerdown', outside, true);

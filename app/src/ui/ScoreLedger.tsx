@@ -68,14 +68,14 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
     return <div className="sl-cell">
       <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
       <small className="sl-under">{scoring.map((s) => s.name).join(', ')}</small>
-      {e.isMe && ownGoalHere && !ownScored && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={g.progress.label}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
+      {e.isMe && ownGoalHere && !ownScored && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={`${g.name}: ${g.progress.label}`}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
     </div>;
   }
   const publicLine = g.facts[0]?.label;
   return <div className="sl-cell" title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}`}>
     <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
     <small className="sl-under">{g.name}</small>
-    {e.isMe && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={g.progress.label}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
+    {e.isMe && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={`${g.name}: ${g.progress.label}`}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
     {!e.isMe && publicLine && <small className="sl-public">{publicLine.replace(/ \(public count\)$/, '')}</small>}
   </div>;
 }
@@ -264,7 +264,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const columns = model.rows.flatMap((row) => row.members.map((e) => ({ row, e })));
   const n = columns.length;
   const { kept, held, eras } = rowsOf(model);
-  const target = model.rows[0]?.target ?? 10;
+  const target = (model.rows.find((r) => r.isMine) ?? model.rows[0])?.target ?? 10;
 
   const renderRow = (r: Row) => {
     const isOpen = open === r.id;
@@ -307,7 +307,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     </div>
     {view && isScoreGame(view)
       ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
-      : <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
+      : <p className="sl-win">Hold <b>{target} VP</b> for 10 turns to win. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
     <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 

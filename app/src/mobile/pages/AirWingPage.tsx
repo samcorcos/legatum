@@ -4,20 +4,21 @@
 // with it, Rebase as a row per city, the upgrade as orbs, and Disband as red text armed by a second tap. Its orders and
 // their state are the desktop card's own (airWing.ts::airChoices, airUpgrades), never re-derived here.
 import { useEffect, useRef, useState } from 'react';
-import { airChoices, airRestingHeal, airUpgrades, guardRange, upgradeEffect } from '../../airWing';
+import { airChoices, airRestingHeal, airUpgrades, guardRange, upgradeEffect, withoutAsk } from '../../airWing';
 import { renameUnit } from '../../commands';
 import { RULES, itemName, siegeBonusOf, unitStatsFor } from '../../data';
 import { distance } from '../../hex';
 import { feel } from '../../feel';
 import { airOrderPlane, clearAirOrder, pendingRenameOrder, setAirOrder } from '../../orders';
 import { perkName, perkSummary } from '../../promotion';
-import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
+import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT, unitNeed } from '../../resources';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { AircraftView, CityView, Order, PlayerView } from '../../types';
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
 import { Icon, Tip } from '../../ui/index';
 import { RecordTally } from '../../ui/TallyMarks';
+import { openNameField, useConnectionOver } from '../shared';
 import { OrbButton } from '../trays/UnitTray';
 import type { Orb } from '../trays/unitOrbs';
 import '../trays/combat.css';
@@ -40,12 +41,13 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   const input = useRef<HTMLInputElement>(null);
   const disarm = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(disarm.current), []);
-  useEffect(() => { if (editing) { input.current?.focus(); input.current?.select(); } }, [editing]);
+  useEffect(() => { if (editing && input.current) openNameField(input.current); }, [editing]);
 
   const faction = view.players.find((p) => p.id === plane.owner)?.faction;
   const kindName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
   const planeName = pendingRenameOrder(orders, plane.id)?.name ?? plane.name ?? null;
   const name = planeName ?? kindName;
+  const quiet = useConnectionOver();
   const c = airChoices(view, city, plane, orders, errors, held, null, readOnly);
   const mine = plane.owner === view.me && !readOnly;
   const over = !mine || view.finished;
@@ -108,7 +110,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-unit-page m-air-page" role="dialog" aria-label={name} data-testid="air-wing-page" data-game-overlay="" data-dismissible="unit-page" data-plane={plane.id}>
       <header className="m-unit-head">
-        {art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
+        {editing ? null : art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
         <span className="m-unit-who">
           {editing ? (
             <form className="m-rename" data-testid="air-rename-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -118,7 +120,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
               <button type="submit" className="m-btn" data-testid="air-rename-save">Save</button>
             </form>
           ) : (
-            <span className="m-unit-name">
+            <span className="m-unit-name" style={{ ['--word' as string]: longestWord(name) }}>
               <h2>{name}</h2>
               {canRename && <button type="button" className="m-link m-rename-btn" data-testid="air-rename-btn" data-advisor-target="renameVeteran"
                 onClick={() => { setDraft(planeName ?? ''); setEditing(true); feel.select(); }}>{planeName ? 'Rename' : 'Name it'}</button>}
@@ -135,7 +137,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
             <small>{t.word}</small>
           </Tip>)}
         </div>
-        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{c.status}{plane.unsupplied ? ` · No ${plane.unsupplied}: half strength` : ''}</p>}
+        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied ? ` · No ${plane.unsupplied}: half strength` : ''}</p>}
         {((plane.promotions?.length ?? 0) > 0 || (plane.record?.battles ?? 0) > 0) && <div className="m-unit-record" data-testid="air-record">
           {(plane.promotions?.length ?? 0) > 0 && <ul className="m-chips">
             {plane.promotions!.map((perk) => <li key={perk}><Tip as="span" className="m-chip" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>{perkName(perk)}</Tip></li>)}
@@ -151,7 +153,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
               return <li key={a.id}><button type="button" className="m-row" data-testid={`air-page-plane-${a.id}`}
                 onClick={() => { onClose(); useGame.getState().select({ kind: 'air', id: a.id }, true); feel.select(); }}>
                 {thumb ? <img className="m-row-art" src={thumb} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
-                <span className="m-row-text"><span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b></span><small>{ac.status}</small></span>
+                <span className="m-row-text"><span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b></span><small>{quiet ? withoutAsk(ac.status) : ac.status}</small></span>
                 <span className="m-row-val"><Icon name="mark-heal" size={14} /><b className={a.hp < 35 ? 'm-neg' : undefined}>{a.hp}</b></span>
               </button></li>;
             })}

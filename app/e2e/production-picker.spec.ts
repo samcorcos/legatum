@@ -60,12 +60,12 @@ test('a population-1 city greys out its Settler, says why with the growth foreca
   await expect(panel).toBeVisible();
 });
 
-test('banked progress shows on its card and in the city, and switching says what stays banked', async ({ page }) => {
+test('kept progress shows on its card and in the city, and switching says what is kept', async ({ page }) => {
   const panel = await openCity(page, (c) => Object.assign(c, { population: 3, producing: { kind: 'Unit', unit: 'Spearman' }, prod: 12, productionQueue: [],
     productionBanked: [{ item: { kind: 'Unit', unit: 'Settler' }, progress: 38 }] }));
-  await expect(panel.locator('.production-choice[data-item="u:Settler"] .prod-cost')).toHaveText(/^38\/\d+ banked$/);
+  await expect(panel.locator('.production-choice[data-item="u:Settler"] .prod-cost')).toHaveText(/^38\/\d+ kept$/);
   await expect(panel.locator('.production-choice[data-item="u:Spearman"] .prod-cost')).toHaveText(/^12\/\d+ so far$/);
-  await expect(panel.getByTestId('city-banked')).toHaveText(/^Banked Settler 38\/\d+$/);
+  await expect(panel.getByTestId('city-banked')).toHaveText(/^Kept Settler 38\/\d+$/);
   await panel.getByRole('button', { name: 'Build Settler', exact: true }).click();
   expect(await productionOrders(page)).toEqual([expect.objectContaining({ type: 'SetProductionQueue', queue: [{ kind: 'Unit', unit: 'Settler' }] })]);
   await page.evaluate(() => {

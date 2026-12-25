@@ -1605,9 +1605,68 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
     view_detail(state, me, true)
 }
 
+/// Viewer-independent diplomacy facts for one fixed `GameState`, cached on `PublicView` so
+/// building all seats' views computes coalition/pact targets, near-victory teams, resource
+/// transfers, and exportable spare supply once per turn instead of per seat.
+#[derive(Debug)]
+pub(crate) struct PublicDiplomacy {
+    coalition: Option<coalition::CoalitionView>,
+    pact_target: Option<TeamId>,
+    near_victory_teams: Vec<TeamId>,
+    effective_transfers: Vec<(PlayerId, PlayerId, crate::resources::Resource, i32, u32)>,
+    exportable_spare: BTreeMap<PlayerId, [i32; crate::resources::Resource::ALL.len()]>,
+}
+
+impl PublicDiplomacy {
+    pub(crate) fn new(state: &GameState) -> Self {
+        let Some(d) = &state.diplomacy else {
+            return Self {
+                coalition: None,
+                pact_target: None,
+                near_victory_teams: Vec::new(),
+                effective_transfers: Vec::new(),
+                exportable_spare: BTreeMap::new(),
+            };
+        };
+        let coalition = coalition::from_state(state);
+        let pact_target = if d.pact.is_none() {
+            pact::pact_target(state)
+        } else {
+            None
+        };
+        let near_victory_teams = state
+            .teams()
+            .into_iter()
+            .filter(|&t| crate::scoring::near_victory(state, t))
+            .collect();
+        let effective_transfers = crate::resources::effective_resource_transfers(state);
+        let exportable_spare = if state.setup.deals {
+            crate::resources::exportable_spare_all(state, &effective_transfers)
+        } else {
+            BTreeMap::new()
+        };
+        Self {
+            coalition,
+            pact_target,
+            near_victory_teams,
+            effective_transfers,
+            exportable_spare,
+        }
+    }
+}
+
 /// Like [`view`], skipping `coalition::exploration` (a UI-only sight tally never read by AI
 /// brains) when `full` is false (`view::ViewDetail::Decisions`).
 pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> DiplomacyView {
+    view_detail_with_public(state, me, full, None)
+}
+
+pub(crate) fn view_detail_with_public(
+    state: &GameState,
+    me: PlayerId,
+    full: bool,
+    public: Option<&PublicDiplomacy>,
+) -> DiplomacyView {
     let team = state.team_of(me);
     let Some(d) = &state.diplomacy else {
         return DiplomacyView {
@@ -1762,6 +1821,95 @@ pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> Diplom
             }
         })
         .collect();
+    let upkeep_waivers = match public {
+        Some(pub_dip) => state
+            .teams()
+            .into_iter()
+            .filter(|&t| t != team && state.team_alive(t))
+            .filter_map(|t| {
+                let waiver = pub_dip.near_victory_teams.iter().copied().find(|&n| {
+                    n != team && n != t && (state.teams_at_war(team, n) || state.teams_at_war(t, n))
+                })?;
+                Some((t, waiver))
+            })
+            .collect(),
+        None => state
+            .teams()
+            .into_iter()
+            .filter(|&t| t != team && state.team_alive(t))
+            .filter_map(|t| Some((t, upkeep_waived_by(state, team, t)?)))
+            .collect(),
+    };
+    let effective_resource_transfers = match public {
+        Some(pub_dip) => pub_dip
+            .effective_transfers
+            .iter()
+            .filter_map(|&(from, to, resource, delivered, _)| {
+                if delivered <= 0 {
+                    None
+                } else if to == me {
+                    Some((from, resource, delivered))
+                } else if from == me {
+                    Some((to, resource, -delivered))
+                } else {
+                    None
+                }
+            })
+            .collect(),
+        None => crate::resources::effective_resource_transfers(state)
+            .into_iter()
+            .filter_map(|(from, to, resource, delivered, _)| {
+                if delivered <= 0 {
+                    None
+                } else if to == me {
+                    Some((from, resource, delivered))
+                } else if from == me {
+                    Some((to, resource, -delivered))
+                } else {
+                    None
+                }
+            })
+            .collect(),
+    };
+    let spare_supply = if state.setup.deals {
+        match public {
+            Some(pub_dip) => {
+                let viewer_techs = &state.player(me).techs;
+                state
+                    .players
+                    .iter()
+                    .filter_map(|p| {
+                        if !p.alive {
+                            return None;
+                        }
+                        if p.team != team && !d.met(team, p.team) {
+                            return None;
+                        }
+                        let counts = pub_dip.exportable_spare.get(&p.id)?;
+                        let mut s = BTreeMap::new();
+                        for r in crate::resources::Resource::STRATEGIC {
+                            if crate::resources::known_to(r, viewer_techs)
+                                && crate::resources::known_to(r, &p.techs)
+                            {
+                                s.insert(r, counts[r as usize]);
+                            }
+                        }
+                        (!s.is_empty()).then_some((p.id, s))
+                    })
+                    .collect()
+            }
+            None => state
+                .players
+                .iter()
+                .filter_map(|p| {
+                    let s = crate::resources::public_spare_supply(state, me, p.id);
+                    (!s.is_empty()).then_some((p.id, s))
+                })
+                .collect(),
+        }
+    } else {
+        BTreeMap::new()
+    };
     DiplomacyView {
         replies: d
             .replies
@@ -1769,8 +1917,11 @@ pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> Diplom
             .filter(|r| r.proposal.from == team || r.proposal.to == team)
             .cloned()
             .collect(),
-        coalition: coalition::from_state(state),
-        pact: pact::view(state, d, me),
+        coalition: match public {
+            Some(pub_dip) => pub_dip.coalition.clone(),
+            None => coalition::from_state(state),
+        },
+        pact: pact::view_with_target(state, d, me, public.map(|p| p.pact_target)),
         exploration: if full {
             coalition::exploration(state, me)
         } else {
@@ -1785,12 +1936,7 @@ pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> Diplom
             .filter(|b| effective < b.until)
             .cloned()
             .collect(),
-        upkeep_waivers: state
-            .teams()
-            .into_iter()
-            .filter(|&t| t != team && state.team_alive(t))
-            .filter_map(|t| Some((t, upkeep_waived_by(state, team, t)?)))
-            .collect(),
+        upkeep_waivers,
         queued: Vec::new(),
         legacy: false,
         relations: d.relations.clone(),
@@ -1827,32 +1973,8 @@ pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> Diplom
             .filter(|r| state.team_of(r.from) == team || state.team_of(r.to) == team)
             .cloned()
             .collect(),
-        effective_resource_transfers: crate::resources::effective_resource_transfers(state)
-            .into_iter()
-            .filter_map(|(from, to, resource, delivered, _)| {
-                if delivered <= 0 {
-                    None
-                } else if to == me {
-                    Some((from, resource, delivered))
-                } else if from == me {
-                    Some((to, resource, -delivered))
-                } else {
-                    None
-                }
-            })
-            .collect(),
-        spare_supply: if state.setup.deals {
-            state
-                .players
-                .iter()
-                .filter_map(|p| {
-                    let s = crate::resources::public_spare_supply(state, me, p.id);
-                    (!s.is_empty()).then_some((p.id, s))
-                })
-                .collect()
-        } else {
-            BTreeMap::new()
-        },
+        effective_resource_transfers,
+        spare_supply,
         deals: state.setup.deals,
         actions,
     }

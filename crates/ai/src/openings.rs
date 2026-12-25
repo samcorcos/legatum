@@ -935,9 +935,7 @@ impl Brain for OpeningBrain {
     }
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
-        if self.base.decisions.air_wrapper_orders > 0 {
-            self.base.add_air_orders(view, orders);
-        }
+        self.base.add_air_orders(view, orders);
     }
 
     fn suggest_deal_gold(

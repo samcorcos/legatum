@@ -124,6 +124,9 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   const sheet = $('offer-sheet')!;
   expect(sheet.querySelector('h2')!.textContent).toMatch(/Open Borders/);
   expect(sheet.querySelectorAll('.m-btn.pri')).toHaveLength(1);
+  // Each side's right to enter is said once, in the terms.
+  expect([...sheet.querySelectorAll('.m-offer-terms li')].map((li) => li.textContent)).toEqual(['+Gain: Your units may enter their land', '·Their units may enter yours. Either side can close the borders for free']);
+  expect(sheet.querySelector('.m-offer-def')).toBeNull();
   // No counter-offer: core refuses a new offer while theirs is open.
   expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Accept']);
   act(() => $('offer-accept')!.click());

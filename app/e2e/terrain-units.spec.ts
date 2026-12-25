@@ -4,10 +4,9 @@
 //    one Spearman on each terrain, plus a forest cluster of four seats, a Scout and a Settler, at both zooms;
 //  - a contrast check: the static Spearman's stone base or the default painterly Spearman's ground ring, and its vellum
 //    halo, must each differ in luminance from the bare terrain just outside the halo.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
@@ -23,25 +22,6 @@ type SpriteWindow = Window & { __legatumUnitAnimStats?: () => { drawnBySlug: Rec
 const shots = process.env.UNIT_SHOTS ? path.resolve(process.env.UNIT_SHOTS) : null;
 const prefix = process.env.UNIT_PREFIX ?? 'after';
 const query = (process.env.UNIT_QUERY ?? '').replace(/,/g, '&');
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    // Concurrent Playwright workers must not write into the same Vite optimizer cache.
-    const cacheDir = await mkdtemp(path.join(tmpdir(), 'legatum-terrain-vite-'));
-    let server: Awaited<ReturnType<typeof createServer>> | undefined;
-    try {
-      server = await createServer({ cacheDir, server: { host: '127.0.0.1', port: 0 } });
-      await server.listen();
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally {
-      await server?.close();
-      await rm(cacheDir, { recursive: true, force: true });
-    }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 // Pin a deep-wood scene under the current map rules for the contrast check below.
 const SEED = '2914831';

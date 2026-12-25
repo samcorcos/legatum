@@ -4,7 +4,7 @@
 // Public facts and your own view only. Everything here reads the view; nothing here is a rule.
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
 import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
-import { rowIsPlural } from '../raceView';
+import { holdWhen, rowIsPlural } from '../raceView';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
 import { TWO_VP_FROM_ERA } from '../ageCards';
 import { ageCards, cardStatus, priceLabel, scoresByItself, type AgeCardState } from './ageCardText';
@@ -13,7 +13,7 @@ import { distance } from '../hex';
 import { roman } from '../brand/roman';
 import { isScoreGame } from '../score';
 import { RULES } from '../data';
-import { withThe } from '../resources';
+import { listEmpires, withThe } from '../resources';
 
 /** The points one VP adds in a score game (Blitz); undefined in a standard game. */
 export const scoreVpOf = (view: Pick<PlayerView, 'players'>): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
@@ -42,7 +42,7 @@ export interface SheetLine {
   fresh?: boolean;
 }
 
-export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean }
+export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean; /** Its team's VP and that team's own target, for the piece's hover text. */ vp: number; target: number; /** "6/10", on the last crest of a group whose target isn't yours: the space's number isn't its VP. */ tag?: string }
 export interface TrackSpace { vp: number; pieces: TrackPiece[] }
 
 export interface ScoreCheckCard {
@@ -58,11 +58,11 @@ export interface ScoreCheckCard {
   turnLimit: number;
   /** A score game (Blitz): the points one VP adds. Absent in a standard game, where VP decide. */
   scoreVp?: number;
-  /** Spaces 0..target; a team past its target stands on the last space. */
+  /** Spaces 0..target; the last is for teams at their own target. */
   track: TrackSpace[];
-  /** "You: 3 VP, tied 2nd with Celts and Switzerland." */
+  /** "You: 3 VP, tied 2nd with the Celts and Switzerland." */
   standing: string;
-  /** "Leader: Mongols, 5 VP." or "You lead by 2 VP." */
+  /** "Leader: the Mongols, 5 VP." or "You lead by 2 VP." */
   leader: string;
   /** A team holding its target, and how soon it wins. */
   hold: string | null;
@@ -110,23 +110,39 @@ export interface AgeBoard {
 const metName = (view: PlayerView, id: PlayerId) => unmetTeam(view, view.players.find((p) => p.id === id)?.team ?? -1) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
 /** A row's name in a sentence: "an unknown empire" for one you haven't met. */
 const rowName = (r: { unmet: boolean; label: string }) => (r.unmet ? UNKNOWN_EMPIRE : r.label);
+/** Rows in a sentence: the empires not met go last and are counted once, "the Celts and 2 unknown empires". */
+const rowNames = (rows: { unmet: boolean; label: string }[]): string => {
+  const met = rows.filter((r) => !r.unmet), hidden = rows.length - met.length;
+  return listEmpires([...met.map((r) => r.label), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])]);
+};
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 const and = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 const or = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The score check for the viewer when Age `era` (1-based) begins, opened by `first`. */
-/** The public score track: spaces 0..target with every empire's piece on its team's VP. */
+/**
+ * The public score track: spaces 0..target with your target. A target grows with the team's size, so a team with another
+ * target stands at its share of it, as its rank goes: beside a pair's 20 spaces, a solo rival at 6 of 10 stands on 12, ahead of
+ * the pair at 11, and is tagged "6/10". Only a team at its own target stands on the last space, Win.
+ */
 export function trackFor(view: PlayerView): { track: TrackSpace[]; target: number } {
   const model = buildVpModel(view);
   const mine = model.rows.find((r) => r.isMine);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
   const track: TrackSpace[] = Array.from({ length: target + 1 }, (_, vp) => ({ vp, pieces: [] }));
   for (const row of model.rows) {
-    const space = track[Math.max(0, Math.min(target, row.vp))];
+    const space = track[row.vp >= row.target ? target : Math.max(0, Math.floor((row.vp * target) / row.target))];
     if (!space) continue;
-    for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet });
+    for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet, vp: row.vp, target: row.target });
+  }
+  for (const { pieces } of track) {
+    // Your target's crests first, then each other score as one group with its tag. At 0 every target agrees.
+    pieces.sort((a, b) => Number(a.target !== target) - Number(b.target !== target) || a.target - b.target || a.vp - b.vp);
+    pieces.forEach((p, i) => {
+      const next = pieces[i + 1];
+      if (p.target !== target && p.vp > 0 && (next?.vp !== p.vp || next.target !== p.target)) p.tag = `${p.vp}/${p.target}`;
+    });
   }
   return { track, target };
 }
@@ -145,20 +161,23 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
   let standing = `${you}: ${mine?.vp ?? 0} VP.`;
   let leader = '';
   if (mine) {
-    const tied = model.rows.filter((r) => r !== mine && r.vp === mine.vp && r.rank === mine.rank).sort((a, b) => Number(a.unmet) - Number(b.unmet)).map(rowName);
+    const tied = model.rows.filter((r) => r !== mine && r.vp === mine.vp && r.rank === mine.rank);
     standing = tied.length
-      ? `${you}: ${plural(mine.vp, 'VP', 'VP')}, tied ${ord(mine.rank)} with ${and(tied)}.`
+      ? `${you}: ${plural(mine.vp, 'VP', 'VP')}, tied ${ord(mine.rank)} with ${rowNames(tied)}.`
       : `${you}: ${plural(mine.vp, 'VP', 'VP')}, ${ord(mine.rank)} of ${model.rows.length}.`;
     const top = model.rows.filter((r) => r.rank === 1);
     const next = model.rows.find((r) => r.rank > 1);
     const firstTop = top[0];
-    if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'} by ${plural(mine.vp - next.vp, 'VP', 'VP')}.` : '';
-    else if (firstTop) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${and(top.map(rowName))}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
+    // A team with a higher target can be behind with as many VP or more: no gap to tell.
+    if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'}${mine.vp > next.vp ? ` by ${mine.vp - next.vp} VP` : ''}.` : '';
+    // Tied at the top, the standing line already names the others. A target that isn't yours is named, or fewer VP
+    // than yours would seem to lead.
+    else if (firstTop && !top.includes(mine)) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${rowNames(top)}, ${firstTop.vp}${firstTop.target === mine.target ? '' : ` of ${firstTop.target}`} VP${top.length > 1 ? ' each' : ''}.`;
   }
   const holding = model.holds[0];
   const hold = holding?.hold
-    ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} if you keep it.`
-      : `${cap(withThe(rowName(holding)))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} unless someone stops them.`
+    ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} ${holdWhen(holding.hold.left)} if ${you === 'You' ? 'you keep' : 'it keeps'} them.`
+      : `${cap(withThe(rowName(holding)))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} ${holdWhen(holding.hold.left)} unless someone stops them.`
     : null;
 
   const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(withThe(metName(view, first)))} reached the ${name} era first.`;

@@ -118,6 +118,12 @@ export function isMapMotionDisabled(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Whether `anim` still has fights of yours to play one at a time, its strip up or not: what Esc skips (#2428). */
+export function fightsLeft(anim: (Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate' | 'hold'> & { plan?: { queue?: { end: number; skipped?: boolean } } | null }) | null): boolean {
+  const q = anim?.plan?.queue;
+  return !!q && !q.skipped && !isMapMotionDisabled() && observerAnimElapsedMs(anim!, performance.now()) < q.end;
+}
+
 /** Dead smoke-fade tail trimmed during continuous Observer playback so turns flow without pausing. */
 const CONTINUOUS_TAIL_TRIM_MS = 400;
 

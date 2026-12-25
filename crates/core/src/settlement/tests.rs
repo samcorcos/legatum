@@ -858,3 +858,43 @@ fn travel_turns_matches_path_turns_across_flat_rough_river_road_and_coast() {
         "Coast embarkation and +1 Coast start-of-turn bonus reach in 2 turns"
     );
 }
+
+#[test]
+fn for_each_within_and_ring_match_hex_within_across_edges_and_parities() {
+    let w = 9;
+    let h = 7;
+    let map = crate::state::Map::new(w, h, Terrain::Grassland);
+    for center_idx in 0..map.len() {
+        let center = map.hex_at(center_idx);
+        for radius in 0..=4 {
+            let mut got_within = Vec::new();
+            for_each_within(w, h, center_idx, radius, |j| got_within.push(j));
+            got_within.sort_unstable();
+            let mut expected: Vec<usize> = center
+                .within(radius)
+                .into_iter()
+                .filter_map(|p| map.index(p))
+                .collect();
+            expected.sort_unstable();
+            assert_eq!(
+                got_within, expected,
+                "for_each_within mismatch at idx={center_idx} r={radius}"
+            );
+
+            let mut got_ring = Vec::new();
+            for_each_within_ring(w, h, center_idx, radius, |j, outer| {
+                got_ring.push((j, outer));
+            });
+            got_ring.sort_unstable();
+            let mut expected_ring: Vec<(usize, bool)> = expected
+                .iter()
+                .map(|&j| (j, center.distance(map.hex_at(j)) == radius))
+                .collect();
+            expected_ring.sort_unstable();
+            assert_eq!(
+                got_ring, expected_ring,
+                "for_each_within_ring mismatch at idx={center_idx} r={radius}"
+            );
+        }
+    }
+}

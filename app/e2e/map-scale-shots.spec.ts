@@ -1,8 +1,8 @@
 // Review shots for the map's world scale: a large town with a world wonder, painted improvements and a unit around it,
 // at the opening zoom and close up, on a 2x screen. Run on the cloud box with MAP_SCALE_SHOTS set to an output folder:
 //   MAP_SCALE_SHOTS=/tmp/scale npx playwright test e2e/map-scale-shots.spec.ts
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { coreFixture } from '../src/test/coreFixture';
@@ -16,19 +16,6 @@ const output = process.env.MAP_SCALE_SHOTS;
 /** The world wonder to stand beside the town (MAP_SCALE_WONDER, default the Grand Canal). */
 const wonder = (process.env.MAP_SCALE_WONDER ?? 'GrandCanal') as BuildingKind;
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; terrain: { missing: number; level: number; wanted: number } } };
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 function scene() {
   const s = improvementCity({ techs: ['Education', 'Gunpowder', 'Industrialization', 'Combustion', 'Electricity'] as TechId[] });

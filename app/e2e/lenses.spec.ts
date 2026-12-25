@@ -102,7 +102,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     if (ranks) {
       await expect(page.locator('[data-settle-rank]')).toHaveText(['Best spot', '#2', '#3'].slice(0, ranks));
     } else {
-      await expect(page.getByText('No safe reachable recommendations. Explore more land or clear nearby threats.')).toBeVisible();
+      await expect(page.getByText('No safe spot within reach. Explore more or clear nearby threats.')).toBeVisible();
     }
     if (await toggle.isVisible()) await page.getByRole('button', { name: 'Close map options' }).click();
     // Every action, including Disband, is either in view or in a labelled scroller with

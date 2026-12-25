@@ -7,17 +7,19 @@ import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { empireOfPlayer } from '../../empires';
+import { withLocalDiplomacy } from '../../diplomacy';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
-import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
-import { noConnectionReason } from '../../connectionWords';
-import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
+import { describeOrder, joinWontHappen, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { connectionOver, noConnectionReason } from '../../connectionWords';
+import { canResolveToEnd, isGodView, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
 import type { UnitKind } from '../../types';
 import { unitCardUrl } from '../../unitArt';
 import { Amounts } from '../../ui/Amounts';
+import { OrderText } from '../../ui/OrderText';
 import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
@@ -83,7 +85,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Someone watching AI empires has no team and gives no orders: the playback bar picks whose news this is.
   const watching = useGame((s) => s.observer.active);
   const reportTab = useGame((s) => s.reportOpen && !!s.report) || watching;
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   // The one empire a watcher follows, if any: a quiet turn is quiet for it, not for the world.
   const following = useGame((s) => (s.observer.active && s.observer.perspective !== 'god' ? s.observer.perspective : null));
   const alarms = useCityAlarms();
@@ -147,11 +149,14 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const disconnected = remote && net.conn !== 'open';
   const eliminated = isSeatEliminated(view, spectator);
   const seatOrders = orders[seat] ?? [];
+  const planned = withLocalDiplomacy(view, humans, orders, errors);
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
   const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
   const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
+  // Joins that a plan settles first: the closed row must not promise them.
+  const lapsed = seatOrders.filter((o) => joinWontHappen(o, planned)).length;
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const solo = !remote && humans.length === 1;
   const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
@@ -189,6 +194,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const { next, wrap } = nextStep(decisions, selection, view);
   const blocked = busy || disconnected || resolvingToEnd;
   const hot = armed || review;
+  // A button that can't be tapped neither looks armed nor asks for a second tap.
+  const live = hot && !blocked;
   // A tap on an end button: opened armed (a review), it ends; otherwise the first tap arms and a second, past the guard, ends.
   const endTap = () => { if (tooSoon()) return; if (review || two.tap(true)) end(); };
   // The second tap ends planning (a review opened elsewhere is only shown while its plan is unchanged: `review`).
@@ -202,25 +209,25 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     const can = canResolveToEnd(view, net, spectator);
     foot = can ? <button type="button" className="m-btn pri grow" disabled={blocked || ready} onClick={() => { close(); readyAndPass(); }}>{ready ? 'Waiting…' : 'End turn'}</button> : null;
   } else if (ready) {
-    foot = <button type="button" className="m-btn grow" disabled={busy} onClick={() => requestReady(seat)}>Keep planning</button>;
+    foot = <button type="button" className="m-btn grow" disabled={busy || disconnected} onClick={() => requestReady(seat)}>Keep planning</button>;
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
-      <button type="button" className={`m-btn grow${hot ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
-        onClick={endTap}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
-      <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
+      <button type="button" className={`m-btn grow${live ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
+        onClick={endTap}>{live ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+      <button type="button" className="m-btn pri grow" data-primary-action disabled={busy || resolvingToEnd || (!!net && connectionOver(net))}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
   } else {
     // Nothing left: Ready ends planning, unless a player is away, when the first tap says so and the second ends it.
     const asks = away.length > 0 || review;
-    foot = <button type="button" className={`m-btn pri grow${hot ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
-      onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
+    foot = <button type="button" className={`m-btn pri grow${live ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
+      onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{live ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
   const asking = hot && !view.finished && !eliminated && !ready;
-  const why = asking ? (disconnected ? noConnectionReason(net.conn) : away.length ? awayLine(away, 'turn') : null) : null;
+  const why = asking ? (disconnected ? noConnectionReason(net) : away.length ? awayLine(away, 'turn') : null) : null;
   const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
@@ -232,7 +239,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     <section ref={sheet} tabIndex={-1} data-keys-pass="" className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label={watching ? 'Turn report' : 'This turn'} data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
       <header className="m-sh">
         {watching ? <h2>Turn report</h2> : <><h2>Turn {endTurn(view)}{!view.continued_after_victory && showsTurnLimit(endTurn(view), effectiveTurnLimit(view.turn_limit)) && ` of ${effectiveTurnLimit(view.turn_limit)}`}</h2>
-        <span className="m-mut">{calendarLabel(endTurn(view))}</span></>}
+        {/* "Timer unavailable" takes the date's place: on a 320 px phone both don't fit beside the close button. */}
+        {!(clock && disconnected) && <span className="m-mut">{calendarLabel(endTurn(view))}</span>}</>}
         {clock && <span className="m-mut" role="timer">· {clock}</span>}
         <span className="m-grow" />
         <button type="button" className="m-x" aria-label={watching ? 'Close Turn report' : 'Close This turn'} onClick={close}><Icon name="ui-cross" size={16} /></button>
@@ -282,16 +290,16 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         <CampaignRows view={view} onGo={close} />
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
-            <span className="m-row-art m-emblem"><Icon name="ui-check" size={18} /></span>
+            <span className="m-row-art m-emblem"><Icon name={lapsed ? 'ui-alert' : 'ui-check'} size={18} /></span>
             <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
-              <small>{ordersOpen ? 'Tap × to cancel an order' : 'Carried out when the turn ends'}</small></span>
+              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === seatOrders.length + automated.length ? (lapsed > 1 ? 'None will happen' : 'Won’t happen') : `${lapsed} won’t happen`}</small></span>
             <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
           </button>
           {ordersOpen && <ul className="m-order-list">
             {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
-            {seatOrders.map((o, i) => { const text = describeOrder(o, view, seatOrders); return <li key={i}><span><Amounts text={text} /></span>
+            {seatOrders.map((o, i) => { const text = describeOrder(o, planned, seatOrders); return <li key={i}><span><OrderText order={o} view={planned} text={text} /></span>
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}

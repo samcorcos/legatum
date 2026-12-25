@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { keepTurns } from '../format';
-import { noConnectionReason } from '../connectionWords';
+import { connectionOver, noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
@@ -50,8 +50,10 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
   const away = JSON.parse(awayKey) as AwayPlayer[];
   const offline = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
-  const conn = useGame((s) => s.net?.conn);
+  const net = useGame((s) => s.net);
   const blocked = useGame((s) => !!s.busy) || offline;
+  // The connection is over: the way on is the banner's buttons, which this dialog would cover and block.
+  const over = offline && !!net && connectionOver(net);
   const dialog = useRef<HTMLDialogElement>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -69,6 +71,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     firstButton.current?.focus({ preventScroll: true });
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [current, review]);
+  useLayoutEffect(() => { if (over && current) close(); }, [over, current]);
   if (!current || !review) return null;
   // VP you could still score this turn: the primary claims it when no decision comes first.
   const points = pointsAvailable(review.view, review.orders, errors[review.seat]);
@@ -92,7 +95,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
     {points.vp > 0 && <p id={pointsLine} className="end-turn-points" data-testid="end-turn-points"><b>{availableWords(points.vp)}</b>: you can {sourceList(points)}.</p>}
-    {offline && <p className="act-reason" role="status">{noConnectionReason(conn)}</p>}
+    {offline && <p className="act-reason" role="status">{noConnectionReason(net)}</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();

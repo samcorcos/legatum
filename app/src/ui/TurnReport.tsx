@@ -1,8 +1,9 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useFightsPlaying } from '../celebrate/FightStrip';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
-import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
+import { isGodView, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
   CATEGORY_LABEL, contextFromViews, filterLines, groupLines, keepTurns, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
@@ -43,7 +44,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const requested = useGame((s) => s.reportOpen);
   const open = !useReportHeldBack() && requested;
   const seat = useGame((s) => s.seat);
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   const touch = useCoarsePointer();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
@@ -66,7 +67,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   );
 }
 
-/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
+/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css). */
 const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
 const matches = (query: string) => !!globalThis.matchMedia?.(query).matches;
 const reportTakesColumn = () => matches(COLUMN_QUERY);
@@ -76,7 +77,6 @@ const useWindowIs = (query: string) => useSyncExternalStore(useCallback((changed
   media?.addEventListener?.('change', changed);
   return () => media?.removeEventListener?.('change', changed);
 }, [query]), () => matches(query), () => false);
-export const useReportTakesColumn = () => useWindowIs(COLUMN_QUERY);
 /** Up to this height a story card leaves the report under it a heading and no whole line to read (#2535). */
 const SHORT_QUERY = '(max-height: 800px)';
 /**
@@ -97,7 +97,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const history = useGame((s) => s.reportHistory);
   const reportFocus = useGame((s) => s.reportFocus);
   const requested = useGame((s) => s.reportOpen);
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   // An observer and an eliminated player have no This Turn panel to name.
   const observing = useGame(isReadOnlyObserver);
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
@@ -118,9 +118,9 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const storyCard = useCelebration().active;
+  const storyCard = useCelebration().active, fighting = useFightsPlaying();
   // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167). Measured again
-  // as a story card above it leaves, before the camera reads where the report stands (#2535).
+  // as a story card or the fight strip above it leaves, before the camera reads where the report stands (#2535).
   useLayoutEffect(() => {
     if (!open || !report || embedded) return;
     const el = panelRef.current, game = el?.closest<HTMLElement>('.game');
@@ -136,13 +136,16 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(ribbon);
+    // The fight strip comes and goes in the lane above, and moves the report without resizing it.
+    const lane = game.querySelector('.moment-lane');
+    if (lane) observer.observe(lane);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
       game.style.removeProperty('--report-drop');
     };
-  }, [open, report, embedded, storyCard]);
+  }, [open, report, embedded, storyCard, fighting]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
@@ -210,7 +213,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <aside ref={panelRef} className="report" data-dismissible="report" data-overlay-slot={embedded ? undefined : 'story-report'} aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Escape' && !e.repeat) { e.preventDefault(); e.stopPropagation(); close(); }
     }}>
       <div className={`report-head${embedded ? ' compact' : ''}`}>
         <div className="report-head-main">

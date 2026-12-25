@@ -5,14 +5,13 @@ Helper programs around the engine. Everything here is optional for building and 
 | Directory | What it does | Invoked by | Status |
 | --- | --- | --- | --- |
 | `tools/ai-plan/` | Builds the local AI-war plan dashboard HTML from `plans/ai-war-status.json`. | `plans/ai-war.md`, the legatum-workflow skill | active |
-| `tools/ai-quality/` | Charts, climb targets and gate scripts for measuring AI quality. | `crates/sim/examples/milestone_suite.rs`, AI fixtures READMEs, the legatum-workflow skill | active |
+| `tools/ai-quality/` | Reports, charts and rush comparisons for measuring AI quality. | AI fixtures READMEs, the legatum-workflow skill | active |
 | `tools/analysis/` | Balance and strategy-diversity analysis of sim reports. | `tools/cloud/merge.py`, docs (`strategy-diversity.md`, `ai-analysis.md`), `crates/sim` telemetry | active |
 | `tools/games/` | Analyses uploaded web games on the developer's Mac: polls the games Worker, keeps a ledger, replays at the game's engine, cheap-model review. | `infra/games` read API, `crates/analysis`, `crates/sim` `game_dump`, launchd | active |
 | `tools/art/` | Unit-art distinctness checks, art plans and derivative generation; `fetch-sources.py` fetches the art masters kept outside git (`sources-manifest.json`). | App art tests (`app/src/*Art*.test.ts`), art provenance docs | active |
 | `tools/astra/` | Codex/Astra work queue runner, reviewers and AI analysis helpers. | `CLAUDE.md`, `.config/nextest.toml`, `tools/ops/`, `tools/sim/repin.sh`, `tools/release/check.sh` | active |
 | `tools/audio/` | Builds the shipped audio from raw downloads: trim, normalise, encode, credits. | Sound docs, `app/src/assets/PROVENANCE.md` | active |
 | `tools/ci/` | `local-ci.sh` (the CI steps run outside GitHub Actions) and test-group splitting. | `ci.yml`, `CLAUDE.md`, workflow skill, `tools/perf/lean_check.py` | active |
-| `tools/cleanup/` | Disk cleanup, disk watch and stale lock removal for build machines. | Ops and workflow skills, ops agent | active |
 | `tools/cloud/` | Remote build and batch-run boxes: sync, run sim batches, merge and verify results. | Sim examples, `tools/ops/`, `tools/astra/`, many docs | active |
 | `tools/decision-audit/` | Designer-seat decision audits, tape building and diff reports. | `tools/sim/nightly.sh`, `crates/sim` examples and tests, playtest reviews | active |
 | `tools/design/` | Brand tokens and app icon. | App styles and art README, `tools/gates/hygiene.py` | active |
@@ -24,7 +23,7 @@ Helper programs around the engine. Everything here is optional for building and 
 | `tools/release/` | Public export, release checks, link checker and license texts. | `ci.yml`, `THIRD_PARTY_NOTICES.md`, `app/` | active |
 | `tools/scenarios/` | Extract, cut, compare and publish saved game states and scenarios. | App scenario tests and loaders, `app/e2e/scenarios.spec.ts` | active |
 | `tools/sim/` | Simulation, combat and pacing runs, nightly runs, and `repin.sh` (regenerates pinned determinism tapes and hashes after an intended rule change). | `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `plans/`, `crates/ai` | active |
-| `tools/ui/` | Playwright bridge helpers and WebKit tooling for UI checks. | `docs/pw-bridge.md`, `app/e2e/`, workflow skill | active |
+| `tools/ui/` | Phone screen tour and Mac WebKit tooling for UI checks. | `app/e2e/`, workflow skill | active |
 
 ## Main scripts
 

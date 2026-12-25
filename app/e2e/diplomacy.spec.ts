@@ -309,7 +309,6 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
       await expect.poll(() => button.evaluate((el) => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })).toBe(true);
     }
     await expect(card).toContainText('Declining keeps your Alliance');
-    await expect(card).toContainText('Declining costs nothing');
     await decline.click();
     await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
     // The decision is settled: the turn can end without the call blocking it.
@@ -349,6 +348,20 @@ test.describe('two calls 390×664', () => {
       return s.views[s.seat].diplomacy.calls[0].ally;
     });
     await page.locator('.m-race').tap();
+    // Quick deals names the enemy, so two calls from one ally read apart (#2454). This save predates deals: turn them on in the view.
+    const deals = (on: boolean) => page.evaluate((on) => {
+      const st = (window as unknown as { legatum: { getState(): { views: { diplomacy: { deals?: boolean } }[]; seat: number; set(x: object): void } } }).legatum.getState();
+      st.set({ views: st.views.map((v, i) => (i === st.seat ? { ...v, diplomacy: { ...v.diplomacy, deals: on } } : v)) });
+    }, on);
+    await deals(true);
+    await page.getByTestId('race-tab-deals').tap();
+    const quick = page.getByTestId('deals-offer');
+    await expect(quick).toHaveCount(2);
+    for (const row of await quick.all()) await expect(row).toContainText(/calls? you to war with .+/);
+    expect(new Set(await quick.locator('b').allTextContents()).size).toBe(2);
+    await page.screenshot({ path: testInfo.outputPath('quick-deals-calls.png') });
+    await page.getByTestId('race-tab-race').tap();
+    await deals(false);
     await page.getByTestId('race-page').locator(`button.m-vr-row[data-rival-team="${ally}"]`).tap();
     const offers = page.getByTestId('empire-offer');
     await expect(offers).toHaveCount(2);
@@ -364,6 +377,8 @@ test.describe('two calls 390×664', () => {
     await join.tap();
     // Answering the second kept the first: both answers stand, and nothing is left to answer.
     await expect(page.getByTestId('empire-answered')).toHaveCount(2);
+    await expect(page.getByTestId('empire-answered').first()).toContainText(/Decline the war on .+: when you end the turn/);
+    await expect(page.getByTestId('empire-answered').last()).toContainText(/Join the war on .+: when you end the turn/);
     await expect(page.getByTestId('empire-answer')).toHaveCount(0);
   });
 });

@@ -417,6 +417,19 @@ it('invalid orders keep Return on pending decisions', () => {
   expect(readyAndPass).not.toHaveBeenCalled();
 });
 
+it('Return steps through decisions while an online game reconnects, and does nothing once the connection is over', () => {
+  const net = { status: {}, seats: [], mySeat: 0, turnSecondsLeft: null };
+  const client = Object.create(useGame.getState().client!, { kind: { value: 'remote' } });
+  useGame.setState({ client, net: { ...net, conn: 'reconnecting' } as never });
+  press(map, 'Enter');
+  expect(nextDecision).toHaveBeenCalledOnce();
+  useGame.setState({ net: { ...net, conn: 'closed' } as never });
+  press(map, 'Enter');
+  press(map, 'Enter', { shiftKey: true });
+  expect(nextDecision).toHaveBeenCalledOnce();
+  expect(readyAndPass).not.toHaveBeenCalled();
+});
+
 it('W stays available for panning, F sleeps and H heals without moving the camera; J does nothing', () => {
   expect(gameplayKeyAllowed(press(map, 'w'))).toBe(true);
   press(map, 'J');

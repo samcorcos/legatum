@@ -570,7 +570,16 @@ pub fn resolve_turn(
         &mut events,
     );
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
-    movement::resolve_movement_with_standby(
+    let initial_public_dirty = s.turn == 1
+        || orders.values().any(|os| {
+            os.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::BuyTile { .. } | Order::Raze { .. } | Order::Action { .. }
+                )
+            })
+        });
+    movement::resolve_movement_with_standby_dirty(
         &mut s,
         &plan.automation_paths,
         &plan.awaiting_war,
@@ -579,6 +588,7 @@ pub fn resolve_turn(
         held,
         &standby,
         true,
+        initial_public_dirty,
         &mut events,
     );
     barbarians::clear_camps(&mut s, &mut events);
@@ -645,7 +655,8 @@ pub fn resolve_turn(
     // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
     // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
     // that should veto it).
-    let pre_sale = (!reserved_city_buys.is_empty()).then(|| s.clone());
+    let had_city_buys = !reserved_city_buys.is_empty();
+    let pre_sale = had_city_buys.then(|| s.clone());
     let boundary_wars = match &pre_sale {
         Some(snap) => crate::diplomacy::boundary_war_pairs(state, snap, &orders),
         None => BTreeSet::new(),
@@ -665,6 +676,19 @@ pub fn resolve_turn(
         .diplomacy
         .as_ref()
         .is_some_and(|d| !d.resource_deals.is_empty());
+    let sight_shares = |st: &GameState| -> Vec<(crate::TeamId, crate::TeamId)> {
+        st.diplomacy
+            .as_ref()
+            .map(|d| {
+                d.relations
+                    .iter()
+                    .filter(|r| crate::diplomacy::shares_sight(r))
+                    .map(|r| (r.a, r.b))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     if had_resource_deals
         || s.diplomacy
@@ -676,7 +700,7 @@ pub fn resolve_turn(
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
-    cities::scale_walls_to_era(&mut s);
+    let walls_changed = cities::scale_walls_to_era(&mut s);
     // Campaigns end, stall or prepare only after every ownership and peace change of the turn.
     crate::campaigns::end_of_turn(&mut s, &mut events);
     // An attack reveal lasts one planning turn.
@@ -684,8 +708,21 @@ pub fn resolve_turn(
     // Newly allied sight must enter observation memory before its sources can disappear.
     // update_explored records borrowed tiles without awarding native exploration credit.
     let need_seen_end = units::has_sleeping_units(&s);
-    let seen_end = visibility::update_explored_and_seen(&mut s, need_seen_end, true);
-    crate::wonders::discover(&mut s, &mut events);
+    let public_end_dirty =
+        had_city_buys || raze_outcome.ticked || raze_outcome.destroyed || walls_changed;
+    let sight_changed = sight_before != sight_shares(&s);
+    let seen_end = if public_end_dirty || sight_changed {
+        let seen = visibility::update_explored_and_seen_incremental(
+            &mut s,
+            need_seen_end,
+            public_end_dirty,
+            seen_mid.as_ref(),
+        );
+        crate::wonders::discover(&mut s, &mut events);
+        seen
+    } else {
+        seen_mid
+    };
     // A declaration makes an already-visible peaceful army a new threat. Reuse the
     // movement baseline so re-slept units still accept enemies they already knew.
     units::wake_threatened_sleepers_with_sight(
@@ -756,10 +793,10 @@ fn tactical_phases(
 ) {
     let turn_start: BTreeMap<UnitId, Hex> = s.units.values().map(|u| (u.id, u.pos)).collect();
     let orders = live_orders(s, orders);
-    let plan = unit_phases_before_cities(s, &orders, events);
+    let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
-    let held = air::resolve_ranged_phase(s, &orders, plan.ranged.clone(), events);
-    movement::resolve_movement_with_standby(
+    let held = air::resolve_ranged_phase(s, &orders, std::mem::take(&mut plan.ranged), events);
+    movement::resolve_movement_with_standby_dirty(
         s,
         &plan.automation_paths,
         &plan.awaiting_war,
@@ -768,14 +805,21 @@ fn tactical_phases(
         held,
         &BTreeMap::new(),
         remember,
+        remember,
         events,
     );
-    units::resolve_pillage(s, &plan.pillage, events);
-    let _ = units::found_city_candidates(s, &plan.found, events);
+    if !plan.pillage.is_empty() {
+        units::resolve_pillage(s, &plan.pillage, events);
+    }
+    if !plan.found.is_empty() {
+        let _ = units::found_city_candidates(s, &plan.found, events);
+    }
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
-    crate::campaigns::end_of_turn(s, events);
+    if s.players.iter().any(|p| !p.campaigns.is_empty()) {
+        crate::campaigns::end_of_turn(s, events);
+    }
 }
 
 /// Keep only aircraft facts in a battle report visible to a participating or sighted team.
@@ -885,26 +929,26 @@ pub(crate) mod test_support {
     use crate::state::{City, GameSetup, Map, PlayerSetup};
     use crate::types::*;
 
-    /// A small all-grassland game with `teams.len()` players on the given teams.
-    pub fn game(teams: &[u8]) -> GameState {
-        let players = teams
-            .iter()
-            .enumerate()
-            .map(|(i, t)| PlayerSetup {
-                name: format!("P{i}"),
-                faction: Faction::Switzerland,
-                team: TeamId(*t),
-                is_human: false,
-                difficulty: Default::default(),
-                search: false,
-                experimental: false,
-            })
-            .collect();
+    /// An all-grassland game with one AI empire per (faction, team) and no units or cities.
+    /// Every foreign team starts at War, as the tactical tests expect.
+    pub fn war_game(seed: u64, width: i32, height: i32, seats: &[(Faction, u8)]) -> GameState {
         let setup = GameSetup {
-            seed: 7,
-            width: 12,
-            height: 10,
-            players,
+            seed,
+            width,
+            height,
+            players: seats
+                .iter()
+                .enumerate()
+                .map(|(i, &(faction, team))| PlayerSetup {
+                    name: format!("P{i}"),
+                    faction,
+                    team: TeamId(team),
+                    is_human: false,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                })
+                .collect(),
             turn_limit: Some(150),
             legacy_all_war: false,
             ai_alliances: false,
@@ -913,14 +957,18 @@ pub(crate) mod test_support {
             deals: false,
             blitz: false,
         };
-        {
-            let mut state = crate::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
-            // These pre-diplomacy tactical fixtures assume every foreign team is at War.
-            for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-                relation.state = crate::diplomacy::RelationState::War;
-            }
-            state
+        let mut state =
+            crate::game::blank_game(&setup, Map::new(width, height, Terrain::Grassland));
+        for relation in &mut state.diplomacy.as_mut().unwrap().relations {
+            relation.state = crate::diplomacy::RelationState::War;
         }
+        state
+    }
+
+    /// A small `war_game` with a Swiss empire on each of the given teams.
+    pub fn game(teams: &[u8]) -> GameState {
+        let seats: Vec<_> = teams.iter().map(|t| (Faction::Switzerland, *t)).collect();
+        war_game(7, 12, 10, &seats)
     }
 
     pub fn hex(col: i32, row: i32) -> Hex {
@@ -949,46 +997,57 @@ pub(crate) mod test_support {
         s.units.get_mut(&u).unwrap().goto = Some(to);
     }
 
+    /// A size-1 city with nothing stored, built or damaged. It isn't on any map yet.
+    pub fn bare_city(id: CityId, owner: PlayerId, pos: Hex, capital: bool) -> City {
+        City {
+            last_attacked_turn: None,
+            id,
+            owner,
+            founder: owner,
+            name: format!("City {}", id.0),
+            pos,
+            population: 1,
+            food_stored: 0,
+            production_stored: 0,
+            producing: None,
+            bought: None,
+            production_queue: Vec::new(),
+            build_automation: None,
+            last_auto_pick: None,
+            auto_queued: None,
+            production_banked: Vec::new(),
+            production_queue_notified: Default::default(),
+            wonder_lost: None,
+            last_purchase_turn: None,
+            buildings: Default::default(),
+            walls_level: 0,
+            walls_upgrades: 0,
+            walls_damage: 0,
+            hp: data::CITY_HP,
+            grown_tiles: Vec::new(),
+            tiles_claimed: 0,
+            is_capital: capital,
+            original_capital: capital,
+            greece_captive_paid: Default::default(),
+            occupied_from: None,
+            walls_breached_by: None,
+            founded_turn: 1,
+            resistance: 0,
+            razing: false,
+        }
+    }
+
     /// Insert a city directly, owning its radius-1 tiles.
     pub fn city(s: &mut GameState, owner: u8, at: Hex, pop: i32) -> CityId {
         let id = s.alloc_city_id();
+        let first = !s.cities.values().any(|c| c.founder == PlayerId(owner));
         s.cities.insert(
             id,
             City {
-                last_attacked_turn: None,
-                id,
-                owner: PlayerId(owner),
-                founder: PlayerId(owner),
-                name: format!("City {}", id.0),
-                pos: at,
                 population: pop,
                 food_stored: 5,
                 production_stored: 7,
-                producing: None,
-                bought: None,
-                production_queue: Vec::new(),
-                build_automation: None,
-                last_auto_pick: None,
-                auto_queued: None,
-                production_banked: Vec::new(),
-                production_queue_notified: Default::default(),
-                wonder_lost: None,
-                last_purchase_turn: None,
-                buildings: Default::default(),
-                walls_level: 0,
-                walls_upgrades: 0,
-                walls_damage: 0,
-                hp: data::CITY_HP,
-                grown_tiles: Vec::new(),
-                tiles_claimed: 0,
-                is_capital: !s.cities.values().any(|c| c.founder == PlayerId(owner)),
-                original_capital: !s.cities.values().any(|c| c.founder == PlayerId(owner)),
-                greece_captive_paid: Default::default(),
-                occupied_from: None,
-                walls_breached_by: None,
-                founded_turn: 1,
-                resistance: 0,
-                razing: false,
+                ..bare_city(id, PlayerId(owner), at, first)
             },
         );
         for h in at.within(1) {

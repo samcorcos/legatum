@@ -259,6 +259,28 @@ fn level_three_veteran_founds_the_colonia_beside_a_rival_border_and_it_scores() 
 }
 
 #[test]
+fn the_colonia_goal_label_calls_only_a_healthy_veteran_ready() {
+    let (mut state, id, site) = colonia_setup();
+    let label = |s: &GameState| crate::view::player_view(s, P0).faction_goal.unwrap().label;
+    let ready = "A level 3 melee veteran is ready to found it";
+    assert_eq!(label(&state), ready);
+    state.units.get_mut(&id).unwrap().hp = data::UNIT_HP - 1;
+    assert!(check_found_city(&state, id).is_err());
+    assert_eq!(
+        label(&state),
+        "Your level 3 melee veteran must heal to full health first"
+    );
+    // A second, healthy veteran makes it ready, but only at level 3.
+    let other = promoted(&mut state, UnitKind::Spearman, site.neighbors()[0]);
+    assert_eq!(
+        label(&state),
+        "Your level 3 melee veteran must heal to full health first"
+    );
+    state.units.get_mut(&other).unwrap().xp = state.units[&id].xp;
+    assert_eq!(label(&state), ready);
+}
+
+#[test]
 fn the_colonia_needs_level_three_a_melee_founder_and_a_rival_border() {
     // Level 2 is not enough.
     let (mut state, id, _) = colonia_setup();

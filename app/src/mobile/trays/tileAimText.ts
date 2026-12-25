@@ -2,11 +2,13 @@
 // Tile choices): buying a tile or placing a world wonder. Before a tap it says what to tap and, for a tile, the price
 // line the city page uses; once a tile is previewed it names the tile, its price and what it adds or gives up, and the
 // tray's one filled button orders it. No JSX: the tray (trays/TileAim.tsx) only lays this out.
-import { yieldsText } from '../../cityProgress';
+import { givesUpText, yieldsText } from '../../cityProgress';
 import { tileWhere } from '../../cityTileBuy';
-import { itemName, theName } from '../../data';
+import { costInFactionYield, itemName, theName } from '../../data';
+import { heldProgress, siteOption } from '../../ui/productionChoices';
 import { improvementName, improvementSites } from '../../improvements';
 import { hexEq, tileIndex } from '../../hex';
+import { upperFirst } from '../../plural';
 import { nileYields, tileYields } from '../../resources';
 import type { CityView, Hex, ImprovementKind, Order, OrderError, PlayerView } from '../../types';
 import { tilePurchasePreview } from '../../ui/productionPurchases';
@@ -29,8 +31,6 @@ export interface TileAim {
 }
 
 const gold = (n: number) => n.toLocaleString('en-US');
-/** Yields given up, as plain amounts ("2 Food, 1 Production"): a loss carries no plus sign. */
-const amounts = (y: Parameters<typeof yieldsText>[0]) => yieldsText(y).replace(/(^|, )\+/g, '$1');
 const VERB = { build: 'Build', queue: 'Queue', buy: 'Buy', tile: 'Buy' } as const;
 
 export function tileAim(view: PlayerView, city: CityView, place: Place, orders: Order[], errors: OrderError[]): TileAim {
@@ -67,11 +67,17 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
   const sites = (city.detail?.options ?? []).filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building);
   const site = at ? sites.find((o) => o.item.kind === 'Wonder' && hexEq(o.item.tile, at)) : undefined;
   const verb = VERB[place.intent];
+  // Progress stays with its tile, so the tray says which one holds it.
+  const held = siteOption(sites, () => false, city.detail?.producing);
+  const kept = held ? heldProgress(held, city.detail?.producing) : 0;
+  const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
   if (!at || !site) {
     return { title: `Tap a marked tile for ${theName(name)}`, price: null, short: false, confirm: null, ready: false,
-      sub: `${verb} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
+      sub: held?.item.kind === 'Wonder' && kept > 0 ? `${paid(kept)} of ${paid(held.cost)} kept on ${tileWhere(view, city, held.item.tile)}`
+        : `${verb} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
   }
-  const lost = site.wonder?.lost;
+  const givesUp = givesUpText(site.wonder?.lost);
   return { title: `${name}: ${tileWhere(view, city, at)}`, price: null, confirm: verb, ready: !view.finished, short: false,
-    sub: `${lost && yieldsText(lost) !== 'no yield' ? `Gives up ${amounts(lost)}` : 'Gives up nothing'} · tap the tile again to ${verb.toLowerCase()}` };
+    sub: site === held && kept > 0 ? `${paid(kept)} of ${paid(site.cost)} kept here · ${givesUp}`
+      : `${upperFirst(givesUp)} · tap the tile again to ${verb.toLowerCase()}` };
 }

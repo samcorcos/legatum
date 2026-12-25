@@ -6,9 +6,8 @@
 // forecast card.
 import { useEffect, useRef } from 'react';
 import type { ForecastWhy, WhyHealth, WhyNote, WhyTerm } from '../../forecastWhy';
+import { signed } from '../../ui/bits';
 import { Icon } from '../../ui/index';
-
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 function Strength({ who, total, terms }: { who: string; total: number; terms: WhyTerm[] }) {
   return <section className="m-why-sec" aria-label={`${who} strength ${total}`}>

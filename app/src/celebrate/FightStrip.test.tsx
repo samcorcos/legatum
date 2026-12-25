@@ -87,3 +87,47 @@ it('leaves in the same update that lets the story in, however late the next fram
     expect(up()).toEqual({ strip: false, story: true });
   } finally { vi.useRealTimers(); }
 });
+
+it('the second click of a double click on Skip reaches nothing; a click elsewhere does (#2428)', () => {
+  play(0);
+  act(() => root.render(<FightStrip />));
+  const under = document.body.appendChild(document.createElement('button')), clicked = vi.fn();
+  under.addEventListener('pointerdown', clicked); under.addEventListener('click', clicked);
+  const press = (el: Element, x: number, detail: number) => act(() => {
+    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: 90 }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: 90, detail }));
+  });
+  try {
+    press(host.querySelector('.fight-strip-skip')!, 600, 1);
+    expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
+    press(under, 100, 1);
+    expect(clicked).toHaveBeenCalledTimes(2);
+    press(under, 602, 2);
+    expect(clicked).toHaveBeenCalledTimes(2);
+    press(under, 602, 1);
+    expect(clicked, 'only one press is swallowed').toHaveBeenCalledTimes(4);
+  } finally { under.remove(); }
+});
+
+it('a second press held a long time still reaches nothing, and the wait then ends (#2428)', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const under = document.body.appendChild(document.createElement('button')), clicked = vi.fn();
+  under.addEventListener('click', clicked);
+  const send = (el: Element, type: string, x = 600) => act(() => { el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 90, detail: 1 })); });
+  const skip = () => { play(0); act(() => root.render(<FightStrip />)); send(host.querySelector('.fight-strip-skip')!, 'click'); };
+  try {
+    skip();
+    send(under, 'pointerdown');
+    vi.advanceTimersByTime(2000);
+    send(under, 'pointerup'); send(under, 'click');
+    expect(clicked, 'held for 2 s').not.toHaveBeenCalled();
+    // Let go somewhere else, so no click follows: the next press works again.
+    skip();
+    send(under, 'pointerdown');
+    vi.advanceTimersByTime(2000);
+    send(under, 'pointerup', 100);
+    vi.advanceTimersByTime(600);
+    send(under, 'click');
+    expect(clicked, 'after a press let go elsewhere').toHaveBeenCalledTimes(1);
+  } finally { under.remove(); vi.useRealTimers(); }
+});

@@ -333,6 +333,12 @@ fn the_ledger_lists_your_page_first_with_your_goals_progress() {
     assert_eq!(kinds, ["work", "capital", "goal"]);
     let goal = l.pages[1].lines.iter().find(|l| l.kind == "goal").unwrap();
     assert!(goal.value.ends_with(" · not yet"), "{goal:?}");
+    // Yours has a progress line, which says it instead.
+    let mine = l.pages[0].lines.iter().find(|l| l.kind == "goal").unwrap();
+    assert!(
+        mine.progress.is_some() && !mine.value.contains("not yet"),
+        "{mine:?}"
+    );
     assert_eq!(l.unmet, 0);
 }
 

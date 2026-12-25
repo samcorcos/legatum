@@ -927,7 +927,7 @@ it('says a non-growing city must work more Food before a Settler', async () => {
     .toBe(`Needs 2 population · ${city.name} is not growing: work more Food or build something else first`);
 });
 
-it('shows banked progress on cards and in the city, and what stays banked when switching', async () => {
+it('shows banked progress on cards and in the city, and what is kept when switching', async () => {
   const { city, view } = await renderCity();
   const d = city.detail!;
   const walls = { kind: 'Building', building: 'Granary' } as const;
@@ -941,14 +941,14 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   act(() => root.render(<CityPanel city={city} view={view} />));
   const cost = (key: string) => container.querySelector(`.production-choice[data-item="${key}"] .prod-cost`)!.textContent;
   expect(cost('u:Spearman')).toBe(`12/${spearman.cost} so far`);
-  expect(cost('b:Granary')).toBe(`20/${granary.cost} banked`);
+  expect(cost('b:Granary')).toBe(`20/${granary.cost} kept`);
   expect(cost('u:Archer')).toContain(String(archer.cost));
-  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Banked Granary 20/${granary.cost}`);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept Granary 20/${granary.cost}`);
   expect(container.querySelector('[data-testid="production-switch"]')).toBeNull();
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe(`${city.name} keeps the 12 Production already put into the Spearman; Archer starts at 0/${archer.cost}.`);
-  expect(cost('u:Spearman')).toBe(`12/${spearman.cost} banked`);
+  expect(cost('u:Spearman')).toBe(`12/${spearman.cost} kept`);
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Granary"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe(`${city.name} keeps the 12 Production already put into the Spearman; Granary resumes at 20/${granary.cost}.`);
@@ -970,7 +970,7 @@ it('shows a newer queued unit using its own bank, then carries progress only whe
     production_queue: [pike.item], production_banked: [{ item: pike.item, progress: 5 }] });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
-  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
+  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 kept');
   expect(document.body.textContent).toContain('Pikeman starts with 40 Production from this build');
 
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
@@ -978,7 +978,7 @@ it('shows a newer queued unit using its own bank, then carries progress only whe
     .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
   expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
   expect(container.querySelector('[data-testid="production-stop"]')!.getAttribute('aria-label')).toBe('Cancel pending build of Pikeman');
-  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
+  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('kept');
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
 
@@ -1026,7 +1026,7 @@ it('asks for a new build when the city banked an item it can no longer make', as
   const turns = d.turns_to_grow!;
   expect(container.querySelector('[data-testid="production-choose"]')!.textContent)
     .toBe(`Choose a new build. ${city.name} keeps the 38 Production already put into the Settler until ${city.name} grows to 2 in ${turns} turn${turns === 1 ? '' : 's'}.`);
-  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ banked$/);
+  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ kept$/);
   // Stated once: the choose message names the parked Settler, so the Banked line leaves it out.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
@@ -1239,6 +1239,44 @@ it('a Shift+click on an unplaced wonder with a full queue says Queue full and ne
   expect(card.querySelector('.prod-go')!.textContent).toContain('Queue full');
 });
 
+it('says Egypt keeps Food, not Production, when it switches away from a world wonder', async () => {
+  const { client, city } = await greatWorkCity('Egypt');
+  const view = client.view(0);
+  const wonder = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  const unit = city.detail!.options.find((o) => o.item.kind === 'Unit')!;
+  Object.assign(city.detail!, { producing: wonder.item, production_stored: 12, production_cost: wonder.cost });
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [unit.item] }]] }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent).toMatch(new RegExp(`^${city.name} keeps the 12 Food already put into `));
+});
+
+it('shows a world wonder on the tile that holds its progress, and names that tile until one is chosen', async () => {
+  const { client, city } = await greatWorkCity('India');
+  const view = client.view(0);
+  const first = city.detail!.options.find((o) => o.item.kind === 'Wonder')!.item;
+  if (first.kind !== 'Wonder') throw new Error('no wonder to build');
+  const sites = city.detail!.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === first.building);
+  const kept = sites.at(-1)!;
+  expect(sites.length).toBeGreaterThan(1);
+  // 20 unassigned Production joins the 60 banked: the card and the prompt give the same total.
+  Object.assign(kept, { production_banked: 60, production_stored: 80 });
+  const cards = () => [...container.querySelectorAll<HTMLElement>(`.cp-great-works .production-choice[data-item^="w:${first.building}:"]`)];
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]!.querySelector('.prod-progress')!.textContent).toBe(`80/${kept.cost} kept`);
+  // One line: the progress and its tile.
+  expect(cards()[0]!.querySelector('.prod-cost')!.textContent).toMatch(new RegExp(`^80/${kept.cost} kept on .*\\d tiles? [NESW]+$`));
+  // The card steps aside while the tile is chosen, so the prompt names the tile.
+  act(() => cards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
+  expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^80/${kept.cost} is kept on .*\\d tiles? [NESW]+\\.$`));
+  act(() => useGame.getState().set({ place: null }));
+  // Choosing another tile shows that one, without the progress it would not get.
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [first] }]] }));
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]!.textContent).not.toMatch(/kept/i);
+});
+
 it('keeps the city selected after placing a world wonder so Great Works stays visible', async () => {
   const { client, city } = await greatWorkCity('India');
   const view = client.view(0);
@@ -1303,10 +1341,11 @@ it.each([
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
-  expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
-  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(greatWorkRules(faction)).toContain(`half the ${buildYield} you put in becomes Gold`);
   expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
+  // The hint says "once in the world" for every card, and its mark shows it has a tooltip.
+  expect(section.querySelector('.hint .hint-tip-mark')).not.toBeNull();
+  for (const card of section.querySelectorAll('.production-choice')) expect(card.textContent).not.toContain('one in the world');
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
@@ -1318,8 +1357,8 @@ it.each([
 });
 
 it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
-  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
-  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
+  expect(greatWorkRules('Inca')).toContain('you lose the Production you put in');
+  expect(greatWorkRules('Inca')).not.toContain('Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {

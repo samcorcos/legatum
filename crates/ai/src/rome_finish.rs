@@ -24,7 +24,6 @@ impl Planner<'_> {
     pub(crate) fn rome_finish(&self) -> bool {
         self.conquest_opening_faction()
             && self.difficulty == AiDifficulty::Hard
-            && self.decisions.rome_opening_march > 0
             && self.decisions.rome_opening_finish > 0
     }
 
@@ -295,7 +294,7 @@ impl Planner<'_> {
 
     /// This turn's hits on the opening's city: every fit melee unit that can strike it does.
     pub(crate) fn rome_finish_assault(&mut self, army: &[&UnitView]) {
-        if !self.rome_finish() || self.takes_no_cities() {
+        if !self.rome_finish() {
             return;
         }
         let Some(city) = self.rome_opening_city() else {

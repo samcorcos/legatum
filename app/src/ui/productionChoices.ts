@@ -169,5 +169,19 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
  */
 export function progressText(stored: number, banked: number, cost: number, active: boolean): string | null {
   if (stored <= 0) return null;
-  return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'banked' : 'carried over'}`;
+  return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'kept' : 'carried over'}`;
+}
+
+/** What an option with progress of its own (the build the turn began on, or one an earlier switch banked) would resume at, as its card
+ * shows it: unassigned Production in the city joins the banked part. 0 without any. */
+export const heldProgress = (o: ProductionOption, active: ProductionItem | null | undefined): number =>
+  sameItem(o.item, active) || (o.production_banked ?? 0) > 0 ? o.production_stored : 0;
+
+/**
+ * A tile-placed build (a world wonder) is one card per building, and progress belongs to one tile. The option the card
+ * stands for: the tile already chosen, else the one holding the most progress, else any eligible tile.
+ */
+export function siteOption(options: ProductionOption[], chosen: (o: ProductionOption) => boolean, active: ProductionItem | null | undefined): ProductionOption | undefined {
+  return options.find(chosen)
+    ?? options.reduce<ProductionOption | undefined>((best, o) => best && heldProgress(best, active) >= heldProgress(o, active) ? best : o, undefined);
 }

@@ -1199,7 +1199,11 @@ impl Cloud {
                     ),
                 },
                 forecast: here.and_then(|h| match h.cmp(&s.turn) {
-                    Ordering::Greater => Some(savefile::earlier_turn_forecast(s.turn, h)),
+                    Ordering::Greater => Some(savefile::earlier_turn_forecast(
+                        s.turn,
+                        h,
+                        self.orders_here(&s.campaign),
+                    )),
                     Ordering::Equal => Some(format!(
                         "Turn {h} opens as it was synced. Orders you gave on this phone are lost."
                     )),

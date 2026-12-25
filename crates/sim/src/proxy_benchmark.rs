@@ -746,7 +746,7 @@ mod tests {
                 rotate: true,
                 difficulty: AiDifficulty::Hard,
                 start,
-                version: legatum_ai::PROXY_VERSION,
+                version: legatum_ai::PROXY_V7_VERSION,
                 opening: None,
             };
             let mut setup = GameSetup::all_ai(700001);
@@ -775,7 +775,7 @@ mod tests {
             rotate: true,
             difficulty: AiDifficulty::Hard,
             start: ProxyStart::War,
-            version: legatum_ai::PROXY_VERSION,
+            version: legatum_ai::PROXY_V7_VERSION,
             opening: None,
         };
         let mut pairs = BTreeMap::new();
@@ -816,7 +816,7 @@ mod tests {
     #[test]
     fn founding_capture_gold_and_snapshot_use_observed_events_only() {
         let mut state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut p = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut p = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         state.player_mut(PlayerId(1)).gold = 181;
         let before = state.hash();
         p.observe(
@@ -847,7 +847,7 @@ mod tests {
         assert_eq!(p.ai_cities_founded[&1], 1);
         assert_eq!(p.proxy_captures, 1);
         assert_eq!(p.diagnostics.as_ref().unwrap().first_capture, Some(99));
-        assert_eq!(p.proxy_version, Some(legatum_ai::PROXY_VERSION));
+        assert_eq!(p.proxy_version, Some(legatum_ai::PROXY_V7_VERSION));
         assert_eq!(p.proxy_cities_founded, 0);
         assert_eq!(p.ai_gold_at_elimination, BTreeMap::from([(1, 181)]));
         p.observe(150, &state, &[]);
@@ -866,7 +866,7 @@ mod tests {
         r.turns = 99;
         r.winner_players = vec![0];
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
-        telemetry.proxy = Some(Game::new(0, &state, legatum_ai::PROXY_VERSION));
+        telemetry.proxy = Some(Game::new(0, &state, legatum_ai::PROXY_V7_VERSION));
         r.telemetry = Some(telemetry);
         let mut later = r.clone();
         later.turns = 150;
@@ -890,7 +890,7 @@ mod tests {
         assert_eq!(s.ai_incidents, None);
         assert_eq!(
             s.proxy_versions,
-            BTreeMap::from([(legatum_ai::PROXY_VERSION, 2)])
+            BTreeMap::from([(legatum_ai::PROXY_V7_VERSION, 2)])
         );
         assert_eq!(s.unversioned_games, 0);
         assert_eq!(s.proxy_tech_lead[&150].observations, 1);
@@ -900,7 +900,7 @@ mod tests {
     #[test]
     fn historical_reports_stay_unversioned_and_missing_diagnostics_stay_missing() {
         let state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         game.observe(150, &state, &[]);
         let mut value = serde_json::to_value(game).unwrap();
         let fields = value.as_object_mut().unwrap();
@@ -921,7 +921,7 @@ mod tests {
         use legatum_core::TeamId;
         use legatum_core::diplomacy::{Betrayal, RelationState};
         let state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         let relation_of = |a: u8, b: u8| {
             state
                 .diplomacy
@@ -984,7 +984,7 @@ mod tests {
             .extend(techs[..2].iter().copied());
         state.player_mut(PlayerId(1)).alive = false;
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         game.observe(150, &state, &[]);
         telemetry.proxy = Some(game);
         let mut record = GameRecord::panicked(0, 12, "unused outcome".into(), 0);

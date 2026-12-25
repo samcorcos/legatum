@@ -6,7 +6,7 @@ import { progressFixture } from '../../src/test/progressFixture';
 import { withV2 } from '../../src/test/vpV2Fixture';
 import { openLateRace } from '../lateRaceSave';
 import { stageHoldings } from '../vpStage';
-import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
+import { SIZES, loadFixture, meetEveryone, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -127,6 +127,187 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     expect(tagBox.x, 'hold tag stays in its column').toBeGreaterThanOrEqual(column.x);
     expect(tagBox.x + tagBox.width, 'hold tag stays in its column').toBeLessThanOrEqual(column.x + column.width);
     await shot(page, size, '80e-score-ledger-team-hold');
+  });
+
+  test('two teams holding: both countdowns whole in the race panel, and the Ages in view in the ledger', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const rivals = v.standings.filter((r) => r.team !== v.team).slice(0, 2);
+      rivals.forEach((r, i) => {
+        r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 };
+        const holder = v.players.find((p) => p.id === r.members[0])!;
+        holder.faction = i ? 'Byzantium' : 'Mongols';
+        const taken = v.cities.filter((c) => c.owner !== v.me)[i]!;
+        taken.owner = holder.id;
+        holder.vp_sources = [[{ kind: 'CapitalTaken', capital: taken.id }, 1], [{ kind: 'EraObjective', era: 2 }, r.target - 1]];
+        holder.capitals_taken = [[taken.id, taken.name]];
+      });
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    });
+    const strips = page.locator('.race-headline .vhc-hold');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(strips).toHaveCount(2);
+    const panel = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!;
+    for (const strip of await strips.all()) {
+      const words = (await strip.locator('.vhc-hold-text b').boundingBox())!, link = (await strip.getByRole('button', { name: /See points/ }).boundingBox())!;
+      expect(words.y + words.height, 'the countdown shows without a scroll').toBeLessThanOrEqual(panel.y + panel.height);
+      expect(link.y + link.height, 'its link shows without a scroll').toBeLessThanOrEqual(panel.y + panel.height);
+    }
+    if (size.height === 600) for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line').toBeLessThan(36);
+    await shot(page, size, '80f-race-two-holds');
+    // A long one-empire line, "An unknown empire wins in 7 turns", keeps to one line too.
+    const setUnmet = (unmet: boolean) => page.evaluate((unmet) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const rivals = v.standings.filter((r) => r.team !== v.team).map((r) => r.team);
+      v.diplomacy!.met = unmet ? [] : rivals;
+      v.diplomacy!.strangers = unmet ? rivals : [];
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    }, unmet);
+    if (size.height === 600) {
+      await setUnmet(true);
+      await expect(strips.locator('.vhc-hold-text b')).toHaveText([/^An unknown empire wins in/, /^An unknown empire wins in/]);
+      for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line for an unmet empire').toBeLessThan(36);
+      // Lucerne is under attack in this save, and the Age cards below the countdowns still show their last line whole.
+      await expect(page.getByTestId('siege-alerts')).toBeVisible();
+      expect(await page.locator('.right-sidebar .sidebar-scroll').evaluate((el) => el.scrollHeight - el.clientHeight), 'the race panel is not cut').toBeLessThanOrEqual(1);
+      await setUnmet(false);
+    } else {
+      // The heights either side of the one-line layout: the second countdown, two lines long for an unmet empire, is never cut.
+      await setUnmet(true);
+      for (const height of [701, 781, 899, 900]) {
+        await page.setViewportSize({ width: size.width, height });
+        await expect.poll(async () => {
+          const box = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!, last = (await strips.last().boundingBox())!;
+          return last.y + last.height - (box.y + box.height);
+        }, { message: `the second countdown is whole at ${height}px` }).toBeLessThanOrEqual(0);
+      }
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await setUnmet(false);
+    }
+    const sheet = await openLedger(page);
+    await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
+    await expect(sheet.locator('.sl-countdown').first().getByRole('button', { name: /Show on map/ })).toBeInViewport();
+    if (size.height === 600) for (const banner of await sheet.locator('.sl-countdown').all()) expect((await banner.boundingBox())!.height, 'one line').toBeLessThan(40);
+    await shot(page, size, '80g-score-ledger-two-holds');
+  });
+
+  // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
+  test('a city under attack: the Scored line, the city alert and Turn details are whole beside the countdowns', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
+    for (const holders of [0, 1, 2]) {
+      const view = structuredClone(base);
+      view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
+      await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, view);
+      await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(holders);
+      for (const height of size.height === 600 ? [600] : [701, 720, 780, 781, 900]) {
+        await page.setViewportSize({ width: size.width, height });
+        await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
+          const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
+          const race = bar.querySelector('.sidebar-scroll')!, turn = bar.querySelector('.turn-details')!;
+          return {
+            raceScroll: Math.max(0, race.scrollHeight - race.clientHeight - 1),
+            scoredCut: Math.max(0, Math.ceil(box('.agc-scored').bottom - box('.sidebar-scroll').bottom)),
+            turnScroll: Math.max(0, turn.scrollHeight - turn.clientHeight - 1),
+            goCut: Math.max(0, Math.ceil(box('.siege-go').bottom - box('.turn-details').bottom)),
+            detailsCut: Math.max(0, Math.ceil(box('.sidebar-turn-more > summary').bottom - box('.turn-details').bottom)),
+            endTurnCut: Math.max(0, Math.ceil(box('.turn-action-dock .cta').bottom - innerHeight)),
+          };
+        }), { message: `${holders} holding at ${size.width}x${height}` }).toEqual({ raceScroll: 0, scoredCut: 0, turnScroll: 0, goCut: 0, detailsCut: 0, endTurnCut: 0 });
+      }
+      await page.setViewportSize({ width: size.width, height: size.height });
+    }
+  });
+
+  // The same with one or two Age cards still open, and with three cities under attack: the cards, "Scored: ..." and "Turn details" stay whole (#2462).
+  if (size.height > 600) test('a city under attack: an open Age card is whole beside the countdowns, and three alerts keep Turn details', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
+    const eras = base.eras.filter((e) => e.scored_by.some((x) => x.player === base.me)).map((e) => e.era).sort((a, b) => b - a);
+    const show = (v: typeof base) => page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, v);
+    // With no city under attack there is room: two countdowns keep their meters at 899 px.
+    const calm = structuredClone(base);
+    calm.standings.filter((r) => r.team !== calm.team).slice(0, 2).forEach((r) => { r.vp = r.target; r.victory_hold = { turns_held: 3, turns_needed: 10 }; });
+    calm.units = calm.units.filter((u) => u.owner === calm.me);
+    for (const c of calm.cities) if (c.detail) c.detail.attacked_last_turn = false;
+    await show(calm);
+    await page.setViewportSize({ width: size.width, height: 899 });
+    await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
+    await expect(page.locator('.race-headline .vhc-hold-meter').filter({ visible: true })).toHaveCount(2);
+    for (const [cities, open] of [[1, 1], [1, 2], [3, 0]]) for (const holders of [0, 1, 2]) {
+      const view = structuredClone(base);
+      view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
+      for (const e of view.eras) if (eras.slice(0, open).includes(e.era)) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
+      view.cities.filter((c) => c.owner === view.me && c.detail && !c.detail.attacked_last_turn).slice(0, cities - 1).forEach((c) => { c.detail!.attacked_last_turn = true; });
+      await show(view);
+      await expect(page.locator('.right-sidebar :is(.agc, .agc-tab)')).toHaveCount(open);
+      await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
+      // Two open cards don't fit under a countdown much below 899 px: the column scrolls.
+      for (const height of open === 2 ? [899, 900, 960] : [781, 821, 899, 900, 961, 1199, 1200]) {
+        await page.setViewportSize({ width: size.width, height });
+        await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
+          const cut = (sel: string) => { const el = bar.querySelector(sel)!; return Math.max(0, el.scrollHeight - el.clientHeight - 1); };
+          return { race: cut('.sidebar-scroll'), turn: cut('.turn-details') };
+        }), { message: `${cities} attacked, ${open} open, ${holders} holding at ${size.width}x${height}` }).toEqual({ race: 0, turn: 0 });
+      }
+      await page.setViewportSize({ width: size.width, height: size.height });
+      if (open === 1 && holders === 1) await shot(page, size, '80h-open-age-card-under-attack');
+      if (open === 2 && holders === 2) await shot(page, size, '80n-two-open-age-cards-under-attack');
+    }
+  });
+
+  // On a short window no face-up Age card fits beside the city alert: open cards are tabs, and one you can pay keeps its Pay button in view (#2462).
+  if (size.height === 600) test('a city under attack at 1000x600: open Age cards fold to tabs, and Pay stays in view', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
+    const show = (v: typeof base) => page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, v);
+    // The save's newest Age drew a capture card; the one before it a card that is paid.
+    const [capture, paid] = base.eras.filter((e) => e.scored_by.some((x) => x.player === base.me)).map((e) => e.era).sort((a, b) => b - a);
+    const race = page.locator('.right-sidebar .sidebar-scroll');
+    for (const kind of ['ready', 'open'] as const) for (const holders of [0, 2, 1]) {
+      const view = structuredClone(base);
+      view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
+      const era = kind === 'ready' ? paid : capture;
+      for (const e of view.eras) if (e.era === era) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
+      view.objective_progress = [...view.objective_progress.filter((x) => x.era !== era), { era, slot: 0, current: Number(kind === 'ready'), target: 1, entered: true, era_scored: false, ready: kind === 'ready' }];
+      await show(view);
+      await expect(page.getByTestId('siege-alerts')).toBeVisible();
+      await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(holders);
+      await page.mouse.move(4, 300);
+      if (holders === 1) await shot(page, size, `80k-age-card-${kind}-folded`);
+      await expect.poll(() => race.evaluate((el) => el.scrollHeight - el.clientHeight), { message: `${kind}, ${holders} holding` }).toBeLessThanOrEqual(1);
+      if (kind === 'ready') await expect(page.getByTestId('age-card-pay')).toBeInViewport({ ratio: 1 });
+      else {
+        await expect(page.locator('.right-sidebar .agc')).toHaveCount(0);
+        await expect(page.getByTestId('age-card-tab')).toContainText('0 of 1 capture');
+        if (holders !== 1) continue;
+        await page.getByTestId('age-card-tab').click();
+        await expect(page.locator('.right-sidebar .agc-rule')).toBeVisible();
+        await shot(page, size, '80l-age-card-opened');
+        // By keyboard: its top line folds it, and the focus stays with the card both ways.
+        await page.getByTestId('age-card-fold').press('Enter');
+        await expect(page.locator('.right-sidebar .agc')).toHaveCount(0);
+        await expect(page.getByTestId('age-card-tab')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.right-sidebar .agc')).toBeFocused();
+        await shot(page, size, '80m-age-card-opened-by-keyboard');
+        // With the attack over there is room again, and the card is up without a click.
+        const calm = structuredClone(view);
+        calm.units = calm.units.filter((u) => u.owner === calm.me);
+        for (const c of calm.cities) if (c.detail) c.detail.attacked_last_turn = false;
+        await show(calm);
+        await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
+        await expect(page.locator('.right-sidebar .agc')).toHaveCount(1);
+      }
+    }
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {

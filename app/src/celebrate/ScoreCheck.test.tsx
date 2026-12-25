@@ -37,10 +37,54 @@ describe('the score check model', () => {
     expect(card.track[5].pieces.map((p) => p.faction)).toEqual(['Mongols']);
     expect(card.track[5].pieces.map((p) => p.name)).toEqual(['Mongols']);
     expect(card.track[3].pieces.some((p) => p.isMine)).toBe(true);
-    expect(card.standing).toBe('You: 3 VP, tied 2nd with Celts and Switzerland.');
-    expect(card.leader).toBe('Leader: Mongols, 5 VP.');
+    expect(card.standing).toBe('You: 3 VP, tied 2nd with the Celts and Switzerland.');
+    expect(card.leader).toBe('Leader: the Mongols, 5 VP.');
     expect(card.opener).toBe('You reached the Medieval era first.');
     expect(card.hold).toBeNull();
+  });
+
+  it('with targets that differ, the lead is progress toward each own target, and never a negative gap', () => {
+    const view = withScoreCheck(base);
+    const rival = view.players.find((p) => p.faction === 'Mongols')!.team;
+    const score = (mine: [number, number], theirs: [number, number]) => {
+      const of = (t: number) => (t === view.team ? mine : t === rival ? theirs : [0, 10]) as [number, number];
+      const met = meetEveryone({ ...view, standings: view.standings.map((s) => ({ ...s, vp: of(s.team)[0], target: of(s.team)[1] })) });
+      const { standing, leader } = scoreCheckFor(met, 3, met.me);
+      return `${standing} ${leader}`;
+    };
+    expect(score([6, 10], [11, 20])).toMatch(/^You: 6 VP, 1st of \d+\. You lead\.$/);
+    expect(score([11, 20], [6, 10])).toMatch(/^You: 11 VP, 2nd of \d+\. Leader: the Mongols, 6 of 10 VP\.$/);
+    expect(score([5, 10], [3, 10])).toMatch(/You lead by 2 VP\.$/);
+  });
+
+  it('only a team at its own target stands on Win, and a piece tells its own VP and target (#2883)', () => {
+    const view = withScoreCheck(base);
+    const rival = view.players.find((p) => p.faction === 'Mongols')!;
+    const stands = (mine: [number, number], theirs: [number, number]) => {
+      const met = meetEveryone({ ...view, standings: view.standings.map((s) => { const [vp, target] = s.team === view.team ? mine : s.team === rival.team ? theirs : [0, 10]; return { ...s, vp, target }; }) });
+      const space = scoreCheckFor(met, 3, met.me).track.find((s) => s.pieces.some((p) => p.id === rival.id))!;
+      const piece = space.pieces.find((p) => p.id === rival.id)!;
+      return [space.vp, piece.vp, piece.target];
+    };
+    expect(stands([3, 10], [11, 20])).toEqual([5, 11, 20]);
+    expect(stands([3, 10], [20, 20])).toEqual([10, 20, 20]);
+    expect(stands([11, 20], [6, 10])).toEqual([12, 6, 10]);
+    expect(stands([11, 20], [10, 10])).toEqual([20, 10, 10]);
+    expect(stands([3, 10], [12, 10])).toEqual([10, 12, 10]);
+    expect(stands([3, 10], [19, 20])).toEqual([9, 19, 20]);
+  });
+
+  it('places teams in rank order, and tags a score out of another target (#2883)', () => {
+    const view = withScoreCheck(base);
+    const met = meetEveryone({ ...view, standings: view.standings.map((s) => ({ ...s, ...(s.team === view.team ? { vp: 11, target: 20 } : { vp: 6, target: 10 }) })) });
+    const { track, standing } = scoreCheckFor(met, 3, met.me);
+    const rivals = met.standings.length - 1;
+    expect(standing).toBe(`You: 11 VP, ${rivals + 1}th of ${rivals + 1}.`);
+    expect(track[11].pieces.map((p) => [p.isMine, p.tag])).toEqual([[true, undefined]]);
+    // Said once for the pile, on its last crest.
+    expect(track[12].pieces.map((p) => p.tag)).toEqual([...Array<undefined>(rivals - 1).fill(undefined), '6/10']);
+    const start = { ...met, standings: met.standings.map((s) => ({ ...s, vp: 0 })) };
+    expect(scoreCheckFor(start, 3, met.me).track[0].pieces.some((p) => p.tag)).toBe(false);
   });
 
   it('an empire you have not met is an unnamed "?" piece, and the lines name it as unknown', () => {
@@ -90,6 +134,20 @@ describe('the score check model', () => {
     const card = scoreCheckFor(view, 3, view.me);
     expect(card.hold).toBe('The Mongols hold 10 VP and win in 4 turns unless someone stops them.');
     expect(card.track[10].pieces.map((p) => p.faction)).toEqual(['Mongols']);
+    mongols.victory_hold = { turns_held: 10, turns_needed: 10 };
+    expect(scoreCheckFor(view, 3, view.me).hold).toBe('The Mongols hold 10 VP and win this turn unless someone stops them.');
+  });
+
+  it('counts the empires you have not met, and names no leaders when you are one of them (#2883)', () => {
+    const view = withScoreCheck(base);
+    view.diplomacy = { ...view.diplomacy, met: [view.team], relations: view.diplomacy.relations.filter((r) => r.state !== 'War') };
+    expect(scoreCheckFor(view, 3, view.me).standing).toBe('You: 3 VP, tied 2nd with 2 unknown empires.');
+    for (const s of view.standings) if (s.team !== view.team) s.vp = 5;
+    expect(scoreCheckFor(view, 3, view.me).leader).toBe(`Leaders: ${view.standings.length - 1} unknown empires, 5 VP each.`);
+    for (const s of view.standings) s.vp = 5;
+    const tied = scoreCheckFor(view, 3, view.me);
+    expect(tied.standing).toBe(`You: 5 VP, tied 1st with ${view.standings.length - 1} unknown empires.`);
+    expect(tied.leader).toBe('');
   });
 });
 
@@ -211,7 +269,7 @@ describe('the takeover', () => {
     expect(fresh.querySelector('p')?.textContent).toBe(cardRule(drawn.text));
     expect(t.querySelector('[data-testid=age-paid]')?.textContent).toContain('1 VP kept for good.');
     expect(t.querySelectorAll('[data-testid=score-track] li')).toHaveLength(11);
-    expect(t.querySelector('.sc-piece[data-vp="5"]')?.getAttribute('title')).toBe('Mongols: 5 VP');
+    expect(t.querySelector('.sc-piece[data-vp="5"]')?.getAttribute('title')).toBe('Mongols: 5 of 10 VP');
     expect([...t.querySelectorAll('.sc-row[data-line] .sc-name b')].map((b) => b.textContent)).toEqual(['Rival capitals', 'World wonders', 'Faction goal']);
     // The boxes draw the thing that scores: the wonder's icon, the capital's star.
     expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held .mask-icon')).not.toBeNull();
@@ -239,7 +297,7 @@ describe('the advisor on the score check', () => {
     expect(coach?.textContent).toContain('The new Age card is a price. Pay it in the Victory race to score its VP.');
     expect(coach?.textContent).toContain('Hold 10 VP for 10 turns to win. If nobody does by turn 500, the most VP then wins.');
     // The header's win line is not repeated while the note says it.
-    expect(host.querySelector('.sc-rule')?.textContent).not.toContain('First to hold');
+    expect(host.querySelector('.sc-rule')?.textContent).not.toContain('to win');
     // The one primary is still Continue; showing the note counts it, however the check is closed.
     expect(host.querySelectorAll('[data-primary-action]')).toHaveLength(1);
     expect(useAdvisor.getState().seen).toContain('scoreHelp1');

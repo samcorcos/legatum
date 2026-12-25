@@ -59,7 +59,7 @@ dialog.gameover.go-reveal {
 .gr-victory .gr-title { color: var(--gr-gold); background: linear-gradient(180deg, #fbe7a8 10%, #d8ad4c 60%, #b98a2c); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 2px 12px rgb(0 0 0 / .7)); }
 .gameover.go-end .gr-reason, .gameover.go-end .gr-reason p { margin: 0; font: italic 400 clamp(17px, 2.8vh, 21px)/1.3 var(--display); color: var(--gr-paper); }
 .gr-reason { animation: gr-fade 700ms 2550ms ease-out backwards; }
-.gr-finish { font-style: normal; font-weight: 600; color: var(--gr-gold); }
+.gr-finish { display: inline-block; font-style: normal; font-weight: 600; color: var(--gr-gold); }
 .gr-reason .amt-icon { background-color: var(--gr-gold) !important; }
 .gr-main .gr-rule { margin: 12px 0 10px; color: var(--gr-gold); animation: gr-fade 600ms 2700ms ease-out backwards; }
 .gr-main .gr-rule span { background: linear-gradient(to right, rgb(230 195 110 / .7), rgb(230 195 110 / .15)); }
@@ -74,11 +74,13 @@ dialog.gameover.go-reveal {
 .gameover.go-end .gr-row:last-child { border-bottom: 0; }
 .gameover.go-end .gr-row b { font: 600 14px/1 var(--num-font); text-align: right; font-variant-numeric: tabular-nums; }
 .gameover.go-end .gr-row.mine { background: var(--panel-2); font-weight: 700; }
-.gameover.go-end .gr-row.win { border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+.gameover.go-end .gr-row.win { padding-left: 3px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
 .gameover.go-end .gr-row.out { color: var(--muted); }
 
 /* Blitz: under the standings, the parts of the winner's score and of yours. */
 .gameover.go-end .gr-breakdown { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font: 500 13px/1.35 var(--sans); color: var(--gr-paper); text-shadow: none; animation: gr-fade 500ms 3000ms ease-out backwards; }
+/* Parts that don't fit beside the name go under it together, so no part is left alone on a second line. */
+.gameover.go-end .gr-breakdown li { display: flex; flex-wrap: wrap; column-gap: 1em; }
 .gameover.go-end .gr-breakdown b { color: var(--gr-gold); font-weight: 700; }
 
 .gameover.go-end .gr-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; margin-top: 14px; animation: gr-fade 400ms 350ms ease-out backwards; }

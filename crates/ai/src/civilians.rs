@@ -174,6 +174,11 @@ impl Planner<'_> {
     fn peace_army_site_risk(&self, site: Hex) -> i32 {
         if self.decisions.peace_army_sites == 0
             || self.difficulty != legatum_core::AiDifficulty::Hard
+            || !self
+                .ctx
+                .peace_armies
+                .iter()
+                .any(|u| u.pos.distance(site) <= 8)
         {
             return 0;
         }
@@ -187,7 +192,7 @@ impl Planner<'_> {
                 6 => 25,
                 7 => 20,
                 8 => 10,
-                _ => 0,
+                _ => return 0,
             };
             crate::analysis::threat_power(v, u) * weight / 100
         };
@@ -204,14 +209,30 @@ impl Planner<'_> {
             .filter(|p| v.same_team(p.id, v.me))
             .map(|p| p.army)
             .sum();
+        let site_idx = v.index(site);
         let mut risk = 0;
-        let mut seen_teams = std::collections::BTreeSet::new();
+        let mut seen_teams = [0u64; 4];
         for rival in v
             .players
             .iter()
             .filter(|p| !p.id.is_barbarian() && !v.same_team(v.me, p.id) && !v.allied(v.me, p.id))
         {
-            if !seen_teams.insert(v.team_of(rival.id)) {
+            let rival_team = v.team_of(rival.id);
+            let word = (rival_team.0 >> 6) as usize;
+            let bit = 1u64 << (rival_team.0 & 63);
+            if (seen_teams[word] & bit) != 0 {
+                continue;
+            }
+            seen_teams[word] |= bit;
+            let mut has_visible = false;
+            let mut seen_force = 0;
+            for u in &self.ctx.peace_armies {
+                if v.same_team(u.owner, rival.id) && u.pos.distance(site) <= 8 {
+                    has_visible = true;
+                    seen_force += near_power(u);
+                }
+            }
+            if !has_visible {
                 continue;
             }
             let rival_army: i32 = v
@@ -220,16 +241,6 @@ impl Planner<'_> {
                 .filter(|p| v.same_team(p.id, rival.id))
                 .map(|p| p.army)
                 .sum();
-            let visible: Vec<_> = self
-                .ctx
-                .peace_armies
-                .iter()
-                .filter(|u| v.same_team(u.owner, rival.id) && u.pos.distance(site) <= 8)
-                .collect();
-            if visible.is_empty() {
-                continue;
-            }
-            let seen_force: i32 = visible.iter().map(|u| near_power(u)).sum();
             let stronger = if rival_army >= our_army.saturating_mul(2) {
                 25
             } else if rival_army > our_army {
@@ -237,15 +248,27 @@ impl Planner<'_> {
             } else {
                 0
             };
-            let contact = v
-                .cities
-                .iter()
-                .any(|c| v.same_team(c.owner, rival.id) && c.pos.distance(site) <= 7)
-                || site.within_iter(2).any(|h| {
+            let mut border_contact = false;
+            if let Some(si) = site_idx {
+                legatum_core::settlement::for_each_within(v.width, v.height, si, 2, |j| {
+                    if !border_contact
+                        && let Some(owner) = v.tiles[j].owner
+                        && v.same_team(owner, rival.id)
+                    {
+                        border_contact = true;
+                    }
+                });
+            } else {
+                border_contact = site.within_iter(2).any(|h| {
                     v.tile(h)
                         .and_then(|t| t.owner)
                         .is_some_and(|owner| v.same_team(owner, rival.id))
                 });
+            }
+            let contact = border_contact
+                || v.cities
+                    .iter()
+                    .any(|c| v.same_team(c.owner, rival.id) && c.pos.distance(site) <= 7);
             let other_war = v.players.iter().any(|p| {
                 p.alive
                     && !v.same_team(p.id, rival.id)
@@ -477,7 +500,6 @@ impl Planner<'_> {
         if self.faction == Faction::Rome
             && (found_now || !self.rome_opening_active())
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && (wants_ordinary || colonia_actionable)
         {
             // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
@@ -566,7 +588,6 @@ impl Planner<'_> {
         if self.faction == Faction::Rome
             && !self.rome_opening_active()
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.ctx.own_cities.len() < 6
             && self
                 .ctx
@@ -620,7 +641,6 @@ impl Planner<'_> {
     ) -> i32 {
         if self.faction != Faction::Rome
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.decisions.roman_promotion_value == 0
         {
             return 0;
@@ -656,7 +676,6 @@ impl Planner<'_> {
     pub(crate) fn roman_live_siege(&self) -> Option<(legatum_core::view::CityView, Vec<UnitId>)> {
         if self.faction != Faction::Rome
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.decisions.roman_finish_siege == 0
         {
             return None;
@@ -695,7 +714,6 @@ impl Planner<'_> {
         s.military
             && self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.decisions.roman_soldier_route > 0
     }
 
@@ -758,7 +776,6 @@ impl Planner<'_> {
         // chasing a newly revealed higher-scoring site across the map.
         if self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.ctx.own_cities.len() < 6
             && self.found_here_value(s).is_some()
         {
@@ -933,10 +950,7 @@ impl Planner<'_> {
             return None;
         }
         let quality_floor = self.decisions.settler_min_site_score;
-        let roman_site = self.faction == Faction::Rome
-            && self.hard_defense()
-            && self.decisions.roman_founders > 0
-            && site.quality > 0;
+        let roman_site = self.faction == Faction::Rome && self.hard_defense() && site.quality > 0;
         let site_quality = self.india_site_value(h, site.quality);
         let preferred = roman_site
             || (site_quality >= quality_floor
@@ -1139,9 +1153,6 @@ impl Planner<'_> {
     /// a Settler can collect an uncontested ruin instead of waiting at home. The route is the
     /// same two-turn, danger-free one we require for a short founding trip.
     fn idle_settler_ruin(&self, s: &UnitView) -> Option<(Hex, Vec<Hex>)> {
-        if self.decisions.ruin_collect == 0 {
-            return None;
-        }
         self.ctx
             .frontier
             .iter()
@@ -1711,7 +1722,9 @@ impl Planner<'_> {
                 settler_note(s.id, || {
                     format!(
                         "probe tile candidate: score {} quality {:?} travel {turns} nearest city {:?}",
-                        site.score, ctx.site_score[i], site.nearest_city
+                        site.score,
+                        ctx.site_score.get(i),
+                        site.nearest_city
                     )
                 });
             }
@@ -1783,15 +1796,13 @@ impl Planner<'_> {
             let quality = if site.border_risk {
                 ctx.site_score.basics().legal_base_score(self.view(), i)
             } else {
-                ctx.site_score[i]
+                ctx.site_score.get(i)
             }
             .map(|q| self.india_site_value(h, q));
             // Rome cannot train Settlers. A spare veteran or a captured Settler
             // is already a paid-for city if it can reach safe land. The ordinary
             // quality and capital-distance floors can strand either of them.
-            let roman_founder = self.faction == Faction::Rome
-                && self.hard_defense()
-                && self.decisions.roman_founders > 0;
+            let roman_founder = self.faction == Faction::Rome && self.hard_defense();
             let preferred = first_city
                 || (roman_founder && site.score > 0 && turns <= 10)
                 || (quality.is_some_and(|score| score >= self.decisions.settler_min_site_score)
@@ -2124,6 +2135,9 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.kind == UnitKind::Scout)
             .collect();
+        if scouts.is_empty() {
+            return;
+        }
         let mut targets: Vec<Hex> = Vec::new();
         // Retreat exposed scouts before any leader-scouting or sentry assignment so
         // threatened scouts never march toward a distant post through barbarians or city fire.

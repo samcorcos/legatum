@@ -266,7 +266,8 @@ fn the_score_ledger_opens_from_the_race_yours_first() {
         .iter()
         .find(|x| x["kind"] == "goal")
         .unwrap();
-    assert_eq!(goal["value"], "Honour the Veterans · not yet");
+    // The progress line says it isn't done.
+    assert_eq!(goal["value"], "Honour the Veterans");
     assert_eq!(goal["progress"]["label"], "0 of 3 veterans retired");
     assert!(pages.iter().any(|p| p["name"] == "Switzerland"));
     let back = call(&mut s, json!({ "m": "open_rivals" }));

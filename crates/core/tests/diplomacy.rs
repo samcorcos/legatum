@@ -2721,3 +2721,49 @@ fn a_relation_is_found_wherever_it_is_listed() {
         }
     }
 }
+
+#[test]
+fn a_disband_between_two_paths_does_not_change_what_the_second_may_cross() {
+    let mut s = establish_war(&game(&[0, 1]));
+    s.players[0].faction = Faction::India;
+    for i in 0..s.map.len() {
+        s.players[0].explored.set(i);
+    }
+    let a = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(1, 2));
+    let b = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(10, 3));
+    let c = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(10, 5));
+    legatum_core::visibility::update_explored(&mut s);
+    let path = |unit, cells: &[(i32, i32)]| Order::MoveUnitPath {
+        unit,
+        to: h(cells.last().unwrap().0, cells.last().unwrap().1),
+        path: cells.iter().map(|&(c, r)| h(c, r)).collect(),
+        stop_on_block: false,
+    };
+    let orders = vec![
+        path(a, &[(2, 2), (3, 2)]),
+        Order::DisbandUnit { unit: b },
+        path(c, &[(7, 5), (8, 5), (9, 5), (10, 5), (11, 5)]),
+    ];
+    let (_, events) = step(&s, &[(0, orders)]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { .. }))
+    );
+}
+
+#[test]
+fn the_bankruptcy_forecast_keeps_the_upkeep_waiver_on_a_victory_hold() {
+    let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    let (mut s, _) = step(&s, &[(0, vec![war(2)])]);
+    s.vp_holds.insert(TeamId(2), 1);
+    let id = s.cities_of(PlayerId(0)).next().unwrap().id;
+    let c = s.cities.get_mut(&id).unwrap();
+    c.producing = Some(ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    });
+    c.production_stored = 500;
+    s.players[0].gold = -1;
+    assert_eq!(player_view(&s, PlayerId(0)).economy.bankruptcy, None);
+}

@@ -12,7 +12,7 @@ use legatum_core::types::{CityId, PlayerId, UnitId};
 use legatum_core::view::PlayerView;
 
 use super::plan::{fought, plan_for};
-use super::{CAPTURE_MS, CombatPlan, DEATH_MS, LOOT_MS, Pt, attacker_unit, world};
+use super::{CAPTURE_MS, CUE_MIN_MS, CombatPlan, DEATH_MS, LOOT_MS, Pt, attacker_unit, world};
 
 const ENGAGEMENT_RADIUS: i32 = 2;
 /// Each beat opens with this much quiet, so the camera reaches the fight before its first blow (#2241).
@@ -74,16 +74,31 @@ fn decisive_ms(p: &CombatPlan) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// When a fight's last damage figure has had its least time on show ([`CUE_MIN_MS`]).
+fn figures_ms(p: &CombatPlan) -> f64 {
+    p.cue_delay.values().copied().fold(0.0, f64::max) + CUE_MIN_MS
+}
+
 /// Each beat's hold: its lead, then its fight clamped to [floor, max], the fights shortened to fit the budget but never
-/// below the floor.
-pub(super) fn beat_gaps(natural: &[f64]) -> Vec<f64> {
-    let hold = |n: &f64| n.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS);
-    let sum: f64 = natural.iter().map(hold).sum();
-    let room = QUEUE_BUDGET_MS - BEAT_LEAD_MS * natural.len() as f64;
-    let k = if sum <= room { 1.0 } else { room / sum };
-    natural
+/// below the floor. What the budget has left lets a fight stay until its last figure has been `seen`, before the camera
+/// leaves. Each item is a fight's own length and when its figures have been seen.
+pub(super) fn beat_gaps(fights: &[(f64, f64)]) -> Vec<f64> {
+    let hold = |n: f64| n.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS);
+    let wait = |&(n, seen): &(f64, f64)| (hold(seen) - hold(n)).max(0.0);
+    let sum: f64 = fights.iter().map(|f| hold(f.0)).sum();
+    let room = QUEUE_BUDGET_MS - BEAT_LEAD_MS * fights.len() as f64;
+    if sum > room {
+        let k = room / sum;
+        return fights
+            .iter()
+            .map(|f| BEAT_LEAD_MS + (hold(f.0) * k).max(BEAT_FLOOR_MS))
+            .collect();
+    }
+    let waits: f64 = fights.iter().map(wait).sum();
+    let k = ((room - sum) / waits.max(1.0)).min(1.0);
+    fights
         .iter()
-        .map(|n| BEAT_LEAD_MS + (hold(n) * k).max(BEAT_FLOOR_MS))
+        .map(|f| BEAT_LEAD_MS + hold(f.0) + wait(f) * k)
         .collect()
 }
 
@@ -326,7 +341,12 @@ pub(super) fn queued_plan(
             )
         })
         .collect();
-    let gaps = beat_gaps(&plans.iter().map(decisive_ms).collect::<Vec<_>>());
+    let gaps = beat_gaps(
+        &plans
+            .iter()
+            .map(|p| (decisive_ms(p), figures_ms(p)))
+            .collect::<Vec<_>>(),
+    );
     let mut t = start;
     let beats: Vec<Beat> = mine
         .iter()
@@ -346,9 +366,13 @@ pub(super) fn queued_plan(
             beat
         })
         .collect();
+    // The last beat also waits for its last figure: then the turn's cards may cover the map.
     let end = beats
         .iter()
-        .map(|b| b.start + b.lead + decisive_ms(&b.plan).clamp(BEAT_FLOOR_MS, BEAT_MAX_MS))
+        .map(|b| {
+            let seen = decisive_ms(&b.plan).max(figures_ms(&b.plan));
+            b.start + b.lead + seen.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS)
+        })
         .fold(0.0, f64::max);
     Some(with_queue(Queue {
         beats,

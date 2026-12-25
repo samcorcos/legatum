@@ -70,6 +70,26 @@ describe('city forecasts', () => {
     expect(text).toContain('Roma: 5 turns to build from scratch');
   });
 
+  it('gives no figures for a building that changes no yields', () => {
+    const own = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [], idle_yields: yields,
+      // Making Gold now: the forecast is of the city with nothing in production.
+      yields: { total: { ...yields.total, gold: 7 } } } });
+    const show = (listed: number, after: object = yields) => {
+      const plain = { ...granary, item: { kind: 'Building', building: 'AirDefence' }, name: 'Air Defence', yields: {}, cost_breakdown: { total: listed, parts: [['Listed cost', listed]] }, cities: granary.cities!.map((c) => ({ ...c, yields_after: after })) } as unknown as TechUnlock;
+      const v = { ...empire('Rome', [own(1, 'Roma'), own(2, 'Capua')]), research: { unlocks: [plain], known: [] } } as unknown as PlayerView;
+      return renderToStaticMarkup(createElement(UnlockDetail, { view: v, unlock: plain, turns: 3 })).replace(/<[^>]+>/g, '');
+    };
+    // With a Where to build list, that leaves nothing for the section to say.
+    expect(show(600)).not.toContain('City forecasts');
+    // It has no yield to name, so it says its short rule.
+    expect(show(600)).toContain('Air Defence · Stops one enemy air strike on this city each turn. Stealth Bombers pass it.');
+    expect(show(600, { total: { ...yields.total, gold: 9 } })).toMatch(/City forecasts.*9 Food · 0 Production · 9 Gold \(\+5\) · 3 Science/);
+    expect(show(600, { total: { ...yields.total, gold: 3 } })).toContain('3 Gold (−1)');
+    // A cheap one keeps its build turns.
+    expect(show(50)).toContain('Roma: 5 turns to build from scratch');
+    expect(show(50)).not.toContain('9 Food');
+  });
+
   it('says what the figures mean once, however many cities there are', () => {
     expect(detail(empire('Rome')).split('what it makes once this is built')).toHaveLength(2);
   });
@@ -124,5 +144,29 @@ describe('city forecasts', () => {
     // One city has no Where to build line, so the forecast says it.
     const one = { ...bank, cities: bank.cities!.slice(0, 1) } as TechUnlock;
     expect(show(one, { ...v, cities: v.cities.slice(0, 1), research: { unlocks: [one], known: [] } } as unknown as PlayerView)).toContain('No city can build it yet');
+  });
+
+  it('leaves build turns and reasons to the Where to build list when there is one', () => {
+    // A Bank is costly, so with two cities "Compare all cities" lists each city's turns or reason above the forecasts.
+    const bank = { ...granary, item: { kind: 'Building', building: 'Bank' }, name: 'Bank', yields: { gold: 9 }, cost_breakdown: { total: 600, parts: [['Listed cost', 600]] } } as unknown as TechUnlock;
+    const city = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [] } });
+    const show = (u: TechUnlock) => renderToStaticMarkup(createElement(UnlockDetail, { view: { ...empire('Rome', [city(1, 'Roma'), city(2, 'Capua')]), research: { unlocks: [u], known: [] } } as unknown as PlayerView, unlock: u, turns: 3 })).replace(/<[^>]+>/g, ' ');
+    const forecasts = (u: TechUnlock) => show(u).split('City forecasts')[1]!;
+    const both = forecasts(bank);
+    expect(both).toContain('What each city makes once this is built');
+    expect(both).toMatch(/Roma\s+9\s+Food/);
+    expect(both).toContain('Capua');
+    expect(both).not.toMatch(/turns|from scratch/);
+    // In the list's order, fastest first: Capua is second in the view and quicker here.
+    const quickCapua = forecasts({ ...bank, cities: bank.cities!.map((c) => ({ ...c, build_turns: c.city === 2 ? 3 : 9 })) } as TechUnlock);
+    expect(quickCapua.indexOf('Capua')).toBeLessThan(quickCapua.indexOf('Roma'));
+    // Only one city builds a Great Work.
+    expect(forecasts({ ...bank, item: { kind: 'Building', building: 'GrandCanal' }, name: 'Grand Canal' } as unknown as TechUnlock)).toContain('What a city would make with this built, at today');
+    // A city that can't build it has no forecast, and the list above gives its reason.
+    const oneBlocked = { ...bank, cities: bank.cities!.map((c, i) => (i ? { ...c, blocker: 'Requires Market', build_turns: null } : c)) } as TechUnlock;
+    expect(forecasts(oneBlocked)).toContain('Roma');
+    expect(forecasts(oneBlocked)).not.toMatch(/Capua|Market/);
+    // A cheap building has no list, so its forecasts still say both.
+    expect(detail(empire('Rome'))).toContain('Thebes: 5 turns to build from scratch');
   });
 });

@@ -37,6 +37,15 @@ it('a goal past the last turn at today’s Science says so instead of naming a t
   expect(screen.getByTestId('tree-status').textContent).toMatch(/^Heading for .+\. Click a technology to research it first\.$/);
 });
 
+it('someone who can only look is not told to click a technology', () => {
+  render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]}
+    goal={null} locked onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} />);
+  expect(screen.getByTestId('tree-status').textContent).toBe('Nothing is being researched.');
+  // "Viewing only" is said once, where the actions would be.
+  expect(screen.getByTestId('tech-tree').textContent!.match(/Viewing only/g)).toHaveLength(1);
+  expect(screen.getByTestId('tech-tree').textContent).not.toMatch(/click/i);
+});
+
 it('Clear goal hands the keyboard back to the selected technology (#2807)', () => {
   const onGoal = vi.fn();
   render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]}

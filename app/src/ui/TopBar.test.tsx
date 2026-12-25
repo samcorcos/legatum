@@ -32,6 +32,18 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
+it('asks for no technology once every one is known, and groups the Gold total (#2459)', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.research.known = view.research.catalog.map((t) => t.tech); view.research.queue = []; view.research.current = null;
+  view.economy.gold = 12345;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<TopBar />));
+  const chip = container.querySelector('.research-chip')!;
+  expect(chip.textContent).toContain('Every technology is known');
+  expect(chip.classList.contains('needs')).toBe(false);
+  expect(container.querySelector('[data-celebration-counter="gold"]')!.textContent).toContain('12,345');
+});
+
 it('shows Gold and Science totals', () => {
   act(() => root.render(<TopBar />));
   const stats = [...container.querySelectorAll('.tb-stats > .stat')].map((s) => s.className);
@@ -145,6 +157,26 @@ it('names opted-in decadence in the Gold summary', () => {
   expect(document.querySelector('[data-testid="decadence-note"]')!.textContent).toContain(`are cut by ${decadencePercent(100, { decadenceSlope: 45 })}%`);
 });
 
+it('says where the treasury warning leads, with a true minus, on hover (#2535)', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.economy.gold_per_turn = { total: -57, parts: [['Upkeep', -57]] };
+  view.economy.bankruptcy = { gold: { total: -12, parts: [['Treasury', 45], ['Income', -57]] }, disband: null };
+  useGame.setState({ views: [view] });
+  vi.useFakeTimers();
+  act(() => root.render(<TopBar />));
+  const hoverText = (selector: string) => {
+    const el = container.querySelector(selector)!;
+    hoverIn(el);
+    act(() => { vi.advanceTimersByTime(SHOW_DELAY + 5); });
+    const text = document.getElementById(el.getAttribute('aria-describedby')!)?.textContent;
+    hoverOut(el);
+    return text;
+  };
+  expect(hoverText('.gold-warning')).toBe('Next turn −12 Gold: treasury will reset to 0 (no military unit to disband)');
+  expect(hoverText('.gold-stat')).toContain('Gold per turn: −57');
+  vi.useRealTimers();
+});
+
 it('counts the last turn before the limit in the singular', () => {
   const view = structuredClone(useGame.getState().views![0]);
   view.turn = 299; view.turn_limit = 300;
@@ -224,4 +256,66 @@ it('says "+2 VP available" for a later Age\'s card', () => {
   act(() => useGame.setState({ views: [view] }));
   act(() => root.render(<TopBar />));
   expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('+2\u00a0VP available');
+});
+
+it('fits new content immediately without repeating layout on an already loaded font set', async () => {
+  const events = new EventTarget();
+  const oldFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+  const fonts = Object.assign(events, { ready: Promise.resolve(), status: 'loaded' });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+  const tracked = new Map<Element, () => void>();
+  let observes = 0;
+  class Observer {
+    node?: Element;
+    constructor(readonly fit: () => void) {}
+    observe(node: Element) {
+      this.node = node;
+      tracked.set(node, this.fit);
+      if (node.matches('.topbar')) observes++;
+    }
+    disconnect() { if (this.node) tracked.delete(this.node); }
+    unobserve(node: Element) { tracked.delete(node); }
+  }
+  vi.stubGlobal('ResizeObserver', Observer);
+  try {
+    await act(async () => root.render(<TopBar />));
+    const bar = container.querySelector<HTMLElement>('.topbar')!;
+    const stats = bar.querySelector<HTMLElement>('.tb-stats')!;
+    let tight = true;
+    const reads: string[] = [];
+    Object.defineProperties(stats, {
+      clientWidth: { get: () => 100 },
+      scrollWidth: { get: () => {
+        const prefix = bar.dataset.compact ?? '';
+        reads.push(prefix);
+        return tight && !prefix.includes('tight') ? 102 : 101;
+      } },
+    });
+    const rerender = () => act(async () => root.render(<TopBar />));
+    await rerender();
+    expect(bar.dataset.compact).toBe('counts cities tomb warning tight');
+    expect(observes).toBe(1);
+    expect(reads.filter((s) => s === '')).toHaveLength(1);
+    expect(reads).not.toContain('counts cities tomb');
+    tight = false;
+    await rerender();
+    expect(bar.dataset.compact).toBe('');
+    tight = true;
+    tracked.get(bar)!();
+    expect(bar.dataset.compact).toBe('counts cities tomb warning tight');
+    tight = false;
+    events.dispatchEvent(new Event('loadingdone'));
+    expect(bar.dataset.compact).toBe('');
+    const stale = tracked.get(bar)!;
+    act(() => useGame.setState({ views: null }));
+    expect(tracked.has(bar)).toBe(false);
+    const before = reads.length;
+    stale();
+    events.dispatchEvent(new Event('loadingdone'));
+    expect(reads.length).toBe(before);
+    expect(observes).toBe(1);
+  } finally {
+    if (oldFonts) Object.defineProperty(document, 'fonts', oldFonts);
+    else Reflect.deleteProperty(document, 'fonts');
+  }
 });

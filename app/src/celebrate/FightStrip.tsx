@@ -36,7 +36,7 @@ export function useFightsPlaying(): boolean {
 
 /**
  * Whether the turn's story and alarms wait for your fights: the queue is live, or held for its sprite sheets before it starts. A
- * replay from the Losses card or the report never restarts the story: a timed card that is up steps aside (`useReplayPlaying`).
+ * replay from the Losses card or the report never restarts the story: a timed card or a desktop rival notice that is up steps aside (`useReplayPlaying`).
  */
 export function useStoryWaits(): boolean {
   const heldQueue = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
@@ -46,10 +46,34 @@ export function useStoryWaits(): boolean {
   return !still && (heldQueue || (playing && !replay));
 }
 
-/** Whether a fight you asked to see again (the Losses card, the turn report) is playing: a timed story card steps aside for it. */
+/** Whether a fight you asked to see again (the Losses card, the turn report) is playing: a timed story card and a desktop rival notice step aside for it. */
 export function useReplayPlaying(): boolean {
   const replay = useGame((s) => !!s.anim?.plan?.queue?.replay);
   return useFightsPlaying() && replay;
+}
+
+/** How long after a click on Skip, and how near it, a second press is the same double click. */
+const DOUBLE_MS = 500, DOUBLE_PX = 24;
+
+/**
+ * Skip leaves as it is clicked, so the second press of a double click would land on what takes its place: the report's
+ * Close, a rival's portrait, the map (#2428). That press does nothing.
+ */
+function swallowSecondClick({ clientX, clientY }: { clientX: number; clientY: number }) {
+  const types = ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'mouseup', 'click'] as const;
+  const stop = () => { clearTimeout(timer); types.forEach((t) => window.removeEventListener(t, swallow, true)); };
+  let held = false;
+  const swallow = (e: MouseEvent) => {
+    // However long the second press is held, its click comes just after it is let go.
+    if (held && (e.type === 'pointerup' || e.type === 'pointercancel')) { held = false; timer = setTimeout(stop, DOUBLE_MS); }
+    if (Math.hypot(e.clientX - clientX, e.clientY - clientY) > DOUBLE_PX) return;
+    if (e.type === 'pointerdown') { held = true; clearTimeout(timer); }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'click') stop();
+  };
+  let timer = setTimeout(stop, DOUBLE_MS);
+  types.forEach((t) => window.addEventListener(t, swallow, true));
 }
 
 /**
@@ -81,6 +105,6 @@ export function FightStrip({ phone = false }: { phone?: boolean }) {
   return <div className={`fight-strip${b.loss ? ' loss' : ''}${phone ? ' phone' : ''}`} role="status" data-testid="fight-strip">
     <span className="fight-strip-what">{b.label ?? 'Your fight'}</span>
     {of && <span className="fight-strip-count">{of}</span>}
-    <button type="button" className="btn fight-strip-skip" onClick={() => useGame.getState().skipFights()}>Skip{!touch && <> <span className="kbd">Esc</span></>}</button>
+    <button type="button" className="btn fight-strip-skip" onClick={(e) => { if (e.detail) swallowSecondClick(e); useGame.getState().skipFights(); }}>Skip{!touch && <> <span className="kbd">Esc</span></>}</button>
   </div>;
 }

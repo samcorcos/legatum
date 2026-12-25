@@ -165,6 +165,10 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     expect(mark).not.toBe('rgba(0, 0, 0, 0)');
     expect(ink).not.toBe('');
     await expect(pageEl.getByTestId('earlier-forecast')).toHaveText('Turn 1 is played again. What you did in it is lost.');
+    // Orders already given this turn go too: the dock says so, and its button stays on screen.
+    await page.evaluate(() => (window as unknown as { legatum: { setState(s: object): void } }).legatum.setState({ orders: [[{ type: 'SkipUnit', unit: 1 }]] }));
+    await expect(pageEl.getByTestId('earlier-forecast')).toHaveText('Turn 1 is played again. What you did in it, and your orders this turn, are lost.');
+    await expect(pageEl.getByRole('button', { name: 'Go back to turn 1' })).toBeInViewport({ ratio: 1 });
     const go = pageEl.getByRole('button', { name: 'Go back to turn 1' });
     await expect(go).toBeVisible();
     expect(await filled(pageEl)).toBe(1);

@@ -284,10 +284,10 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     });
     expect(amounts.errors).toEqual([]);
     expect(amounts.orders.map((o) => o.type)).toEqual(['UpgradeSiege', 'UpgradeAircraft']);
-    await expect(page.locator('.gold-stat [data-celebration-counter="gold"]')).toContainText(String(amounts.reduced));
+    await expect(page.locator('.gold-stat [data-celebration-counter="gold"]')).toContainText(amounts.reduced.toLocaleString('en-US'));
     const row = page.locator('.unit-panel .improve-row').filter({ hasText: 'Upgrade to' });
     await row.getByRole('button', { name: 'Show explanation' }).click();
-    await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(`Treasury: ${amounts.reduced} Gold`);
+    await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(`Treasury: ${amounts.reduced.toLocaleString('en-US')} Gold`);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'queued-siege-air-next-upgrade');
   });

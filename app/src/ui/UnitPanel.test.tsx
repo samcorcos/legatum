@@ -6,6 +6,7 @@ import { improvementReason, upgradeGain } from './UnitImprovements';
 import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
+import { RemoteClient } from '../remote';
 import { tileIndex } from '../hex';
 import type { PlayerView, UnitView } from '../types';
 import { unitsNeedingOrders } from '../orders';
@@ -644,6 +645,21 @@ it('hides the city upkeep on Roman melee units that cannot settle yet (#1873)', 
     .toBe('City upkeep: −7 Gold a turn (7th city)');
 });
 
+it("a wounded Colonia veteran's card says once that it needs full health", async () => {
+  const { view, unit } = await settlerNearCapital({ q: 4, r: 0 });
+  view.players.find((p) => p.id === view.me)!.faction = 'Rome';
+  unit.kind = 'Spearman'; unit.military = true; unit.level = 3; unit.hp = 60;
+  view.actions = { ...view.actions, colonia: { level: 3, best: 3, founders: [unit.id] } } as typeof view.actions;
+  const line = () => container.querySelector('[data-testid="unit-colonia"]')?.textContent?.trim();
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  // The disabled button under it gives the reason.
+  expect(line()).toMatch(/^Can found your Colonia Victrix \(\+\d VP\)$/);
+  expect(container.querySelector('.act-reason')?.textContent).toBe('Needs full health: 60/100. Heal before founding.');
+  // No button once the game is over: the line keeps its condition.
+  act(() => root.render(<UnitPanel unit={unit} view={{ ...view, finished: true }} />));
+  expect(line()).toMatch(/VP\) once at full health$/);
+});
+
 it('lets a full-health Roman veteran found with no Gold and explains the unit cost', async () => {
   const { view, unit } = await settlerNearCapital({ q: 4, r: 0 });
   view.players.find((p) => p.id === view.me)!.faction = 'Rome';
@@ -683,6 +699,17 @@ it.each(['upgrade', 'siege', 'move'] as const)('emphasizes exactly one useful ac
   act(() => primary[0].click());
   if (choice === 'move') expect(useGame.getState().mode).toBe('move');
   else expect(useGame.getState().orders[0]).toContainEqual({ type: choice === 'upgrade' ? 'UpgradeUnit' : 'UpgradeSiege', unit: unit.id });
+});
+
+it('once an online connection is over no order is emphasized, because the banner holds the primary; while it retries, one still is', async () => {
+  const { view, unit } = await spearman({ tech: false, owned: true, gold: 0 });
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'reconnecting' as const };
+  useGame.setState({ client: new RemoteClient(0, 'Ana'), net, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelectorAll('button.primary')).toHaveLength(1);
+  act(() => useGame.setState({ net: { ...net, conn: 'taken' } }));
+  expect(container.querySelectorAll('button.primary')).toHaveLength(0);
+  expect([...container.querySelectorAll('button.act')].some((b) => b.textContent?.startsWith('Move or attack'))).toBe(true);
 });
 
 it('a unit standing in a city offers Open city, which selects the city in one click', async () => {
@@ -785,7 +812,10 @@ it('shows veteran name and inline rename only at level 3+, queues RenameUnit, an
   const editBtn = container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!;
   expect(editBtn).not.toBeNull();
 
-  // Open inline editor and cancel with Escape (does not queue order).
+  // Open inline editor and cancel with Escape (does not queue order; focus goes to the map, #2428).
+  const map = document.body.appendChild(document.createElement('div'));
+  map.setAttribute('data-game-map', '');
+  map.tabIndex = 0;
   act(() => editBtn.click());
   const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
   expect(input.value).toBe('1st Legio');
@@ -794,6 +824,8 @@ it('shows veteran name and inline rename only at level 3+, queues RenameUnit, an
   });
   expect(container.querySelector('[data-testid="unit-rename-input"]')).toBeNull();
   expect(useGame.getState().orders[0]).toEqual([]);
+  expect(document.activeElement).toBe(map);
+  map.remove();
 
   // Open inline editor, type a new name, and submit -> queues RenameUnit.
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());

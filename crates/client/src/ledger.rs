@@ -13,6 +13,15 @@ use legatum_core::view::{PlayerPublic, PlayerView};
 use legatum_core::{Faction, PlayerId, VpSource};
 use serde::Serialize;
 
+/// When a hold wins, in words (TS `holdWhen`): "in 7 turns", "in 1 turn", "this turn".
+pub fn hold_when(left: u32) -> String {
+    match left {
+        0 => "this turn".into(),
+        1 => "in 1 turn".into(),
+        n => format!("in {n} turns"),
+    }
+}
+
 /// A faction goal's name (TS `FACTION_GOAL[f].name`).
 pub fn goal_name(faction: Faction) -> &'static str {
     match faction {
@@ -334,17 +343,6 @@ pub fn ledger(view: &PlayerView) -> Ledger {
             && !g.owners.contains(&e.id)
         {
             let done = !g.owners.is_empty();
-            let status = if done {
-                format!(
-                    "held by {}",
-                    alive
-                        .iter()
-                        .find(|x| x.id == g.owners[0])
-                        .map_or_else(|| "another empire".into(), |x| holder_words(x.id))
-                )
-            } else {
-                "not yet".into()
-            };
             let progress = (e.id == view.me && !done)
                 .then_some(view.faction_goal.as_ref())
                 .flatten()
@@ -353,10 +351,24 @@ pub fn ledger(view: &PlayerView) -> Ledger {
                     target: f.target,
                     label: capped_goal_label(&f.label),
                 });
+            let status = if done {
+                format!(
+                    " · held by {}",
+                    alive
+                        .iter()
+                        .find(|x| x.id == g.owners[0])
+                        .map_or_else(|| "another empire".into(), |x| holder_words(x.id))
+                )
+            } else if progress.is_some() {
+                // The progress line already says it isn't done.
+                String::new()
+            } else {
+                " · not yet".into()
+            };
             lines.push(LedgerLine {
                 kind: "goal",
                 label: "Faction goal".into(),
-                value: format!("{} · {status}", g.name),
+                value: format!("{}{status}", g.name),
                 vp: 0,
                 progress,
             });
@@ -452,11 +464,7 @@ pub fn ledger(view: &PlayerView) -> Ledger {
             .filter(|h| h.turns_held >= 1 && h.turns_needed >= 1)
             .map(|h| {
                 let left = h.turns_needed.saturating_sub(h.turns_held);
-                let when = match left {
-                    0 => "this turn".to_string(),
-                    1 => "in 1 turn".to_string(),
-                    n => format!("in {n} turns"),
-                };
+                let when = hold_when(left);
                 let who = if row.you {
                     if members.len() > 1 {
                         "Your team wins".to_string()

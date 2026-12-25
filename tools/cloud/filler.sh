@@ -11,11 +11,11 @@
 # Spec (JSON). A batch is one command that is pure CPU, deterministic and safe to kill and rerun:
 #   {"id": "climb-g7", "priority": 10,                lower number runs first (default 50)
 #    "commit": "<sha>",                               optional: build at this commit (submit --commit REF ships the objects)
-#    "build": ["cargo","build","--profile","sim","-p","legatum-sim","--example","milestone_suite"],   run in the checkout
-#    "argv": ["target/sim/examples/milestone_suite","--ai-params","arms.json","--out-dir","out"],
-#    "inputs": {"arms.json": "<inline JSON or text>"},  written into the batch directory before argv runs
+#    "build": ["cargo","build","--profile","sim","-p","legatum-sim","--example","war_suite"],   run in the checkout
+#    "argv": ["target/sim/examples/war_suite","--brain","hard","--ai-params","params.json","--report","report.json"],
+#    "inputs": {"params.json": "<inline JSON or text>"},  written into the batch directory before argv runs
 #    "env": {"RAYON_NUM_THREADS": "64"},               default RAYON_NUM_THREADS is every core; the filler yields anyway
-#    "outputs": ["out/milestones.json"],               relative to the batch directory; uploaded to results/<id>/
+#    "outputs": ["report.json"],                       relative to the batch directory; uploaded to results/<id>/
 #    "timeout_s": 7200}
 # argv runs in /data/filler/run/<id>; an argv[0] starting with "target/" is taken from the checkout's target/. The
 # checkout and its target/ persist, so a commit is built once and every later batch at it starts at once.

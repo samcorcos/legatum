@@ -19,6 +19,7 @@ use super::*;
 /// The unit page (`unit_page.rs`).
 #[path = "unit_page.rs"]
 pub mod unit_page;
+use legatum_client::diplomacy::war_queued;
 use legatum_client::doomed::{city_fire_is_lethal, upgrade_saves};
 use legatum_client::report::with_the;
 use legatum_client::unit_orders::{
@@ -326,13 +327,6 @@ fn peaceful_team_at(view: &PlayerView, h: Hex) -> Option<(TeamId, legatum_core::
                 .find(|c| c.pos == h)
                 .and_then(|c| peaceful(c.owner).map(|t| (t, c.owner)))
         })
-}
-
-/// War on `team` is queued this turn.
-fn war_queued(orders: &[Order], team: TeamId) -> bool {
-    orders
-        .iter()
-        .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
 }
 
 impl ClientSession {

@@ -168,32 +168,72 @@ pub(crate) fn projected_net_gold_for(
         .iter()
         .filter(|u| u.owner == view.me && legatum_core::data::pays_upkeep(u.kind))
         .count() as i32;
-    let disbanded = view
-        .units
-        .iter()
-        .filter(|u| {
-            u.owner == view.me
-                && legatum_core::data::pays_upkeep(u.kind)
-                && orders
-                    .iter()
-                    .any(|o| matches!(o, Order::DisbandUnit { unit } if *unit == u.id))
-        })
-        .count() as i32;
-    let purchased = orders
-        .iter()
-        .filter(|order| {
-            matches!(order,
-                Order::BuyItem { item: ProductionItem::Unit { unit }, .. }
-                if legatum_core::data::pays_upkeep(*unit))
-        })
-        .count() as i32;
-    let current =
-        (original - disbanded) + purchased + completing_troops_for(view, orders) + extra_units;
-    view.economy.gold_per_turn.total + production_income_delta(view, orders)
+    let mut purchased = 0i32;
+    let mut has_disband = false;
+    let mut has_set_production = false;
+    let mut has_diplomacy = false;
+    for order in orders {
+        match order {
+            Order::BuyItem {
+                item: ProductionItem::Unit { unit },
+                ..
+            } if legatum_core::data::pays_upkeep(*unit) => purchased += 1,
+            Order::DisbandUnit { .. } => has_disband = true,
+            Order::SetProduction { .. } => has_set_production = true,
+            Order::RespondToProposal { accept: true, .. } | Order::ProposeTreaty { .. } => {
+                has_diplomacy = true
+            }
+            _ => {}
+        }
+    }
+    let disbanded = if has_disband {
+        view.units
+            .iter()
+            .filter(|u| {
+                u.owner == view.me
+                    && legatum_core::data::pays_upkeep(u.kind)
+                    && orders
+                        .iter()
+                        .any(|o| matches!(o, Order::DisbandUnit { unit } if *unit == u.id))
+            })
+            .count() as i32
+    } else {
+        0
+    };
+    let completing = if has_set_production {
+        completing_troops_for(view, orders)
+    } else {
+        view.cities
+            .iter()
+            .filter(|c| c.owner == view.me)
+            .filter_map(|c| c.detail.as_ref())
+            .filter(|d| {
+                d.resistance <= 0
+                    && d.turns_to_complete == Some(1)
+                    && matches!(d.producing, Some(ProductionItem::Unit { unit })
+                        if legatum_core::data::pays_upkeep(unit))
+            })
+            .count() as i32
+    };
+    let current = (original - disbanded) + purchased + completing + extra_units;
+    let prod_delta = if has_set_production {
+        production_income_delta(view, orders)
+    } else {
+        0
+    };
+    let (alliance_delta, gpt_outflow) = if has_diplomacy {
+        (
+            alliance_upkeep_delta(view, orders),
+            gpt_deal_outflow(view, orders),
+        )
+    } else {
+        (0, 0)
+    };
+    view.economy.gold_per_turn.total + prod_delta
         - (engine_military_upkeep_for(view, faction, current)
             - engine_military_upkeep_for(view, faction, original))
-        - alliance_upkeep_delta(view, orders)
-        - gpt_deal_outflow(view, orders)
+        - alliance_delta
+        - gpt_outflow
 }
 
 /// Projected net Gold per turn after `orders`, deriving the empire's faction from `view`.
@@ -447,7 +487,7 @@ impl Planner<'_> {
             if !self.unit_order(id, Order::DisbandUnit { unit: id }) {
                 return;
             }
-            self.ctx.own_units.retain(|u| u.id != id);
+            self.remove_own_unit(id);
         }
     }
 }

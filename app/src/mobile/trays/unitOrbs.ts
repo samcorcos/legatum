@@ -108,6 +108,8 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
   const disbanding = pending?.type === 'DisbandUnit';
   if ((bankruptcyTarget(m, unit, view) || disbanding) && !m.locked) orbs.unshift({ key: 'disband', label: 'Disband', icon: 'ui-cross', onClick: () => disbandSelected(false), on: disbanding, danger: true });
   if (pending) orbs.push({ key: 'cancel', label: 'Cancel order', icon: 'ui-cross', onClick: cancelSelected });
+  // Once an online connection is over, the banner's Rejoin or Reclaim is the one filled button.
+  if (m.quiet) for (const o of orbs) o.primary = false;
   return orbs;
 }
 

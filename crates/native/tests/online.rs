@@ -4,7 +4,7 @@
 //! built from the host's summary frames. Everything above the relay is the shipped code: the website's own host
 //! engine (`NetHost`) runs inside the host phone.
 
-use legatum_core::diplomacy::RelationState;
+use legatum_core::diplomacy::{PeaceProposal, ProposalId, RelationState, TreatyKind};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{Aircraft, Map};
 use legatum_core::{
@@ -1005,6 +1005,70 @@ fn a_guest_declares_war_and_attacks_through_the_host() {
     let events = w.snapshot(1)["last_turn"]["events"].to_string();
     assert!(events.contains("\"WarDeclared\""), "{events}");
     assert!(events.contains("\"Battle\""), "{events}");
+}
+
+/// The host's queued War on an empire whose offer waits for the team: the guest is told it is ended, not asked for an
+/// answer, until the host takes the War back.
+#[test]
+fn a_teammates_queued_war_ends_the_offer_a_guest_was_asked_about() {
+    let mut foe = None;
+    let mut w = staged_online(false, |state| {
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(10, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(11, 6));
+        let (us, them) = (state.team_of(GUEST), state.team_of(FOE));
+        foe = Some(them);
+        let d = state.diplomacy.as_mut().unwrap();
+        let relation = d
+            .relations
+            .iter()
+            .find(|r| (r.a, r.b) == (us, them))
+            .unwrap();
+        d.proposals.push(PeaceProposal {
+            explanation: None,
+            id: ProposalId(901),
+            kind: TreatyKind::OpenBorders,
+            from: them,
+            to: us,
+            proposer: FOE,
+            created_turn: 1,
+            respond_by: 9,
+            relation_version: relation.version,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: vec![],
+            consents: vec![],
+            needs: vec![],
+            required_teams: vec![],
+        });
+    });
+    let asked = |snap: &Value| snap["decisions"].to_string().contains("901");
+    let snap = w.play(1, json!({ "m": "open_empire", "team": foe }));
+    assert!(asked(&snap), "{}", snap["decisions"]);
+    assert_eq!(snap["empire"]["answers"][0]["ended"], false);
+
+    w.play(0, json!({ "m": "open_empire", "team": foe }));
+    let host = w.play(0, json!({ "m": "declare_war", "team": foe }));
+    assert!(
+        host["orders"].to_string().contains("DeclareWar"),
+        "{}",
+        host["notice"]
+    );
+    w.settle();
+    let snap = w.snapshot(1);
+    assert!(!asked(&snap), "{}", snap["decisions"]);
+    let card = &snap["empire"]["answers"][0];
+    assert_eq!(card["ended"], true, "{card}");
+    let line = card["lines"][0].as_str().unwrap();
+    // It is the host's War, not the guest's own.
+    assert_eq!(
+        line,
+        "Ended by Switzerland's War on Germany. You don't need to reply."
+    );
+
+    let host = w.play(0, json!({ "m": "cancel_diplomacy", "team": foe }));
+    assert!(!host["orders"].to_string().contains("DeclareWar"));
+    w.settle();
+    assert!(asked(&w.snapshot(1)));
 }
 
 /// A guest's report is the one its seat gets in a local game: the same lines from its own view before the turn and

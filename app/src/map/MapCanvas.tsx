@@ -1,8 +1,11 @@
+import { chooseMap, mapFailed, useMapDisplay } from '../platform/mapDisplay';
+import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { visibleTilePoint } from '../celebrate/visibleTile';
+import { visibleTimeout } from './visibleTimeout';
 import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -31,7 +34,7 @@ import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
-import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
+import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
@@ -245,12 +248,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const report = useGame((s) => s.report);
   const territory = useGame((s) => s.territory);
   // Battle results of the turn just resolved, shown on the map for a few seconds.
-  const cues = useMemo(() => {
+  const turnCues = useMemo(() => {
     const v = views?.[seat];
     if (!report || !v) return null;
     const list = battleCues(report.events[seat] ?? [], v);
     return list.length ? { list, start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A fight you asked to see again shows its own results, never the rest of the turn's (#2428).
+  const replayed = anim?.plan?.queue?.replay ? anim.plan.queue.beats[0] : null;
+  const ownCues = useMemo(() => {
+    const v = views?.[seat];
+    return replayed && v ? { list: replayCues(replayed, v), start: performance.now() } : null;
+  }, [replayed, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once a replay starts the turn's own figures are done: skipping it early never brings them back.
+  if (replayed && turnCues) turnCues.start = -Infinity;
+  const cues = replayed ? ownCues : turnCues;
   // Preserve monotonic cue age if combat playback snaps off mid-turn (e.g. 4× → 8× while paused
   // or Map animations turned off), so already-faded battle cues never resurrect on the same report.
   const lastCueClock = useRef<{ cues: typeof cues; anim: typeof anim } | null>(null);
@@ -277,17 +289,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const view: PlayerView | null = views ? views[seat] : null;
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
-  const [requested3d, request3d] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('map3d') === '1');
-  const [retry, setRetry] = useState(0);
+  const requested3d = useMapDisplay(s => s.enabled) && !shell;
+  const failed = useMapDisplay(s => s.failed);
+  useLayoutEffect(() => {
+    useMapDisplay.setState({ desktop: !shell });
+    return () => { useMapDisplay.setState({ desktop: false }); };
+  }, [shell]);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
       const mode = (e as CustomEvent<unknown>).detail;
-      if (mode === '3d') {
-        if (canvasRef.current?.dataset.mapStatus === 'failed') setRetry(n => n + 1);
-        request3d(true);
-      }
-      if (mode === '2d') request3d(false);
+      if (mode === '3d' || mode === '2d') chooseMap(mode, false);
     };
     window.addEventListener('legatum-map-mode', toggle);
     return () => window.removeEventListener('legatum-map-mode', toggle);
@@ -301,20 +313,25 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useLayoutEffect(() => {
     const canvas = canvasRef.current!;
     canvas.dataset.mapMode = '2d';
-    canvas.dataset.mapStatus = 'off';
-    if (!requested3d || viewer == null) return;
+    canvas.dataset.mapStatus = failed ? 'failed' : 'off';
+    // The uploaded frame times name the map the player is on. A start that never presents stays 2D.
+    if (!requested3d) setRendererMode('2d');
+    // Spelled out here so the bundler drops the import below from a build without 3D.
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !requested3d || viewer == null) return;
 
     // A fresh canvas per request prevents a late device callback from painting
     // another seat. Only a synchronous draw of the current frame can reveal it.
     const layer = document.createElement('canvas');
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-    let disposed = false;
+    const activation = new AbortController();
+    let disposed = false, shown = false;
     let renderer: import('./mapSurface').MapSurface | undefined;
     function retire(status: 'off' | 'failed') {
       if (disposed) return;
       disposed = true;
-      clearTimeout(timer);
+      activation.abort();
+      stopWaiting();
       surface.current = null;
       releaseSurfaceMarks();
       recordingGround.current = null;
@@ -324,14 +341,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       dirty.current = true;
       renderer?.dispose();
     }
-    const lost = () => retire('failed');
-    let timer = window.setTimeout(lost, 15000);
+    const lost = (reason: unknown) => {
+      if (disposed) return;
+      console.warn('3D map: back to 2D.', reason);
+      retire('failed');
+      mapFailed(shown ? 'running' : 'start');
+    };
+    // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
+    const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
+    let stopWaiting = startWaiting();
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
-      renderer = await createMapSurface(layer, lost);
+      renderer = await createMapSurface(layer, () => lost('The graphics device was lost'), activation.signal);
       if (disposed) { renderer.dispose(); return; }
       const active = renderer;
       surface.current = (input) => {
@@ -339,14 +363,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
         try { presented = active.draw(input); }
-        catch { lost(); return false; }
+        catch (error) { lost(error); return false; }
         if (disposed) return false;
         if (presented === 'defer' && layer.isConnected) return 'defer';
         if (presented !== true) {
           if (layer.isConnected) {
             recordingGround.current = null;
             layer.remove();
-            timer = window.setTimeout(lost, 15000);
+            stopWaiting = startWaiting();
             canvas.dataset.mapMode = '2d';
             canvas.dataset.mapStatus = 'loading';
           }
@@ -354,12 +378,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           return false;
         }
         if (!layer.isConnected) {
-          clearTimeout(timer);
+          shown = true;
+          stopWaiting();
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);
           recordingGround.current = composite;
           canvas.dataset.mapMode = '3d';
           canvas.dataset.mapStatus = 'active';
+          setRendererMode('3d');
         }
         return true;
       };
@@ -371,7 +397,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       try { compositeGround(ctx, layer); }
-      catch { lost(); }
+      catch (error) { lost(error); }
     };
     const recordingChanged = () => {
       dirty.current = true;
@@ -381,7 +407,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
       retire('off');
     };
-  }, [requested3d, client, seat, viewer, perspective, retry]);
+  }, [requested3d, client, seat, viewer, perspective, failed]);
 
   // Renderer switches preserve hit targets. Only a change of authority
   // invalidates them before the next draw.
@@ -610,7 +636,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target.
   const improveOverlay = useImproveOverlay(view, selection, orders);
-  const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
+  const { placeOverlay, placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
 
   // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
@@ -1907,7 +1933,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}
-        placeNote={placeNote} placeRefusal={placeRefusal} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
+        placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={confirmOrder} />
     </div>
   );

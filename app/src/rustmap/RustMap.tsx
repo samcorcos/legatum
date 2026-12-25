@@ -127,7 +127,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const compassRef = useRef<HTMLDivElement>(null);
   const placeCompass = useRef<() => void>(() => {});
   // A tile picker's or an aircraft's words on the hovered tile (the worker draws their tiles).
-  const { placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
+  const { placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
   useTouchDismiss(wrap);
   /** The waiting tap as the worker reads it. */
@@ -734,7 +734,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={pointerKind.current === 'mouse'} gesturing={gestureContacts.current > 0} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}
-        placeNote={placeNote} placeRefusal={placeRefusal} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
+        placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={(o) => void confirmOrder(o)} />
     </div>
   );

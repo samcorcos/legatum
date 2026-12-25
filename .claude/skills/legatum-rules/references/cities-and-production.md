@@ -72,7 +72,10 @@ Growth focus (`rules/cities.rs::next_claim_among`).
 claude/production-banking). `City.production_stored` is the active unit's or building's
 progress. Switching away banks it in `City.production_banked` (one entry per item); the newly
 chosen item starts from its own bank (0 if none), and switching back resumes it. A banked
-Settler's progress goes to the next Settler that city builds. You can't move progress from one
+Settler's progress goes to the next Settler that city builds. A world wonder or Yam Relay Station is a
+separate item on each tile (`ProductionItem::Wonder {building, tile}`), so its progress resumes only on the
+same tile; the app's one card per building stands for that tile
+(`app/src/ui/productionChoices.ts::siteOption`). You can't move progress from one
 item to another, with one exception (rules 130): switching the active unit to a newer form of it
 along its upgrade line (`data::is_newer_form`, any number of steps over `upgrade_choices`, so
 Tank -> Main Battle Tank, Biplane -> Bomber or Jet Fighter) carries the progress over instead of

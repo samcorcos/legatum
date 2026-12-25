@@ -9,6 +9,9 @@ import { tileOnScreen } from './screenPos';
 import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, pixelToHex, tileIndex } from '../hex';
 import { useGame } from '../store';
+import { getPerfSummary } from '../perfTelemetry';
+import { useMapDisplay } from '../platform/mapDisplay';
+import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
@@ -19,6 +22,11 @@ import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
+// The 3D map is only in a build that asks for it (LEGATUM_WEB_MAP=1).
+vi.hoisted(() => {
+  vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1');
+  Object.defineProperty(navigator, 'gpu', { value: {} });
+});
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 // Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
 const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
@@ -45,6 +53,9 @@ beforeEach(async () => {
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
+  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
   frameId = 0;
@@ -93,9 +104,12 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(map.dataset.mapMode).toBe('2d');
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
+  expect(getPerfSummary().env.renderer).toBe('3d');
   expect(gpu.draw.mock.lastCall![0]).toBe(vi.mocked(draw).mock.lastCall![1]);
   expect(document.querySelector('[data-map-surface]')).toBe(open.mock.calls[0][0]);
-  open.mock.calls[0][1]();
+  act(() => { open.mock.calls[0][1](); });
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: 'running' });
+  expect(getPerfSummary().env.renderer).toBe('2d');
   frame(performance.now());
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
   expect(document.querySelector('[data-map-surface]')).toBeNull();
@@ -107,9 +121,122 @@ it('presents only ready frames and returns to the same game on device loss', asy
   open.mockResolvedValueOnce(gpu);
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: true, failed: undefined });
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
+});
+
+it.each([[false, 1], [true, 0]])('on a phone (%s) Settings offers 3D %i times, and only a desktop opens it from the address', async (shell, times) => {
+  const open = vi.mocked(createMapSurface).mockResolvedValue({ draw: vi.fn().mockReturnValue(true), dispose: vi.fn() });
+  useMapDisplay.setState({ enabled: true });
+  act(() => root.render(createElement('div', null, createElement(MapCanvas, { key: 'fresh', shell }), createElement(DisplaySettings))));
+  await act(() => vi.dynamicImportSettled());
+  expect(document.querySelectorAll('[aria-labelledby="map-view-label"]')).toHaveLength(times);
+  expect(open).toHaveBeenCalledTimes(times);
+});
+
+describe('starting the 3D map', () => {
+  const gpu = { draw: vi.fn(() => true), dispose: vi.fn() };
+  const show = (hidden: boolean) => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const saved = () => localStorage.getItem('legatum.map-view.v1');
+  const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  /** 3D is asked for, and its renderer is ready or fails when the test says so. */
+  async function start() {
+    gpu.draw.mockReset().mockReturnValue(true);
+    vi.useFakeTimers();
+    localStorage.setItem('legatum.map-view.v1', '3d');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let ready!: () => Promise<void>, fail!: (error: Error) => Promise<void>;
+    vi.mocked(createMapSurface).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      ready = async () => { resolve(gpu); await pass(0); frame(performance.now()); };
+      fail = async (error) => { reject(error); await pass(0); };
+    }));
+    mapMode('3d');
+    await vi.dynamicImportSettled();
+    expect(createMapSurface).toHaveBeenCalledOnce();
+    expect(map.dataset.mapStatus).toBe('loading');
+    return { warn, ready, fail };
+  }
+
+  it('shows 3D however slowly it starts, up to a minute', async () => {
+    const { warn, ready } = await start();
+    await pass(59);
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    await pass(120);
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('does not count the time the tab is hidden', async () => {
+    const { warn, ready } = await start();
+    await pass(10);
+    show(true);
+    await pass(600);
+    show(false);
+    await pass(49);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a visible minute, says why once, and starts again from Settings', async () => {
+    const { warn } = await start();
+    await pass(30);
+    show(true);
+    show(false);
+    await pass(29);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', 'No picture after 60 seconds');
+    expect(saved()).toBe('3d');
+    const settings = createRoot(document.body.appendChild(document.createElement('div')));
+    act(() => settings.render(createElement(DisplaySettings)));
+    const note = () => document.querySelector('[role="status"]')?.textContent;
+    expect(note()).toBe("The 3D map couldn't start. Choose 3D to try again.");
+    vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === '3D')!.click());
+    await vi.dynamicImportSettled();
+    await pass(0);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(note()).toBeUndefined();
+    act(() => { vi.mocked(createMapSurface).mock.lastCall![1](); });
+    expect(note()).toBe('The 3D map stopped. Choose 3D to try again, or 2D to stay in 2D.');
+    act(() => settings.unmount());
+  });
+
+  it('gives a map that stops showing its own minute', async () => {
+    const { ready } = await start();
+    await pass(50);
+    await ready();
+    gpu.draw.mockReturnValue(false);
+    (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+    await pass(0.1);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(59);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(useMapDisplay.getState().failed).toBe('running');
+  });
+
+  it.each(['start', 'draw'])('goes back to 2D at once when it cannot %s', async (when) => {
+    const { warn, ready, fail } = await start();
+    const error = new Error('bad shader');
+    if (when === 'start') await fail(error);
+    else { gpu.draw.mockImplementation(() => { throw error; }); await ready(); }
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', error);
+    expect(saved()).toBe('3d');
+  });
 });
 
 it('keeps both visible layers together until the GPU can draw the latest camera', async () => {

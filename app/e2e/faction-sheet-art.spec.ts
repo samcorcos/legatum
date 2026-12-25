@@ -2,8 +2,7 @@
 // real picker. FACTION_SHOTS=<dir> picks where the shots go, FACTION_SHOTS_TAG the file prefix,
 // and FACTION_SHOTS_FACTIONS selects a comma-separated subset for focused reviews.
 // Shots only; the layout spec asserts the fit.
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { FACTIONS, FACTION_INFO, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS } from '../src/data';
@@ -11,19 +10,6 @@ import { FACTIONS, FACTION_INFO, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_R
 const out = process.env.FACTION_SHOTS ? path.resolve(process.env.FACTION_SHOTS) : path.resolve('test-results/faction-sheet');
 const tag = process.env.FACTION_SHOTS_TAG ?? 'shot';
 const shotFactions = process.env.FACTION_SHOTS_FACTIONS?.split(',') ?? ['Random', ...FACTIONS];
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`faction sheet shots at ${size.width}x${size.height}`, async ({ page }) => {

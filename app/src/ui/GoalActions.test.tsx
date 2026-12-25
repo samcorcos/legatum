@@ -12,7 +12,8 @@ import { FreeTechPicker, FreeTechsPrompt } from './FreeTechs';
 import { GoalActionDialog, GoalActionRow, useGoalActionKey } from './GoalActions';
 import { SidebarFactionGoal } from './FactionGoalProgress';
 import { pendingDecisions } from '../turnFlow';
-import { goalDecisionText, readyGoalAction, seenGoalsAfterTurn } from '../goalDecision';
+import { coloniaFounder, goalDecisionText, readyGoalAction, seenGoalsAfterTurn } from '../goalDecision';
+import { coloniaSiteKnown } from '../settlement';
 import { unitCardLeads } from './turnLead';
 import type { PlayerView } from '../types';
 
@@ -88,6 +89,32 @@ it('Share the Learning waits in the sidebar until its VP would reach the victory
   // Its 2 VP reach the target: now it is offered.
   expect(readyGoalAction(nearVictory(view, 2), [], {})).toMatchObject({ kind: 'Broadcast', vp: 2 });
   expect(readyGoalAction(nearVictory(view, 2), [], seenGoalsAfterTurn([nearVictory(view, 10)], {}))).not.toBeNull();
+});
+
+it('Rome: a Colonia veteran is offered only at full health, a healthy one before a wounded one', () => {
+  seat(swarmState());
+  const base = useGame.getState().views![0], unit = base.units.find((u) => u.owner === base.me)!;
+  const rome = (hp: number[]): PlayerView => ({
+    ...base, units: hp.map((h, i) => ({ ...unit, id: 900 + i, hp: h })),
+    actions: { ...base.actions, swarm: undefined, colonia: { level: 3, best: 3, founders: hp.map((_, i) => 900 + i) } } as PlayerView['actions'],
+  });
+  expect(readyGoalAction(rome([100]), [], {})?.kind).toBe('Colonia');
+  expect(readyGoalAction(rome([60]), [], {})).toBeNull();
+  // Not marked as seen while he heals, so the offer still comes.
+  expect(seenGoalsAfterTurn([rome([60])], {})).toEqual({});
+  expect(readyGoalAction(rome([60, 100]), [], {})?.kind).toBe('Colonia');
+  expect(coloniaFounder(rome([60, 100]), [])).toBe(901);
+  expect(coloniaFounder(rome([60]), [])).toBe(900);
+  // The sidebar says why he waits, and that he is ready once healed.
+  const row = (hp: number) => {
+    const v = rome([hp]);
+    render(<SidebarFactionGoal view={{ ...v, players: v.players.map((p) => p.id === v.me ? { ...p, faction: 'Rome' as const } : p) }} />);
+    return host.querySelector('[data-testid="colonia-compact"]')?.textContent;
+  };
+  expect(row(60)).toMatch(/: your level 3 melee veteran must heal to full health first$/);
+  expect(row(100)).toMatch(/: a level 3 melee veteran is ready$/);
+  // No healthy founder: the map is not blamed, so nothing says that no site is known.
+  expect(coloniaSiteKnown(rome([60]))).toBeNull();
 });
 
 it('a ready goal is one decision: the title is the action, the line is what it scores, and it never repeats itself', () => {

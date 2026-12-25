@@ -7,6 +7,7 @@ import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../o
 import { tilePriceTags } from '../map/buyTilePrices';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
 import { unitNeed } from '../resources';
+import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first.';
@@ -58,7 +59,7 @@ const phase = (order: SpendOrder) => order.type === 'UpgradeUnit' || order.type 
   : order.type === 'BuyItem' || order.type === 'BuyTile' ? 1 : 2;
 
 /** "you have N", or, when queued orders already reserve part of the treasury, "N left after your queued orders". */
-export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${gold}` : `${gold} left after your queued orders`;
+export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${thousands(gold)}` : `${thousands(gold)} left after your queued orders`;
 
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades),
  * `cities::apply_city_orders` in list order, then `air::resolve_ranged_phase` upgrades by plane id.
@@ -161,10 +162,10 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     }
     const gold = spend.available(buy, before).gold;
     const reason = purchase && !selected ? ONE_PURCHASE
-      : cost !== null && cost > gold ? `Costs ${cost} Gold. You have ${gold}.`
+      : cost !== null && cost > gold ? `Costs ${thousands(cost)} Gold. You have ${thousands(gold)}.`
       : local ? local.validate(view.me, candidate).find((e) => e.index === index)?.message ?? null
       : (selected ? pendingErrors.find((e) => e.index === index)?.message : null) ?? viewBlocker
-        ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? "The Walls of Constantinople can't be bought." : "World wonders can't be bought.") : cost > gold ? `Costs ${cost} Gold. You have ${gold}.` : null);
+        ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? "The Walls of Constantinople can't be bought." : "World wonders can't be bought.") : cost > gold ? `Costs ${thousands(cost)} Gold. You have ${thousands(gold)}.` : null);
     const quote = o.buy_quote;
     const extra = quote ? quote.additional_settler_production * earlierSettlers(orders, pendingErrors, before) : 0;
     const rate = quote?.discount_percent ? `${quote.gold_percent}% × ${100 - quote.discount_percent}%` : `${quote?.gold_percent}%`;
