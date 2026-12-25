@@ -904,23 +904,30 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 // Not founded: the meter counts the best melee veteran's level toward the one
                 // the founder needs.
                 None => {
-                    let best = state
+                    // Between veterans of the same level, one at full health comes first: only it can found.
+                    let (best, healthy) = state
                         .units
                         .values()
                         .filter(|u| {
                             u.owner == p
                                 && crate::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         })
-                        .map(|u| crate::rules::promotion::level_for(player.faction, u.xp))
+                        .map(|u| {
+                            let level = crate::rules::promotion::level_for(player.faction, u.xp);
+                            (level.min(COLONIA_LEVEL), u.hp >= crate::data::UNIT_HP)
+                        })
                         .max()
-                        .unwrap_or(0)
-                        .min(COLONIA_LEVEL);
+                        .unwrap_or((0, false));
                     let target = i32::from(COLONIA_LEVEL);
                     (
                         i32::from(best),
                         target,
-                        if best >= COLONIA_LEVEL {
-                            "A level 3 melee veteran is ready to found it".to_string()
+                        if best >= COLONIA_LEVEL && healthy {
+                            format!("A level {target} melee veteran is ready to found it")
+                        } else if best >= COLONIA_LEVEL {
+                            format!(
+                                "Your level {target} melee veteran must heal to full health first"
+                            )
                         } else {
                             format!("Your best melee veteran is level {best} of {target}")
                         },

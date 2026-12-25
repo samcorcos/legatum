@@ -701,7 +701,7 @@ pub struct ColoniaFoundersView {
     /// The highest level among the empire's melee units.
     pub best: u8,
     /// Melee veterans of that level, in id order: each founds the Colonia on a site beside a
-    /// rival's border.
+    /// rival's border. Wounded ones are included, though founding takes full health.
     pub founders: Vec<UnitId>,
 }
 

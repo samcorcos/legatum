@@ -103,13 +103,10 @@ function ColoniaGoalRow({ view }: { view: PlayerView }) {
   const founderSelected = founder !== null && selected?.kind === 'unit' && selected.id === founder;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule('Rome')}.</p><p className="muted">{factionGoalTerms('Rome')}.</p></>;
   const c = view.actions?.colonia, level = c?.level ?? 3;
-  // Founding takes full health, which the engine's own label doesn't check.
-  const mustHeal = state === 'ready' && !ordered && !atFullHealth(view, founder) ? `level ${level} melee veteran must heal to full health first` : null;
   const lost = state === 'lost' ? `${empireHolds([empireIfMet(view, standing!.holder)])} it in ${standing!.name}. Retake the city.` : null;
   const short = ordered ? 'founded when the turn ends'
     : state === 'held' ? `you hold it in ${standing!.name}` : lost ? lost
-    : mustHeal ? `your ${mustHeal}`
-    : state === 'ready' ? `a level ${level} melee veteran is ready`
+    : state === 'ready' ? (atFullHealth(view, founder) ? `a level ${level} melee veteran is ready` : `your level ${level} melee veteran must heal to full health first`)
     : c && c.best > 0 ? `best melee veteran is level ${c.best} of ${level}` : 'no melee veteran yet';
 
   if (state === 'before') {
@@ -138,7 +135,7 @@ function ColoniaGoalRow({ view }: { view: PlayerView }) {
         <h3>{goal.name}</h3>
         <VpSeal vp={vp} />
       </Tip>
-      <p className="goal-action-note goal-action-progress colonia-status" data-testid="colonia-progress">{ordered ? 'Ordered: your veteran founds it when the turn ends' : lost ?? (mustHeal ? `Your ${mustHeal}` : label)}</p>
+      <p className="goal-action-note goal-action-progress colonia-status" data-testid="colonia-progress">{ordered ? 'Ordered: your veteran founds it when the turn ends' : lost ?? label}</p>
       <p className="goal-action-note colonia-compact" data-testid="colonia-compact">{goal.name} · +{vp} VP: {short}</p>
       {state === 'ready' && founder !== null && !founderSelected && <button className="btn goal-action-btn" onClick={() => useGame.getState().select({ kind: 'unit', id: founder }, true)}>Select the veteran</button>}
       {(state === 'held' || state === 'lost') && standing && <button className="link" onClick={() => useGame.getState().jumpTo(standing.at)}>Show on map</button>}
