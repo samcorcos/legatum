@@ -198,6 +198,18 @@ describe('the Age cards in the sidebar', () => {
     expect(text('[data-testid=age-cards-scored]')).toBe('Scored: Classical · 1 VP');
   });
 
+  it('goes away once every Age card is scored, and stays while a Levy still runs (#2184)', () => {
+    const view = twoAges();
+    view.eras = view.eras.map((e) => ({ ...e, scored_by: [...e.scored_by, { player: view.me, slot: 0, turn: 50 }] }));
+    act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
+    expect(host.querySelector('[data-testid=era-hud]')).toBeNull();
+    const levied = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, levy: { until: view.turn + 5, resources: ['Iron' as const] } } : p)) };
+    act(() => root.render(<AgeCardStack view={levied} onPay={() => {}} />));
+    expect(host.querySelector('.agc-effect b')?.textContent).toBe('Levy');
+    expect(text('[data-testid=age-cards-scored]')).toMatch(/^Scored: /);
+    expect(host.querySelector('[data-testid=age-card], [data-testid=age-card-tab]')).toBeNull();
+  });
+
   it('stays hidden before any Age begins (no Turn-1 empty-state prose)', () => {
     const view = { ...twoAges(), eras: [], objective_progress: [] };
     act(() => root.render(<AgeCardStack view={view} />));
