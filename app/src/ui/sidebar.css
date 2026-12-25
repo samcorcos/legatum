@@ -333,11 +333,12 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   pointer-events: auto;
 }
 
-/* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; up to 640px tall,
-   siege.css's two-line card applies instead, so the race column above keeps its height (#2320). */
+/* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; under 900px tall,
+   siege.css's two-line card applies instead, so the race column above keeps its height (#2320), a countdown
+   and the Age cards' "Scored" line included (#2462). */
 .right-sidebar .siege-alerts { padding: 5px 0; }
 .right-sidebar .siege-card { border: 0; border-left: 2px solid var(--siege); background: none; padding: 6px 8px; gap: 5px; }
-@media (min-height: 641px) {
+@media (min-height: 900px) {
   .right-sidebar .siege-head { flex-wrap: wrap; }
   .right-sidebar .siege-title { flex: 1; font-size: 15px; }
   .right-sidebar .siege-empire { display: none; }

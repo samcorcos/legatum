@@ -193,6 +193,36 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, '80g-score-ledger-two-holds');
   });
 
+  // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
+  test('a city under attack: the Scored line, the city alert and Turn details are whole beside the countdowns', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
+    for (const holders of [0, 1, 2]) {
+      const view = structuredClone(base);
+      view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
+      await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, view);
+      await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(holders);
+      for (const height of size.height === 600 ? [600] : [701, 720, 780, 781, 900]) {
+        await page.setViewportSize({ width: size.width, height });
+        await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
+          const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
+          const race = bar.querySelector('.sidebar-scroll')!, turn = bar.querySelector('.turn-details')!;
+          return {
+            raceScroll: Math.max(0, race.scrollHeight - race.clientHeight - 1),
+            scoredCut: Math.max(0, Math.ceil(box('.agc-scored').bottom - box('.sidebar-scroll').bottom)),
+            turnScroll: Math.max(0, turn.scrollHeight - turn.clientHeight - 1),
+            goCut: Math.max(0, Math.ceil(box('.siege-go').bottom - box('.turn-details').bottom)),
+            detailsCut: Math.max(0, Math.ceil(box('.sidebar-turn-more > summary').bottom - box('.turn-details').bottom)),
+            endTurnCut: Math.max(0, Math.ceil(box('.turn-action-dock .cta').bottom - innerHeight)),
+          };
+        }), { message: `${holders} holding at ${size.width}x${height}` }).toEqual({ raceScroll: 0, scoredCut: 0, turnScroll: 0, goCut: 0, detailsCut: 0, endTurnCut: 0 });
+      }
+      await page.setViewportSize({ width: size.width, height: size.height });
+    }
+  });
+
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {
     await loadFixture(page, coreFixture(progressFixture().fixture), 2);
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
