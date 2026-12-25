@@ -784,7 +784,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           // With no room for all of them, what the step is about comes before the tile being read about.
           ?? options.find(clearOf(must.filter((r) => r !== inspectedTile)));
         let next = best === undefined || best === home ? null : Math.round(best);
-        // No height clears every banner, or in a narrow window the usual place covers a side panel: try either map edge, then beside an open panel.
+        // No height clears every banner, the connection banner stands in the usual place, or in a narrow window the usual place covers a side panel: try either map edge, then beside an open panel.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current column, so it cannot flip back and forth.
         const inColumn = (rects: DOMRect[], left: number) => rects.filter((r) => r.right > left && r.left < left + box.width);
@@ -796,8 +796,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const centreTop = topsFor(atCentre).find(clearOf(atCentre));
         const clipsDock = !!dock?.width && dock.left - 12 < centre + box.width && (centreTop === undefined || centreTop + box.height + 8 > dock.top);
         const slot = clipsDock ? dock.left - 12 - box.width : centre;
-        // The banner takes the usual place and a city is right under it: below the city the card could cover another unit.
-        const pastBanner = !!connection && inColumn([connection], slot).length > 0 && (centreTop ?? 0) > connection.bottom + 13;
+        // The banner stands in the usual place: a free edge of the map comes before a place further down, where the card could cover a unit.
+        const underBanner = !!connection && inColumn([connection], slot).length > 0;
         const slotFits = (rects: DOMRect[]) => {
           const atSlot = inColumn(rects, slot);
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
@@ -815,14 +815,14 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = cardTop;
           nextLeft = cardLeft;
-        } else if (!slotFits(every) || pastBanner || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
+        } else if (!slotFits(every) || underBanner || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
           // The usual column can't even clear what the step is about: a city's banner gives way before that does.
           const musts = every.filter(isMust);
           if (!slotFits(musts)) passes.push(musts);
           // Out from under the banner, any free edge of the map comes before a place beside a panel, which is mid-map.
-          search: for (const beside of pastBanner ? [[], panels] : [panels]) for (const rects of passes) {
+          search: for (const beside of underBanner ? [[], panels] : [panels]) for (const rects of passes) {
             for (const edgeTop of edgeTops) {
               const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, beside);
               if (candidate !== null) {
