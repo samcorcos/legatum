@@ -123,25 +123,23 @@ export function TechPanel() {
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      {!complete ? <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} watching={observerActive} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
-      <div className="research-scroll">
-        {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
-          <h3>After the last technology</h3>
-          {locked ? <p>Every technology is known. Half {observerActive ? 'the' : 'your'} Science becomes {conversionGain(conversion, '')} per turn.</p> : <>
-            <p>Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.</p>
-            <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
-              {(['Gold', 'Food', 'Production'] as const).map((to) => {
-                const chosen = conversion === to;
-                return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
-                  <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
-                  <span className="science-choice-gain">{conversionGain(to)} per turn</span>
-                  <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
-                </button>;
-              })}
-            </div>
-          </>}
-        </section>}
-      </div>}
-      <div className="modal-foot muted">Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn.</div>
+      {complete && <section className="science-conversion" aria-label="Science after research">
+        <h3>After the last technology</h3>
+        {locked ? <p>Every technology is known. Half {observerActive ? 'the' : 'your'} Science becomes {conversionGain(conversion, '')} per turn.</p> : <>
+          <p>Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.</p>
+          <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
+            {(['Gold', 'Food', 'Production'] as const).map((to) => {
+              const chosen = conversion === to;
+              return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
+                <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
+                <span className="science-choice-gain">{conversionGain(to)} per turn</span>
+                <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
+              </button>;
+            })}
+          </div>
+        </>}
+      </section>}
+      <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} complete={complete} watching={observerActive} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} />
+      <div className="modal-foot muted">{complete ? "Forecasts use today's Science." : "Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn."}</div>
   </dialog>;
 }

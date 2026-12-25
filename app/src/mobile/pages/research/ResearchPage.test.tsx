@@ -134,6 +134,8 @@ it("with every technology known, only someone who can choose gets the choices, a
   render(<ResearchPage />);
   expect(document.querySelector('.m-rp-side b')!.textContent).toBe('2,468');
   expect(part().querySelectorAll('button')).toHaveLength(3);
+  // Said once, in the dock that stays in view.
+  expect(document.querySelector('.m-rp')!.textContent!.match(/Every technology is known/g)).toHaveLength(1);
   expect(part().textContent).toContain('You can change it every turn.');
   act(() => { useGame.setState({ views: [{ ...all, finished: true }] }); });
   expect(part().querySelector('button')).toBeNull();

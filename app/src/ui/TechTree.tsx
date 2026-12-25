@@ -35,6 +35,8 @@ interface Props {
   schedule: QueueSlot[];
   goal: TechId | null;
   locked: boolean;
+  /** Every technology is known: nothing is left to choose, only to read. */
+  complete?: boolean;
   /** Someone only watching: the empire isn't theirs, so no line says "your". */
   watching?: boolean;
   /** The dialog is open: the tree scrolls to your era each time it opens, once it is laid out. */
@@ -70,7 +72,7 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
 const DETAILS_KEY = 'legatum.tech-tree-details.v1';
 const readDetailsHidden = () => { try { return localStorage.getItem(DETAILS_KEY) === 'hidden'; } catch { return false; } };
 
-export function TechTree({ view, faction, queue, schedule, goal, locked, watching = false, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
+export function TechTree({ view, faction, queue, schedule, goal, locked, complete = false, watching = false, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
   const r = view.research;
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -113,7 +115,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, watchin
     if (!el) return;
     el.scrollLeft = bands.find(b => b.era === era)?.x ?? 0;
   };
-  const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? r.catalog[0]?.tech;
+  const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? (complete ? researchCatalog(r).at(-1) : r.catalog[0])?.tech;
   useLayoutEffect(() => {
     if (!open) { select(null); return; }
     const frame = requestAnimationFrame(() => {
@@ -259,7 +261,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, watchin
   };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {TECH_NAME[goal!]}</b>{!locked && <>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</>}</> : locked ? 'Nothing is being researched.' : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
+      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {TECH_NAME[goal!]}</b>{!locked && <>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</>}</> : complete ? `${touch ? 'Tap' : 'Click'} a technology to see what it gives.` : locked ? 'Nothing is being researched.' : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>{watching ? 'Current era' : 'Your era'}</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
@@ -301,7 +303,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, watchin
         </div>
       </aside>}
     </div>
-    <div className="tree-note">{locked ? '' : touch ? 'Tap to switch path · + adds to the queue · ' : 'Click to switch path · Shift+click or + to add to queue · '}
+    <div className="tree-note">{locked || complete ? '' : touch ? 'Tap to switch path · + adds to the queue · ' : 'Click to switch path · Shift+click or + to add to queue · '}
       {branching ? 'Lines show prerequisites.' : touch ? 'Finish every technology in an era to advance.' : 'Complete every technology in an era to advance.'}</div>
   </div>;
 }

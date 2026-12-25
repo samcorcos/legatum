@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from './bits';
 import type { DiplomaticAction, Order, PlayerView } from '../types';
 import { freeGold } from '../deals';
+import { thousands } from '../score';
 import './CostChip.css';
 
 /** What a pool loses: a yield or a strategic resource. */
@@ -22,13 +23,13 @@ const ICON: Partial<Record<SpendUnit, string>> = { Gold: 'yield-gold', Science: 
 
 /** A pool below 0 is debt. */
 const inDebt = (s: Spend) => s.to !== undefined && s.to < 0;
-const signed = (n: number) => n < 0 ? `−${-n}` : `${n}`;
+const signed = (n: number) => n < 0 ? `−${thousands(-n)}` : thousands(n);
 const afterText = (s: Spend) => s.from === undefined || s.to === undefined ? null
   : `${signed(s.from)} → ${signed(s.to)}${inDebt(s) ? ', debt' : ''}`;
 
 /** "Costs 30 Gold (120 → 90) and 1 Gold per turn", for screen readers and tooltips. */
 function spendText(spends: Spend[], when?: string): string {
-  const parts = spends.filter((s) => s.amount > 0).map((s) => `${s.amount} ${s.unit}${s.perTurn ? ' per turn' : ''}${afterText(s) ? ` (${afterText(s)})` : ''}`);
+  const parts = spends.filter((s) => s.amount > 0).map((s) => `${thousands(s.amount)} ${s.unit}${s.perTurn ? ' per turn' : ''}${afterText(s) ? ` (${afterText(s)})` : ''}`);
   return parts.length ? `Costs ${parts.join(' and ')}${when ? ` ${when}` : ''}` : '';
 }
 
@@ -45,7 +46,7 @@ export function CostChip({ spends, when, lead, id, children }: { spends: Spend[]
   // One chip, one sign: good news ("Free to sign") is its own green chip, never inside the red cost pill.
   return <>{lead && <span className="cost-lead-chip" data-lead-chip>{lead}</span>}<span className={`cost-chip${debt ? ' debt' : ''}`} id={id} data-cost-chip>
     {shown.map((s) => <span className="cost-part" key={`${s.unit}${s.perTurn ? '/turn' : ''}`} aria-hidden="true">
-      <span className="cost-amount">−{s.amount}{ICON[s.unit]
+      <span className="cost-amount">−{thousands(s.amount)}{ICON[s.unit]
         ? <Icon name={ICON[s.unit]!} size={12} color="currentColor" fallback={<span className="cost-unit"> {s.unit}</span>} />
         : <span className="cost-unit"> {s.unit}</span>}{s.perTurn && <span className="cost-unit">/turn</span>}</span>
       {afterText(s) && <span className="cost-after">{afterText(s)}</span>}
@@ -63,9 +64,9 @@ export function CostChip({ spends, when, lead, id, children }: { spends: Spend[]
 export function GainChip({ amount, when }: { amount: number; when?: string }) {
   if (amount <= 0) return null;
   return <span className="cost-lead-chip gain-chip" data-gain-chip>
-    <span className="cost-amount" aria-hidden="true">+{amount}<Icon name="yield-gold" size={12} color="currentColor" fallback={<span className="cost-unit"> Gold</span>} /></span>
+    <span className="cost-amount" aria-hidden="true">+{thousands(amount)}<Icon name="yield-gold" size={12} color="currentColor" fallback={<span className="cost-unit"> Gold</span>} /></span>
     {when && <span className="cost-when" aria-hidden="true">&nbsp;{when}</span>}
-    <span className="sr-only">Gets {amount} Gold{when ? ` ${when}` : ''}</span>
+    <span className="sr-only">Gets {thousands(amount)} Gold{when ? ` ${when}` : ''}</span>
   </span>;
 }
 

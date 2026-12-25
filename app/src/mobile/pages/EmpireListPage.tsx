@@ -13,6 +13,8 @@ import { withUpgrade } from '../../armyUpgrades';
 import { clearAirOrder, clearUnitOrder } from '../../orders';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { Faction, PlayerView } from '../../types';
+import { thousands } from '../../score';
+import { signed } from '../../ui/bits';
 import { Icon, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
 import { ItemPicture } from '../trays/CityTray';
@@ -31,8 +33,6 @@ function saveSort(key: CitySortKey) {
   try { localStorage.setItem(SORT_KEY, key); } catch { /* storage blocked */ }
 }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
-
 /** A city's numbers as icons: population, Food after eating, Production, Gold, Science and strength; the sorted one in ink. */
 function CityFigs({ row, sort, noGold }: { row: CityRow; sort: CitySortKey; noGold: boolean }) {
   const fig = (key: CitySortKey, icon: ReactNode, value: string, word: string, bad = false) =>
@@ -40,9 +40,9 @@ function CityFigs({ row, sort, noGold }: { row: CityRow; sort: CitySortKey; noGo
   return <span className="m-lfigs">
     {fig('population', <LineIcon name="grow" size={14} />, String(row.population), 'population')}
     {fig('food', <YieldIcon k="food" size={13} />, signed(row.foodNet), 'Food a turn after eating', row.foodNet < 0)}
-    {fig('production', <YieldIcon k="production" size={13} />, String(row.production), 'Production')}
-    {!noGold && fig('gold', <YieldIcon k="gold" size={13} />, String(row.gold), 'Gold')}
-    {fig('science', <YieldIcon k="science" size={13} />, String(row.science), 'Science')}
+    {fig('production', <YieldIcon k="production" size={13} />, thousands(row.production), 'Production')}
+    {!noGold && fig('gold', <YieldIcon k="gold" size={13} />, thousands(row.gold), 'Gold')}
+    {fig('science', <YieldIcon k="science" size={13} />, thousands(row.science), 'Science')}
     {fig('defence', <Icon name="fortify" size={13} />, String(row.strength), 'strength', row.hp < row.maxHp)}
   </span>;
 }

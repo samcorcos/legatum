@@ -266,7 +266,7 @@ function Conversion({ view, locked, watching }: { view: PlayerView; locked: bool
     editOrders((current) => [...current.filter((o) => o.type !== 'SetScienceConversion'), { type: 'SetScienceConversion', to }], 'queue');
   };
   return <section className="m-rp-era" aria-label="After the last technology">
-    <h2>Every technology is known</h2>
+    <h2>After the last technology</h2>
     {locked ? <p className="m-rp-note">Half {watching ? 'the' : 'your'} Science becomes {gain(conversion, '')} a turn.</p> : <>
       <p className="m-rp-note">Half your Science now becomes Gold, Food or Production. You can change it every turn.</p>
       <div className="m-seg" role="group" aria-label="What half your Science becomes">

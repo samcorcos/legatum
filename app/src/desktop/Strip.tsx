@@ -12,6 +12,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { Amounts } from '../ui/Amounts';
+import { thousands } from '../score';
 import { signed } from '../ui/bits';
 import { DecadenceNote } from '../ui/DecadenceNote';
 import { queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from '../ui/eraResearch';
@@ -40,17 +41,17 @@ function Treasury({ view }: { view: PlayerView }) {
   // The Inca keep no treasury.
   if (view.players.find((p) => p.id === view.me)?.faction === 'Inca') return null;
   return (
-    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn`}
+    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${thousands(gold)}, ${signed(e.gold_per_turn.total)} a turn`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
         <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
-        {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
+        {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
         <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />
-      <b data-celebration-counter="gold">{gold.toLocaleString('en-US')}</b>
+      <b data-celebration-counter="gold">{thousands(gold)}</b>
       <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>{signed(e.gold_per_turn.total)}</span>
     </Tip>
   );

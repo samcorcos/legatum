@@ -201,6 +201,19 @@ it('retains all three Science conversions and their forecasts after the final te
   expect(container.querySelector('[data-conversion]')).toBeNull();
   expect(line()).toBe('Every technology is known. Half your Science becomes 5 Production per turn.');
 });
+it('keeps the finished tree under the Science choice, with nothing left to research (#2459)', async () => {
+  const v = await game(); v.research.known = v.research.catalog.map((t) => t.tech); v.research.queue = [];
+  render(createElement(TechPanel));
+  expect(container.querySelector('.science-conversion')).not.toBeNull();
+  expect(container.querySelectorAll('.tree-node')).toHaveLength(v.research.catalog.length);
+  expect(container.querySelector('[data-testid="tree-status"]')!.textContent).toBe('Click a technology to see what it gives.');
+  expect(container.querySelector('.tree-note')!.textContent).not.toMatch(/switch path|queue/);
+  // The details open on the last technology, beside the era the tree opens on.
+  expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(v.research.catalog.at(-1)!.tech);
+  click(container.querySelector('.tree-node')!);
+  expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(container.querySelector<HTMLElement>('.tree-node')!.dataset.tech);
+  expect(orders()).toEqual([]);
+});
 it('Science is written with a thousands separator, in the head and on a technology (#2459)', async () => {
   const v = await game();
   v.economy.science_per_turn = { ...v.economy.science_per_turn, total: 1234 }; v.research.progress = 5678;
