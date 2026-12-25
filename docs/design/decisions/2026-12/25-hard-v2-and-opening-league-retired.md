@@ -4,7 +4,7 @@
 
 **Decision.**
 - Hard v2, its hand-off version and the tuned opening policies are deleted: the `hard-v2-ai` switch, the simulator's opening flags, then the AI code behind them.
-- This replaces three earlier decisions: that Hard v2 stays in the code behind an opt-in (2026-09-30 and 2026-10-01), and that a round-robin opening league measures whether openings differ (2026-09-29).
+- This replaces earlier decisions: that Hard AIs play tuned opening policies, and that Hard v2 stays in the code behind an opt-in (2026-09-30 and 2026-10-01); that a round-robin opening league measures whether openings differ (2026-09-29); and that openings are trained and validated in mirrored 1v1 duels, with identity gates on each tuned genome (2026-09-30).
 - The goal stays: several openings must be viable, each with a counter (pillar 10).
 
 **Why.**

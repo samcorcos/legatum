@@ -1426,8 +1426,10 @@ mod tests {
         }
     }
 
+    /// The test gates select this slow test by its name (`.config/nextest.toml`), so it keeps the
+    /// opening league's name until those filters change with it.
     #[test]
-    fn twenty_standard_games_finish_without_panics_or_stalls() {
+    fn opening_league_twenty_standard_games_finish_without_panics_or_stalls() {
         let opts = standard_opts();
         // The twenty games are independent and seeded by index, so they play side by side (this one test was the
         // whole critical path of the gate's test step: about 280 s run one after another). The checks below run

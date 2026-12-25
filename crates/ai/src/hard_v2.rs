@@ -1,6 +1,6 @@
-//! Hard v2: each Hard AI seat plays one opening tuned by the opening league. Opt-in only
-//! (`RuleExperiments::hard_v2_ai`); the app's Hard is the scripted brain, because validation
-//! found Hard v2 easier for a strong player (docs/sim-results/2026-09-30-hard-v2-validation.md).
+//! Hard v2: each seat drew one opening tuned by the opening league. Retired (2026-12-25, issue
+//! 3163): no game uses the draw; the search's opening options still use `policy` until this
+//! module is removed (docs/sim-results/2026-09-30-hard-v2-validation.md).
 //!
 //! At game start a seat draws uniformly from Default, Rush, GreedyExpand, Snowball
 //! and Economic (`tuned_openings.rs`, exported from duel coevolution). The draw is
@@ -81,7 +81,7 @@ mod tests {
         let names: Vec<_> = OpeningPolicy::genes().into_iter().map(|g| g.name).collect();
         assert_eq!(
             names, GENE_NAMES,
-            "regenerate with tools/league/export_tuned.py"
+            "the tuned genomes no longer fit the schema (their exporter is retired, issue 3163)"
         );
         assert_eq!(TUNED.iter().map(|t| t.weight).sum::<u32>(), 5);
         for o in Opening::ALL {
