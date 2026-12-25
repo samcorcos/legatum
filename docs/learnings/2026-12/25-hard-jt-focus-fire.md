@@ -6,15 +6,16 @@ Audit of `crates/ai/src/search/joint_tactics.rs` (Layer 2 joint-army tactical se
 
 1. **Premature Stage 2 coordinate-descent abort (`break` instead of `continue`):** When any unit with `opts.len() <= 1` appeared in `portfolios` and was not in `fixed_units` (most commonly a pinned city garrison on a `Defend` theater, which sorts first because it has `distance == 0`), Stage 2 executed `break`, aborting coordinate descent for every remaining unit in the theater.
 2. **Faction-limited `fixed_units` guard:** Only Rome and Inca protected `Order::FoundCity`, `Order::UpgradeUnit`, and `Order::UpgradeSiege` orders from being overwritten by tactical search; the other 11 factions could have in-theater upgrades or city foundations clobbered.
-3. **Illegal multi-step move candidates in `unit_portfolio`:** The BFS for reachable empty tiles checked `spent >= moves` before adding the next tile's terrain `step`, inserting unreachable 2-cost Hills/Forest tiles (`spent = 1, step = 2 -> next = 3`) instead of enforcing `legatum_core::rules::movement::can_step(moves - spent, moves, step)`.
+3. **Legal multi-step move candidates in `unit_portfolio`:** The BFS for reachable empty tiles checked `spent >= moves` before adding the next tile's terrain `step`, inserting unreachable 2-cost Hills/Forest tiles (`spent = 1, step = 2 -> next = 3`) instead of enforcing `legatum_core::rules::movement::can_step(moves - spent, moves, step)` against `GameState::unit_step_cost_from` (preserving Inca rough-terrain movement and Chariot Archer step costs while keeping Coast excluded via `map.move_cost`).
 4. **Ranged-then-melee focus-fire blind spot:** `unit_portfolio` filtered melee attack options against start-of-turn enemy HP (`win_chance >= 35 || (hp <= 35 && win_chance >= 20)` for `low`, `win_chance >= 40` for `hi`). Because ranged volleys resolve before movement in Legatum's engine, melee finishers against healthy enemies softened by friendly ranged units on the same turn were never offered to coordinate descent.
 
-## Change (`crates/ai/src/search/joint_tactics.rs`, `-1` net line: `+17 / -18`)
+## Change (`crates/ai/src/search/joint_tactics.rs`, `-6` net prod and total lines)
 
 - Always `continue` past `opts.len() <= 1` units in Stage 2 coordinate descent.
 - Extend `fixed_units` (`FoundCity | UpgradeUnit | UpgradeSiege`) to all 13 factions.
-- Enforce `legatum_core::rules::movement::can_step(moves - spent, moves, step)` and cap `next = (spent + step).min(moves)` when building `dist_cost` in `unit_portfolio`.
+- Keep the `map.move_cost(n)` guard (excluding Coast) and enforce `legatum_core::rules::movement::can_step(moves - spent, moves, step)` using `GameState::unit_step_cost_from(&arena.state.units[&unit], at, n)`, capping `next = (spent + step).min(moves)` when building `dist_cost` in `unit_portfolio`.
 - Relax `unit_portfolio` melee target filters to `win_chance >= 15 || expected_damage_to_defender >= 25 || (e.hp <= 45 && win_chance >= 10)` (`low`) and `win_chance >= 20 || expected_damage_to_defender >= 25` (`hi`), while Stage 3 out-of-sample paired confirmation (`CONFIRM_SAMPLES = 12`, `MIN_GAIN = 20`, `t >= sqrt(2)`) continues to reject bad trades.
+- Add unit tests covering `unit_portfolio` step-cost handling for Inca vs. ordinary factions (`unit_portfolio_uses_unit_step_cost_for_inca_and_ordinary_factions`) and Stage 2 continuing past a pinned garrison (`stage2_continues_past_pinned_garrison_to_improve_later_units`).
 
 Zero `crates/core` edits; Easy and Normal AI are byte-identical (`12/12` determinism pins unchanged).
 
@@ -29,6 +30,7 @@ All `ai-bench.yml` benchmarks ran 6-player Hard FFA with `--random-all-factions`
 | `51818811985` | Untouched Held-Out Batch 1 (`f59f3546f` vs `62a06ce43`, `exp`) | 2,048 | `201001001..201003048` | `16.16% -> 19.34%` | `+3.17 pp` | `+230/-165` (`p=0.0013`) | `+0.78 pp` | `400 -> 384` |
 | `51821341954` | Untouched Held-Out Batch 2 (`7d666dea2` vs `origin/master 6877e0519`) | 2,048 | `202001001..202003048` | `15.19% -> 16.21%` | `+1.03 pp` (observed) | `+203/-182` (`p=0.3081`) | `+0.24 pp` | `431 -> 424` |
 | **Pooled Held-Out** | **Untouched Batch 1 + Batch 2 (disjoint seeds)** | **4,096** | **4,096 disjoint seeds** | **`15.67% -> 17.77%`** | **`+2.10 pp` (`+13.4%` rel)** | **`+433/-347` (`p=0.0023`)** | **`+0.51 pp`** | **`831 -> 808`** |
+| `51837538707` | Paired Inca check after `unit_step_cost_from` fix (`f808e626a` vs `62a06ce43`, 100% Inca in searched seat) | 960 | `260001000..260001959` | `16.15% -> 16.77%` | `+0.62 pp` (observed) | `+106/-100` (`p=0.728`) | `+0.32 pp` | `203 -> 184` |
 
 - Note on Batch 1 baseline: `62a06ce43` and `origin/master` `6877e0519` are gameplay-identical in `crates/core` and `crates/ai` (only UI/phone PRs landed between them); Batch 2 verified the exact unconditional PR code commit `7d666dea2` directly against `origin/master` `6877e0519`.
 - Per-faction pooled across all 4,096 untouched held-out games: 12 of 13 factions improved (Sparta `+7.16 pp, p=0.006`, India `+4.89 pp, p=0.040`; observed gains on Germany `+3.93 pp`, Inca `+2.96 pp`, Mongols `+2.19 pp`, Egypt `+2.18 pp`, Celts `+1.57 pp`, Athens `+1.35 pp`, Aztecs `+1.25 pp`, Russia `+0.62 pp`, Switzerland `+0.62 pp`, Byzantium `+0.30 pp`), with zero significant regressions (Rome `-1.92 pp, p=0.532`).
