@@ -978,6 +978,7 @@ impl ClientSession {
     ) -> EarlierTurns {
         use legatum_client::savefile::{NO_EARLIER_TURN, earlier_turn_forecast, saved_ago};
         let current = self.view.turn;
+        let orders = !self.plan.orders.is_empty();
         let turns = crate::saves::game_turns(dir, &self.campaign)
             .into_iter()
             .filter(|m| m.turn < current)
@@ -991,7 +992,7 @@ impl ClientSession {
                     } else {
                         format!("{year} · {ago}")
                     },
-                    forecast: earlier_turn_forecast(m.turn, current),
+                    forecast: earlier_turn_forecast(m.turn, current, orders),
                 }
             })
             .collect();
@@ -4611,6 +4612,17 @@ mod tests {
             page.turns[1].detail.ends_with("4000 BC · 12 min ago"),
             "{}",
             page.turns[1].detail
+        );
+        // Orders given this turn are lost as well, and the page says so.
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let unit = s.selected_unit().unwrap().id;
+        s.call(&json!({ "m": "skip", "unit": unit, "on": true }).to_string())
+            .unwrap();
+        assert!(!s.plan.orders.is_empty());
+        assert!(
+            s.earlier_turns(&dir, 3_000, 0).turns[0]
+                .forecast
+                .ends_with("The orders you gave this turn are lost too.")
         );
         // Only a kept, earlier turn opens; the session it came from is untouched by a refusal.
         assert_eq!(

@@ -43,6 +43,11 @@ it('lists the earlier kept turns, newest first, and goes back to the one chosen'
   expect(primary().textContent).toBe('Go back to turn 4');
   const forecast = () => host.querySelector('.earlier-turn-forecast')!.textContent;
   expect(forecast()).toBe('Turn 4 is played again. What you did in it is lost.');
+  // Orders already given this turn go too, whichever seat on this screen gave them.
+  await act(async () => useGame.setState({ orders: [[], [{ type: 'Fortify', unit: 1 }]] as unknown as ReturnType<typeof useGame.getState>['orders'] }));
+  expect(forecast()).toBe('Turn 4 is played again. What you did in it is lost. The orders you gave this turn are lost too.');
+  await act(async () => useGame.setState({ orders: [[], []] }));
+  expect(forecast()).toBe('Turn 4 is played again. What you did in it is lost.');
   // Turn 2 is gzipped in storage: it still opens.
   await act(async () => host.querySelectorAll<HTMLInputElement>('.earlier-turn-row input')[2].click());
   expect(primary().textContent).toBe('Go back to turn 2');
