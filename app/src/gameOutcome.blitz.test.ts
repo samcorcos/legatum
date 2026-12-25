@@ -3,7 +3,7 @@ import { outcomeFor, winReason } from './gameOutcome';
 import { victorySuffix } from './victoryReason';
 import { teamScores } from './score';
 import type { PlayerPublic, PlayerView, ScorePart } from './types';
-import type { TeamTrack } from './vp';
+import { buildTracks, type TeamTrack } from './vp';
 
 const parts = (points: number): [ScorePart, number, number][] => [['Cities', points / 100, points], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]];
 const player = (id: number, points: number): PlayerPublic => ({ id, team: id, name: `P${id}`, faction: id === 0 ? 'Sparta' : 'Aztecs', alive: true, vp: 0, score: parts(points), era: 1 }) as unknown as PlayerPublic;
@@ -31,15 +31,31 @@ describe('a score game ends on the highest score', () => {
   });
 
   it('says tied when two teams share a score and every tie-break', () => {
-    const tied = [player(0, 500), player(1, 500), player(2, 100)];
+    const tied = [player(0, 500), player(1, 900), player(2, 500)];
     const v = { ...view(1), players: tied } as PlayerView;
     const tiedTracks = tracks.map((t) => ({ ...t, members: [tied[t.team]!] }));
-    const o = outcomeFor(v, tiedTracks, { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon: 'P1 has the highest score (500) at the turn limit', scores: teamScores(v, { tracks: tiedTracks }) });
-    expect(o.finish).toBe('You finished tied for 1st.');
+    const o = outcomeFor(v, tiedTracks, { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon: 'P1 has the highest score (900) at the turn limit', scores: teamScores(v, { tracks: tiedTracks }) });
+    expect(o.finish).toBe('You finished tied for 2nd, 400 points short.');
   });
 
   it('leaves a standard game on VP', () => {
     const o = outcomeFor(view(1), tracks, { myId: 0, defeated: false, observer: false, holdTurns: 10 });
     expect(o.finish).not.toMatch(/points/);
+  });
+});
+
+describe('where you finished', () => {
+  const finish = (mine: [number, number], winner: [number, number], other: [number, number]) => {
+    const v = { ...view(1), standings: [mine, winner, other].map(([vp, target], t) => ({ team: t, members: [t], vp, target })) } as unknown as PlayerView;
+    return outcomeFor(v, buildTracks(v), { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon: 'P1 holds the last capital' }).finish;
+  };
+  it('is behind the winner, however the winner won', () => {
+    expect(finish([8, 10], [3, 10], [2, 10])).toBe('You finished 2nd.');
+    expect(finish([5, 10], [5, 10], [2, 10])).toBe('You finished 2nd.');
+  });
+  it('is a tie only at the same place, not at the same VP toward another target', () => {
+    expect(finish([5, 10], [12, 10], [5, 20])).toBe('You finished 2nd, 7 VP short.');
+    expect(finish([5, 10], [12, 10], [5, 10])).toBe('You finished tied for 2nd, 7 VP short.');
+    expect(finish([11, 20], [12, 10], [6, 10])).toBe('You finished 3rd, 1 VP short.');
   });
 });

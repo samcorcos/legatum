@@ -96,15 +96,20 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
   const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit, isScoreGame(view)) : 'No team prevailed.';
   const tone: OutcomeTone = defeated ? 'fallen' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
-  const tiedWithMine = !!mine && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
   const you = mine && mine.members.length > 1 ? 'Your team' : 'You';
   const myScore = scores && mine ? scores.find((r) => r.team === mine.team) : undefined;
   const winScore = scores && winner ? scores.find((r) => r.team === winner.team) : undefined;
+  // The winner is 1st however it won; the others stand behind it by the ranking, ties sharing a place.
+  const placeOf = (rows: { team: number; rank: number }[], rank: number) => {
+    const rest = rows.filter((r) => r.team !== winner?.team);
+    const tied = rest.some((r) => r.team !== mine?.team && r.rank === rank);
+    return `${tied ? 'tied for ' : ''}${ordinal(2 + rest.filter((r) => r.rank < rank).length)}`;
+  };
   const finish = !observer && mine
     ? (tone === 'lost' && winner && myScore && winScore
-        ? `${you} finished ${scores!.some((r) => r.team !== myScore.team && r.rank === myScore.rank) ? 'tied for ' : ''}${ordinal(myScore.rank)}${winScore.score > myScore.score ? `, ${thousands(winScore.score - myScore.score)} ${winScore.score - myScore.score === 1 ? 'point' : 'points'} short` : ''}.`
+        ? `${you} finished ${placeOf(scores!, myScore.rank)}${winScore.score > myScore.score ? `, ${thousands(winScore.score - myScore.score)} ${winScore.score - myScore.score === 1 ? 'point' : 'points'} short` : ''}.`
       : tone === 'lost' && winner
-        ? `${you} finished ${tiedWithMine ? 'tied for ' : ''}${ordinal(mine.rank)}${winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
+        ? `${you} finished ${placeOf(tracks, mine.rank)}${winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
         : defeated && eliminationRank
           ? `${you} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
           : null)
