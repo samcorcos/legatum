@@ -2572,9 +2572,8 @@ mod tests {
             sack_score >= chip_score + 400,
             "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
         );
-        // Disabling `celt_sack_score` while keeping `celt_sack_target = 1` restores legacy chip scoring.
+        // Disabling `celt_sack_score` restores legacy chip scoring.
         let off_d = crate::DecisionParams {
-            celt_sack_target: 1,
             celt_sack_score: 0,
             ..Default::default()
         };

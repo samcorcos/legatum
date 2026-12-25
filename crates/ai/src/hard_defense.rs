@@ -2124,7 +2124,6 @@ mod tests {
         let enemy = v.units[2].clone();
         let run = |found_first: i32| {
             let mut p = planner(&v);
-            p.decisions.roman_founders = 1;
             p.decisions.roman_found_first = found_first;
             // `rome_found_now` also exempts founders from this recall; off, to test this gene alone.
             p.decisions.rome_found_now = 0;

@@ -360,7 +360,7 @@ impl Planner<'_> {
                         continue;
                     }
                     let risk = if data::is_bomber(kind) {
-                        Self::interception_risk(v, city, kind, self.decisions.air_stage_read)
+                        Self::interception_risk(v, city, kind, 1)
                     } else {
                         0
                     };

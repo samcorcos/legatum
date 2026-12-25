@@ -12,7 +12,6 @@ const FAR: Hex = Hex::new(10, 17);
 fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.rome_opening_march = 1;
     p.decisions.rome_opening_finish = gene;
     p
 }
@@ -260,7 +259,6 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
 fn only_walled_peace_opens_the_second_war_early() {
     let v = walled_victim_after_capture();
     let mut p = hard(&v, 1);
-    p.decisions.rome_second_war = 1;
     p.campaigns.rome_victim = Some(ENEMY);
     assert!(!p.rome_second_on());
     p.decisions.rome_walled_peace = 1;
@@ -388,7 +386,6 @@ fn hard_rome_chains_opening_after_eliminating_first_victim() {
         blocked_reason: None,
     });
     let mut p = hard(&v, 1);
-    p.decisions.rome_opening_march = 1;
     p.decisions.rome_opening_finish = 1;
     p.campaigns.rome_victim = Some(PlayerId(99));
     assert_eq!(p.rome_opening_last_turn(), 50);

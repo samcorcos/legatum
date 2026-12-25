@@ -1002,9 +1002,7 @@ impl Brain for SearchBrain {
     }
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
-        if self.hard().decisions.air_wrapper_orders > 0 {
-            self.hard().add_air_orders(view, orders);
-        }
+        self.hard().add_air_orders(view, orders);
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
