@@ -92,4 +92,7 @@ it('Clear goal drops the goal and asks for a technology again; a spectator has n
   render(<ResearchPage />);
   expect(document.querySelector('.m-rp-now-card')!.textContent).toContain('Gunpowder');
   expect(button()).toBeNull();
+  // With nothing researched, someone who can only look is not told to choose.
+  act(() => { useGame.setState({ views: [{ ...view, finished: true, research: { ...view.research, queue: [], current: null, goal: null } }] }); });
+  expect(document.querySelector('.m-rp-now-card')!.textContent).toMatch(/NothingViewing only$/);
 });

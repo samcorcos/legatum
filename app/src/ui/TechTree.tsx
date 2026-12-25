@@ -256,7 +256,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {TECH_NAME[goal!]}</b>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</> : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
+      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {TECH_NAME[goal!]}</b>{!locked && <>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</>}</> : locked ? 'Viewing only' : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
@@ -298,8 +298,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
         </div>
       </aside>}
     </div>
-    <div className="tree-note">{touch
-      ? (branching ? 'Tap to switch path · + adds to the queue · Lines show prerequisites.' : 'Tap to switch path · + adds to the queue · Finish every technology in an era to advance.')
-      : branching ? 'Click to switch path · Shift+click or + to add to queue · Lines show prerequisites.' : 'Click to switch path · Shift+click or + to add to queue · Complete every technology in an era to advance.'}</div>
+    <div className="tree-note">{locked ? '' : touch ? 'Tap to switch path · + adds to the queue · ' : 'Click to switch path · Shift+click or + to add to queue · '}
+      {branching ? 'Lines show prerequisites.' : touch ? 'Finish every technology in an era to advance.' : 'Complete every technology in an era to advance.'}</div>
   </div>;
 }
