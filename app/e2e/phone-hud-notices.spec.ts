@@ -147,6 +147,25 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.screenshot({ path: info.outputPath(`world-map-${kind}-${size.width}.png`) });
   });
 
+  test('in the Lens sheet, Yields on is ticked and framed, never filled like the chosen lens', async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await startTurnOne(page);
+    const open = () => page.locator('.map-lenses .lens-toggle').tap(), sheet = page.locator('.map-lenses[data-open="true"]');
+    await open();
+    await sheet.getByRole('radio', { name: 'Settle', exact: true }).tap();
+    await open();
+    const yields = sheet.getByRole('checkbox', { name: /^Yields/ }), settle = sheet.getByRole('radio', { name: 'Settle', exact: true });
+    const fill = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const off = await fill(yields);
+    await yields.tap();
+    await expect(yields).toBeChecked();
+    await expect(settle).toBeChecked();
+    await page.screenshot({ path: info.outputPath(`lens-settle-yields-${size.width}.png`) });
+    expect(await fill(yields)).toBe(off);
+    expect(await fill(settle)).not.toBe(off);
+    await expect(yields.locator('.overlay-box svg')).toBeVisible();
+  });
+
   test('the map tools are medallions; the world map opens as a full-width sheet and Ping needs a teammate', async ({ page }, info) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
