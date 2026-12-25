@@ -113,7 +113,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   return <div className="diplomacy-action">
     {definition && <p className="treaty-definition"><strong>{action.order.type === 'ProposeTreaty' && treatyLabel(action.order.kind)}:</strong> {definition}</p>}
     {queued ? queuedLine : button}
-    {lostJoins.map((c) => <p key={c.id} className="diplomacy-replaces">Your queued order to join {possessiveName(withThe(empireTitle(view, c.ally)))} war on {withThe(empireTitle(view, c.target))} will lapse.</p>)}
+    {lostJoins.map((c) => <p key={c.id} className="diplomacy-replaces">Your queued order to join {possessiveName(withThe(empireTitle(view, c.ally)))} war on {withThe(empireTitle(view, c.target))} won’t happen.</p>)}
     {replaces && <p className="diplomacy-replaces" data-testid="diplomacy-replaces"><Icon name="ui-alert" size={12} className="ui-mark" /> {replaces}</p>}
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
@@ -390,9 +390,9 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     {ended && <p className="offer-meaning" role="status">{line}</p>}
     {queuedJoin || queuedDecline ? <>
       <div className="offer-answered">
-        <QueuedDiplomacyLine name={queuedCallText(queuedJoin, call, view)} testId="diplomacy-queued" focus={justAnswered}
+        <QueuedDiplomacyLine name={queuedCallText(queuedJoin, call, view)} testId="diplomacy-queued" focus={justAnswered} lapses={queuedJoin && lapses}
           onCancel={() => useGame.getState().editOrders((o) => o.filter((x) => !sameDiplomaticAction(x, (queuedJoin ? join : decline)!.order)))}>
-          {queuedJoin && lapses ? 'this order will lapse.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
+          {queuedJoin && lapses ? 'won’t happen.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
         </QueuedDiplomacyLine>
         {queuedJoin ? decline && <CallResponse call={call} action={decline} view={forecastView} demoted />
           : !ended && join && !join.blocked_reason && <CallResponse call={call} action={join} view={forecastView} demoted />}

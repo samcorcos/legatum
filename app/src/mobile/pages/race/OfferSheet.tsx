@@ -14,10 +14,27 @@ import { peaceScope } from '../../../peaceScope';
 import { withThe } from '../../../resources';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
-import type { PlayerView } from '../../../types';
+import type { DiplomaticAction, PlayerView } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { firstSentences } from './DealPage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
+
+/**
+ * Your answer to an offer or a call, queued: its line with Cancel, in the place of the Answer button. A Join that
+ * another of your plans has already settled says so.
+ */
+export function AnsweredLine({ view, action, name, testId, focus }: { view: PlayerView; action: DiplomaticAction; name: (accepting: boolean) => string; testId: string; focus?: boolean }) {
+  const humans = useGame((s) => s.humans);
+  const orders = useGame((s) => s.orders);
+  const errors = useGame((s) => s.errors);
+  const editOrders = useGame((s) => s.editOrders);
+  const { order } = action;
+  const accepting = order.type === 'RespondToProposal' && !!order.accept;
+  const call = accepting && incomingCalls(view).find((c) => c.id === order.proposal);
+  const lapses = !!call && callOutlook(call, view, withLocalDiplomacy(view, humans, orders, errors), false).lapses;
+  return <QueuedLine name={name(accepting)} testId={testId} focus={focus} lapses={lapses}
+    onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, order)))}>{lapses ? 'won’t happen' : 'when you end the turn'}</QueuedLine>;
+}
 
 export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number; onClose: () => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -85,8 +102,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
         {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && <footer className="m-sheet-foot m-offer-foot">
-        {answered ? <QueuedLine name={call ? queuedCallText(answered === accept, call, view) : `${answered === accept ? 'Accept' : 'Decline'} ${treatyName(p!)}`} testId="offer-queued" focus={just}
-          onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>{answered === accept && outlook?.lapses ? 'this order will lapse' : 'when you end the turn'}</QueuedLine>
+        {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} />
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
             {accept && !ended && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}

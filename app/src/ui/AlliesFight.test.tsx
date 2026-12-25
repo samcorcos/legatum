@@ -9,7 +9,9 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { EmpirePage } from '../mobile/pages/race/EmpirePage';
 import { OfferSheet } from '../mobile/pages/race/OfferSheet';
+import { RacePage } from '../mobile/pages/race/RacePage';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { incomingOffers, proposalCounterparty } from '../diplomacy';
 import { contextFromViews, formatEvent } from '../format';
@@ -148,9 +150,10 @@ it('warns before leaving after Join, and canceling the exit restores Join', () =
   show(client.view(0), { diplomacyTeam: 1, orders: [[join]] });
   const leave = container.querySelector<HTMLButtonElement>('button[aria-label="Leave the Alliance"]')!;
   const row = leave.closest('.diplomacy-action')!;
-  expect(row.textContent).toMatch(/queued order to join .+ will lapse/);
+  expect(row.textContent).toMatch(/queued order to join .+ won’t happen/);
   act(() => leave.click());
-  expect(container.querySelector('.call-card .diplomacy-queued')!.textContent).toContain('this order will lapse');
+  expect(container.querySelector('.call-card .diplomacy-queued')!.textContent).toContain('won’t happen');
+  expect(container.querySelector('.call-card .diplomacy-queued-check')).toBeNull();
   act(() => row.querySelector<HTMLButtonElement>('.diplomacy-queued button')!.click());
   expect(useGame.getState().orders[0]).toEqual([join]);
   expect(container.querySelector('.call-card .diplomacy-queued')!.textContent).toContain('you join when you end the turn');
@@ -173,7 +176,7 @@ it('keeps the other call on the same target answerable and previews the first jo
   act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })); });
   expect(useGame.getState().orders[0]).toEqual([join, { ...join, proposal: 5 }]);
   act(() => useGame.setState({ diplomacyOpen: true }));
-  expect(container.querySelector('[aria-labelledby="offer-6"] .diplomacy-queued')!.textContent).toContain('this order will lapse');
+  expect(container.querySelector('[aria-labelledby="offer-6"] .diplomacy-queued')!.textContent).toContain('won’t happen');
 });
 
 it('the card and the phone sheet say the same: the target\'s ally you would also fight, and no Peace kept once you join another call', () => {
@@ -222,7 +225,28 @@ it.each([
   expect(container.querySelector('[data-testid=offer-decline]')).not.toBeNull();
   expect(sheet([order, { type: 'RespondToProposal', proposal: 5, accept: false }])).toContain('Your decline takes effect first');
   sheet([order, { type: 'RespondToProposal', proposal: 5, accept: true }]);
-  expect(container.querySelector('[data-testid=offer-queued]')!.textContent).toContain('this order will lapse');
+  expect(container.querySelector('[data-testid=offer-queued]')!.textContent).toContain('won’t happen');
+});
+
+it('on the phone, a queued Join that your own plans already settle says so on every page that lists it', () => {
+  callToArms();
+  Object.assign(client.debugState().setup, { deals: true });
+  const v = client.view(0);
+  const join: Order = { type: 'RespondToProposal', proposal: 5, accept: true };
+  const lines = (orders: Order[]) => {
+    show(v, { orders: [orders] });
+    act(() => root.render(<>
+      <OfferSheet view={v} id={5} onClose={() => {}} />
+      <EmpirePage view={v} team={1} onBack={() => {}} onAnswer={() => {}} />
+      <RacePage view={v} tab="deals" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />
+    </>));
+    return ['offer-queued', 'empire-answered', 'deals-answered'].map((id) => container.querySelector(`[data-testid=${id}]`)!.textContent!.match(/: (.+)Cancel$/)?.[1]);
+  };
+  expect(new Set(lines([join]))).toEqual(new Set(['when you end the turn']));
+  expect(container.querySelector('.m-vr-check.off')).toBeNull();
+  expect(new Set(lines([{ type: 'BreakTreaty', with: 1, agreement: 'Security' }, join]))).toEqual(new Set(['won’t happen']));
+  // No green check beside an order that will do nothing.
+  expect(container.querySelectorAll('.m-vr-check.off')).toHaveLength(3);
 });
 
 it('promises no Peace with a target that would defend against a war you already plan', () => {

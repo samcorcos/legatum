@@ -21,6 +21,7 @@ import type { DiplomaticAction, Order, PlayerView, TeamId } from '../../../types
 import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
+import { AnsweredLine } from './OfferSheet';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { upperFirst, verbFor } from '../../../plural';
@@ -150,14 +151,14 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       {live && <>
         {calls.map((c) => { const a = answerOf(c.id);
-          return a ? <AnsweredLine key={`call-${c.id}`} action={a} name={(yes) => queuedCallText(yes, c, view)} />
+          return a ? <AnsweredLine key={`call-${c.id}`} view={view} action={a} name={(yes) => queuedCallText(yes, c, view)} testId="empire-answered" />
             : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind="War" size={30} />
               <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'call')} you to war with {withThe(empireTitle(view, c.target))}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
         {offers.map((p) => { const a = answerOf(p.id);
-          return a ? <AnsweredLine key={p.id} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${treatyLabel(p.kind)}`} />
+          return a ? <AnsweredLine key={p.id} view={view} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${treatyLabel(p.kind)}`} testId="empire-answered" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
               <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
@@ -296,12 +297,4 @@ function WarRow({ view, team, action, orders }: { view: PlayerView; team: TeamId
       onClick={() => { useGame.getState().set({ diplomacyTakeover: { mode: 'war', team } }); feel.select(); }}>{actionLabel(action, view)}</button>
     {action.blocked_reason && <p className="m-vr-why" data-testid="empire-war-why">{action.blocked_reason}</p>}
   </>;
-}
-
-/** Your answer to an offer or a call, queued: its line with Cancel, in the place of the Answer row. */
-function AnsweredLine({ action, name }: { action: DiplomaticAction; name: (accepting: boolean) => string }) {
-  const editOrders = useGame((s) => s.editOrders);
-  const accepting = action.order.type === 'RespondToProposal' && !!action.order.accept;
-  return <QueuedLine name={name(accepting)} testId="empire-answered"
-    onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, action.order)))}>when you end the turn</QueuedLine>;
 }
