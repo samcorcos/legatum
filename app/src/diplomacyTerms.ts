@@ -163,18 +163,21 @@ const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefine
     .sort((a, b) => a.id - b.id)[0];
 /**
  * How your other plans change a call to arms: `ended` when a war or an exit ends it before you can join, `lapses` when
- * a Join would do nothing, and the `line` that says why.
+ * a Join would do nothing, `why`, and the `line` that says so to someone still answering.
  */
-export function callOutlook(call: WarCall, view: PlayerView, forecastView: PlayerView, declining: boolean): { ended: boolean; lapses: boolean; line: string | null } {
+export function callOutlook(call: WarCall, view: PlayerView, forecastView: PlayerView, declining: boolean): { ended: boolean; lapses: boolean; why: string | null; line: string | null } {
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
-  if (ending) return { ended: true, lapses: true, line: `${ending.type === 'DeclareWar' && ending.against !== call.ally
-    ? `Your declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
-    : `Your Alliance with ${ally} ends before you can join.`} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` };
+  if (ending) {
+    const why = ending.type === 'DeclareWar' && ending.against !== call.ally
+      ? `Your declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
+      : `Your Alliance with ${ally} ends before you can join.`;
+    return { ended: true, lapses: true, why, line: `${why} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` };
+  }
   const other = joinedCall(forecastView, call);
-  return { ended: false, lapses: !!other && other.id < call.id,
-    line: other ? `You already plan to join ${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}.${
-      other.target === call.target ? '' : ` That also puts you at War with ${target}.`}` : null };
+  const why = other ? `You already plan to join ${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}.${
+      other.target === call.target ? '' : ` That also puts you at War with ${target}.`}` : null;
+  return { ended: false, lapses: !!other && other.id < call.id, why, line: why };
 }
 /** What a call to arms means for you: the war joining starts, the target's allies it brings, and what declining keeps. */
 export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerView): ForYou[] {

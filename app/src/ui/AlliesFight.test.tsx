@@ -244,9 +244,23 @@ it('on the phone, a queued Join that your own plans already settle says so on ev
   };
   expect(new Set(lines([join]))).toEqual(new Set(['when you end the turn']));
   expect(container.querySelector('.m-vr-check.off')).toBeNull();
-  expect(new Set(lines([{ type: 'BreakTreaty', with: 1, agreement: 'Security' }, join]))).toEqual(new Set(['won’t happen']));
+  const why = /^won’t happen\. Your Alliance with .+ ends before you can join\.$/;
+  expect(lines([{ type: 'BreakTreaty', with: 1, agreement: 'Security' }, join])).toEqual(['won’t happen.', expect.stringMatching(why), expect.stringMatching(why)]);
   // No green check beside an order that will do nothing.
   expect(container.querySelectorAll('.m-vr-check.off')).toHaveLength(3);
+  // The war can start all the same: the pages say so.
+  expect(lines([{ type: 'DeclareWar', against: 2, breach: false }, join])[1]).toMatch(/^won’t happen\. Your declaration starts the war with .+ before you can join\.$/);
+  // Two calls on one target: the later Join does nothing, because of the first.
+  const d = client.debugState().diplomacy!;
+  Object.assign(relation(0, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 } });
+  Object.assign(relation(2, 3), { state: 'War', war_id: 2, declarers: [3] });
+  d.next_treaty_id = 2; d.next_war_id = 2; d.next_proposal_id = 6;
+  d.calls!.push({ ...d.calls![0], id: 6, ally: 3, alliance_version: relation(0, 3).version, war_version: relation(2, 3).version });
+  const two = client.view(0);
+  show(two, { orders: [[join, { ...join, proposal: 6 }]] });
+  act(() => root.render(<RacePage view={two} tab="deals" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
+  expect([...container.querySelectorAll('[data-testid=deals-answered]')].map((el) => el.textContent)).toEqual([
+    expect.stringContaining('when you end the turn'), expect.stringMatching(/won’t happen\. You already plan to join .+ war on .+\.Cancel$/)]);
 });
 
 it('promises no Peace with a target that would defend against a war you already plan', () => {
