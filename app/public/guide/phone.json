@@ -1356,7 +1356,11 @@
     },
     {
      "k": "p",
-     "t": "The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one, and can build or queue only one at a time. All give their builder 1 VP while held. It stands on an owned land tile within three tiles of the city, but not on the city itself. Its row in the build list names the tile. Open it to choose another. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes. World wonders must be built with Production (surplus Food for Egypt)."
+     "t": "The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one, and can build or queue only one at a time. All give their builder 1 VP while held. World wonders must be built with Production (surplus Food for Egypt)."
+    },
+    {
+     "k": "p",
+     "t": "A world wonder stands on an owned land tile within three tiles of the city, but not on the city itself. Its row in the build list names the tile. Open it to choose another. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes."
     },
     {
      "k": "p",
@@ -2312,7 +2316,11 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the title or Menu. The advisor is on by default. It is off in online games. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns it off and has Show every step again."
+     "t": "Open How to Play from the title or Menu. The advisor is on by default. It is off in online games. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan."
+    },
+    {
+     "k": "p",
+     "t": "× puts the advisor away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns it off and has Show every step again."
     }
    ]
   },
