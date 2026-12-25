@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { createWorkerDispatcher, type WorkerWasmGame, type WorkerWasmModule } from './wasmWorker';
 import {
@@ -467,6 +467,84 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     expect(res.result.turn).toBe(5);
     expect(res.views[0].turn).toBe(6);
 
+    client.dispose();
+  });
+});
+
+describe('a resolved turn read in steps between drawn frames', () => {
+  /** A visible page whose frames are drawn by hand. */
+  function setup(slow = 10) {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('document', { hidden: false });
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f));
+    // Every look at the clock finds `slow` ms gone.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += slow));
+    const main = makeFakeGameClass(), worker = makeFakeGameClass();
+    const bridge = new WasmWorkerBridge(() => makeMockWorker({ Game: worker.FakeGame as never }));
+    const client = new WasmClient(main.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 5 }));
+    const frame = async () => { await vi.waitFor(() => expect(frames.length).toBe(1)); frames.pop()!(); };
+    return { client, frame, frames, loads: worker.counts, mainLoads: main.counts };
+  }
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('leaves the old state standing until the last step, then moves at once', async () => {
+    const { client, frame } = setup();
+    const before = client.save();
+    const turn = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+    await frame(); // the view
+    await vi.waitFor(() => expect(client.save()).toBe(before));
+    expect(client.view(0).turn).toBe(5);
+    await frame();
+    const { views, save } = await turn;
+    expect(views[0].turn).toBe(6);
+    expect(client.save()).toBe(save);
+    expect(client.view(0).turn).toBe(6);
+    client.dispose();
+  });
+
+  it.each(['load', 'exit'] as const)('drops the turn on %s between steps and loads the Worker again', async (how) => {
+    const { client, frame, loads } = setup();
+    const turn = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+    const dropped = expect(turn).rejects.toSatisfy(isWorkerCancelledError);
+    await frame();
+    if (how === 'load') client.load(JSON.stringify({ turn: 5 })); else client.cancelPending('Exited to title');
+    await dropped;
+    expect(client.view(0).turn).toBe(5);
+    const before = loads.loads, again = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+    for (let i = 0; i < 2; i++) await frame();
+    expect((await again).views[0].turn).toBe(6);
+    expect(loads.loads).toBe(before + 1);
+    client.dispose();
+  });
+
+  it('shares one frame between quick steps, for every seat', async () => {
+    const { client, frame } = setup(0.1);
+    const ran: number[] = [];
+    const turn = client.endTurnAsync({}, { viewsFor: [0, 1, 2, 3], prepare: [() => ran.push(1), () => ran.push(2)] });
+    await frame();
+    expect((await turn).views).toHaveLength(4);
+    expect(ran).toEqual([1, 2]);
+    client.dispose();
+  });
+
+  it('waits for no frame when a replay takes the turn', async () => {
+    const { client, frames } = setup();
+    const { views } = await client.endTurnAsync({}, { observerView: true });
+    expect(views[0].turn).toBe(6);
+    expect(frames).toHaveLength(0);
+    client.dispose();
+  });
+
+  it('loads the turn into the main engine when warmed, once', async () => {
+    const { client, mainLoads } = setup();
+    await client.endTurnAsync({}, { viewsFor: [0] });
+    const before = mainLoads.loads;
+    client.warm();
+    client.warm();
+    client.validate(0, []);
+    expect(mainLoads.loads).toBe(before + 1);
     client.dispose();
   });
 });

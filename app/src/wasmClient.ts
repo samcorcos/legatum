@@ -172,6 +172,18 @@ function timedClient(client: WasmClient): GameClient {
   });
 }
 
+/** Resolves in the task after the next drawn frame. A hidden page draws none, so a timer stands in for the frame. */
+function afterNextFrame(): Promise<void> {
+  if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.hidden) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 100);
+    requestAnimationFrame(() => { clearTimeout(timer); setTimeout(resolve, 0); });
+  });
+}
+
+/** How long the steps of a landing turn may share one frame. */
+const STEP_MS = 4;
+
 export class WasmClient implements GameClient, TrainingEngine {
   readonly kind = 'wasm' as const;
   private game: WasmGame | null = null;
@@ -202,6 +214,10 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.game = replacement;
     this.mainSyncPending = null;
     previous?.free?.();
+  }
+
+  warm(): void {
+    this.syncMainNow();
   }
 
   private get g(): WasmGame {
@@ -474,6 +490,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       includeArchive: options.includeArchive,
       includePublicArchive: options.includePublicArchive,
     };
+    const epoch = this.worker.requestEpoch;
     const res = await this.worker.call('endTurn', req);
     if (this.generation !== gen) throw new WasmWorkerCancelledError();
     if (res.save === null) {
@@ -485,6 +502,37 @@ export class WasmClient implements GameClient, TrainingEngine {
       this.workerLoadPromise = null;
       return this.endTurnSyncFallback(humanOrders, options);
     }
+    // Parse in steps spread over drawn frames, while the finished turn still stands everywhere. The client moves to
+    // the new state below, in the same task that publishes it.
+    let result: TurnResult;
+    const views: PlayerView[] = [];
+    try {
+      // A load, a new game, an exit or a closed client during the wait supersedes this turn, as it does in flight.
+      const current = () => {
+        if (this.generation !== gen || this.worker?.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
+      };
+      let began = performance.now();
+      const pause = async () => {
+        await afterNextFrame();
+        current();
+        began = performance.now();
+      };
+      const share = async () => { if (options.prepare && performance.now() - began >= STEP_MS) await pause(); };
+      result = JSON.parse(res.resultJson) as TurnResult;
+      for (const json of res.viewsJson) {
+        await share();
+        views.push(JSON.parse(json) as PlayerView);
+      }
+      for (const step of options.prepare ?? []) {
+        await share();
+        try { step(result, views); } catch (error) { console.warn('legatum: early turn work failed', error); }
+      }
+      if (options.prepare) await pause();
+    } catch (error) {
+      // The Worker has resolved a turn this client did not take: it must be loaded again before its next use.
+      if (this.generation === gen) { this.workerSyncedGen = null; this.workerLoadPromise = null; }
+      throw error;
+    }
     this.generation++;
     const nextGen = this.generation;
     this.workerSyncedGen = nextGen;
@@ -493,8 +541,6 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.saveError = null;
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
-    const result = JSON.parse(res.resultJson) as TurnResult;
-    const views = res.viewsJson.map((json) => JSON.parse(json) as PlayerView);
     if (!options.observerView) {
       const liveEngine = this.createLiveViewEngine();
       for (const v of views) {

@@ -112,6 +112,11 @@ export class WasmWorkerBridge {
     return this.worker !== null || typeof Worker !== 'undefined' || this.factory !== createBrowserWasmWorker;
   }
 
+  /** Changes whenever `invalidate` or `dispose` supersedes the requests made so far. */
+  get requestEpoch(): number {
+    return this.epoch;
+  }
+
   /** True if the underlying Worker has been instantiated and is currently alive. */
   get active(): boolean {
     return this.worker !== null && !this.disposed && !this.failed;

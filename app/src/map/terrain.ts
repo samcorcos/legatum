@@ -395,6 +395,8 @@ export class TerrainCache {
   private queue: Queued[] = [];
   /** Whether the last draw's chunks may use the longer fill budget (a visible chunk or a stand-in was missing). */
   private filling = false;
+  /** Whether the next draw is the first of a new view. */
+  private landing = false;
   /** The slowest recent stage of a chunk, in ms: what one more stage is expected to cost on this machine. */
   private stageMs = 0;
   /** A canvas left over when a repainted chunk swapped in its new one, kept for the next repaint. */
@@ -497,6 +499,7 @@ export class TerrainCache {
       this.ownerEra = ownerEra;
       return;
     }
+    this.landing = this.frame > 0;
     let regions: Regions | null = null;
     if (this.organic) regions = computeRegions(this.w, this.h, (i) => (view.tiles[i].explored ? organicKind(view.tiles[i].terrain) : null));
     let dirty = false;
@@ -1172,12 +1175,15 @@ export class TerrainCache {
     if (ringPad) enqueue(level, ringPad, true);
     else pending = true; // come back once the zoom rests, for the ring (and the view, where it waited)
     this.queue = queue;
-    this.filling = unseen || bare;
+    // The frame a turn lands on has the whole interface to draw as well: it paints one stage, over a stand-in if need be.
+    const landing = this.landing;
+    this.landing = false;
+    this.filling = bare || (unseen && !landing);
     this.wakeAt = pending ? this.zoomChangedAt + ZOOM_HOLD_MS : Infinity;
     // A caller that paints between frames (`step`) is not made to paint in this one too; any other is, a stage a
     // draw, so the map always fills in.
     const force = !this.stepped;
-    this.landed = this.unshown + this.advance(t0 - (this.stepped ? this.stepMs : 0), budgetMs, force);
+    this.landed = this.unshown + this.advance(t0 - (this.stepped ? this.stepMs : 0), landing ? 0 : budgetMs, force);
     this.stepped = false;
     this.unshown = 0;
     this.drawnAt = t0;

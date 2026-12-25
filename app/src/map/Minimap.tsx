@@ -5,9 +5,10 @@ import { playerColor } from '../theme';
 import { centerOnWorld, mapViewport, onMapCamera } from './camera';
 import { MAP_STYLES, mapPlayerColor } from './style';
 import { pingsFor } from '../teamPing';
+import { onTurnPrepare } from '../turnPrep';
 import './minimap.css';
 import { useCityAlarms } from '../ui/useCityAlarms';
-import { cityNear, drawMinimapBase, drawMinimapOverlay, minimapLayout, miniToWorld, type MinimapInk } from './minimapView';
+import { cityNear, drawMinimapBase, drawMinimapOverlay, minimapLayout, miniToWorld, type MinimapInk, type MinimapLayout } from './minimapView';
 
 // Civ-style minimap: the whole map at small scale, from the viewer's knowledge only. Desktop and
 // tablet get a corner panel under the turn dock (or beside it where the bottom row is free); the
@@ -57,6 +58,16 @@ function isMinimapBaseBlank(c: HTMLCanvasElement): boolean {
 
 const MAX_BASE_RETRIES = 2;
 
+function minimapBase(view: PlayerView, layout: MinimapLayout, dpr: number): { canvas: HTMLCanvasElement; drawn: boolean } {
+  const c = document.createElement('canvas');
+  c.width = Math.round(layout.w * dpr);
+  c.height = Math.round(layout.h * dpr);
+  const ctx = c.getContext('2d') as (CanvasRenderingContext2D & { isContextLost?: () => boolean }) | null;
+  const drawn = !!ctx && c.width > 0 && c.height > 0 && !(typeof ctx.isContextLost === 'function' && ctx.isContextLost());
+  if (drawn) drawMinimapBase(ctx, view, layout, MAP_STYLES.atlas, dpr, playerColor);
+  return { canvas: c, drawn };
+}
+
 /** The minimap's drawing and its tap and drag: the desktop panel and the phone shell's world
  * map sheet (mobile/shell/MapTools.tsx) all draw with this one. */
 export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
@@ -81,17 +92,22 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
     baseRetries.current = 0;
   }, [view.tiles, view.me, layout, dpr]);
 
-  // Terrain, fog and territory change only with the view (a new turn): cache them.
+  // Terrain, fog and territory change only with the view (a new turn): cache them. The next turn's are drawn in a frame
+  // before it lands, unless its players changed: their colours change with it.
+  const nextBase = useRef<{ tiles: PlayerView['tiles']; me: number; layout: MinimapLayout; dpr: number; base: ReturnType<typeof minimapBase> } | null>(null);
+  useEffect(() => onTurnPrepare((next, shown) => {
+    const { view, layout, dpr } = latest.current;
+    if (shown !== view || next.me !== view.me || next.width !== view.width || next.height !== view.height
+      || next.players.length !== view.players.length || next.players.some((p, i) => p.faction !== view.players[i].faction)) return;
+    nextBase.current = { tiles: next.tiles, me: next.me, layout, dpr, base: minimapBase(next, layout, dpr) };
+  }), []);
   const base = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = Math.round(layout.w * dpr);
-    c.height = Math.round(layout.h * dpr);
-    const ctx = c.getContext('2d') as (CanvasRenderingContext2D & { isContextLost?: () => boolean }) | null;
-    if (ctx && c.width > 0 && c.height > 0 && !(typeof ctx.isContextLost === 'function' && ctx.isContextLost())) {
-      drawMinimapBase(ctx, view, layout, MAP_STYLES.atlas, dpr, playerColor);
-      baseRetries.current = 0;
-    }
-    return c;
+    const early = nextBase.current;
+    nextBase.current = null;
+    const { canvas, drawn } = early && early.tiles === view.tiles && early.me === view.me && early.layout === layout && early.dpr === dpr
+      ? early.base : minimapBase(view, layout, dpr);
+    if (drawn) baseRetries.current = 0;
+    return canvas;
   }, [view.tiles, view.me, layout, dpr, baseEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Free previous offscreen minimap canvas immediately (Safari holds canvas memory until GC otherwise).
