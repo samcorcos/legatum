@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
+import { STRATEGIC_RESOURCES } from '../resources';
 import { teamScores, thousands } from '../score';
 import { useGame } from '../store';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
@@ -62,7 +63,7 @@ it('the race pill is the leader alone', () => {
 
 it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s view does', () => {
   const supplied = structuredClone(view);
-  supplied.supply!.find((s) => s.resource === 'Horses')!.revealed = true;
+  supplied.supply!.find((s) => s.resource === STRATEGIC_RESOURCES[0])!.revealed = true;
   act(() => { useGame.setState({ views: [supplied] }); root.render(<Hud menu={null} />); });
   const own = () => ['.m-top .m-treasury', '.m-top .m-research', '.m-rail .m-coin'].map((c) => host.querySelectorAll(c).length);
   expect(own()).toEqual([0, 0, 0]);
