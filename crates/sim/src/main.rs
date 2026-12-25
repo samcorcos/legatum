@@ -305,9 +305,7 @@ fn parse_experiment(flag: &str) -> Result<String, String> {
 fn parse_proxy_version(value: &str) -> Result<u32, String> {
     match value.parse::<u32>() {
         Ok(v @ (6 | 7)) => Ok(v),
-        Ok(v @ (2 | 3 | 4 | 5)) => {
-            Err(format!("proxy protocol version {v} is no longer supported"))
-        }
+        Ok(v @ 2..=5) => Err(format!("proxy protocol version {v} is no longer supported")),
         _ => Err(format!("expected 6 or 7, got {value}")),
     }
 }

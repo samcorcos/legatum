@@ -1236,6 +1236,7 @@ fn hard_answers_both_calls_from_one_ally() {
     let accept = Order::RespondToProposal {
         proposal: id,
         accept: true,
+        explanation: None,
     };
     let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), vec![accept])]));
     let wars = [1, 3].map(|target| Order::DeclareWar {
