@@ -20,7 +20,6 @@ mod scenario_told;
 mod stats;
 mod telemetry;
 mod vp_race;
-mod war_build;
 
 use clap::Parser;
 
@@ -337,7 +336,6 @@ fn main() -> ExitCode {
         Some("card-loop") => Some(card_loop::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
-        Some("war-build") => Some(war_build::main),
         _ => None,
     };
     if let Some(sub) = sub {
