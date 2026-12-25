@@ -204,7 +204,7 @@ it('a call that an earlier Join settles asks for no answer: it leaves the decisi
   expect([...later.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Decline']);
   // The answered call no longer says what happens without an answer.
   expect(container.querySelector('[aria-labelledby="offer-5"]')!.textContent).not.toContain('If you don’t answer');
-  act(() => root.render(<><OfferSheet view={v} id={6} onClose={() => {}} /><EmpirePage view={v} team={2} onBack={() => {}} onAnswer={() => {}} /></>));
+  act(() => root.render(<><OfferSheet view={v} id={6} onClose={() => {}} /><EmpirePage view={v} team={3} onBack={() => {}} onAnswer={() => {}} /></>));
   expect(container.querySelector('[data-testid=offer-accept]')).toBeNull();
   expect(container.querySelector('[data-testid=empire-call-ended]')!.textContent).toMatch(/You already plan to join .+\. You don’t need to reply\.$/);
   // Declining the first asks about the second again.
