@@ -225,10 +225,23 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
       // The rail's list starts with the turn timer: the banner stands clear of it.
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ net: { ...s.net!, turnSecondsLeft: 75 } })));
       await page.getByTestId('desk-this-turn').click();
-      const [bar, rail] = await Promise.all([page.locator('.conn-banner'), page.getByTestId('desk-rail')].map(async (l) => (await l.boundingBox())!));
-      expect(bar.x).toBeGreaterThanOrEqual(0);
-      expect(bar.x + bar.width, 'the banner ends beside the rail').toBeLessThanOrEqual(rail.x);
-      await shot(page, size as (typeof SIZES)[number], 'c15-rail-reconnecting-desk');
+      const clearOfRail = async (name: string) => {
+        const [bar, rail] = await Promise.all([page.locator('.conn-banner'), page.getByTestId('desk-rail')].map(async (l) => (await l.boundingBox())!));
+        expect(bar.x, `${name} banner is on screen`).toBeGreaterThanOrEqual(0);
+        expect(bar.x + bar.width, `${name} banner ends beside the rail`).toBeLessThanOrEqual(rail.x);
+        await shot(page, size as (typeof SIZES)[number], `c15-rail-${name}-desk`);
+      };
+      await clearOfRail('reconnecting');
+      await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+      await clearOfRail('closed');
+      // Another player away, with an AI playing for them: the longest of that banner's lines.
+      await stage(page, 'open', null, null);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => {
+        const view = s.views![s.seat], other = view.players.find((p) => p.id !== view.me)!;
+        return { net: { ...s.net!, seats: [{ seat: 1, player: other.id, name: 'Ben', faction: other.faction, connected: false, reserved: true, stand_in: true, ready: false, orders: 0 }] as unknown as NonNullable<typeof s.net>['seats'] } };
+      }));
+      await expect(page.getByTestId('away-banner')).toBeVisible();
+      await clearOfRail('away');
       await page.keyboard.press('Escape');
     }
     // Over, the button is off and says so, and nothing else is offered: the banner has the way on.
