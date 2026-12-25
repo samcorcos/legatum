@@ -116,3 +116,29 @@ it('someone only watching is told whose research it is, and the page never says 
   act(() => { useGame.setState({ views: [all] }); });
   expect(page().querySelector('[aria-label="After the last technology"]')!.outerHTML).not.toMatch(/\byour?\b/i);
 });
+
+it('a seat number stays with its name when the title wraps (#2459)', () => {
+  const twins = structuredClone(view);
+  twins.players.forEach((p, i) => { p.faction = 'India'; p.name = `AI ${i + 1}`; });
+  act(() => { useGame.setState((s) => ({ views: [twins], observer: { ...s.observer, active: true, perspective: 'god' } })); });
+  render(<ResearchPage />);
+  expect(document.querySelector('.m-rp h1')!.textContent).toBe("India · AI\u00a01's research");
+});
+
+it("with every technology known, only someone who can choose gets the choices, and Science has its separator (#2459)", () => {
+  const all = structuredClone(view);
+  all.research.known = all.research.catalog.map((o) => o.tech);
+  all.economy.science_per_turn.total = 2468;
+  const part = () => document.querySelector('[aria-label="After the last technology"]')!;
+  act(() => { useGame.setState({ orders: [[]], views: [all] }); });
+  render(<ResearchPage />);
+  expect(document.querySelector('.m-rp-side b')!.textContent).toBe('2,468');
+  expect(part().querySelectorAll('button')).toHaveLength(3);
+  expect(part().textContent).toContain('You can change it every turn.');
+  act(() => { useGame.setState({ views: [{ ...all, finished: true }] }); });
+  expect(part().querySelector('button')).toBeNull();
+  expect(part().querySelector('p')!.textContent).toBe('Half your Science becomes +1,234 Gold a turn.');
+  act(() => { useGame.setState((s) => ({ views: [all], observer: { ...s.observer, active: true, perspective: 'god' } })); });
+  expect(part().querySelector('button')).toBeNull();
+  expect(part().querySelector('p')!.textContent).toBe('Half the Science becomes +1,234 Gold a turn.');
+});

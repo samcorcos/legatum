@@ -1,6 +1,7 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { TECH_NAME, effectiveTurnLimit, itemKey } from '../data';
+import { thousands } from '../score';
 import type { Faction, PlayerView, TechId } from '../types';
 import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, arrivalText, unpaidTreatise, techTurns, researchProgress, treatiseNotice, turnsText, type QueueSlot } from './eraResearch';
 import { techCardLine, techCardUnlocks } from './techCardUnlocks';
@@ -187,8 +188,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, watchin
   const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`;
   // A date after the last turn says only that: no length beside it (issue 2133).
   const costArrival = slot?.arrivalTurn ?? pathArrival;
-  const costLine = !option || !choice ? '' : costArrival && costArrival > lastTurn ? `${option.cost.total} Science · ${arrivalText(costArrival, lastTurn, { tight: true })}`
-    : `${option.cost.total} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : pathArrival ? ` · ${arrivalText(pathArrival, lastTurn, { tight: true })} if started now` : ''}`;
+  const costLine = !option || !choice ? '' : costArrival && costArrival > lastTurn ? `${thousands(option.cost.total)} Science · ${arrivalText(costArrival, lastTurn, { tight: true })}`
+    : `${thousands(option.cost.total)} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : pathArrival ? ` · ${arrivalText(pathArrival, lastTurn, { tight: true })} if started now` : ''}`;
   const renderCard = (t: TechId) => {
     const at = pos.get(t)!;
     const opt = r.catalog.find((c) => c.tech === t)!;
@@ -197,7 +198,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, watchin
     const benefits = techCardUnlocks(r, t, faction);
     const progress = Math.min(banked, opt.cost.total);
     // Every queued card, the first included, says when it arrives, as the top bar and research order do.
-    const meta = done ? 'Researched' : n === 0 ? (schedule[0]?.arrivalTurn ? arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true }) : duration(schedule[0] ? schedule[0].turns : solo(t))) : n > 0 ? (schedule[n]?.arrivalTurn ? arrivalText(schedule[n].arrivalTurn, lastTurn, { capital: true }) : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${opt.cost.total} Science`;
+    const meta = done ? 'Researched' : n === 0 ? (schedule[0]?.arrivalTurn ? arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true }) : duration(schedule[0] ? schedule[0].turns : solo(t))) : n > 0 ? (schedule[n]?.arrivalTurn ? arrivalText(schedule[n].arrivalTurn, lastTurn, { capital: true }) : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${thousands(opt.cost.total)} Science`;
     const would = preview.get(t);
     const showAdd = !locked && !done && n < 0 && queue.length > 0;
     const showPreview = would !== undefined && would !== n + 1;

@@ -192,7 +192,23 @@ it('retains all three Science conversions and their forecasts after the final te
   expect(options[1].textContent).toContain('+5 Food per turn');
   click(options[2]); expect(orders()).toContainEqual({ type: 'SetScienceConversion', to: 'Production' });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true } }));
-  expect(options.every((b) => b.disabled)).toBe(true);
+  // Someone who can't choose (only watching, or after the game) has no buttons: a line says what the Science becomes.
+  const line = () => container.querySelector('.science-conversion p')!.textContent;
+  expect(container.querySelector('[data-conversion]')).toBeNull();
+  expect(line()).toBe('Every technology is known. Half the Science becomes +5 Production a turn.');
+  act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: false }, views: [{ ...v, finished: true }] }));
+  expect(container.querySelector('[data-conversion]')).toBeNull();
+  expect(line()).toBe('Every technology is known. Half your Science becomes +5 Production a turn.');
+});
+it('Science is written with a thousands separator, in the head and on a technology (#2459)', async () => {
+  const v = await game();
+  v.economy.science_per_turn = { ...v.economy.science_per_turn, total: 1234 }; v.research.progress = 5678;
+  const far = v.research.catalog.find((t) => t.cost.total >= 1000)!;
+  render(createElement(TechPanel));
+  expect(container.querySelector('.research-head-main')!.textContent).toContain('1,234 Science per turn · 5,678 Science stored');
+  select(far.tech);
+  expect(container.querySelector('.tree-inspector')!.textContent).toContain(`${far.cost.total.toLocaleString('en-US')} Science`);
+  expect(container.querySelector('.tree-inspector .bd-total')!.textContent).toBe(`Total Science${far.cost.total.toLocaleString('en-US')}`);
 });
 it('Escape closes the takeover and restores keyboard opener focus', async () => {
   await game(); const opener = document.body.appendChild(document.createElement('button')); opener.focus();

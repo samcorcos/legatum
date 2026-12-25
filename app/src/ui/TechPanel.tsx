@@ -4,6 +4,7 @@ import { feel } from '../feel';
 import type { TechId } from '../types';
 import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../orders';
 import { firstScienceForecast, researchTitle } from '../research';
+import { thousands } from '../score';
 import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
@@ -61,6 +62,7 @@ export function TechPanel() {
   const conversion = conversionOrder?.type === 'SetScienceConversion' ? conversionOrder.to : r.science_conversion ?? 'Gold';
   const cityScience = view.economy.science_per_turn.parts.filter(([label]) => view.cities.some((c) => c.owner === view.me && c.name === label));
   const localForecast = cityScience.reduce((sum, [, amount]) => sum + Math.floor(amount / 2), 0);
+  const conversionGain = (to: 'Gold' | 'Food' | 'Production') => <Amount sign="+" n={thousands(to === 'Gold' ? Math.floor(science / 2) : localForecast)} unit={to} />;
   const chooseConversion = (to: 'Gold' | 'Food' | 'Production') => editOrders((current) => [
     ...current.filter((o) => o.type !== 'SetScienceConversion'),
     { type: 'SetScienceConversion', to },
@@ -117,7 +119,7 @@ export function TechPanel() {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     }}>
       <div className="modal-head">
-        <div className="research-head-main"><h2 id={titleId}>{researchTitle(view, observerActive)}</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? `, going to ${observerActive ? 'the' : 'your'} Treatise` : ''} · {knownCount} of {catalog.length} technologies known</div>
+        <div className="research-head-main"><h2 id={titleId}>{researchTitle(view, observerActive)}</h2><div className="muted"><Amount n={thousands(science)} unit="Science" /> per turn · <Amount n={thousands(r.progress)} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? `, going to ${observerActive ? 'the' : 'your'} Treatise` : ''} · {knownCount} of {catalog.length} technologies known</div>
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
@@ -125,18 +127,19 @@ export function TechPanel() {
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>
-          <p>{observerActive ? 'Every technology is known. Half the Science now becomes Gold, Food or Production.' : 'Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.'}</p>
-          <div className="science-conversion-options" role="group" aria-label={`What half ${observerActive ? 'the' : 'your'} Science becomes`}>
-            {(['Gold', 'Food', 'Production'] as const).map((to) => {
-              const gain = to === 'Gold' ? Math.floor(science / 2) : localForecast;
-              const chosen = conversion === to;
-              return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} disabled={locked} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
-                <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
-                <span className="science-choice-gain"><Amount sign="+" n={gain} unit={to} /> per turn</span>
-                <small>{to === 'Gold' ? `Half of ${observerActive ? 'the' : 'your'} empire’s Science goes to the treasury.` : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
-              </button>;
-            })}
-          </div>
+          {locked ? <p>Every technology is known. Half {observerActive ? 'the' : 'your'} Science becomes {conversionGain(conversion)} a turn.</p> : <>
+            <p>Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.</p>
+            <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
+              {(['Gold', 'Food', 'Production'] as const).map((to) => {
+                const chosen = conversion === to;
+                return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
+                  <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
+                  <span className="science-choice-gain">{conversionGain(to)} per turn</span>
+                  <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
+                </button>;
+              })}
+            </div>
+          </>}
         </section>}
       </div>}
       <div className="modal-foot muted">Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn.</div>

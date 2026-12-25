@@ -42,6 +42,7 @@ export function firstScienceForecast(view: PlayerView, watching = false): string
   return `No Science income. ${rule}${capital}${recovery} ${growing.name} is forecast to reach population 2 in about ${n} turn${n === 1 ? '' : 's'}, adding 1 Science per turn afterward.`;
 }
 
-/** The Research page's title: someone only watching (`isReadOnlyObserver`) is told whose research it is. */
+/** The Research page's title: someone only watching (`isReadOnlyObserver`) is told whose research it is.
+ *  A seat's number stays with its name ("AI 2") when the phone's title wraps. */
 export const researchTitle = (view: PlayerView, watching: boolean): string =>
-  watching ? `${possessiveOf(empireOfPlayer(view, view.me))} research` : 'Research';
+  watching ? `${possessiveOf(empireOfPlayer(view, view.me)).replace(/ (?=\d)/g, '\u00a0')} research` : 'Research';
