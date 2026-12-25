@@ -892,7 +892,11 @@ impl ClientSession {
                     let target = with_the(&teams_named(view, &[c.target]));
                     return empire(
                         c.ally,
-                        if *accept {
+                        if *accept
+                            && crate::rivals::join_lapse(view, &self.plan.orders, c).is_some()
+                        {
+                            format!("Join their war on {target} · won't happen")
+                        } else if *accept {
                             format!("Join their war on {target} · at War from turn {next}")
                         } else {
                             format!("Decline their call to arms against {target}")
@@ -1125,6 +1129,17 @@ mod tests {
             line(&s, answer(901, false)),
             "Decline their call to arms against the Mongols"
         );
+        // A Join that your own War on the target settles first says so.
+        let join = answer(901, true);
+        s.plan.orders = vec![
+            order(json!({ "type": "DeclareWar", "against": two })),
+            join.clone(),
+        ];
+        assert_eq!(
+            s.tell(&join).unwrap().line,
+            "Join their war on the Mongols · won't happen"
+        );
+        s.plan.orders.clear();
         let withdraw = json!({ "type": "WithdrawProposal", "proposal": 900 });
         assert_eq!(line(&s, order(withdraw)), "Withdraw Alliance offer");
         let row = s.need_row(&Decision::Diplomacy {

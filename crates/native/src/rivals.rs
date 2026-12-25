@@ -6,13 +6,14 @@
 
 use legatum_client::diplomacy::{
     Slot, ai_deal_target, borders_open, call_ending, can_gift_to, diplomacy_slot, empire_name,
-    free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game, offer_ending, race,
-    relation_misfit, relation_with, team_orders, treaty_name, unmet_team, uses_gold, verb_for,
-    war_declaration,
+    free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game, joined_first,
+    offer_ending, race, relation_misfit, relation_with, team_orders, treaty_name, unmet_team,
+    uses_gold, verb_for, war_declaration,
 };
 use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::{
-    Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
+    Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind, WarCall,
+    possessive_of,
 };
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, Order, PlayerId, TeamId};
@@ -301,6 +302,8 @@ pub struct AnswerCard {
     pub answered: Option<bool>,
     /// The queued answer in words ("Peace accepted when you end the turn").
     pub answered_line: Option<String>,
+    /// The queued Join will do nothing: its line says why, with an alert mark instead of the check.
+    pub lapses: bool,
     /// Accepting replaces the order queued toward them.
     pub replaces: Option<String>,
     /// Your team's queued War or exit already ends it: there is nothing to answer (the web's `EndedNote`).
@@ -401,6 +404,45 @@ fn names(view: &PlayerView, teams: &[TeamId]) -> String {
         }
     }
     crate::moments::the_teams_named(view, &seen)
+}
+
+/// The plan that ends a call to arms before you can join it, in a sentence (the `ended` case of TS `callOutlook`).
+fn call_ended(view: &PlayerView, team_plan: &[&Order], call: &WarCall) -> Option<String> {
+    let target = names(view, &[call.target]);
+    Some(match call_ending(view, team_plan, call)? {
+        Order::DeclareWar { against, .. } if *against == call.target => {
+            format!("Your declaration starts the war with {target} before you can join.")
+        }
+        Order::DeclareWar { against, .. } if *against != call.ally => {
+            format!("Your declaration puts you at War with {target} before you can join.")
+        }
+        _ => format!(
+            "Your Alliance with {} ends before you can join.",
+            names(view, &[call.ally])
+        ),
+    })
+}
+
+/// Why a Join queued on `call` would do nothing, in a sentence (the `lapses` case of TS `callOutlook`): a plan ends the
+/// call, or another call you plan to join brings that War first.
+pub(crate) fn join_lapse(view: &PlayerView, orders: &[Order], call: &WarCall) -> Option<String> {
+    let team_plan = team_orders(view, orders);
+    call_ended(view, &team_plan, call).or_else(|| {
+        let first = joined_first(view, &team_plan, call)?;
+        let war = format!(
+            "{} war on {}",
+            possessive_of(&names(view, &[first.ally])),
+            names(view, &[first.target])
+        );
+        Some(if first.target == call.target {
+            format!("You already plan to join {war}.")
+        } else {
+            format!(
+                "Your plan to join {war} also puts you at War with {}.",
+                names(view, &[call.target])
+            )
+        })
+    })
 }
 
 fn gold_text(n: i32) -> String {
@@ -826,6 +868,7 @@ pub fn empire_page(
                     explanation: None,
                 },
             ),
+            lapses: false,
             ended: false,
         })
         .collect();
@@ -854,29 +897,23 @@ pub fn empire_page(
                     }
                 }),
                 replaces: None,
+                lapses: false,
                 ended: false,
             }),
     );
     let team_plan = team_orders(view, orders);
-    // An offer or call that a queued War or exit ends needs no answer, and a Join queued before it won't happen.
+    // An offer or call that a queued War or exit ends needs no answer. A Join it ends, or that another Join settles,
+    // won't happen.
     for card in answers
         .iter_mut()
         .filter(|c| c.answered.is_none() || (c.call && c.answered == Some(true)))
     {
         let why = if card.call {
             let call = view.diplomacy.calls.iter().find(|c| c.id == card.id);
-            call.and_then(|c| Some((c, call_ending(view, &team_plan, c)?)))
-                .map(|(c, order)| match order {
-                    Order::DeclareWar { against, .. } if *against == c.target => format!(
-                        "Your declaration starts the war with {} before you can join.",
-                        names(view, &[c.target])
-                    ),
-                    Order::DeclareWar { against, .. } if *against != c.ally => format!(
-                        "Your declaration puts you at War with {} before you can join.",
-                        names(view, &[c.target])
-                    ),
-                    _ => format!("Your Alliance with {them} ends before you can join."),
-                })
+            call.and_then(|c| match card.answered {
+                Some(_) => join_lapse(view, orders, c),
+                None => call_ended(view, &team_plan, c),
+            })
         } else {
             let offer = view.diplomacy.proposals.iter().find(|p| p.id == card.id);
             offer
@@ -889,6 +926,7 @@ pub fn empire_page(
         let Some(why) = why else { continue };
         if card.answered.is_some() {
             card.answered_line = Some(format!("Joining the war won't happen. {why}"));
+            card.lapses = true;
         } else {
             card.lines = vec![format!("{why} You don't need to reply.")];
             card.replaces = None;

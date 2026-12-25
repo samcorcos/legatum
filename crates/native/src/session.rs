@@ -5386,6 +5386,53 @@ mod tests {
         );
         let line = answered(&mut s, false, Some(war(third)));
         assert_eq!(line, "Declined when you end the turn");
+        // Two Joins that bring the same War: the first by id stands, and the later one says it won't happen, and why.
+        let mut second = s.view.diplomacy.calls[0].clone();
+        second.id = ProposalId(902);
+        s.view.diplomacy.calls.push(second);
+        let both = |s: &mut ClientSession, first, war: Option<Order>| {
+            let reply = |id, accept| Order::RespondToProposal {
+                proposal: ProposalId(id),
+                accept,
+                explanation: None,
+            };
+            s.plan.orders = vec![reply(902, true), reply(901, first)];
+            s.plan.orders.extend(war);
+            let page = s.call(r#"{"m":"snapshot"}"#).unwrap().empire.unwrap();
+            let calls = page.answers.into_iter().filter(|a| a.call);
+            let lines: Vec<_> = calls
+                .map(|a| (a.lapses, a.answered_line.unwrap()))
+                .collect();
+            (lines[0].clone(), lines[1].clone())
+        };
+        let (first, later) = both(&mut s, true, None);
+        assert_eq!(first, (false, joining.to_string()));
+        assert!(later.0);
+        let said = &later.1;
+        assert!(
+            said.starts_with("Joining the war won't happen. You already plan to join "),
+            "{said}"
+        );
+        // Declining the first leaves the later one standing.
+        let (_, later) = both(&mut s, false, None);
+        assert_eq!(later, (false, joining.to_string()));
+        // On another target, it lapses only when the first Join brings that target in too.
+        s.view.diplomacy.calls[1].target = third;
+        let (_, later) = both(&mut s, true, None);
+        assert_eq!(later, (false, joining.to_string()));
+        let joins_first = Order::RespondToProposal {
+            proposal: ProposalId(901),
+            accept: true,
+            explanation: None,
+        };
+        let mut brings = s.view.diplomacy.actions.last().unwrap().clone();
+        brings.order = joins_first.clone();
+        brings.new_wars[0].team = third;
+        let actions = &mut s.view.diplomacy.actions;
+        actions.retain(|a| a.order != joins_first);
+        actions.push(brings);
+        let (_, later) = both(&mut s, true, None);
+        assert!(later.0 && later.1.contains(" also puts you at War with "));
     }
 
     /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.
