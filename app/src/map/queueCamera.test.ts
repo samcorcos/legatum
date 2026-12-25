@@ -239,7 +239,11 @@ it('an Esc that skips from a focused control or a lens choice hands focus back t
     const sheet = document.body.appendChild(document.createElement('div')), choice = sheet.appendChild(document.createElement('button'));
     sheet.className = 'map-lenses';
     sheet.setAttribute('data-open', 'true');
-    try { expect([esc(choice), skipped()], 'the open Lens sheet').toEqual([true, undefined]); } finally { sheet.remove(); }
+    try {
+      expect([esc(choice), skipped()], 'the open Lens sheet').toEqual([true, undefined]);
+      // A click on Yields in it hands focus to the map and leaves the sheet open.
+      expect([esc(map), skipped()], 'the map, with the Lens sheet open').toEqual([true, undefined]);
+    } finally { sheet.remove(); }
     // A map lens choice reached with Tab has no use for Esc: Skip works from there as from any button.
     const lenses = document.body.appendChild(document.createElement('div')), lens = lenses.appendChild(document.createElement('button'));
     lenses.setAttribute('role', 'radiogroup');

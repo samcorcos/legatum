@@ -4,7 +4,7 @@ import type { Hex, PlayerPublic } from '../types';
 import type { SettlementScore } from '../types';
 import { LENSES, LENS_NAMES, type MapLens } from './lenses';
 import { OVERLAYS, OVERLAY_HINTS, OVERLAY_KEYS, OVERLAY_LEGENDS, OVERLAY_NAMES, toggleOverlay, useOverlays } from './overlays';
-import { Tip } from '../ui/Tip';
+import { Tip, tipOpen } from '../ui/Tip';
 import { SETTLE_BANDS, bandRange } from './settleAdvice';
 import { YieldIcon } from '../ui/bits';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
@@ -45,8 +45,18 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     const dismiss = (event: PointerEvent) => {
       if (!panel.current?.contains(event.target as Node)) setOpen(false);
     };
+    // A click on Yields hands focus to the map and leaves the sheet open, so Esc closes the sheet from there too
+    // (#2428). Focus stays where it is; from inside the sheet its own handler below sends focus to the toggle.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || event.isComposing || event.defaultPrevented || panel.current?.contains(event.target as Node)) return;
+      if (tipOpen() || document.querySelector('dialog[open], [data-game-overlay]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    };
     document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
+    window.addEventListener('keydown', escape, true);
+    return () => { document.removeEventListener('pointerdown', dismiss); window.removeEventListener('keydown', escape, true); };
   }, [open]);
   useEffect(() => { if (!compact) setOpen(false); }, [compact]);
   useLayoutEffect(() => {

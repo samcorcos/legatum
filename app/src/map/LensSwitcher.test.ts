@@ -184,3 +184,29 @@ it('docked mode keeps the compact single-row strip open with no popover, puts th
     expect(m.host.querySelector('.settle-legend')).not.toBeNull();
   } finally { m.done(); matchMedia.mockRestore(); }
 });
+
+it('the open sheet closes on Esc from the map too, and that Esc does nothing else (#2428)', () => {
+  const m = mount({ collapsed: true });
+  const map = document.body.appendChild(document.createElement('div')), dialog = document.createElement('dialog');
+  const game = vi.fn();
+  window.addEventListener('keydown', game);
+  const open = () => !m.host.querySelector<HTMLDivElement>('.lens-content')!.hidden;
+  const esc = () => act(() => { map.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+  map.tabIndex = 0;
+  try {
+    act(() => m.host.querySelector<HTMLButtonElement>('.lens-toggle')!.click());
+    act(() => checkbox(m.host, 'Yields').click());
+    act(() => map.focus());
+    // A dialog over the sheet keeps its Esc.
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+    esc();
+    expect([open(), game.mock.calls.length], 'under a dialog').toEqual([true, 1]);
+    dialog.remove();
+    esc();
+    expect([open(), game.mock.calls.length, document.activeElement === map], 'from the map').toEqual([false, 1, true]);
+    // Closed, it leaves Esc to the game.
+    esc();
+    expect(game).toHaveBeenCalledTimes(2);
+  } finally { window.removeEventListener('keydown', game); dialog.remove(); map.remove(); m.done(); }
+});
