@@ -33,7 +33,7 @@ it('a goal someone else holds names them as a sentence does', () => {
 });
 
 it('your own goal under way leaves "not yet" to its progress line; a rival\'s keeps it', () => {
-  const goal = { id: 'goal-1', name: 'The Imperial Diwan', icon: 'vp', owners: [], progress: { value: 0, target: 1, label: 'The Imperial Diwan is not built' } };
+  const goal = { id: 'goal-1', name: 'The Imperial Diwan', icon: 'vp', owners: [], progress: { value: 0, target: 1, label: 'Not built yet' } };
   const line = (over: object) => {
     const e = { id: 1, name: 'India', held: [], goal, ...over } as unknown as VpEmpire;
     return ledgerLines({ empires: [e], works: [], capitals: [], eras: [] } as unknown as VpModel, e).find((l) => l.kind === 'goal')!;

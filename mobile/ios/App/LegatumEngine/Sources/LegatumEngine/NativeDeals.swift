@@ -693,7 +693,8 @@ struct LedgerPageView: View {
                     .foregroundColor(line.vp > 0 ? Atlas.ink : Atlas.muted)
             }
             if let p = line.progress {
-                Meter(value: p.value, max: p.target, colour: Atlas.accent)
+                // A goal of one step has nothing to measure: its line says it all.
+                if p.target > 1 { Meter(value: p.value, max: p.target, colour: Atlas.accent) }
                 Text(p.label).font(Atlas.body(12)).foregroundColor(Atlas.muted)
             }
         }

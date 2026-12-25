@@ -23,7 +23,7 @@ beforeEach(async () => {
   view = {
     ...v2,
     players: v2.players.map((p) => p.id === v2.me ? { ...p, vp_sources: [...p.vp_sources, [{ kind: 'GreatWork', of: p.id }, 2] as [VpSource, number]] } : p),
-    faction_goal: { value: 0, target: 1, label: 'The Imperial Diwan is not built', live: true, done: false },
+    faction_goal: { value: 0, target: 1, label: 'Not built yet', live: true, done: false },
   };
   // Every rival met, so its row shows; the unmet test takes one back out.
   view.diplomacy = { ...view.diplomacy, met: [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team) };

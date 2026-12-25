@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { possessiveName } from '../../plural';
 import { ownerName } from '../../barbarians';
-import { unseated } from '../../capitalMark';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
 import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, ignoresWounds, itemName, SIEGE_USES_IRON } from '../../data';
 import { feel } from '../../feel';
@@ -36,7 +35,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const input = useRef<HTMLInputElement>(null);
   const disarm = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(disarm.current), []);
-  useEffect(() => { if (editing) { input.current?.focus(); input.current?.select(); } }, [editing]);
+  useEffect(() => { if (editing) { const i = input.current; if (i) { i.focus(); i.setSelectionRange(0, i.value.length, 'backward'); i.scrollLeft = 0; } } }, [editing]);
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;
@@ -112,8 +111,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
             </span>
           )}
           {/* The class in words; a tap gives its rule in the triangle (law 4). */}
-          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(m.observerActive ? unseated(view) : view, unit.owner)}` : ''}</Tip>
-            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(m.observerActive ? unseated(view) : view, unit.owner)}` : ''}</span>}
+          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}</Tip>
+            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}</span>}
         </span>
         <button type="button" className="m-x" aria-label={`Close ${name}`} onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

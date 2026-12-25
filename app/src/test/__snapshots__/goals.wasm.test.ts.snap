@@ -1063,7 +1063,7 @@ exports[`faction goal WASM behavior > a barbarian unit or camp on a worked tile 
 exports[`faction goal WASM behavior > every faction goal view agrees 1`] = `
 {
   "done": false,
-  "label": "The Imperial Diwan is not built",
+  "label": "Not built yet",
   "live": false,
   "target": 1,
   "value": 0,
@@ -1123,7 +1123,7 @@ exports[`faction goal WASM behavior > every faction goal view agrees 6`] = `
 exports[`faction goal WASM behavior > every faction goal view agrees 7`] = `
 {
   "done": false,
-  "label": "The Walls of Constantinople are not built",
+  "label": "Not built yet",
   "live": true,
   "target": 1,
   "value": 0,

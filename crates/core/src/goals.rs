@@ -811,7 +811,8 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
             let city = constantinople_walls_city(state, p);
             let label = match city {
                 Some(c) => format!("The Walls of Constantinople stand in {}", c.name),
-                None => "The Walls of Constantinople are not built".to_string(),
+                // The goal's name, shown beside it, is the wonder's own.
+                None => "Not built yet".to_string(),
             };
             (i32::from(city.is_some()), 1, label)
         }
@@ -851,7 +852,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 .diwan_city
                 .and_then(|id| state.cities.get(&id))
                 .filter(|c| data::has_building(&c.buildings, BuildingKind::ImperialDiwan))
-                .map_or("The Imperial Diwan is not built".to_string(), |c| {
+                .map_or("Not built yet".to_string(), |c| {
                     if c.owner == p {
                         format!("The Imperial Diwan stands in {}", c.name)
                     } else {

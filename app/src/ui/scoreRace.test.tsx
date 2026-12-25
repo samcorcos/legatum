@@ -106,7 +106,7 @@ it("the phone ledger says in words what your own goal's bar counts", () => {
 });
 
 it('the phone ledger draws no bar for a goal of one step', () => {
-  const label = 'The Imperial Diwan is not built';
+  const label = 'Not built yet';
   const view = { ...base, faction_goal: { ...base.faction_goal!, done: false, value: 0, target: 1, label } };
   act(() => root.render(<RacePage view={view} tab="ledger" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
   const goal = host.querySelector('[data-testid="ledger-line-goal"]')!;
