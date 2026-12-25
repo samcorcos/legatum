@@ -7,7 +7,7 @@ import type { GameClient } from '../client';
 import { useGame } from '../store';
 import { hexEq } from '../hex';
 import { costInFactionYield, itemName, theName, tileRingPercent } from '../data';
-import { yieldsText } from '../cityProgress';
+import { givesUpText } from '../cityProgress';
 import { improvementName, improvementSites } from '../improvements';
 import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
@@ -130,7 +130,7 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
     : placeSites.kind === 'improvement' ? placeHover ? `${click} to put ${theName(placeSites.name)} here.` : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`
     : placeHover
-    ? `${capitalise(theName(placeSites.name))} here ${placeSites.kept && hexEq(placeSites.kept.tile, placeHover.tile) ? `resumes at ${placeSites.kept.text} and ` : ''}gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. ${click} to place it here.`
+    ? `${capitalise(theName(placeSites.name))} here ${placeSites.kept && hexEq(placeSites.kept.tile, placeHover.tile) ? `resumes at ${placeSites.kept.text} and ` : ''}${givesUpText(placeHover.lost)}. ${click} to place it here.`
     : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`;
   return { placeOverlay, placeNote, placeRefusal };
 }
