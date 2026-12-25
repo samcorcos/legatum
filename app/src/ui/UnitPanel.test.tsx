@@ -358,7 +358,7 @@ it('a unit locked in a captured city says it is the garrison once, and offers no
   expect(container.querySelector('[data-testid="occupation-lock-note"]')!.textContent).toMatch(/people will not accept your rule while .+ still fights\. This unit cannot leave, shoot, or disband\.$/);
   expect(container.textContent).not.toContain('Needs orders');
   for (const label of ['Move', 'Ranged Attack', 'Auto-fire', 'Disband', 'Fortify', 'Skip', 'Auto-explore']) expect(labels.some((l) => l.startsWith(label)), label).toBe(false);
-  expect(container.textContent!.match(/holding/g)).toHaveLength(1);
+  expect(container.textContent!.match(/garrisoning/gi)).toHaveLength(1);
 });
 
 it('Heal rests a damaged unit like Fortify, shows its rate and turns to full, and returns it to the queue by itself', async () => {
