@@ -822,7 +822,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           const musts = every.filter(isMust);
           if (!slotFits(musts)) passes.push(musts);
           // Out from under the banner, any free edge of the map comes before a place beside a panel, which is mid-map.
-          search: for (const beside of underBanner ? [[], panels] : [panels]) for (const rects of passes) {
+          search: for (const rects of passes) for (const beside of underBanner ? [[], panels] : [panels]) {
             for (const edgeTop of edgeTops) {
               const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, beside);
               if (candidate !== null) {
