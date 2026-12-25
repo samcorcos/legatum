@@ -310,7 +310,7 @@ struct LensSheet: View {
                 if lens.best.isEmpty {
                     // Known Colonia sites are already ringed: the way on is to walk toward one, not to explore.
                     note(lens.coloniaKnown
-                        ? "No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats."
+                        ? "No safe Colonia site within reach. Move closer to a gold ring, or clear nearby threats."
                         : "No safe spot within reach. Explore more or clear nearby threats.")
                 } else {
                     note(topKey)
