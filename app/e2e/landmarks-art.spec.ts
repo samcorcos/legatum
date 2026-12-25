@@ -1,7 +1,7 @@
 // Review three world wonders (the Library painted, the others' placeholder badges) on real terrain, beside their cities, in Chromium.
 // Run on the cloud box; LANDMARK_SHOTS names the directory returned with the screenshots.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { coreFixture } from '../src/test/coreFixture';
@@ -24,19 +24,6 @@ type MapWindow = Window & {
   legatum: typeof useGame;
   legatumMap: { camera: { zoom: number }; redraw(): void };
 };
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 async function open(page: Page, work: number): Promise<Hex> {
   const state = citiesFixture();

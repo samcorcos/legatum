@@ -2,8 +2,8 @@
 // stays under the neighbours' yield icons and resource medallions, its "+25% [yield]" badge is on the tile, and
 // hovering it says what it gives, who holds it and what is still on offer. Also the tile card's order: wonder,
 // then resource, then terrain. Screenshots land in WONDER_SHOTS (default test-results/wonder-visibility).
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setOverlay, showMapOptions } from './overlayHelpers';
@@ -16,19 +16,6 @@ type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoo
 const setup = wonderVisibilityFixture();
 const wonder0 = setup.wonder;
 const SHOTS = process.env.WONDER_SHOTS ?? 'test-results/wonder-visibility';
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ cacheDir: 'test-results/wonder-visibility/vite-cache', server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }] as const;
 const LENSES = ['Default', 'Yields', 'Settle'] as const;

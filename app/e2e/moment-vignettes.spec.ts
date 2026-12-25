@@ -1,24 +1,8 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const shots = path.resolve('../.progress/art/moment-vignettes');
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      await server.warmupRequest('/src/main.tsx');
-      await server.warmupRequest('/src/test/celebrationFixture.ts');
-      await server.waitForRequestsIdle();
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('No Vite address');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test.describe(`${width}x${height}`, () => {
