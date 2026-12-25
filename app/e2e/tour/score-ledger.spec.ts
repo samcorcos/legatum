@@ -305,6 +305,24 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         await page.keyboard.press('Enter');
         await expect(page.locator('.right-sidebar .agc')).toBeFocused();
         await shot(page, size, '80m-age-card-opened-by-keyboard');
+        // The pinned countdown never covers the focused control, or, with more cities under attack and less room, the opened card's top.
+        const uncovered = (sel: string) => page.locator(sel).evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); });
+        for (const cities of [1, 2, 3]) for (const strips of [1, 2]) {
+          const crowded = structuredClone(view);
+          crowded.standings.filter((r) => r.team !== crowded.team).slice(0, strips).forEach((r) => { r.vp = r.target; r.victory_hold = { turns_held: 3, turns_needed: 10 }; });
+          crowded.cities.filter((c) => c.owner === crowded.me && c.detail && !c.detail.attacked_last_turn).slice(0, cities - 1).forEach((c) => { c.detail!.attacked_last_turn = true; });
+          await show(crowded);
+          await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
+          await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(strips);
+          if (await page.getByTestId('age-card-fold').count()) await page.getByTestId('age-card-fold').click();
+          await page.getByTestId('age-card-tab').click();
+          const at = `${cities} attacked, ${strips} holding`;
+          for (const part of ['.agc-fold', '.agc-name']) expect(await uncovered(`.right-sidebar ${part}`), `${part}: ${at}`).toBe(true);
+          await page.getByTestId('age-card-fold').focus();
+          await page.keyboard.press('Shift+Tab');
+          await expect(page.locator('.sidebar-goal:focus, .sidebar-goal :focus')).toHaveCount(1);
+          expect(await uncovered(':focus'), `the focused goal chip: ${at}`).toBe(true);
+        }
         // With the attack over there is room again, and the card is up without a click.
         const calm = structuredClone(view);
         calm.units = calm.units.filter((u) => u.owner === calm.me);
