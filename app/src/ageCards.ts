@@ -167,7 +167,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
   const price = card.price;
   if (!price || card.status === 'scored') return [];
   switch (price.price) {
-    case 'Gold': return card.status === 'open' ? [] : [`You have ${card.current} Gold.`];
+    case 'Gold': return card.status === 'open' ? [] : [`You have ${thousands(card.current)} Gold.`];
     case 'Food': {
       const perTurn = tributeFoodPerTurn(view);
       const left = Math.max(0, card.target - card.current);
@@ -184,7 +184,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
       }
       const left = Math.max(0, price.amount - card.current);
       const turns = perTurn > 0 ? Math.ceil(left / perTurn) : null;
-      return [`You have ${card.current} Science stored${left > 0 && turns !== null ? `. The rest takes about ${counted(turns, 'turn')}` : ''}.`];
+      return [`You have ${thousands(card.current)} Science stored${left > 0 && turns !== null ? `. The rest takes about ${counted(turns, 'turn')}` : ''}.`];
     }
     case 'Veterans': {
       if (card.veterans.length < card.need) return [`You have ${card.veterans.length} of ${counted(card.need, 'unit')} with ${price.level} promotions.`];
