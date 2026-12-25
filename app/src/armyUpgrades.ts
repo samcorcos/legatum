@@ -6,6 +6,7 @@ import { isNoGoldPlayer, itemName, unitClass, unitEraTier } from './data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
 import { unitNeed } from './resources';
 import { useGame } from './store';
+import { thousands } from './score';
 import type { Order, OrderError, PlayerView, Resource } from './types';
 import { pendingSpend } from './ui/productionPurchases';
 import { upgradeCheck } from './ui/UnitImprovements';
@@ -40,7 +41,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
         const need = unitNeed(option.to);
         const spare = need && need !== unitNeed(u.kind) ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;
         return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, need,
-          blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${option.cost} Gold (${balance.gold} available).` : spare <= 0 ? `Needs 1 spare ${need}.` : null };
+          blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${thousands(option.cost)} Gold (${thousands(balance.gold)} available).` : spare <= 0 ? `Needs 1 spare ${need}.` : null };
       }) };
   });
   return [...ground, ...air];

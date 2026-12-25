@@ -449,6 +449,19 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
   });
 });
 
+it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {
+  const { client } = fixture(), view = client.view(0);
+  const option = view.cities.find((c) => c.id === 1)!.detail!.options.find((o) => sameItem(o.item, spearman))!;
+  const explain = (parts: [string, number][], percent = 300, discount = 0) => {
+    option.buy_quote = { production: { parts, total: parts.reduce((n, [, v]) => n + v, 0) }, gold_percent: percent, discount_percent: discount, additional_settler_production: 0 };
+    return previews(client, view, []).get(itemKey(spearman))!.breakdown;
+  };
+  expect(explain([['Listed cost', 60]])).toBe('The price is 300% of 60 Production.');
+  expect(explain([['Listed cost', 60], ['Military Science: land units −10%', -6]])).toBe('The price is 300% of 54 Production: listed cost 60, −6 (Military Science: land units −10%).');
+  expect(explain([['Listed cost', 60], ['Repair (50%)', -30]])).toBe('The price is 300% of 30 Production: listed cost 60, −30 (Repair, 50%).');
+  expect(explain([['Listed cost', 1200], ['Sparta: non-military +50%', 600]], 300, 10)).toBe('The price is 300% × 90% of 1,800 Production: listed cost 1,200, +600 (Sparta: non-military +50%).');
+});
+
 describe('tile purchases', () => {
   it('price tags come from the city view and read the treasury less other queued spending', () => {
     const { client } = fixture();

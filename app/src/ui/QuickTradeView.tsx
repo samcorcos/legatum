@@ -16,6 +16,7 @@ import {
   type ResourceTradeRow,
   type TradeRow,
 } from '../quickTrade';
+import { thousands } from '../score';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
 import type { Order, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
@@ -45,20 +46,20 @@ function resourcePriceSummary(row: ResourceTradeRow): { tone: 'gain' | 'cost' | 
   }
   if (row.status === 'willing') {
     if (row.paymentMode === 'gpt' && row.gpt !== null) {
-      if (row.gpt < 0) return { tone: 'gain', headline: `+${-row.gpt} Gold/turn`, detail: `${-row.gpt * GPT_DEAL_TURNS} Gold over ${GPT_DEAL_TURNS} turns` };
+      if (row.gpt < 0) return { tone: 'gain', headline: `+${-row.gpt} Gold/turn`, detail: `${thousands(-row.gpt * GPT_DEAL_TURNS)} Gold over ${GPT_DEAL_TURNS} turns` };
       if (row.gpt === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
-      return { tone: 'cost', headline: `−${row.gpt} Gold/turn`, detail: `${row.gpt * GPT_DEAL_TURNS} Gold over ${GPT_DEAL_TURNS} turns` };
+      return { tone: 'cost', headline: `−${row.gpt} Gold/turn`, detail: `${thousands(row.gpt * GPT_DEAL_TURNS)} Gold over ${GPT_DEAL_TURNS} turns` };
     }
     if (row.gold !== null) {
-      if (row.gold < 0) return { tone: 'gain', headline: `+${-row.gold} Gold`, detail: 'They pay you on acceptance' };
+      if (row.gold < 0) return { tone: 'gain', headline: `+${thousands(-row.gold)} Gold`, detail: 'They pay you on acceptance' };
       if (row.gold === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
-      return { tone: 'cost', headline: `−${row.gold} Gold`, detail: 'You pay on acceptance' };
+      return { tone: 'cost', headline: `−${thousands(row.gold)} Gold`, detail: 'You pay on acceptance' };
     }
   }
   if (row.status === 'unaffordable') {
     return {
       tone: 'muted',
-      headline: row.paymentMode === 'lump' && row.gold !== null ? `−${row.gold} Gold` : 'Cannot afford',
+      headline: row.paymentMode === 'lump' && row.gold !== null ? `−${thousands(row.gold)} Gold` : 'Cannot afford',
       detail: row.reason ?? undefined,
     };
   }

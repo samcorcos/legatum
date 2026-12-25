@@ -30,7 +30,7 @@ import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCa
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
-import { isScoreGame, scoreTurnLimit } from '../score';
+import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -592,7 +592,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const named = itemName(buy.item, faction);
     const name = buy.item.kind === 'Unit' || buy.item.kind === 'Building' ? withArticle(named) : named;
     return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
-      why: `You have ${gold} Gold. Buy ${name} in ${buy.city.name} instead of saving it.`,
+      why: `You have ${thousands(gold)} Gold. Buy ${name} in ${buy.city.name} instead of saving it.`,
       current: selection?.kind === 'city' && selection.id === buy.city.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} ${buy.city.name}.`, target: tile(buy.city.pos) },
         { instruction: `${click(touch)} Buy beside ${named}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }] };
@@ -601,7 +601,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const city = ownCities(v)[0];
   if (!city) return null;
   return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
-    why: `You have ${gold} Gold. Spend it on a unit, building or tile instead of saving it.`,
+    why: `You have ${thousands(gold)} Gold. Spend it on a unit, building or tile instead of saving it.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) }, { instruction: 'Buy what it needs most.', target: null }] };
 }
@@ -624,7 +624,7 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     const check = upgradeCheck(unit, v, gold, supply);
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
-    const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${check.cost} Gold`;
+    const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;
     return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
       why: `Your ${name} can upgrade to ${to} ${priceText}.`,
       current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
@@ -639,7 +639,7 @@ const turnsOf = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
 function payRisk(v: PlayerView, c: AgeCardState): string {
   const p = c.price;
   switch (p?.price) {
-    case 'Gold': return `It leaves you ${Math.max(0, v.economy.gold - p.amount)} Gold.`;
+    case 'Gold': return `It leaves you ${thousands(Math.max(0, v.economy.gold - p.amount))} Gold.`;
     case 'Food': return "Your cities don't grow until it is paid.";
     case 'Science': return 'Your research waits until it is paid.';
     case 'Veterans': return `It retires ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`} for good.`;
@@ -652,9 +652,9 @@ function payRisk(v: PlayerView, c: AgeCardState): string {
 function payWarning(v: PlayerView, c: AgeCardState): string {
   const p = c.price;
   switch (p?.price) {
-    case 'Gold': return `Paying ${p.amount} Gold now would leave you ${Math.max(0, v.economy.gold - p.amount)} Gold to buy defenders.`;
-    case 'Food': return `A Tribute now would stop your cities growing until ${p.amount} Food is paid.`;
-    case 'Science': return `A Treatise now would stop your research until ${p.amount} Science is paid.`;
+    case 'Gold': return `Paying ${thousands(p.amount)} Gold now would leave you ${thousands(Math.max(0, v.economy.gold - p.amount))} Gold to buy defenders.`;
+    case 'Food': return `A Tribute now would stop your cities growing until ${thousands(p.amount)} Food is paid.`;
+    case 'Science': return `A Treatise now would stop your research until ${thousands(p.amount)} Science is paid.`;
     case 'Veterans': return `A Triumph now would retire ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`}.`;
     case 'Supply': return `A Levy now would weaken your ${p.resources.length === 1 ? `${p.resources[0]} units` : 'units that need a strategic resource'} for ${turnsOf(p.turns)}.`;
     case 'People': return `An Emigration now would halve the people of your largest ${p.cities === 1 ? 'city' : 'cities'}.`;
@@ -749,7 +749,7 @@ function cardWatchTip(v: PlayerView, orders: readonly Order[], plan: readonly Or
   const card = cards[0];
   if (!card?.price) return null;
   const short = goldShort(v, card);
-  const need = short !== null ? `Save ${short} more Gold for ${theCard(card.name)}: ${priceLabel(card.price)} for ${points(card.vp)}.`
+  const need = short !== null ? `Save ${thousands(short)} more Gold for ${theCard(card.name)}: ${priceLabel(card.price)} for ${points(card.vp)}.`
     : card.blocker ? `${card.blocker.replace(/\.$/, '')}. It is worth ${points(card.vp)}.` : null;
   if (!need) return null;
   return { key: `cardSave:${card.era}`, kind: 'cardSave', title: `Your next point: ${theCard(card.name)}`, why: need,
@@ -817,9 +817,9 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
   const leader = raceLeader(v);
   const gold = goldAsked(dealPrice(offer.to, 'Peace'));
-  const costs = gold ? `costs ${gold} Gold and ` : '';
+  const costs = gold ? `costs ${thousands(gold)} Gold and ` : '';
   const why = theirs > mine
-    ? `Army points: ${theirs} for ${headNameIfMet(v, offer.to)}, ${mine} for you. ${gold ? `For ${gold} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
+    ? `Army points: ${thousands(theirs)} for ${headNameIfMet(v, offer.to)}, ${thousands(mine)} for you. ${gold ? `For ${thousands(gold)} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
@@ -857,7 +857,7 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
   const act = dealAct(touch, 'Alliance', gold);
   const action = v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === offer.to && a.order.kind === 'Alliance');
   // What they ask is paid now; the upkeep follows each turn.
-  const cost = action ? allianceCost({ ...action, cost: action.cost + gold }, v) : gold ? `${gold} Gold now` : '';
+  const cost = action ? allianceCost({ ...action, cost: action.cost + gold }, v) : gold ? `${thousands(gold)} Gold now` : '';
   return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why: `${why}${cost ? ` It costs ${cost}.` : ''}`,
     ...diplomacySteps(touch, offer.to, name, 'Alliance with', thenAct(act), shell,
       { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
@@ -873,9 +873,9 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
     if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, orders, team)) continue;
     const name = withThe(empireTitle(v, team));
     return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
-      why: `${leads(v, leader)} ${o.amount} Gold helps ${name} keep fighting ${withThe(empireTitle(v, leader.team))}.`,
-      ...diplomacySteps(touch, team, name, 'Gold for', `${click(touch).toLowerCase()} Give Gold and send ${o.amount} Gold`, shell,
-        { instruction: `${click(touch)} Give Gold and send ${o.amount} Gold.`, target: { kind: 'control', name: 'giveGold', value: String(team) } }) };
+      why: `${leads(v, leader)} ${thousands(o.amount)} Gold helps ${name} keep fighting ${withThe(empireTitle(v, leader.team))}.`,
+      ...diplomacySteps(touch, team, name, 'Gold for', `${click(touch).toLowerCase()} Give Gold and send ${thousands(o.amount)} Gold`, shell,
+        { instruction: `${click(touch)} Give Gold and send ${thousands(o.amount)} Gold.`, target: { kind: 'control', name: 'giveGold', value: String(team) } }) };
   }
   return null;
 }
@@ -890,7 +890,7 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const owner = empireOfPlayer(v, city.owner);
   const inCity = selection?.kind === 'city' && selection.id === city.id;
   return { key: 'buy', kind: 'buy', title: `You can buy ${city.name}`,
-    why: `${city.name} touches your land and costs ${best.price} Gold. ${upperFirst(withThe(owner))} ${verbFor(owner, 'get')} the Gold, and the city becomes yours when the turn ends.`,
+    why: `${city.name} touches your land and costs ${thousands(best.price)} Gold. ${upperFirst(withThe(owner))} ${verbFor(owner, 'get')} the Gold, and the city becomes yours when the turn ends.`,
     current: inCity ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: `${click(touch)} Buy ${city.name}.`, target: { kind: 'control', name: 'buyCity' } }] };
