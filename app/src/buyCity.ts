@@ -6,6 +6,7 @@ import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
 import { empireOfPlayer } from './empires';
+import { withThe } from './resources';
 import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, PlayerView } from './types';
 
 /** Core `buy_city` constants (exported with the rules). */
@@ -68,7 +69,7 @@ export function capitalFallLine(view: Pick<PlayerView, 'me' | 'players' | 'citie
  */
 export function buyBlocker(view: Pick<PlayerView, 'players' | 'me' | 'team'>, city: Pick<CityView, 'owner'>, buy: Pick<CityBuyView, 'blocker'>): string {
   const reason = renameSeats(view, buy.blocker ?? '');
-  return /at War with/.test(reason) ? `Make Peace with ${empireOfPlayer(view, city.owner)} to buy it` : reason.replace(/\.$/, '');
+  return /at War with/.test(reason) ? `Make Peace with ${withThe(empireOfPlayer(view, city.owner))} to buy it` : reason.replace(/\.$/, '');
 }
 
 /** The tile card's lines about a city (each `key` becomes a `tile-<key>` test id): the fall of Constantinople and the price. */
