@@ -21,9 +21,10 @@ import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
+import { heldProgress, siteOption } from './productionChoices';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
-import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, TreatyKind, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
@@ -288,8 +289,16 @@ function advisorUnitLabel(v: PlayerView, u: UnitView): string {
 }
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
+/** The Hard plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
+function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
+  if (item.kind !== 'Wonder' || !city.detail) return item;
+  const held = siteOption(city.detail.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), () => false, city.detail.producing);
+  return held && heldProgress(held, city.detail.producing) > 0 ? held.item : item;
+}
+
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
-  const item = order?.type === 'SetProduction' ? order.item : order?.queue[0];
+  const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
+  const item = planned && onHeldTile(city, planned);
   const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
