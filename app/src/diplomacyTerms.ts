@@ -4,7 +4,7 @@
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
-import { bringsWar, callEnding, incomingCalls, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
+import { bringsWar, callEnding, incomingCalls, joinedCall, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
@@ -150,17 +150,6 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
   }
 }
 
-// A teammate's lower-numbered seat can win this call with a decline.
-export function willJoin(view: PlayerView, call: WarCall): boolean {
-  const plans = view.diplomacy.queued;
-  const reply = plans.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order;
-  return reply?.type === 'RespondToProposal' && reply.accept && !callEnding(view, plans, call);
-}
-/** Another call you already plan to join that brings War with this call's target (the first to resolve). */
-const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefined =>
-  incomingCalls(forecastView).filter((c) => c.id !== call.id && willJoin(forecastView, c)
-    && (c.target === call.target || bringsWar(forecastView, { type: 'RespondToProposal', proposal: c.id, accept: true }, call.target)))
-    .sort((a, b) => a.id - b.id)[0];
 /**
  * How your other plans change a call to arms: `ended` when a war or an exit ends it before you can join, `lapses` when
  * a Join would do nothing, `why`, and the `line` that says so to someone still answering.

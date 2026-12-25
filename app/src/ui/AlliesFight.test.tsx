@@ -315,6 +315,11 @@ it('on the phone, a queued Join that your own plans already settle says so on ev
   act(() => root.render(<RacePage view={two} tab="deals" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
   expect([...container.querySelectorAll('[data-testid=deals-answered]')].map((el) => el.textContent)).toEqual([
     expect.stringContaining('when you end the turn'), expect.stringMatching(/won’t happen\. You already plan to join .+ war on .+\.Cancel$/)]);
+  // The turn's list of orders agrees with the pages.
+  const later: Order = { ...join, proposal: 6 }, war: Order = { type: 'DeclareWar', against: 2, breach: false };
+  const row = (o: Order, orders: Order[]) => describeOrder(o, two, orders).split(' · ')[1];
+  const starts = `at War from turn ${two.turn + 1}`;
+  expect([row(join, [join, later]), row(later, [join, later]), row(later, [later]), row(join, [war, join])]).toEqual([starts, 'won’t happen', starts, 'won’t happen']);
 });
 
 it('promises no Peace with a target that would defend against a war you already plan', () => {

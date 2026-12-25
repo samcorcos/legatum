@@ -256,6 +256,23 @@ export function withLocalDiplomacy(view: PlayerView, humans: number[], orders: O
   queued.sort((a, b) => a.player - b.player);
   return { ...view, diplomacy: { ...view.diplomacy, queued } };
 }
+// A teammate's lower-numbered seat can win this call with a decline.
+export function willJoin(view: PlayerView, call: WarCall): boolean {
+  const plans = view.diplomacy.queued;
+  const reply = plans.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order;
+  return reply?.type === 'RespondToProposal' && reply.accept && !callEnding(view, plans, call);
+}
+/** Another call you already plan to join that brings War with this call's target (the first to resolve). */
+export const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefined =>
+  incomingCalls(forecastView).filter((c) => c.id !== call.id && willJoin(forecastView, c)
+    && (c.target === call.target || bringsWar(forecastView, { type: 'RespondToProposal', proposal: c.id, accept: true }, call.target)))
+    .sort((a, b) => a.id - b.id)[0];
+/** Whether a Join on `call` would do nothing: a plan ends the call first, or an earlier Join brings its war. */
+export function joinLapses(forecastView: PlayerView, call: WarCall): boolean {
+  const other = joinedCall(forecastView, call);
+  return !!callEnding(forecastView, forecastView.diplomacy.queued, call) || (!!other && other.id < call.id);
+}
+
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */
 export const offerLabel = (p: { kind?: TreatyKind | null }) => treatyLabel(p.kind);
 export const treatyLabel = (kind?: TreatyKind | null) => kind === 'OpenBorders' ? 'Open Borders' : kind ?? 'Peace';
