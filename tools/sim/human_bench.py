@@ -188,7 +188,7 @@ def _normalize_command_treatment(command: Any) -> list[str] | None:
 
     Drops argv[0] and per-shard varying flags (`--seed`, `--games`, `--out-dir`,
     `--label`, `--threads`, etc.) while keeping all treatment flags such as
-    `--hard-v2-handoff`, `--hard-v2`, `--ai-params`, `--search`, etc.
+    `--legacy-hard`, `--ai-params`, `--search`, etc.
     """
     if not isinstance(command, list) or not command:
         return None

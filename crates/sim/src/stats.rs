@@ -146,7 +146,7 @@ pub fn classify(f: FinalFacts) -> Outcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerRecord {
     #[serde(flatten)]
-    pub opening: crate::openings::SeatRecord,
+    pub opening: crate::seat_record::SeatRecord,
     pub id: u8,
     pub faction: Faction,
     pub team: u8,
