@@ -15,7 +15,7 @@
   .right-sidebar:has(.race-headline) .sidebar-objective.age-cards { gap: 4px; padding-block: 5px; }
 }
 
-/* A countdown and a city under attack together: the same two lines go on taller windows too, so "Scored: ..." is whole (#2462). */
+/* A countdown and a city alert (under attack, or an army closing) together: the same two lines go on taller windows too, so "Scored: ..." is whole (#2462). */
 @media (max-height: 960px) {
   .right-sidebar:has(.race-headline):has(.siege-alerts) :is(.agc-reveal, .agc-none:has(+ .agc-scored)) { display: none; }
 }
