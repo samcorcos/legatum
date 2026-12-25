@@ -202,8 +202,9 @@ function LedgerPage({ model, row, e, gold }: { model: VpModel; row: VpRow; e: Vp
     <ul className="m-rows m-vr-ways" aria-label={`${who}: ways to score`}>
       {lines.map((l) => <li key={l.key} className="m-row" data-testid={`ledger-line-${l.kind}`}>
         <span className="m-row-art m-emblem"><Icon name={l.icon} size={20} /></span>
-        <span className="m-row-text"><span className="m-row-line"><b>{l.label}</b></span><small>{l.value}</small></span>
-        {l.progress ? <span className="m-vr-meter" role="progressbar" aria-label={l.progress.label} aria-valuemin={0} aria-valuemax={l.progress.target} aria-valuenow={Math.min(l.progress.value, l.progress.target)}>
+        <span className="m-row-text"><span className="m-row-line"><b>{l.label}</b></span><small>{l.value}</small>{l.progress && <small data-testid="ledger-progress">{l.progress.label}</small>}</span>
+        {/* The line beside it says the count, or what is still missing when the bar is full. */}
+        {l.progress ? <span className="m-vr-meter" aria-hidden="true">
           <i style={{ width: `${Math.min(100, (l.progress.value / Math.max(1, l.progress.target)) * 100)}%` }} />
         </span> : l.vp > 0 ? <b className="m-vr-plus">+{l.vp}</b> : null}
       </li>)}

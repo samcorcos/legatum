@@ -186,6 +186,15 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     const sheet = page.getByTestId('unit-page');
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('h2')).not.toBeEmpty();
+    // Name unit never squeezes the name until a word breaks: each word stays on one line.
+    expect(await sheet.locator('h2').evaluate((h2) => {
+      const text = h2.firstChild!, lines = (from: number, to: number) => {
+        const range = document.createRange();
+        range.setStart(text, from); range.setEnd(text, to);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      };
+      return [...text.textContent!.matchAll(/\S+/g)].filter((w) => lines(w.index, w.index + w[0].length) > 1).map((w) => w[0]);
+    })).toEqual([]);
     // Stats are icon-and-number tiles, the record is words, the rules a paragraph; never "Not promoted".
     const tiles = sheet.locator('.m-tile');
     expect(await tiles.count()).toBeGreaterThanOrEqual(3);

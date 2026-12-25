@@ -645,6 +645,21 @@ it('hides the city upkeep on Roman melee units that cannot settle yet (#1873)', 
     .toBe('City upkeep: −7 Gold a turn (7th city)');
 });
 
+it("a wounded Colonia veteran's card says once that it needs full health", async () => {
+  const { view, unit } = await settlerNearCapital({ q: 4, r: 0 });
+  view.players.find((p) => p.id === view.me)!.faction = 'Rome';
+  unit.kind = 'Spearman'; unit.military = true; unit.level = 3; unit.hp = 60;
+  view.actions = { ...view.actions, colonia: { level: 3, best: 3, founders: [unit.id] } } as typeof view.actions;
+  const line = () => container.querySelector('[data-testid="unit-colonia"]')?.textContent?.trim();
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  // The disabled button under it gives the reason.
+  expect(line()).toMatch(/^Can found your Colonia Victrix \(\+\d VP\)$/);
+  expect(container.querySelector('.act-reason')?.textContent).toBe('Needs full health: 60/100. Heal before founding.');
+  // No button once the game is over: the line keeps its condition.
+  act(() => root.render(<UnitPanel unit={unit} view={{ ...view, finished: true }} />));
+  expect(line()).toMatch(/VP\) once at full health$/);
+});
+
 it('lets a full-health Roman veteran found with no Gold and explains the unit cost', async () => {
   const { view, unit } = await settlerNearCapital({ q: 4, r: 0 });
   view.players.find((p) => p.id === view.me)!.faction = 'Rome';
