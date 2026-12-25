@@ -40,6 +40,31 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
   });
 
+  // A Blitz loss lists the parts of the winner's score and of yours: the parts that don't fit beside a name go under it
+  // together, so none is left alone on a second line.
+  test('a Blitz loss: the score parts stay together', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await loadFixture(page, gameOverCoreSave('rival-victory'), 164);
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat]!;
+      const players = v.players.map((p, i) => ({ ...p, score: (p.team === v.winner
+        ? [['Cities', 12, 1200], ['Buildings', 34, 680], ['Technologies', 28, 560], ['Citizens', 96, 960], ['Vp', 4, 400]]
+        : [['Cities', 9 - i, 900 - 100 * i], ['Buildings', 21, 420], ['Technologies', 22, 440], ['Citizens', 61, 610], ['Vp', 3, 300]]) as typeof p.score }));
+      store.setState({ views: s.views!.map((x, i) => (i === s.seat ? { ...v, players } : x)) });
+    });
+    await page.getByTestId('game-reveal').click({ position: { x: 6, y: 6 } });
+    await expect(page.getByTestId('game-reveal')).toHaveAttribute('data-settled', 'true');
+    const rows = page.getByTestId('score-breakdown').locator('li');
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      const tops = await row.locator(':scope > span > span > span').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      expect(tops.length).toBe(5);
+      expect(new Set(tops).size, 'every part on one line').toBe(1);
+    }
+    await expectResultFits(page.locator('dialog.gameover'), size);
+    await shot(page, size, '26f-defeat-blitz');
+  });
+
   // The end of a game with its recorded history (real end states of the user's own games): the reveal, then the
   // post-game report's four tabs, for a win and for a game lost to the AI.
   test('end of game: the reveal and the post-game report, won and lost', async ({ browser, baseURL }) => {

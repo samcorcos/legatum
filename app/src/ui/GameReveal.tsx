@@ -136,7 +136,7 @@ export function GameReveal({
           <h1 id={titleId} className="gr-title">{title}</h1>
           {fallen ? (
             <div className="gr-reason">
-              <p>Your empire has fallen</p>
+              <p>Your empire has fallen.</p>
               {finish && <p><span className="gr-finish">{finish}</span></p>}
             </div>
           ) : (

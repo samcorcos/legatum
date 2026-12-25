@@ -162,7 +162,7 @@ it('shows an unfinished eliminated empire a labelled Defeat modal with turn, cau
   expect(dialog.textContent).toContain('Your empire has fallen');
   expect(dialog.textContent).toContain('Eliminated on turn 7');
   // Said once: no second line without a rank at elimination.
-  expect([...dialog.querySelectorAll('.gr-reason p')].map((p) => p.textContent)).toEqual(['Your empire has fallen']);
+  expect([...dialog.querySelectorAll('.gr-reason p')].map((p) => p.textContent)).toEqual(['Your empire has fallen.']);
   expect(document.activeElement?.textContent).toBe('Watch the rest of the game');
   // Your own leader, drained of colour, under a red ribbon.
   expect(dialog.querySelector('.go-hero .pf')!.classList.contains('fallen')).toBe(true);
