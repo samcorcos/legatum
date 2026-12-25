@@ -92,4 +92,11 @@ describe('report lines', () => {
     expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }]))
       .toEqual(['You took Constantinople and with it every city of Byzantium: 1 more city']);
   });
+  it('the fall, read by someone who has not met Byzantium, never names it', () => {
+    const fall: Event[] = [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }];
+    const read = (met: number[]) => formatEvents(fall, contextFromViews(null, view(2, { diplomacy: { met, relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] })))[0];
+    expect(read([1]).text).toBe('Sparta took Constantinople and with it every city of an unknown empire: 1 more city');
+    expect(read([1]).details).toEqual(['Also taken: Nicaea.']);
+    expect(read([0, 1]).details).toEqual(['Also taken: Nicaea.', 'Taking a Byzantine capital takes every Byzantine city.']);
+  });
 });
