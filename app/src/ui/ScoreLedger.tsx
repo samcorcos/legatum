@@ -135,8 +135,8 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
             <div>
               <span className="sl-goal-title"><b>{e.isMe ? 'Your goal' : e.name}: {g.name}</b><VpSeal vp={g.vp} className="inline sl-seal" /></span>
               <span className="sl-goal-rule">{g.rule}.{g.live && !g.held ? ' Lost the turn it stops holding.' : ''}</span>
-              {/* Your own progress line already says why nobody holds it. */}
-              {g.held && g.holdNote && !measured && <span className="sl-goal-note">{g.holdNote}</span>}
+              {/* Your own progress line says it isn't built. The Yam Relay Station can also stand on unclaimed land, which only the note says. */}
+              {g.held && g.holdNote && (!measured || e.faction === 'Mongols') && <span className="sl-goal-note">{g.holdNote}</span>}
               {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
               {measured && <Meter p={g.progress!} color={e.ink} />}
             </div>
