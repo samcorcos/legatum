@@ -344,9 +344,9 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             <span className="cta-sub">
-              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
+              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !disconnected && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
             </span>
-            {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
+            {cta.act && <span className="cta-act">{cta.act} {!touch && !disconnected && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>
           {observerCanAdvance && (
             <button className="btn" onClick={resolvingToEnd ? stopResolving : resolveToEnd} disabled={!resolvingToEnd && (!!busy || disconnected)}>
@@ -355,7 +355,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           )}
           {cta.kind === 'todo' && !ready[seat] && !view.finished && (
             <button className="ready-anyway" onClick={readyAndPass} disabled={!!busy || disconnected}>
-              Ready anyway {!touch && <Kbd>Shift+Return</Kbd>}
+              Ready anyway {!touch && !disconnected && <Kbd>Shift+Return</Kbd>}
             </button>
           )}
           {!eliminated && (

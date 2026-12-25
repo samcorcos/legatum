@@ -85,6 +85,8 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const solo = useGame((s) => s.client?.kind !== 'remote' && s.humans.length === 1);
   const disconnected = !!net && net.conn !== 'open';
+  // A key that would do nothing is not shown.
+  const key = (name: string) => !disconnected && <> <Kbd>{name}</Kbd></>;
   const waiting = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
   const clock = net && !view.finished && net.turnSecondsLeft != null
     ? disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}` : null;
@@ -97,13 +99,13 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
     top = disconnected ? connectionWord(net) : waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
-    top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;
+    top = <><span>{w.kicker}</span><span>{at} of {decisions.length}{key('Return')}</span></>;
     what = w.what; target = 'turn-next';
     // The advisor names the block by this label: a bare city name would read as the city on the map.
     label = `Next decision: ${w.kicker === 'Next' ? w.what : `${w.what} (${w.kicker.charAt(0).toLowerCase()}${w.kicker.slice(1)})`}`;
     act = () => { useGame.getState().nextDecision(wrap); feel.select(); };
   } else {
-    top = <span>All done <Kbd>Return</Kbd></span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
+    top = <span>All done{key('Return')}</span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
   }
   const shownTurn = endTurn(view);
   const left = Math.max(0, last - shownTurn);
@@ -125,7 +127,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
         {extra}
       </button>
       {/* Ending early stays one click away, under the block as it sits under today's turn button; it still asks first. */}
-      {early && <button type="button" className="d-anyway" disabled={busy || disconnected} onClick={readyAndPass}>{solo ? 'End turn anyway' : 'Ready anyway'} <Kbd>Shift+Return</Kbd></button>}
+      {early && <button type="button" className="d-anyway" disabled={busy || disconnected} onClick={readyAndPass}>{solo ? 'End turn anyway' : 'Ready anyway'}{key('Shift+Return')}</button>}
     </div>
   );
 }

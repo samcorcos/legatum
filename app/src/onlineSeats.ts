@@ -34,8 +34,9 @@ export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'stat
     const p = view?.players.find((x) => x.id === st.player);
     const me = st.seat === net.mySeat;
     const over = me && connectionOver(net);
-    const ready = me ? myReady && !over : !!st.ready;
     const connected = me ? net.conn === 'open' : !!st.connected;
+    // The host takes Ready back when it loses a player, so your own row is not Ready until you are back.
+    const ready = me ? myReady && connected : !!st.ready;
     const status: SeatRow['status'] = p?.alive === false ? 'Observing' : over ? null : !me && !connected ? (st.stand_in ? 'Away · AI plays' : 'Away') : ready ? 'Ready' : 'Planning';
     const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? connectionWord(net).toLowerCase() : st.reserved === false ? 'open' : 'not connected';
     return {

@@ -29,6 +29,8 @@ describe('online seats as the seat list shows them', () => {
     const seats = net().seats.map((s) => (s.seat === 1 ? { ...s, connected: true, stand_in: false } : s));
     const host = seatRows(net({ seats, conn: 'reconnecting' }), view, false, 0);
     expect(host[0]).toMatchObject({ status: 'Planning', conn: 'reconnecting' });
+    // The host has taken your Ready back.
+    expect(seatRows(net({ seats, conn: 'reconnecting' }), view, true, 0)[0]).toMatchObject({ status: 'Planning', ready: false });
     expect(seatRows(net({ seats, conn: 'reconnecting', credentialRejected: true }), view, false, 0)[0].conn).toBe('seat lost');
     expect(seatRows(net({ seats, conn: 'taken' }), view, false, 0)[0].conn).toBe('seat taken');
     expect(seatRows(net({ seats, conn: 'closed' }), view, false, 0)[0].conn).toBe('disconnected');

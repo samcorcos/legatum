@@ -312,6 +312,14 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   border: 1px solid var(--rule);
   box-shadow: 0 2px 8px #211b171f;
 }
+/* Disabled, both keep a solid fill under the hatch: they lie over the map, where a see-through one can't be read. */
+.right-sidebar .turn-action-dock :is(.cta, .ready-anyway):disabled {
+  color: var(--muted);
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--rule) 22%, transparent) 5px 6px), var(--panel-3);
+  border-color: var(--rule-2);
+  border-style: dashed;
+  cursor: not-allowed;
+}
 /* An observer has no turn button, so the report's reopen control stands alone over the map and takes the same backing. */
 .right-sidebar .turn-action-dock > .last-turn {
   background: var(--tip-bg);

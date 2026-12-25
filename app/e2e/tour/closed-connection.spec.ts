@@ -211,6 +211,16 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
       selection: null, ready: s.ready.map((r, i) => i === s.seat || r),
       net: { ...s.net!, turnSecondsLeft: 75, seats: [{ seat: 1, player: -1, name: 'Ben', connected: true, ready: false, orders: 0 }] as unknown as NonNullable<typeof s.net>['seats'] },
     })));
+    if (!phone) {
+      // Not ready, with decisions left: neither turn button looks armed or names a key.
+      await stage(page, 'reconnecting', null, null);
+      const anyway = page.locator(desk ? '.d-anyway' : '.ready-anyway');
+      for (const button of [block, anyway]) {
+        await expect(button).toBeDisabled();
+        await expect(button.locator('.kbd')).toHaveCount(0);
+      }
+      await shot(page, size as (typeof SIZES)[number], `c14-planning-reconnecting${desk ? '-desk' : ''}`);
+    }
     for (const [conn, word] of [['open', 'Waiting for'], ['reconnecting', 'Reconnecting'], ['taken', 'Seat taken'], ['closed', 'Disconnected']] as const) {
       await stage(page, conn, null, null);
       await ready();
