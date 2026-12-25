@@ -142,34 +142,23 @@ impl<'a> Ctx<'a> {
         Self::with_city_fire(view, true)
     }
 
-    /// Tactical-only context (`ScriptedBrain::tactical_orders` and `campaign_plan`): skips
-    /// settlement- and diplomacy-only tables (`peace_armies`, `landmarks`, `settler_danger`).
-    pub(crate) fn for_tactics(view: &'a PlayerView) -> Self {
-        Self::build(view, true, None, true)
-    }
-
     /// Versioned Proxy policies remain a fixed benchmark opponent.
     pub(crate) fn for_proxy(view: &'a PlayerView) -> Self {
         Self::with_city_fire(view, false)
     }
 
     fn with_city_fire(view: &'a PlayerView, city_fire: bool) -> Self {
-        Self::build(view, city_fire, None, false)
+        Self::build(view, city_fire, None)
     }
 
     /// A context for a prospective view of `parent`'s (the same tiles, only diplomatic
     /// relations changed): the frontier is the parent's, and so are the land regions
     /// wherever passability came out the same.
     pub(crate) fn prospective(view: &'a PlayerView, parent: &Ctx<'_>) -> Self {
-        Self::build(view, true, Some(parent), false)
+        Self::build(view, true, Some(parent))
     }
 
-    fn build(
-        view: &'a PlayerView,
-        city_fire: bool,
-        parent: Option<&Ctx<'_>>,
-        tactical: bool,
-    ) -> Self {
+    fn build(view: &'a PlayerView, city_fire: bool, parent: Option<&Ctx<'_>>) -> Self {
         let me = view.me;
         let mut hostile = [true; 256];
         let mut friendly_rel = [false; 256];
@@ -204,8 +193,7 @@ impl<'a> Ctx<'a> {
                 if !(spared && u.owner.is_barbarian()) {
                     threat_units.push(u);
                 }
-            } else if !tactical
-                && u.military
+            } else if u.military
                 && u.kind != UnitKind::Scout
                 && !u.owner.is_barbarian()
                 && !friendly_rel[owner_idx]
@@ -303,17 +291,13 @@ impl<'a> Ctx<'a> {
             threat.push(total);
             barbarian_threat.push(barb);
         }
-        let landmarks = if tactical {
-            Vec::new()
-        } else {
-            match parent {
-                Some(p) => p.landmarks.clone(),
-                None => view
-                    .tiles
-                    .iter()
-                    .filter_map(|t| t.landmark.map(|s| (t.owner, s)))
-                    .collect(),
-            }
+        let landmarks = match parent {
+            Some(p) => p.landmarks.clone(),
+            None => view
+                .tiles
+                .iter()
+                .filter_map(|t| t.landmark.map(|s| (t.owner, s)))
+                .collect(),
         };
 
         let mut ctx = Ctx {
@@ -343,38 +327,36 @@ impl<'a> Ctx<'a> {
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
         };
         ctx.compute_move_regions(parent);
-        if !tactical {
-            // A sighting is an uncertainty to route around, not an omniscient moving threat.
-            let threats = view
-                .observed_threats
-                .iter()
-                .filter(|o| {
-                    o.seen_turn <= view.turn
-                        && view.turn - o.seen_turn < legatum_core::visibility::THREAT_MEMORY_TURNS
-                })
-                .map(|o| (o.owner, o.kind, o.pos, None))
-                .chain(
-                    ctx.threat_units
-                        .iter()
-                        .filter(|u| u.military)
-                        .map(|u| (u.owner, u.kind, u.pos, Some(u.max_moves))),
-                );
-            for (owner, kind, pos, visible_moves) in threats {
-                if !hostile[owner.0 as usize] || (spared && owner.is_barbarian()) {
-                    continue;
-                }
-                let stats = view
-                    .rule_experiments
-                    .unit_stats_for(view.faction_of(owner), kind);
-                let ranged_reach = if stats.ranged > 0 { stats.range } else { 0 };
-                let moves = visible_moves.unwrap_or_else(|| forecast_moves(view, owner, kind));
-                for h in pos.within_iter(moves.max(ranged_reach)) {
-                    if let Some(i) = view.index(h)
-                        && (h.distance(pos) <= ranged_reach
-                            || (h.distance(pos) <= moves && ctx.reachable(pos, h)))
-                    {
-                        ctx.settler_danger[i] = true;
-                    }
+        // A sighting is an uncertainty to route around, not an omniscient moving threat.
+        let threats = view
+            .observed_threats
+            .iter()
+            .filter(|o| {
+                o.seen_turn <= view.turn
+                    && view.turn - o.seen_turn < legatum_core::visibility::THREAT_MEMORY_TURNS
+            })
+            .map(|o| (o.owner, o.kind, o.pos, None))
+            .chain(
+                ctx.threat_units
+                    .iter()
+                    .filter(|u| u.military)
+                    .map(|u| (u.owner, u.kind, u.pos, Some(u.max_moves))),
+            );
+        for (owner, kind, pos, visible_moves) in threats {
+            if !hostile[owner.0 as usize] || (spared && owner.is_barbarian()) {
+                continue;
+            }
+            let stats = view
+                .rule_experiments
+                .unit_stats_for(view.faction_of(owner), kind);
+            let ranged_reach = if stats.ranged > 0 { stats.range } else { 0 };
+            let moves = visible_moves.unwrap_or_else(|| forecast_moves(view, owner, kind));
+            for h in pos.within_iter(moves.max(ranged_reach)) {
+                if let Some(i) = view.index(h)
+                    && (h.distance(pos) <= ranged_reach
+                        || (h.distance(pos) <= moves && ctx.reachable(pos, h)))
+                {
+                    ctx.settler_danger[i] = true;
                 }
             }
         }

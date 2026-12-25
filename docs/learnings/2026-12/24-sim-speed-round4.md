@@ -20,13 +20,14 @@ Follow-up to PR #2959 targeting another >= 10% speedup on 6-player Hard census/r
    - Replaced hex-radius `Hex::within_iter` + `view.index` lookups in `settlement.rs` and `city_gap_blocked` with direct odd-r row-slice walks (`for_each_within`, `for_each_within_ring`), packed `u64`-key Dijkstra with reusable `TravelScratch` (`epoch` stamping), and guarded `eras::research_path::visit` with `done_era: i32` to eliminate O(N²) foundation-era recursion.
 
 4. **AI planner compaction & memoization (`crates/ai/src/{analysis,military,research,scripted,tactics,opportunity,diplomacy,door}.rs`):**
-   - Consolidated `Ctx::build` into a single `view.units` pass with compact `move_region`/`move_costs`, lazy `land_region`, `Ctx::for_tactics` / `Planner::for_tactics`, `reachable_to_index` + single-index `free_tile_for`, and `enemy_exposure_memo`.
+   - Consolidated `Ctx::build` into a single `view.units` pass with compact `move_region`/`move_costs`, lazy `land_region`, `reachable_to_index` + single-index `free_tile_for`, and `enemy_exposure_memo`.
    - Shared `shared_regions` (keyed by `EntryTable`) and `shared_walk_turns` (keyed by `(region_slot, from_idx, hi, max_moves)`) between parent and prospective planners, added a direct `city.pos.neighbors()` fast-path for ring-1 melee units in `assault_tiles`, and used `sort_by_cached_key` in `door_strikes`.
 
 ## Tried and rejected
 
 - **Radix heap (`RadixHeap`) in `path.rs`:** Regressed `search_indexed` by +571.7M `Ir` due to bucket-scan and redistribution overhead on typical small-open-set hex searches. Reverted.
 - **1-step `cost == Some(2)` shortcut in `path.rs`:** Broke synthetic unit tests where roads existed without the `has_roads` flag set. Reverted (kept only the verified exact 1-step adjacent shortcut in `rules::movement::next_step`).
+- **`Ctx::for_tactics` / `Planner::for_tactics` skipping `peace_armies`, `landmarks`, and `settler_danger`:** Caught during peer review — `plan_military` reads all three (`wonder_guard_city`, turn >= 120 `door_fronts`, `guard_exposed_settlers_duel`), changing `tactical_orders` and player `campaign_orders` from turn 120+. Deleted; `tactical_orders` and `campaign_plan` use `Planner::new`.
 
 ## Verification
 

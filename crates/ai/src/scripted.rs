@@ -424,7 +424,7 @@ impl ScriptedBrain {
         view: &PlayerView,
         target_city: Option<legatum_core::CityId>,
     ) -> Vec<Order> {
-        let mut p = Planner::for_tactics(view, self.knobs, self.faction, self.seed);
+        let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
         p.difficulty = self.difficulty;
         p.decisions = self.planner_decisions();
         if let Some(city) = target_city.filter(|id| {
@@ -475,7 +475,7 @@ impl ScriptedBrain {
             };
         };
         let pos = city.pos;
-        let mut p = Planner::for_tactics(view, self.knobs, self.faction, self.seed);
+        let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
         p.difficulty = self.difficulty;
         p.decisions = self.planner_decisions();
         let _ = p.conquest_city.set(Some(target));
@@ -1960,16 +1960,6 @@ impl<'a> Planner<'a> {
     }
     pub fn new(view: &'a PlayerView, knobs: Knobs, faction: Faction, seed: u64) -> Self {
         Self::with_ctx(view, Ctx::new(view), knobs, faction, seed)
-    }
-
-    /// Tactical-only planner (`tactical_orders`, `campaign_plan`) using `Ctx::for_tactics`.
-    pub(crate) fn for_tactics(
-        view: &'a PlayerView,
-        knobs: Knobs,
-        faction: Faction,
-        seed: u64,
-    ) -> Self {
-        Self::with_ctx(view, Ctx::for_tactics(view), knobs, faction, seed)
     }
 
     /// A planner on a prospective view of `parent`'s (see `Ctx::prospective`).
