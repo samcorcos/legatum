@@ -125,15 +125,15 @@ export function TechPanel() {
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>
-          <p>Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.</p>
-          <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
+          <p>{observerActive ? 'Every technology is known. Half the Science now becomes Gold, Food or Production.' : 'Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.'}</p>
+          <div className="science-conversion-options" role="group" aria-label={`What half ${observerActive ? 'the' : 'your'} Science becomes`}>
             {(['Gold', 'Food', 'Production'] as const).map((to) => {
               const gain = to === 'Gold' ? Math.floor(science / 2) : localForecast;
               const chosen = conversion === to;
               return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} disabled={locked} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
                 <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
                 <span className="science-choice-gain"><Amount sign="+" n={gain} unit={to} /> per turn</span>
-                <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
+                <small>{to === 'Gold' ? `Half of ${observerActive ? 'the' : 'your'} empire’s Science goes to the treasury.` : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
               </button>;
             })}
           </div>

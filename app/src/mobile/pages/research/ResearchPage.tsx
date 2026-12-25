@@ -233,7 +233,7 @@ function Page({ view }: { view: PlayerView }) {
           aria-label={`${eraName(s.era)}${s.era === r.era ? readOnly ? ', current era' : ', your era' : ''}`} aria-current={s.era === r.era ? 'true' : undefined} onClick={() => jump(s.era)}>{eraNumeral(s.era)}</button>)}
       </nav>
       <div className="m-rp-body" ref={body} onScroll={onScroll}>
-        {complete && <Conversion view={view} locked={locked} />}
+        {complete && <Conversion view={view} locked={locked} watching={readOnly} />}
         {sections.map((s) => <Fragment key={s.era}>
           {s.era === nowEra && !complete && nowBlock}
           <section className="m-rp-era" data-era-section={s.era} data-era-at={s.era} aria-label={`${eraName(s.era)} technologies`}>
@@ -251,7 +251,7 @@ function Page({ view }: { view: PlayerView }) {
 }
 
 /** Every technology known: half of Science becomes Gold, Food or Production, chosen each turn. */
-function Conversion({ view, locked }: { view: PlayerView; locked: boolean }) {
+function Conversion({ view, locked, watching }: { view: PlayerView; locked: boolean; watching: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const editOrders = useGame((s) => s.editOrders);
   const science = view.economy.science_per_turn.total;
@@ -264,8 +264,8 @@ function Conversion({ view, locked }: { view: PlayerView; locked: boolean }) {
   };
   return <section className="m-rp-era" aria-label="After the last technology">
     <h2>Every technology is known</h2>
-    <p className="m-rp-note">Half your Science now becomes Gold, Food or Production. You can change it every turn.</p>
-    <div className="m-seg" role="group" aria-label="What half your Science becomes">
+    <p className="m-rp-note">{watching ? 'Half the Science now becomes Gold, Food or Production.' : 'Half your Science now becomes Gold, Food or Production. You can change it every turn.'}</p>
+    <div className="m-seg" role="group" aria-label={`What half ${watching ? 'the' : 'your'} Science becomes`}>
       {(['Gold', 'Food', 'Production'] as const).map((to) => <button key={to} type="button" className={conversion === to ? 'on' : ''} aria-pressed={conversion === to} disabled={locked} onClick={() => choose(to)}>
         <Amount sign="+" n={to === 'Gold' ? Math.floor(science / 2) : local} unit={to} />
       </button>)}

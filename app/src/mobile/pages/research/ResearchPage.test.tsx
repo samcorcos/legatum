@@ -110,4 +110,9 @@ it('someone only watching is told whose research it is, and the page never says 
   expect(page().textContent).toContain('No Science income.');
   // The page's own words; a technology's rule keeps its wording ("to your team").
   for (const part of ['.m-rp-nav', '.m-rp-now', '.m-rp-dock']) expect(page().querySelector(part)!.textContent).not.toMatch(/\byour?\b/i);
+  // With every technology known, neither do the choices for half the Science.
+  const all = structuredClone(none);
+  all.research.known = all.research.catalog.map((o) => o.tech);
+  act(() => { useGame.setState({ views: [all] }); });
+  expect(page().querySelector('[aria-label="After the last technology"]')!.outerHTML).not.toMatch(/\byour?\b/i);
 });
