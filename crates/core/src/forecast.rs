@@ -189,7 +189,7 @@ pub struct AirDefenceForecast {
     pub interceptor_parts: Vec<(String, i32)>,
     #[serde(default)]
     pub striker_parts: Vec<(String, i32)>,
-    /// Average damage the duel does to the striking aircraft.
+    /// Damage the duel does to the striking aircraft.
     pub expected_damage_to_attacker: i32,
     /// Chance (0-100) the duel destroys the striking aircraft.
     pub loss_chance: u32,
@@ -213,7 +213,7 @@ pub struct WallsForecast {
     pub hp: i32,
     #[serde(default)]
     pub max_hp: i32,
-    /// Average damage the attack does to the bar (included in `expected_damage_to_defender`).
+    /// Damage the attack does to the bar (included in `expected_damage_to_defender`).
     #[serde(default)]
     pub expected_damage: i32,
     /// Chance (0-100) this attack breaks the Walls (the bar reaches 0 and they are destroyed).
@@ -699,7 +699,7 @@ pub fn ranged_shot_clear(view: &PlayerView, att: &crate::view::UnitView, target:
 /// as resolution. Melee assumes the unit reaches the target; it does not predict pathfinding or
 /// simultaneous moves. Ranged returns None if the unit cannot shoot the target at this distance.
 /// Both modes return None when the attacker is in closed foreign territory.
-/// Defender selection and exact roll averages are the same as [`forecast_attack`].
+/// Defender selection and damage are the same as [`forecast_attack`].
 pub fn forecast_attack_mode(
     view: &PlayerView,
     attacker: UnitId,
@@ -1829,7 +1829,7 @@ mod tests {
         );
         assert!(supported.capture_chance <= alone.capture_chance);
 
-        // Resolution at average rolls lands close to the forecast's means.
+        // Resolution lands close to the forecast.
         for (u, to) in [(a, target), (b, target), (s1, target), (s2, target)] {
             s.units.get_mut(&u).unwrap().goto = Some(to);
         }
