@@ -354,7 +354,7 @@ it('a unit locked in a captured city says it is the garrison once, and offers no
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const labels = [...container.querySelectorAll<HTMLButtonElement>('button.act')].map((b) => b.textContent ?? '');
   expect(container.querySelectorAll('[data-testid="occupation-lock"]')).toHaveLength(1);
-  expect(container.querySelector('[data-testid="occupation-lock"]')!.textContent).toMatch(/^\s*Garrisoning .+: holding the city down until Peace with /);
+  expect(container.querySelector('[data-testid="occupation-lock"]')!.textContent).toMatch(/^\s*Garrisoning .+ until Peace with /);
   expect(container.querySelector('[data-testid="occupation-lock-note"]')!.textContent).toMatch(/people will not accept your rule while .+ still fights\. This unit cannot leave, shoot, or disband\.$/);
   expect(container.textContent).not.toContain('Needs orders');
   for (const label of ['Move', 'Ranged Attack', 'Auto-fire', 'Disband', 'Fortify', 'Skip', 'Auto-explore']) expect(labels.some((l) => l.startsWith(label)), label).toBe(false);

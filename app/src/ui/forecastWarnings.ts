@@ -79,27 +79,27 @@ export function occupiedCityName(view: PlayerView, unit: UnitView): string {
 export function occupationRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)} and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
 export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no orders until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: no orders until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `Garrisoning ${occupiedCityName(view, unit)}: holding the city down until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `Garrisoning ${occupiedCityName(view, unit)} until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** The muted line under the lead: the reason, and what the lock costs. */

@@ -144,13 +144,13 @@ it('refuses selecting an occupation-locked unit with a toast notice, and refuses
   useGame.getState().select({ kind: 'unit', id: unit.id });
   expect(useGame.getState().selection).toBeNull();
   expect(feel.invalid).toHaveBeenCalledTimes(1);
-  expect(useGame.getState().error).toMatch(/ is holding .+ down: no orders until Peace with .+\.$/);
+  expect(useGame.getState().error).toMatch(/ is garrisoning .+: no orders until Peace with .+\.$/);
   // Even if state directly holds the unit, move/disband commands refuse and queue nothing.
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   moveSelected({ q: unit.pos.q + 1, r: unit.pos.r });
   expect(useGame.getState().orders[0] ?? []).toEqual([]);
   expect(feel.invalid).toHaveBeenCalledTimes(2);
-  expect(useGame.getState().error).toMatch(/ is holding .+ down and cannot leave until Peace with .+\.$/);
+  expect(useGame.getState().error).toMatch(/ is garrisoning .+ and cannot leave until Peace with .+\.$/);
   toggleMoveSelected();
   disbandSelected();
   expect(useGame.getState().orders[0] ?? []).toEqual([]);
