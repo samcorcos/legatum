@@ -12,6 +12,7 @@ use legatum_client::combat_fx::{Pt, world};
 use legatum_client::intent::{PreviewTap, retaps_preview};
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
+use legatum_render::overlay::Marks;
 use legatum_render::pieces::{Focus, PieceFx};
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{Camera, Chunks, Effects, MapRenderer, Overlay, Pieces, build_with};
@@ -39,8 +40,8 @@ pub struct NativeMap {
     land: Land,
     /// The turn's marks over the land, read from the native session that plays the shown game, if any.
     overlay: Overlay,
-    /// The version of the session's marks the overlay shows, and whether units were on their way.
-    marks_seen: Option<(u64, bool)>,
+    /// The version of the session's marks the overlay shows, and what of the last turn was still playing.
+    marks_seen: Option<(u64, Playing)>,
     /// The last turn's fights, while they play.
     stage: Stage,
     /// What the stage's seconds count from.
@@ -456,8 +457,13 @@ impl NativeMap {
     /// new marks costs one lookup.
     fn sync_marks(&mut self, now: f64) {
         let handle = self.session();
-        let moving = self.stage.moving(now);
-        let version = handle.and_then(session::marks_version).map(|v| (v, moving));
+        let playing = Playing {
+            moves: self.stage.moving(now),
+            fights: handle.is_some_and(|h| self.stage.ahead(h, now) > 0.0),
+        };
+        let version = handle
+            .and_then(session::marks_version)
+            .map(|v| (v, playing));
         if version == self.marks_seen {
             return;
         }
@@ -466,9 +472,7 @@ impl NativeMap {
             .and_then(session::marks)
             .map(|(_, m)| m)
             .unwrap_or_default();
-        if moving {
-            marks.reach.clear();
-        }
+        playing.hold_back(&mut marks);
         self.overlay.set(marks);
         let subject = handle.map(session::subject).unwrap_or_default();
         if subject != self.subject.0 {
@@ -555,6 +559,27 @@ impl NativeMap {
         } else {
             self.glide = None;
             self.camera.center = to;
+        }
+    }
+}
+
+/// What of the last turn is still playing on the map.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Playing {
+    /// Units on their way.
+    moves: bool,
+    /// Fights one after another, as `legatum_map_fights` counts them.
+    fights: bool,
+}
+
+impl Playing {
+    /// Take off the marks that wait for it: the reach for the moves, the advisor's ring for the fights, as its tip does.
+    fn hold_back(self, marks: &mut Marks) {
+        if self.moves {
+            marks.reach.clear();
+        }
+        if self.fights {
+            marks.advisor = None;
         }
     }
 }
@@ -1311,6 +1336,25 @@ mod tests {
             );
             assert_eq!(last.map(|(_, tile)| tile), Some(other));
         }
+    }
+
+    /// The advisor's tip waits for the turn's fights, moves or none, and its ring on the map waits with it.
+    #[test]
+    fn the_advisors_ring_waits_for_the_fights_and_the_reach_for_the_moves() {
+        let tile = legatum_core::Hex::new(4, 4);
+        let shown = |moves, fights| {
+            let mut marks = Marks {
+                reach: vec![tile],
+                advisor: Some(tile),
+                ..Marks::default()
+            };
+            Playing { moves, fights }.hold_back(&mut marks);
+            (!marks.reach.is_empty(), marks.advisor.is_some())
+        };
+        assert_eq!(shown(false, false), (true, true));
+        assert_eq!(shown(false, true), (true, false), "a turn with only shots");
+        assert_eq!(shown(true, false), (false, true));
+        assert_eq!(shown(true, true), (false, false));
     }
 
     /// 60 refreshes a second for `seconds`, each submitting a frame if `submits(i)`.

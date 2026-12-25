@@ -615,7 +615,7 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   the fights have played, if it is out of sight and still selected; a second tap before then keeps the map still.
   A fight the camera goes to is placed half a tile below that middle (less when zoomed in close), which leaves its
   figures more room under the top bar. A city, unit or Settle site the player asks to see goes to that same middle, not
-  the screen's; a tap or drag on the World map still centres the point on the screen. The turn's summary and game moments wait until the fights are over or the player
+  the screen's; a tap or drag on the World map still centres the point on the screen. The turn's summary, game moments, and the advisor's tip and rings wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
   do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
   gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map has shown its first units plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
