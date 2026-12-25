@@ -151,21 +151,28 @@ pub fn is_score_game(view: &PlayerView) -> bool {
 /// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
 /// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
-    ranked_race(view, is_score_game(view))
+    ranked_race(view, is_score_game(view), false)
 }
 
 /// The race by VP in every game, a score game too: what the Age score check ranks by (TS `buildVpModel`).
 pub fn vp_race(view: &PlayerView) -> Vec<RaceTeam> {
-    ranked_race(view, false)
+    ranked_race(view, false, false)
 }
 
-fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
+/// Every team, eliminated ones too: the end screens' standings (TS `buildTracks` without `aliveOnly`), and with
+/// `score_game` `teamScores`, where eliminated teams come last.
+pub fn final_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
+    ranked_race(view, score_game, true)
+}
+
+fn ranked_race(view: &PlayerView, score_game: bool, eliminated: bool) -> Vec<RaceTeam> {
     let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
         s.members
             .iter()
             .filter_map(|m| view.players.iter().find(|p| p.id == *m))
             .collect()
     };
+    let alive = |team: TeamId| view.players.iter().any(|p| p.team == team && p.alive);
     let score_of = |s: &TeamStanding| -> (u32, u32) {
         let mut points = 0;
         let mut citizens = 0;
@@ -182,7 +189,7 @@ fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     let mut rows: Vec<(RaceTeam, u32)> = view
         .standings
         .iter()
-        .filter(|s| s.team == view.team || members(s).iter().any(|p| p.alive))
+        .filter(|s| eliminated || s.team == view.team || alive(s.team))
         .map(|s| {
             let (points, citizens) = score_of(s);
             let unmet = unmet_team(view, s.team);
@@ -220,8 +227,9 @@ fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     };
     if score_game {
         rows.sort_by(|(a, ac), (b, bc)| {
-            b.score
-                .cmp(&a.score)
+            alive(b.team)
+                .cmp(&alive(a.team))
+                .then(b.score.cmp(&a.score))
                 .then(b.vp.cmp(&a.vp))
                 .then(bc.cmp(ac))
                 .then(a.team.cmp(&b.team))
@@ -238,7 +246,10 @@ fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     for (i, (mut row, citizens)) in rows.into_iter().enumerate() {
         let tied = out.last().is_some_and(|p: &RaceTeam| {
             if score_game {
-                p.score == row.score && p.vp == row.vp && prev_citizens == citizens
+                alive(p.team) == alive(row.team)
+                    && p.score == row.score
+                    && p.vp == row.vp
+                    && prev_citizens == citizens
             } else {
                 cmp_progress(p, &row).is_eq() && p.vp == row.vp
             }
