@@ -1,6 +1,7 @@
 name: AI benchmark matrix
 
-# Manual paired legatum-sim benchmark fanned out across parallel 4-vCPU ubuntu-latest runners.
+# Manual paired legatum-sim benchmark fanned out across parallel 4-vCPU ubuntu-24.04-arm runners
+# (Microsoft Cobalt 100 / Neoverse N2 physical cores, bit-exact with x86_64).
 # Trigger with `gh workflow run ai-bench.yml -f candidate_ref=<branch> ...` or from the Actions tab.
 on:
   workflow_dispatch:
@@ -87,7 +88,7 @@ jobs:
   build:
     # The two simulators build at the same time, each on its own runner.
     name: Build ${{ matrix.role }} legatum-sim
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       matrix:
@@ -112,6 +113,7 @@ jobs:
       base_config_hash: ${{ steps.plan.outputs.base_config_hash }}
       baseline_sha: ${{ steps.ref.outputs.base }}
       candidate_sha: ${{ steps.ref.outputs.cand }}
+      baseline_sim_hash: ${{ steps.ref.outputs.base_sim_hash }}
     steps:
       - name: Checkout ${{ matrix.role }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -119,14 +121,28 @@ jobs:
           ref: ${{ matrix.ref }}
           persist-credentials: false
 
-      - name: Resolve SHA
+      - name: Resolve SHA and sim content hash
         id: ref
         env:
           ROLE: ${{ matrix.role }}
         run: |
+          set -euo pipefail
           sha=$(git rev-parse HEAD)
+          # Content hash of simulation-affecting paths so non-sim commits (UI, docs, art, tests)
+          # reuse compiled binaries and cached baseline shards instead of busting the 10 GB cache.
+          sim_hash=$(git ls-tree -r --full-tree HEAD -- \
+            crates/core/src crates/core/Cargo.toml \
+            crates/ai/src crates/ai/Cargo.toml \
+            crates/sim/src crates/sim/Cargo.toml \
+            crates/wasm/src crates/wasm/build.rs crates/wasm/Cargo.toml \
+            crates/archive/src crates/archive/Cargo.toml \
+            crates/analysis/src crates/analysis/Cargo.toml \
+            Cargo.toml Cargo.lock rust-toolchain.toml | sha256sum | cut -c1-24)
+          test -n "$sim_hash"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "sim_hash=$sim_hash" >> "$GITHUB_OUTPUT"
           echo "$ROLE=$sha" >> "$GITHUB_OUTPUT"
+          echo "${ROLE}_sim_hash=$sim_hash" >> "$GITHUB_OUTPUT"
 
       - name: Validate inputs and build unsigned-safe shard plan
         id: plan
@@ -237,12 +253,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/ai-bench-cache/legatum-sim
-          key: ai-bench-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sha }}
+          key: ai-bench-bin-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sim_hash }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.bin_cache.outputs.cache-hit != 'true'
         with:
-          key: ai-bench-sim
+          key: ai-bench-sim-thinlto
 
       - name: Build legatum-sim
         env:
@@ -250,13 +266,17 @@ jobs:
           BIN: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
           BIN_HIT: ${{ steps.bin_cache.outputs.cache-hit }}
           SHA: ${{ steps.ref.outputs.sha }}
+          SIM_HASH: ${{ steps.ref.outputs.sim_hash }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/ai-bench-cache /tmp/ai-bench-bins
           if [ "$BIN_HIT" = "true" ] && [ -s "$CACHED" ]; then
-            echo "[cache hit] reusing compiled legatum-sim for ${SHA}"
+            echo "[cache hit] reusing compiled legatum-sim for ${SHA} (sim=${SIM_HASH})"
           else
-            cargo build --release -p legatum-sim
+            # Parallel ThinLTO (~9-11% faster 6p Hard sims) + Neoverse N2 codegen on Cobalt 100.
+            # Uses `--config` rather than a named profile so older baseline_ref commits also build.
+            export RUSTFLAGS="-C target-cpu=neoverse-n2"
+            cargo build --release --config 'profile.release.lto="thin"' -p legatum-sim --bin legatum-sim
             cp target/release/legatum-sim "$CACHED"
           fi
           cp "$CACHED" "$BIN"
@@ -290,7 +310,7 @@ jobs:
   run:
     name: Shard ${{ matrix.item.shard }}
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -310,7 +330,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/shard-cache/base.json
-          key: ai-bench-base-v1-${{ needs.build.outputs.baseline_sha }}-${{ needs.build.outputs.base_config_hash }}-s${{ matrix.item.seed }}-g${{ needs.build.outputs.games_per_shard }}
+          key: ai-bench-base-v2-${{ needs.build.outputs.baseline_sim_hash }}-${{ needs.build.outputs.base_config_hash }}-s${{ matrix.item.seed }}-g${{ needs.build.outputs.games_per_shard }}
 
       - name: Run paired games for shard ${{ matrix.item.shard }}
         env:
@@ -389,7 +409,7 @@ jobs:
   summarize:
     name: Summarize paired results
     needs: [build, run]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
