@@ -821,9 +821,10 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           // The usual column can't even clear what the step is about: a city's banner gives way before that does.
           const musts = every.filter(isMust);
           if (!slotFits(musts)) passes.push(musts);
-          search: for (const rects of passes) {
+          // Out from under the banner, any free edge of the map comes before a place beside a panel, which is mid-map.
+          search: for (const beside of pastBanner ? [[], panels] : [panels]) for (const rects of passes) {
             for (const edgeTop of edgeTops) {
-              const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, panels);
+              const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, beside);
               if (candidate !== null) {
                 nextLeft = candidate;
                 next = edgeTop === home ? null : edgeTop;
