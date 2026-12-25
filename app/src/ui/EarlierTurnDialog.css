@@ -1,7 +1,7 @@
 /* "Load an earlier turn": one row per kept turn, the chosen one marked; the list scrolls on a short window. */
 .earlier-turn-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
   /* Rows are 44px apart. A full list ends halfway down a row, so it is plain that more turns follow. */
-  max-height: calc(23px + round(down, min(290px, 48dvh) - 23px, 44px));
+  max-height: calc(23px + round(down, min(290px, 47dvh) - 23px, 44px));
   padding: 3px; margin: 1px -3px -3px; } /* room for a row's focus ring, which the list would clip */
 .earlier-turn-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px;
   border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font: 400 15px/1.3 var(--sans); }
