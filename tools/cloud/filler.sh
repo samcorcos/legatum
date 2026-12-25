@@ -12,8 +12,8 @@
 #   {"id": "climb-g7", "priority": 10,                lower number runs first (default 50)
 #    "commit": "<sha>",                               optional: build at this commit (submit --commit REF ships the objects)
 #    "build": ["cargo","build","--profile","sim","-p","legatum-sim","--example","war_suite"],   run in the checkout
-#    "argv": ["target/sim/examples/war_suite","--brain","hard","--ai-params","arms.json","--report","report.json"],
-#    "inputs": {"arms.json": "<inline JSON or text>"},  written into the batch directory before argv runs
+#    "argv": ["target/sim/examples/war_suite","--brain","hard","--ai-params","params.json","--report","report.json"],
+#    "inputs": {"params.json": "<inline JSON or text>"},  written into the batch directory before argv runs
 #    "env": {"RAYON_NUM_THREADS": "64"},               default RAYON_NUM_THREADS is every core; the filler yields anyway
 #    "outputs": ["report.json"],                       relative to the batch directory; uploaded to results/<id>/
 #    "timeout_s": 7200}

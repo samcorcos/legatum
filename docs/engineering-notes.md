@@ -59,7 +59,7 @@ Lessons from the development of a deterministic Rust strategy game, selected fro
 ## 2026-10-21: Era objectives count gains from the last era score (R1, R2, `objective_seek`): the old counts cannot be kept, and the calibration is coupled
 
 - **R1 and R2 on the level counts broke pacing:** median 479 turns, 46 of 256 games at the 600-turn cap (control then 303, 0), though era scores per empire barely moved (2.52 against 2.61). Master's winners were made by stacking: 310 of 2,048 empires scored all six eras and the best empire of a game did in 188 of 256 games (with R1: 100 and 87).
-- **The calibration is coupled across eras.** Scoring any era restarts the count of every older open era, so easing late eras (pace) lowered era-2 scoring from 51% to 46% with era 2's own pool unchanged. Four passes of `tools/sim/era-objectives.sh` (3 minutes each) landed at median 318 turns, 49% of entrants scoring, 0 same-turn double scores.
+- **The calibration is coupled across eras.** Scoring any era restarts the count of every older open era, so easing late eras (pace) lowered era-2 scoring from 51% to 46% with era 2's own pool unchanged. Four passes of `tools/sim/era-objectives.sh`, since deleted (3 minutes each) landed at median 318 turns, 49% of entrants scoring, 0 same-turn double scores.
 - **The AI's objective pursuit barely changes what is met** (drawn and pursued minus drawn and not pursued: about 0 for Expand and Fight, +11 at most for one Build kind, Castle), so about 27% of the pool is met by accident, 34% for Fight. It does cost game length: `objective_seek` 0 is 18 turns slower (336 against 318).
 
 ## 2026-10-21: Peace-then-war is 28% of all AI wars, not only Sparta's capture cycle; pricing the redeclaration cut it by 40%
