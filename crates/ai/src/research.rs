@@ -900,7 +900,7 @@ impl Planner<'_> {
         let mut own_regions = std::collections::BTreeSet::new();
         for city in &self.ctx.own_cities {
             if let Some(i) = v.index(city.pos)
-                && let Some(r) = self.ctx.land_region[i]
+                && let Some(r) = self.ctx.land_region_of(i)
             {
                 own_regions.insert(r);
             }
@@ -909,7 +909,7 @@ impl Planner<'_> {
             for u in &v.units {
                 if u.owner == v.me
                     && let Some(i) = v.index(u.pos)
-                    && let Some(r) = self.ctx.land_region[i]
+                    && let Some(r) = self.ctx.land_region_of(i)
                 {
                     own_regions.insert(r);
                 }
@@ -931,7 +931,7 @@ impl Planner<'_> {
             let h = hex_at(i);
             let touches_own = h.neighbors().into_iter().any(|nb| {
                 v.index(nb)
-                    .and_then(|ni| self.ctx.land_region[ni])
+                    .and_then(|ni| self.ctx.land_region_of(ni))
                     .is_some_and(|r| own_regions.contains(&r))
             });
             if touches_own {
@@ -962,7 +962,7 @@ impl Planner<'_> {
                         seen[ni] = true;
                         queue.push_back(ni);
                     }
-                } else if let Some(r) = self.ctx.land_region[ni]
+                } else if let Some(r) = self.ctx.land_region_of(ni)
                     && !own_regions.contains(&r)
                 {
                     reaches_other_land = true;

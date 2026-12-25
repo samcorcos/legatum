@@ -1528,28 +1528,29 @@ pub fn resolve_ranged(
             combat::city_can_fire(data::has_building(&c.buildings, BuildingKind::Walls), c.hp)
         };
         for city in state.cities.values().filter(fires) {
-            let any_in_range = state.units.values().any(|u| {
-                is_military(u.kind)
-                    && (1..=2).contains(&city.pos.distance(u.pos))
-                    && is_threat(state, city.owner, u.owner)
-            });
-            if !any_in_range {
-                continue;
-            }
-            let v = vision
-                .entry(state.team_of(city.owner))
-                .or_default()
-                .get_or_insert_with(|| visibility::visible_tiles(state, state.team_of(city.owner)));
-            let target = state
+            let mut candidates: Vec<&crate::state::Unit> = state
                 .units
                 .values()
                 .filter(|u| {
                     is_military(u.kind)
                         && (1..=2).contains(&city.pos.distance(u.pos))
                         && is_threat(state, city.owner, u.owner)
-                        && state.map.index(u.pos).is_some_and(|i| v.get(i))
                 })
-                .min_by_key(|u| (u.hp, u.id));
+                .collect();
+            if candidates.is_empty() {
+                continue;
+            }
+            candidates.sort_by_key(|u| (u.hp, u.id));
+            let team = state.team_of(city.owner);
+            let target = candidates.into_iter().find(|u| {
+                let slot = vision.entry(team).or_default();
+                if slot.is_none() && visibility::quick_unit_sees(state, Some(city.pos), team, u.pos)
+                {
+                    return true;
+                }
+                let v = slot.get_or_insert_with(|| visibility::visible_tiles(state, team));
+                state.map.index(u.pos).is_some_and(|i| v.get(i))
+            });
             let Some(u) = target else { continue };
             let attack = combat::city_defense_for_rules(
                 state.setup.rule_experiments,

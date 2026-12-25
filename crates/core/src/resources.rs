@@ -514,6 +514,137 @@ pub fn exportable_spare(state: &GameState, p: PlayerId, resource: Resource) -> i
         .max(0)
 }
 
+/// [`exportable_spare`] for every alive player and strategic resource in one pass over the map,
+/// cities, units, and aircraft (using precomputed `effective_resource_transfers`).
+pub(crate) fn exportable_spare_all(
+    state: &GameState,
+    transfers: &[(PlayerId, PlayerId, Resource, i32, u32)],
+) -> BTreeMap<PlayerId, [i32; Resource::ALL.len()]> {
+    let n_players = state.players.len();
+    let mut alive = vec![false; n_players];
+    let mut known_strategic = vec![[false; Resource::ALL.len()]; n_players];
+    for p in &state.players {
+        let idx = p.id.0 as usize;
+        if idx < n_players && p.alive {
+            alive[idx] = true;
+            for r in Resource::STRATEGIC {
+                known_strategic[idx][r as usize] = known_to(r, &p.techs);
+            }
+        }
+    }
+    let mut deposit_totals = vec![[0i32; Resource::ALL.len()]; n_players];
+    let faction_rules_off = state.setup.rule_experiments.faction_rules_off;
+    for (i, t) in state.map.tiles.iter().enumerate() {
+        let Some(resource) = t.resource else {
+            continue;
+        };
+        let Some(owner) = t.owner else {
+            continue;
+        };
+        let idx = owner.0 as usize;
+        if idx >= n_players || !alive[idx] || !known_strategic[idx][resource as usize] {
+            continue;
+        }
+        let at = state.map.hex_at(i);
+        let centre = t
+            .city
+            .and_then(|c| state.cities.get(&c))
+            .is_some_and(|c| c.pos == at);
+        if !centre && tile_occupied_by_enemy(state, owner, at) {
+            continue;
+        }
+        let res_imp = crate::improvements::has_resource_improvement(t, resource);
+        deposit_totals[idx][resource as usize] += deposit_supply(
+            state.players[idx].faction,
+            faction_rules_off,
+            (res_imp && !t.pillaged) || centre,
+        );
+    }
+    let mut net_transfer = vec![[0i32; Resource::ALL.len()]; n_players];
+    let mut exported = vec![[0i32; Resource::ALL.len()]; n_players];
+    for &(from, to, resource, amount, _) in transfers {
+        let fi = from.0 as usize;
+        if fi < n_players && alive[fi] {
+            net_transfer[fi][resource as usize] -= amount;
+            exported[fi][resource as usize] += amount;
+        }
+        let ti = to.0 as usize;
+        if ti < n_players && alive[ti] {
+            net_transfer[ti][resource as usize] += amount;
+        }
+    }
+    let mut used = vec![[0i32; Resource::ALL.len()]; n_players];
+    let mut reserved_counts = vec![[0i32; Resource::ALL.len()]; n_players];
+    for c in state.cities.values() {
+        let idx = c.owner.0 as usize;
+        if idx >= n_players || !alive[idx] {
+            continue;
+        }
+        let p = &state.players[idx];
+        for tier in SUPPLY_TIERS {
+            if data::has_building(&c.buildings, tier)
+                && let Some(r) = building_need_for(p, tier)
+            {
+                used[idx][r as usize] += 1;
+            }
+        }
+        if let Some(r) = c.producing.and_then(|item| item_need_for(p, item)) {
+            reserved_counts[idx][r as usize] += 1;
+        }
+    }
+    for u in state.units.values() {
+        let idx = u.owner.0 as usize;
+        if idx >= n_players || !alive[idx] {
+            continue;
+        }
+        if let Some(r) = unit_need(u.kind) {
+            used[idx][r as usize] += 1;
+        }
+        if u.siege
+            && let Some(r) = siege_need()
+        {
+            used[idx][r as usize] += 1;
+        }
+    }
+    for a in &state.aircraft {
+        let Some(c) = state.cities.get(&a.city) else {
+            continue;
+        };
+        let idx = c.owner.0 as usize;
+        if idx < n_players
+            && alive[idx]
+            && let Some(r) = unit_need(a.kind)
+        {
+            used[idx][r as usize] += 1;
+        }
+    }
+    let mut out = BTreeMap::new();
+    for p in &state.players {
+        let idx = p.id.0 as usize;
+        if idx >= n_players || !alive[idx] {
+            continue;
+        }
+        let mut counts = [0i32; Resource::ALL.len()];
+        for r in Resource::STRATEGIC {
+            if !known_strategic[idx][r as usize] {
+                continue;
+            }
+            if levied(state, p.id, r) {
+                counts[r as usize] = 0;
+                continue;
+            }
+            let dep = deposit_totals[idx][r as usize];
+            let sup = (dep + net_transfer[idx][r as usize]).max(0);
+            let sp = sup - used[idx][r as usize] - reserved_counts[idx][r as usize];
+            let rem_dep = (dep - exported[idx][r as usize]).max(0);
+            counts[r as usize] = sp.min(rem_dep).max(0);
+            debug_assert_eq!(counts[r as usize], exportable_spare(state, p.id, r));
+        }
+        out.insert(p.id, counts);
+    }
+    out
+}
+
 /// Public spare strategic supply of `target` as seen by `viewer`: populated only when deals are on,
 /// `target` is alive, the two teams have met (or are the same team), and both empires have
 /// revealed the resource.
@@ -794,6 +925,7 @@ pub(crate) struct ViewSupply {
     supplied: [i32; Resource::ALL.len()],
     in_use: [i32; Resource::ALL.len()],
     reserved: [i32; Resource::ALL.len()],
+    deposits: Vec<Deposit>,
 }
 
 impl ViewSupply {
@@ -801,6 +933,7 @@ impl ViewSupply {
         let mut supplied_counts = [0; Resource::ALL.len()];
         let mut used_counts = [0; Resource::ALL.len()];
         let mut reserved_counts = [0; Resource::ALL.len()];
+        let mut deposits_list = Vec::new();
         let p = state.player(player);
         let faction_rules_off = state.setup.rule_experiments.faction_rules_off;
         let mut known_strategic = [false; Resource::ALL.len()];
@@ -820,15 +953,21 @@ impl ViewSupply {
                 .city
                 .and_then(|c| state.cities.get(&c))
                 .is_some_and(|c| c.pos == at);
-            if !centre && tile_occupied_by_enemy(state, player, at) {
-                continue;
-            }
+            let blocked = !centre && tile_occupied_by_enemy(state, player, at);
             let res_imp = crate::improvements::has_resource_improvement(t, resource);
-            supplied_counts[resource as usize] += deposit_supply(
-                p.faction,
-                faction_rules_off,
-                (res_imp && !t.pillaged) || centre,
-            );
+            let mined = (res_imp && !t.pillaged) || centre;
+            deposits_list.push(Deposit {
+                resource,
+                at,
+                city: t.city,
+                mined,
+                pillaged: !centre && res_imp && t.pillaged,
+                blocked,
+            });
+            if !blocked {
+                supplied_counts[resource as usize] +=
+                    deposit_supply(p.faction, faction_rules_off, mined);
+            }
         }
         // Active strategic resource leases (exports capped at own deposit supply).
         for (from, to, resource, amount, _) in effective_resource_transfers(state) {
@@ -884,6 +1023,7 @@ impl ViewSupply {
             supplied: supplied_counts,
             in_use: used_counts,
             reserved: reserved_counts,
+            deposits: deposits_list,
         }
     }
 
@@ -1520,8 +1660,88 @@ pub struct DepositView {
 }
 
 pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
+    supply_views_detail(state, p, None, true)
+}
+
+pub(crate) fn supply_views_detail(
+    state: &GameState,
+    p: PlayerId,
+    view_supply: Option<&ViewSupply>,
+    full: bool,
+) -> Vec<SupplyView> {
     let player = state.player(p);
-    let deposits = deposits(state, p);
+    let faction_rules_off = state.setup.rule_experiments.faction_rules_off;
+    let map_deposits = |list: &[Deposit], resource: Resource| -> Vec<DepositView> {
+        list.iter()
+            .filter(|d| d.resource == resource)
+            .map(|d| DepositView {
+                hex: d.at,
+                city: d.city,
+                mined: d.mined,
+                pillaged: d.pillaged,
+                blocked: d.blocked,
+                supply: if d.blocked {
+                    0
+                } else {
+                    deposit_supply(player.faction, faction_rules_off, d.mined)
+                },
+            })
+            .collect()
+    };
+    if !full {
+        let owned_supply;
+        let vs = match view_supply {
+            Some(vs) => {
+                debug_assert_eq!(vs.player, p);
+                vs
+            }
+            None => {
+                owned_supply = ViewSupply::new(state, p);
+                &owned_supply
+            }
+        };
+        return Resource::STRATEGIC
+            .into_iter()
+            .map(|resource| {
+                let supplied_total = vs.supplied[resource as usize];
+                let used_total = vs.in_use[resource as usize];
+                let reserved_total = vs.reserved[resource as usize];
+                let idle_count = player
+                    .supply
+                    .iter()
+                    .filter(|x| x.resource == resource && x.idle)
+                    .count();
+                SupplyView {
+                    deposits: map_deposits(&vs.deposits, resource),
+                    resource,
+                    revealed_by: stats(resource).revealed_by,
+                    revealed: known_to(resource, &player.techs),
+                    spare: supplied_total - used_total - reserved_total,
+                    supplied: Breakdown {
+                        total: supplied_total,
+                        parts: Vec::new(),
+                    },
+                    used: Breakdown {
+                        total: used_total,
+                        parts: Vec::new(),
+                    },
+                    idle: vec![String::new(); idle_count],
+                    held: Vec::new(),
+                }
+            })
+            .collect();
+    }
+    let owned_deposits;
+    let deposits: &[Deposit] = match view_supply {
+        Some(vs) => {
+            debug_assert_eq!(vs.player, p);
+            &vs.deposits
+        }
+        None => {
+            owned_deposits = deposits(state, p);
+            &owned_deposits
+        }
+    };
     let users = current_users(state, p);
     let transfers = effective_resource_transfers(state);
     Resource::STRATEGIC
@@ -1545,11 +1765,7 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
                     };
                     supplied.add(
                         format!("{r} near {}{suffix}", city_name(state, d.city)),
-                        deposit_supply(
-                            player.faction,
-                            state.setup.rule_experiments.faction_rules_off,
-                            d.mined,
-                        ),
+                        deposit_supply(player.faction, faction_rules_off, d.mined),
                     );
                 }
             }
@@ -1611,7 +1827,9 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
                 .filter(|x| x.resource == resource && x.idle)
                 .collect();
             idle.sort_by_key(|x| std::cmp::Reverse((x.since, x.user)));
-            let held: Vec<String> = reserved(state, p, resource, None)
+            let reserved_items = reserved(state, p, resource, None);
+            let reserved_len = reserved_items.len() as i32;
+            let held: Vec<String> = reserved_items
                 .into_iter()
                 .map(|(c, item)| {
                     format!(
@@ -1622,32 +1840,11 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
                 })
                 .collect();
             SupplyView {
-                deposits: deposits
-                    .iter()
-                    .filter(|d| d.resource == resource)
-                    .map(|d| DepositView {
-                        hex: d.at,
-                        city: d.city,
-                        mined: d.mined,
-                        pillaged: d.pillaged,
-                        blocked: d.blocked,
-                        supply: if d.blocked {
-                            0
-                        } else {
-                            deposit_supply(
-                                player.faction,
-                                state.setup.rule_experiments.faction_rules_off,
-                                d.mined,
-                            )
-                        },
-                    })
-                    .collect(),
+                deposits: map_deposits(deposits, resource),
                 resource,
                 revealed_by: stats(resource).revealed_by,
                 revealed: known_to(resource, &player.techs),
-                spare: supplied.total
-                    - used.total
-                    - reserved(state, p, resource, None).len() as i32,
+                spare: supplied.total - used.total - reserved_len,
                 supplied,
                 used,
                 idle: idle.iter().map(|x| user_label(state, x.user)).collect(),

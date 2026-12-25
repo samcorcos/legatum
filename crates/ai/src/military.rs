@@ -483,7 +483,7 @@ impl Planner<'_> {
             // ordinary strike and assault passes can stage there and keep their own timing.
             let blocked = c.pos.ring(1).into_iter().all(|h| {
                 v.index(h).is_none_or(|i| {
-                    self.ctx.land_region[i].is_none()
+                    !self.ctx.is_passable_land(i)
                         || self.ctx.move_cost(h).is_none()
                         || self.ctx.occupied[i]
                 })
@@ -566,7 +566,7 @@ impl Planner<'_> {
                 self.ctx.move_cost(h).is_some()
                     && !self.ctx.hostile_at[i]
                     && !self.ctx.neutral_at[i]
-                    && self.ctx.land_region[i].is_some()
+                    && self.ctx.is_passable_land(i)
             })
         };
         let starts: Vec<Hex> = city
@@ -2222,17 +2222,18 @@ impl Planner<'_> {
 
     /// A tile the unit may stand on: not reserved, and not held by another friendly military
     /// unit or anything hostile.
+    #[inline]
     pub(crate) fn free_tile_for(&self, u: &UnitView, h: Hex) -> bool {
-        if h == u.pos {
-            return !self.mil_dest.contains(&h);
-        }
         let Some(i) = self.ctx.view.index(h) else {
             return false;
         };
+        if h == u.pos {
+            return !self.mil_dest.contains_index(i);
+        }
         !self.ctx.occupied[i]
-            && self.ctx.move_costs[i].is_some()
-            && self.ctx.reachable(u.pos, h)
-            && !self.mil_dest.contains(&h)
+            && self.ctx.move_costs[i] != 0
+            && !self.mil_dest.contains_index(i)
+            && self.ctx.reachable_to_index(u.pos, i)
     }
 
     pub(crate) fn hold_or_upgrade(&mut self, u: &UnitView) {
@@ -4349,7 +4350,9 @@ impl Planner<'_> {
         }
         let cost_idx = |_ai: usize, bi: usize| {
             let h = map.hex_at(bi);
-            self.ctx.move_costs[bi].filter(|_| self.free_tile_for(u, h))
+            self.ctx
+                .move_cost_at(bi)
+                .filter(|_| self.free_tile_for(u, h))
         };
         let index = map.index(to);
         let blocked = |set: &std::cell::OnceCell<Vec<bool>>| {

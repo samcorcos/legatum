@@ -509,10 +509,10 @@ impl Planner<'_> {
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
         // Own units (one owner) on one view: one entry rule for every route.
         let target_team = v.team_of(city.owner);
-        let at_war = prospective.teams_at_war(prospective.team, target_team);
         let can_embark = prospective.can_embark_coast(v.me);
         let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
-        let regions = self.movement_regions_for(prospective, target_team, &entry);
+        let (region_slot, regions) = self.movement_regions_for(prospective, target_team, &entry);
+        let walk_turns_memo = self.shared_walk_turns.unwrap_or(&self.assault_walk_turns);
         let mut force = Vec::new();
         let mut candidates: Vec<(i32, i32, Hex, usize)> = Vec::new();
         for u in units {
@@ -538,26 +538,34 @@ impl Planner<'_> {
                 }
             };
             candidates.clear();
-            for h in city.pos.within_iter(max_ring) {
-                let dist_city = city.pos.distance(h);
-                if dist_city < 1 || dist_city > max_ring {
-                    continue;
-                }
+            let mut consider = |h: Hex| {
                 let Some(i) = v.index(h) else {
-                    continue;
+                    return;
                 };
                 if taken.contains(&i)
                     || (h != u.pos && blocked[i])
                     || v.tiles[i].terrain.and_then(|t| t.move_cost()).is_none()
                 {
-                    continue;
+                    return;
                 }
                 if u.owner == v.me && u_region != 0 && h != u.pos && regions[i] != u_region {
-                    continue;
+                    return;
                 }
                 let b = bound(h);
                 if b <= approach {
                     candidates.push((b, h.distance(u.pos), h, i));
+                }
+            };
+            if max_ring == 1 {
+                for h in city.pos.neighbors() {
+                    consider(h);
+                }
+            } else {
+                for h in city.pos.within_iter(max_ring) {
+                    let dist_city = city.pos.distance(h);
+                    if dist_city >= 1 && dist_city <= max_ring {
+                        consider(h);
+                    }
                 }
             }
             // Best (turns, distance, tile): in bound order, a candidate whose bound tuple is
@@ -576,8 +584,8 @@ impl Planner<'_> {
                     }
                     let Some(from_idx) = u_idx else { continue };
                     let max_turns = tile.map_or(approach, |(bt, _, _, _)| bt.min(approach));
-                    let cache_key = (target_team, at_war, from_idx, hi, u.max_moves);
-                    let cached = self.assault_walk_turns.borrow().get(&cache_key).copied();
+                    let cache_key = (region_slot, from_idx, hi, u.max_moves);
+                    let cached = walk_turns_memo.borrow().get(&cache_key).copied();
                     let found = match cached {
                         Some(crate::scripted::WalkTurnEntry::Exact(res)) => res,
                         Some(crate::scripted::WalkTurnEntry::Beyond(limit))
@@ -594,14 +602,14 @@ impl Planner<'_> {
                                 match path {
                                     Some(path) => {
                                         let res = walk_turns(v, u, &path);
-                                        self.assault_walk_turns.borrow_mut().insert(
+                                        walk_turns_memo.borrow_mut().insert(
                                             cache_key,
                                             crate::scripted::WalkTurnEntry::Exact(res),
                                         );
                                         res
                                     }
                                     None => {
-                                        self.assault_walk_turns.borrow_mut().insert(
+                                        walk_turns_memo.borrow_mut().insert(
                                             cache_key,
                                             crate::scripted::WalkTurnEntry::Beyond(max_turns),
                                         );
@@ -611,7 +619,7 @@ impl Planner<'_> {
                             } else {
                                 let path = prospective.movement_path_with(&entry, u.pos, h);
                                 let res = path.and_then(|path| walk_turns(v, u, &path));
-                                self.assault_walk_turns
+                                walk_turns_memo
                                     .borrow_mut()
                                     .insert(cache_key, crate::scripted::WalkTurnEntry::Exact(res));
                                 res
@@ -1376,7 +1384,7 @@ mod sparta_wound_tests {
 
         let p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         let entry = view.entry_table(ME, UnitKind::Spearman);
-        let regions = p.movement_regions_for(&view, enemy_team, &entry);
+        let (_, regions) = p.movement_regions_for(&view, enemy_team, &entry);
 
         let left_a = off(2, 2);
         let left_b = off(4, 7);
@@ -1397,7 +1405,7 @@ mod sparta_wound_tests {
         // Under prospective war, the enemy-owned tile opens up and joins left_a's region.
         let war_view = p.war_view_with(enemy_team).unwrap();
         let war_entry = war_view.entry_table(ME, UnitKind::Spearman);
-        let war_regions = p.movement_regions_for(&war_view, enemy_team, &war_entry);
+        let (_, war_regions) = p.movement_regions_for(&war_view, enemy_team, &war_entry);
         assert_eq!(
             war_regions[view.index(left_a).unwrap()],
             war_regions[ci],

@@ -121,14 +121,15 @@ pub struct Ctx<'a> {
     /// Settling score per tile index, None where a city may not (or should not) be founded.
     /// Computed on first use: many planning passes (prospective planners) never read it.
     pub site_score: LazySites<'a>,
-    /// Connected components of explored, passable land. Unknown shortcuts are not proof of
-    /// reachability: the engine validates a move against the real terrain, even in fog.
-    pub(crate) land_region: Vec<Option<usize>>,
-    /// Connected components of explored tiles passable to our units (`move_costs.is_some()`):
+    /// Connected components of explored, passable land (lazy when embarked; identical to
+    /// `move_region` before Currency). Encoded as `0 = None`, `root + 1 = Some(root)`.
+    land_region: std::cell::OnceCell<Vec<u32>>,
+    /// Connected components of explored tiles passable to our units (`move_costs != 0`):
     /// matches `land_region` before Currency and includes Coast crossings once embarked.
-    pub(crate) move_region: Vec<Option<usize>>,
-    /// `move_cost` per tile (the passability behind `move_region`).
-    pub(crate) move_costs: Vec<Option<i32>>,
+    /// Encoded as `0 = None`, `root + 1 = Some(root)`.
+    move_region: Vec<u32>,
+    /// `move_cost` per tile (`0` = impassable, else step cost).
+    pub(crate) move_costs: Vec<u8>,
     /// Known landmarks with their tile owner (typically 0-9 per map), avoiding full-map scans.
     pub landmarks: Vec<(Option<PlayerId>, legatum_core::landmarks::Landmark)>,
     /// `view.passage_allowed(me, Spearman, owner)` for every owner (the view is fixed for this
@@ -141,64 +142,114 @@ impl<'a> Ctx<'a> {
         Self::with_city_fire(view, true)
     }
 
+    /// Tactical-only context (`ScriptedBrain::tactical_orders` and `campaign_plan`): skips
+    /// settlement- and diplomacy-only tables (`peace_armies`, `landmarks`, `settler_danger`).
+    pub(crate) fn for_tactics(view: &'a PlayerView) -> Self {
+        Self::build(view, true, None, true)
+    }
+
     /// Versioned Proxy policies remain a fixed benchmark opponent.
     pub(crate) fn for_proxy(view: &'a PlayerView) -> Self {
         Self::with_city_fire(view, false)
     }
 
     fn with_city_fire(view: &'a PlayerView, city_fire: bool) -> Self {
-        Self::build(view, city_fire, None)
+        Self::build(view, city_fire, None, false)
     }
 
     /// A context for a prospective view of `parent`'s (the same tiles, only diplomatic
     /// relations changed): the frontier is the parent's, and so are the land regions
     /// wherever passability came out the same.
     pub(crate) fn prospective(view: &'a PlayerView, parent: &Ctx<'_>) -> Self {
-        Self::build(view, true, Some(parent))
+        Self::build(view, true, Some(parent), false)
     }
 
-    fn build(view: &'a PlayerView, city_fire: bool, parent: Option<&Ctx<'_>>) -> Self {
+    fn build(
+        view: &'a PlayerView,
+        city_fire: bool,
+        parent: Option<&Ctx<'_>>,
+        tactical: bool,
+    ) -> Self {
         let me = view.me;
         let mut hostile = [true; 256];
+        let mut friendly_rel = [false; 256];
         for p in &view.players {
-            hostile[p.id.0 as usize] = view.at_war(me, p.id);
+            let idx = p.id.0 as usize;
+            hostile[idx] = view.at_war(me, p.id);
+            friendly_rel[idx] = view.same_team(me, p.id) || view.allied(me, p.id);
         }
         hostile[me.0 as usize] = false;
+        friendly_rel[me.0 as usize] = true;
 
-        let mut own_units: Vec<&UnitView> = view.units.iter().filter(|u| u.owner == me).collect();
-        own_units.sort_by_key(|u| u.id);
-        let mut own_cities: Vec<&CityView> = view
-            .cities
-            .iter()
-            .filter(|c| c.owner == me && c.detail.is_some())
-            .collect();
-        own_cities.sort_by_key(|c| c.id);
-        let mut enemy_units: Vec<&UnitView> = view
-            .units
-            .iter()
-            .filter(|u| hostile[u.owner.0 as usize])
-            .collect();
-        enemy_units.sort_by_key(|u| u.id);
-        // Everything in `enemy_units` is at war with us; barbarians threaten nothing of the Celts.
         let spared = view.barbarians_spare_me();
-        let threat_units: Vec<&UnitView> = enemy_units
-            .iter()
-            .copied()
-            .filter(|u| !(spared && u.owner.is_barbarian()))
-            .collect();
-        let mut peace_armies: Vec<&UnitView> = view
-            .units
-            .iter()
-            .filter(|u| {
-                u.military
-                    && u.kind != UnitKind::Scout
-                    && !u.owner.is_barbarian()
-                    && !view.same_team(me, u.owner)
-                    && !view.allied(me, u.owner)
-                    && !view.at_war(me, u.owner)
-            })
-            .collect();
+        let n = view.tiles.len();
+        let mut own_units: Vec<&UnitView> = Vec::new();
+        let mut enemy_units: Vec<&UnitView> = Vec::new();
+        let mut threat_units: Vec<&UnitView> = Vec::new();
+        let mut peace_armies: Vec<&UnitView> = Vec::new();
+        let mut friendly_military_at = vec![false; n];
+        let mut hostile_at = vec![false; n];
+        let mut neutral_at = vec![false; n];
+        let mut occupied = vec![false; n];
+        let mut danger = vec![false; n];
+
+        for u in &view.units {
+            let owner_idx = u.owner.0 as usize;
+            let is_hostile = hostile[owner_idx];
+            if u.owner == me {
+                own_units.push(u);
+            }
+            if is_hostile {
+                enemy_units.push(u);
+                if !(spared && u.owner.is_barbarian()) {
+                    threat_units.push(u);
+                }
+            } else if !tactical
+                && u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && !friendly_rel[owner_idx]
+            {
+                peace_armies.push(u);
+            }
+            let Some(i) = view.index(u.pos) else { continue };
+            if is_hostile {
+                hostile_at[i] = true;
+                occupied[i] = true;
+                // Barbarians never attack the Celts: their camps' units are targets, not danger.
+                if u.military && u.kind != UnitKind::Scout && !(u.owner.is_barbarian() && spared) {
+                    for h in u.pos.within_iter(2) {
+                        if let Some(j) = view.index(h) {
+                            danger[j] = true;
+                        }
+                    }
+                }
+            } else if !friendly_rel[owner_idx] {
+                neutral_at[i] = true;
+                occupied[i] = true;
+            } else if u.military {
+                friendly_military_at[i] = true;
+                occupied[i] = true;
+            }
+        }
+        own_units.sort_by_key(|u| u.id);
+        enemy_units.sort_by_key(|u| u.id);
+        threat_units.sort_by_key(|u| u.id);
         peace_armies.sort_by_key(|u| u.id);
+
+        let mut own_cities: Vec<&CityView> = Vec::new();
+        let mut enemy_cities: Vec<&CityView> = Vec::new();
+        for c in &view.cities {
+            if c.owner == me && c.detail.is_some() {
+                own_cities.push(c);
+            }
+            if hostile[c.owner.0 as usize] {
+                enemy_cities.push(c);
+            }
+        }
+        own_cities.sort_by_key(|c| c.id);
+        enemy_cities.sort_by_key(|c| c.id);
+
         let mut remembered = BTreeMap::<_, &ThreatObservation>::new();
         for o in &view.observed_threats {
             if hostile[o.owner.0 as usize]
@@ -215,42 +266,11 @@ impl<'a> Ctx<'a> {
                 remembered.insert(o.unit, o);
             }
         }
-        let mut enemy_cities: Vec<&CityView> = view
-            .cities
-            .iter()
-            .filter(|c| hostile[c.owner.0 as usize])
-            .collect();
-        enemy_cities.sort_by_key(|c| c.id);
 
-        let n = view.tiles.len();
-        let mut friendly_military_at = vec![false; n];
-        let mut hostile_at = vec![false; n];
-        let mut danger = vec![false; n];
-        let mut neutral_at = vec![false; n];
-        for u in &view.units {
-            let Some(i) = view.index(u.pos) else { continue };
-            if hostile[u.owner.0 as usize] {
-                hostile_at[i] = true;
-                // Barbarians never attack the Celts: their camps' units are targets, not danger.
-                if u.military
-                    && u.kind != UnitKind::Scout
-                    && !(u.owner.is_barbarian() && view.barbarians_spare_me())
-                {
-                    for h in u.pos.within_iter(2) {
-                        if let Some(j) = view.index(h) {
-                            danger[j] = true;
-                        }
-                    }
-                }
-            } else if !view.same_team(me, u.owner) && !view.allied(me, u.owner) {
-                neutral_at[i] = true;
-            } else if u.military {
-                friendly_military_at[i] = true;
-            }
-        }
         for c in &enemy_cities {
             if let Some(i) = view.index(c.pos) {
                 hostile_at[i] = true;
+                occupied[i] = true;
             }
             if city_fire && legatum_core::city_fires(c) {
                 for h in c.pos.within_iter(2) {
@@ -261,34 +281,39 @@ impl<'a> Ctx<'a> {
             }
         }
 
-        let threat_by = |barbarian_only: bool| -> Vec<i32> {
-            own_cities
-                .iter()
-                .map(|c| {
-                    enemy_units
-                        .iter()
-                        // Scouts are too weak to count; the standing garrison handles them.
-                        .filter(|u| {
-                            u.military
-                                && u.kind != UnitKind::Scout
-                                && u.pos.distance(c.pos) <= THREAT_RADIUS
-                                && !(u.owner.is_barbarian() && view.barbarians_spare_me())
-                                && (!barbarian_only || u.owner.is_barbarian())
-                        })
-                        .map(|u| threat_power(view, u))
-                        .sum()
-                })
-                .collect()
-        };
-        let threat = threat_by(false);
-        let barbarian_threat = threat_by(true);
-        let landmarks = match parent {
-            Some(p) => p.landmarks.clone(),
-            None => view
-                .tiles
-                .iter()
-                .filter_map(|t| t.landmark.map(|s| (t.owner, s)))
-                .collect(),
+        let mut threat = Vec::with_capacity(own_cities.len());
+        let mut barbarian_threat = Vec::with_capacity(own_cities.len());
+        for c in &own_cities {
+            let mut total = 0;
+            let mut barb = 0;
+            for u in &enemy_units {
+                // Scouts are too weak to count; the standing garrison handles them.
+                if u.military
+                    && u.kind != UnitKind::Scout
+                    && u.pos.distance(c.pos) <= THREAT_RADIUS
+                    && !(u.owner.is_barbarian() && spared)
+                {
+                    let p = threat_power(view, u);
+                    total += p;
+                    if u.owner.is_barbarian() {
+                        barb += p;
+                    }
+                }
+            }
+            threat.push(total);
+            barbarian_threat.push(barb);
+        }
+        let landmarks = if tactical {
+            Vec::new()
+        } else {
+            match parent {
+                Some(p) => p.landmarks.clone(),
+                None => view
+                    .tiles
+                    .iter()
+                    .filter_map(|t| t.landmark.map(|s| (t.owner, s)))
+                    .collect(),
+            }
         };
 
         let mut ctx = Ctx {
@@ -303,12 +328,7 @@ impl<'a> Ctx<'a> {
             enemy_cities,
             threat,
             barbarian_threat,
-            occupied: friendly_military_at
-                .iter()
-                .zip(&hostile_at)
-                .zip(&neutral_at)
-                .map(|((f, h), n)| *f || *h || *n)
-                .collect(),
+            occupied,
             friendly_military_at,
             hostile_at,
             neutral_at,
@@ -316,43 +336,45 @@ impl<'a> Ctx<'a> {
             settler_danger: vec![false; n],
             frontier: Vec::new(),
             site_score: LazySites::new(view),
-            land_region: Vec::new(),
+            land_region: std::cell::OnceCell::new(),
             move_region: Vec::new(),
             move_costs: Vec::new(),
             landmarks,
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
         };
-        ctx.compute_land_regions(parent);
-        // A sighting is an uncertainty to route around, not an omniscient moving threat.
-        let threats = view
-            .observed_threats
-            .iter()
-            .filter(|o| {
-                o.seen_turn <= view.turn
-                    && view.turn - o.seen_turn < legatum_core::visibility::THREAT_MEMORY_TURNS
-            })
-            .map(|o| (o.owner, o.kind, o.pos, None))
-            .chain(
-                ctx.threat_units
-                    .iter()
-                    .filter(|u| u.military)
-                    .map(|u| (u.owner, u.kind, u.pos, Some(u.max_moves))),
-            );
-        for (owner, kind, pos, visible_moves) in threats {
-            if !hostile[owner.0 as usize] || (spared && owner.is_barbarian()) {
-                continue;
-            }
-            let stats = view
-                .rule_experiments
-                .unit_stats_for(view.faction_of(owner), kind);
-            let ranged_reach = if stats.ranged > 0 { stats.range } else { 0 };
-            let moves = visible_moves.unwrap_or_else(|| forecast_moves(view, owner, kind));
-            for h in pos.within_iter(moves.max(ranged_reach)) {
-                if let Some(i) = view.index(h)
-                    && (h.distance(pos) <= ranged_reach
-                        || (h.distance(pos) <= moves && ctx.reachable(pos, h)))
-                {
-                    ctx.settler_danger[i] = true;
+        ctx.compute_move_regions(parent);
+        if !tactical {
+            // A sighting is an uncertainty to route around, not an omniscient moving threat.
+            let threats = view
+                .observed_threats
+                .iter()
+                .filter(|o| {
+                    o.seen_turn <= view.turn
+                        && view.turn - o.seen_turn < legatum_core::visibility::THREAT_MEMORY_TURNS
+                })
+                .map(|o| (o.owner, o.kind, o.pos, None))
+                .chain(
+                    ctx.threat_units
+                        .iter()
+                        .filter(|u| u.military)
+                        .map(|u| (u.owner, u.kind, u.pos, Some(u.max_moves))),
+                );
+            for (owner, kind, pos, visible_moves) in threats {
+                if !hostile[owner.0 as usize] || (spared && owner.is_barbarian()) {
+                    continue;
+                }
+                let stats = view
+                    .rule_experiments
+                    .unit_stats_for(view.faction_of(owner), kind);
+                let ranged_reach = if stats.ranged > 0 { stats.range } else { 0 };
+                let moves = visible_moves.unwrap_or_else(|| forecast_moves(view, owner, kind));
+                for h in pos.within_iter(moves.max(ranged_reach)) {
+                    if let Some(i) = view.index(h)
+                        && (h.distance(pos) <= ranged_reach
+                            || (h.distance(pos) <= moves && ctx.reachable(pos, h)))
+                    {
+                        ctx.settler_danger[i] = true;
+                    }
                 }
             }
         }
@@ -368,18 +390,43 @@ impl<'a> Ctx<'a> {
         Hex::from_offset((i % w) as i32, (i / w) as i32)
     }
 
+    /// Movement cost of tile `i` (`None` when impassable/unexplored/closed).
+    #[inline]
+    pub(crate) fn move_cost_at(&self, i: usize) -> Option<i32> {
+        let c = self.move_costs[i];
+        (c != 0).then_some(i32::from(c))
+    }
+
+    /// Whether tile `i` is explored, enterable, passable land (excluding Coast even after embark).
+    #[inline]
+    pub(crate) fn is_passable_land(&self, i: usize) -> bool {
+        self.move_costs[i] != 0 && self.view.tiles[i].terrain != Some(Terrain::Coast)
+    }
+
+    /// Connected land-only component id of tile `i` (lazy after embark; reuses `move_region`
+    /// before embark).
+    pub(crate) fn land_region_of(&self, i: usize) -> Option<usize> {
+        let r = if !self.view.can_embark_coast(self.view.me) {
+            self.move_region[i]
+        } else {
+            self.land_region
+                .get_or_init(|| self.compute_land_only_regions())[i]
+        };
+        (r != 0).then(|| (r - 1) as usize)
+    }
+
     /// Movement cost on known land. Scouts reveal more land by visiting the known frontier.
     pub fn move_cost(&self, h: Hex) -> Option<i32> {
-        self.view.index(h).and_then(|i| self.move_costs[i])
+        self.view.index(h).and_then(|i| self.move_cost_at(i))
     }
 
     pub fn move_cost_light(&self, h: Hex) -> Option<i32> {
         self.move_cost(h)
     }
 
-    fn compute_land_regions(&mut self, parent: Option<&Ctx<'_>>) {
-        // Passability once per tile; land_region stays strictly land-only while move_costs
-        // includes Coast (cost 1) once this empire knows Currency.
+    fn compute_move_regions(&mut self, parent: Option<&Ctx<'_>>) {
+        // Passability once per tile; `move_region` includes Coast (cost 1) once embarked, while
+        // strictly land-only `land_region` is computed lazily if queried after embark.
         let n = self.view.tiles.len();
         let can_embark = self.view.can_embark_coast(self.view.me);
         if let Some(p) = parent
@@ -387,99 +434,113 @@ impl<'a> Ctx<'a> {
             && self.entry == p.entry
             && can_embark == p.view.can_embark_coast(p.view.me)
         {
-            self.land_region = p.land_region.clone();
+            if let Some(lr) = p.land_region.get() {
+                let _ = self.land_region.set(lr.clone());
+            }
             self.move_region = p.move_region.clone();
             self.move_costs = p.move_costs.clone();
             return;
         }
-        let move_costs: Vec<Option<i32>> = self
+        let move_costs: Vec<u8> = self
             .view
             .tiles
             .iter()
             .map(|t| {
                 if !self.entry.can_enter(self.view, t.owner) || !t.explored {
-                    return None;
+                    return 0;
                 }
                 if can_embark && t.terrain == Some(legatum_core::Terrain::Coast) {
-                    return Some(1);
+                    return 1;
                 }
-                t.move_cost()
+                t.move_cost().unwrap_or(0) as u8
             })
             .collect();
         // Same passability as the parent's: the same components, so the same labels.
         if let Some(p) = parent
             && p.move_costs == move_costs
         {
-            self.land_region = p.land_region.clone();
+            if let Some(lr) = p.land_region.get() {
+                let _ = self.land_region.set(lr.clone());
+            }
             self.move_region = p.move_region.clone();
             self.move_costs = move_costs;
             return;
         }
-        self.land_region = vec![None; n];
-        self.move_region = vec![None; n];
+        let mut move_region = vec![0u32; n];
         let table = neighbor_table(self.view.width, self.view.height);
-        let tiles = self.view.tiles.as_slice();
-        let is_land_passable = |i: usize| {
-            move_costs[i].is_some()
-                && (!can_embark || tiles[i].terrain != Some(legatum_core::Terrain::Coast))
-        };
         let mut stack = Vec::with_capacity(64);
         for start in 0..n {
-            if self.land_region[start].is_some() || !is_land_passable(start) {
+            if move_region[start] != 0 || move_costs[start] == 0 {
                 continue;
             }
-            self.land_region[start] = Some(start);
+            let label = (start as u32) + 1;
+            move_region[start] = label;
             stack.push(start);
             while let Some(i) = stack.pop() {
                 for &j in &table[i] {
                     let j = j as usize;
-                    if j == OFF_MAP {
-                        continue;
-                    }
-                    if self.land_region[j].is_none() && is_land_passable(j) {
-                        self.land_region[j] = Some(start);
+                    if j != OFF_MAP && move_region[j] == 0 && move_costs[j] != 0 {
+                        move_region[j] = label;
                         stack.push(j);
                     }
                 }
             }
         }
-        if can_embark {
-            for start in 0..n {
-                if self.move_region[start].is_some() || move_costs[start].is_none() {
-                    continue;
-                }
-                self.move_region[start] = Some(start);
-                stack.push(start);
-                while let Some(i) = stack.pop() {
-                    for &j in &table[i] {
-                        let j = j as usize;
-                        if j == OFF_MAP {
-                            continue;
-                        }
-                        if self.move_region[j].is_none() && move_costs[j].is_some() {
-                            self.move_region[j] = Some(start);
-                            stack.push(j);
-                        }
+        self.move_region = move_region;
+        self.move_costs = move_costs;
+    }
+
+    fn compute_land_only_regions(&self) -> Vec<u32> {
+        let n = self.view.tiles.len();
+        let mut regions = vec![0u32; n];
+        let table = neighbor_table(self.view.width, self.view.height);
+        let tiles = self.view.tiles.as_slice();
+        let is_land_passable =
+            |i: usize| self.move_costs[i] != 0 && tiles[i].terrain != Some(Terrain::Coast);
+        let mut stack = Vec::with_capacity(64);
+        for start in 0..n {
+            if regions[start] != 0 || !is_land_passable(start) {
+                continue;
+            }
+            let label = (start as u32) + 1;
+            regions[start] = label;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                for &j in &table[i] {
+                    let j = j as usize;
+                    if j != OFF_MAP && regions[j] == 0 && is_land_passable(j) {
+                        regions[j] = label;
+                        stack.push(j);
                     }
                 }
             }
-        } else {
-            self.move_region = self.land_region.clone();
         }
-        self.move_costs = move_costs;
+        regions
     }
 
     /// The land region of `h` (None off the map or off known passable land).
     #[cfg(test)]
     pub fn region(&self, h: Hex) -> Option<usize> {
-        self.view.index(h).and_then(|i| self.land_region[i])
+        self.view.index(h).and_then(|i| self.land_region_of(i))
     }
 
     /// Whether `to` is reachable from `from` over explored passable tiles (including Coast once
     /// `Currency` is known).
+    #[inline]
     pub fn reachable(&self, from: Hex, to: Hex) -> bool {
-        let region = |h| self.view.index(h).and_then(|i| self.move_region[i]);
-        region(from).is_some_and(|r| region(to) == Some(r))
+        let Some(b) = self.view.index(to) else {
+            return false;
+        };
+        self.reachable_to_index(from, b)
+    }
+
+    #[inline]
+    pub fn reachable_to_index(&self, from: Hex, to_idx: usize) -> bool {
+        let Some(a) = self.view.index(from) else {
+            return false;
+        };
+        let ra = self.move_region[a];
+        ra != 0 && self.move_region[to_idx] == ra
     }
 
     pub fn in_danger(&self, h: Hex) -> bool {
@@ -566,7 +627,7 @@ impl<'a> Ctx<'a> {
                 if blocked.is_some_and(|tiles| tiles[j]) {
                     continue;
                 }
-                let Some(mut step) = self.move_costs[j] else {
+                let Some(mut step) = self.move_cost_at(j) else {
                     continue;
                 };
                 if self.neutral_at[j] {

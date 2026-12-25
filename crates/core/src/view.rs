@@ -154,20 +154,25 @@ pub struct ImprovementUpgrade {
 
 /// Packed per-tile movement info (2 bytes/tile, ~3KB per map, L1-resident) built once alongside
 /// `SharedTileViews::terrain_map` so hot A* loops avoid touching the 40+ byte `Map::tiles` slice.
-/// Bits: `0..=5` river edge mask, `6` road, `7` coast, `8..=9` base land move cost (`0..=2`).
-pub(crate) const PACKED_ROAD: u16 = 1 << 6;
-pub(crate) const PACKED_COAST: u16 = 1 << 7;
-pub(crate) const PACKED_COST_SHIFT: u32 = 8;
+/// Bits: `0..=5` river edge mask, `6` road, `7` coast, `8` explored with known terrain, `9` rough
+/// terrain (Hills/Forest), `14..=15` base land move cost (`0..=2`).
+pub const PACKED_ROAD: u16 = 1 << 6;
+pub const PACKED_COAST: u16 = 1 << 7;
+pub const PACKED_EXPLORED: u16 = 1 << 8;
+pub const PACKED_ROUGH: u16 = 1 << 9;
+pub const PACKED_COST_SHIFT: u32 = 14;
 
 /// Cloning a view shares its fogged map until a test or fixture edits a tile.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SharedTileViews(
     Arc<Vec<TileView>>,
-    /// The known-terrain map (`terrain_map`) plus its compact L1 tile-info table, built on first
-    /// use and shared by clones. Any mutable access to the tiles drops it.
+    /// The known-terrain map (`terrain_map`), built lazily only when a caller needs `&Map`.
     #[serde(skip)]
-    Arc<std::sync::OnceLock<(crate::state::Map, Vec<u16>)>>,
+    Arc<std::sync::OnceLock<crate::state::Map>>,
+    /// Compact L1 tile-info table (`packed_tiles`) plus `has_roads`, built without allocating `Map`.
+    #[serde(skip)]
+    Arc<std::sync::OnceLock<(Vec<u16>, bool)>>,
 );
 
 impl PartialEq for SharedTileViews {
@@ -179,17 +184,30 @@ impl PartialEq for SharedTileViews {
 impl Eq for SharedTileViews {}
 
 impl SharedTileViews {
-    fn terrain_entry(&self, width: i32, height: i32) -> &(crate::state::Map, Vec<u16>) {
+    /// The map as the viewer knows it: known terrain, Grassland where unexplored, no owners.
+    pub fn terrain_map(&self, width: i32, height: i32) -> &crate::state::Map {
         self.1.get_or_init(|| {
             let mut map = crate::state::Map::new(width, height, Terrain::Grassland);
-            let mut packed = Vec::with_capacity(self.0.len());
             for (tile, known) in map.tiles.iter_mut().zip(self.0.iter()) {
                 let terrain = known.terrain.unwrap_or(Terrain::Grassland);
                 tile.terrain = terrain;
                 tile.road = known.road;
                 tile.river = known.river;
                 map.roaded |= known.road != 0;
+            }
+            map
+        })
+    }
+
+    /// Compact L1-packed per-tile movement info plus `has_roads`, built without allocating `Map`.
+    pub fn packed_tiles(&self) -> (&[u16], bool) {
+        let (packed, has_roads) = self.2.get_or_init(|| {
+            let mut packed = Vec::with_capacity(self.0.len());
+            let mut has_roads = false;
+            for known in self.0.iter() {
+                let terrain = known.terrain.unwrap_or(Terrain::Grassland);
                 let base = if known.road != 0 {
+                    has_roads = true;
                     if terrain.move_cost().is_some() {
                         1u16
                     } else {
@@ -205,35 +223,37 @@ impl SharedTileViews {
                 if terrain == Terrain::Coast {
                     bits |= PACKED_COAST;
                 }
+                if known.explored && known.terrain.is_some() {
+                    bits |= PACKED_EXPLORED;
+                }
+                if known
+                    .terrain
+                    .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+                {
+                    bits |= PACKED_ROUGH;
+                }
                 packed.push(bits);
             }
-            (map, packed)
-        })
+            (packed, has_roads)
+        });
+        (packed.as_slice(), *has_roads)
     }
 
-    /// The map as the viewer knows it: known terrain, Grassland where unexplored, no owners.
-    pub fn terrain_map(&self, width: i32, height: i32) -> &crate::state::Map {
-        &self.terrain_entry(width, height).0
-    }
-
-    pub(crate) fn terrain_map_and_packed(
-        &self,
-        width: i32,
-        height: i32,
-    ) -> (&crate::state::Map, &[u16]) {
-        let entry = self.terrain_entry(width, height);
-        (&entry.0, entry.1.as_slice())
+    /// Like [`Self::terrain_map`], returning the L1-packed per-tile movement info alongside it.
+    pub fn terrain_map_and_packed(&self, width: i32, height: i32) -> (&crate::state::Map, &[u16]) {
+        (self.terrain_map(width, height), self.packed_tiles().0)
     }
 
     fn edit(&mut self) -> &mut Vec<TileView> {
         self.1 = Default::default();
+        self.2 = Default::default();
         Arc::make_mut(&mut self.0)
     }
 }
 
 impl From<Vec<TileView>> for SharedTileViews {
     fn from(tiles: Vec<TileView>) -> Self {
-        Self(Arc::new(tiles), Default::default())
+        Self(Arc::new(tiles), Default::default(), Default::default())
     }
 }
 
@@ -336,12 +356,21 @@ impl PartialEq for SharedDiplomacy {
 impl Eq for SharedDiplomacy {}
 
 impl SharedDiplomacy {
-    #[inline]
+    #[inline(always)]
     fn lookup(&self) -> &DiplomacyLookup {
+        if let Some(cached) = self.1.get() {
+            return cached;
+        }
+        self.lookup_slow()
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn lookup_slow(&self) -> &DiplomacyLookup {
         self.1.get_or_init(|| DiplomacyLookup::build(&self.0))
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn is_war(&self, a: TeamId, b: TeamId) -> bool {
         let (ai, bi) = (a.0 as usize, b.0 as usize);
         if ai < 64 && bi < 64 {
@@ -352,7 +381,7 @@ impl SharedDiplomacy {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn is_allied(&self, a: TeamId, b: TeamId) -> bool {
         let (ai, bi) = (a.0 as usize, b.0 as usize);
         if ai < 64 && bi < 64 {
@@ -363,7 +392,7 @@ impl SharedDiplomacy {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn has_open_borders(&self, a: TeamId, b: TeamId) -> bool {
         let (ai, bi) = (a.0 as usize, b.0 as usize);
         if ai < 64 && bi < 64 {
@@ -1170,6 +1199,49 @@ pub struct CityView {
 }
 
 impl CityView {
+    /// Slim copy for combat-only simulations (`PlayerView::clone_for_combat_sim`): keeps all
+    /// combat/fortification/ownership fields while dropping heap-owned `name`, `great_works`,
+    /// `construction`, and `detail` so mutating city HP/walls avoids heap allocations.
+    pub(crate) fn slim_for_combat(&self) -> Self {
+        Self {
+            id: self.id,
+            owner: self.owner,
+            name: String::new(),
+            pos: self.pos,
+            population: self.population,
+            hp: self.hp,
+            max_hp: self.max_hp,
+            strength: self.strength,
+            is_capital: self.is_capital,
+            original_capital: self.original_capital,
+            original_capital_of: self.original_capital_of,
+            founder: self.founder,
+            capture_bounty: self.capture_bounty,
+            greece_captive_tech: self.greece_captive_tech,
+            greece_captive_at_risk: self.greece_captive_at_risk,
+            revenue_office_upkeep_savings: self.revenue_office_upkeep_savings,
+            walls: self.walls,
+            walls_breached: self.walls_breached,
+            walls_level: self.walls_level,
+            walls_upgrades: self.walls_upgrades,
+            walls_hp: self.walls_hp,
+            walls_max_hp: self.walls_max_hp,
+            citadel: self.citadel,
+            star_fort: self.star_fort,
+            has_workshop: self.has_workshop,
+            has_air_defence: self.has_air_defence,
+            occupation_lock: self.occupation_lock,
+            great_works: Vec::new(),
+            construction: None,
+            walls_building: self.walls_building,
+            constantinople_walls: self.constantinople_walls,
+            constantinople_walls_stage: self.constantinople_walls_stage,
+            razing: self.razing,
+            visible: self.visible,
+            detail: None,
+        }
+    }
+
     /// Legacy helper: upgrades above plain Walls (the public level is `walls_level`).
     pub fn fort_tier(&self) -> u8 {
         self.walls_level
@@ -1769,7 +1841,7 @@ impl PlayerView {
             .map_or(0, |q| q.economy)
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn team_of(&self, player: PlayerId) -> TeamId {
         if player.is_barbarian() {
             return TeamId::BARBARIAN;
@@ -1779,20 +1851,26 @@ impl PlayerView {
 
     /// The public record of `player` (ids are unique). Players are listed by id, so the record
     /// is usually at index `player`; hand-built views may differ, so fall back to a search.
-    #[inline]
+    #[inline(always)]
     fn player_public(&self, player: PlayerId) -> Option<&PlayerPublic> {
         match self.players.get(player.0 as usize) {
             Some(p) if p.id == player => Some(p),
-            _ => self.players.iter().find(|p| p.id == player),
+            _ => self.player_public_slow(player),
         }
     }
 
-    #[inline]
+    #[cold]
+    #[inline(never)]
+    fn player_public_slow(&self, player: PlayerId) -> Option<&PlayerPublic> {
+        self.players.iter().find(|p| p.id == player)
+    }
+
+    #[inline(always)]
     pub fn same_team(&self, a: PlayerId, b: PlayerId) -> bool {
         self.team_of(a) == self.team_of(b)
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
         if a == b {
             return false;
@@ -1824,7 +1902,7 @@ impl PlayerView {
             })
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn teams_at_war(&self, a: TeamId, b: TeamId) -> bool {
         if a == TeamId::BARBARIAN || b == TeamId::BARBARIAN {
             return a != b;
@@ -1835,6 +1913,7 @@ impl PlayerView {
     /// Mirrors `GameState::passage_allowed`: own team, War, an Alliance, Open Borders, land the mover's
     /// land of a
     /// Yam Relay Station's holder (open to every empire).
+    #[inline]
     pub fn passage_allowed(
         &self,
         player: PlayerId,
@@ -1872,6 +1951,7 @@ impl PlayerView {
         EntryTable { player, kind, open }
     }
 
+    #[inline]
     pub fn allied(&self, a: PlayerId, b: PlayerId) -> bool {
         // Teams are only looked up when there is a relation to compare, as before.
         !self.diplomacy.relations.is_empty() && self.teams_allied(self.team_of(a), self.team_of(b))
@@ -1907,6 +1987,7 @@ impl PlayerView {
             .filter(|u| keep(u))
             .map(UnitView::slim_for_combat)
             .collect();
+        let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
             added_city_upkeep: self.added_city_upkeep,
             rule_experiments: self.rule_experiments,
@@ -1920,7 +2001,7 @@ impl PlayerView {
             height: self.height,
             tiles: self.tiles.clone(),
             units: Shared::from(units),
-            cities: self.cities.clone(),
+            cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
             campaigns: Vec::new(),
             city_gap_blocked: Shared::default(),
@@ -2120,29 +2201,53 @@ impl PlayerView {
         if regions.get(to_idx).copied() != Some(region_id) {
             return None;
         }
-        let (map, packed) = self.tiles.terrain_map_and_packed(self.width, self.height);
-        crate::path::find_path_by_scaled_dir_within(map, from, to, max_cost, |ai, bi, dir| {
-            if regions[bi] != region_id {
-                return None;
+        let (packed, has_roads) = self.tiles.packed_tiles();
+        struct RegionEdgeCost<'a> {
+            regions: &'a [u32],
+            region_id: u32,
+            packed: &'a [u16],
+            can_embark: bool,
+        }
+        impl crate::path::IndexedCost for RegionEdgeCost<'_> {
+            #[inline(always)]
+            fn edge_cost(&self, ai: usize, bi: usize, dir: usize) -> Option<i32> {
+                if self.regions[bi] != self.region_id {
+                    return None;
+                }
+                let pb = self.packed[bi];
+                if (pb & PACKED_COAST) != 0 {
+                    return self.can_embark.then_some(crate::path::STEP_SCALE + 1);
+                }
+                let pa = self.packed[ai];
+                if (pa & PACKED_COAST) != 0 {
+                    let road = i32::from((pb & PACKED_ROAD) != 0);
+                    return Some(crate::path::STEP_SCALE - road);
+                }
+                let base = i32::from(pb >> PACKED_COST_SHIFT);
+                if base == 0 {
+                    return None;
+                }
+                let road_b = (pb & PACKED_ROAD) != 0;
+                let river =
+                    i32::from((pa & (1u16 << dir)) != 0 && !((pa & PACKED_ROAD) != 0 && road_b));
+                Some((base + river) * crate::path::STEP_SCALE - i32::from(road_b))
             }
-            let pb = packed[bi];
-            if (pb & PACKED_COAST) != 0 {
-                return can_embark.then_some(crate::path::STEP_SCALE + 1);
-            }
-            let pa = packed[ai];
-            if (pa & PACKED_COAST) != 0 {
-                let road = i32::from((pb & PACKED_ROAD) != 0);
-                return Some(crate::path::STEP_SCALE - road);
-            }
-            let base = i32::from(pb >> PACKED_COST_SHIFT);
-            if base == 0 {
-                return None;
-            }
-            let road_b = (pb & PACKED_ROAD) != 0;
-            let river =
-                i32::from((pa & (1u16 << dir)) != 0 && !((pa & PACKED_ROAD) != 0 && road_b));
-            Some((base + river) * crate::path::STEP_SCALE - i32::from(road_b))
-        })
+        }
+        let edge_cost = RegionEdgeCost {
+            regions,
+            region_id,
+            packed,
+            can_embark,
+        };
+        crate::path::find_path_on_grid_scaled_dir_within_cost(
+            self.width,
+            self.height,
+            has_roads,
+            from,
+            to,
+            max_cost,
+            &edge_cost,
+        )
     }
 
     /// True if a single adjacent step `from -> to` is permitted by border/egress rules for
@@ -2328,6 +2433,7 @@ pub struct EntryTable {
 }
 
 impl EntryTable {
+    #[inline]
     pub fn can_enter(&self, view: &PlayerView, owner: Option<PlayerId>) -> bool {
         match owner {
             None => true,
@@ -2477,68 +2583,95 @@ pub struct PublicView {
     royal_tombs: Vec<GoalCityView>,
     tomb_sites: Vec<GoalCityView>,
     byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
+    /// Per-team `visible_tiles` computed once in a single batched pass and shared across all seats
+    /// viewing this fixed state.
+    visible_by_team: Arc<std::sync::OnceLock<BTreeMap<TeamId, crate::bitset::BitSet>>>,
+    /// Viewer-independent diplomacy facts (`coalition`, `pact_target`, near-victory teams,
+    /// resource transfers, and exportable spare supply) computed once per fixed state.
+    diplomacy_shared: Arc<std::sync::OnceLock<crate::diplomacy::PublicDiplomacy>>,
+    /// Per-player `economy::player_income` computed once in `public_view` and reused by
+    /// `build_player_view` (empty for `tactical_public_view`).
+    player_incomes: Arc<Vec<Option<economy::PlayerIncome>>>,
 }
 
 pub fn public_view(state: &GameState) -> PublicView {
     let wonders = economy::map_wonders(state);
-    let players = state
+    let incomes = economy::player_incomes_all(state, &wonders);
+    let players_vec: Vec<PlayerPublic> = state
         .players
         .iter()
-        .map(|p| PlayerPublic {
-            id: p.id,
-            name: p.name.clone(),
-            faction: p.faction,
-            team: p.team,
-            is_human: p.is_human,
-            difficulty: state.setup.players[p.id.0 as usize].difficulty,
-            search: state.setup.players[p.id.0 as usize].search,
-            alive: p.alive,
-            vp: scoring::vp_total(state, p.id),
-            vp_sources: scoring::vp(state, p.id),
-            score: if state.setup.rule_experiments.score_victory {
-                scoring::score_parts(state, p.id)
-            } else {
-                Vec::new()
-            },
-            capitals_taken: scoring::capitals_held(state, p.id),
-            capital_stands: scoring::capital_stands(state, p.id),
-            cities: state.cities_of(p.id).count() as u32,
-            faction_goal_done: p.faction_goal_done,
-            sakoku_turns: p.sakoku_turns,
-            levy: p.levy.clone(),
-            treatise: p.treatise,
-            food_tribute: p.food_tribute,
-            tomb_work: p.tomb_work,
-            tomb_turns: p.tomb_turns,
-            goal_rule: Some(crate::goals::rule(state, p.id)),
-            era: objectives::era_of(state, p.id),
-            gold: if p.alive { p.gold } else { 0 },
-            economy: if p.alive {
-                scoring::economy_value_with_wonders(state, p.id, &wonders)
-            } else {
-                0
-            },
-            army: if p.alive {
-                scoring::army_strength(state, p.id)
-            } else {
-                0
-            },
-            advancement: if p.alive {
-                scoring::advancement(state, p.id)
-            } else {
-                0
-            },
-            science: if p.alive {
-                economy::player_income_with_wonders(state, p.id, &wonders)
-                    .science
-                    .total
-            } else {
-                0
-            },
-            power: scoring::power(state, p.id),
-            lead_percent: scoring::lead_percent(state, p.id),
-            decadence_percent: scoring::decadence_percent(state, p.id),
-            wild_called_turn: p.wild_called_turn,
+        .enumerate()
+        .map(|(idx, p)| {
+            let vp_sources = scoring::vp(state, p.id);
+            let vp: u32 = vp_sources.iter().map(|(_, v)| *v).sum();
+            debug_assert_eq!(vp, scoring::vp_total(state, p.id));
+            let inc = incomes[idx].as_ref();
+            let economy = inc.map_or(0, |i| i.cities.gold.saturating_add(i.cities.production));
+            debug_assert_eq!(
+                economy,
+                if p.alive {
+                    scoring::economy_value_with_wonders(state, p.id, &wonders)
+                } else {
+                    0
+                }
+            );
+            let science = inc.map_or(0, |i| i.science.total);
+            debug_assert_eq!(
+                science,
+                if p.alive {
+                    economy::player_income_with_wonders(state, p.id, &wonders)
+                        .science
+                        .total
+                } else {
+                    0
+                }
+            );
+            PlayerPublic {
+                id: p.id,
+                name: p.name.clone(),
+                faction: p.faction,
+                team: p.team,
+                is_human: p.is_human,
+                difficulty: state.setup.players[p.id.0 as usize].difficulty,
+                search: state.setup.players[p.id.0 as usize].search,
+                alive: p.alive,
+                vp,
+                vp_sources,
+                score: if state.setup.rule_experiments.score_victory {
+                    scoring::score_parts(state, p.id)
+                } else {
+                    Vec::new()
+                },
+                capitals_taken: scoring::capitals_held(state, p.id),
+                capital_stands: scoring::capital_stands(state, p.id),
+                cities: state.cities_of(p.id).count() as u32,
+                faction_goal_done: p.faction_goal_done,
+                sakoku_turns: p.sakoku_turns,
+                levy: p.levy.clone(),
+                treatise: p.treatise,
+                food_tribute: p.food_tribute,
+                tomb_work: p.tomb_work,
+                tomb_turns: p.tomb_turns,
+                goal_rule: Some(crate::goals::rule(state, p.id)),
+                era: objectives::era_of(state, p.id),
+                gold: if p.alive { p.gold } else { 0 },
+                economy,
+                army: if p.alive {
+                    scoring::army_strength(state, p.id)
+                } else {
+                    0
+                },
+                advancement: if p.alive {
+                    scoring::advancement(state, p.id)
+                } else {
+                    0
+                },
+                science,
+                power: scoring::power(state, p.id),
+                lead_percent: scoring::lead_percent(state, p.id),
+                decadence_percent: scoring::decadence_percent(state, p.id),
+                wild_called_turn: p.wild_called_turn,
+            }
         })
         .collect();
 
@@ -2547,20 +2680,28 @@ pub fn public_view(state: &GameState) -> PublicView {
     let standings = state
         .teams()
         .into_iter()
-        .map(|t| TeamStanding {
-            team: t,
-            members: state.team_members(t),
-            vp: scoring::team_vp(state, t),
-            target: scoring::team_target(state, t),
-            victory_hold: state.vp_holds.get(&t).map(|held| VictoryHold {
-                turns_held: *held,
-                turns_needed: crate::data::VP_HOLD_TURNS,
-            }),
+        .map(|t| {
+            let team_vp: u32 = players_vec
+                .iter()
+                .filter(|p| p.team == t)
+                .map(|p| p.vp)
+                .sum();
+            debug_assert_eq!(team_vp, scoring::team_vp(state, t));
+            TeamStanding {
+                team: t,
+                members: state.team_members(t),
+                vp: team_vp,
+                target: scoring::team_target(state, t),
+                victory_hold: state.vp_holds.get(&t).map(|held| VictoryHold {
+                    turns_held: *held,
+                    turns_needed: crate::data::VP_HOLD_TURNS,
+                }),
+            }
         })
         .collect();
 
     PublicView {
-        players,
+        players: players_vec.into(),
         eras: eras.into(),
         standings,
         revealed_era,
@@ -2570,6 +2711,9 @@ pub fn public_view(state: &GameState) -> PublicView {
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
         byzantine_capitals: crate::buy_city::capital_views(state),
+        visible_by_team: Default::default(),
+        diplomacy_shared: Default::default(),
+        player_incomes: Arc::new(incomes),
     }
 }
 
@@ -2774,6 +2918,9 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
         byzantine_capitals: crate::buy_city::capital_views(state),
+        visible_by_team: Default::default(),
+        diplomacy_shared: Default::default(),
+        player_incomes: Default::default(),
     }
 }
 
@@ -2882,11 +3029,15 @@ pub enum ViewDetail {
     /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
     /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, and `upgrade_held_back`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
-    ///   `resource_blocker`, `UnavailableOption::reason`): set
+    ///   `resource_blocker`, `UnavailableOption::reason`, `UnitView::upgrade_supply_blocker`,
+    ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
     ///   never buys tiles; `economic_automation::choose` reads `next_claim`, which runs only on
-    ///   `Full` human views).
+    ///   `Full` human views);
+    /// - `SupplyView::supplied.parts`, `SupplyView::used.parts`, `SupplyView::held`, and the
+    ///   label text inside `SupplyView::idle` (totals, `spare`, `deposits`, and `idle.len()` are
+    ///   identical to `Full`).
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
     /// search AI included); `sim_bench` digests and `tools/sim/repin.sh` must not move.
@@ -2949,7 +3100,20 @@ fn build_player_view(
         c.begin(state);
     }
     let player = state.player(me);
-    let income = (!lightweight).then(|| economy::player_income(state, me));
+    let income = (!lightweight).then(|| {
+        let cached = public
+            .player_incomes
+            .get(me.0 as usize)
+            .and_then(Option::as_ref)
+            .cloned();
+        match cached {
+            Some(inc) => {
+                debug_assert_eq!(inc, economy::player_income(state, me));
+                inc
+            }
+            None => economy::player_income(state, me),
+        }
+    });
     let mut forecasts = income
         .as_ref()
         .map(|income| forecast::forecast_cities(state, me, income));
@@ -2959,37 +3123,61 @@ fn build_player_view(
     let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let supply = (mode != BuildMode::Map).then(|| crate::resources::ViewSupply::new(state, me));
     let team = player.team;
-    let visible = visibility::visible_tiles(state, team);
+    let visible_map = public.visible_by_team.get_or_init(|| {
+        let teams = state.teams();
+        visibility::visible_tiles_by_team(state, &teams)
+    });
+    let fallback_visible;
+    let visible: &crate::bitset::BitSet = match visible_map.get(&team) {
+        Some(v) => v,
+        None => {
+            fallback_visible = visibility::visible_tiles(state, team);
+            &fallback_visible
+        }
+    };
     let tile_count = state.map.tiles.len();
-    let mut own_centres = vec![false; tile_count];
     let mut own_city_ids: Vec<CityId> = Vec::new();
-    for c in state.cities_of(me) {
-        if let Some(i) = state.map.index(c.pos) {
-            own_centres[i] = true;
-        }
-        if !lightweight {
-            own_city_ids.push(c.id);
-        }
-    }
-    let mut blocked_hexes = vec![false; tile_count];
-    for u in state.units.values() {
-        if let Some(i) = state.map.index(u.pos)
-            && !own_centres[i]
-            && (u.owner.is_barbarian()
-                || (crate::rules::is_military(u.kind) && crate::rules::hostile(state, me, u.owner)))
-        {
-            blocked_hexes[i] = true;
-        }
-    }
-    if let Some(barbarians) = &state.barbarians {
-        for camp in &barbarians.camps {
-            if let Some(i) = state.map.index(camp.pos)
-                && !own_centres[i]
-            {
-                blocked_hexes[i] = true;
+    let blocked_hexes: Vec<bool> = if tactical {
+        Vec::new()
+    } else {
+        let mut own_centres = vec![false; tile_count];
+        for c in state.cities_of(me) {
+            if let Some(i) = state.map.index(c.pos) {
+                own_centres[i] = true;
+            }
+            if !lightweight {
+                own_city_ids.push(c.id);
             }
         }
+        let mut blocked = vec![false; tile_count];
+        for u in state.units.values() {
+            if let Some(i) = state.map.index(u.pos)
+                && !own_centres[i]
+                && (u.owner.is_barbarian()
+                    || (crate::rules::is_military(u.kind)
+                        && crate::rules::hostile(state, me, u.owner)))
+            {
+                blocked[i] = true;
+            }
+        }
+        if let Some(barbarians) = &state.barbarians {
+            for camp in &barbarians.camps {
+                if let Some(i) = state.map.index(camp.pos)
+                    && !own_centres[i]
+                {
+                    blocked[i] = true;
+                }
+            }
+        }
+        blocked
+    };
+    let mut known_res_mask = 0u32;
+    for r in crate::resources::Resource::ALL {
+        if crate::resources::known_to(r, &player.techs) {
+            known_res_mask |= 1u32 << (r as u32);
+        }
     }
+    let has_discovered_wonders = !state.wonders_discovered.is_empty();
 
     let tiles: Vec<TileView> = state
         .map
@@ -2998,8 +3186,40 @@ fn build_player_view(
         .enumerate()
         .map(|(i, t)| {
             let vis = visible.get(i);
+            let blocked = !tactical && t.owner == Some(me) && blocked_hexes[i];
+            if vis {
+                let improvement = if !t.improved && t.terrain_improvement.is_none() {
+                    None
+                } else {
+                    improvement_view(
+                        state,
+                        me,
+                        t,
+                        Some((t.improved, t.terrain_improvement, t.pillaged)),
+                    )
+                };
+                return TileView {
+                    explored: true,
+                    visible: true,
+                    terrain: Some(t.terrain),
+                    ruin: t.ruin,
+                    wonder: t.wonder,
+                    landmark: t.landmark,
+                    wonder_found: has_discovered_wonders
+                        && t.wonder.is_some()
+                        && state.wonders_discovered.contains(&state.map.hex_at(i)),
+                    owner: t.owner,
+                    resource: t
+                        .resource
+                        .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                    improvement,
+                    road: t.road,
+                    river: t.river,
+                    blocked,
+                };
+            }
             let memory = player.tile_memory.get(i).and_then(Option::as_ref);
-            let explored = vis || player.explored.get(i) || memory.is_some();
+            let explored = player.explored.get(i) || memory.is_some();
             if !explored {
                 return TileView {
                     explored: false,
@@ -3014,37 +3234,32 @@ fn build_player_view(
                     improvement: None,
                     road: 0,
                     river: 0,
-                    blocked: t.owner == Some(me) && blocked_hexes[i],
+                    blocked,
                 };
             }
+            let imp_state = memory.map(|m| (m.improved, m.terrain_improvement, m.pillaged));
+            let improvement = match imp_state {
+                Some((false, None, _)) | None => None,
+                other => improvement_view(state, me, t, other),
+            };
             TileView {
                 explored: true,
-                visible: vis,
+                visible: false,
                 terrain: Some(t.terrain),
-                ruin: if vis {
-                    t.ruin
-                } else {
-                    memory.is_some_and(|m| m.ruin)
-                },
+                ruin: memory.is_some_and(|m| m.ruin),
                 wonder: t.wonder,
                 landmark: t.landmark,
-                wonder_found: t.wonder.is_some()
+                wonder_found: has_discovered_wonders
+                    && t.wonder.is_some()
                     && state.wonders_discovered.contains(&state.map.hex_at(i)),
                 owner: t.owner,
-                resource: crate::resources::visible_resource(t, true, &player.techs),
-                improvement: improvement_view(
-                    state,
-                    me,
-                    t,
-                    if vis {
-                        Some((t.improved, t.terrain_improvement, t.pillaged))
-                    } else {
-                        memory.map(|m| (m.improved, m.terrain_improvement, m.pillaged))
-                    },
-                ),
+                resource: t
+                    .resource
+                    .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                improvement,
                 road: t.road,
                 river: t.river,
-                blocked: t.owner == Some(me) && blocked_hexes[i],
+                blocked,
             }
         })
         .collect();
@@ -3054,13 +3269,15 @@ fn build_player_view(
         let gap = state.setup.rule_experiments.min_city_gap(player.faction);
         let mut seen = vec![false; tile_count];
         let mut blocked = BTreeSet::new();
+        let w = state.map.width;
+        let h = state.map.height;
         for city in state.cities.values() {
-            for pos in city.pos.within_iter(gap) {
-                let Some(i) = state.map.index(pos) else {
-                    continue;
-                };
+            let Some(ci) = state.map.index(city.pos) else {
+                continue;
+            };
+            crate::settlement::for_each_within(w, h, ci, gap, |i| {
                 if seen[i] {
-                    continue;
+                    return;
                 }
                 seen[i] = true;
                 let tile = &tiles[i];
@@ -3071,9 +3288,9 @@ fn build_player_view(
                         .is_some_and(|t| t.is_land() && t.move_cost().is_some())
                     && tile.owner.is_none_or(|owner| owner == me)
                 {
-                    blocked.insert(pos);
+                    blocked.insert(state.map.hex_at(i));
                 }
-            }
+            });
         }
         blocked.into()
     };
@@ -3319,6 +3536,9 @@ fn build_player_view(
         royal_tombs,
         tomb_sites,
         byzantine_capitals,
+        visible_by_team: _,
+        diplomacy_shared,
+        player_incomes: _,
     } = public.clone();
     // A future Age's card stays hidden from every view until an empire enters it. The Inca read
     // a Tribute in Food (`objectives::price_in_kind`).
@@ -3482,7 +3702,13 @@ fn build_player_view(
         added_city_upkeep: crate::economy::added_city_upkeep(state, me),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
-        diplomacy: crate::diplomacy::view_detail(state, me, full).into(),
+        diplomacy: crate::diplomacy::view_detail_with_public(
+            state,
+            me,
+            full,
+            Some(diplomacy_shared.get_or_init(|| crate::diplomacy::PublicDiplomacy::new(state))),
+        )
+        .into(),
         turn: state.turn,
         turn_limit: state.setup.turn_limit,
         me,
@@ -3495,7 +3721,7 @@ fn build_player_view(
         failed_city_sites: player.failed_city_sites.clone(),
         campaigns: crate::campaigns::views(state, me),
         city_gap_blocked,
-        observed_threats: visibility::threat_observations(state, me, &visible),
+        observed_threats: visibility::threat_observations(state, me, visible),
         barbarian_camps: state
             .barbarians
             .as_ref()
@@ -3509,7 +3735,7 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
-        supply: crate::resources::supply_views(state, me).into(),
+        supply: crate::resources::supply_views_detail(state, me, supply.as_ref(), full).into(),
         research: research.into(),
         army_breakdown: if full {
             crate::army::breakdown(state, me)
@@ -3760,7 +3986,12 @@ fn unit_view(
         })
         .flatten();
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
-        crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
+        if full {
+            crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
+        } else {
+            (!crate::resources::upgrade_has_supply(state, u.owner, u, plan.0, 0, unit_supply))
+                .then(String::new)
+        }
     });
     let upgrade_cost = if own && needs_upgrades {
         plan.as_ref().and_then(|(_, _, price)| {
@@ -3886,13 +4117,34 @@ fn unit_view(
             && data::siege_tier(&state.player(u.owner).techs) > 0)
             .then(|| {
                 let gold = state.player(u.owner).gold;
-                let check = |gold| {
-                    crate::rules::siege::check_with_supply(state, u.owner, u.id, gold, 0, supply)
-                };
-                let blocker = check(gold).err();
+                let blocker = worded(
+                    full,
+                    || {
+                        crate::rules::siege::check_with_supply_reason::<String>(
+                            state, u.owner, u.id, gold, 0, supply,
+                        )
+                        .err()
+                    },
+                    || {
+                        crate::rules::siege::check_with_supply_reason::<economy::Blocked>(
+                            state, u.owner, u.id, gold, 0, supply,
+                        )
+                        .err()
+                    },
+                );
+                let waits_for_gold = blocker.is_some()
+                    && crate::rules::siege::check_with_supply_reason::<economy::Blocked>(
+                        state,
+                        u.owner,
+                        u.id,
+                        i32::MAX,
+                        0,
+                        supply,
+                    )
+                    .is_ok();
                 SiegeOffer {
                     price: crate::rules::siege::price(state, u.owner, u.kind),
-                    waits_for_gold: blocker.is_some() && check(i32::MAX).is_ok(),
+                    waits_for_gold,
                     blocker,
                 }
                 .into()
@@ -3988,27 +4240,25 @@ fn city_detail(
         },
     };
     let yields = economy::city_yields_for_item(state, c, c.producing, &base, full);
-    let mut item_yields_cache: [Option<economy::CityYields>; 8] = Default::default();
+    let mut item_yields_cache: [Option<(Yields, crate::types::CityFocus)>; 8] = Default::default();
     if !full {
-        item_yields_cache[slot_of(c.producing)] = Some(economy::CityYields {
-            total: yields.total,
-            sources: Vec::new(),
-            worked: Vec::new(),
-            focus: yields.focus,
-            focus_reason: String::new(),
-        });
+        item_yields_cache[slot_of(c.producing)] = Some((yields.total, yields.focus));
     }
     let mut yields_for = |item: Option<ProductionItem>| -> economy::CityYields {
         if full {
             return economy::city_yields_for_item(state, c, item, &base, true);
         }
-        item_yields_cache[slot_of(item)]
-            .get_or_insert_with(|| {
-                let mut y = economy::city_yields_for_item(state, c, item, &base, false);
-                y.worked = Vec::new();
-                y
-            })
-            .clone()
+        let (total, focus) = *item_yields_cache[slot_of(item)].get_or_insert_with(|| {
+            let y = economy::city_yields_for_item(state, c, item, &base, false);
+            (y.total, y.focus)
+        });
+        economy::CityYields {
+            total,
+            sources: Vec::new(),
+            worked: Vec::new(),
+            focus,
+            focus_reason: String::new(),
+        }
     };
     // Only a human's panel and map show tile prices and next-claim previews; the AI never buys
     // tiles or inspects `next_claim`, so a decision view skips the territory candidate walk.
@@ -4080,16 +4330,33 @@ fn city_detail(
     // Improvements that would give this empire nothing (Egypt has no Production, the Inca no
     // Gold) are left out; the order stays legal (`improvements::gives_nothing`).
     let mut buy_cache = economy::CityBuyCache::default();
+    let gold_percent = economy::buy_percent(state, c.owner);
+    let discount_percent = economy::buy_discount_percent(state, c.owner);
+    let has_banked = !c.production_banked.is_empty();
+    let owner_player = state.player(c.owner);
     let mut options = Vec::with_capacity(48);
     let mut push_option = |item: ProductionItem| {
         let cost = economy::city_production_cost(state, c, item);
         let egypt = crate::rules::cities::egypt_building(state, c, item);
-        let stored = if egypt && c.producing != Some(item) {
-            c.banked(item)
+        let is_producing = c.producing == Some(item);
+        let banked = if is_producing || !has_banked {
+            0
         } else {
-            c.production_for(item)
+            c.banked(item)
         };
-        let buy_cost = economy::buy_cost_for_legal(state, c, item);
+        let stored = if egypt && !is_producing {
+            banked
+        } else {
+            c.production_for_with_banked(item, banked)
+        };
+        let buy_cost = economy::buy_cost_for_legal_with_cost(
+            state,
+            c,
+            item,
+            Some(cost),
+            gold_percent,
+            discount_percent,
+        );
         // Decision views keep only whether buying is blocked (the AI reads `buy_block`).
         let (buy_block, buy_blocker) = if full {
             economy::buy_check_cached::<String>(
@@ -4117,11 +4384,7 @@ fn city_detail(
             item,
             cost,
             production_stored: stored,
-            production_banked: if c.producing == Some(item) {
-                0
-            } else {
-                c.banked(item)
-            },
+            production_banked: banked,
             buy_cost,
             buy_blocker,
             buy_block,
@@ -4142,9 +4405,9 @@ fn city_detail(
                 .unwrap_or(-1)
             },
             yields: preview,
-            supply_need: crate::resources::item_need_for(state.player(c.owner), item),
+            supply_need: crate::resources::item_need_for(owner_player, item),
             no_room: full && economy::placement_blocker(state, c, item).is_some(),
-            resource_blocker: (c.producing != Some(item))
+            resource_blocker: (!is_producing)
                 .then(|| {
                     worded(
                         full,
@@ -5968,6 +6231,89 @@ pub(crate) mod tests {
             assert_eq!(do_.buy_block, fo.buy_block);
             assert_eq!(do_.yields.total, fo.yields.total);
             assert!(do_.yields.worked.is_empty());
+        }
+    }
+
+    #[test]
+    fn packed_tiles_invalidates_on_edit_and_slim_city_clears_detail() {
+        let mut setup = GameSetup::all_ai(42);
+        setup.players.truncate(2);
+        let mut s = crate::new_game(&setup);
+        visibility::update_explored(&mut s);
+
+        let mut v = player_view(&s, P0);
+        let (packed_before, has_roads_before) = v.tiles.packed_tiles();
+        let target_idx = v
+            .tiles
+            .iter()
+            .position(|t| t.terrain == Some(Terrain::Grassland) && t.road == 0)
+            .expect("grassland without road");
+        assert_eq!(packed_before[target_idx] & PACKED_ROAD, 0);
+        let _ = has_roads_before;
+
+        // Mutating a tile through DerefMut must invalidate both packed_tiles and terrain_map.
+        v.tiles[target_idx].road = 1;
+        let (packed_after, has_roads_after) = v.tiles.packed_tiles();
+        assert!(has_roads_after);
+        assert_ne!(packed_after[target_idx] & PACKED_ROAD, 0);
+
+        let own_city = v
+            .cities
+            .iter()
+            .find(|c| c.owner == P0 && c.detail.is_some())
+            .expect("own city with detail");
+        let slim = own_city.slim_for_combat();
+        assert!(slim.detail.is_none());
+        assert_eq!(slim.id, own_city.id);
+        assert_eq!(slim.pos, own_city.pos);
+        assert_eq!(slim.population, own_city.population);
+    }
+
+    #[test]
+    fn production_for_with_banked_matches_production_for() {
+        let mut setup = GameSetup::all_ai(51);
+        setup.players.truncate(2);
+        let mut s = crate::new_game(&setup);
+        let city = s.cities.values_mut().find(|c| c.owner == P0).unwrap();
+        let spear = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let granary = ProductionItem::Building {
+            building: BuildingKind::Granary,
+        };
+        // Unassigned city with banked progress + assigned city with active item.
+        city.producing = None;
+        city.production_stored = 17;
+        city.production_banked.push(crate::state::BankedProduction {
+            item: granary,
+            progress: 9,
+        });
+        for item in [spear, granary] {
+            assert_eq!(
+                city.production_for_with_banked(item, city.banked(item)),
+                city.production_for(item)
+            );
+        }
+        city.producing = Some(spear);
+        for item in [spear, granary] {
+            assert_eq!(
+                city.production_for_with_banked(item, city.banked(item)),
+                city.production_for(item)
+            );
+        }
+    }
+
+    #[test]
+    fn public_diplomacy_cache_matches_direct_diplomacy_view() {
+        let mut setup = GameSetup::all_ai(63);
+        setup.players.truncate(3);
+        let mut s = crate::new_game(&setup);
+        visibility::update_explored(&mut s);
+        let pub_v = public_view(&s);
+        for p in &s.players {
+            let via_pub = player_view_with(&s, p.id, &pub_v).diplomacy;
+            let direct = crate::diplomacy::view_detail(&s, p.id, true);
+            assert_eq!(*via_pub, direct, "diplomacy view mismatch for {:?}", p.id);
         }
     }
 }

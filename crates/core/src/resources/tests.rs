@@ -1128,3 +1128,54 @@ fn reservation_and_refusal_text_use_the_faction_name_of_the_item() {
     assert_eq!(item_name_for(Faction::Rome, wall), "Castrum");
     assert_eq!(item_name_for(Faction::Athens, wall), "Walls");
 }
+
+#[test]
+fn exportable_spare_all_and_supply_views_detail_match_full_paths() {
+    let (mut s, c, _) = swiss_iron_game();
+    let niter = at(4, 5);
+    s.map.get_mut(niter).unwrap().resource = Some(Resource::Niter);
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::Education, TechId::Gunpowder]);
+    spawn_unit(&mut s, P0, UnitKind::Phalangite, at(5, 4));
+    s.cities.get_mut(&c).unwrap().producing = Some(ProductionItem::Unit {
+        unit: UnitKind::Musketman,
+    });
+    let mut events = Vec::new();
+    update_supply(&mut s, &mut events);
+
+    let transfers = effective_resource_transfers(&s);
+    let all = exportable_spare_all(&s, &transfers);
+    for p in &s.players {
+        if !p.alive {
+            continue;
+        }
+        let got = all.get(&p.id).copied().unwrap_or([0; Resource::ALL.len()]);
+        for r in Resource::STRATEGIC {
+            assert_eq!(
+                got[r as usize],
+                exportable_spare(&s, p.id, r),
+                "exportable_spare mismatch for {:?} {:?}",
+                p.id,
+                r
+            );
+        }
+    }
+
+    let vs = ViewSupply::new(&s, P0);
+    let full = supply_views_detail(&s, P0, Some(&vs), true);
+    let direct = supply_views(&s, P0);
+    assert_eq!(full, direct);
+    let slim = supply_views_detail(&s, P0, Some(&vs), false);
+    assert_eq!(slim.len(), full.len());
+    for (sv, fv) in slim.iter().zip(full.iter()) {
+        assert_eq!(sv.resource, fv.resource);
+        assert_eq!(sv.supplied.total, fv.supplied.total);
+        assert_eq!(sv.used.total, fv.used.total);
+        assert_eq!(sv.spare, fv.spare);
+        assert_eq!(sv.deposits, fv.deposits);
+        assert!(sv.supplied.parts.is_empty());
+        assert!(sv.used.parts.is_empty());
+        assert!(sv.held.is_empty());
+    }
+}

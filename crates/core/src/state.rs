@@ -758,7 +758,11 @@ impl City {
     }
 
     /// Progress banked for `item` from an earlier switch (0 when none).
+    #[inline]
     pub fn banked(&self, item: ProductionItem) -> i32 {
+        if self.production_banked.is_empty() {
+            return 0;
+        }
         self.production_banked
             .iter()
             .find(|b| b.item == item)
@@ -801,19 +805,29 @@ impl City {
 
     /// Progress `item` would have if the city selected it now: its own stored progress when
     /// active, else its bank plus any unassigned Production.
+    #[inline]
     pub fn production_for(&self, item: ProductionItem) -> i32 {
+        if self.producing == Some(item) {
+            return self.production_stored;
+        }
+        self.production_for_with_banked(item, self.banked(item))
+    }
+
+    /// Like [`Self::production_for`], reusing a pre-looked-up `self.banked(item)`.
+    #[inline]
+    pub(crate) fn production_for_with_banked(&self, item: ProductionItem, banked: i32) -> i32 {
         if self.producing == Some(item) {
             return self.production_stored;
         }
         if self.carries_to(item) {
             // A legacy purchase's share is forfeited on a switch; only earned Production carries.
             let purchased = self.bought.as_ref().map_or(0, |bought| bought.progress);
-            return self.production_stored - purchased + self.banked(item);
+            return self.production_stored - purchased + banked;
         }
         if matches!(item, ProductionItem::Project { .. }) {
             return 0;
         }
-        self.banked(item)
+        banked
             + if self.holds_progress() {
                 0
             } else {

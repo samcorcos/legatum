@@ -669,7 +669,7 @@ impl Planner<'_> {
                     && self.view().tile(e.pos).is_some_and(|t| t.visible)
             })
             .collect();
-        targets.sort_by_key(|e| {
+        targets.sort_by_cached_key(|e| {
             (
                 std::cmp::Reverse(self.enemy_threat(e, e.hp)),
                 e.hp,
