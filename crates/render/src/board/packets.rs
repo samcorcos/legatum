@@ -128,7 +128,7 @@ pub struct Site {
     pub kind: SiteKind,
 }
 
-/// The siege gear beside a unit that has bought Siege.
+/// The siege gear beside a unit that has bought Siege, each a model of the pack `siege-gear`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Gear {

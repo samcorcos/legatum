@@ -1,0 +1,284 @@
+//! Which solid model stands for each land work, and which way it faces. Every work is built round one side of its hex,
+//! so it turns by whole hex sides to whichever way leaves the tile's roads and rivers free.
+use super::pack::Pack;
+use super::packets::SiteKind;
+use super::scatter::from_road;
+use crate::noise::rnd;
+use legatum_core::types::ImprovementKind;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::f32::consts::FRAC_PI_3;
+
+/// Stands where a town has its fires (`towns::fires`), for the shader to blacken a pillaged work from end to end.
+pub const PILLAGED: u16 = 7;
+
+/// The model of the pack `works` for an improvement, as the 2D map picks its painting. A pillaged one keeps it.
+pub fn model(kind: ImprovementKind, upgraded: bool) -> &'static str {
+    match (kind, upgraded) {
+        (ImprovementKind::Farm, false) => "farm",
+        (ImprovementKind::Farm, true) => "irrigated-farm",
+        (ImprovementKind::Pasture, false) => "pasture",
+        (ImprovementKind::Pasture, true) => "ranch",
+        (ImprovementKind::Quarry, false) => "quarry",
+        (ImprovementKind::Quarry, true) => "deep-quarry",
+        (ImprovementKind::Mine, false) => "mine",
+        (ImprovementKind::Mine, true) => "deep-mine",
+        (ImprovementKind::LumberMill, _) => "lumber-mill",
+        (ImprovementKind::OilWell, false) => "oil-well",
+        (ImprovementKind::OilWell, true) => "deep-oil-well",
+        (ImprovementKind::SaltpetreWorks, false) => "saltpetre-works",
+        (ImprovementKind::SaltpetreWorks, true) => "deep-saltpetre-works",
+        (ImprovementKind::QuartzMine, false) => "quartz-mine",
+        (ImprovementKind::QuartzMine, true) => "deep-quartz-mine",
+        (ImprovementKind::FishingBoats, false) => "fishing-boats",
+        (ImprovementKind::FishingBoats, true) | (ImprovementKind::Aquaculture, _) => "aquaculture",
+    }
+}
+
+/// The model for a site. The Great Library has none yet.
+pub fn site(kind: SiteKind) -> Option<&'static str> {
+    match kind {
+        SiteKind::Camp => Some("camp"),
+        SiteKind::Ruin => Some("ruin"),
+        SiteKind::TombStage1 => Some("tomb-1"),
+        SiteKind::TombStage2 => Some("tomb-2"),
+        SiteKind::TombStage3 => Some("tomb-3"),
+        SiteKind::Tomb => Some("tomb"),
+    }
+}
+
+/// The works whose ground is worn, in the order of ground.wgsl's `yards`, and how dark the earth is there: from pale stone
+/// dust to coal and oil.
+const WORN: [(&str, u8); 16] = [
+    ("farm", 110),
+    ("irrigated-farm", 110),
+    ("pasture", 120),
+    ("ranch", 120),
+    ("quarry", 25),
+    ("deep-quarry", 25),
+    ("mine", 185),
+    ("deep-mine", 200),
+    ("lumber-mill", 90),
+    ("oil-well", 205),
+    ("deep-oil-well", 220),
+    ("saltpetre-works", 75),
+    ("deep-saltpetre-works", 75),
+    ("quartz-mine", 15),
+    ("deep-quartz-mine", 15),
+    ("camp", 105),
+];
+/// The side of a yard's map, over [`ROUND`] units of ground round the hex's middle.
+pub const YARD: u32 = 48;
+const ROUND: f32 = 72.;
+/// How far south a pasture's own yard goes.
+const SHED: f32 = -11.;
+
+/// What ground.wgsl reads of a work: which way it is turned, from 1, and eight times its place in [`WORN`]. 0 for one that
+/// leaves its ground alone.
+pub fn worn(model: &str, turn: f32) -> u16 {
+    let place = WORN.iter().position(|w| w.0 == model);
+    place.map_or(0, |k| {
+        (turn / FRAC_PI_3).round() as u16 % 6 + 1 + 8 * k as u16
+    })
+}
+
+/// The ground each model covers, as the pack lists it: squares by their middles, counted from the hex's own.
+#[derive(Deserialize)]
+pub struct Feet {
+    /// The side of a square.
+    step: f32,
+    covers: BTreeMap<String, Vec<[f32; 2]>>,
+}
+
+/// How far a river's banks reach from its water.
+const BANKS: f32 = 2.2;
+
+impl Feet {
+    pub fn read(pack: &Pack) -> Result<Self, String> {
+        let feet = pack.manifest.get("feet").ok_or("No feet")?;
+        let feet = Self::deserialize(feet).map_err(|e| format!("feet: {e}"))?;
+        let known = |n: &String| feet.covers.contains_key(n);
+        match pack.models.keys().find(|n| !known(n)) {
+            Some(n) => Err(format!("No feet for {n}")),
+            None => Ok(feet),
+        }
+    }
+
+    /// Those squares for a model turned about.
+    pub fn turned(&self, model: &str, turn: f32) -> impl Iterator<Item = [f32; 2]> {
+        let (sin, cos) = turn.sin_cos();
+        let covers = self.covers.get(model).map_or(&[][..], Vec::as_slice);
+        covers
+            .iter()
+            .map(move |[x, y]| [cos * x - sin * y, sin * x + cos * y])
+    }
+
+    /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, and how far a
+    /// place from its middle lies from a river's water.
+    pub fn turn(&self, model: &str, tile: usize, road: u8, river: impl Fn([f32; 2]) -> f32) -> f32 {
+        // Every hex differs, but the Royal Tomb is one of a kind and shows its front if it can.
+        let first = match model.starts_with("tomb") {
+            true => 0,
+            false => (rnd(tile as i64, 3, 930) * 6.) as usize,
+        };
+        let half = 0.5 * self.step;
+        let covered = |turn: f32| {
+            let on = |&at: &[f32; 2]| {
+                from_road(at, road) < super::scatter::ROAD + half || river(at) < BANKS + half
+            };
+            self.turned(model, turn).filter(on).count()
+        };
+        let turns = (0..6).map(|k| ((first + k) % 6) as f32 * FRAC_PI_3);
+        // The first of the best, so that equal ones differ from tile to tile.
+        turns.min_by_key(|&t| covered(t)).unwrap_or(0.)
+    }
+
+    /// A map for each of [`WORN`], facing north: how far off the work stands, and how dark the earth is.
+    pub fn yards(&self) -> Vec<[u8; 2]> {
+        let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * ROUND;
+        let map = |(model, dark): (&'static str, u8)| {
+            (0..YARD * YARD).map(move |k| {
+                let [x, y] = [at(k % YARD), at(k / YARD)];
+                let far = match model {
+                    // Trodden all over inside its palisade.
+                    "camp" => x.hypot(y) - 21.,
+                    // Round the shed in the north, not along every fence.
+                    "pasture" | "ranch" if y > SHED => f32::MAX,
+                    _ => self.distance(model, 0., [x, y]),
+                };
+                [((far + 2.) * 14.).clamp(0., 255.) as u8, dark]
+            })
+        };
+        WORN.into_iter().flat_map(map).collect()
+    }
+
+    /// How far a place lies from a work, both counted from the hex's middle. 0 or less on it.
+    pub fn distance(&self, model: &str, turn: f32, [x, y]: [f32; 2]) -> f32 {
+        let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
+        let nearest = self.turned(model, turn).map(near).fold(f32::MAX, f32::min);
+        nearest - 0.7 * self.step
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::HEX_SIZE;
+
+    /// A yard in the north, from north-west to north-east.
+    fn yard() -> Feet {
+        let place = |k: i32| {
+            let a = (k as f32 * 15. - 90.).to_radians();
+            [27. * a.cos(), 27. * a.sin()]
+        };
+        Feet {
+            step: 3.,
+            covers: BTreeMap::from([("mine".into(), (-3..=3).map(place).collect())]),
+        }
+    }
+
+    #[test]
+    fn a_work_turns_away_from_roads_and_rivers() {
+        let feet = yard();
+        for tile in 0..40 {
+            for road in 0..64u8 {
+                let turn = feet.turn("mine", tile, road, |_| f32::MAX);
+                let on = feet
+                    .turned("mine", turn)
+                    .filter(|&p| from_road(p, road) < 4.5);
+                // Two neighbouring free edges are enough room.
+                let free = (0..6).any(|e| road >> e & 1 == 0 && road >> ((e + 1) % 6) & 1 == 0);
+                assert!(on.count() == 0 || !free, "{tile} {road:06b}");
+            }
+            // A river over the south of the hex, as one runs that goes round a town.
+            let turn = feet.turn("mine", tile, 0, |[_, y]| 20. - y);
+            let far = 0.866 * 27.;
+            assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
+        }
+        let turns: std::collections::BTreeSet<_> = (0..40)
+            .map(|t| feet.turn("mine", t, 0, |_| f32::MAX).to_bits())
+            .collect();
+        assert_eq!(turns.len(), 6);
+    }
+
+    #[test]
+    fn a_tomb_shows_its_front_where_it_can() {
+        let mut feet = yard();
+        let covers = feet.covers["mine"].clone();
+        feet.covers.insert("tomb-1".into(), covers);
+        assert!((0..40).all(|t| feet.turn("tomb-1", t, 0, |_| f32::MAX) == 0.));
+        assert_ne!(feet.turn("tomb-1", 0, 0b110000, |_| f32::MAX), 0.);
+    }
+
+    #[test]
+    fn the_ground_is_worn_where_a_work_stands_and_nowhere_else() {
+        let maps = yard().yards();
+        let side = YARD as usize;
+        assert_eq!(maps.len(), WORN.len() * side * side);
+        let mine = worn("mine", 0.) as usize / 8;
+        // Two texels to three units: the yard lies 18 rows north of the middle.
+        let at = |k: usize, x: usize, y: usize| maps[(k * side + y) * side + x][0];
+        assert!(at(mine, 24, 6) < 30 && at(mine, 24, 24) == 255);
+        // The others have no model in this pack.
+        assert_eq!(at(0, 24, 6), 255);
+        let turned = |k: u16| worn("mine", k as f32 * FRAC_PI_3) % 8;
+        assert!((0..6).all(|k| turned(k) == k + 1));
+        assert_eq!(
+            [worn("tomb", 0.), worn("ruin", 1.), worn("aquaculture", 0.)],
+            [0; 3]
+        );
+    }
+
+    #[test]
+    fn a_place_knows_how_far_off_the_work_is() {
+        let feet = yard();
+        assert!(feet.distance("mine", 0., [0., -27.]) <= 0.);
+        assert!(feet.distance("mine", 0., [0., 0.]) > 24.);
+        // Half a turn takes the yard to the south.
+        assert!(feet.distance("mine", 3. * FRAC_PI_3, [0., 27.]) <= 0.);
+        assert_eq!(feet.distance("camp", 0., [0., 0.]), f32::MAX);
+    }
+    /// Packs are not in Git, so this reads the one built on this machine.
+    #[test]
+    fn the_built_pack_has_every_work_inside_its_hex_with_room_for_a_unit() {
+        use {ImprovementKind::*, SiteKind::*};
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/public/map-gpu/board/works");
+        let Ok(list) = std::fs::read_dir(folder) else {
+            return;
+        };
+        let files = list
+            .flatten()
+            .map(|f| {
+                (
+                    f.file_name().into_string().unwrap(),
+                    std::fs::read(f.path()).unwrap(),
+                )
+            })
+            .collect();
+        let pack = Pack::read(&files).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let kinds = [
+            Farm,
+            Pasture,
+            Quarry,
+            Mine,
+            LumberMill,
+            Aquaculture,
+            OilWell,
+            SaltpetreWorks,
+            QuartzMine,
+            FishingBoats,
+        ];
+        let works = kinds
+            .into_iter()
+            .flat_map(|k| [model(k, false), model(k, true)]);
+        let sites = [Camp, Ruin, TombStage1, TombStage2, TombStage3, Tomb]
+            .into_iter()
+            .filter_map(site);
+        for name in works.chain(sites) {
+            assert!(pack.models[name].radius < HEX_SIZE, "{name}");
+            assert!(feet.distance(name, 0., [0., 0.]) > 10., "{name}");
+        }
+    }
+}

@@ -1,0 +1,243 @@
+//! Bridges: one wherever a road crosses a river, so the player sees at a glance where crossing costs nothing extra.
+use super::{land::Land, packets::Sight, relief::smooth, wonders};
+use crate::{geom, noise};
+
+/// The models, and how much water each spans.
+const SPANS: [(&str, f32); 5] = [
+    ("bridge0", 4.4),
+    ("bridge1", 5.4),
+    ("bridge2", 6.4),
+    ("bridge3", 7.6),
+    ("bridge4", 12.3),
+];
+/// Whatever crosses stands this far over the banks, clear of the parapets.
+const OVER: f32 = 3.5;
+
+/// How far from the middle of a hex's side a river may wander.
+const WANDERS: f32 = 24.;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bridge {
+    /// The hex it stands in.
+    pub tile: u32,
+    pub at: [f32; 2],
+    /// Which way its road runs there.
+    pub turn: f32,
+    pub model: &'static str,
+}
+
+/// A hex's own road from the middle of side `e` inward, in steps of about a quarter of a unit (`from_road` in
+/// ground.wgsl).
+fn road_in(i: usize, w: i32, bits: u8, e: usize, town: bool) -> Vec<[f32; 2]> {
+    let [x, y] = geom::center(i as i32 % w, i as i32 / w);
+    let side = |e: usize| {
+        let (sin, cos) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+        [geom::HEX_W / 2. * cos, geom::HEX_W / 2. * sin]
+    };
+    let mut others = (0..6).filter(|&o| o != e && bits >> o & 1 == 1);
+    // It bends to the one other side it leads to. In a town, or with more, it runs straight to the middle.
+    let to = match (others.next(), others.next()) {
+        (Some(o), None) if !town => side(o),
+        _ => [0.; 2],
+    };
+    let from = side(e);
+    let on = |k: u16| {
+        let t = f32::from(k) / 200.;
+        let [a, b] = [0, 1].map(|n| (1. - t) * (1. - t) * from[n] + t * t * to[n]);
+        [x + a, y + b]
+    };
+    let gate = on(0);
+    let near = |p: &[f32; 2]| (p[0] - gate[0]).hypot(p[1] - gate[1]) < WANDERS;
+    (0..=200).map(on).take_while(near).collect()
+}
+
+/// Every bridge on the land the seat knows. `roads` is a byte a hex, a bit for each edge from the east clockwise.
+pub fn bridges(
+    sight: &Sight,
+    land: &Land,
+    roads: &[u8],
+    town: impl Fn(usize) -> bool,
+) -> Vec<Bridge> {
+    let [w, h] = sight.size;
+    let mut out = Vec::new();
+    for (i, tile) in sight.tiles.iter().enumerate() {
+        let Some((.., river)) = tile else { continue };
+        let wonder = land.wonder(i as u32);
+        if let Some((from, turn)) = wonder.and_then(|k| wonders::crossing(k, roads[i])) {
+            let [x, y] = geom::center(i as i32 % w, i as i32 / w);
+            out.push(Bridge {
+                tile: i as u32,
+                at: [x + from[0], y + from[1]],
+                turn,
+                model: "bridge4",
+            });
+        }
+        for e in (0..6).filter(|e| roads[i] >> e & 1 == 1) {
+            let Some(j) = noise::neighbor_index(i, e, w, h) else {
+                continue;
+            };
+            let other = sight.tile(j as u32);
+            let back = (e + 3) % 6;
+            let wet = river >> e & 1 == 1 || other.is_some_and(|t| t.2 >> back & 1 == 1);
+            // The other hex has the same road, and may have placed its bridge already.
+            if !wet || j < i && roads[j] >> back & 1 == 1 {
+                continue;
+            }
+            // Only over known land: whatever lies under the rest is not for the seat to see.
+            let mut way = road_in(i, w, roads[i], e, town(i));
+            let gate = way.len() - 1;
+            way.reverse();
+            if other.is_some() {
+                way.extend(road_in(j, w, roads[j], back, town(j)).into_iter().skip(1));
+            }
+            let water: Vec<bool> = way
+                .iter()
+                .map(|p| land.river_from(p[0], p[1]) < 0.)
+                .collect();
+            let Some(near) = (0..way.len())
+                .filter(|&k| water[k])
+                .min_by_key(|&k| k.abs_diff(gate))
+            else {
+                continue;
+            };
+            let first = (0..near).rfind(|&k| !water[k]).map_or(0, |k| k + 1);
+            let last = (near..way.len()).find(|&k| !water[k]).unwrap_or(way.len()) - 1;
+            let apart = |a: usize, b: usize| {
+                let ([ax, ay], [bx, by]) = (way[a], way[b]);
+                [bx - ax, by - ay]
+            };
+            let [dx, dy] = apart(first, last);
+            let span = dx.hypot(dy);
+            let middle = (first + last) / 2;
+            let [dx, dy] = apart(middle.saturating_sub(6), (middle + 6).min(way.len() - 1));
+            let (col, row) = geom::tile_at(way[middle][0], way[middle][1]);
+            let wide = SPANS.iter().find(|s| s.1 >= span).or(SPANS.last());
+            out.extend(wide.map(|(model, _)| Bridge {
+                tile: (row * w + col) as u32,
+                at: way[middle],
+                turn: dy.atan2(dx),
+                model,
+            }));
+        }
+    }
+    out
+}
+
+/// How far a piece with this base is lifted over the banks as it crosses a bridge.
+pub fn lift(bridges: &[Bridge], [x, y]: [f32; 2], base: f32) -> f32 {
+    let far = |b: &Bridge| (b.at[0] - x).hypot(b.at[1] - y);
+    let near = bridges.iter().map(far).fold(f32::MAX, f32::min);
+    OVER * (1. - smooth(0.4 * base, base + 4., near))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::types::{PlayerId, Terrain};
+
+    /// Six hexes by four with a river down the edge between the third and the fourth of each row's first two.
+    fn board(known: impl Fn(usize) -> bool) -> (Sight, Land) {
+        let edge = |i: usize| match i {
+            8 => 0b000001,
+            9 => 0b001000,
+            _ => 0,
+        };
+        let tile = |i| known(i).then(|| (Terrain::Plains, true, edge(i)));
+        let sight = Sight {
+            format: 1,
+            seat: PlayerId(0),
+            size: [6, 4],
+            tiles: (0..24).map(tile).collect(),
+            wonders: vec![],
+        };
+        let mut land = Land::default();
+        land.see(sight.clone());
+        let [x, _] = geom::center(2, 1);
+        let middle = x + geom::HEX_W / 2.;
+        let texel = |k: usize| {
+            let at = (k % 210) as f32 * 2. + 1. - geom::HEX_W / 2.;
+            let inside = (1.8 - (at - middle).abs()).max(-8.);
+            [255, (128. + 16. * inside) as u8, 0, 58]
+        };
+        let texels: Vec<u8> = (0..210 * 120).flat_map(texel).collect();
+        land.shores([210, 120], [0, 0, 210, 120], &texels).unwrap();
+        land.raise(usize::MAX);
+        (sight, land)
+    }
+
+    #[test]
+    fn a_road_over_a_river_gets_one_bridge_in_the_middle_of_the_water() {
+        let (sight, land) = board(|_| true);
+        let mut roads = [0u8; 24];
+        assert!(bridges(&sight, &land, &roads, |_| false).is_empty());
+        // A road that stays on its bank needs none.
+        (roads[8], roads[7]) = (0b001000, 0b000001);
+        assert!(bridges(&sight, &land, &roads, |_| false).is_empty());
+        (roads[8], roads[9]) = (0b001001, 0b001000);
+        let all = bridges(&sight, &land, &roads, |_| false);
+        let [x, y] = geom::center(2, 1);
+        let [bridge] = &all[..] else {
+            panic!("{all:?}")
+        };
+        assert!([8, 9].contains(&bridge.tile) && bridge.turn.abs() < 0.01);
+        assert!((bridge.at[0] - x - geom::HEX_W / 2.).abs() < 1.);
+        assert!((bridge.at[1] - y).abs() < 0.01);
+        assert!(land.river_from(bridge.at[0], y) < -1.);
+        assert!(lift(&all, bridge.at, 13.) > 3. && lift(&all, [x, y], 13.) == 0.);
+    }
+
+    /// Packets as the web page writes them: a road over a river on each side of one hex.
+    #[test]
+    fn a_road_the_page_sends_over_a_river_on_any_side_gets_its_bridge() {
+        #[derive(serde::Deserialize)]
+        struct Ford {
+            direction: usize,
+            from: i32,
+            land: serde_json::Value,
+            roads: Vec<u8>,
+        }
+        let fords: Vec<Ford> =
+            serde_json::from_str(include_str!("../../tests/fixtures/board-fords.json")).unwrap();
+        assert_eq!(fords.len(), 6);
+        for f in fords {
+            let sight = Sight::read(&f.land.to_string()).unwrap();
+            let [w, _] = sight.size;
+            let here = legatum_core::hex::Hex::new(f.from % w - f.from / w / 2, f.from / w);
+            let [a, b] = [here, here.neighbor(f.direction)]
+                .map(|h| geom::center(h.q + h.r.div_euclid(2), h.r));
+            // The water runs along the side between the two hexes, by the engine's count.
+            let middle = [0, 1].map(|n| (a[n] + b[n]) / 2.);
+            let across = |p: [f32; 2]| {
+                let [x, y] = [0, 1].map(|n| (p[n] - middle[n]) * (b[n] - a[n]) / geom::HEX_W);
+                (x + y).abs()
+            };
+            let texel = |k: usize| {
+                let at = [k % 172, k / 172].map(|n| n as f32 * 2. + 1.);
+                let inside = 1.8 - across([at[0] - geom::HEX_W / 2., at[1] - geom::HEX_SIZE]);
+                [255, (128. + 16. * inside.max(-8.)) as u8, 0, 58]
+            };
+            let texels: Vec<u8> = (0..172 * 144).flat_map(texel).collect();
+            let mut land = Land::default();
+            land.see(sight.clone());
+            land.shores([172, 144], [0, 0, 172, 144], &texels).unwrap();
+            land.raise(usize::MAX);
+            let all = bridges(&sight, &land, &f.roads, |_| false);
+            let [bridge] = &all[..] else {
+                panic!("direction {}: {all:?}", f.direction)
+            };
+            let [x, y] = bridge.at;
+            assert!((x - middle[0]).hypot(y - middle[1]) < 1.5 && land.river_from(x, y) < -1.);
+        }
+    }
+
+    #[test]
+    fn a_road_into_the_unknown_reads_only_the_known_bank() {
+        let (sight, land) = board(|i| i != 9);
+        let mut roads = [0u8; 24];
+        roads[8] = 1;
+        let all = bridges(&sight, &land, &roads, |_| false);
+        assert_eq!(all.len(), 1);
+        let (col, row) = geom::tile_at(all[0].at[0], all[0].at[1]);
+        assert_eq!((col, row, all[0].tile), (2, 1, 8));
+    }
+}
