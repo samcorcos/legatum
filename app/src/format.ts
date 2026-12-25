@@ -2259,7 +2259,7 @@ function cityProductionFailure(reason: string): { city: string; text: string } |
   const stopped = /^(.+?) can no longer produce (.+?): (.+?)(?:; its (\d+) Production stays banked)?$/s.exec(reason);
   if (stopped) {
     const [, city, item, why, banked] = stopped;
-    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production stays banked for the ${item}. ` : ''}Choose a new build.` };
+    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
   }
   const skipped = /^(.+?) skipped queued (.+?): (.+?)(; kept in queue)?$/s.exec(reason);
   if (skipped) {

@@ -4420,7 +4420,7 @@ dialog.gameover::backdrop {
 }
 .unit-line summary { cursor: pointer; padding: 8px 10px; border: 1px solid var(--rule-2); color: var(--accent); background: var(--field); }
 .unit-line .production-choice { margin-left: 10px; }
-/* Per-item banking: a card shows its own progress; switching says what stays banked (pillar 5). */
+/* Per-item banking: a card shows its own progress; switching says what is kept (pillar 5). */
 .prod-progress { font-weight: 600; color: var(--ink); }
 .production-switch { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
 .production-choose { margin-top: 4px; padding: 4px 8px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 12px; line-height: 1.35; color: var(--ink); }

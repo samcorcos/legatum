@@ -927,7 +927,7 @@ it('says a non-growing city must work more Food before a Settler', async () => {
     .toBe(`Needs 2 population · ${city.name} is not growing: work more Food or build something else first`);
 });
 
-it('shows banked progress on cards and in the city, and what stays banked when switching', async () => {
+it('shows banked progress on cards and in the city, and what is kept when switching', async () => {
   const { city, view } = await renderCity();
   const d = city.detail!;
   const walls = { kind: 'Building', building: 'Granary' } as const;
@@ -941,14 +941,14 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   act(() => root.render(<CityPanel city={city} view={view} />));
   const cost = (key: string) => container.querySelector(`.production-choice[data-item="${key}"] .prod-cost`)!.textContent;
   expect(cost('u:Spearman')).toBe(`12/${spearman.cost} so far`);
-  expect(cost('b:Granary')).toBe(`20/${granary.cost} banked`);
+  expect(cost('b:Granary')).toBe(`20/${granary.cost} kept`);
   expect(cost('u:Archer')).toContain(String(archer.cost));
-  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Banked Granary 20/${granary.cost}`);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept for later Granary 20/${granary.cost}`);
   expect(container.querySelector('[data-testid="production-switch"]')).toBeNull();
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe(`${city.name} keeps the 12 Production already put into the Spearman; Archer starts at 0/${archer.cost}.`);
-  expect(cost('u:Spearman')).toBe(`12/${spearman.cost} banked`);
+  expect(cost('u:Spearman')).toBe(`12/${spearman.cost} kept`);
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Granary"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe(`${city.name} keeps the 12 Production already put into the Spearman; Granary resumes at 20/${granary.cost}.`);
@@ -970,7 +970,7 @@ it('shows a newer queued unit using its own bank, then carries progress only whe
     production_queue: [pike.item], production_banked: [{ item: pike.item, progress: 5 }] });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
-  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
+  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 kept');
   expect(document.body.textContent).toContain('Pikeman starts with 40 Production from this build');
 
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
@@ -978,7 +978,7 @@ it('shows a newer queued unit using its own bank, then carries progress only whe
     .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
   expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
   expect(container.querySelector('[data-testid="production-stop"]')!.getAttribute('aria-label')).toBe('Cancel pending build of Pikeman');
-  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
+  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('kept');
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
 
@@ -1026,7 +1026,7 @@ it('asks for a new build when the city banked an item it can no longer make', as
   const turns = d.turns_to_grow!;
   expect(container.querySelector('[data-testid="production-choose"]')!.textContent)
     .toBe(`Choose a new build. ${city.name} keeps the 38 Production already put into the Settler until ${city.name} grows to 2 in ${turns} turn${turns === 1 ? '' : 's'}.`);
-  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ banked$/);
+  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ kept$/);
   // Stated once: the choose message names the parked Settler, so the Banked line leaves it out.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
@@ -1264,16 +1264,17 @@ it('shows a world wonder on the tile that holds its progress, and names that til
   act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(cards()).toHaveLength(1);
-  expect(cards()[0]!.querySelector('.prod-progress')!.textContent).toBe(`80/${kept.cost} banked`);
-  expect(cards()[0]!.querySelector('.prod-where')!.textContent).toMatch(/^Banked on .*\d tiles? [NESW]+$/);
+  expect(cards()[0]!.querySelector('.prod-progress')!.textContent).toBe(`80/${kept.cost} kept`);
+  // One line: the progress and its tile.
+  expect(cards()[0]!.querySelector('.prod-cost')!.textContent).toMatch(new RegExp(`^80/${kept.cost} kept on .*\\d tiles? [NESW]+$`));
   // The card steps aside while the tile is chosen, so the prompt names the tile.
   act(() => cards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
-  expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^80/${kept.cost} is banked on .*\\d tiles? [NESW]+\\.$`));
+  expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^80/${kept.cost} is kept on .*\\d tiles? [NESW]+\\.$`));
   act(() => useGame.getState().set({ place: null }));
   // Choosing another tile shows that one, without the progress it would not get.
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [first] }]] }));
   expect(cards()).toHaveLength(1);
-  expect(cards()[0]!.textContent).not.toMatch(/banked/i);
+  expect(cards()[0]!.textContent).not.toMatch(/kept/i);
 });
 
 it('keeps the city selected after placing a world wonder so Great Works stays visible', async () => {

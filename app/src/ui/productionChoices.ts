@@ -169,7 +169,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
  */
 export function progressText(stored: number, banked: number, cost: number, active: boolean): string | null {
   if (stored <= 0) return null;
-  return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'banked' : 'carried over'}`;
+  return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'kept' : 'carried over'}`;
 }
 
 /** What an option with progress of its own (the build the turn began on, or one an earlier switch banked) would resume at, as its card

@@ -284,7 +284,7 @@
     },
     {
      "k": "p",
-     "t": "Production shows stored Production against the cost, and the turns left. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later to finish its banked Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. When a city grows, the turn report says so."
+     "t": "Production shows stored Production against the cost, and the turns left. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later: the city keeps its Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. When a city grows, the turn report says so."
     },
     {
      "k": "p",
@@ -336,7 +336,7 @@
     },
     {
      "k": "p",
-     "t": "Production is banked per item. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Banked progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears its banks."
+     "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all of it."
     },
     {
      "k": "p",
@@ -352,7 +352,7 @@
     },
     {
      "k": "p",
-     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, queue, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
+     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, queue, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress is kept and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
     },
     {
      "k": "p",
@@ -404,7 +404,7 @@
     },
     {
      "k": "p",
-     "t": "When the turn ends, the Gold goes to the seller and the city becomes yours. A bought city keeps its population, buildings, banked Production and land. It does not resist, and nobody scores for taking it. Its build list keeps only what Byzantium can build. Other empires’ units inside it move to a free city or tile, and are lost only if there is nowhere to go. A War declared on the same turn prevents the sale."
+     "t": "When the turn ends, the Gold goes to the seller and the city becomes yours. A bought city keeps its population, buildings, build progress and land. It does not resist, and nobody scores for taking it. Its build list keeps only what Byzantium can build. Other empires’ units inside it move to a free city or tile, and are lost only if there is nowhere to go. A War declared on the same turn prevents the sale."
     },
     {
      "k": "p",
@@ -1364,7 +1364,7 @@
     },
     {
      "k": "p",
-     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production (Food for Egypt) comes back as Gold (nothing for the Inca)."
+     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half the Production it had (Food for Egypt) comes back as Gold (nothing for the Inca)."
     },
     {
      "k": "p",

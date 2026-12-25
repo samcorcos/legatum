@@ -222,7 +222,7 @@ pub fn city_production_failure(reason: &str) -> Option<(&str, String)> {
         let (why, kept) = match banked {
             Some((why, n)) => (
                 why,
-                format!("Its {n} Production stays banked for the {item}. "),
+                format!("Its {n} Production is kept for the {item}. "),
             ),
             None => (why, String::new()),
         };
