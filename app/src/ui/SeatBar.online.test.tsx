@@ -51,7 +51,9 @@ it('waits for living online players and drops eliminated players from the waitin
   }));
   expect(label()).toBe('Resolving…');
   act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'reconnecting' } }));
-  expect(container.querySelector('[role=timer]')?.textContent).toContain('Timer unavailable');
+  // With the connection down, the turn waits for that, not for the others: the button says it, once.
+  expect(container.querySelector('[role=timer]')?.textContent).toBe('Timer unavailable');
+  expect(label()).toBe('Reconnecting');
   act(() => useGame.setState({ net: { ...useGame.getState().net!, turnSecondsLeft: null } }));
   expect(container.querySelector('[role=timer]')).toBeNull();
 });

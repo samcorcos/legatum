@@ -202,4 +202,25 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     await expect(page.locator('.seat-ready')).toHaveCount(0);
     await shot(page, size as (typeof SIZES)[number], 'c12-taken-unit');
   });
+  // A desktop window has two turn buttons: today's, and the opt-in desktop frame's (src/desktop/flag.ts).
+  for (const desk of phone ? [false] : [false, true]) test(`ready, the turn button names the connection, not who it waits for${desk ? ', desktop frame' : ''}`, async ({ page }) => {
+    if (desk) await page.addInitScript(() => localStorage.setItem('legatum.desk-shell', '1'));
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    const block = page.locator(desk ? '.d-turn' : phone ? '.m-next' : '.turn-action-dock .cta');
+    const ready = () => page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({
+      selection: null, ready: s.ready.map((r, i) => i === s.seat || r),
+      net: { ...s.net!, turnSecondsLeft: 75, seats: [{ seat: 1, player: -1, name: 'Ben', connected: true, ready: false, orders: 0 }] as unknown as NonNullable<typeof s.net>['seats'] },
+    })));
+    for (const [conn, word] of [['open', 'Waiting for'], ['reconnecting', 'Reconnecting'], ['taken', 'Seat taken'], ['closed', 'Disconnected']] as const) {
+      await stage(page, conn, null, null);
+      await ready();
+      await expect(block).toContainText(word);
+      if (conn === 'open') await expect(block).toBeEnabled();
+      else {
+        await expect(block).toBeDisabled();
+        await expect(block).not.toContainText('Waiting for');
+      }
+      await shot(page, size as (typeof SIZES)[number], `c13-ready-${conn}${desk ? '-desk' : ''}`);
+    }
+  });
 });

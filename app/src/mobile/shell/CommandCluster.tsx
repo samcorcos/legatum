@@ -1,5 +1,6 @@
 // The thumb zone when nothing is selected: the turn medallion (what still needs you) and one plaque that walks to
 // the next decision and becomes End turn only when nothing is left (02-spec.md, section 5).
+import { connectionWord } from '../../connectionWords';
 import { goalShortName, nextWords } from '../../decisionWords';
 import { endTurn } from '../../gameOutcome';
 import { feel } from '../../feel';
@@ -51,7 +52,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     </button>;
   } else if (ready) {
     plaque = <button type="button" className="m-fl m-next plain quiet" disabled={busy || disconnected} onClick={() => requestReady(seat)}>
-      <span><small>{waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? 'player' : 'players'}` : 'Resolving…'}</small><b>Keep planning</b></span>
+      <span><small>{disconnected ? connectionWord(net) : waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? 'player' : 'players'}` : 'Resolving…'}</small><b>Keep planning</b></span>
     </button>;
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);

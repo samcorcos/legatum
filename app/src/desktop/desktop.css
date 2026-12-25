@@ -70,6 +70,9 @@
 .d-tools { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .d-turnbox { width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
 .d-turnbox.waiting { background: var(--ink-2); }
+/* The connection is down, so nothing here can be pressed: the paper fill the phone's disabled plaque has. */
+.d-turnbox.off { background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule-2); --primary-ink: var(--ink-2); --primary-sub: var(--ink-2); --primary-rule: var(--rule-2); }
+.d-turnbox.off .d-turn { opacity: 1; }
 .d-turn { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; background: none; text-align: center; }
 .d-shell :is(.d-turn, .d-anyway) { color: var(--primary-ink); }
 .d-turn:hover:not(:disabled), .d-anyway:hover:not(:disabled) { background: #3a3123; }

@@ -1,6 +1,7 @@
 // The console along the foot: the minimap's fixed corner, this turn's decisions as chips, and the turn block, the one
 // primary on Return (docs/design/desktop-native/02-spec.md, section 5).
 import type { ReactNode } from 'react';
+import { connectionWord } from '../connectionWords';
 import { endTurn } from '../gameOutcome';
 import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
 import { counted } from '../plural';
@@ -45,6 +46,8 @@ type Turn = ReturnType<typeof useTurn>;
 function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: Turn; tools: ReactNode; onOpenList: () => void }) {
   const { decisions, next, words } = turn;
   const ready = useGame((s) => !!s.ready[s.seat]);
+  // The host takes Ready back when it loses a player, so a dropped one is not told they are ready.
+  const connected = useGame((s) => s.client?.kind !== 'remote' || s.net?.conn === 'open');
   const busy = useGame((s) => !!s.busy);
   const more = decisions.length - CHIPS;
   return (
@@ -63,7 +66,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           );
         })}
         {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}
-        {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}
+        {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready && connected ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}
       </div>
       <div className="d-tools">
         {tools}
@@ -91,7 +94,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   if (view.finished) {
     top = 'Game over'; what = 'Game report'; act = () => useGame.getState().openGameReport(); disabled = busy || !view.history;
   } else if (ready) {
-    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
+    top = disconnected ? connectionWord(net) : waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
     top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;
@@ -109,7 +112,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
     : `${counted(left, 'turn')} until turn ${last}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
   const early = !!next && !ready && !view.finished;
   return (
-    <div className={`d-turnbox${ready ? ' waiting' : ''}`}>
+    <div className={`d-turnbox${ready ? ' waiting' : ''}${disconnected && !view.finished ? ' off' : ''}`}>
       <button type="button" className="d-turn" data-testid="desk-turn-block" data-advisor-target={target} aria-label={label} disabled={disabled} onClick={act}>
         <small className="d-turn-top">{top}</small>
         <b>{what}</b>
