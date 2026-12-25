@@ -4366,6 +4366,8 @@ dialog.gameover::backdrop {
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
 .production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }
 .cp-great-works .hint { cursor: help; }
+/* The mark says the hint has more to read (pillar 9). */
+.cp-great-works .hint .hint-tip-mark { color: var(--accent); }
 /* A faction piece's difference from the standard item it replaces: only the changes, green when better, the cost colour when worse. */
 .prod-vs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font: 600 12px/1.3 var(--sans); }
 .prod-vs-label { color: var(--ink-2); font-weight: 500; }

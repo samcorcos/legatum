@@ -193,7 +193,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     const sites = page.locator('.cp-great-works .production-choice[data-item^="w:GreatLibrary:"]');
     await expect(sites).toHaveCount(1);
     const chosen = sites.first();
-    await expect(chosen).toContainText('one in the world');
+    await expect(chosen).toContainText('Library of Alexandria');
     await chosen.scrollIntoViewIfNeeded();
     await chosen.locator('button.prod').click();
     await expect(page.getByTestId('city-placement')).toBeVisible();

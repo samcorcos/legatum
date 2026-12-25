@@ -1305,6 +1305,9 @@ it.each([
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).toContain(`half the ${buildYield} you put in becomes Gold`);
   expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
+  // The hint says "once in the world" for every card, and its mark shows it has a tooltip.
+  expect(section.querySelector('.hint .hint-tip-mark')).not.toBeNull();
+  for (const card of section.querySelectorAll('.production-choice')) expect(card.textContent).not.toContain('one in the world');
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);

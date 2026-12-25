@@ -297,6 +297,14 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
   }
 });
 
+it('lists the nine world wonders one per line, in era order', () => {
+  const doc = document.createElement('div');
+  doc.innerHTML = renderToStaticMarkup(<GuideContent section="victory" />);
+  const lines = [...doc.querySelectorAll('[data-testid="guide-wonder-list"] li')].map(li => li.textContent ?? '');
+  expect(lines.map(l => l.split(':')[0])).toEqual(['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Machine Age', 'World War', 'Modern', 'Future']);
+  expect(lines[2]).toBe('Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca).');
+});
+
 it('says barbarian guns fire over terrain once camps know Steel', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
   expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');

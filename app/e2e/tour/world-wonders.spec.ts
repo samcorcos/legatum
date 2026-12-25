@@ -32,7 +32,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     const card = page.locator('.cp-great-works .wonder-site', { hasText: 'Marib Dam' }).first();
     // The rival's public pace: (240 − 140) / 20 = 5 turns.
     await expect(card).toContainText(`also building: ${empireOfPlayer(view, rival.id)} (about 5 turns)`);
-    await expect(card).toContainText('one in the world');
+    await expect(card).not.toContainText('one in the world');
     await card.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'marib-dam-race-card');
