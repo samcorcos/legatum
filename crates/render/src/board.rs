@@ -409,8 +409,9 @@ impl Board {
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
-            // The ground shows only where a town stands, and whether its roads draw in to gates.
-            let shown = |c: &[City]| c.iter().map(|c| (c.tile, c.walls > 0)).collect::<Vec<_>>();
+            // The ground shows only where a town stands, how large, and whether its roads draw in to gates.
+            let one = |c: &City| (c.tile, c.tier, c.walls > 0);
+            let shown = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             for tile in changed(&shown(&self.cities), &shown(&cities), |c| c.0) {
                 self.pages.change(land::around(tile, self.size()[0], 40.));
                 self.replant(tile, 1);
@@ -869,12 +870,11 @@ impl Board {
             return [x, y];
         };
         let width = self.land.width();
-        let near = |c: &City| {
+        let out = |c: &City| {
             let [a, b] = geom::center(c.tile as i32 % width, c.tile as i32 / width);
-            (a - x).hypot(b - y)
+            (3. + WALL * size(c)) * (1. - relief::smooth(0., 31., (a - x).hypot(b - y)))
         };
-        let nearest = self.cities.iter().map(near).fold(f32::MAX, f32::min);
-        let out = 24. * (1. - relief::smooth(0., 31., nearest));
+        let out = self.cities.iter().map(out).fold(0., f32::max);
         let (east, north) = view.turn.to_radians().sin_cos();
         let [mut dx, mut dy] = [-east * out, north * out];
         // On a wonder there is one place to stand, and a piece walks to it and from it.
@@ -940,8 +940,10 @@ impl Board {
             return;
         };
         if std::mem::take(&mut self.hexes_changed) {
-            // `TOWN` and `WALLED` in ground.wgsl.
-            let town = |c: &City| (c.tile as usize, if c.walls > 0 { 192 } else { 64 });
+            // `TOWN` and `WALLED` in ground.wgsl, and how large it stands in hundredths.
+            let bits = |c: &City| if c.walls > 0 { 192 } else { 64 };
+            let large = |c: &City| (100. * size(c)).round() as u16;
+            let town = |c: &City| (c.tile as usize, bits(c) | large(c) << 8);
             let towns: BTreeMap<usize, u16> = self.cities.iter().map(town).collect();
             let built: BTreeSet<u32> = self.landmarks().into_iter().collect();
             let hex = |i: usize| match sight.tiles[i] {
@@ -997,7 +999,7 @@ impl Board {
         let wonders = (self.land.sight.iter()).flat_map(|s| self.land.wonders.all(s));
         let courts = tombs.chain(wonders.map(|w| w.0)).map(|t| (t, COURT));
         let built = self.landmarks().into_iter().map(|t| (t, LANDMARK));
-        let towns = self.cities.iter().map(|c| (c.tile, RING));
+        let towns = self.cities.iter().map(|c| (c.tile, RING * size(c)));
         courts
             .chain(built)
             .chain(towns)
@@ -1442,6 +1444,7 @@ impl Board {
                 if let Some(model) = loaded.pack.models.get(name) {
                     // Low roofs and walls spread wide: they turn finer by how large the map shows, not by their height.
                     let body = Stand {
+                        scale: size(city),
                         rows: towns::fires(city.id, city.burnt),
                         ..Stand::new(at, turn, live(city.tile))
                     };
@@ -1650,8 +1653,10 @@ fn changed<T: PartialEq>(before: &[T], after: &[T], tile: impl Fn(&T) -> u32) ->
     [rows(before, after), rows(after, before)].concat()
 }
 
-/// How far a town's outermost Walls stand from its middle, and a tomb's court or a natural wonder.
+/// How far a town's own Walls stand from its middle, and its outermost ones, before [`size`].
+const WALL: f32 = 21.;
 const RING: f32 = 23.;
+/// How far a tomb's court reaches from the middle, or a natural wonder.
 const COURT: f32 = 26.;
 /// The same for a wonder an empire built.
 const LANDMARK: f32 = 30.;
@@ -1723,6 +1728,10 @@ fn town(city: &City) -> String {
 /// The first population of a city's size: one of the 2D map's four.
 fn population(city: &City) -> u32 {
     towns::SIZES[usize::from(city.tier).min(3)]
+}
+
+fn size(city: &City) -> f32 {
+    towns::scale(population(city))
 }
 
 fn age(city: &City) -> usize {

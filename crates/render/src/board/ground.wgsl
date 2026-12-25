@@ -5,7 +5,8 @@
 @group(1) @binding(1) var lay: texture_2d<f32>;
 // A hex: 0 unknown, 1 remembered or 2 in sight, and `BURNT` where its work was pillaged. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
 // field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge from the east clockwise, with `TOWN` and `WALLED`, and
-// 256 times its yard: which way its land work is turned, from 1, and eight times the work's layer in `yards`.
+// 256 times its yard: which way its land work is turned, from 1, and eight times the work's layer in `yards`. For a town,
+// how large it stands, in hundredths.
 @group(1) @binding(2) var hexes: texture_2d<u32>;
 // Distance inland, distance inside a river's bank, share of shallow sea, half that river's width.
 @group(1) @binding(3) var shore: texture_2d<f32>;
@@ -311,7 +312,9 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, bits: u32, wonder: u32, scale: f32
     let pixel = 1./scale;
     let ends = countOneBits(bits&63u) == 1u && (bits&TOWN) == 0u && wonder == 0u;
     let on = select(1.,smoothstep(1.,16.,length(at)+4.*grain(p,.35,scale)),ends);
-    let gate = select(2.45,mix(1.15,2.45,smoothstep(21.5,27.,length(at))),(bits&WALLED) != 0u);
+    // The gate is as large as its town.
+    let town = f32(bits>>8u)/100.;
+    let gate = select(2.45,mix(1.15*town,2.45,smoothstep(21.5*town,min(27.*town,31.),length(at))),(bits&WALLED) != 0u);
     let half_ = max(gate*mix(.45,1.,on),1.7*pixel);
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     var way = 0.;
@@ -332,7 +335,7 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, bits: u32, wonder: u32, scale: f32
 // waits there, the track is lost in the grass.
 fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
     let yard = ways>>8u;
-    if yard == 0u { return ground; }
+    if yard == 0u || (ways&TOWN) != 0u { return ground; }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
     let own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).xy;

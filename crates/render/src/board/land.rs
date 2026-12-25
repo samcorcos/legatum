@@ -107,10 +107,11 @@ pub struct Yard {
 }
 
 impl Yard {
+    /// Under a town of any size, so that the land stays as it is while the town grows.
     pub fn town(tile: u32, width: i32) -> Self {
         Self {
             middles: vec![geom::center(tile as i32 % width, tile as i32 / width)],
-            reach: [28., 40.],
+            reach: [30.5, 40.],
             least: 0.,
         }
     }
@@ -119,7 +120,6 @@ impl Yard {
     pub fn wonder(tile: u32, width: i32, terrain: Terrain) -> Self {
         let raised = matches!(terrain, Terrain::Hills | Terrain::Mountains);
         Self {
-            reach: [30.5, 40.],
             least: if raised { OPEN + 7.2 } else { 0. },
             ..Self::town(tile, width)
         }
@@ -1085,7 +1085,7 @@ mod tests {
         let z = land.at(x, y);
         for k in 0..12 {
             let a = k as f32 * std::f32::consts::FRAC_PI_6;
-            assert!((land.at(x + 23. * a.cos(), y + 23. * a.sin()) - z).abs() < 0.01);
+            assert!((land.at(x + 30. * a.cos(), y + 30. * a.sin()) - z).abs() < 0.01);
         }
     }
 

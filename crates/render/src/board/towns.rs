@@ -57,6 +57,12 @@ fn size(population: u32) -> usize {
         .unwrap_or(0)
 }
 
+/// How large a city stands: the smallest about as its models are made, the largest close to the sides of its hex. Its
+/// Walls grow with its houses.
+pub fn scale(population: u32) -> f32 {
+    [0.9, 1.05, 1.19, 1.32][size(population)]
+}
+
 /// Where that pack lies, under the board's own folder.
 pub fn pack(look: &str) -> String {
     format!("town-{look}")
@@ -234,6 +240,7 @@ mod tests {
     fn a_city_changes_size_where_the_2d_map_does() {
         let sizes = [0, 3, 4, 7, 8, 12, 13, 30].map(size);
         assert_eq!(sizes, [0, 0, 1, 1, 2, 2, 3, 3]);
+        assert!(SIZES.map(scale).is_sorted_by(|a, b| a < b));
     }
 
     #[test]
@@ -314,7 +321,8 @@ mod tests {
                 assert_eq!(pack.models.contains_key(edge), grows, "{look} {edge}");
             }
             for (name, model) in &pack.models {
-                assert!(model.radius < 36. * 0.866 * 0.75, "{look} {name}");
+                let reach = scale(SIZES[3]) * model.radius;
+                assert!(reach < 36. * 0.866, "{look} {name}");
             }
             for (roads, population) in (0..64).flat_map(|roads| SIZES.map(|size| (roads, size))) {
                 let triangles = |walls: u8, level: usize| -> usize {
@@ -340,7 +348,7 @@ mod tests {
             return;
         };
         for (name, model) in &pack.models {
-            assert!(model.radius < 36. * 0.866 * 0.75, "{name}");
+            assert!(scale(SIZES[3]) * model.radius < 36. * 0.866, "{name}");
         }
         for (age, walls, roads) in (0..9)
             .flat_map(|age| (0..=12).flat_map(move |walls| (0..64).map(move |r| (age, walls, r))))
