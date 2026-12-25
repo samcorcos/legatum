@@ -41,19 +41,21 @@ export function PromotionTray({ unit, view, air = false }: { unit: Chooser; view
   const art = unitCardUrl(unit.kind as UnitKind, madeBy);
   const title = `Promote ${fromLabel}`;
 
-  // A tap on the map (not a drag or a pinch) puts the choice off; the map still gets the tap.
+  // A tap on the map (not a drag or a pinch) puts the choice off; the map still gets the tap. The surface is the canvas,
+  // or on the Rust map its wrapper, which captures the pointer; the buttons and cards inside that wrapper are not the map.
   useEffect(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>('.game canvas.map-canvas');
-    if (!canvas) return;
+    const map = document.querySelector<HTMLElement>('.game [data-game-map]');
+    if (!map) return;
+    const onMap = (e: PointerEvent) => e.target === map || (e.target as Element).matches('canvas.map-canvas');
     let down: { x: number; y: number; at: number } | null = null;
-    const press = (e: PointerEvent) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; };
+    const press = (e: PointerEvent) => { down = e.isPrimary && onMap(e) ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; };
     const lift = (e: PointerEvent) => {
       if (down && e.isPrimary && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && performance.now() - down.at < 600) putOff(view);
       down = null;
     };
-    canvas.addEventListener('pointerdown', press);
-    canvas.addEventListener('pointerup', lift);
-    return () => { canvas.removeEventListener('pointerdown', press); canvas.removeEventListener('pointerup', lift); };
+    map.addEventListener('pointerdown', press);
+    map.addEventListener('pointerup', lift);
+    return () => { map.removeEventListener('pointerdown', press); map.removeEventListener('pointerup', lift); };
   }, [view]);
 
   if (!choices) return null;

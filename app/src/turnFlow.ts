@@ -1,6 +1,6 @@
 import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
 import { goldForViewer } from './deals';
-import { effectiveResearchQueue, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
+import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
@@ -16,6 +16,7 @@ import { goalDecisionText, readyGoalAction } from './goalDecision';
 import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
+import { withThe } from './resources';
 import { coloniaSiteKnown } from './settlement';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
@@ -116,9 +117,9 @@ function siegeDecisions(view: PlayerView, seen: { turn: number; cities: number[]
 export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   const g = goldForViewer(view, p);
   const gold = g > 0 ? ` · pays ${g} Gold` : g < 0 ? ` · asks ${-g} Gold` : '';
-  if (p.kind === 'Alliance') return `Alliance offer from ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · answer by turn ${p.respond_by}`;
-  if (p.kind === 'OpenBorders') return `Open Borders with ${teamName(view, proposalCounterparty(view, p, view.team))}: your units may enter each other’s land${gold} · answer by turn ${p.respond_by}`;
-  if (p.kind === 'Trade') return `Trade offer with ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · answer by turn ${p.respond_by}`;
+  if (p.kind === 'Alliance') return `Alliance offer from ${withThe(teamName(view, proposalCounterparty(view, p, view.team)))}${gold} · answer by turn ${p.respond_by}`;
+  if (p.kind === 'OpenBorders') return `Open Borders with ${withThe(teamName(view, proposalCounterparty(view, p, view.team)))}: your units may enter each other’s land${gold} · answer by turn ${p.respond_by}`;
+  if (p.kind === 'Trade') return `Trade offer with ${withThe(teamName(view, proposalCounterparty(view, p, view.team)))}${gold} · answer by turn ${p.respond_by}`;
   return `${peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
 }
 
@@ -145,7 +146,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // No answer needed if a declaration or Alliance exit makes the call lapse before Join.
     ...incomingCalls(view).filter((c) => !callEnding(view, plans, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
       .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally, call: true,
-        label: `Call to arms: ${teamName(view, c.ally)} ${verbFor(teamName(view, c.ally), 'ask')} you to join ${pluralName(teamName(view, c.ally)) ? 'their' : 'its'} war on ${teamName(view, c.target)} · answer by turn ${c.respond_by}` })),
+        label: `Call to arms: ${withThe(teamName(view, c.ally))} ${verbFor(teamName(view, c.ally), 'ask')} you to join ${pluralName(teamName(view, c.ally)) ? 'their' : 'its'} war on ${withThe(teamName(view, c.target))} · answer by turn ${c.respond_by}` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),
     ...[readyGoalAction(view, valid, local?.goalDecisionSeen ?? {}, local?.selection?.kind === 'unit' ? local.selection.id ?? null : null)].filter((g): g is NonNullable<typeof g> => !!g)
@@ -195,7 +196,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
           : `${found} within ${strikeRange(plane.kind)} tiles, strike or ${stay}` };
     }),
     ...(view.turn === 1 ? [] : idleCityDecisions),
-    ...(!effectiveResearchQueue(valid, view.research).length && view.research.available.length
+    ...(!researchChosen(valid, view.research) && view.research.available.length
       ? [{ kind: 'research' as const, label: 'Choose research: the queue is empty' }] : []),
   ];
 }

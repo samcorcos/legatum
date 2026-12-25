@@ -183,7 +183,7 @@ it('does not expose staging release to guests or allow it for connected, own, or
   expect(sockets[0].types()).toEqual(['staging_watch']);
 });
 
-it('tells a fresh guest to ask the host, then offers Rejoin as the empire when opened', async () => {
+it('tells a fresh guest to ask the host, then offers to play the empire when opened', async () => {
   const net = useGame.getState().net!;
   useGame.setState({ net: { ...net, status: { ...net.status, is_local: false } } });
   await act(async () => root.render(<JoinScreen />));
@@ -194,7 +194,7 @@ it('tells a fresh guest to ask the host, then offers Rejoin as the empire when o
   expect(alice().querySelector('.join-status')?.textContent).not.toContain('Open');
   await act(async () => useGame.setState({ net: { ...net, status: { ...net.status, is_local: false, seats: seats.map((s) => s.seat === 1 ? { ...s, reserved: false } : s) } } }));
   expect(alice().disabled).toBe(false);
-  expect(alice().textContent).toContain('Rejoin as Alice');
+  expect(alice().textContent).toContain('Play as Alice');
   await act(async () => alice().click());
   sockets[0].open();
   expect(sockets[0].sent).toEqual([{ type: 'game_take', seat: 1 }]);
@@ -222,7 +222,7 @@ it('after a restart, the game list offers this device its kept seat back without
     const net = useGame.getState().net!;
     useGame.setState({ net: { ...net, status: { ...net.status, is_local: false } } });
     await act(async () => root.render(<JoinScreen />));
-    const alice = [...container.querySelectorAll<HTMLButtonElement>('button.join-seat')][1];
+    const alice = container.querySelector<HTMLButtonElement>('button.join-seat')!; // This device's seat is listed first.
     expect(alice.disabled).toBe(false);
     expect(alice.textContent).toContain('Rejoin as Alice');
     await act(async () => alice.click());

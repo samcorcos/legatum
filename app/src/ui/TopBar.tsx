@@ -3,7 +3,7 @@ import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
-import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
 import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
@@ -20,7 +20,7 @@ import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { DecadenceNote } from './DecadenceNote';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
-import { connectionTip, connectionWord } from '../connectionWords';
+import { connectionTip, connectionWord, retrying } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
@@ -42,30 +42,48 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
  */
 const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
 
-function fitsTopBar(bar: HTMLElement) {
+const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
+  key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
+}));
+
+function fitTopBar(bar: HTMLElement) {
+  // Labels can expand on a shorter queue even if the header never resized.
+  if (bar.dataset.compact !== '') bar.dataset.compact = '';
   const stats = bar.querySelector<HTMLElement>('.tb-stats');
-  if (stats && stats.scrollWidth > stats.clientWidth + 1) return false;
-  return [...bar.querySelectorAll<HTMLElement>('.research-chip b, .research-chip-plan > span')].every((e) => e.scrollWidth <= e.clientWidth);
+  const research = [...bar.querySelectorAll<HTMLElement>('.research-chip b, .research-chip-plan > span')];
+  const fits = () => (!stats || stats.scrollWidth <= stats.clientWidth + 1)
+    && research.every((e) => e.scrollWidth <= e.clientWidth);
+  for (const { key, value } of compactSteps) {
+    // These three CSS steps affect only optional readouts. Keep their
+    // tokens in the next prefix, without invalidating style for absent text.
+    if ((key === 'tomb' && !bar.querySelector('.tomb-readout')) ||
+        (key === 'warning' && !bar.querySelector('.gold-warning')) ||
+        (key === 'hoard' && !bar.querySelector('.gold-hoard-readout'))) continue;
+    if (fits()) return;
+    bar.dataset.compact = value;
+  }
 }
 
-function useTopBarCompaction(ref: RefObject<HTMLElement | null>) {
-  // After every render: the content decides how much room is needed.
+function useTopBarCompaction(ref: RefObject<HTMLElement | null>, visible: boolean) {
+  // Fit every content change before paint. Resize and font notifications
+  // stay attached to the same header until it disappears.
+  useLayoutEffect(() => {
+    if (ref.current) fitTopBar(ref.current);
+  });
+
   useLayoutEffect(() => {
     const bar = ref.current;
-    if (!bar) return;
-    const fit = () => {
-      let steps = 0;
-      bar.dataset.compact = '';
-      while (!fitsTopBar(bar) && steps < TOP_BAR_COMPACTION.length) bar.dataset.compact = TOP_BAR_COMPACTION.slice(0, ++steps).join(' ');
+    if (!visible || !bar) return;
+    const fit = () => { if (ref.current === bar) fitTopBar(bar); };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(bar);
+    const fonts = document.fonts;
+    fonts?.addEventListener('loadingdone', fit);
+    return () => {
+      observer?.disconnect();
+      fonts?.removeEventListener('loadingdone', fit);
     };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(bar);
-    let live = true;
-    document.fonts?.ready.then(() => { if (live) fit(); });
-    return () => { live = false; observer.disconnect(); };
-  });
+  }, [ref, visible]);
 }
 
 export function TopBar() {
@@ -78,7 +96,7 @@ export function TopBar() {
   const set = useGame((s) => s.set);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const bar = useRef<HTMLElement>(null);
-  useTopBarCompaction(bar);
+  useTopBarCompaction(bar, !!view);
   if (!view) return null;
   const spectatorFullMap = !observer.active && spectator.unlocked && spectator.perspective === 'god';
   const spectatorEmpire = !observer.active && spectator.unlocked && spectator.perspective !== 'god';
@@ -92,6 +110,8 @@ export function TopBar() {
   const pending = pendingResearchQueue(orders ?? []);
   const queue = effectiveResearchQueue(orders ?? [], r);
   const researching = queue[0];
+  // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
+  const goal = researchGoal(orders ?? [], r);
   // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
   const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
   const notice = treatiseNotice(forecastView);
@@ -183,13 +203,13 @@ export function TopBar() {
           </span>
         </Tip>
         <div className="research-slot">
-          <button className={`research-chip ${researching ? '' : 'needs'}`}
-            title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
+          <button className={`research-chip ${researching || goal ? '' : 'needs'}`}
+            title={notice ?? (!researching && goal ? `Heading for ${TECH_NAME[goal]}` : undefined)} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
               {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
-            </span> : <b>{readOnly ? 'Idle' : 'Choose a technology'}</b>}
+            </span> : <b>{goal ? `Heading for ${TECH_NAME[goal]}` : readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
@@ -202,8 +222,8 @@ export function TopBar() {
       <div className="tb-right">
         {net && (
           <Tip content={connectionTip(net)} className={`net ${net.conn}`}>
-            <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            <span className="net-word">{connectionWord(net.conn)}</span>
+            <span className={`conn-dot ${net.conn === 'open' ? 'on' : retrying(net) ? 'warn retrying' : 'warn'}`} />
+            <span className="net-word">{connectionWord(net)}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}

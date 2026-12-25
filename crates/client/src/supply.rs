@@ -14,7 +14,7 @@ use legatum_core::{BuildingKind, Faction, Hex, UnitKind};
 use serde::Serialize;
 
 use crate::city::bearing;
-use crate::founding::empire_of_player;
+use crate::founding::empire_if_met;
 use crate::pickers::item_name;
 use crate::report::{plural_unit, with_article, with_the};
 
@@ -132,13 +132,17 @@ pub fn levy_until(view: &PlayerView, s: &SupplyView) -> Option<u32> {
         .find(|p| p.id == view.me)?
         .levy
         .as_ref()?;
-    (levy.resources.contains(&s.resource) && s.supplied.parts.iter().any(|(_, v)| *v > 0))
-        .then_some(levy.until + 1)
+    (levy.resources.contains(&s.resource) && supplies_any(s)).then_some(levy.until + 1)
 }
 
 /// TS `levyClause`.
 pub fn levy_clause(r: Resource, until: u32) -> String {
     format!("The Levy takes all your {} until turn {until}.", rname(r))
+}
+
+/// TS `suppliesAny`: some deposit or import gives supply, even if a lease or a Levy then takes all of it.
+pub fn supplies_any(s: &SupplyView) -> bool {
+    s.supplied.parts.iter().any(|(_, v)| *v > 0)
 }
 
 /// TS `supplyAtWork`.
@@ -484,11 +488,15 @@ pub fn deposit_holders(view: &PlayerView, r: Resource) -> DepositSurvey {
         }
     }
     holders.sort_by_key(|p| p.0);
+    // However many of them you have not met, "an unknown empire" is said once.
+    let mut empires: Vec<String> = Vec::new();
+    for name in holders.into_iter().map(|p| empire_if_met(view, p)) {
+        if !empires.contains(&name) {
+            empires.push(name);
+        }
+    }
     DepositSurvey {
-        empires: holders
-            .into_iter()
-            .map(|p| empire_of_player(view, p))
-            .collect(),
+        empires,
         held,
         unclaimed,
         nearest_unclaimed,
@@ -606,6 +614,7 @@ pub fn supply_summary(s: &SupplyView, levy: Option<u32>) -> String {
     if s.supplied.total == 0 {
         return match levy {
             Some(t) => format!("{name}: the Levy takes all your {name} until turn {t}"),
+            None if supplies_any(s) => format!("{name}: all of it is leased out"),
             None => format!("{name}: no deposit inside your borders yet"),
         };
     }
@@ -708,7 +717,7 @@ pub fn spare_text(
     }
     match levy {
         Some(t) => levy_clause(s.resource, t),
-        None => fix_clause(s.resource, s.supplied.total > 0, faction),
+        None => fix_clause(s.resource, supplies_any(s), faction),
     }
 }
 
@@ -720,22 +729,28 @@ pub struct MissingNote {
     pub target: Option<Hex>,
 }
 
+/// TS `takenText`: why a supply is 0 although a source gives some: a Levy or a lease takes it all.
+/// `None` when nothing gives any.
+fn taken_text(view: &PlayerView, s: &SupplyView) -> Option<String> {
+    match levy_until(view, s) {
+        Some(t) => Some(levy_clause(s.resource, t)),
+        None => supplies_any(s).then(|| format!("All your {} is leased out.", rname(s.resource))),
+    }
+}
+
 /// TS `missingNote`.
 pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
     let r = s.resource;
-    let levy = levy_until(view, s);
+    let taken = taken_text(view, s);
     let users =
         resource_users(r, me_faction(view)).unwrap_or_else(|| "your buildings and units".into());
     MissingNote {
         users: format!("{} need it.", crate::report::cap(&users)),
-        holders: match levy {
-            Some(t) => levy_clause(r, t),
-            None => holders_text(view, r),
-        },
-        target: match levy {
+        target: match taken {
             Some(_) => None,
             None => deposit_holders(view, r).nearest,
         },
+        holders: taken.unwrap_or_else(|| holders_text(view, r)),
     }
 }
 
@@ -753,10 +768,7 @@ fn no_deposit_text(s: &SupplyView, missing: bool) -> Option<String> {
 
 /// TS `missingLine`.
 pub fn missing_line(view: &PlayerView, s: &SupplyView) -> String {
-    let tail = match levy_until(view, s) {
-        Some(t) => levy_clause(s.resource, t),
-        None => holders_text(view, s.resource),
-    };
+    let tail = taken_text(view, s).unwrap_or_else(|| holders_text(view, s.resource));
     format!("{} {tail}", missing_text(s.resource, me_faction(view)))
 }
 
@@ -887,6 +899,18 @@ mod tests {
         assert_eq!(
             supply_rule_text(Resource::Iron, Some(Faction::Germany)),
             "Each Iron deposit inside your borders supplies 4 Iron, 6 with a Mine."
+        );
+        let leased: SupplyView = serde_json::from_str(
+            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron near Bern",2],["Exported to Rome (20 turns)",-2]]},"used":{"total":0,"parts":[]},"spare":0}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            supply_summary(&leased, None),
+            "Iron: all of it is leased out"
+        );
+        assert_eq!(
+            spare_text(&leased, None, None, None),
+            fix_clause(Resource::Iron, true, None)
         );
         assert_eq!(empire_holds(&["Mongols".into()]), "The Mongols hold");
         assert_eq!(empire_holds(&["Switzerland".into()]), "Switzerland holds");

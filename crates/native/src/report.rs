@@ -38,6 +38,8 @@ pub struct Row {
     pub more: Option<String>,
     /// "good", "bad" or "neutral".
     pub tone: Tone,
+    /// Its emblem, by the web's name (`legatum_client::report`'s `icon`).
+    pub icon: String,
     /// Where it happened, for Show on map.
     pub at: Option<Hex>,
     #[serde(skip)]
@@ -48,6 +50,9 @@ pub struct Row {
     /// A victory hold, its end or the game's end.
     #[serde(skip)]
     race: bool,
+    /// The event it tells, by its place in the turn's events.
+    #[serde(skip)]
+    event: Option<usize>,
 }
 
 /// A line of the end-of-turn summary: a row's text and its mark.
@@ -115,6 +120,7 @@ pub fn report(
             _ => !(siege(l) && l.at.is_some_and(|at| captured.contains(&at))),
         })
         .filter_map(|l| {
+            let index = l.event;
             let event = event(l);
             let part = part(view, l, event)?;
             let (text, more) = l.short();
@@ -142,7 +148,9 @@ pub fn report(
                 text: text.into(),
                 more: more.map(Into::into),
                 tone: l.tone,
+                icon: l.icon.clone(),
                 at: l.at,
+                event: index,
             };
             Some((part, row))
         })
@@ -172,8 +180,15 @@ const ROW_CHARS: usize = 34;
 /// end, then the report's other major news in its sections' order, then its routine news. Each is its row's text,
 /// never cut, so the ones that would cover too much of the map are left to the report; the first, a second city
 /// about to fall, and a hold or the game's end always show (pillar 4: the race is always visible).
+#[cfg(test)]
 pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
+    summary_beside(report, most, &[])
+}
+
+/// `summary`, without the events a strip beside it already shows (`moments/strips.rs`).
+pub fn summary_beside(report: &Report, most: usize, told: &[usize]) -> Vec<SummaryLine> {
     let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
+    news.retain(|r| r.falling || r.race || !r.event.is_some_and(|e| told.contains(&e)));
     news.sort_by_key(|r| (!r.falling, !r.race, r.weight < 2));
     let mut rows = 0;
     news.into_iter()
@@ -355,6 +370,7 @@ mod tests {
                 { "type": "SupplyShortage", "player": 1, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
                 { "type": "CityFounded", "city": 900, "owner": 1, "name": "Turin", "at": { "q": 1, "r": 1 } },
                 { "type": "EraEntered", "player": 1, "era": 2, "first": false },
+                { "type": "UnitSpecialized", "unit": 7, "owner": 0, "unit_kind": "Spearman", "perk": "Shock", "at": { "q": 1, "r": 1 } },
                 { "type": "WarDeclared", "relation": relation(2, 3) },
                 { "type": "WarDeclared", "relation": relation(0, 1) },
             ]),
@@ -363,11 +379,21 @@ mod tests {
         let counts: Vec<(&str, usize)> = got.iter().map(|(t, rows)| (*t, rows.len())).collect();
         assert_eq!(
             counts,
-            [("War", 1), ("Your empire", 2), ("The world", 1)],
+            [("War", 1), ("Your empire", 3), ("The world", 1)],
+            "{got:?}"
+        );
+        assert!(
+            got[1].1.iter().any(|l| l.contains("specialized in Shock")),
             "{got:?}"
         );
         assert!(got[1].1[0].contains("Iron"), "the shortage leads: {got:?}");
-        assert!(got[1].1[1].starts_with("You researched Masonry"), "{got:?}");
+        assert!(
+            got[1]
+                .1
+                .iter()
+                .any(|l| l.starts_with("You researched Masonry")),
+            "{got:?}"
+        );
         assert!(got[2].1.iter().any(|l| l.contains("Turin")), "{got:?}");
     }
 
@@ -376,9 +402,11 @@ mod tests {
     fn the_summary_stops_before_it_covers_the_map() {
         let lines = |lengths: &[usize]| {
             let rows = lengths.iter().map(|n| Row {
+                icon: "city".into(),
                 text: "a".repeat(*n),
                 more: None,
                 tone: Tone::Neutral,
+                event: None,
                 at: None,
                 weight: 0,
                 falling: false,
@@ -509,9 +537,11 @@ mod tests {
     #[test]
     fn the_first_two_cities_about_to_fall_lead_the_summary() {
         let row = |text: &str, falling: bool| Row {
+            icon: "city".into(),
             text: text.repeat(110),
             more: None,
             tone: Tone::Bad,
+            event: None,
             at: None,
             weight: if falling { 3 } else { 2 },
             falling,

@@ -106,6 +106,13 @@ export interface DealDraft {
   propose(): boolean;
 }
 
+/** Why agreements can't be offered, once per reason, with the agreements it rules out. At War the reason names none: it rules out all but Peace. */
+export function kindReasons(kinds: DealDraft['kinds']): { kinds: TreatyKind[]; text: string }[] {
+  const whys = new Map<string, TreatyKind[]>();
+  for (const k of kinds) if (k.why) whys.set(k.why, [...(whys.get(k.why) ?? []), k.kind]);
+  return [...whys].map(([why, ks]) => ({ kinds: ks, text: /^At War\b/.test(why) ? why : `${ks.map(treatyLabel).join(', ')}: ${why}` }));
+}
+
 export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[]; phone?: boolean } = {}): DealDraft {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const [kind, setKind] = useState<TreatyKind | null>(() => {

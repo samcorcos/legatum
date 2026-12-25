@@ -1266,7 +1266,7 @@ dialog.settings-modal {
   transition: width 0.3s ease;
 }
 .research-chip b {
-  font: var(--display-weight) 18px/1 var(--display);
+  font: var(--display-weight) 18px/1.25 var(--display);
   white-space: nowrap;
 }
 .research-chip .muted {
@@ -1432,6 +1432,9 @@ dialog.settings-modal {
   gap: 12px;
   padding: 8px 12px;
 }
+.map-view-row { flex-wrap: wrap; row-gap: 8px; }
+.map-view-row button:disabled { opacity: 0.45; cursor: default; }
+.map-view-row p { flex: 1 0 100%; margin: 0; font-size: 11px; color: var(--ink-2); }
 .settings-row .lbl {
   flex: none;
 }
@@ -1916,24 +1919,6 @@ dialog.settings-modal {
 }
 .foreign-city-buttons .btn {
   flex: 1 1 auto;
-}
-.foreign-city.compact {
-  padding: 0 8px;
-  border-top: 0;
-}
-.foreign-city.compact p {
-  margin-top: 0;
-  line-height: 1.25;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.foreign-city.compact .foreign-city-buttons {
-  flex-wrap: nowrap;
-  margin-top: 4px;
-}
-.foreign-city.compact .foreign-city-buttons .btn {
-  min-width: 0;
 }
 .cp-meta > span {
   display: inline-flex;
@@ -2639,6 +2624,7 @@ dialog.settings-modal {
   .game .seatbar .ph-sub:not(:has(.last-turn)) { display: none; }
   .game .seatbar .seat { min-height: 40px; padding: 4px 12px; column-gap: 8px; grid-template-columns: 24px minmax(0, 1fr) auto auto; }
   .game .seatbar .seat > .medallion { width: 24px !important; height: 24px !important; }
+  .game .seatbar .seat > .vh-unknown { --us: 24px !important; }
   .game .seatbar .seat .medallion > .faction-mark { width: 16px !important; height: 16px !important; }
   .game .seatbar .seat-name { font-size: 17px; }
   .game .seatbar .seat-meta { margin-top: 1px; }
@@ -2664,6 +2650,7 @@ dialog.settings-modal {
   border-bottom: 1px solid var(--rule);
 }
 .seat > .medallion,
+.seat > .vh-unknown,
 .seat > .faction-mark {
   grid-row: 1 / 3;
 }
@@ -2922,7 +2909,7 @@ dialog.settings-modal {
   color: var(--ink-2);
 }
 @media (hover: hover) {
-  .ready-anyway:hover {
+  .ready-anyway:hover:not(:disabled) {
     color: var(--ink);
   }
 }
@@ -3124,6 +3111,9 @@ dialog.settings-modal {
   /* The word and its figures never wrap apart ("Health 100 → 63 → 100" with Sparta's heal; #2113 review). */
   white-space: nowrap;
 }
+/* In the narrow card and the touch card a long Walls name ("Alpine Redoubt") goes above its figures when the two don't fit one line (#2539, #2696). */
+:is(.forecast[data-narrow], .map-touch-card) .fside-walls-hp { white-space: normal; }
+.fside-hp-figures { display: inline-block; white-space: nowrap; }
 /* The forecast's health bar is tall enough to read, and its loss is named in words beside the numbers (user, 2026-11-25). */
 .fside .hpbar { height: 8px; border-radius: 2px; overflow: hidden; }
 .fside-hp-word { font: 600 10px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); margin-right: 2px; }
@@ -3151,7 +3141,7 @@ dialog.settings-modal {
 }
 /* The capital point: gilt, with the VP seal, right under the header. */
 .forecast-vp { display: flex; align-items: center; gap: 8px; padding: 3px 16px; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--gilt) 10%, var(--panel)); font: 700 12px/1.25 var(--sans); color: color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
-.forecast-vp .vh-seal.inline { position: static; flex: none; width: 22px; height: 22px; box-shadow: 0 0 0 1.5px var(--gilt); }
+.forecast-vp .vh-seal.inline { position: static; z-index: auto; flex: none; width: 22px; height: 22px; box-shadow: 0 0 0 1.5px var(--gilt); }
 .forecast-vp .vh-seal.inline b { font-size: 10px; }
 /* The shared-counter footnote is a number the player acts on: readable size and ink, not an italic aside. */
 .forecast-foot.forecast-counter { font: 500 12px/1.3 var(--sans); color: var(--ink); }
@@ -3481,7 +3471,12 @@ dialog.tech-modal::backdrop {
 
 /* ---------- Turn report ---------- */
 .game .report { top: calc(var(--story-top) + var(--report-drop, 0px)); right: var(--story-right); width: min(360px, calc(100% - var(--story-left) - var(--story-right))); max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--report-foot, 16px)); }
-/* The first card holds the report. Later cards leave it a separate, scrollable space. */
+/* While your fights play one at a time, an open report starts under the fight strip and its Skip. */
+.game:has(.fight-strip) .report {
+  top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px + var(--report-drop, 0px));
+  max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 8px - var(--report-drop, 0px) - var(--report-foot, 16px));
+}
+/* The first card holds the report. In a window over 800 px tall, later cards leave it a separate, scrollable space. */
 .game:has(.moment-card) .report {
   top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px);
   max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 8px - var(--report-foot, 16px));
@@ -4374,6 +4369,9 @@ dialog.gameover::backdrop {
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
 .production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }
 .cp-great-works .hint { cursor: help; }
+/* The mark says the hint has more to read (pillar 9). */
+/* Upright and a size up from the italic hint, so it reads as a mark, not as a letter of the sentence. */
+.cp-great-works .hint .hint-tip-mark { color: var(--accent); font: normal 600 16px/1 var(--sans); }
 /* A faction piece's difference from the standard item it replaces: only the changes, green when better, the cost colour when worse. */
 .prod-vs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font: 600 12px/1.3 var(--sans); }
 .prod-vs-label { color: var(--ink-2); font-weight: 500; }
@@ -4618,7 +4616,7 @@ dialog.gameover::backdrop {
 .rival-win { display: grid; gap: 6px; }
 .rival-win-line { margin: 0; font: 600 13px/1.35 var(--sans); }
 .rival-win-line.muted { font-weight: 500; color: var(--muted); }
-.rival-win-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 2px; }
+.rival-win-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-top: 2px; }
 .rival-offer { display: inline-flex; flex-direction: column; gap: 2px; }
 .rival-cost { color: var(--bad); font-size: 12px; font-weight: 600; }
 .rival-waiver { flex-basis: 100%; color: var(--muted); font-size: 12px; font-weight: 500; }

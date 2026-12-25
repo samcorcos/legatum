@@ -4,8 +4,10 @@
 use super::{city, game, game_with, hex, terrain, unit, view_of};
 use crate::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, PRACTICE_TURNS, PracticeKind, Screen,
-    Suggestion, advisor_suggestion, practised,
+    Suggestion, advisor_suggestion, practised, production_why,
 };
+use crate::{Decision, pending_decisions};
+use legatum_core::orders::Action;
 use legatum_core::view::PlayerView;
 use legatum_core::*;
 
@@ -94,6 +96,31 @@ fn turn_one_teaches_the_capitals_build_through_the_turn_button() {
     assert_eq!(card.current, 1);
     assert_eq!(card.detail, None);
 
+    // With the build's details open, the step is their Build button; another build's details have no step.
+    let reading = |item| Screen {
+        production_picker: Some(c),
+        build_open: Some(item),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], Some(&plan), reading(spearman()), &memory).unwrap();
+    assert_eq!(card.steps[card.current].instruction, "Tap Build.");
+    assert_eq!(control_of(&card, card.current), Some(Control::StartBuild));
+    let scout = ProductionItem::Unit {
+        unit: UnitKind::Scout,
+    };
+    assert!(ask(&view, &[], Some(&plan), reading(scout), &memory).is_none());
+    // The advised improvement on another tile is still the advised one.
+    let farm = |tile| ProductionItem::Improvement {
+        improvement: ImprovementKind::Farm,
+        tile,
+    };
+    let farms = [Order::SetProduction {
+        city: c,
+        item: farm(hex(3, 4)),
+    }];
+    let card = ask(&view, &[], Some(&farms), reading(farm(hex(4, 3))), &memory).unwrap();
+    assert_eq!(control_of(&card, card.current), Some(Control::StartBuild));
+
     // While the plan is being worked out, the card still asks for a build.
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
     assert_eq!(card.title, "Choose a build in City 1");
@@ -101,6 +128,98 @@ fn turn_one_teaches_the_capitals_build_through_the_turn_button() {
         card.steps[1].instruction,
         "Choose a unit or building to build."
     );
+}
+
+#[test]
+fn walls_work_under_attack_names_the_work_that_waits() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let view = view_of(s, 0);
+    let mut besieged = view.cities.iter().find(|v| v.id == c).unwrap().clone();
+    besieged.detail.as_mut().unwrap().walls_blocked = true;
+    let why = |view: &PlayerView, building| {
+        production_why(
+            view,
+            &besieged,
+            Some(&ProductionItem::Building { building }),
+        )
+    };
+    // Seat 0 is Swiss, whose Walls are the Alpine Redoubt.
+    for building in [BuildingKind::Walls, BuildingKind::UpgradeWalls] {
+        assert_eq!(
+            why(&view, building),
+            "No Alpine Redoubt work can finish while City 1 is under attack. Production waits."
+        );
+    }
+    // The wonder is Walls work too, under its own name.
+    assert_eq!(
+        why(&view, BuildingKind::WallsOfConstantinople),
+        "No Walls of Constantinople work can finish while City 1 is under attack. Production waits."
+    );
+    // Other work goes on, and so says nothing of the attack.
+    assert!(!why(&view, BuildingKind::Granary).contains("under attack"));
+    // Clear of the attack, the reason is the build's own.
+    besieged.detail.as_mut().unwrap().walls_blocked = false;
+    let wonder = ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
+    };
+    assert!(!production_why(&view, &besieged, Some(&wonder)).contains("under attack"));
+}
+
+#[test]
+fn no_city_is_asked_for_a_build_during_the_royal_tomb() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let view = view_of(s, 0);
+    let builds = |orders: &[Order]| {
+        pending_decisions(&view, orders)
+            .iter()
+            .any(|d| matches!(d, Decision::City { .. }))
+    };
+    let tomb = [Order::Action {
+        action: Action::Tomb { build: true },
+    }];
+    let plan = [Order::SetProduction {
+        city: c,
+        item: spearman(),
+    }];
+    let asked = |orders: &[Order]| {
+        ask(&view, orders, Some(&plan), Screen::default(), &schooled())
+            .is_some_and(|card| card.id.starts_with("city:"))
+    };
+    assert!(builds(&[]) && asked(&[]));
+    assert!(!builds(&tomb) && !asked(&tomb));
+}
+
+#[test]
+fn a_planned_wonder_is_not_taught_while_another_city_has_one() {
+    let mut s = game(&[0, 1]);
+    let first = city(&mut s, 0, hex(3, 3));
+    let second = city(&mut s, 0, hex(9, 3));
+    let view = view_of(s, 0);
+    let wonder = |tile| ProductionItem::Wonder {
+        building: BuildingKind::GreatLibrary,
+        tile,
+    };
+    let plan = [Order::SetProduction {
+        city: second,
+        item: wonder(hex(9, 4)),
+    }];
+    let open = Screen {
+        production_picker: Some(second),
+        ..Default::default()
+    };
+    let title = |orders: &[Order]| {
+        ask(&view, orders, Some(&plan), open, &schooled())
+            .unwrap()
+            .title
+    };
+    assert_ne!(title(&[]), "Choose a build in City 2");
+    let queued = [Order::SetProductionQueue {
+        city: first,
+        queue: vec![wonder(hex(3, 4))],
+    }];
+    assert_eq!(title(&queued), "Choose a build in City 2");
 }
 
 #[test]
@@ -167,7 +286,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.steps[0].instruction, "Tap your Spearman.");
     assert_eq!(
         card.steps[1].instruction,
-        "Tap the tile the advisor rings twice."
+        "Tap twice on the tile the advisor rings."
     );
     assert_eq!(ring(&card, 1), Some(&AdvisorTarget::Tile { hex: to }));
 
@@ -192,7 +311,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.current, 2);
     assert_eq!(
         card.steps[2].instruction,
-        "Tap Move, or tap the tile the advisor rings again."
+        "Tap Move, or tap that tile again."
     );
     assert_eq!(control_of(&card, 2), Some(Control::Confirm));
 }
@@ -286,19 +405,32 @@ fn research_goes_through_the_turn_button_or_the_research_line() {
             .current,
         1
     );
+    // Its details open, the ring moves to Research; another technology's details have no step.
+    let reading = |tech| Screen {
+        tech_open: Some(tech),
+        ..open
+    };
+    let card = ask(&view, &orders, Some(&plan), reading(tech), &schooled()).unwrap();
+    assert_eq!(card.current, 2);
+    assert_eq!(control_of(&card, 2), Some(Control::StartResearch));
+    let other = view.research.available[1].tech;
+    assert_eq!(
+        ask(&view, &orders, Some(&plan), reading(other), &schooled()),
+        None
+    );
 
-    // Behind another decision, the research line at the top opens it.
+    // Behind another decision, the research button at the top opens it.
     let card = ask(&view, &[], Some(&plan), open, &schooled()).unwrap();
     assert_eq!(card.id, "research", "the open picker is in hand");
     assert_eq!(
         card.steps[0].instruction,
-        "Tap the research line at the top."
+        "Tap the round research button at the top."
     );
     assert_eq!(control_of(&card, 0), Some(Control::Research));
 }
 
 #[test]
-fn an_open_picker_silences_tips_for_what_it_covers() {
+fn an_open_page_silences_tips_for_what_it_covers() {
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 0, hex(3, 3));
     let u = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
@@ -323,7 +455,19 @@ fn an_open_picker_silences_tips_for_what_it_covers() {
     assert_eq!((card.id.as_str(), card.current), ("research", 1));
     // Once it is settled, nothing on screen is left to name, neither the unit nor End turn.
     assert_eq!(tip(&[build.clone(), research.clone()], screen), None);
-    assert_eq!(tip(&[build.clone(), research.clone(), skip], screen), None);
+    let settled = [build.clone(), research.clone(), skip];
+    assert_eq!(tip(&settled, screen), None);
+    // A city's page has no turn button and no research button: only its own build is taught there, never the
+    // research, the unit or End turn.
+    let page = Screen {
+        city_page: Some(c),
+        ..Default::default()
+    };
+    assert_eq!(tip(&[], page).unwrap().id, format!("city:{}", c.0));
+    assert_eq!(tip(std::slice::from_ref(&build), page), None);
+    assert_eq!(tip(&[build.clone(), research.clone()], page), None);
+    assert_eq!(tip(&settled, page), None);
+    assert_eq!(tip(&settled, Screen::default()).unwrap().id, "endTurn");
     // A city's list is the same.
     let builds = Screen {
         selected_unit: Some(u),
@@ -353,7 +497,7 @@ fn lessons_come_first_and_end_turn_last() {
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
     assert_eq!(card.id, "report");
     assert!(card.acknowledge);
-    assert_eq!(control_of(&card, 0), Some(Control::Menu));
+    assert_eq!(control_of(&card, 0), Some(Control::ThisTurn));
     // The report open: it teaches itself.
     let reading = Screen {
         report_open: true,
@@ -372,6 +516,13 @@ fn lessons_come_first_and_end_turn_last() {
         ..Default::default()
     };
     assert_eq!(ask(&view, &[], None, war, &memory), None);
+    // A city's page has no turn number to tap.
+    let in_city = Screen {
+        city_page: Some(c),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], None, in_city, &memory);
+    assert!(card.is_none_or(|card| card.id != "report"));
 
     memory.mark_seen("report");
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
@@ -771,8 +922,37 @@ fn free_technologies_are_left_to_their_own_page() {
     let card = ask(&view, &[], None, Screen::default(), &schooled()).expect("a card");
     assert_eq!(card.id, format!("city:{}", c.0));
     assert!(!format!("{card:?}").to_lowercase().contains("free tech"));
-    // With only the free technologies left, the advisor is quiet.
+    // Research waits for them, from the map and on its own page.
     let tech = view.research.available[0].tech;
+    let build = [Order::SetProduction {
+        city: c,
+        item: spearman(),
+    }];
+    let plan = [Order::SetResearch { tech }];
+    let page = Screen {
+        research_picker: true,
+        ..Default::default()
+    };
+    for screen in [Screen::default(), page] {
+        assert_eq!(ask(&view, &build, Some(&plan), screen, &schooled()), None);
+    }
+    // Once chosen, research is taught again, but never the technology that comes free.
+    let with_free = |free: TechId| {
+        let orders = [
+            build[0].clone(),
+            Order::Action {
+                action: Action::ChooseFreeTechs { techs: vec![free] },
+            },
+        ];
+        ask(&view, &orders, Some(&plan), Screen::default(), &schooled()).unwrap()
+    };
+    assert_eq!(with_free(tech).title, "Choose research");
+    let other = view.research.available[1].tech;
+    assert_eq!(
+        with_free(other).title,
+        format!("Research {}", data::tech_name(tech))
+    );
+    // With only the free technologies left, the advisor is quiet.
     let orders = [
         Order::SetProduction {
             city: c,

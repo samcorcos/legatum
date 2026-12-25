@@ -1,8 +1,6 @@
 import { ageName, eraName } from '../data';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { feel, useCombatFx } from '../feel';
-import { CrestMedallion } from '../brand/ornaments';
-import { EmpireCrest } from '../ui/vpParts';
 import { FactionMark, Icon } from '../ui/bits';
 import { useAdvisor } from '../ui/advisorModel';
 import { HOLD_TURNS } from '../victoryHold';
@@ -10,6 +8,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt } from './eraArt';
 import type { Moment } from './moments';
 import type { Box, ScoreCheckCard } from './scoreCheckCards';
+import { TrackPile } from './TrackPile';
 import './scoreCheck.css';
 
 // The Age cards have their own board above the sheet, so the sheet's key covers only the states its rows use.
@@ -137,7 +136,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           <div className="sc-kicker">{card.replay ? `The score now · Turn ${card.turn}` : `A new Age · Turn ${card.turn}`}</div>
           <h2 className="sc-title">{card.replay ? `The ${ageName(card.name)}` : `The ${ageName(card.name)} begins`}</h2>
         </div>
-        <p className="sc-rule">{card.opener}{board.fresh && !card.replay ? ' One new card is on the table for everyone.' : ''}{/* The advisor's note says it in full; never twice on one screen. */}{!coach && <><br />First to hold <b>{card.target} VP</b> for <b>10 turns</b> wins.</>}</p>
+        <p className="sc-rule">{card.opener}{board.fresh && !card.replay ? ' One new card is on the table for everyone.' : ''}{/* The advisor's note says it in full; never twice on one screen. */}{!coach && <><br />Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> to win.</>}</p>
       </header>
 
       <section className="sc-board" aria-label="Age cards" data-testid="age-board">
@@ -165,11 +164,9 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
       </section>
 
       <section className="sc-panel sc-track" aria-label="Who is ahead" data-testid="score-track">
-        <ol style={{ gridTemplateColumns: `repeat(${card.track.length}, minmax(0, 1fr))` }}>
+        <ol style={{ gridTemplateColumns: `repeat(${card.target}, minmax(0, 1fr)) minmax(max-content, 1fr)` }}>
           {card.track.map((s) => <li key={s.vp} className={`${s.pieces.some((p) => p.isMine) ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
-            <span className="sc-pieces">
-              {s.pieces.map((p) => <span key={p.id} className={`sc-piece${p.isMine ? ' mine' : ''}`} data-vp={s.vp} title={`${p.name}: ${s.vp} VP`}>{p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>)}
-            </span>
+            <TrackPile space={s} prefix="sc" size={CREST} />
             <span className="sc-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
           </li>)}
         </ol>

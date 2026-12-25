@@ -162,7 +162,7 @@ fn india_hive_bonus_and_capital_distance_are_quoted() {
         if let Some(source) = distance_source {
             assert_eq!(
                 source.label,
-                format!("Corruption: {distance} tiles from the capital (-{loss}%)")
+                format!("Corruption: {distance} tiles from the capital (−{loss}%)")
             );
             let before = yields
                 .sources
@@ -246,13 +246,13 @@ fn india_capital_capture_removes_distance_loss_until_a_new_capital_is_founded() 
             .find(|source| source.label.starts_with("Corruption:"))
             .map(|source| source.label)
     };
-    assert!(loss(&s).unwrap().contains("(-20%)"));
+    assert!(loss(&s).unwrap().contains("(−20%)"));
     rules::battle::capture_city(&mut s, old_capital, PlayerId(1), &mut Vec::new());
     s.cities.get_mut(&old_capital).unwrap().resistance = 0;
     assert!(s.capital_of(P).is_none());
     assert_eq!(loss(&s), None);
     city(&mut s, 18, 4);
-    assert!(loss(&s).unwrap().contains("(-40%)"));
+    assert!(loss(&s).unwrap().contains("(−40%)"));
 }
 
 #[test]

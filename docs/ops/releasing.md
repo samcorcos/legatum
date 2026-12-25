@@ -115,8 +115,9 @@ A file that only a kept older build's scripts or styles name, and that the live 
 fallback supplied, is listed as a warning (`unavailable` in `asset-history.json`) and does not stop the build.
 
 To bring such files back, `carry-assets.mjs --fallback https://<deployment>.legatum-game.pages.dev` asks an older
-deployment for what a kept build needs and the live site has lost (only with `--from`; repeatable). It never replaces a file, and a fallback that fails
-only warns. `scripts/build-web.sh` pins one until 2027-01-18 (issue 2764).
+deployment for what a kept build needs and the live site has lost (only with `--from`; repeatable, asked in order). It
+never replaces a file, and a fallback that fails only warns. `scripts/build-web.sh` pins two until 2027-01-18 (issue
+2764).
 
 ## The iPhone test build (TestFlight)
 
@@ -134,7 +135,7 @@ A build is cut on its own (maintainer, 2026-12-16):
   next night looks back 25 hours again, so run the workflow by hand after fixing it.
 
 To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
-(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs five jobs (a sixth, `screens`, runs only on pull requests and on a by-hand run with `screens_of`):
+(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs five jobs (a sixth, `screens`, runs only on pull requests labelled `screens` and on a by-hand run with `screens_of`):
 
 1. `web` builds `app/dist` through the shared `app-dist.yml` workflow (`tools/release/app-dist.sh`, the same files
    the desktop app gets): `scripts/build-web.sh` as the website's deploy runs it, less the files only the website
@@ -157,13 +158,13 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    and it checks out and installs nothing. It runs only on `master` (a merge, the nightly run or a manual run),
    never for a pull request.
 
-`screens` is for reviewers: on a pull request it opens the native pages listed in the page files of `mobile/ios/screens/` in the iOS Simulator, on the engine
+`screens` is for reviewers: on a pull request labelled `screens` it opens the native pages listed in the page files of `mobile/ios/screens/` in the iOS Simulator, on the engine
 `ios-engine` built, and keeps the pictures for a week as the `native-screens` artifact (`mobile/README.md`). It can
 also be run by hand to photograph another branch (`screens_of`); such a run is refused on `master`, runs only
 `ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money (a by-hand run then builds nothing at all).
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
-the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4 and `screens` only, as a build check. Without the secrets below the upload is skipped with a
+the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4, as a build check (and `screens` too if the pull request is labelled `screens`). Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup

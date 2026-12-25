@@ -102,7 +102,7 @@ describe('TerrainCache painted improvement ground', () => {
       tiles: [] as TileView[],
       cityAt: new Map(),
       wallAt: new Map(),
-      ownerEra: new Map(),
+      unmet: new Set(), ownerEra: new Map(),
       sig: new Int32Array(4),
       impGround: new Uint8Array(4),
       hold: { towns: new Set<number>(), walls: new Set<number>(), pop: new Map(), era: new Map(), owner: new Map(), sig: '' },

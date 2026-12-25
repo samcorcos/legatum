@@ -9,9 +9,10 @@ import { treatyCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { cancelFeedback } from '../feel';
 import { feedbackForTurn } from '../feel/turnFeedback';
-import { momentsForTurn, planMoments, treatyMoment } from './moments';
+import { momentsForTurn, planMoments, treatyMoment, treatyUpkeep } from './moments';
 import { soundHooksForMoments } from './feedback';
 import { empireTitle } from '../empires';
+import { withThe } from '../resources';
 import type { Event, PeaceProposal } from '../types';
 
 let root: Root, host: HTMLDivElement;
@@ -41,7 +42,7 @@ it('Open Borders with Gold received: a small card with both crests, the emblem a
   const card = host.querySelector('.moment-card')!;
   expect(card).not.toBeNull();
   expect(card.getAttribute('data-tier')).toBe('notable');
-  const them = empireTitle(view(), 1);
+  const them = withThe(empireTitle(view(), 1));
   expect(card.querySelector('.moment-kicker')).toBeNull(); // the title names the event
   expect(card.querySelector('.moment-treaty-gold')!.classList.contains('gain')).toBe(true);
   expect(card.querySelector('h2')!.textContent).toBe(`Open Borders with ${them}`);
@@ -77,6 +78,7 @@ it('Gold we paid shows as a payment and lowers the counter; a Peace names its gu
   expect(card.kicker).toBeUndefined();
   expect(card.tier).toBe('notable');
   expect(card.treaty!.upkeep).toBeUndefined();
+  expect(treatyUpkeep(card.treaty)).toBeNull();
   expect(card.title).toBe(`Peace with ${empireTitle(after, 1)}`);
   expect(card.effect).toBe(`No War between you through turn ${after.turn + 9}.`);
   expect(card.treaty!.gold).toEqual({ amount: 60, received: false, text: `−60 Gold to ${empireTitle(after, 1)}` });

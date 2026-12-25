@@ -8,7 +8,8 @@ import { replyReason, replyScore } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
 import { diplomacySlot, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { empireTitle } from './empires';
-import { possessiveName } from './plural';
+import { possessiveName, upperFirst } from './plural';
+import { withThe } from './resources';
 
 /**
  * An empire the viewer's team hasn't met is hidden in Diplomacy, as in the rivals table: no row, name or
@@ -35,13 +36,13 @@ export function pendingOffer(view: PlayerView, team: TeamId): PeaceProposal | un
 export function pendingOfferReason(view: PlayerView, team: TeamId, phone = false): string | null {
   const p = pendingOffer(view, team);
   if (!p) return null;
-  const them = empireTitle(view, team);
+  const them = withThe(empireTitle(view, team));
   const kind = treatyLabel(p.kind);
   return p.from === view.team
     ? `Waiting for ${possessiveName(them)} answer to your ${kind} offer, due turn\u00a0${p.respond_by}.`
     // The phone has no Empires list: the offer waits on the empire's own page.
     : phone ? `Answer ${possessiveName(them)} ${kind} offer first.`
-      : `${possessiveName(them)} ${kind} offer waits for your answer under Empires, due turn\u00a0${p.respond_by}.`;
+      : `${upperFirst(possessiveName(them))} ${kind} offer waits for your answer under Empires, due turn\u00a0${p.respond_by}.`;
 }
 
 /** Core's reason for an offer blocked by another open offer between the pair. */

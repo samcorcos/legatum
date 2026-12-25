@@ -139,7 +139,7 @@ struct SetupView: View {
     var body: some View {
         if let seat = picking, let page = setup.page {
             PeoplePicker(game: game, title: page.isWatching ? "Choose an empire" : seat == 0 ? "Your people" : "Choose an opponent",
-                         allowsRandom: seat != 0, chosen: page.lobby.slots[seat].faction) { faction in
+                         chosen: page.lobby.slots[seat].faction, own: seat == 0 && !page.isWatching) { faction in
                 if seat == 0, !page.isWatching { game.faction = faction }
                 setup.change(["m": "set_slot", "seat": seat, "patch": ["faction": faction]])
                 picking = nil
@@ -165,6 +165,7 @@ struct SetupView: View {
     @ViewBuilder
     private func content(_ page: LobbyPage) -> some View {
         let you = page.lobby.slots[0]
+        let words = PeopleBook.words(you.faction)
         Button {
             Feel.select()
             picking = 0
@@ -175,7 +176,13 @@ struct SetupView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(page.isWatching ? "An AI plays this empire" : "You play")
                             .font(Atlas.body(13)).foregroundColor(Atlas.muted)
-                        Text(game.name(of: you.faction)).font(Atlas.title(22)).foregroundColor(Atlas.ink)
+                        Text(words?.name ?? game.name(of: you.faction)).font(Atlas.title(26)).foregroundColor(Atlas.ink)
+                        if let words {
+                            Text(words.identity)
+                                .font(Atlas.quote(19))
+                                .foregroundColor(Atlas.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
@@ -273,6 +280,14 @@ struct SetupView: View {
         }
     }
 
+    /// The line under Start game: what starts, or the saved game it takes the place of.
+    private func under(_ page: LobbyPage) -> String {
+        if let save = game.replacing, !page.isWatching, !game.busy {
+            return "Replaces the saved game: \(game.describe(save))"
+        }
+        return "\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map"
+    }
+
     private var dock: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if let problem = setup.page?.problems.first ?? game.problem {
@@ -286,13 +301,14 @@ struct SetupView: View {
                 game.newGame()
             } label: {
                 VStack(spacing: 1) {
-                    Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI" : "Start game")
+                    Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI"
+                         : game.replacing != nil ? "Tap again to replace" : "Start game")
                     if let page = setup.page {
-                        Text("\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map")
-                            .font(.system(size: 12))
+                        Text(under(page))
+                            .font(Atlas.body(12))
+                            .multilineTextAlignment(.center)
                             .minimumScaleFactor(1)
                             .fixedSize(horizontal: false, vertical: true)
-                            .opacity(0.8)
                     }
                 }
                 .padding(.vertical, 4)
@@ -368,7 +384,7 @@ struct OpponentsView: View {
                     PeoplePortrait(faction: slot.faction == "Random" ? nil : slot.faction)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slot.faction == "Random" ? "Random people" : game.name(of: slot.faction))
-                            .font(Atlas.body(17).weight(.semibold)).foregroundColor(Atlas.ink)
+                            .font(Atlas.strong(17)).foregroundColor(Atlas.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         HStack(spacing: 4) {
@@ -404,7 +420,7 @@ struct OpponentsView: View {
                         Text("Team \(page.seats[i].teamLabel)")
                         Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                     }
-                    .font(Atlas.body(14).weight(.semibold))
+                    .font(Atlas.strong(14))
                     .foregroundColor(Atlas.ink)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 36)
@@ -418,60 +434,6 @@ struct OpponentsView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(minHeight: 60)
-    }
-}
-
-/// Every people, plus Random for an opponent.
-struct PeoplePicker: View {
-    @ObservedObject var game: NativeGame
-    let title: String
-    let allowsRandom: Bool
-    let chosen: String
-    let onPick: (String) -> Void
-    let onClose: () -> Void
-
-    var body: some View {
-        PageFrame(title: title, onBack: onClose) {
-            VStack(spacing: 0) {
-                let choices = (allowsRandom ? [FactionChoice(id: "Random", name: "Random people")] : []) + game.factions
-                ForEach(choices) { choice in
-                    Button {
-                        Feel.select()
-                        onPick(choice.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            PeoplePortrait(faction: choice.id == "Random" ? nil : choice.id, size: 56)
-                                .padding(.vertical, 6)
-                            Text(choice.name).font(Atlas.body(17)).foregroundColor(Atlas.ink)
-                            Spacer()
-                            if chosen == choice.id {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundColor(Atlas.accent)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 48)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowStyle())
-                    .accessibilityAddTraits(chosen == choice.id ? .isSelected : [])
-                    if choice.id != choices.last?.id {
-                        RowSeparator().padding(.leading, 16)
-                    }
-                }
-            }
-            .rowGroup()
-        } dock: {
-            // A tap on a people chooses it and closes the page; Done keeps the one with the checkmark.
-            Button {
-                Feel.select()
-                onClose()
-            } label: {
-                Text("Done").frame(minWidth: 132)
-            }
-            .buttonStyle(AtlasButtonStyle(filled: true))
-        }
     }
 }
 
@@ -513,7 +475,7 @@ private struct Segments: View {
                     onPick(option.id)
                 } label: {
                     VStack(spacing: 2) {
-                        Text(option.id).font(Atlas.body(15).weight(.semibold))
+                        Text(option.id).font(Atlas.strong(15))
                         Text(option.line).font(Atlas.body(12)).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -547,7 +509,7 @@ private struct RadioRow: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Atlas.body(16).weight(.semibold)).foregroundColor(Atlas.ink)
+                    Text(title).font(Atlas.strong(16)).foregroundColor(Atlas.ink)
                     Text(line).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -1,13 +1,14 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON, unitClass } from '../data';
+import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
+import { withThe } from '../resources';
 import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
-import { upgradeCheck } from './UnitImprovements';
+import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -263,7 +264,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
   if (!ctx.selection && metRival != null && available('diplomacy')) {
-    const rivalName = empireTitle(v, metRival);
+    const rivalName = withThe(empireTitle(v, metRival));
     const noGold = isNoGoldPlayer(v) || teamHasNoGold(metRival);
     const why = dealsOn(v)
       ? (noGold
@@ -286,7 +287,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const dealRival = v.diplomacy?.met?.find((team) =>
       team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0);
     if (dealRival != null) {
-      const rivalName = empireTitle(v, dealRival);
+      const rivalName = withThe(empireTitle(v, dealRival));
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
@@ -382,10 +383,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
     }
   }
-  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker && !cityFireIsLethal(v, unit)) {
+  if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
-    const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
-    if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip Siege',
+    if (!siegeBlocker(unit, v, balance.gold, balance.supply)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
       [{ instruction: `${click} Siege.`, target: control('siege') }], 0);
   }

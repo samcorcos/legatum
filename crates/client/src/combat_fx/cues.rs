@@ -180,30 +180,51 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
     cues
 }
 
+/// The least a figure shows once its blow has landed, and how fast it goes, when the next fight takes the stage (ms).
+pub const CUE_MIN_MS: f64 = 900.0;
+pub const CUE_LEAVE_FADE_MS: f64 = 300.0;
+
 /// The cues as drawn `elapsed` ms after the turn's first frame. With the playback on, each waits for its blow to land:
-/// `delay` gives the ms (0 when the hex has none) and it pops in. `still` (Reduce Motion): no drift.
+/// `delay` gives the ms (0 when the hex has none) and it pops in. `still` (Reduce Motion): no drift. A cue that is not
+/// showing yet, or any more, is there at alpha 0: it keeps its place among the others (`Spots::place`).
+/// In the engagement queue a figure goes with its fight: `leave` gives when the next one takes the stage
+/// (`CombatPlan::cue_leave`).
 pub fn cues_at(
     cues: &[Cue],
     elapsed: f64,
     still: bool,
     delay: Option<&dyn Fn(Hex) -> f64>,
+    leave: Option<&dyn Fn(Hex) -> Option<f64>>,
 ) -> Vec<Cue> {
     cues.iter()
-        .filter_map(|c| {
-            let e = elapsed - delay.map_or(0.0, |d| d(c.hex));
-            if !(0.0..=CUE_HOLD_MS + CUE_FADE_MS).contains(&e) {
-                return None;
+        .map(|c| {
+            let d = delay.map_or(0.0, |d| d(c.hex));
+            let e = elapsed - d;
+            let out = leave
+                .and_then(|l| l(c.hex))
+                .map_or(CUE_HOLD_MS, |next| (next - d).max(CUE_MIN_MS));
+            let (hold, fade) = if out < CUE_HOLD_MS {
+                (out, CUE_LEAVE_FADE_MS)
+            } else {
+                (CUE_HOLD_MS, CUE_FADE_MS)
+            };
+            if !(0.0..=hold + fade).contains(&e) {
+                return Cue {
+                    alpha: 0.0,
+                    rise: 0.0,
+                    ..c.clone()
+                };
             }
             let pop = if delay.is_some() && e < 160.0 {
                 (1.0 - e / 160.0) * -6.0
             } else {
                 0.0
             };
-            Some(Cue {
-                alpha: if e <= CUE_HOLD_MS {
+            Cue {
+                alpha: if e <= hold {
                     1.0
                 } else {
-                    1.0 - (e - CUE_HOLD_MS) / CUE_FADE_MS
+                    1.0 - (e - hold) / fade
                 },
                 rise: if still {
                     0.0
@@ -211,7 +232,7 @@ pub fn cues_at(
                     (e / 60.0).min(CUE_DRIFT) + pop
                 },
                 ..c.clone()
-            })
+            }
         })
         .collect()
 }

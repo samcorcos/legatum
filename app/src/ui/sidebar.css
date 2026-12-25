@@ -127,8 +127,11 @@
   gap: 4px;
 }
 .right-sidebar .vhc-hold:last-child { border-bottom: 0; }
-.right-sidebar .vhc-hold-text b { font: 600 20px/1.1 var(--display); white-space: normal; }
+.right-sidebar .vhc-hold-text b { font: 600 20px/1.1 var(--display); white-space: normal; text-wrap: balance; }
 .right-sidebar .vhc-hold-text small { font-size: 12px; }
+/* The last two turns: a rival's countdown turns red, yours keeps clear of its gilt ring. */
+.right-sidebar .vhc-hold.rival.last .vhc-hold-text b { color: var(--bad); }
+.right-sidebar .vhc-hold.mine.last { padding-inline: 4px; }
 .right-sidebar .vhc-hold-meter { grid-column: 2; width: 100%; margin-top: 3px; height: 5px; }
 .right-sidebar .vhc-hold-meter i { flex: 1; height: 5px; }
 
@@ -309,6 +312,14 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   border: 1px solid var(--rule);
   box-shadow: 0 2px 8px #211b171f;
 }
+/* Disabled, both keep a solid fill under the hatch: they lie over the map, where a see-through one can't be read. */
+.right-sidebar .turn-action-dock :is(.cta, .ready-anyway):disabled {
+  color: var(--muted);
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--rule) 22%, transparent) 5px 6px), var(--panel-3);
+  border-color: var(--rule-2);
+  border-style: dashed;
+  cursor: not-allowed;
+}
 /* An observer has no turn button, so the report's reopen control stands alone over the map and takes the same backing. */
 .right-sidebar .turn-action-dock > .last-turn {
   background: var(--tip-bg);
@@ -345,6 +356,14 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar:has(.race-headline) .turn-details:has(.siege-alerts) { max-height: 41vh; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }
+}
+/* Two full countdowns and a city under attack fit together only from about 780px tall. */
+@media (max-height: 780px) {
+  /* Two teams holding: one line each, so the second's turns are never cut. The rest is a tap away in the Score ledger. */
+  .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
+  .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
+  .right-sidebar .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
+  .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
 /* Narrow desktop (700-960px): compact Turn Action width so plenty of map stays open beside minimap */

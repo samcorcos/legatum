@@ -5,15 +5,17 @@ import { worldWonderHistory } from '../wonderHistory';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meetEveryone } from '../test/meetEveryone';
 import { FixtureClient } from '../test/fixtureEngine';
+import { playAs } from '../test/playAs';
 import { visible_events_json } from '../wasm-pkg/legatum.js';
-import type { Event, Hex, PlayerView, RuinReward } from '../types';
+import type { Event, Faction, Hex, PlayerView, RuinReward } from '../types';
 import { momentsForTurn, planMoments, ruinText, type Moment } from './moments';
 import { soundHooksForMoments } from './feedback';
 import { celebrationFrame } from './mapEffect';
 import { feedbackForTurn } from '../feel/turnFeedback';
 import { contextFromViews, formatEvent, formatEvents } from '../format';
 import { tileIndex } from '../hex';
-import { empireOfPlayer } from '../empires';
+import { empireOfPlayer, PEOPLE_NAME } from '../empires';
+import { withThe } from '../resources';
 import { withV2 } from '../test/vpV2Fixture';
 
 const visibleEvents = (events: Event[], before: PlayerView, after: PlayerView): Event[] =>
@@ -291,11 +293,18 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
-  expect(gain.details[0]).toBe(`Population ${city.population}.`);
+  expect(gain.details.join(' ')).not.toMatch(/Population|resistance/);
+  // Resistance is in the effect, which every window shows; the detail lines are hidden on short windows and phones.
+  const resisting = structuredClone(view);
+  resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
+  const [held] = momentsForTurn([taken], 0, view, resisting);
+  expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0for\u00a03\u00a0turns`);
   expect(soundHooksForMoments([gain], [taken])).toEqual({ cityCaptured: 'sting.major' });
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };
   const [loss] = map([lost]);
   expect(loss).toMatchObject({ tier: 'major', effect: `Taken by ${empireOfPlayer(view, rival.id)}`, kicker: 'A city is lost', loss: true });
+  const of = (event: Event, faction: Faction) => momentsForTurn([event], 0, view, playAs(view, rival.id, faction))[0].effect;
+  expect([of(taken, 'Mongols'), of(lost, 'Mongols')]).toEqual(['Captured from the Mongols', 'Taken by the Mongols']);
   // No triumphant hook: the consequential cityLost feedback stays in charge.
   expect(soundHooksForMoments([loss], [lost])).toEqual({});
   // A city you founded is retaken, not captured (#2105).
@@ -317,7 +326,7 @@ it('an original-capital capture is one Tier A point card for the captor and ever
   after.cities = after.cities.map((c) => c.id === city.id ? { ...c, owner: rival.id } : c);
   const rivalCard = momentsForTurn(events, 0, view, after).find((m) => m.owner === rival.id);
   expect(rivalCard).toMatchObject({ tier: 'major', title: city.name, kicker: `Original capital taken from ${empireOfPlayer(after, 0)}`, effect: `${empireOfPlayer(after, rival.id)} scores 1 VP while holding it`, loss: true, seal: 1, frame: view.players.find((p) => p.id === 0)!.faction });
-  expect(rivalCard!.details[0]).toBe('The point is lost if anyone takes the city or it is razed.');
+  expect(rivalCard!.details[0]).toBe('The point is lost if anyone takes the city.');
   const rivalAfter = structuredClone(after);
   rivalAfter.team = rival.team;
   const ownCards = momentsForTurn(events, rival.id, view, rivalAfter).filter((m) => m.owner === rival.id);
@@ -618,6 +627,9 @@ describe('the Mongols’ Yam Relay Station moments', () => {
     after.courier_halls = [{ of: 2, holder: 0, city: city.id }];
     const moments = momentsForTurn([{ type: 'CityCaptured', city: city.id, from: 2, to: 0 }, lost(2), got(0)], 0, view, after);
     expect(moments.map((m) => m.title)).toEqual(['The Yam Relay Station is taken']);
+    expect(moments[0].details[1]).toMatch(/^[A-Z].* lost the points and the road\./);
+    const from = momentsForTurn([lost(2), got(0)], 0, view, playAs(after, 2, 'Mongols'));
+    expect(from[0].details[1]).toMatch(/^The Mongols lost the points and the road\./);
   });
 });
 
@@ -661,7 +673,7 @@ describe('world wonder moments', () => {
     expect(card.wonder).toBe(building);
     expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
     expect(worldWonderHistory(building)?.title).toBe(card.title);
-    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
+    expect(card.vp?.keep).toBe(`Held, not kept. Lose ${c.name} and you lose the point.`);
   });
 
   it('regaining your own wonder city is one card naming the wonder and the 1 VP regained', () => {
@@ -673,8 +685,30 @@ describe('world wonder moments', () => {
     expect(moments).toHaveLength(1);
     expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder regained', place: c.name, effect: `+1 VP · regained from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 1 }] });
     expect(moments[0].details).toContain(`Hold ${c.name} to keep your builder point.`);
-    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
+    expect(moments[0].vp?.keep).toBe(`Held, not kept. Lose ${c.name} and you lose the point.`);
     expect(moments[0].loss).toBeFalsy();
+  });
+
+  it('a point won with a captured city says the city makes nothing for now: the takeover replaces the city-taken card', () => {
+    const c = city(), r = rival();
+    const after = withWonder(c.id, 0);
+    after.cities.find((x) => x.id === c.id)!.detail!.resistance = 6;
+    const won = (...scored: Event[]) => momentsForTurn([{ type: 'CityCaptured', city: c.id, from: r.id, to: 0 }, ...scored], 0, view, after).find((m) => m.vp)!.vp!;
+    const how = (...scored: Event[]) => won(...scored).how;
+    const idle = ' The city makes nothing for 6\u00a0turns.';
+    expect(how({ type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You regained ${c.name}, where the Marib Dam stands.${idle}`);
+    expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}.${idle}`);
+    expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name }, { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}, with the Marib Dam.${idle}`);
+    // What losing the city costs. Not what its captor gains: the founder scores nothing for taking its own capital back.
+    expect(won({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name })).toMatchObject({ amount: 1, keep: `Held, not kept. Lose ${c.name} and you lose the point.` });
+    expect(won({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name }, { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toMatchObject({ amount: 2, keep: `Held, not kept. Lose ${c.name} and you lose both points.` });
+    after.colonias = [{ holder: 0, city: c.id, name: c.name, at: c.pos }] as typeof after.colonias;
+    expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: true })).toBe(`You took ${c.name}, where the Colonia Victrix stands.${idle}`);
+    // Founded on the turn another city was captured: it was not taken.
+    after.colonias = [{ holder: 0, city: 999, name: 'Nova', at: c.pos }] as typeof after.colonias;
+    expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: false })).toBe('You founded the Colonia Victrix at Nova.');
+    after.courier_halls = [{ holder: 0, city: c.id }] as typeof after.courier_halls;
+    expect(how({ type: 'FactionGoalLost', player: r.id, faction: 'Mongols', vp: 2 }, { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2, again: true })).toBe(`You took the Yam Relay Station in ${c.name}.${idle}`);
   });
 
   it('capturing a rival wonder city denies their VP and awards the captor no wonder VP', () => {
@@ -694,7 +728,7 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
     ], 0, view, view);
     expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
-    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
+    expect(card.vp?.keep).toBe(`Held, not kept. Lose ${c.name} and you lose the point.`);
   });
 
   it('losing your own wonder city is one loss card with the signed 1 VP', () => {
@@ -870,8 +904,52 @@ describe('the Losses card (#2097)', () => {
     expect(fightLabel([strike(31, rival.id, a)], 0, view, after)).toBe('Hit by an air strike');
   });
 
+  it('says which empire when another team plays the same people (#2454)', () => {
+    const rival = rivalOf();
+    const twins = structuredClone(view);
+    twins.players.find((p) => p.team !== view.team && p.team !== rival.team)!.faction = rival.faction;
+    twins.diplomacy.met = twins.players.map((p) => p.team);
+    const who = `the ${PEOPLE_NAME[rival.faction]} · ${rival.name}`;
+    const a = { q: 4, r: 4 }, b = { q: 5, r: 4 };
+    const [card] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, b), destroyed(32, 'Tank', b)], 0, twins, twins).filter((m) => m.losses);
+    expect(card.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} to air strikes from ${who}`);
+    // Two kinds lost: the empire alone, never nobody, so the phone's two lines still hold it.
+    const [two] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, a), destroyed(32, 'Tank', a),
+      strike(33, rival.id, b), destroyed(33, 'RocketArtillery', b), strike(34, rival.id, b), destroyed(34, 'RocketArtillery', b)], 0, twins, twins).filter((m) => m.losses);
+    expect(two.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} and 2 ${pluralUnit(name('RocketArtillery'))} to ${withThe(empireOfPlayer(twins, rival.id))}`);
+    expect(fightLabel([strike(31, rival.id, a)], 0, twins, twins)).toBe(`Hit by an air strike from ${who}`);
+    const fire = { ...strike(31, rival.id, a), attacker: { City: 9 }, air_strike: false } as unknown as Event;
+    expect(fightLabel([fire], 0, twins, twins)).toBe(`Hit by city fire from ${who}`);
+    const mine = { type: 'Battle', attacker: 31, attacker_owner: 0, defender: { kind: 'Unit', unit: 90, owner: rival.id, unit_kind: 'Scout' }, at: a } as unknown as Event;
+    expect(fightLabel([mine], 0, twins, twins)).toMatch(new RegExp(`^Your attack on an? .+ from ${who}$`));
+  });
+
+  it('says "the" before a people that took a city (#2883)', () => {
+    const rival = rivalOf();
+    const celts = structuredClone(view);
+    celts.players.forEach((p) => { p.faction = p.id === rival.id ? 'Celts' : 'Rome'; });
+    const home = celts.cities.find((c) => c.owner === 0)!;
+    const taken = { type: 'CityCaptured', city: home.id, from: 0, to: rival.id, bounty: null } as unknown as Event;
+    const [card] = momentsForTurn([destroyed(31, 'Tank', home.pos), taken], 0, celts, celts).filter((m) => m.losses);
+    expect(card.losses!.map((e) => e.text)).toContain(`${home.name}, taken by the Celts`);
+  });
+
   it('is not made for a rival’s losses or a turn with none', () => {
     expect(map([{ ...destroyed(31, 'Tank', { q: 4, r: 4 }), owner: rivalOf().id } as Event]).some((m) => m.losses)).toBe(false);
     expect(map([]).some((m) => m.losses)).toBe(false);
   });
+});
+
+it("a razed goal city's loss card names its people only once you have met them (#2805)", () => {
+  const events = [
+    { type: 'FactionGoalLost', player: 0, faction: 'Egypt', vp: 2 },
+    { type: 'CityRazed', city: 900, from: 0, by: 1, at: { q: 2, r: 2 } },
+  ] as Event[];
+  const after = structuredClone(view);
+  const other = after.players.find((p) => p.team !== after.team)!;
+  other.faction = 'Egypt';
+  const card = () => momentsForTurn(events, 0, view, after).find((m) => m.title === 'The Royal Tomb is razed')!;
+  expect(card().details).toEqual(['Egypt may build another, from the start.']);
+  after.diplomacy = { ...after.diplomacy!, met: [], relations: [] };
+  expect(card().details).toEqual(['Its empire may build another, from the start.']);
 });

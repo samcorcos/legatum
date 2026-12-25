@@ -5,8 +5,10 @@
 // the right figure per city, words the reasons plainly and chooses the fastest.
 import { isGreatWork, itemName, sameItem } from './data';
 import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
+import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
-import type { CityView, Order, PlayerView, ProductionItem } from './types';
+import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
+import type { CityView, Order, PlayerView, ProductionItem, ProductionOption } from './types';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -39,6 +41,12 @@ export interface BuildSite {
   pending: boolean;
   /** Position in the queue (1 is first), when queued. */
   position: number | null;
+  /** The Royal Tomb stops the city: it could build this, but nothing goes into a build until the work ends. */
+  waits?: boolean;
+  /** Short of the resource it uses ("Needs Oil"): it can't start here now, only wait in the queue behind another build. */
+  short?: boolean;
+  /** The city has a build for this one to queue behind (read with `short`). */
+  busy?: boolean;
 }
 
 export interface WhereToBuild {
@@ -49,6 +57,8 @@ export interface WhereToBuild {
   listedCost: number;
   sites: BuildSite[];
   fastest: BuildSite | null;
+  /** The Royal Tomb is being worked on (counting this turn's order), so none of your cities builds. */
+  tomb: boolean;
 }
 
 /** One per empire: a world wonder, or the Yam Relay Station. Another city already building one is the answer, not a city to compare. */
@@ -57,28 +67,42 @@ const sameBuild = (choice: ProductionItem | null, item: ProductionItem): boolean
   || ((item.kind === 'Wonder' || item.kind === 'Building') && oncePerEmpire(item)
     && (choice.kind === 'Wonder' || choice.kind === 'Building') && choice.building === item.building));
 
-const a = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
+export const withArticle = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
+
+/** A city's reason when the building, or its upgrade, stands there. */
+export const ALREADY_BUILT = 'Already built';
+/** The one line for all of them. */
+export const ALL_HAVE_IT = 'Every city already has it';
 
 /** The core's reason, in the words the build list uses ("Needs a Library first"). */
 export function plainReason(reason: string): string {
   let m = /^Build in a city with (.+)$/.exec(reason);
-  if (m) return `Needs ${a(m[1])} first`;
+  if (m) return `Needs ${withArticle(m[1])} first`;
   m = /^Requires population (\d+) \(currently (\d+)\)$/.exec(reason);
   if (m) return `Needs population ${m[1]} (has ${m[2]})`;
   m = /^Requires (\d+) owned (.+) buildings \(currently (\d+)\)$/.exec(reason);
-  if (m) return `Needs ${m[1]} ${m[2]} buildings (you have ${m[3]})`;
+  if (m) return `Needs ${m[1]} ${m[2]}s (you have ${m[3]})`;
   m = /^Requires (.+)$/.exec(reason);
-  if (m) return `Needs ${a(m[1])} first`;
+  if (m) return `Needs ${withArticle(m[1])} first`;
+  if (/^The .+ already stands in this city$/.test(reason)) return ALREADY_BUILT;
   if (/already completed its world wonder/.test(reason)) return 'Your empire has already finished its world wonder';
   return reason;
 }
 
-/** Your own cities that have a city panel (own cities carry detail). */
-const ownCities = (view: PlayerView): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail);
+/** What a listed build lacks: its own resource, or a working lower building in the city, which may lack a different one. */
+export function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
+  const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
+  if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
+  return need ? `Needs ${need}` : 'Waits for supply';
+}
+
+/** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
+const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterTombOrder(view, c, orders));
 
 function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders: Order[], others: CityView[]): BuildSite {
   const d = city.detail!;
-  const unlock = view.research.unlocks.find((u) => sameItem(u.item, item));
+  const standing = view.research.unlocks.find((u) => sameItem(u.item, item));
+  const unlock = standing && unlockAfterTombOrder(view, orders, standing);
   const quote = unlock?.cities?.find((c) => c.city === city.id);
   const option = d.options.filter((o) => sameBuild(o.item, item)).sort((a, b) => a.turns - b.turns || b.production_stored - a.production_stored)[0];
   const unavailable = d.unavailable?.find((u) => sameItem(u.item, item));
@@ -104,11 +128,15 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   if (elsewhere) {
     const active = sameBuild(productionQueue(orders, elsewhere.id, elsewhere.detail!.producing, elsewhere.detail!.production_queue)[0] ?? null, item);
     // A choice made this turn keeps the turns the core quoted, so the list holds its order when you click.
-    return { ...base, state: 'elsewhere', turns: option && option.turns > 0 ? option.turns : null, stored: option?.production_stored ?? 0, cost, reason: `${active ? 'Already building' : 'Already queued'} in ${elsewhere.name}; one per empire`, replaces: null, pending: false, position: null };
+    return { ...base, state: 'elsewhere', turns: option && option.turns > 0 ? option.turns : null, stored: option?.production_stored ?? 0, cost, reason: `${active && !tombOnAfterOrders(view, orders) ? 'Already building' : 'Already queued'} in ${elsewhere.name}; one per empire`, replaces: null, pending: false, position: null };
   }
   if (!known) {
     const blocker = quote?.blocker ? plainReason(quote.blocker) : null;
     return { ...base, state: blocker ? 'blocked' : 'later', turns: blocker ? null : quote?.build_turns ?? null, stored: 0, cost, reason: blocker, replaces: null, position: null };
+  }
+  if (option?.resource_blocker) {
+    // The core gives no resource blocker for the item a city is making, so this one can only wait.
+    return { ...base, state: position >= 0 ? 'queued' : 'blocked', turns: null, stored: option.production_stored, cost, reason: shortReason(option.resource_blocker, option.supply_need), replaces: null, pending: false, short: true, busy: queue.length > 0 };
   }
   if (option) {
     const active = position === 0 && current !== null && (pending ? true : sameBuild(d.producing, item));
@@ -137,8 +165,11 @@ export function fastestSite(sites: BuildSite[]): BuildSite | null {
 }
 
 export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Order[]): WhereToBuild {
-  const cities = ownCities(view);
-  const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities)));
+  const cities = ownCities(view, orders);
+  const tomb = tombOnAfterOrders(view, orders);
+  const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities))
+    // What the city was making is waiting too, so choosing this one pauses nothing.
+    .map((s) => (tomb && CAN.includes(s.state) && s.turns === null && !s.short ? { ...s, waits: true, replaces: null } : s)));
   const unlock = view.research.unlocks.find((u) => sameItem(u.item, item));
   return {
     item,
@@ -147,6 +178,7 @@ export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Ord
     listedCost: unlock?.cost_breakdown?.parts.find(([label]) => label === 'Listed cost')?.[1] ?? (sites[0]?.cost || unlock?.cost || 0),
     sites,
     fastest: fastestSite(sites),
+    tomb,
   };
 }
 
@@ -159,38 +191,81 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
   return isGreatWork(w.item.building) || w.listedCost >= COSTLY_LISTED_COST;
 }
 
+/**
+ * A city's reason, said for every city, for those without the building when some city has it (`some`), or for the
+ * only one without it (`one`). A row's reason has no subject ("Needs a Bank first"); after "No city can build it now:"
+ * it gets one.
+ */
+function sharedReason(reason: string, some: boolean, one: boolean, supply: boolean): string {
+  // Supply and the count of a building are the empire's, not a city's.
+  if (/\(you have \d+\)$/.test(reason) || (supply && reason.startsWith('Needs '))) return reason.replace(/^Needs /, 'you need ');
+  if (one) return reason.replace(/^Needs /, 'it needs ').replace(/^[A-Z]/, (c) => c.toLowerCase());
+  // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
+  if (reason.startsWith('Its ')) return reason.replace(/^Its /, some ? 'their ' : 'every ');
+  if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
+  return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
+}
+
 export const turnsWord = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
 export interface WhereSummary {
   /** "Best city for this: Bern, done in 22 turns", or why this city cannot build it yet. */
   text: string;
   kind: 'fastest' | 'building' | 'none';
+  /** The reason the line gives, in a row's words ("Needs a Bank first"), when all that lack it share one; "Already built" when none lacks it. */
+  reason?: string;
 }
 
-/** The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. */
-export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
+/** The line gives every city's reason, or names the only city without the building and says why: a read-only list under it would only repeat it. */
+export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!line.reason
+  && (w.sites.every((s) => s.reason === line.reason) || w.sites.filter((s) => s.reason !== ALREADY_BUILT).length === 1);
+
+/**
+ * The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. `why` false leaves
+ * out why it can't be built here, for a line under a card that already says so.
+ */
+export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereSummary {
   const once = oncePerEmpire(w.item);
   const building = w.sites.find((s) => s.state === 'building' || (once && s.state === 'queued'));
   if (once && building) {
     const verb = building.state === 'building' ? 'Building' : 'Queued';
     const where = building.cityId === here ? 'here' : `in ${building.name}`;
+    if (building.waits) return { kind: 'building', text: `Queued ${where}; waits for the tomb` };
     return { kind: 'building', text: `${verb} ${where}${building.turns ? `; ${turnsWord(building.turns)} left` : ''}` };
   }
   // A tie goes to the city whose panel it is: it is as fast as any.
   const tied = here === undefined ? undefined : w.sites.find((s) => s.cityId === here && CAN.includes(s.state) && s.turns !== null && s.turns === w.fastest?.turns);
   const best = tied ?? w.fastest;
   if (!best) {
-    const reasons = [...new Set(w.sites.map((s) => s.reason).filter(Boolean))];
-    return { kind: 'none', text: `No city can build it now${reasons.length === 1 ? `: ${reasons[0]!.charAt(0).toLowerCase()}${reasons[0]!.slice(1)}` : ''}` };
+    if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
+    const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
+    if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT, reason: ALREADY_BUILT };
+    const some = without.length < w.sites.length;
+    // When only one city lacks it, the line is about that city.
+    const only = some && without.length === 1 ? without[0] : null;
+    const none = only ? `${only.cityId === here ? 'This city' : only.name} can't build it now`
+      : some ? "The cities without it can't build it now" : 'No city can build it now';
+    // One city's reason is the answer only when every city without the building shares it.
+    const reasons = [...new Set(without.map((s) => s.reason))];
+    const shared = reasons.length === 1 ? reasons[0] : null;
+    if (!shared) return { kind: 'none', text: none };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, some, !!only, without.every((s) => s.short))}`, reason: shared };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;
   const hereNote = mine && mine.cityId !== best.cityId
     ? CAN.includes(mine.state) && mine.turns !== null ? ` Here: ${turnsWord(mine.turns)}.`
-      : mine.reason ? ` Not here yet: ${mine.reason.charAt(0).toLowerCase()}${mine.reason.slice(1)}.` : ''
+      : why && mine.reason ? ` Not here yet: ${mine.reason.charAt(0).toLowerCase()}${mine.reason.slice(1)}.` : ''
     : '';
   const later = w.researched ? '' : ' once researched';
   return { kind: 'fastest', text: `Best city for this${later}: ${best.cityId === here ? 'here' : best.name}${when}.${hereNote}` };
+}
+
+/** What a row offers: Build here only where it can start now, Queue here where it can start or wait behind another build. */
+export function siteOffers(w: WhereToBuild, s: BuildSite): { build: boolean; queue: boolean } {
+  if (!w.researched) return { build: false, queue: false };
+  if (s.short) return { build: false, queue: s.state === 'blocked' && !!s.busy };
+  return { build: !s.waits && (s.state === 'ready' || s.state === 'queued'), queue: s.state === 'ready' };
 }
 
 /**

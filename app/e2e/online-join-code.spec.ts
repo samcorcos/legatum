@@ -122,6 +122,11 @@ test('Online: removing a player in a running game does not hold up the turn', as
   await seat.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(guest.getByText('The host removed you from this game.')).toBeVisible();
   await expect(seat).toContainText('not connected');
+  // The seat is no longer offered to the guest as theirs, here or after a restart.
+  await expect(guest.locator('.join-seat').filter({ hasText: 'Ask the host to open this seat' })).toHaveCount(1);
+  await expect(guest.locator('.join-seat').filter({ hasText: /Your seat|Rejoin/ })).toHaveCount(0);
+  expect(await guest.evaluate(() => localStorage.getItem('legatum.online.kept-seat'))).toBeNull();
+  await snap(guest, 'guest-removed');
 
   // The host alone can finish the turn.
   await chooseCapitalProduction(host);

@@ -1,16 +1,15 @@
 // The body of the victory-hold alarm: what the countdown means from the viewer's side, and the
 // countdown itself as a row of pips (one per turn to hold). The rule is stated, never a route:
 // the user rejected suggested ways to score or to stop a rival (legatum-ui, "no suggestions").
-import { empireMembers, titleIfMet, unmetTeam } from '../empires';
+import { empireMembers, titleIfMet } from '../empires';
 import { playerColor } from '../theme';
 import type { PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { RivalWin, useCoalitionAllies } from '../ui/RivalWin';
 import { rivalWin } from '../rivalWin';
-import { Icon, ToneIcon } from '../ui/bits';
-import { Ribbon, StarDivider } from '../ui/premium';
+import { ToneIcon } from '../ui/bits';
+import { StarDivider } from '../ui/premium';
 import { RingMedallion } from '../ui/ringMedallion';
-import { turnsWord } from '../victoryHold';
 import { holdFacts, holdSubline, nearFacts, type Alarm, type AlarmTone } from './alarms';
 
 type Tone = AlarmTone;
@@ -23,22 +22,22 @@ export function AlarmToneMark({ tone }: { tone: Tone }) {
   </span>;
 }
 
-/** The countdown: one pip per turn to hold, filled for each held. */
+/** The countdown: one pip per turn to hold, filled for each held. Once the hold has ended only the VP are left: the count it reached is in the report. */
 function HoldMeter({ held, needed, vp, target }: { held: number; needed: number; vp: number; target: number }) {
   const ended = held === 0;
-  return <div className={`hold-meter${ended ? ' ended' : ''}`}>
+  return <div className="hold-meter">
     <div className="hold-vp">
       <RingMedallion icon="vp" tone={ended ? 'hollow' : 'gilt'} size={40} />
       <span className="hold-vp-text"><b><Amounts text={`${vp} VP`} /></b><small>target {target}</small></span>
     </div>
-    <div className="hold-count" data-testid="hold-count">
+    {!ended && <><div className="hold-count" data-testid="hold-count">
       <b>{held}</b><span> of {needed}</span>
-      <small>{ended ? 'turns held' : `turns held · ${needed - held} to go`}</small>
+      <small>{`turns held · ${needed - held} to go`}</small>
     </div>
     <div className="hold-pips" role="meter" aria-label="Turns held" aria-valuemin={0} aria-valuemax={needed} aria-valuenow={held}
       aria-valuetext={`${held} of ${needed} turns held`} style={{ ['--n' as string]: needed }}>
       {Array.from({ length: needed }, (_, i) => <i key={i} className={i < held ? 'on' : ''} />)}
-    </div>
+    </div></>}
   </div>;
 }
 
@@ -51,18 +50,15 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
     </>}
     <div className="alarm-cols hold-cols">
       <div>
-        <h3>What it means now</h3>
+        {h.held > 0 && <h3>What it means now</h3>}
         <ul className="alarm-facts">{holdFacts(a).map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}>
           <AlarmToneMark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
       </div>
       <div className="hold-side">
-        <Ribbon tone={h.stance === 'rival' ? 'red' : h.stance === 'self' ? 'gilt' : 'ink'} className="hold-ribbon">
-          <Icon name="vp" size={14} /> Hold for {turnsWord(h.needed)}
-        </Ribbon>
         <HoldMeter held={h.held} needed={h.needed} vp={h.vp} target={h.target} />
       </div>
     </div>
-    {h.stance === 'rival' && <RivalAlarmActions alarm={a} view={view} />}
+    {h.stance === 'rival' && h.held > 0 && <RivalAlarmActions alarm={a} view={view} />}
     <StarDivider className="hold-sd" />
   </section>;
 }
@@ -70,11 +66,10 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
 /** The plain facts and actions against a rival close to winning; its Declare war is the card's primary, up in the actions row. */
 function RivalAlarmActions({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {
   const rival = rivalWin(view, a.team);
-  // An unknown empire's card already says it in the headline; its line would only repeat it.
   // The card's primary (Declare War and join) already offers these Alliances, so they are not repeated here; an Alliance
   // already queued stays listed (shown as offered).
   const joining = useCoalitionAllies(view, rival);
-  return rival ? <RivalWin view={view} rival={{ ...rival, offers: rival.offers.filter((o) => !joining.includes(o.team)) }} declare={false} showSummary={!unmetTeam(view, a.team)} /> : null;
+  return rival ? <RivalWin view={view} rival={{ ...rival, offers: rival.offers.filter((o) => !joining.includes(o.team)) }} /> : null;
 }
 
 export function NearDetail({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {

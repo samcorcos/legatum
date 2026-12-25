@@ -75,8 +75,8 @@ export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number,
 }
 
 /** The dock's lines: `2 queued` and the names in order; one line when nothing is (the now card says what to do). */
-export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], lastTurn: number, complete = false): { head: string; names: string } {
-  if (!queue.length) return { head: complete ? 'Every technology is known' : 'Nothing queued', names: '' };
+export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], lastTurn: number, complete = false, goal: TechId | null = null): { head: string; names: string } {
+  if (!queue.length) return { head: complete ? 'Every technology is known' : goal ? `Heading for ${TECH_NAME[goal]}` : 'Nothing queued', names: '' };
   const last = schedule[queue.length - 1]?.arrivalTurn;
   // A turn after the last one is never named (legatum-ui, issue 2133).
   return { head: `${queue.length} queued${!last ? '' : ` · ${arrivalText(last, lastTurn)}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };

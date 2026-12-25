@@ -71,6 +71,29 @@ pub fn head_name_if_met(view: &PlayerView, team: TeamId) -> String {
     }
 }
 
+/// `head_name_if_met` for a list: the teams not met go last and are counted once, "the Swiss, 2 unknown empires".
+/// The viewer's own team is "you" (TS `headNamesIfMet`).
+pub fn head_names_if_met(view: &PlayerView, teams: &[TeamId]) -> Vec<String> {
+    let (unmet, met): (Vec<TeamId>, Vec<TeamId>) =
+        teams.iter().copied().partition(|t| unmet_team(view, *t));
+    let mut names: Vec<String> = met
+        .iter()
+        .map(|t| {
+            if *t == view.team {
+                "you".into()
+            } else {
+                head_name(view, *t)
+            }
+        })
+        .collect();
+    match unmet.len() {
+        0 => {}
+        1 => names.push(UNKNOWN_EMPIRE.into()),
+        n => names.push(format!("{n} unknown empires")),
+    }
+    names
+}
+
 /// "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or none
 /// (TS `upkeepWaiver`).
 pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
@@ -85,10 +108,12 @@ pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
     ))
 }
 
-/// "the Swiss" to start a sentence: "The Swiss".
+/// "the Swiss" to start a sentence: "The Swiss". "an unknown empire": "An unknown empire".
 pub fn capitalised(s: &str) -> String {
-    s.strip_prefix("the ")
-        .map_or_else(|| s.to_string(), |rest| format!("The {rest}"))
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 fn alive(view: &PlayerView, team: TeamId) -> bool {
@@ -534,13 +559,7 @@ pub fn pact_line(view: &PlayerView, pact: &PactView) -> Option<String> {
     if pact.members.is_empty() {
         return None;
     }
-    let name = |t: &TeamId| {
-        if *t == view.team {
-            "you".to_string()
-        } else {
-            head_name_if_met(view, *t)
-        }
-    };
+    let list = |teams: &[TeamId]| head_names_if_met(view, teams).join(", ");
     if pact.launched.is_some() {
         let still = joining(view, pact);
         let fighting: Vec<TeamId> = pact
@@ -553,22 +572,19 @@ pub fn pact_line(view: &PlayerView, pact: &PactView) -> Option<String> {
         if !fighting.is_empty() {
             parts.push(format!(
                 "The coalition is at War with them: {}.",
-                fighting.iter().map(name).collect::<Vec<_>>().join(", ")
+                list(&fighting)
             ));
         }
         if still.len() == 1 && still[0] == view.team {
             parts.push("You declare War next turn.".into());
         } else if !still.is_empty() {
-            parts.push(format!(
-                "Declaring War next turn: {}.",
-                still.iter().map(name).collect::<Vec<_>>().join(", ")
-            ));
+            parts.push(format!("Declaring War next turn: {}.", list(&still)));
         }
         return Some(parts.join(" "));
     }
     Some(format!(
         "Coalition: {}. Army points near them: {}.{}",
-        pact.members.iter().map(name).collect::<Vec<_>>().join(", "),
+        list(&pact.members),
         pact_figure(pact),
         pact_two_note(pact)
     ))

@@ -408,8 +408,46 @@ impl Map {
     }
 
     /// True if `a` and `b` are separated by a river edge without roads bridging both sides.
+    #[inline]
     pub fn has_unbridged_river(&self, a: Hex, b: Hex) -> bool {
-        self.has_river_between(a, b) && !self.is_bridged(a, b)
+        let Some(ai) = self.index(a) else {
+            return false;
+        };
+        let ta = &self.tiles[ai];
+        if ta.river == 0 {
+            return false;
+        }
+        let Some(dir) = a.direction_to(b) else {
+            return false;
+        };
+        if !ta.has_river_edge(dir) {
+            return false;
+        }
+        !(ta.is_road() && self.index(b).is_some_and(|bi| self.tiles[bi].is_road()))
+    }
+
+    /// Indexed form of `has_unbridged_river` for two valid tile indices.
+    #[inline]
+    pub fn has_unbridged_river_at(&self, from_idx: usize, to_idx: usize) -> bool {
+        let ta = &self.tiles[from_idx];
+        if ta.river == 0 {
+            return false;
+        }
+        let tb = &self.tiles[to_idx];
+        if ta.is_road() && tb.is_road() {
+            return false;
+        }
+        self.hex_at(from_idx)
+            .direction_to(self.hex_at(to_idx))
+            .is_some_and(|dir| ta.has_river_edge(dir))
+    }
+
+    /// Indexed form of `has_unbridged_river` when the neighbor direction (`0..6`, `Hex::neighbors`
+    /// order) is already known, avoiding coordinate/direction math inside A* loops.
+    #[inline]
+    pub fn has_unbridged_river_dir(&self, from_idx: usize, to_idx: usize, dir: usize) -> bool {
+        let ta = &self.tiles[from_idx];
+        ta.has_river_edge(dir) && !(ta.is_road() && self.tiles[to_idx].is_road())
     }
 
     /// Movement cost for a land unit stepping from `from` to adjacent `to`, or `None` if
@@ -421,17 +459,21 @@ impl Map {
         Some(base + extra)
     }
 
-    /// Indexed form of `step_cost`, fast-pathing tiles with no river edges.
+    /// Indexed form of `step_cost`, fast-pathing tiles with no river edges or bridged roads.
     #[inline]
     pub fn step_cost_at(&self, from_idx: usize, to_idx: usize) -> Option<i32> {
         let base = self.move_cost_at(to_idx)?;
-        if self.tiles[from_idx].river == 0 {
-            return Some(base);
-        }
-        let from = self.hex_at(from_idx);
-        let to = self.hex_at(to_idx);
-        let extra =
-            i32::from(self.has_unbridged_river(from, to)) * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        let extra = i32::from(self.has_unbridged_river_at(from_idx, to_idx))
+            * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        Some(base + extra)
+    }
+
+    /// Direction-indexed form of `step_cost`, avoiding `hex_at`/`direction_to` divisions.
+    #[inline]
+    pub fn step_cost_dir(&self, from_idx: usize, to_idx: usize, dir: usize) -> Option<i32> {
+        let base = self.move_cost_at(to_idx)?;
+        let extra = i32::from(self.has_unbridged_river_dir(from_idx, to_idx, dir))
+            * crate::rivers::RIVER_CROSSING_MOVE_COST;
         Some(base + extra)
     }
 }
@@ -716,7 +758,11 @@ impl City {
     }
 
     /// Progress banked for `item` from an earlier switch (0 when none).
+    #[inline]
     pub fn banked(&self, item: ProductionItem) -> i32 {
+        if self.production_banked.is_empty() {
+            return 0;
+        }
         self.production_banked
             .iter()
             .find(|b| b.item == item)
@@ -759,19 +805,29 @@ impl City {
 
     /// Progress `item` would have if the city selected it now: its own stored progress when
     /// active, else its bank plus any unassigned Production.
+    #[inline]
     pub fn production_for(&self, item: ProductionItem) -> i32 {
+        if self.producing == Some(item) {
+            return self.production_stored;
+        }
+        self.production_for_with_banked(item, self.banked(item))
+    }
+
+    /// Like [`Self::production_for`], reusing a pre-looked-up `self.banked(item)`.
+    #[inline]
+    pub(crate) fn production_for_with_banked(&self, item: ProductionItem, banked: i32) -> i32 {
         if self.producing == Some(item) {
             return self.production_stored;
         }
         if self.carries_to(item) {
             // A legacy purchase's share is forfeited on a switch; only earned Production carries.
             let purchased = self.bought.as_ref().map_or(0, |bought| bought.progress);
-            return self.production_stored - purchased + self.banked(item);
+            return self.production_stored - purchased + banked;
         }
         if matches!(item, ProductionItem::Project { .. }) {
             return 0;
         }
-        self.banked(item)
+        banked
             + if self.holds_progress() {
                 0
             } else {
@@ -959,21 +1015,92 @@ impl CityMemory {
         memory
     }
 
-    /// Update an existing `CityMemory` in place with `current`'s public identity, matching
-    /// [`Self::with_public_identity`] without allocating when the city id and name are unchanged.
-    pub fn update_public_identity(&mut self, current: &Self) {
-        if self.id != current.id {
-            *self = Self::with_public_identity(current, None);
+    /// Update an existing `CityMemory` in place from `city`, avoiding `String` allocations when
+    /// the city's name is unchanged. Destructures `self` exhaustively so any future field added
+    /// to `CityMemory` must be updated here.
+    pub fn update_from_city(&mut self, city: &City) {
+        let wall_tier = city.wall_tier();
+        let Self {
+            id,
+            owner,
+            name,
+            population,
+            hp,
+            walls,
+            walls_level,
+            walls_upgrades,
+            walls_damage,
+            citadel,
+            star_fort,
+            has_workshop,
+            has_air_defence,
+            walls_breached_by,
+            constantinople_walls,
+            is_capital,
+            razing,
+        } = self;
+        *id = city.id;
+        *owner = city.owner;
+        if *name != city.name {
+            name.clone_from(&city.name);
+        }
+        *population = city.population;
+        *hp = city.hp;
+        *walls = wall_tier > 0;
+        *walls_level = wall_tier;
+        *walls_upgrades = city.walls_upgrades;
+        *walls_damage = city.walls_damage;
+        *citadel = wall_tier >= 2;
+        *star_fort = wall_tier >= 3;
+        *has_workshop = city
+            .buildings
+            .iter()
+            .any(|building| crate::data::is_workshop_line_building(*building));
+        *has_air_defence = crate::data::has_building(&city.buildings, BuildingKind::AirDefence);
+        *walls_breached_by = city.walls_breached_by;
+        *constantinople_walls = city.has_constantinople_walls();
+        *is_capital = city.is_capital;
+        *razing = city.razing;
+    }
+
+    /// Construct a fogged public-identity `CityMemory` directly from `city` (matching
+    /// `with_public_identity(&CityMemory::from(city), None)` without allocating an intermediate).
+    pub fn with_public_identity_from_city(city: &City) -> Self {
+        Self {
+            id: city.id,
+            owner: city.owner,
+            name: city.name.clone(),
+            population: 1,
+            hp: crate::data::CITY_HP,
+            walls: false,
+            walls_level: 0,
+            walls_upgrades: 0,
+            walls_damage: 0,
+            citadel: false,
+            star_fort: false,
+            has_workshop: false,
+            has_air_defence: false,
+            walls_breached_by: None,
+            constantinople_walls: false,
+            is_capital: false,
+            razing: false,
+        }
+    }
+
+    /// Update an existing fogged `CityMemory`'s public identity directly from `city`.
+    pub fn update_public_identity_from_city(&mut self, city: &City) {
+        if self.id != city.id {
+            *self = Self::with_public_identity_from_city(city);
             return;
         }
-        if self.owner != current.owner {
+        if self.owner != city.owner {
             self.walls_breached_by = None;
             self.constantinople_walls = false;
             self.razing = false;
         }
-        self.owner = current.owner;
-        if self.name != current.name {
-            self.name.clone_from(&current.name);
+        self.owner = city.owner;
+        if self.name != city.name {
+            self.name.clone_from(&city.name);
         }
     }
 }

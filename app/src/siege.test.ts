@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { siegeFixture } from './test/siegeFixture';
+import { playAs } from './test/playAs';
 import { alarmedCities, captureForecast, citiesUnderAttack, cityHits, forceText } from './siege';
 import { pendingDecisions, nextDecision } from './turnFlow';
 import { contextFromViews, formatEvents, groupLines } from './format';
@@ -9,7 +10,7 @@ import { useGame } from './store';
 import { whoLine } from './ui/SiegeAlerts';
 import { unitStatsFor } from './data';
 import { damage, mountedCityPenalty, unitAttackStrength } from './combat';
-import type { Event, PlayerView, UnitKind, UnitView } from './types';
+import type { Event, Faction, PlayerView, UnitKind, UnitView } from './types';
 
 function setup() {
   const client = new FixtureClient();
@@ -597,7 +598,17 @@ describe('a threat before any hit lands (#1665)', () => {
     const alarm = citiesUnderAttack(ranger, null)[0];
     expect(alarm.forecast.text).toBe('Could drop to 0 health next turn if attacked; no melee unit to take it yet');
     expect(alarm.forecast.short).toBe('could reach 0 health next turn');
-    expect(whoLine(alarm)).toMatch(/^2 Archers from \S+ can hit the city for about \d+ health a turn\.$/);
+    expect(whoLine(alarm)).toMatch(/^2 Archers from (?:the )?\S+ can hit the city for about \d+ health a turn\.$/);
+  });
+
+  it('says "the" before a people', () => {
+    const { view } = setup();
+    const near = variant(view, { keep: 0, hp: 30, wallsHp: 0, attackedLastTurn: false, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] });
+    const from = (faction: Faction) => whoLine(citiesUnderAttack(playAs(near, citiesUnderAttack(near, null)[0].attackers[0].owner, faction), null)[0]);
+    expect(from('Mongols')).toMatch(/^2 Archers from the Mongols can hit /);
+    // The heading is a label: the name alone.
+    expect(citiesUnderAttack(playAs(near, citiesUnderAttack(near, null)[0].attackers[0].owner, 'Mongols'), null)[0].fromLabel).toBe('Mongols');
+    expect(from('Rome')).toMatch(/^2 Archers from Rome can hit /);
   });
 
   it('keeps the observed wording once a hit has landed', () => {

@@ -84,9 +84,7 @@ struct TitleView: View {
 
     /// "Switzerland · Turn 12": the game by its people, as the web's title names it.
     private func describe(_ save: SaveRecord) -> String {
-        let peoples = save.faction?.components(separatedBy: " & ").map(game.name(of:)).joined(separator: " & ")
-        let who = (peoples?.isEmpty == false ? peoples : nil) ?? save.label
-        return "\(who) · Turn \(save.turn)"
+        "\(game.who(save)) · Turn \(save.turn)"
     }
 
     /// Continue leads while there is a game to carry on (continued, or hosted when it has other players), unless

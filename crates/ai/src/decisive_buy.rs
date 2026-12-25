@@ -224,8 +224,7 @@ impl Planner<'_> {
             1
         };
         city.pos
-            .within(reach)
-            .into_iter()
+            .within_iter(reach)
             .filter(|h| *h != city.pos)
             .filter(|h| view.tile(*h).and_then(|t| t.move_cost()).is_some())
             .filter(|h| !view.units.iter().any(|u| u.pos == *h))
@@ -475,7 +474,7 @@ impl Planner<'_> {
             .chain(cities)
             .filter(|(pos, _)| pos.distance(home.pos) <= range)
             .filter_map(|(pos, worth)| {
-                legatum_core::forecast_attack_mode(
+                legatum_core::forecast_attack_mode_quiet(
                     &sim,
                     BOUGHT_PLANE,
                     pos,

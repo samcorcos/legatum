@@ -3,7 +3,8 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { empireOfPlayer } from '../../src/empires';
-import { pluralName } from '../../src/plural';
+import { pluralName, upperFirst } from '../../src/plural';
+import { withThe } from '../../src/resources';
 import type { Event } from '../../src/types';
 import { SIZES, loadFixture, primaries, selectThing, shot, type GameWindow } from './helpers';
 
@@ -31,7 +32,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     const card = page.locator('.cp-great-works .wonder-site', { hasText: 'Marib Dam' }).first();
     // The rival's public pace: (240 − 140) / 20 = 5 turns.
     await expect(card).toContainText(`also building: ${empireOfPlayer(view, rival.id)} (about 5 turns)`);
-    await expect(card).toContainText('one in the world');
+    await expect(card).not.toContainText('one in the world');
     await card.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'marib-dam-race-card');
@@ -41,7 +42,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     await page.evaluate((value) => (window as unknown as GameWindow).legatum.getState().set({ report: value, reportOpen: true, alarmSeen: [] }), report);
     const opened = page.getByRole('complementary', { name: 'Turn report' });
     // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
-    await expect(opened).toContainText(`${empireOfPlayer(view, rival.id)} completed the Marib Dam first: ${city.name} stopped building it.`);
+    await expect(opened).toContainText(`${upperFirst(withThe(empireOfPlayer(view, rival.id)))} completed the Marib Dam first: ${city.name} stopped building it.`);
     await expect(opened).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
     await shot(page, size, 'marib-dam-race-report');
     // The same event as a held moment card (the lost-race card with the next-step line).
@@ -75,7 +76,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
       s.set({ views });
       return { id: rival.id, view: views[s.seat] };
     }, city.id);
-    const rival = empireOfPlayer(rivalName.view, rivalName.id);
+    const rival = withThe(empireOfPlayer(rivalName.view, rivalName.id));
     const cta = page.locator('.cta.cta-production');
     await expect(cta).toContainText('Choose production');
     await expect(cta).toContainText(`${city.name} · Marib Dam lost to ${rival}`);

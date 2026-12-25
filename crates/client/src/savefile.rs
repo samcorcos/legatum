@@ -111,10 +111,9 @@ pub fn earlier_turn_forecast(pick: u32, current: u32) -> String {
     if pick + 1 >= current {
         format!("Turn {pick} is played again. What you did in it is lost.")
     } else {
-        format!(
-            "Turns {pick} to {} are played again. What you did in them is lost.",
-            current - 1
-        )
+        let last = current - 1;
+        let joined = if last - pick == 1 { "and" } else { "to" };
+        format!("Turns {pick} {joined} {last} are played again. What you did in them is lost.")
     }
 }
 
@@ -215,6 +214,10 @@ mod tests {
         assert_eq!(
             earlier_turn_forecast(11, 12),
             "Turn 11 is played again. What you did in it is lost."
+        );
+        assert_eq!(
+            earlier_turn_forecast(10, 12),
+            "Turns 10 and 11 are played again. What you did in them is lost."
         );
         assert_eq!(
             earlier_turn_forecast(9, 12),

@@ -53,6 +53,25 @@ it('keeps every weight and point behind a closed Details toggle', () => {
   unmount();
 });
 
+it('measures in tiles in Details too, and counts one turn as one', () => {
+  const near = mount(<SettlementDetails site={{ ...site, travel_turns: 1 } as SettlementSite} />);
+  const text = near.host.querySelector('.settlement-breakdown')!.textContent!;
+  expect(text).toContain('5 tiles to your nearest city · 1 travel turn');
+  expect(text).not.toMatch(/\bhex|1 travel turns/i);
+  near.unmount();
+});
+
+it('counts one enemy unit and one tile as one', () => {
+  const one = { ...site, threats: 1, unknown_tiles: 1, foreign_tiles: 1, ring_one: [{ pos: { q: 3, r: 2 }, terrain: 'Plains', yields: { food: 1, production: 1, gold: 0, science: 0 } }] } as unknown as SettlementSite;
+  const { host, unmount } = mount(<SettlementDetails site={one} />);
+  const text = host.querySelector('.settlement-breakdown')!.textContent!;
+  expect(text).toContain('1 known enemy unit can attack here next turn.');
+  expect(text).toContain('1 unknown tile within 3.');
+  expect(text).toContain('1 foreign tile.');
+  expect(text).toContain('1 tile worked from turn one');
+  unmount();
+});
+
 it('keeps unseen-city risk in the hover and click-through heading', () => {
   const risky = { ...site, border_risk: true } as SettlementSite;
   const hover = mount(<SettlementCard site={risky} anchor={{ x: 0, y: 0 } as never} />);

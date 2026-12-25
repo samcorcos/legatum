@@ -15,7 +15,7 @@ for (const size of SIZES) test.describe(`Aztecs ${size.name}`, () => {
     await page.getByRole('option', { name: /^Aztecs / }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Flower Wars');
-    await expect(sheet).toContainText('Early Tanks, Tanks and later armour are allowed');
+    await expect(sheet).toContainText('train horse-mounted units.');
     await expect(sheet).toContainText('Offer 30 population');
     expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await shot(page, size, '01-faction-sheet');

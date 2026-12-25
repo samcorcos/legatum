@@ -34,7 +34,8 @@ import { addWaypointSelected, selectedOwnUnit } from '../commands';
 import { feel } from '../feel';
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import { useReducedMotion } from '../ui/useReducedMotion';
-import { applyTap, selectAt, turnOf, type MapTap, type TapAsk } from './input';
+import { coarsePointer } from '../ui/useCoarsePointer';
+import { applyTap, cardAnchorOf, selectAt, turnOf, type MapTap, type TapAsk } from './input';
 import type { FromMap, ToMap } from './rustmap.worker';
 
 type Camera = { x: number; y: number; zoom: number };
@@ -49,13 +50,14 @@ const DOWNLOAD_MS = 120_000;
 /** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
 const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
-/** The panels a hover card keeps clear of (MapCanvas samples the same). */
-const PANELS = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+/** The panels a hover card and the rings' labels keep clear of: the seat bar is taken by its drawn children
+ * (its own box is a tall column down the right, open map and all). */
+const PANELS = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
 
 /** The panels that can cover a tile, relative to the map (MapCanvas `hudObstacles`). */
 function hudObstacles(box: HTMLElement, game: Element, phone: boolean): Box[] {
   const r = box.getBoundingClientRect();
-  return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
+  return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
     .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
     .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
 }
@@ -78,7 +80,9 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     setHoverState((was) => (h ? (was && hexEq(was.hex, h) ? was : { hex: h }) : null));
   };
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
-  const touch = useRef(false);
+  // A finger, not a mouse: known before the first touch, as the ordinary map's banners know it, so the first frame on a
+  // phone fades a banner only over the selected unit. The first pointer then says which it is.
+  const touch = useRef(coarsePointer());
   const pointerKind = useRef('mouse');
   // The worker's own words for the waiting tap: a unit that fights only at range previews a shot (mode `ranged`)
   // while the store's tap keeps the player's mode, as MapCanvas's `tapOrder` does.
@@ -86,6 +90,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const tell = useRef<() => void>(() => {});
   // The city banners as the worker last drew them (CSS px), which the hover cards keep clear of.
   const bannerRects = useRef<Rect[]>([]);
+  // The tiles where a click picks, as the worker last marked them: the hover cards keep clear of them too.
+  const pickTiles = useRef<Hex[]>([]);
   const gestureContacts = useRef(0);
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const seen = useRef(view);
@@ -181,6 +187,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       }
       if (data.type === 'banners') {
         bannerRects.current = JSON.parse(data.json) as Rect[];
+        return;
+      }
+      if (data.type === 'picks') {
+        pickTiles.current = JSON.parse(data.json) as Hex[];
         return;
       }
       patience = data.type === 'downloading' ? DOWNLOAD_MS : STUCK_MS;
@@ -707,20 +717,14 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     };
   }, [shell]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cards sit beside the hovered hex, clear of the selected unit, the docked panels and the city banners the worker last drew (MapCanvas `cardAnchor`).
-  const cardAnchor: CardAnchor | null = hover ? (() => {
-    const p = toScreen(hover.hex);
-    const r = HEX_SIZE * camera.current.zoom;
-    const u = ownSel ? toScreen(ownSel.pos) : null;
-    const unit = u ? { left: u.x - r, top: u.y - r, right: u.x + r, bottom: u.y + r } : undefined;
-    const steps = ownSel && previewTarget && hexEq(previewTarget, hover.hex) ? pathInfo?.steps : null;
-    const route = ownSel && steps?.length ? {
-      from: toScreen(ownSel.pos),
-      tiles: steps.slice(0, -1).map((s) => { const q = toScreen(s.hex); return { left: q.x - r, top: q.y - r, right: q.x + r, bottom: q.y + r }; }),
-    } : undefined;
-    const banners = bannerRects.current.map((b) => ({ left: b.x, top: b.y, right: b.x + b.w, bottom: b.y + b.h }));
-    return { x: p.x, y: p.y, r, avoid: panels.current, banners, unit, route };
-  })() : null;
+  // Cards sit beside the hovered hex, clear of the selected unit, the docked panels and the city banners the worker last drew (as MapCanvas's `cardAnchor`, plus the lit picker tiles).
+  const cardAnchor: CardAnchor | null = hover ? cardAnchorOf(hover.hex, toScreen, HEX_SIZE * camera.current.zoom, {
+    panels: panels.current,
+    banners: bannerRects.current,
+    picks: pickTiles.current,
+    unit: ownSel?.pos ?? null,
+    steps: ownSel && previewTarget && hexEq(previewTarget, hover.hex) ? pathInfo?.steps?.map((s) => s.hex) ?? null : null,
+  }) : null;
 
   return (
     <div ref={wrap} className="map-wrap" data-rust-map data-game-map tabIndex={0} role="application" aria-label={MAP_ARIA_LABEL}

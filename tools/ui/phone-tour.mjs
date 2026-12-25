@@ -94,7 +94,7 @@ for (const size of SIZES) {
     await page.getByRole('button', { name: /^New game/ }).tap();
     await page.waitForTimeout(800);
     await shot(page, size, '01-setup');
-    await step(size, 'picker', async () => { await page.getByTestId('setup-change').tap({ timeout: 3000 }); await page.waitForTimeout(800); await shot(page, size, '02-picker'); await page.getByRole('button', { name: 'Back' }).tap(); });
+    await step(size, 'picker', async () => { await page.getByTestId('setup-hero').tap({ timeout: 3000 }); await page.waitForTimeout(800); await shot(page, size, '02-picker'); await page.getByRole('button', { name: 'Back' }).tap(); });
     await page.getByTestId('setup-more').tap();
     await page.getByLabel('Map seed', { exact: true }).fill('424242');
     await page.getByRole('button', { name: /^Start game/ }).tap();

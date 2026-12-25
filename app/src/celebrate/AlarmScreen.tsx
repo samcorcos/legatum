@@ -16,7 +16,7 @@ import { closeTips } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
-import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, threatFrom, type Alarm } from './alarms';
+import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, keepWhole, threatFrom, type Alarm } from './alarms';
 import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
 import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import './alarm.css';
@@ -116,7 +116,9 @@ export function AlarmScreen() {
   const isRace = isHold || isNear;
   const stance = (top.hold ?? top.near)?.stance;
   const nearCity = isNear ? view.cities.find((c) => c.visible && empireMembers(view, top.team).some((p) => p.id === c.owner)) : undefined;
-  const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
+  // A hold that has ended is nothing to act on: plain ink and no rays, not the live hold's red or green.
+  const ended = top.hold?.held === 0;
+  const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${ended ? 'ended' : stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
   const leadTeams = lead.map((a) => a.team);
   const members = leadTeams.flatMap((t) => empireMembers(view, t));
   const crest = members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
@@ -135,7 +137,7 @@ export function AlarmScreen() {
       {/* Their standard in their map colour: the leader's framed portrait (crest pinned to it), or crests for a big team. */}
       <div className={`alarm-crests${portraits ? ` portraits ${members.length > 1 ? 'pair' : 'solo'}` : ''}`} aria-hidden="true" style={{ ['--pc' as string]: playerInk(members[0]?.id) }}>
         <span className="alarm-banner" />
-        <span className="alarm-rays" />
+        {!ended && <span className="alarm-rays" />}
         {hidden ? <span className="alarm-crest alarm-unknown"><EmpireCrest e={{ faction: members[0]?.faction ?? 'Rome', ink: 'var(--muted)', unmet: true }} size={crest} /></span> : members.map((m) => portraits
           ? <span key={m.id} className="alarm-crest alarm-leader" style={{ ['--pc' as string]: playerColor(m.id) }}>
             <PortraitFrame faction={m.faction} crestSize={members.length > 1 ? 36 : 46} crestColor={playerColor(m.id)}>
@@ -148,12 +150,12 @@ export function AlarmScreen() {
           </span>)}
       </div>
       <div className="alarm-title">
-        <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : 'gilt'} className="alarm-ribbon">{alarmKicker(top)}</Ribbon>
-        <h1 id={title}>{alarmHeadline(view, lead)}</h1>
+        <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : ended ? 'ink' : 'gilt'} className="alarm-ribbon">{alarmKicker(top)}</Ribbon>
+        <h1 id={title}>{keepWhole(alarmHeadline(view, lead))}</h1>
         {/* The full empire name only where it adds to the headline (a player's name, a shared faction). */}
         {!hidden && leadTeams.some((t) => empireTitle(view, t) !== empireMembers(view, t).map((p) => factionName(p.faction)).join(' & ')) &&
           <p className="alarm-empire">{leadTeams.map((t) => empireTitle(view, t)).join(' · ')}</p>}
-        {isHold && lead.length === 1 && <p className="alarm-hold-sub">{holdSubline(top)}</p>}
+        {isHold && lead.length === 1 && holdSubline(top) && <p className="alarm-hold-sub">{holdSubline(top)}</p>}
         {single && !isRace && <p className="alarm-motto">“{FACTION_INFO[single.faction].motto}”</p>}
       </div>
       <div className="alarm-actions">
@@ -161,7 +163,7 @@ export function AlarmScreen() {
         <button ref={primary} className={`btn primary alarm-primary${canDeclare ? ' hostile' : ''}`} onClick={toArms}>
           {primaryLabel}{!touch && <Kbd>Return</Kbd>}
         </button>
-        {canDeclare && <button className="btn alarm-diplomacy" onClick={() => close()}>Continue</button>}
+        {(canDeclare || ended) && <button className="btn alarm-diplomacy" onClick={() => close()}>Continue</button>}
         {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => close(nearCity.pos)}>Show on map</button>}
         {top.kind === 'warByYou' && <button className="btn alarm-diplomacy" onClick={() => close(alarmFocus(view, [top]))}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {

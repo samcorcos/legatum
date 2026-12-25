@@ -2,24 +2,14 @@
 // of every people (portrait, name, three-word identity) that opens a people card. Random comes first, then the starter
 // peoples, then the paid ones. Going back from a card returns to the grid at the same scroll position.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { FACTIONS, FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
-import { FACTION_SHEETS } from '../../factionSheets';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import type { FactionChoice } from '../../lobby';
-import type { Faction } from '../../types';
 import { Icon } from '../../ui/index';
 import { Page, Portrait } from '../kit/Page';
 import { FactionPager, type PagerSeat } from './FactionPager';
+import { peopleCard, ROSTER_CHOICES } from './peopleCard';
 import './pregame.css';
-
-const STARTER_FACTIONS: Faction[] = FACTIONS.filter((f) => FACTION_SHEETS[f].tier === 'starter');
-const PAID_FACTIONS: Faction[] = FACTIONS.filter((f) => FACTION_SHEETS[f].tier === 'paid');
-/** Roster order: Random first, then starter peoples, then paid peoples. */
-export const ROSTER_CHOICES: FactionChoice[] = ['Random', ...STARTER_FACTIONS, ...PAID_FACTIONS];
-
-const nameOf = (f: FactionChoice) => f === 'Random' ? 'Random people' : FACTION_INFO[f].name;
-const identityOf = (f: FactionChoice) => f === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[f].identity;
 
 export function PeopleRoster({ value, seat, onPick, onClose }: { value: FactionChoice; seat: PagerSeat; onPick: (f: FactionChoice) => void; onClose: () => void }) {
   const [viewing, setViewing] = useState<FactionChoice | null>(null);
@@ -50,7 +40,7 @@ export function PeopleRoster({ value, seat, onPick, onClose }: { value: FactionC
           {ROSTER_CHOICES.map((c) => {
             const selected = c === value;
             const locked = c !== 'Random' && seat.locked?.(c) === true;
-            const beta = c !== 'Random' && FACTION_SHEETS[c].beta === true;
+            const { name, identity, beta } = peopleCard(c);
             return (
               <li key={c}>
                 <button
@@ -71,8 +61,8 @@ export function PeopleRoster({ value, seat, onPick, onClose }: { value: FactionC
                     {selected && <span className="m-tile-check" aria-hidden="true"><Icon name="ui-check" size={12} /></span>}
                     {locked && !selected && <span className="m-tile-lock" aria-hidden="true"><Icon name="mark-lock" size={12} /></span>}
                   </span>
-                  <span className="m-tile-name">{nameOf(c)}</span>
-                  <span className="m-tile-id">{identityOf(c)}</span>
+                  <span className="m-tile-name">{name}</span>
+                  <span className="m-tile-id">{identity}</span>
                   {locked && <span className="m-tile-meta"><Icon name="mark-lock" size={11} />Paid</span>}
                   {!locked && beta && <span className="m-tile-meta">Beta</span>}
                 </button>

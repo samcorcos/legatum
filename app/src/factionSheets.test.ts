@@ -31,13 +31,13 @@ describe('faction sheets', () => {
     const swiss = FACTION_SHEETS.Switzerland.pairs[0].strength;
     expect(swiss).toBe('Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.');
     expect(swiss).toBe(FACTION_INFO.Switzerland.ability.split(' You buy buildings and units')[0]);
-    // One rule, one wording: the sheet's second row is the faction info's buying and capture sentences.
-    expect(FACTION_INFO.Switzerland.ability).toContain(FACTION_SHEETS.Switzerland.pairs[1].strength);
+    // One rule, one wording: the sheet's second row keeps, for the Guide, the faction info's buying and capture sentences.
+    expect(FACTION_INFO.Switzerland.ability).toContain(FACTION_SHEETS.Switzerland.pairs[1].strengthDetail);
     expect(FACTION_INFO.Switzerland.weakness).toContain(FACTION_SHEETS.Switzerland.pairs[1].priceDetail);
     expect(swiss).not.toMatch(/pair|up to|max/i);
     expect(FACTION_SHEETS.Germany.pairs[0].strength).toContain('Ruhr Foundry: +6 Production');
     expect(FACTION_SHEETS.Germany.pairs[0].price).toBeUndefined();
-    expect(FACTION_SHEETS.Germany.pairs[1].price).toBe('Each Production building in a German city costs 1 Food.');
+    expect(FACTION_SHEETS.Germany.pairs[1].price).toBe('Each of your Production buildings eats 1 Food a turn.');
     expect(FACTION_SHEETS.Germany.pairs[1].strength).toBeUndefined();
     expect(FACTION_SHEETS.Germany.pairs[2].strength).toContain('strategic deposits supply twice as much');
     expect(FACTION_SHEETS.Germany.pairs).toHaveLength(5);
@@ -59,7 +59,7 @@ describe('faction sheets', () => {
     expect(sheetCards('Rome').map((card) => card.name)).toEqual(['Legionary', 'Castrum']);
     expect(FACTION_SHEETS.Rome.pairs[0].strengthDetail).toBe('A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.');
     expect(FACTION_SHEETS.Rome.pairs[0].price).toBe('Rome cannot train or buy Settlers.');
-    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold.');
+    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Clearing a barbarian camp can found a city there. Your units get +50% strength against barbarians.');
     expect(FACTION_SHEETS.Rome.pairs[1].onCard).toBeUndefined();
     expect(FACTION_SHEETS.Rome.pairs.slice(2).every((pair) => pair.onCard)).toBe(true);
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('piece');

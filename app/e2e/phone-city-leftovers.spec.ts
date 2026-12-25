@@ -321,6 +321,59 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(sheet).toHaveCount(0);
   });
 
+  test('a lost wonder race is named in the tray with a queue waiting behind it, and Resume answers it (#2883)', async ({ page }, info) => {
+    await openLate(page);
+    const id = (await safeCities(page))[0]!;
+    const lose = (queued: boolean) => page.evaluate(({ id, queued }) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      const rival = v.players.find((p) => p.faction === 'Byzantium')!;
+      const views = [...s.views!];
+      views[s.seat] = { ...v, diplomacy: { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] }, cities: v.cities.map((c) => c.id !== id || !c.detail ? c : { ...c, detail: { ...c.detail,
+        producing: null, production_stored: 0, production_queue: queued ? [c.detail.options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!.item] : [],
+        wonder_lost: { turn: v.turn - 1, winner: rival.id, building: 'MaribDam', production: 140, gold: 70 } } }) };
+      const orders = [...s.orders];
+      orders[s.seat] = (orders[s.seat] ?? []).filter((o) => !('city' in o) || o.city !== id);
+      s.set({ views, orders });
+      s.select({ kind: 'city', id }, true);
+    }, { id, queued });
+
+    await lose(true);
+    const line = page.getByTestId('city-race-lost');
+    await expect(line).toContainText('Marib Dam lost to Byzantium');
+    await expect(page.getByTestId('city-now')).toContainText('Waiting');
+    expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
+    expect((await page.getByTestId('city-tray').boundingBox())!.height).toBeLessThanOrEqual(252);
+    await info.attach('race lost, queue waiting', { body: await page.screenshot(), contentType: 'image/png' });
+    // Resume keeps its size beside the line, and a tap up to 8 px above or below it is still Resume, not City or ×.
+    const resume = page.getByTestId('race-lost-resume');
+    expect(await resume.evaluate((el) => {
+      const r = el.getBoundingClientRect(), x = r.x + r.width / 2;
+      return [r.top - 8, r.top + r.height / 2, r.bottom + 7].map((y) => el.contains(document.elementFromPoint(x, y)));
+    })).toEqual([true, true, true]);
+    // A purchase ordered this turn takes the line, so its Cancel stays in reach.
+    const purchase = (on: boolean) => page.evaluate(({ id, on }) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), orders = [...s.orders];
+      const mine = (orders[s.seat] ?? []).filter((o) => o.type !== 'BuyItem');
+      orders[s.seat] = on ? [...mine, { type: 'BuyItem', city: id, item: { kind: 'Building', building: 'Forge' } }] : mine;
+      s.set({ orders });
+    }, { id, on });
+    await purchase(true);
+    await expect(page.getByTestId('pending-purchase')).toContainText('Buying Forge');
+    await expect(line).toHaveCount(0);
+    await purchase(false);
+    await resume.tap();
+    await expect(line).toHaveCount(0);
+    await expect(page.getByTestId('city-now')).not.toContainText('Waiting');
+
+    await lose(false);
+    // The title asks for the choice, so the line only says why.
+    await expect(line).toHaveText('Marib Dam lost to Byzantium');
+    await expect(page.getByTestId('city-tray-title')).toHaveText(/^Choose what .+ builds$/);
+    await expect(page.getByTestId('race-lost-resume')).toHaveCount(0);
+    expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
+    await info.attach('race lost, nothing queued', { body: await page.screenshot(), contentType: 'image/png' });
+  });
+
   test('an upgrade waits behind its building: + Queue after it queues both; Compare lists where else it builds', async ({ page }, info) => {
     test.setTimeout(150_000);
     await openLate(page);
@@ -443,7 +496,8 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(row.getByTestId('list-upgrade-to')).not.toHaveText('');
     await expect(row.locator('.m-row-text small')).toContainText(/ · To \S/);
     expect(await fits(page, '[data-testid="empire-list"]')).toEqual([]);
-    expect(await small(page, '[data-testid="empire-list"]')).toEqual([]);
+    // A tapped tab is drawn a little smaller until its press animation ends.
+    await expect.poll(() => small(page, '[data-testid="empire-list"]')).toEqual([]);
     await shot(page, info, size, 'army-upgrade');
     const before = (await orders(page)).filter((o) => o.type === 'UpgradeUnit' || o.type === 'UpgradeAircraft').length;
     await up.first().scrollIntoViewIfNeeded();

@@ -25,16 +25,21 @@ struct UnitTray: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(unit.name)
-                    .font(Atlas.title(22))
-                    .foregroundColor(Atlas.ink)
-                Spacer()
+            HStack(alignment: .center, spacing: 10) {
+                UnitTrayPicture(art: unit.art)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(unit.name)
+                        .font(Atlas.title(22))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.status ?? unit.order.map(orderLine) ?? stats)
+                        .font(Atlas.body(14))
+                        .foregroundColor(campaign == nil && unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
                 CloseButton { game.deselect() }
             }
-            Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.status ?? unit.order.map(orderLine) ?? stats)
-                .font(Atlas.body(14))
-                .foregroundColor(campaign == nil && unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
             if let campaign, !campaign.member, unit.order != nil {
                 Button(campaign.joining ? "Join campaign" : "Start campaign") {
                     game.setCampaign([unit.id], city: campaign.city)

@@ -3,9 +3,9 @@
 // a tapped card opens in place with every benefit and its buttons (opening one changes nothing); the queue in the
 // dock with Done, the one filled button once something is queued.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { effectiveTurnLimit } from '../../../data';
+import { TECH_NAME, effectiveTurnLimit } from '../../../data';
 import { feel } from '../../../feel';
-import { effectiveResearchQueue, setResearchQueue } from '../../../orders';
+import { effectiveResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../../../orders';
 import { firstScienceForecast } from '../../../research';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { Faction, PlayerView, TechId } from '../../../types';
@@ -65,6 +65,8 @@ function Page({ view }: { view: PlayerView }) {
   const r = view.research;
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
   const queue = effectiveResearchQueue(orders, r);
+  // With nothing queued, a goal fills the queue when the turn ends: the page names it instead of asking.
+  const goal = queue.length ? null : researchGoal(orders, r);
   const science = view.economy.science_per_turn.total;
   const lastTurn = effectiveTurnLimit(view.turn_limit);
   // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
@@ -115,8 +117,8 @@ function Page({ view }: { view: PlayerView }) {
   const open = openTech ? sections.flatMap((s) => s.cards).find((c) => c.tech === openTech) ?? null : null;
   // Done is the one filled button once something is queued, unless an open card offers Research: that is then the call.
   const cardLeads = !!open && !locked && (open.state === 'available' || open.state === 'locked');
-  const doneFilled = (queue.length > 0 || complete) && !cardLeads;
-  const dock = dockLines(queue, schedule, lastTurn, complete);
+  const doneFilled = (queue.length > 0 || !!goal || complete) && !cardLeads;
+  const dock = dockLines(queue, schedule, lastTurn, complete, goal);
   const badge = (n: number) => <i className={`m-tc-qn${opened.current ? ' pop' : ''}`} aria-hidden="true">{n}</i>;
   const now = queue[0];
   const nowCard = now ? sections.flatMap((s) => s.cards).find((c) => c.tech === now) : undefined;
@@ -206,7 +208,11 @@ function Page({ view }: { view: PlayerView }) {
       </span>
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
-      <span className="m-tc-text"><small>Researching now</small><b>Nothing</b><small>Tap a technology to choose</small></span>
+      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? 'Waits for your Treatise' : 'Starts when the turn ends' : 'Tap a technology to choose'}</small></span>
+      {goal && !locked && <button type="button" className="m-btn m-rp-clear" data-testid="clear-goal" onClick={() => {
+        editOrders((o) => setResearchGoal(o, null, r), 'queue');
+        page.current?.focus({ preventScroll: true });
+      }}>Clear goal</button>}
     </div>}
     {pause && <p className="m-rp-note">{treatiseNotice(forecastView)}</p>}
     {noScience && <p className="m-rp-note"><Amounts text={noScience} /></p>}

@@ -5,7 +5,7 @@
 
 use legatum_core::{Faction, Order, TeamId};
 use legatum_native::moments::Moment;
-use legatum_native::session::{ClientSession, PickerSnapshot, Snapshot, solo_setup};
+use legatum_native::session::{ClientSession, Snapshot, solo_setup};
 use serde_json::json;
 
 fn call(s: &mut ClientSession, request: serde_json::Value) -> Snapshot {
@@ -19,10 +19,8 @@ fn keep_researching(s: &mut ClientSession) {
         return;
     }
     let snap = call(s, json!({ "m": "open_research" }));
-    if let Some(PickerSnapshot::Research { rows, .. }) = snap.picker
-        && let Some(row) = rows.iter().find(|r| r.blocked.is_none())
-    {
-        call(s, json!({ "m": "research", "tech": row.item }));
+    if let Some(tech) = snap.research_page.unwrap().choices().next() {
+        call(s, json!({ "m": "research", "tech": tech.tech }));
     }
     call(s, json!({ "m": "close_picker" }));
 }
@@ -47,7 +45,12 @@ fn play_until(
                 m.lines.len() <= 3,
                 "a plate says at most three lines: {m:?}"
             );
-            assert!(!m.title.is_empty() && !m.kicker.is_empty(), "{m:?}");
+            // Several technologies on one plate need no kicker over "3 technologies"; the raid film has only its title.
+            assert!(!m.title.is_empty(), "{m:?}");
+            assert!(
+                !m.kicker.is_empty() || matches!(m.kind, "tech" | "raid"),
+                "{m:?}"
+            );
             seen.push(m.clone());
             snap = match m.action {
                 // Pay the price queues the card's payment as this turn's order.
@@ -61,33 +64,40 @@ fn play_until(
                     };
                     assert_ne!(m.primary, "Pay the price", "the button names the price");
                     if next.orders.contains(&pay) {
-                        // Its row in the queued strip (or the fold) says what it does, and its × takes it back.
+                        // Its row in This turn says what it does, and its × takes it back.
                         let paying =
                             format!("Paying {} at turn end", m.card.as_ref().unwrap().name);
-                        assert!(
-                            next.economy.strip.iter().any(|r| r.title == paying
-                                || r.title.ends_with("more orders at turn end")),
-                            "{:?}",
-                            next.economy.strip
-                        );
-                        let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
-                        assert!(!cancelled.orders.contains(&pay));
-                        assert!(cancelled.economy.strip.iter().all(|r| r.title != paying));
+                        let list = call(s, json!({ "m": "open_this_turn" }));
+                        let page = list.turn_list.page;
+                        if let Some(page) = page {
+                            let row = page.orders.iter().find(|r| r.title == paying);
+                            let row = row.unwrap_or_else(|| panic!("{:?}", page.orders)).clone();
+                            let cancelled = call(s, row.cancel.unwrap());
+                            assert!(!cancelled.orders.contains(&pay));
+                            call(s, json!({ "m": "close_page" }));
+                        } else {
+                            // The next moment is up: nothing opens under it.
+                            assert!(list.moment.is_some());
+                            let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
+                            assert!(!cancelled.orders.contains(&pay));
+                        }
                     } else {
                         assert!(next.notice.is_some(), "told why not: {next:?}");
                     }
                     next
                 }
-                // Choose research opens the research picker.
+                // Choose research opens the Research page.
                 Some("research") => {
                     let next = call(s, json!({ "m": "dismiss_moment", "act": true }));
-                    assert!(matches!(next.picker, Some(PickerSnapshot::Research { .. })));
+                    assert!(next.research_page.is_some());
                     keep_researching(s);
                     call(s, json!({ "m": "snapshot" }))
                 }
                 _ => call(s, json!({ "m": "dismiss_moment" })),
             };
-            assert!(snap.picker.is_some() || snap.moment.as_ref().is_none_or(|n| n.id > m.id));
+            assert!(
+                snap.research_page.is_some() || snap.moment.as_ref().is_none_or(|n| n.id > m.id)
+            );
         }
         if seen.iter().any(&want) || snap.finished {
             break;
@@ -124,7 +134,7 @@ fn an_age_and_your_own_era_fire_as_the_eras_turn() {
         age.lines.iter().any(|l| l.starts_with("You: ")),
         "where you stand: {age:?}"
     );
-    assert_eq!(age.art.as_deref(), Some("terrain/eras/classical-1280.jpg"));
+    assert_eq!(age.art.as_deref(), Some("terrain/eras/classical-1920.jpg"));
     let era = seen
         .iter()
         .find(|m| m.kind == "era")
@@ -168,13 +178,21 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("a city lost: {seen:?}"));
     assert_eq!(lost.tone, "bad");
     assert!(lost.lines[0].starts_with("Taken by "), "{lost:?}");
-    assert!(lost.at.is_some(), "Show on map");
+    // The end waits behind it: Continue goes on, and leaves the map where the city stood.
+    assert_eq!(
+        (lost.primary.as_str(), lost.action),
+        ("Continue", Some("show"))
+    );
+    assert!(lost.at.is_some());
     let end = seen
         .iter()
         .find(|m| matches!(m.kind, "fallen" | "defeat"))
         .unwrap_or_else(|| panic!("your fall: {seen:?}"));
-    assert_eq!((end.kind, end.title.as_str()), ("defeat", "Mongols win"));
-    assert_eq!(end.lines[0], "Mongols are the last empire standing.");
+    assert_eq!(
+        (end.kind, end.title.as_str()),
+        ("defeat", "The Mongols win")
+    );
+    assert_eq!(end.lines[0], "The Mongols are the last empire standing.");
     assert_eq!(
         (end.primary.as_str(), end.later, end.later_action),
         ("Game report", Some("View the map"), None)

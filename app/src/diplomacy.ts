@@ -161,17 +161,23 @@ export function unqueuedTeams(view: PlayerView, orders: Order[], teams: TeamId[]
  */
 export const endsOffers = (o: Order) => o.type === 'DeclareWar' || (o.type === 'BreakTreaty' && o.agreement !== 'OpenBorders');
 
+/** Whether `order` also puts you at War with `team`: a defender of the empire it names, or an enemy a new ally is defending against. */
+export const bringsWar = (view: PlayerView, order: Order, team: TeamId): boolean =>
+  !!view.diplomacy.actions.find((a) => sameDiplomaticAction(a.order, order))?.new_wars?.some((w) => (w.team === team && w.enemy === view.team) || (w.team === view.team && w.enemy === team));
+
 // Exits and declarations resolve before joins. A decline can still be recorded first.
-export function endsCall(order: Order, call: WarCall): boolean {
-  return order.type === 'DeclareWar' ? order.against === call.ally || order.against === call.target
+export function endsCall(view: PlayerView, order: Order, call: WarCall): boolean {
+  // A declaration on the target's ally brings the target in against you, which voids the call too.
+  return order.type === 'DeclareWar' ? order.against === call.ally || order.against === call.target || bringsWar(view, order, call.target)
     : order.type === 'BreakTreaty' && order.agreement !== 'OpenBorders' && order.with === call.ally;
 }
 
 /** Plans are in seat order. Only the first order in each ordinary team slot can end a call. */
 export function callEnding(view: PlayerView, plans: { order: Order }[], call: WarCall): Order | undefined {
-  for (const team of [call.ally, call.target]) {
-    const order = plans.find((q) => diplomacySlot(view, q.order) === team)?.order;
-    if (order && endsCall(order, call)) return order;
+  const slots = plans.map((q) => diplomacySlot(view, q.order));
+  for (const team of new Set([call.ally, call.target, ...slots])) {
+    const order = plans[slots.indexOf(team)]?.order;
+    if (order && endsCall(view, order, call)) return order;
   }
 }
 

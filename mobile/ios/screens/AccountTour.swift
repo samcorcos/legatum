@@ -15,7 +15,7 @@ let accountTourPages: [TourPage] = [
     TourPage("account-cancelled", save: nil, open: { await $0.cancelLate() },
              shown: { $0.account.state != nil && !$0.account.signedIn && $0.account.work == nil && $0.account.step == .code
                  && !$0.keychainHasSignIn && lateCancelTested && Keyboard.up }),
-    TourPage("account", open: { await $0.signIn(); await $0.syncThisGame(); await $0.playTurn() },
+    TourPage("account", open: { await $0.signIn(); await $0.syncThisGame(); await $0.playTurns(1) },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
     TourPage("account-relaunched", save: nil, keeps: true, open: { await $0.reopenAccount() },
              shown: { $0.account.signedIn && $0.account.state?.games.first?.turn == 21 }),
@@ -25,7 +25,7 @@ let accountTourPages: [TourPage] = [
     TourPage("account-offer", save: nil, keeps: true, open: { await $0.playOnAnotherPhone(); $0.account.refresh() },
              shown: { $0.screen == .title && $0.account.state?.offer?.turn == 21 }),
     TourPage("account-refused", save: nil, keeps: true,
-             open: { game in game.continueGame(); await game.wait { game.screen == .game }; await game.playTurn(); game.openAccount() },
+             open: { game in game.continueGame(); await game.wait { game.screen == .game }; await game.playTurns(1); game.openAccount() },
              shown: { $0.account.state?.games.first?.detail.hasPrefix("Turn 22 here is not synced.") == true && !$0.account.refreshing }),
     TourPage("account-delete", save: nil, keeps: true,
              open: { await $0.reopenAccount(); $0.account.armed = NativeAccount.deleteKey },

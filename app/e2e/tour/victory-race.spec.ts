@@ -57,7 +57,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ vpExpanded: false }));
     }
     await stageHoldReport(page, [holdBroken(3)], { reportOpen: true });
-    await expect(page.getByRole('complementary', { name: 'Turn report' }).locator('.rline', { hasText: /was broken after 6 of 10 turns/ })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Turn report' }).locator('.rline', { hasText: /was broken after 6\sof\s10 turns/ })).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '45-hold-broken-report');
   });

@@ -256,7 +256,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
+      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {TECH_NAME[goal!]}</b>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</> : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
@@ -276,11 +276,15 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
         <div className="tree-detail-scroll">
           <h4>What you gain</h4><BenefitLedger entries={entries} faction={faction} />
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these technologies</h4><p>{directMissing.map(t => TECH_NAME[t]).join(', ')}</p></section>}
-          {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older technologies</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
+          {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older {foundationsMissing.length === 1 ? 'technology' : 'technologies'}</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
           {!!unlocks.length && <details className="research-detail"><summary>Build and upgrade forecasts</summary>{faction === 'India' && <IndiaForecastNote unlocks={unlocks} />}{unlocks.map((unlock) => <UnlockDetail key={itemKey(unlock.item)} view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? solo(choice) : pathSchedule.at(-1)?.turns ?? null} />)}</details>}
           {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? arrivalText(schedule[i].arrivalTurn, lastTurn, { capital: true }) : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
-          {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > lastTurn ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
+          {goal && forecast && <div className="tree-goal" data-testid="tree-goal"><span>Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > lastTurn ? 'Arrives after the game ends.' : `About turn ${forecast.arrival}.`}</span><button disabled={locked} className="btn" onClick={(e) => {
+            onGoal(null);
+            // The button goes with the goal: a keyboard player lands back on the selected technology, scrolled into view.
+            scroller.current?.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${choice}"]`)?.focus({ preventScroll: e.detail > 0 });
+          }}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
           <>

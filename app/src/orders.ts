@@ -10,6 +10,7 @@ import type {
   PlayerView,
   ProductionItem,
   ResearchView,
+  TeamId,
   TechId,
   UnitId,
   UnitView,
@@ -17,10 +18,10 @@ import type {
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
-import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { atWar, diplomaticCost, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
-import { empireOfPlayer, headNameIfMet, placeName } from './empires';
+import { empireOfPlayer, headNameIfMet, nameIfMet, placeName } from './empires';
 import { possessiveName } from './plural';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
@@ -148,7 +149,10 @@ export function queueAfterBuild(queue: ProductionItem[], producing: ProductionIt
     const first = sameItem(item, queue[0]) ? -1 : rest.findIndex((queued) => sameItem(item, queued));
     return [item, ...rest.filter((_, i) => i !== first)];
   }
-  return [item, ...rest.filter((queued) => (item.kind !== 'Building' && item.kind !== 'Improvement') || !sameItem(item, queued))];
+  // A wonder is one build on any of its tiles.
+  const copy = (queued: ProductionItem) => item.kind === 'Wonder' ? queued.kind === 'Wonder' && queued.building === item.building
+    : (item.kind === 'Building' || item.kind === 'Improvement') && sameItem(item, queued);
+  return [item, ...rest.filter((queued) => !copy(queued))];
 }
 
 /** Retained, blocked queue entries are not the active build. Pending choices override it. */
@@ -190,6 +194,24 @@ export function pendingResearchQueue(orders: Order[]): TechId[] | null {
 
 export function effectiveResearchQueue(orders: Order[], research: ResearchView): TechId[] {
   return pendingResearchQueue(orders) ?? (research.queue?.length ? research.queue : research.current ? [research.current] : []);
+}
+
+/** The research goal after this turn's edits, or null once it is known. */
+export function researchGoal(orders: Order[], research: ResearchView): TechId | null {
+  const o = orders.findLast((x) => x.type === 'SetResearchGoal');
+  const goal = o?.type === 'SetResearchGoal' ? o.tech : research.goal ?? null;
+  return goal && !research.known.includes(goal) ? goal : null;
+}
+
+/** Set the research goal, or clear it with null; back to the saved goal, no order is left. */
+export function setResearchGoal(orders: Order[], tech: TechId | null, research: ResearchView): Order[] {
+  const rest = orders.filter((o) => o.type !== 'SetResearchGoal');
+  return tech === (research.goal ?? null) ? rest : [...rest, { type: 'SetResearchGoal', tech }];
+}
+
+/** Nothing left to choose: a technology is queued, or a goal will fill the empty queue (core `follow_research_goal`). */
+export function researchChosen(orders: Order[], research: ResearchView): boolean {
+  return effectiveResearchQueue(orders, research).length > 0 || researchGoal(orders, research) !== null;
 }
 
 export function setResearchQueue(orders: Order[], techs: TechId[], research: ResearchView): Order[] {
@@ -310,8 +332,8 @@ export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): stri
   return d.name;
 }
 
-/** A short human description of an order, for the pending orders list. */
-export function describeOrder(o: Order, view: PlayerView): string {
+/** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). */
+export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
   if (!o || !isKnownOrderKind(o.type)) return `Unknown order (${String(o?.type ?? 'missing kind')})`;
   const faction = (owner: number | undefined) => view.players.find((p) => p.id === owner)?.faction;
@@ -339,27 +361,28 @@ export function describeOrder(o: Order, view: PlayerView): string {
   const proposal = 'proposal' in o ? view.diplomacy?.proposals.find((p) => p.id === o.proposal) : undefined;
   const kind = 'proposal' in o ? (proposal ? offerLabel(proposal) : treatyLabel(undefined)) : '';
   // An offer is named by the other empire, not by its internal id.
-  const offer = (dir: 'from' | 'to') => (proposal ? `offer ${dir} ${teamName(view, dir === 'from' ? proposal.from : proposal.to)}` : 'offer');
+  const them = (team: TeamId) => withThe(teamName(view, team));
+  const offer = (dir: 'from' | 'to') => (proposal ? `offer ${dir} ${them(dir === 'from' ? proposal.from : proposal.to)}` : 'offer');
   switch (o.type) {
-    case 'BreakTreaty': if (o.agreement === 'OpenBorders') return `Close borders with ${teamName(view, o.with)} · ends turn ${view.turn + 1}`;
-      return `Leave the Alliance with ${teamName(view, o.with)}${cost} · ends turn ${view.turn + 1}`;
+    case 'BreakTreaty': if (o.agreement === 'OpenBorders') return `Close borders with ${them(o.with)} · ends turn ${view.turn + 1}`;
+      return `Leave the Alliance with ${them(o.with)}${cost} · ends turn ${view.turn + 1}`;
     case 'DeclareWar': {
       const allied = view.diplomacy?.relations.some((r) => r.state === 'Alliance' && [r.a, r.b].includes(view.team) && [r.a, r.b].includes(o.against));
       // A surprise war on a team at plain Peace starts the same turn; only breaking an Alliance waits a turn (core `diplomacy`).
-      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
+      return `Declare War on ${allied ? 'your ally ' : ''}${withThe(nameIfMet(view, o.against))}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
     }
     case 'ProposeTreaty': {
       const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === o.to && a.order.kind === o.kind);
       const scope = action && peaceScopeForAction(view, action);
       const label = scope ? [`Offer ${scope.title}.`, scope.reason].filter(Boolean).join(' ')
-        : `Offer ${treatyLabel(o.kind)} to ${teamName(view, o.to)}`;
+        : `Offer ${treatyLabel(o.kind)} to ${them(o.to)}`;
       // Deal Gold: positive we pay it, negative we ask for it, when they accept.
       const deal = !o.gold ? '' : o.gold > 0 ? ` · you pay ${o.gold} Gold if accepted` : ` · asks ${-o.gold} Gold`;
       return `${label}${deal}${cost} on activation · arrives turn ${view.turn + 1}`;
     }
     case 'RespondToProposal':
-      if (call) return o.accept ? `Join ${possessiveName(teamName(view, call.ally))} war on ${teamName(view, call.target)} · at War from turn ${view.turn + 1}`
-        : `Decline ${possessiveName(teamName(view, call.ally))} call to arms against ${teamName(view, call.target)} · the Alliance stands`;
+      if (call) return o.accept ? `Join ${possessiveName(them(call.ally))} war on ${them(call.target)} · at War from turn ${view.turn + 1}`
+        : `Decline ${possessiveName(them(call.ally))} call to arms against ${them(call.target)} · the Alliance stands`;
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
         const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`
@@ -373,7 +396,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
     case 'MoveUnitPath': case 'MoveUnit': {
       const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
-      const foe = attackTargetName(view, o.unit, o.to);
+      const foe = attackTargetName(withQueuedWars(view, queuedWarTeams(view, orders)), o.unit, o.to);
       // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
       return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;
     }

@@ -74,7 +74,7 @@ export function Notices({ children }: { children?: ReactNode }) {
     {busy && <div className="m-busy" data-testid="phone-busy-block" />}
     <div className="m-notes" data-testid="phone-notices">
       {/* The shell's other lines in this one column: a rival's point or era (moments/RivalNotice.tsx); a timed moment's
-          strip comes in by portal (moments/PhoneMoment.tsx MomentStrip). */}
+          strip and the loss notice come in by portal (moments/PhoneMoment.tsx MomentStrip, celebrate/LossesCard.tsx). */}
       {children}
       {busy && <div className={`m-fl m-note${training ? ' plate' : ''}`} role="status" data-testid="phone-busy">
         <span className="spinner" aria-hidden="true" />

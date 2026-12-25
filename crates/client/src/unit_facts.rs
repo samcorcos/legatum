@@ -24,6 +24,8 @@ use serde::Serialize;
 pub struct StatTile {
     /// "strength", "ranged", "moves", "health" or "sight".
     pub key: &'static str,
+    /// The web's icon beside the figure ("mark-heal").
+    pub icon: &'static str,
     pub value: String,
     pub word: String,
     pub tip: String,
@@ -118,6 +120,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         }
         tiles.push(StatTile {
             key: "strength",
+            icon: "fortify",
             value: strength.to_string(),
             word: "strength".into(),
             tip,
@@ -135,6 +138,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         };
         tiles.push(StatTile {
             key: "ranged",
+            icon: "unit-archer",
             value: ranged.to_string(),
             word: format!("range {}", unit.range),
             tip: format!("Ranged strength {ranged}, {reach}. The target can't hit back."),
@@ -155,6 +159,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     };
     tiles.push(StatTile {
         key: "moves",
+        icon: "mark-move",
         value: moves.to_string(),
         word: "moves".into(),
         // TS `movesSentence`.
@@ -176,6 +181,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     );
     tiles.push(StatTile {
         key: "health",
+        icon: "mark-heal",
         value: unit.hp.to_string(),
         word: "health".into(),
         tip: format!(
@@ -196,6 +202,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
             .is_some_and(|i| view.tiles[i].terrain == Some(Terrain::Hills));
         tiles.push(StatTile {
             key: "sight",
+            icon: "effect-insight",
             value: sight.to_string(),
             word: "sight".into(),
             tip: if on_hills {
@@ -590,7 +597,7 @@ mod tests {
         price.add("Base upgrade Gold", 80);
         price.add("Faction", -10);
         price.add("Base upgrade Gold", 100);
-        u.upgrade_breakdown = Some(price);
+        u.upgrade_breakdown = Some(price.into());
         let name = |kind| unit_name(&view, u.owner, kind);
         let (a, b, c) = (
             name(UnitKind::Spearman),

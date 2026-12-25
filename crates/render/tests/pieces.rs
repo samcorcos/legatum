@@ -314,3 +314,79 @@ fn a_selected_aircraft_does_not_garrison_its_base() {
     pieces.set_air(Some(plane.id), Vec::new());
     assert_eq!(exposed(&pieces), before);
 }
+
+/// Zoomed out, a unit you could attack shows how strong it is in place of its rank badge.
+#[test]
+fn a_far_strength_mark_takes_the_rank_badges_place() {
+    use legatum_render::pieces::units::{Chip, PipLook, paint_pip};
+    let art = common::art();
+    let paint = |rank: u8, attackable: bool| {
+        let look = PipLook {
+            slug: None,
+            color: [180, 40, 40],
+            ink: [120, 20, 20],
+            faction: None,
+            barbarian: false,
+            military: true,
+            rank,
+            hp: 100,
+            strength: attackable.then_some(Chip {
+                theirs: 20,
+                yours: 30,
+                neutral: false,
+            }),
+        };
+        paint_pip(&art.pieces, &look, 1.0).finish().0
+    };
+    assert!(paint(3, false).data() != paint(0, false).data());
+    assert!(paint(3, true).data() == paint(0, true).data());
+}
+
+/// Before contact an empire wears no colour, emblem or Alpine Redoubt anywhere on the map, and the land it holds
+/// repaints when it is met.
+#[test]
+fn an_empire_not_met_yet_is_grey_until_contact() {
+    use legatum_core::types::{Faction, PlayerId};
+    use legatum_render::palette;
+    use legatum_render::pieces::Seats;
+    use legatum_render::scene::Owners;
+    use legatum_render::terrain::TerrainPainter;
+
+    let met = common::view("p892-sea-rect-t141");
+    // Seat 1 plays Switzerland too, so it wears a free faction's colour once met.
+    let swiss = met
+        .players
+        .iter()
+        .find(|p| p.faction == Faction::Switzerland && p.id != met.me)
+        .unwrap()
+        .clone();
+    let mut unmet = met.clone();
+    unmet.diplomacy.met.retain(|t| *t != swiss.team);
+    unmet
+        .diplomacy
+        .relations
+        .retain(|r| !r.between(swiss.team, met.team));
+    assert!(met.tiles.iter().any(|t| t.owner == Some(swiss.id)));
+
+    let nobody = PlayerId(200);
+    let seats = Seats::of(&unmet);
+    assert_eq!(seats.player_faction(swiss.id), None);
+    assert_eq!(seats.color(swiss.id).rgb, seats.color(nobody).rgb);
+    assert_eq!(Owners::of(&unmet).color(swiss.id), palette::UNKNOWN_OWNER);
+    // Everyone else keeps the colours they wear once all are met.
+    let after = Seats::of(&met);
+    assert_eq!(after.player_faction(swiss.id), Some(Faction::Switzerland));
+    assert_ne!(after.color(swiss.id).rgb, after.color(nobody).rgb);
+    assert_eq!(seats.color(met.me).rgb, after.color(met.me).rgb);
+
+    let mut painter = TerrainPainter::new(&unmet, common::art(), 1.0);
+    assert!(painter.update(&unmet).is_empty());
+    assert!(!painter.update(&met).is_empty());
+
+    // A finished game hides nobody.
+    unmet.finished = true;
+    assert_eq!(
+        Seats::of(&unmet).player_faction(swiss.id),
+        Some(Faction::Switzerland)
+    );
+}

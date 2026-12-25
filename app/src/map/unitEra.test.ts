@@ -25,7 +25,7 @@ describe('era cues', () => {
     expect(eraDeltaWords('Phalangite', 'Spearman')).toBe('one era newer');
     expect(eraDeltaWords('Spearman', 'Musketman')).toBe('three eras older');
     expect(eraDeltaWords('Horseman', 'Spearman')).toBe('same era');
-    expect(forecastEraHeadline('Phalangite', 'Athens', 'Spearman', 26, 22)).toBe('Phalangite, one era newer: 26 vs your 22. It outclasses you.');
+    expect(forecastEraHeadline('Phalangite', 'Athens', 'Spearman', 26, 22)).toBe('Phalangite is one era newer: strength 26 against your 22.');
     // Outclassed only by a newer unit that is stronger by its own kit, not by promotion or wounds.
     expect(outclasses('Phalangite', 'Athens', 'Spearman', 'Sparta', 26, 22)).toBe(true);
     expect(outclasses('Horseman', 'Athens', 'Spearman', 'Sparta', 20, 40)).toBe(false);

@@ -159,6 +159,19 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await page.locator('[data-testid^="ledger-line-"]').count()).toBeGreaterThanOrEqual(2);
     expect(await sideways(page)).toBe(false);
     await shot(page, `ledger-${size.width}`);
+    // Eight portraits stand on one row at every size (this save has met all but one empire: meet it for the picture).
+    const met = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), before = s.views!;
+      s.set({ views: before.map((v) => ({ ...v, diplomacy: { ...v.diplomacy, met: v.standings.map((t) => t.team) } })) });
+      return before.map((v) => v.diplomacy.met);
+    });
+    await expect(race.locator('.m-vr-strip button')).toHaveCount(8);
+    await shot(page, `ledger8-${size.width}`);
+    const picks = await race.locator('.m-vr-strip button').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { mid: Math.round(r.top + r.height / 2), left: r.left, right: r.right }; }));
+    expect(new Set(picks.map((p) => p.mid)).size, 'one row').toBe(1);
+    expect(Math.min(...picks.map((p) => p.left))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...picks.map((p) => p.right))).toBeLessThanOrEqual(size.width);
+    await page.evaluate((met) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((v, i) => ({ ...v, diplomacy: { ...v.diplomacy, met: met[i] } })) }); }, met);
     const ledger = page.getByTestId('race-ledger');
     const box = (await ledger.boundingBox())!;
     await page.mouse.move(box.x + box.width - 20, box.y + 60);
@@ -419,7 +432,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await offers()).toBe(1);
   });
 
-  test('an incoming offer: the sheet wraps, Change terms; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
+  test('an incoming offer: the sheet wraps, with Decline and Accept; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
     test.setTimeout(200_000);
     await openStaged(page, staged((s) => {
       s.diplomacy!.next_proposal_id = 2;
@@ -437,7 +450,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     const sheet = page.getByTestId('offer-sheet');
     await expect(sheet).toBeVisible();
     expect(await sheet.locator('.m-offer-when').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await expect(page.getByTestId('offer-counter')).toHaveText('Change terms');
+    await expect(sheet.locator('.m-offer-foot button')).toHaveText(['Decline', 'Accept']);
     await shot(page, `offer-${size.width}`);
     await tapTop(page, page.getByTestId('offer-accept'));
     await expect(sheet).toHaveCount(0);
@@ -511,7 +524,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(race).toBeVisible();
     // On the page: "Tap <empire>." and the ring on that row; the page's foot clears the card.
     await expect(card).toContainText(/Tap [^,]+\.Got it/);
-    const row = race.locator('.m-vr-row[data-rival-team]').filter({ has: page.locator('.m-vr-name', { hasText: ((await card.textContent())!.match(/Talk to (.+?)Open Diplomacy/) ?? [])[1] ?? '' }) }).first();
+    const row = race.locator('.m-vr-row[data-rival-team]').filter({ has: page.locator('.m-vr-name', { hasText: ((await card.textContent())!.match(/Talk to (?:the )?(.+?)Open Diplomacy/) ?? [])[1] ?? '' }) }).first();
     await row.scrollIntoViewIfNeeded();
     await ringedOn(page, row);
     expect(await race.locator('.m-vr-body').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('132px');

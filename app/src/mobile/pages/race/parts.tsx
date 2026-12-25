@@ -58,12 +58,13 @@ export function PageNav({ title, onBack, side, backLabel = 'Back' }: { title: Re
 /**
  * A queued diplomacy order's ready line: a green check, the order's name in bold, when it happens, and its own Cancel
  * (a second tap on the control that queued it never cancels). It takes focus when it has just replaced that control.
+ * An order that will do nothing (`lapses`) has an alert mark instead of the check.
  */
-export function QueuedLine({ name, children, onCancel, testId, focus = false }: { name: string; children?: ReactNode; onCancel: () => void; testId: string; focus?: boolean }) {
+export function QueuedLine({ name, children, onCancel, testId, focus = false, lapses = false }: { name: string; children?: ReactNode; onCancel: () => void; testId: string; focus?: boolean; lapses?: boolean }) {
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (focus) cancel.current?.focus({ preventScroll: true }); }, [focus]);
   return <p className="m-vr-queued" data-testid={testId}>
-    <Icon name="ui-check" size={14} className="m-vr-check" />
+    <Icon name={lapses ? 'ui-alert' : 'ui-check'} size={14} className={`m-vr-check${lapses ? ' off' : ''}`} />
     <span><b>{name}</b>{children ? <>: {children}</> : null}</span>
     <button ref={cancel} type="button" className="m-link m-vr-cancel" onClick={() => { onCancel(); feel.select(); }}>Cancel</button>
   </p>;

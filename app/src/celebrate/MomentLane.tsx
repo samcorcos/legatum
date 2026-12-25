@@ -20,7 +20,7 @@ import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
 import { momentPrimary } from './momentActions';
-import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Moment } from './moments';
+import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
@@ -31,7 +31,7 @@ import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
 import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
 import { laneDrop } from './laneDrop';
-import { effectiveResearchQueue } from '../orders';
+import { researchChosen as isResearchChosen } from '../orders';
 import './celebrate.css';
 
 /** Past the last card: the story is over. */
@@ -43,6 +43,14 @@ export { momentPrimary };
 /** After a replay ends, Esc is ignored this long by the story card that came back (the arming time of the alarm and free-technology screens). */
 const ESC_AFTER_REPLAY_MS = 600;
 interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
+/** A press on Turn report, or a plain L, while no report is on screen: it asks for the report the cards hold back. A plain toggle would cancel it (#2535). */
+function asksForHeldReport(e: Event): boolean {
+  if (document.querySelector('.report, dialog[open]')) return false;
+  const target = e.target instanceof Element ? e.target : null;
+  if (e.type === 'click') return !!target?.closest('.last-turn');
+  return e instanceof KeyboardEvent && (e.key === 'l' || e.key === 'L') && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing
+    && !target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+}
 /** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
 const IN_LANE = '.moment-lane, [data-moment-lane]';
 const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
@@ -116,7 +124,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   shownCount.current = batch.shown.length;
   const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
-  const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && effectiveResearchQueue(s.orders[s.seat] ?? [], v.research).length > 0; });
+  const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && isResearchChosen(s.orders[s.seat] ?? [], v.research); });
   const planned = current ? batch.shown[play.index] ?? null : null;
   const settled = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
   // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
@@ -133,7 +141,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const asideStart = useRef<number | null>(null);
   if (active && play) seenStart.current = play.started;
   if (aside && play && seenStart.current === play.started) asideStart.current = play.started;
-  const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {
     // A reopened card stands alone: closing it ends that story, never replays the turn's.
@@ -154,10 +161,20 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(dismiss, DURATION[active.tier]);
     return () => clearTimeout(timer);
   }, [active, dismiss]);
+  // Derive the initial hold before the playback effect runs, avoiding a one-frame report flash.
+  const holding = alarmUp || (current ? !!active && play.index === 0 && !play.released : batch.shown.length > 0);
   useEffect(() => {
+    // The report is asked for and opens once the story lets it; the fight or the card on screen stays.
+    const ask = (e: Event) => { if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); } };
     // A card stepped aside for a replay still ends as it would on screen: the map taken or the report opened, not Skip.
     const active = settled;
-    if (!active) return;
+    if (!active) {
+      // Your fights, or an alarm, come first and hold the report too.
+      if (!holding) return;
+      window.addEventListener('keydown', ask, true);
+      window.addEventListener('click', ask, true);
+      return () => { window.removeEventListener('keydown', ask, true); window.removeEventListener('click', ask, true); };
+    }
     // A card held for the player ignores pointers (a map pan or a click on End Turn leaves it up; a natural wonder card
     // with nothing to claim closes instead, see `MomentCardFilm`);
     // only its own buttons, Return and Esc act, and never while a dialog covers the screen.
@@ -186,17 +203,23 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
       window.addEventListener('keydown', held, true);
-      return () => window.removeEventListener('keydown', held, true);
+      window.addEventListener('keydown', ask, true);
+      window.addEventListener('click', ask, true);
+      return () => { window.removeEventListener('keydown', held, true); window.removeEventListener('keydown', ask, true); window.removeEventListener('click', ask, true); };
     }
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
-      // A lane piece drawn elsewhere by portal (the phone's timed strip, in the shell's notices column) is still the lane.
-      const inLane = !!target?.closest(IN_LANE);
+      // A lane piece drawn elsewhere by portal (the phone's timed strip and loss notice, in the shell's notices column) is still the lane.
+      // Its own buttons end the card, and that releases the held report. Released on pointerdown, the phone's report sheet
+      // opened under the finger and the strip's tap never landed (#2535).
+      if (target?.closest(IN_LANE)) return;
       // Let a control's tap finish before collapsing the lane: moving the phone selection
       // dock on pointerdown would move its button away before pointerup can deliver the click.
-      if (e.type === 'pointerdown' && !inLane && target?.closest('button, a, input, select, summary, [role="button"]')) return;
-      release(); // Even a details/Show on map tap releases the held report.
-      if (!inLane) interrupt();
+      if (e.type === 'pointerdown' && target?.closest('button, a, input, select, summary, [role="button"]')) return;
+      if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
+      // On a phone the due report is a sheet over the map: a press on the map puts it away, as a tapped strip does (#2535).
+      if (e.type === 'pointerdown' && target?.closest('.mobile-game [data-game-map]')) useGame.getState().set({ reportOpen: false });
+      interrupt();
     };
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.
     const key = (e: KeyboardEvent) => {
@@ -212,6 +235,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         if (!e.repeat && performance.now() - backAt.current >= ESC_AFTER_REPLAY_MS) interrupt();
         return;
       }
+      if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
       // A shown card owns Return (its primary) and L (the turn report it was holding) until it ends.
       if (active.tier === 'minor') return;
       const target = e.target instanceof Element ? e.target : null;
@@ -228,7 +252,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     window.addEventListener('click', pointer, true);
     window.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('pointerdown', pointer, true); window.removeEventListener('click', pointer, true); window.removeEventListener('keydown', key, true); };
-  }, [settled, aside, dismiss, interrupt, release]);
+  }, [settled, aside, holding, dismiss, interrupt]);
   const more = () => {
     interrupt();
     const firstCollapsed = batch.collapsed[0];
@@ -236,8 +260,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const category = event && view ? formatEvent(event, contextFromViews(null, view)).category : undefined;
     useGame.getState().set({ reportOpen: true, reportFocus: category });
   };
-  // Derive the initial hold before the playback effect runs, avoiding a one-frame report flash.
-  const holding = alarmUp || (current ? !!active && play.index === 0 && !play.released : batch.shown.length > 0);
   return <CelebrationContext.Provider value={{ active, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, returned: !!active && asideStart.current === play?.started, reduced, collapsed: active ? batch.collapsed.length : 0, holding, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
 }
 
@@ -249,7 +271,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 }
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
- * shell on, the Losses card is a one-line notice. */
+ * shell on, the Losses card is a short notice in the shell's notices column. */
 export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
@@ -320,7 +342,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
         </ul> : <p className="moment-effect plain"><span><Amounts text={card.effect} /></span></p>}
         {(card.treaty?.gold || card.treaty?.upkeep !== undefined) && <div className="moment-treaty-terms">
         {card.treaty?.gold && <p className={`moment-treaty-gold ${card.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={card.treaty.gold.text} /></b></p>}
-        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={card.treaty.upkeep ? `Upkeep −${card.treaty.upkeep} Gold a turn` : 'No upkeep for now'} /></b></p>}
+        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={treatyUpkeep(card.treaty)!} /></b></p>}
         </div>}
         {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
         {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}

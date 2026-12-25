@@ -19,10 +19,10 @@
 .map-touch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .map-touch-card p { margin: 8px 0; font-size: 13px; }
 .map-touch-card .confirm-order { width: 100%; }
-/* Confirm (UI review, PR 157) and the Settle site card's "Preview move" (#1541) stay in view while the text scrolls. A sticky
-   footer, not a shadow (.btn.primary's clip-path clips shadows), covers the card's 12px bottom padding so no scrolled text shows
-   around the button (#2696). */
-.map-touch-card :is(.touch-card-foot, .settle-preview) { position: sticky; bottom: -12px; z-index: 1; padding: 8px 0 12px; background: var(--tip-bg); }
+/* Confirm (UI review, PR 157) and the Settle site card's "Preview move" (#1541) stay in view while the text scrolls: at the
+   card's foot, then at its top once you read past them. A sticky bar, not a shadow (.btn.primary's clip-path clips shadows),
+   covers the card's 12px padding so no scrolled text shows around the button (#2696). */
+.map-touch-card :is(.touch-card-foot, .settle-preview) { position: sticky; top: -12px; bottom: -12px; z-index: 1; padding: 8px 0 12px; background: var(--tip-bg); }
 .map-touch-card :is(.touch-card-foot, .settle-preview):last-child { margin-bottom: -12px; }
 /* Between paragraphs the footer's padding takes the place of their 8px margins, so the card stays about as short as with a bare button. */
 .map-touch-card p + .touch-card-foot { margin-top: -8px; }
@@ -184,6 +184,7 @@
      zoom a window can be 700.5 px tall, which "max-height: 700px" would miss. */
   @media (min-height: 701px) {
     .game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 12px); }
+    .game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
     .game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
   }
   @media not all and (min-height: 701px) {

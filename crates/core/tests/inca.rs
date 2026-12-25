@@ -286,7 +286,7 @@ fn mita_production_bonus_free_upgrades_and_army_food_upkeep() {
         y1_after
             .sources
             .iter()
-            .any(|src| src.label == "Mit'a army upkeep (-5 Food)" && src.yields.food == -5),
+            .any(|src| src.label == "Mit'a army upkeep (−5 Food)" && src.yields.food == -5),
         "expected army food upkeep line: {:?}",
         y1_after.sources
     );

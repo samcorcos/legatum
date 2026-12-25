@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ReportLine } from '../../format';
+import { contextFromViews, formatEvent, type ReportLine } from '../../format';
+import { pendingOfferReason } from '../../offerStatus';
 import type { PendingDecision } from '../../turnFlow';
-import type { PlayerView } from '../../types';
+import type { Event, PlayerView } from '../../types';
 import { nextDecision, nextStep, queueOrder, topDecision } from '../../turnFlow';
 import { decisionRows, newPlace, reportSections, short, where } from './turnRows';
 
@@ -45,6 +46,22 @@ describe('This turn rows', () => {
     expect(rows[6]).toMatchObject({ rest: 'offers Open Borders', sub: 'Answer by turn 14' });
     // Every row is short: the subject and the rest make at most six words.
     for (const r of rows) expect(`${r.subject} ${r.rest ?? ''}`.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
+  });
+
+  it('says "the" before a people, in an offer and a call to arms (#2883)', () => {
+    const peoples = {
+      ...view,
+      players: [...view.players.slice(0, 1), { id: 2, faction: 'Celts', team: 2 }, { id: 3, faction: 'Mongols', team: 3 }],
+      standings: [...view.standings, { team: 3, members: [3] }],
+      diplomacy: { ...view.diplomacy, met: [2, 3], relations: [], calls: [{ id: 4, ally: 2, target: 3, team: 1, respond_by: 14 }] },
+    } as unknown as PlayerView;
+    const rows = decisionRows(peoples, [
+      { kind: 'diplomacy', id: 3, team: 2, label: '' }, { kind: 'diplomacy', id: 4, team: 2, label: '' },
+    ] as PendingDecision[], []);
+    expect(rows[0]).toMatchObject({ subject: 'The Celts', rest: 'offer Open Borders' });
+    expect(rows[1]).toMatchObject({ subject: 'The Celts', rest: 'call you to war', sub: 'Against the Mongols · answer by turn 14' });
+    expect(pendingOfferReason(peoples, 2)).toMatch(/^The Celts’ Open Borders offer waits/);
+    expect(pendingOfferReason(peoples, 2, true)).toBe('Answer the Celts’ Open Borders offer first.');
   });
 
   it('gives a unit that can be promoted and needs orders one row, which opens the promotion', () => {
@@ -97,6 +114,12 @@ describe('This turn rows', () => {
     expect(sections[0].rows.map((r) => r.line.text)).toEqual(['lost', 'won']);
     expect(sections[0].rows[0].where).toBe('In Bern');
     expect(sections.flatMap((s) => s.rows).some((r) => r.line.category === 'movement')).toBe(false);
+  });
+
+  it("files a unit's chosen specialization under Empire, never War", () => {
+    const line = formatEvent({ type: 'UnitSpecialized', unit: 7, owner: 1, unit_kind: 'Spearman', perk: 'Shock', at: { q: 0, r: 0 } } as Event, contextFromViews(view, view));
+    expect(line.text).toContain('specialized in Shock');
+    expect(reportSections(view, [line]).map((s) => s.section)).toEqual(['Empire']);
   });
 
   it('keeps a long line to its first sentence, the rest under it', () => {

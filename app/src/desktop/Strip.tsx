@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { TECH_NAME, decadenceRules } from '../data';
 import { feel } from '../feel';
 import { connectionTip, connectionWord } from '../connectionWords';
-import { effectiveResearchQueue } from '../orders';
+import { effectiveResearchQueue, researchGoal } from '../orders';
 import { rowIsPlural } from '../raceView';
 import { counted } from '../plural';
 import { firstScienceForecast } from '../research';
@@ -90,9 +90,11 @@ function Research({ view }: { view: PlayerView }) {
   const pause = treatisePause(forecastView);
   const r = view.research;
   const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost)) : 0;
-  const name = tech ? TECH_NAME[tech] : readOnly ? 'Idle' : 'Choose a technology';
+  // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
+  const goal = researchGoal(orders, r);
+  const name = tech ? TECH_NAME[tech] : goal ? `Heading for ${TECH_NAME[goal]}` : readOnly ? 'Idle' : 'Choose a technology';
   return (
-    <button type="button" className={`d-research${tech ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
+    <button type="button" className={`d-research${tech || goal ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
       aria-label={tech ? `Research: ${name}${turns == null ? '' : `, ${counted(turns, 'turn')}`}` : `Research: ${name}`}
       onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
       <Icon name="milestone-six-techs" size={15} />
@@ -170,7 +172,7 @@ function useStripFit() {
 function Online() {
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   if (!net) return null;
-  return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net.conn)}</Tip>;
+  return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net)}</Tip>;
 }
 
 /** `menu` (with today's Cities button) and `extras` (a faction's own readout) are still the game's own parts until they

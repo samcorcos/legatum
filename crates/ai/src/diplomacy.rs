@@ -2507,6 +2507,9 @@ impl Planner<'_> {
             Planner::prospective(&prospective, &self.ctx, self.knobs, self.faction, self.seed);
         // Rivals other than `against` keep their relation with us, so their reach is ours.
         planner.shared_routes = Some(self.shared_routes.unwrap_or(&self.declaration_routes));
+        planner.shared_regions = Some(self.shared_regions.unwrap_or(&self.prospective_regions));
+        planner.shared_walk_turns =
+            Some(self.shared_walk_turns.unwrap_or(&self.assault_walk_turns));
         planner.opponents = self.opponents;
         planner.strategy = self.strategy;
         if self.hard_defense() {

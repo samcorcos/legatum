@@ -112,7 +112,7 @@ for (const viewport of VIEWPORTS) {
       }
       // The founded capital puts the opening Spearman in friendly territory;
       // the remaining upgrade blocker is its technology requirement.
-      expect(reasons).toContain('Needs Mathematics');
+      expect(reasons).toContain('Upgrade needs Mathematics');
     });
 
     test('the research dialog fits, its forecast shows in full, and capital Science is available (A11, A12)', async ({ page }) => {
@@ -127,6 +127,8 @@ for (const viewport of VIEWPORTS) {
       // Inspect the era card with the longest forecast (Writing: a building with city forecasts).
       await page.locator('.tree-node[data-tech="Writing"]').click();
       await page.getByText('Build and upgrade forecasts', { exact: true }).click();
+      // Lines in a closed section still have a box, so open it: the check below reads the last line.
+      await page.locator('.research-detail').getByText('City forecasts', { exact: true }).click();
       const inDialog = async (selector: string) => {
         const r = await rectOf(page, selector);
         expect(r.top, `${selector} inside the dialog`).toBeGreaterThanOrEqual(dialog.top);

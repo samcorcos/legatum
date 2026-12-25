@@ -582,6 +582,11 @@ describe('feature discovery', () => {
     expect(advice!.steps[0].instruction).toContain('leader ribbon');
     expect(advice!.why).toContain('offer Peace or an Alliance');
     expect(advice!.why).toContain('declare War');
+    // A plural people takes "the" (#2883).
+    const { faction } = rival;
+    rival.faction = 'Celts';
+    expect(discoverySuggestion(ctx, seen, [], {})!.title).toMatch(/^Talk to the Celts/);
+    rival.faction = faction;
 
     // Deals toggle controls whether Gold / Open Borders trading is promised.
     view.diplomacy.deals = true;

@@ -120,6 +120,8 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(why.getByTestId('why-assault')).toHaveCount(0);
     await expect(why.getByTestId('why-result')).toBeVisible();
     await phoneRules(page, '[data-testid="forecast-why"]');
+    // The sheet slides in for 200 ms: measure it where it stops.
+    await why.evaluate((el) => Promise.all((el.closest('.m-sheet') ?? el).getAnimations().map((a) => a.finished)));
     const box = (await why.boundingBox())!;
     expect(Math.abs(box.y + box.height - size.height)).toBeLessThanOrEqual(2);
     await page.waitForTimeout(300);
@@ -227,26 +229,26 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const tray = page.getByTestId('air-tray');
     await expect(tray).toBeVisible();
     // The hangar row says why it waits, whole (#2131): its pip already says it needs orders. Clamped text passes a
-    // scrollWidth check, so fit is scrollHeight; the longest real case (two empires at Peace) fits too.
+    // scrollWidth check, so fit is scrollHeight; the longest real cases (a long name, then empires not met) fit too.
     const status = tray.locator('[data-testid="air-row-900"] small');
     await expect(status).toHaveText(/^At Peace with \S/);
     const fits = () => status.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
     expect(await fits()).toBe(true);
     // Measured on a copy in the same place, so React's own node is left alone.
-    expect(await status.evaluate((el) => {
+    for (const words of ['At Peace with Switzerland and an unknown empire', 'At Peace with Switzerland and 2 unknown empires', 'Not at War with Switzerland and an unknown empire']) expect(await status.evaluate((el, words) => {
       const copy = el.cloneNode() as HTMLElement;
-      copy.textContent = 'At Peace with Byzantium and Sparta';
+      copy.textContent = words;
       el.after(copy);
       const ok = copy.scrollHeight <= copy.clientHeight + 1;
       copy.remove();
       return ok;
-    }), 'two empires at Peace fit the row').toBe(true);
+    }, words), `${words} fits the row`).toBe(true);
     await tray.locator('.m-orb', { hasText: 'Strike' }).tap();
     await page.getByTestId('air-target-list').tap();
     const sheet = page.getByTestId('air-target-sheet');
     const peace = sheet.locator('[data-testid="air-target-row"][data-relation="Peace"]');
     await expect(peace).toHaveCount(1);
-    await expect(peace).toContainText('Declare War first');
+    await expect(peace).toContainText('Declare War and strike');
     await snap(page, size.width, '3-air-peace-list');
     await peace.tap();
     const plate = page.getByTestId('war-plate');

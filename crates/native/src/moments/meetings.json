@@ -1,0 +1,169 @@
+{
+  "Switzerland": {
+    "line": "The Confederates greet you. Come as a guest and the passes are open. Come as an army and they are not.",
+    "strength": {
+      "icon": "yield-gold",
+      "text": "Each city earns +1 Gold for every 2 population. Every 100 Gold in their treasury earns +1 Gold a turn in interest."
+    },
+    "price": {
+      "icon": "unit-spearman",
+      "text": "Military unit upkeep is triple: 3 Gold a turn instead of 1."
+    }
+  },
+  "India": {
+    "native": "Namaste.",
+    "meaning": "I bow to you.",
+    "line": "The court of Hindustan greets you. Many peoples live under one emperor here. There is room for one more friend.",
+    "strength": {
+      "icon": "city",
+      "text": "A city gains 5% Food and Production for every other Indian city within 5 tiles."
+    },
+    "price": {
+      "icon": "capital",
+      "text": "Cities lose 10% of their yields for every tile beyond 4 from their capital."
+    }
+  },
+  "Byzantium": {
+    "native": "Eirēnē hymîn.",
+    "meaning": "Peace be with you.",
+    "line": "The Emperor in Constantinople greets you. The City has outlasted many neighbours. Be a friendly one.",
+    "strength": {
+      "icon": "yield-gold",
+      "text": "Buy a bordering rival city with Gold. The Gold goes to its owner."
+    },
+    "price": {
+      "icon": "capital",
+      "text": "Lose their capital and they lose every city."
+    }
+  },
+  "Germany": {
+    "native": "Seid gegrüßt.",
+    "meaning": "Be greeted.",
+    "line": "The German Empire greets you. Our forges never rest. Let us be neighbours, not rivals.",
+    "strength": {
+      "icon": "building-foundry",
+      "text": "Ruhr Foundry: +6 Production (a Forge gives +3)."
+    },
+    "price": {
+      "icon": "yield-food",
+      "text": "Each of their Production buildings eats 1 Food a turn."
+    }
+  },
+  "Celts": {
+    "native": "Fáilte.",
+    "meaning": "Welcome.",
+    "line": "The tribes have seen your fires. A guest is sacred at our hearths. A raider is not.",
+    "strength": {
+      "icon": "yield-gold",
+      "text": "Burning a city pays them 60 Gold per population and raises a warband camp."
+    },
+    "price": {
+      "icon": "city",
+      "text": "Celts burn the cities they capture, except original capitals."
+    }
+  },
+  "Mongols": {
+    "native": "Möngke Tengri-yin küchün-dür.",
+    "meaning": "By the power of Eternal Heaven.",
+    "line": "The Great Khan has heard of you. Those who bow are spared. Those who resist are remembered.",
+    "strength": {
+      "icon": "mark-move",
+      "text": "Their military units, Scouts too, get +1 move."
+    },
+    "price": {
+      "icon": "fortify",
+      "text": "Their units get no terrain defence. They never build or upgrade Walls."
+    }
+  },
+  "Sparta": {
+    "native": "Chaírete.",
+    "meaning": "Be well.",
+    "line": "Sparta sees you. Be a good neighbour.",
+    "strength": {
+      "icon": "unit-spartanhoplite",
+      "text": "Their military units start at level 1, level up faster and can reach level 6."
+    },
+    "price": {
+      "icon": "unit-settler",
+      "text": "Settlers and non-military buildings cost 50% more Production."
+    }
+  },
+  "Athens": {
+    "native": "Chaírete.",
+    "meaning": "Be well.",
+    "line": "Athens greets you. Come and hear our assembly and our poets. We have much to teach.",
+    "strength": {
+      "icon": "ruin",
+      "text": "Every ruin also gives them 20 Science."
+    },
+    "price": {
+      "icon": "building-market",
+      "text": "Their Markets give +1 Gold a turn instead of +3."
+    }
+  },
+  "Aztecs": {
+    "native": "Nimitztlahpaloa.",
+    "meaning": "I greet you.",
+    "line": "Tenochtitlan greets you. Honour the Mexica, and you will be our friends.",
+    "strength": {
+      "icon": "milestone-twenty-population",
+      "text": "Flower Wars: when their melee units kill an enemy military unit, their nearest city gains +1 population."
+    },
+    "price": {
+      "icon": "unit-horseman",
+      "text": "They can't train horse-mounted units."
+    }
+  },
+  "Egypt": {
+    "native": "Ankh, wedja, seneb.",
+    "meaning": "Life, prosperity, health.",
+    "line": "Pharaoh greets you from the Two Lands. The river feeds us all. Let it feed friendship between us.",
+    "strength": {
+      "icon": "yield-food",
+      "text": "Egyptian cities get +50% Food, and surplus Food builds what the city is working on."
+    },
+    "price": {
+      "icon": "yield-production",
+      "text": "They have no Production, and a city that builds stops growing."
+    }
+  },
+  "Rome": {
+    "native": "Salvete.",
+    "meaning": "Greetings.",
+    "line": "The Senate and People of Rome greet you. Our roads run far. Let them bring friends to your gates.",
+    "strength": {
+      "icon": "faction-rome",
+      "text": "A melee veteran at full health can become a city."
+    },
+    "price": {
+      "icon": "unit-settler",
+      "text": "Rome cannot train or buy Settlers."
+    }
+  },
+  "Russia": {
+    "native": "Zdravstvuyte.",
+    "meaning": "Be in health.",
+    "line": "Moscow greets you. Our lands are wide and our winters are long. Come as a friend, and you will find warmth at our hearth.",
+    "strength": {
+      "icon": "unit-spearman",
+      "text": "Their land military units cost half as much."
+    },
+    "price": {
+      "icon": "milestone-twenty-population",
+      "text": "Each land military unit costs 1 population and fights at −10% combat strength."
+    }
+  },
+  "Inca": {
+    "native": "Allillanchu.",
+    "meaning": "Are you well?",
+    "line": "The Sapa Inca greets you from Cusco. Our roads cross the peaks and our granaries are full. Walk in peace.",
+    "strength": {
+      "icon": "yield-production",
+      "text": "Unit upgrades are free, and their units, cities and Alliances cost no Gold."
+    },
+    "price": {
+      "icon": "yield-food",
+      "text": "They have no Gold. Each military unit past two costs 3 Food a turn."
+    }
+  }
+}

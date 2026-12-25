@@ -547,14 +547,11 @@ fn food_quotes_for_the_mill_match_actual_growth_after_it_is_built() {
         before,
         "forecasting never installs or grows anything"
     );
-    // Without the Mill this city never reaches eight; the quote says when it would with one,
-    // and the Mill has no population gate, so the gate quote is the same number.
+    // Without the Mill this city never reaches eight; the quote says when it would with one.
     assert_eq!(growth.growth[0].turns_to_eight, None);
-    assert_eq!(mill.min_population, 0);
     let six = quote.turns_to_six_after.unwrap();
     let eight = quote.turns_to_eight_after.unwrap();
     assert!(six < eight);
-    assert_eq!(quote.turns_to_eight_at_gate, Some(eight));
 
     // Check the quotes against actual growth with the Mill installed, keeping territory
     // and builds fixed as promised.
@@ -602,6 +599,48 @@ fn switzerland_cannot_buy_a_great_work() {
     );
     assert!(!cities::validate_city_orders(&state, P, &[Order::BuyItem { city, item }]).is_empty());
     assert_eq!(state.player(P).gold, 2_000);
+}
+
+#[test]
+fn a_finished_wonder_names_its_builder_only_once_met() {
+    let (mut s, a, _) = setup(BuildingKind::MaribDam);
+    s.diplomacy = Some(crate::diplomacy::DiplomacyState::new(
+        s.players.iter().map(|p| p.team),
+    ));
+    s.player_mut(PlayerId(1)).faction = Faction::Sparta;
+    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::MaribDam);
+    let says = |s: &GameState, builder: &str| {
+        let why = format!("Marib Dam was completed by {builder}; only one can stand in the world");
+        // The city's production list.
+        assert_eq!(
+            economy::building_blocker(s, &s.cities[&a], BuildingKind::MaribDam, true).as_deref(),
+            Some(why.as_str())
+        );
+        // The technology card.
+        let note = research::tech_unlocks(s, P)
+            .into_iter()
+            .find(|u| u.item == item(BuildingKind::MaribDam))
+            .unwrap()
+            .locked_note;
+        assert_eq!(note, Some(format!("{why}.")));
+    };
+    let contacts = |s: &mut GameState, met: &[(u8, u8)]| {
+        s.diplomacy.as_mut().unwrap().contacts = Some(
+            met.iter()
+                .map(|&(a, b)| crate::diplomacy::pair(TeamId(a), TeamId(b)))
+                .collect(),
+        );
+    };
+    contacts(&mut s, &[]);
+    says(&s, "an unknown empire");
+    contacts(&mut s, &[(0, 1)]);
+    says(&s, "Sparta");
+    // A teammate's wonder is always named.
+    contacts(&mut s, &[]);
+    s.player_mut(PlayerId(1)).great_work_completed = None;
+    s.player_mut(PlayerId(2)).faction = Faction::Athens;
+    s.player_mut(PlayerId(2)).great_work_completed = Some(BuildingKind::MaribDam);
+    says(&s, "Athens");
 }
 
 #[test]

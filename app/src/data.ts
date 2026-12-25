@@ -594,7 +594,7 @@ export interface FactionGoal {
   detail: () => string;
   /** One sentence for the faction sheet; the fine print (`detail`) lives in the Guide. Falls back to `detail`. */
   sheet?: () => string;
-  /** The goal as one sentence of what to do, for the Age score check, where `rule` runs longer; defaults to `rule`. */
+  /** The goal as one sentence of what to do, for the Age score check and the phone's people card, where `rule` runs longer; defaults to `rule`. */
   ask?: () => string;
   /** A live goal is held, not earned: it scores only while the condition stands and can be lost. */
   live: boolean;
@@ -683,6 +683,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Sparta: {
     name: 'Honour the Veterans', live: goalLive('Sparta'), icon: 'building-agoge', unitAction: 'Retire this veteran',
     rule: () => `Retire ${factionGoalTarget('Sparta')} veterans in a city with an Agoge`,
+    ask: () => `Retire ${factionGoalTarget('Sparta')} veterans of level ${RULES.spartaRetireLevel} or higher in a city with an Agoge`,
     detail: () => `Promote ${factionGoalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
   },
   Athens: {
@@ -699,7 +700,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Russia: {
     name: 'Scorched Earth', live: goalLive('Russia'), held: goalHeld('Russia'), icon: 'goal-new-fire', action: 'Enact Scorched Earth',
     rule: () => `Destroy all your tile improvements (requires at least ${RULES.russiaScorchedEarthMinImprovements}) for ${goalVp('Russia')} permanent VP`,
-    ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} tile improvements`,
+    ask: () => `Destroy all your tile improvements (at least ${RULES.russiaScorchedEarthMinImprovements})`,
     detail: () => `Destroy every tile improvement your empire owns (requires at least ${RULES.russiaScorchedEarthMinImprovements} standing improvements) to score ${goalVp('Russia')} permanent VP`,
   },
   Inca: {
@@ -718,6 +719,11 @@ export const factionGoalTerms = (faction: Faction): string => {
   const g = FACTION_GOAL[faction];
   if (faction === 'Byzantium') return `+${goalVp(faction)} VP while the Walls stand`;
   return `+${goalVp(faction)} VP ${g.held ? `while you hold ${g.heldItem ?? 'it'}` : g.live ? 'while held' : 'once, kept for good'}`;
+};
+/** What to do and what it scores, for a card with no other goal text: "Keep 5,000 Gold in your treasury. +2 VP while held." */
+export const factionGoalAsk = (faction: Faction): string => {
+  const g = FACTION_GOAL[faction];
+  return `${(g.ask ?? g.rule)()}. ${factionGoalTerms(faction)}.`;
 };
 /** The goal as one line (the picker, the Guide). */
 const goalLine = (faction: Faction): string => {
@@ -877,13 +883,12 @@ const FAMILY_NAMES: Record<string, string> = {
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
   family === 'Workshop' ? `Workshop, ${itemName({ kind: 'Building', building: 'Forge' }, faction)} and Factory` : FAMILY_NAMES[family];
-/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names, a true minus. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
+/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
     .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
     .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out')
-    .replace(/^Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil$/, 'Stealth aircraft use Silicon instead of Oil')
-    .replace(/^Upgrade Gold costs -50%$/, 'Upgrade Gold costs −50%');
+    .replace(/^Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil$/, 'Stealth aircraft use Silicon instead of Oil');
   return faction === 'Mongols'
     ? text.replace(/^Horsemen can upgrade to Cataphracts$/, 'Horsemen can upgrade to Keshigs').replace(/^Cataphracts can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
     : text;
@@ -1083,10 +1088,14 @@ function buildingSatisfies(built: BuildingKind, required: BuildingKind): boolean
 export function hasBuilding(buildings: readonly BuildingKind[], required: BuildingKind): boolean {
   return buildings.some((built) => buildingSatisfies(built, required));
 }
+/** The first building of its line. An old save's queue can still name a retired building, which is its own line. */
 export function buildingFamily(building: BuildingKind): BuildingKind {
-  const previous = BUILDING_STATS[building].predecessor;
+  const previous = BUILDING_STATS[building]?.predecessor;
   return previous ? buildingFamily(previous) : building;
 }
+/** Walls, their upgrades and the Walls of Constantinople: held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
+export const isWallsWork = (item: ProductionItem | null | undefined): boolean =>
+  item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople' || buildingFamily(item.building) === 'Walls');
 export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
   void faction;
   return TERRAIN_YIELDS[terrain];
@@ -1156,7 +1165,7 @@ export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
 export function wonderTileText(building: BuildingKind, faction?: Faction): string {
   const gives = Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
-  return `Its builder scores +${GREAT_WORK_VP} VP while holding this tile.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
+  return `Its builder scores +${GREAT_WORK_VP} VP while holding it${gives.length ? `, and its city gets ${gives.join(', ')}` : ''}. The tile itself gives nothing.`;
 }
 /** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */
 export const GREAT_WORKS = ['MaribDam', 'GreatLibrary', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'] as const;
@@ -1175,10 +1184,8 @@ export function greatWorkRequirement(building: BuildingKind): [BuildingKind, num
 }
 export const greatWorkRules = (faction?: Faction) => {
   const buildYield = faction ? costYield(faction) : 'Production';
-  const refund = faction === 'Inca'
-    ? `When a rival completes it first, banked ${buildYield} on that wonder is lost.`
-    : `When a rival completes it first, banked ${buildYield} on that wonder returns as Gold at 50%.`;
-  return `Each empire can complete one world wonder, and build only one at a time. There is one wonder per era; each can be completed only once in the world. Choose an owned land tile within three tiles of the city, outside its centre. The wonder replaces that tile's yield and improvement. Its builder scores +${GREAT_WORK_VP} VP while holding the tile; capturing a rival's wonder denies their point without awarding VP to the captor. Rival builders you have met are public. ${refund} A city in resistance makes no progress. Switching builds banks ${buildYield}. Capturing a city clears its queue and banks. Completion uses up the builder's one wonder permanently.`;
+  const refund = faction === 'Inca' ? `you lose the ${buildYield} you put in` : `half the ${buildYield} you put in becomes Gold`;
+  return `If another empire finishes your wonder first, ${refund}. Capturing a rival's wonder removes its VP; you get none.`;
 };
 
 // City spacing and faction range, matching core/data.rs.

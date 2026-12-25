@@ -1,5 +1,5 @@
 // Parity of the shared Rust turn report (`crates/client/src/report`, through `Game.client_call`) with `format.ts`:
-// every line's words, section, tone, weight, place and players, and the phone row's short form. Real turns come from the fixture saves; every event
+// every line's words, section, tone, weight, place, players and icon, and the phone row's short form. Real turns come from the fixture saves; every event
 // type is also constructed, alone and among others, since some never happen in a save. A `case` added to `format.ts`
 // without a builder here, or without a line in Rust, fails.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -10,6 +10,7 @@ import { BUILDING_NAME, FACTIONS, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from
 import { contextFromViews, formatEvents, turnLines, type ReportLine } from './format';
 import { distance, hexAt } from './hex';
 import { short } from './mobile/sheets/turnRows';
+import { CATEGORY_ICON } from './reportIcons';
 import { RESOURCE_INFO } from './resources';
 import type { BuildingKind, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
 import { WasmClient } from './wasmClient';
@@ -29,7 +30,7 @@ let client: WasmClient;
 type Type = Event['type'];
 // Not Extract: some members of Event name several types.
 type Of<T extends Type, E = Event> = E extends { type: infer U } ? (T extends U ? E : never) : never;
-type Line = Pick<ReportLine, 'category' | 'text' | 'at' | 'players' | 'weight' | 'tone'>;
+type Line = Pick<ReportLine, 'category' | 'text' | 'at' | 'players' | 'weight' | 'tone' | 'icon'>;
 interface Turn { before: PlayerView | null; after: PlayerView; turns: Event[][] }
 
 /** Compares both reports for every turn; the number of lines read. */
@@ -41,7 +42,7 @@ function compare({ before, after, turns }: Turn, label: string, seen?: Set<Type>
     const ts = formatEvents(events, ctx).map((l) => {
       const row = short(l);
       return {
-        line: { category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone } satisfies Line,
+        line: { category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone, icon: l.icon ?? CATEGORY_ICON[l.category] } satisfies Line,
         // The phone's one-sentence row, and what opens under it.
         short: [row.text, row.details.length > l.details.length ? row.details[0] : null],
       };
@@ -173,6 +174,7 @@ const MOVE_REASONS = (p: Chooser): string[] => {
   return [
     `blocked by ${seat}'s Scout`, 'Ranged units can\'t capture cities; move a melee unit in', `blocked by ${seat}'s Archer, which stayed put`, 'blocked by your Scout, which is fortified',
     `move stopped after 2 blocked turns: blocked by ${seat}'s Scout`, 'move stopped after 2 blocked turns: no route',
+    'move stopped after 2 blocked turns: blocked at 32,18', `move stopped after 2 blocked turns: blocked by ${seat}'s Scout at 7,0`,
     'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
@@ -259,7 +261,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     };
   },
   UnitDestroyed: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), at: p.tile(), ...(p.chance(0.3) ? { unit_name: 'Shield of Bern' } : {}) }),
-  UnitDisbanded: (p) => ({ unit: p.unit(), owner: p.player(), reason: 'no Gold for its upkeep' }),
+  UnitDisbanded: (p) => ({ unit: p.unit(), owner: p.player(), reason: p.of(['no Gold for its upkeep', 'Disbanded by order']) }),
   SettlerCaptured: (p) => ({ unit: p.unit(), from: p.player(), to: p.player(), at: p.tile() }),
   CityFounded: (p) => ({ city: p.city(), owner: p.player(false), name: 'Turin', at: p.tile() }),
   FlowerWars: (p) => ({ city: p.city(), owner: p.player(false), population: 5 }),

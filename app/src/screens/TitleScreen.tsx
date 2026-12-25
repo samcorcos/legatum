@@ -1,9 +1,10 @@
 import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data';
 import type { Faction } from '../types';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { accountsEnabled, getKnownCloudRevision, playedAt, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { accountsEnabled, getKnownCloudRevision, playedAt, playerSignedOut, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { shownSync, syncStatusLabel, useFocusAfterWait } from '../platform/accountFlow';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
@@ -51,15 +52,19 @@ const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').t
  * same title with the phone spec's changes (02-spec.md, section 14): New game, Multiplayer, Load game and How to Play as
  * rows, sign-in in Settings, and the phone pages (mobile/) behind them. */
 export function TitleScreen({ phone = false }: { phone?: boolean }) {
-  const [menu, setMenu] = useState<'main' | 'multi'>(() => {
+  const [menu, setMenu] = useState<'main' | 'multi' | 'host'>(() => {
     const launch = pageLaunch();
-    return launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main';
+    return useGame.getState().titleMenu ?? (launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main');
   });
+  // Asked for once: the next visit to the title opens the main menu again.
+  useEffect(() => { useGame.setState({ titleMenu: null }); }, []);
   // A save with more than one human player (an old hot-seat game) chosen from the main menu: it opens
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
   // The main menu's notice speaks about its Continue, so it goes when that menu does.
   const openMulti = (save: SaveFile | null) => { useGame.setState({ error: null }); setHostSave(save); setMenu('multi'); };
+  // Where the player signs in: the corner button, or the gear on a phone.
+  const signIn = useRef<HTMLButtonElement>(null);
   const note = browserNote();
   // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
   // gear in the corner, as in a native game.
@@ -71,7 +76,7 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
     {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
     {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
   </div>;
-  if (phone && menu === 'multi') {
+  if (phone && menu !== 'main') {
     return <Suspense fallback={null}><MultiplayerHome hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} pickSave={(onSave, onError) => void pickSaveFile(onSave, onError)} /></Suspense>;
   }
   return (
@@ -94,15 +99,15 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
         </h1>
         <div className="title-menu">
           {menu === 'main'
-            ? <MainMenu phone={phone} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
-            : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
+            ? <MainMenu phone={phone} signIn={signIn} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
+            : <MultiplayerMenu hostSave={hostSave} hostFirst={menu === 'host'} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
       {/* Sign-in lives in Settings on the phone-native title (02-spec.md, decision 5). */}
-      {menu === 'main' && accountsEnabled() && !phone && <AccountButton onHostSave={openMulti} />}
-      {phone && menu === 'main' && <Settings gear onHostSave={openMulti} />}
+      {menu === 'main' && accountsEnabled() && !phone && <AccountButton trigger={signIn} onHostSave={openMulti} />}
+      {phone && menu === 'main' && <Settings gear={signIn} onHostSave={openMulti} />}
     </div>
   );
 }
@@ -144,7 +149,10 @@ function ResumeButton() {
   );
 }
 
-function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
+/** A phone's title has no Sign in button: it is in Settings. */
+const signedOutMessage = (phone: boolean) => `You were signed out. Sign in again${phone ? ' in Settings' : ''} to open your synced games.`;
+
+function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean; signIn: RefObject<HTMLButtonElement | null>; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
@@ -157,6 +165,22 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const { session, cloudSaves } = useAccount();
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
   const [loadingCloud, setLoadingCloud] = useState(false);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  const newGameRef = useRef<HTMLButtonElement>(null);
+  // The synced game being downloaded. Leaving this menu, or pressing any other button on the title (How to Play, Settings,
+  // Load Game), drops it: it must not open over what the player went to.
+  const opening = useRef<object | null>(null);
+  useEffect(() => () => { opening.current = null; }, []);
+  useEffect(() => {
+    if (!loadingCloud) return;
+    const drop = (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.('button')) return;
+      opening.current = null;
+      setLoadingCloud(false);
+    };
+    document.addEventListener('click', drop, true);
+    return () => document.removeEventListener('click', drop, true);
+  }, [loadingCloud]);
   // A failed download keeps the same game in Continue, to try again (localTakesOver).
   const [failedDownloads, setFailedDownloads] = useState(0);
   // A message about a synced game that never arrived: Continue stays the way forward.
@@ -167,10 +191,15 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     return () => { live = false; };
   }, []);
   useEffect(() => {
-    if (!accountsEnabled() || !session) return;
-    // Signed in again, so a message that asked for it is answered.
-    if (keepsContinue && useGame.getState().error === keepsContinue) set({ error: null });
-    void refreshCloudSaves();
+    if (!accountsEnabled()) return;
+    // Signed in again, so a message that asked for it is answered. Signed out by hand, so the synced game it spoke of is gone.
+    // Signed out by the server: no synced game is left to try again, so it says that instead.
+    if (keepsContinue && useGame.getState().error === keepsContinue) {
+      const message = session || playerSignedOut() ? null : signedOutMessage(phone);
+      setKeepsContinue(message);
+      set({ error: message });
+    }
+    if (session) void refreshCloudSaves();
   }, [session?.account.id]);
   const [, refresh] = useState(0);
   // Newest first. A turn that will not open is skipped, so Continue offers the turn before it, never a dead end.
@@ -205,21 +234,26 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     }
     return cloudMs > localMs ? top : null;
   })();
+  // An expired sign-in can leave Continue with nothing to open: signing in is then the way on.
+  const canContinue = !!newestCloud || (!!auto && !olderAuto && !autoBlocked);
+  useFocusAfterWait(loadingCloud, canContinue ? continueRef : session ? newGameRef : signIn);
   const continueCloud = async (summary: CloudSaveSummary) => {
+    const download = opening.current = {};
     setLoadingCloud(true);
     set({ error: null });
     const result = await resumeCloudSave(summary, {
       onHostSave,
       hostUnavailableError: OTHER_PLAYERS_OFFLINE,
+      stillWanted: () => opening.current === download,
     });
+    if (opening.current !== download) return;
     setLoadingCloud(false);
-    if (!result.ok) {
+    if (!result.ok && result.signedOut !== 'player') {
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);
       else if (!result.signedOut) unopenableCloudSaves.add(cloudEntryKey(summary));
       const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
         ? 'Could not download your synced game. Continue opens this device\'s save.'
-        // A phone's title has no Sign in button: it is in Settings.
-        : result.signedOut && phone ? 'You were signed out. Sign in again in Settings to open your synced games.' : result.error;
+        : result.signedOut ? signedOutMessage(phone) : result.error;
       setKeepsContinue(result.downloadFailed || result.signedOut ? message : null);
       set({ error: message });
       refresh((n) => n + 1);
@@ -315,6 +349,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const noSave = records !== null && slots.length === 0 && !newestCloud;
   const continueButton = autoIsOpen ? null : newestCloud ? (
     <button
+      ref={continueRef}
       className={`btn big ${continuePrimary ? 'primary' : ''}`}
       disabled={!!busy || loadingCloud}
       onClick={() => void continueCloud(newestCloud)}
@@ -326,7 +361,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
       </span>
     </button>
   ) : (
-    <button className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
+    <button ref={continueRef} className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
       {olderAuto ? 'Saved game (older version)' : unreadableAuto ? 'Saved game (unreadable)' : 'Continue'}
       <span className="btn-sub">
         {olderAuto ? 'Cannot continue with these rules' : unreadableAuto ? "This save file is damaged"
@@ -347,7 +382,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
         <ResumeButton />
         {continuePrimary && continueButton}
         {/* Phone-native: the doors are serif rows with no second line; a line stays only where it says something new. */}
-        <button className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
+        <button ref={newGameRef} className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
           {phone ? 'New game' : 'Single Player'}
           {(!phone || behind) && <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>}
         </button>
@@ -373,7 +408,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   );
 }
 
-function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBack: () => void }) {
+function MultiplayerMenu({ hostSave, hostFirst, onBack }: { hostSave: SaveFile | null; hostFirst: boolean; onBack: () => void }) {
   const views = useGame((s) => s.views);
   const goto = useGame((s) => s.goto);
   const error = useGame((s) => s.error);
@@ -394,11 +429,11 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   // How many of the games it shows can be joined from here (not full, same version).
   // After a refusal that pressing Host Game again cannot fix, Host Game is not the next action: Join Game is.
   const hostCannotRetry = hosting === 'failed' && !!refusal && retryWouldFail(refusal.kind);
-  const hostPrimary = hosting === 'failed' && !views && !hostCannotRetry;
+  const hostPrimary = (hosting === 'failed' || hostFirst) && !views && !hostCannotRetry;
   // A save brought from the main menu makes hosting it the next action.
   const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
-  // The doors are equal until the game knows which one this player needs: after a refusal Host Game cannot fix,
-  // Join is the way on.
+  // The doors are equal until the game knows which one this player needs: Host after "Host a game" on Hosted games,
+  // Join after a refusal Host Game cannot fix.
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
   const hostOnline = async () => {
     if (codeNote) return;
@@ -559,24 +594,26 @@ function DoorHead({ id, kind, title, lede }: { id: string; kind: 'host' | 'join'
   );
 }
 
+/** A closing <dialog> gives focus back to whatever held it when it opened. Safari does not focus a clicked button. */
+function openFrom(trigger: HTMLButtonElement | null, show: (open: boolean) => void) {
+  trigger?.focus({ preventScroll: true });
+  show(true);
+}
+
 /** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
- * top corner, clear of the menu. */
-function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (save: SaveFile) => void }) {
+ * top corner, clear of the menu, and `gear` is its ref. */
+function Settings({ gear, onHostSave }: { gear?: RefObject<HTMLButtonElement | null>; onHostSave?: (save: SaveFile) => void }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-  };
   if (gear) {
     return (
       <>
-        <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
+        <button ref={gear} className="title-gear" onClick={() => openFrom(gear.current, setOpen)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
           <GearIcon />
         </button>
         {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
-        {open && <Suspense fallback={null}><SettingsPage onClose={close} onAccount={() => setAccount(true)} /></Suspense>}
+        {open && <Suspense fallback={null}><SettingsPage onClose={() => setOpen(false)} onAccount={() => setAccount(true)} /></Suspense>}
         {/* Its Account row opens the phone Account page over it, Back returns to Settings. */}
         {account && <Suspense fallback={null}><AccountPage onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} /></Suspense>}
       </>
@@ -584,36 +621,40 @@ function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (
   }
   return (
     <div className="title-settings">
-      <button ref={trigger} className="btn big quiet title-divided" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+      <button ref={trigger} className="btn big quiet title-divided" onClick={() => openFrom(trigger.current, setOpen)} aria-haspopup="dialog" aria-expanded={open}>
         Settings
       </button>
-      {open && <SettingsDialog onClose={close} />}
+      {open && <SettingsDialog onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
 /** Account trigger in the top corner of the title screen: sign in or manage synced games without crowding the menu. */
-function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void }) {
-  const { session, syncState } = useAccount();
+function AccountButton({ trigger, onHostSave }: { trigger: RefObject<HTMLButtonElement | null>; onHostSave: (save: SaveFile) => void }) {
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const sync = shownSync(accountNow);
+  // Only bad news is said here. A long email takes the ellipsis; the status is never cut.
+  const status = session && (sync === 'offline' || sync === 'refused' || sync === 'unsent') ? syncStatusLabel(sync) : null;
+  // Also the spoken name: a screen reader joins the two parts with no space.
+  const full = session && status ? `${session.account.email} · ${status}` : undefined;
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-  };
   return (
     <>
       <button
         ref={trigger}
         className="title-account-trigger"
         data-testid="title-account-btn"
-        onClick={() => setOpen(true)}
+        onClick={() => openFrom(trigger.current, setOpen)}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={full}
+        aria-label={full}
       >
-        <span>{session ? (syncState === 'offline' ? `${session.account.email} · Offline` : session.account.email) : 'Sign in'}</span>
+        <span>{session ? session.account.email : 'Sign in'}</span>
+        {status && <span className="title-account-status">· {status}</span>}
       </button>
-      {open && <AccountDialog onClose={close} onHostSave={onHostSave} />}
+      {open && <AccountDialog onClose={() => setOpen(false)} onHostSave={onHostSave} />}
     </>
   );
 }

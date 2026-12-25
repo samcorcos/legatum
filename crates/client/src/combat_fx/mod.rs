@@ -14,10 +14,13 @@ mod plan;
 mod queue;
 
 pub use air::{
-    AirPose, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, intercept_end, intercept_impacts,
-    intercept_poses,
+    AirPose, FIGHTER_CLIMB_MS, INTERCEPT_BURSTS, INTERCEPT_FALL_MS, INTERCEPT_LABEL_MS,
+    intercept_end, intercept_impacts, intercept_poses,
 };
-pub use cues::{CUE_DRIFT, CUE_FADE_MS, CUE_HOLD_MS, Cue, Tone, battle_cues, cues_at};
+pub use cues::{
+    CUE_DRIFT, CUE_FADE_MS, CUE_HOLD_MS, CUE_LEAVE_FADE_MS, CUE_MIN_MS, Cue, Tone, battle_cues,
+    cues_at,
+};
 pub use queue::{Beat, Queue};
 
 use std::collections::{BTreeMap, HashMap};
@@ -139,6 +142,10 @@ pub struct Clash {
     pub mounted: bool,
     /// Gunpowder era or later: muskets and rifles fire as the lines close.
     pub guns: bool,
+    /// Cartridge rifles (the Industrial era or later): a gunshot, where a musket has its own sound.
+    pub rifles: bool,
+    /// Tanks and autonomous armour: heard as a tank gun, never as small arms or hooves.
+    pub armour: bool,
     pub at_city: bool,
     pub hit: bool,
     pub seed: i64,
@@ -567,9 +574,24 @@ impl CombatPlan {
         queue::skip_queue(self, t)
     }
 
+    /// When the fight after this tile's takes the stage: its damage figure goes then (`cues_at`). None for the last
+    /// fight and a tile outside the queue; once the queue is skipped, for every figure whose next fight had not taken the stage.
+    pub fn cue_leave(&self, hex: Hex) -> Option<f64> {
+        queue::cue_leave(self, hex)
+    }
+
     /// When the queue is over (0 without one): what waits for the fights waits until then.
     pub fn queue_end(&self) -> f64 {
         self.queue.as_deref().map_or(0.0, |q| q.end)
+    }
+
+    /// When the camera may leave the fights: once the queue is over, or after a skip once the fights it started
+    /// together have played.
+    pub fn camera_free(&self) -> f64 {
+        match self.queue.as_deref() {
+            Some(q) if q.skipped => self.total,
+            _ => self.queue_end(),
+        }
     }
 }
 

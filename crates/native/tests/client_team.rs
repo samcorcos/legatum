@@ -87,8 +87,9 @@ fn gold_goes_to_a_teammate_from_your_team_and_comes_back_with_its_x() {
     assert_eq!(tm["free"].as_i64().unwrap(), free - 5);
     assert_eq!(tm["queued_line"], "Giving 5 Gold to Egypt.");
 
-    // Its row in the queued strip names them and takes it back.
-    let strip = given["economy"]["strip"].as_array().unwrap();
+    // Its row in This turn names them and takes it back.
+    let list = call(&mut s, json!({ "m": "open_this_turn" }));
+    let strip = list["turn_list"]["page"]["orders"].as_array().unwrap();
     let row = strip
         .iter()
         .find(|r| r["title"] == "Giving 5 Gold to Egypt")
@@ -111,14 +112,6 @@ fn gold_goes_to_a_teammate_from_your_team_and_comes_back_with_its_x() {
 
     let cancelled = call(&mut s, row["cancel"].clone());
     assert!(gifts(&cancelled).is_empty());
-    assert!(
-        cancelled["economy"]["strip"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|r| r["cancel"] != row["cancel"])
-    );
-
     // Given again and the turn ended: the Gold reaches them.
     call(
         &mut s,
@@ -161,13 +154,17 @@ fn an_age_card_is_paid_later_from_the_race() {
     for _ in 0..260 {
         // Research on, so the Ages begin; every moment put away with its quiet button (Not now).
         let snap = call(&mut s, json!({ "m": "snapshot" }));
-        if snap["picker"].is_null() && snap["research"]["queue"].as_array().unwrap().is_empty() {
+        if snap["production_page"].is_null()
+            && snap["research"]["queue"].as_array().unwrap().is_empty()
+        {
             let open = call(&mut s, json!({ "m": "open_research" }));
-            if let Some(tech) = open["picker"]["rows"]
-                .as_array()
-                .and_then(|r| r.iter().find(|r| r["blocker"].is_null()))
+            let eras = open["research_page"]["eras"].as_array().unwrap();
+            if let Some(tech) = eras
+                .iter()
+                .flat_map(|e| e["techs"].as_array().unwrap())
+                .find(|t| t["state"] == "open")
             {
-                call(&mut s, json!({ "m": "research", "tech": tech["item"] }));
+                call(&mut s, json!({ "m": "research", "tech": tech["tech"] }));
             }
             call(&mut s, json!({ "m": "close_picker" }));
         }
@@ -226,7 +223,7 @@ fn an_age_card_is_paid_later_from_the_race() {
     assert_eq!(payment[0]["action"]["era"], era);
     assert_eq!(payment[0]["action"]["units"].is_array(), triumph);
     // Back on the race, which no longer offers a card while one is paid: under your own row is the payment's trace,
-    // whose × takes it back, as its row in the strip does.
+    // whose × takes it back, as its row in This turn does.
     assert!(paid["team"]["age_pay"].is_null());
     let trace = &paid["rivals"]["age_card"];
     assert_eq!(trace["queued"], true, "{trace}");
@@ -236,12 +233,14 @@ fn an_age_card_is_paid_later_from_the_race() {
             && trace["line"].as_str().unwrap().ends_with(" at turn end"),
         "{trace}"
     );
-    let strip = paid["economy"]["strip"].as_array().unwrap();
+    let list = call(&mut s, json!({ "m": "open_this_turn" }));
+    let strip = list["turn_list"]["page"]["orders"].as_array().unwrap();
     let row = strip
         .iter()
-        .find(|r| r["cancel"] == json!({ "m": "cancel_age_payment" }))
+        .find(|r| r["cancel_label"] == "Cancel the payment")
         .unwrap_or_else(|| panic!("{strip:?}"));
-    let back = call(&mut s, row["cancel"].clone());
+    call(&mut s, row["cancel"].clone());
+    let back = call(&mut s, json!({ "m": "open_rivals" }));
     assert!(
         !back["orders"]
             .as_array()

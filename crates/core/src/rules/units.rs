@@ -99,8 +99,10 @@ fn explicit_attack_target(
     state: &GameState,
     player: PlayerId,
     kind: UnitKind,
+    from: Hex,
     to: Hex,
     declared: &BTreeSet<(TeamId, TeamId)>,
+    vision: &mut Option<crate::bitset::BitSet>,
 ) -> Option<UnitId> {
     let foreign = |owner: PlayerId| !state.same_team(player, owner);
     if !is_military(kind)
@@ -120,7 +122,11 @@ fn explicit_attack_target(
                 || declared.contains(&(state.team_of(player), state.team_of(u.owner)))
         })
         .min_by_key(|u| (!is_military(u.kind), u.id))?;
-    let seen = crate::visibility::visible_tiles(state, state.team_of(player));
+    let team = state.team_of(player);
+    if vision.is_none() && crate::visibility::quick_unit_sees(state, Some(from), team, to) {
+        return Some(target.id);
+    }
+    let seen = vision.get_or_insert_with(|| crate::visibility::visible_tiles(state, team));
     state
         .map
         .index(to)
@@ -920,7 +926,19 @@ fn check_move(state: &GameState, owner: PlayerId, from: Hex, to: Hex) -> Result<
     if state.tile_move_cost_for(owner, to).is_none() {
         return Err("destination is impassable".into());
     }
-    if path::find_path(&state.map, from, to, |h| state.tile_move_cost_for(owner, h)).is_none() {
+    if from == to || (from.distance(to) == 1 && state.map.contains(from)) {
+        return Ok(());
+    }
+    let can_embark = state.can_embark_coast(owner);
+    if path::find_path_by_index(&state.map, from, to, |_, bi| {
+        if can_embark && state.map.tiles[bi].terrain == Terrain::Coast {
+            Some(1)
+        } else {
+            state.map.move_cost_at(bi)
+        }
+    })
+    .is_none()
+    {
         return Err("destination cannot be reached".into());
     }
     Ok(())
@@ -1124,6 +1142,7 @@ pub fn apply_unit_orders(
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
+        let mut vision = None;
         for order in os.iter() {
             let Some(id) = order_unit(order) else {
                 if let Some(plane) = super::air::mission_plane(order)
@@ -1151,6 +1170,7 @@ pub fn apply_unit_orders(
             }
             let Some(u) = unit else {
                 disband(state, player, id, events);
+                vision = None;
                 continue;
             };
             if let Some(reason) = occupation_refusal(state, u, order) {
@@ -1201,8 +1221,15 @@ pub fn apply_unit_orders(
                         path,
                     ) {
                         Ok(()) => {
-                            let target =
-                                explicit_attack_target(state, player, kind, *to, &declared);
+                            let target = explicit_attack_target(
+                                state,
+                                player,
+                                kind,
+                                pos,
+                                *to,
+                                &declared,
+                                &mut vision,
+                            );
                             plan.note_attack(state, id, *to, target, &declared);
                             let u = state.units.get_mut(&id).expect("unit");
                             if u.goto != Some(*to) {
@@ -1248,7 +1275,15 @@ pub fn apply_unit_orders(
                 }
                 Order::MoveUnit { to, .. } => match check_move(state, player, pos, *to) {
                     Ok(()) => {
-                        let target = explicit_attack_target(state, player, kind, *to, &declared);
+                        let target = explicit_attack_target(
+                            state,
+                            player,
+                            kind,
+                            pos,
+                            *to,
+                            &declared,
+                            &mut vision,
+                        );
                         plan.note_attack(state, id, *to, target, &declared);
                         let u = state.units.get_mut(&id).expect("unit");
                         u.attack_target = target;
@@ -1303,7 +1338,10 @@ pub fn apply_unit_orders(
                         events.push(fail(format!("Unit {} cannot found a city", id.0)));
                     }
                 }
-                Order::DisbandUnit { .. } => disband(state, player, id, events),
+                Order::DisbandUnit { .. } => {
+                    disband(state, player, id, events);
+                    vision = None;
+                }
                 Order::RangedAttack { target, .. } => {
                     let u = state.units.get_mut(&id).expect("unit");
                     u.goto = None;
@@ -1347,6 +1385,7 @@ pub fn apply_unit_orders(
                     plan.pillage.push((player, id));
                 }
                 Order::UpgradeUnit { .. } => {
+                    vision = None;
                     let gold = state.player(player).gold;
                     match check_upgrade(state, player, id, gold) {
                         Ok((to, cost)) => {

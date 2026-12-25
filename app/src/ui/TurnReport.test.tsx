@@ -13,6 +13,8 @@ import type { Event, PlayerView } from '../types';
 import { SeatBar } from './SeatBar';
 import { TurnReport } from './TurnReport';
 import { handleGameKey } from '../screens/gameKeyHandler';
+import { handleOverlayKey } from '../gameplayKeys';
+import { followQueue } from '../map/queueCamera';
 
 let root: Root, host: HTMLDivElement;
 let view: PlayerView;
@@ -247,4 +249,24 @@ it('in a narrow window a choice made while a celebration holds the report back c
   act(() => useGame.getState().select({ kind: 'city', id: city.id }));
   expect(useGame.getState().reportOpen, 'the report never opens over the panel just chosen').toBe(false);
   expect($('.report')).toBeNull();
+});
+
+it('while your fights play, Esc only skips them; the next Esc closes the report (#2428)', () => {
+  // The fights are held for their pictures: no strip on the page yet.
+  const queue = { beats: [], start: 0, end: 1000 };
+  const anim = { start: 0, duration: 0, hold: true, paths: new Map(), plan: { queue }, moments: null } as unknown as NonNullable<ReturnType<typeof useGame.getState>['anim']>;
+  useGame.setState({ reportOpen: true, anim });
+  render();
+  window.addEventListener('keydown', handleOverlayKey, true);
+  const stop = followQueue(anim, { canvas: document.createElement('canvas'), cam: { x: 0, y: 0, zoom: 1 }, glide: { current: 0 }, redraw: () => {}, covers: () => [], clearHover: () => {} });
+  const skipFights = vi.fn(() => useGame.setState({ anim: null }));
+  useGame.setState({ skipFights });
+  try {
+    key('Escape');
+    expect(skipFights).toHaveBeenCalledTimes(1);
+    expect($('.report'), 'the report stays').not.toBeNull();
+    key('Escape');
+    expect($('.report')).toBeNull();
+    expect(skipFights).toHaveBeenCalledTimes(1);
+  } finally { stop(); window.removeEventListener('keydown', handleOverlayKey, true); }
 });

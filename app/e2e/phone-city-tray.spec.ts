@@ -264,12 +264,12 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     // Automate is a switch row.
     const automate = sheet.locator('[data-advisor-target="automate"]');
     await automate.scrollIntoViewIfNeeded();
-    const before = (await automate.getAttribute('aria-pressed')) === 'true';
+    const before = (await automate.getAttribute('aria-checked')) === 'true';
     await automate.tap();
-    await expect(automate).toHaveAttribute('aria-pressed', String(!before));
+    await expect(automate).toHaveAttribute('aria-checked', String(!before));
     expect((await cityState(page, id)).automation ?? null).toBe(before ? null : 'Economy');
     await automate.tap();
-    await expect(automate).toHaveAttribute('aria-pressed', String(before));
+    await expect(automate).toHaveAttribute('aria-checked', String(before));
 
     // A build row opens that build's detail in the tray.
     const row = sheet.locator('[data-advisor-build]:not([data-unavailable])').first();

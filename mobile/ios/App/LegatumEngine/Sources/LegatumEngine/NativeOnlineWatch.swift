@@ -142,7 +142,7 @@ private struct OnlineWatchBar: View {
             if watch.paces, !watch.playing, !watch.ready, !snapshot.finished, !offline {
                 Button {
                     Feel.select()
-                    game.send(["m": "end_turn"])
+                    game.send(["m": "end_turn", "ready": true])
                 } label: {
                     Image(systemName: "forward.end.fill")
                         .font(.system(size: 17, weight: .semibold))

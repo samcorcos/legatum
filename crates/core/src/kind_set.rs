@@ -79,8 +79,15 @@ impl<T: Kind> KindSet<T> {
         self.bits = 0;
     }
 
+    #[inline]
     pub fn contains(&self, kind: &T) -> bool {
         self.bits & (1 << kind.index()) != 0
+    }
+
+    /// Length of the contiguous prefix `0..k` present in the set.
+    #[inline]
+    pub fn trailing_ones(&self) -> usize {
+        self.bits.trailing_ones() as usize
     }
 
     /// Adds `kind`; true if it was not in the set.

@@ -27,16 +27,18 @@ function twinSeat(p: Named, everyone: Named[]): string | null {
   return twin && p.name !== factionName(p.faction) ? p.name : null;
 }
 
+const twinSuffix = (p: Named, everyone: Named[]): string => {
+  const seat = twinSeat(p, everyone);
+  return seat ? ` · ${seat}` : '';
+};
+
 /**
  * The one way an empire is named in text: its faction ("Switzerland"), plus " · name" only when
  * another team plays the same faction.
  * A two-empire team: "India & Byzantium".
  */
 export function empireNameOf(members: Named[], everyone: Named[] = members): string {
-  return members.map((p) => {
-    const seat = twinSeat(p, everyone);
-    return seat ? `${factionName(p.faction)} · ${seat}` : factionName(p.faction);
-  }).join(' & ');
+  return members.map((p) => `${factionName(p.faction)}${twinSuffix(p, everyone)}`).join(' & ');
 }
 
 export function empireTitle(view: PlayerView, team: TeamId): string {
@@ -51,6 +53,7 @@ export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'>, team: Te
   if (team === view.team) return false;
   const met = view.diplomacy?.met;
   if (!met || met.includes(team)) return false;
+  if (view.diplomacy!.strangers?.includes(team)) return true;
   return !view.diplomacy.relations.some(
     (r) =>
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) &&
@@ -68,14 +71,47 @@ export function unmetPlayer(view: Pick<PlayerView, 'team' | 'diplomacy' | 'playe
   return !!p && unmetTeam(view, p.team);
 }
 
+/** True while the seat has met no empire of this people, though one plays. */
+export function unmetFaction(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, faction: Faction): boolean {
+  const theirs = view.players.filter((p) => p.faction === faction);
+  return theirs.length > 0 && theirs.every((p) => unmetTeam(view, p.team));
+}
+
+/** The players whose people and colours the map hides: not met yet, while the game goes on. */
+export function unmetSeats(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players' | 'finished'>): ReadonlySet<number> {
+  return new Set(view.finished ? [] : view.players.filter((p) => unmetTeam(view, p.team)).map((p) => p.id));
+}
+
+/** A player's people, or undefined when this seat has not met it: for names only one people uses ("Legionary" gives Rome away). */
+export function factionIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): Faction | undefined {
+  return unmetPlayer(view, id) ? undefined : view.players.find((p) => p.id === id)?.faction;
+}
+
+/** `empireOfPlayer` in a sentence, or "an unknown empire" when this seat has not met it. */
+export function empireIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): string {
+  return unmetPlayer(view, id) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
+}
+
 /** An empire's title ("India & Byzantium"), or "Unknown empire" when this seat has not met it. */
 export function titleIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? 'Unknown empire' : empireTitle(view, team);
 }
 
+/** An empire's name inside a sentence, or "an unknown empire": the map's Peace hint, on the way to the War plate (#2805). */
+export function nameIfMet(view: PlayerView, team: TeamId): string {
+  return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireTitle(view, team);
+}
+
 /** What a screen calls an empire it may not have met: "the Swiss", or "an unknown empire". */
 export function headNameIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireHeadName(view, team);
+}
+
+/** `headNameIfMet` for a list: the empires not met go last and are counted once, "the Swiss, 2 unknown empires". `you` is what
+ * the viewer's own team is called. */
+export function headNamesIfMet(view: PlayerView, teams: readonly TeamId[], you?: string): string[] {
+  const met = teams.filter((t) => !unmetTeam(view, t)), hidden = teams.length - met.length;
+  return [...met.map((t) => (you && t === view.team ? you : empireHeadName(view, t))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
 /** "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or null. */
@@ -188,9 +224,13 @@ export const PEOPLE_NAME: Record<Faction, string> = {
 
 /** A people's plural name in a headline, such as "the Swiss and the Indians"; "the Swiss · AI 2" when another team plays them too. */
 export function empireHeadName(view: PlayerView, team: TeamId): string {
-  const names = empireMembers(view, team).map((p) => {
-    const seat = twinSeat(p, view.players);
-    return `the ${PEOPLE_NAME[p.faction]}${seat ? ` · ${seat}` : ''}`;
-  });
+  const names = empireMembers(view, team).map((p) => `the ${PEOPLE_NAME[p.faction]}${twinSuffix(p, view.players)}`);
   return names.length ? names.join(' and ') : `Team ${team}`;
+}
+
+/** "the Swiss · AI 2" when another team plays this player's people too, where "Swiss" alone would not say which; else null. */
+export function twinHeadName(view: Pick<PlayerView, 'players'>, id: number): string | null {
+  const p = view.players.find((x) => x.id === id);
+  const suffix = p && twinSuffix(p, view.players);
+  return suffix ? `the ${PEOPLE_NAME[p.faction]}${suffix}` : null;
 }

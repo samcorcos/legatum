@@ -186,7 +186,7 @@ fn bankruptcy_forecast_matches_disband_and_report_without_mutating_state() {
     assert!(!s.units.contains_key(&victim));
     assert!(events.iter().any(
         |e| matches!(e, Event::UnitDisbanded { unit, owner, reason, .. }
-        if *unit == victim && *owner == P0 && reason.contains("-2 Gold"))
+        if *unit == victim && *owner == P0 && reason.contains("2 Gold short"))
     ));
 }
 

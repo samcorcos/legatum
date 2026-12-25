@@ -3,6 +3,7 @@
 //! `mobile/trays/cityCards.ts::cityStats`, `cityProgress.ts::growthProgress`, `cityTileBuy.ts`). The session sends
 //! it in the snapshot while the page is open; Swift draws it (`NativeCity.swift`).
 
+use crate::art::{Picture, build_price, item_picture};
 use legatum_client::Plan;
 use legatum_client::city::{
     YieldLine, growth_forecast, planned_yields, tile_where, unworked_tile_yields, yield_lines,
@@ -16,6 +17,8 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 pub struct CityPage {
     pub id: CityId,
+    /// Opened from the list of cities: closing the page goes back to it.
+    pub from_list: bool,
     pub name: String,
     pub capital: bool,
     pub population: i32,
@@ -26,6 +29,8 @@ pub struct CityPage {
     pub making: Option<Making>,
     /// The rest of its plan, by name.
     pub then: Vec<String>,
+    /// Each of those builds' paintings.
+    pub then_art: Vec<Picture>,
     pub defence: Defence,
     pub buildings: Vec<Built>,
     /// Tiles it can buy this turn; None for an empire that has no Gold.
@@ -46,9 +51,12 @@ pub struct Growth {
 #[derive(Debug, Serialize)]
 pub struct Making {
     pub name: String,
+    pub picture: Picture,
     /// The tile it goes on, for a wonder or an improvement: "Hills (Iron), 2 tiles NE".
     pub place: Option<String>,
-    /// Progress and cost; no cost for a project, which runs until changed.
+    /// The yield its people build with: Food for Egypt, as the picker prices it.
+    pub unit: &'static str,
+    /// Progress and cost in that yield; no cost for a project, which runs until changed.
     pub stored: i32,
     pub cost: Option<i32>,
     pub turns: Option<i32>,
@@ -68,6 +76,7 @@ pub struct Defence {
 #[derive(Debug, Serialize)]
 pub struct Built {
     pub name: String,
+    pub picture: Picture,
     /// Why it yields nothing now ("Idle, no Iron").
     pub idle: Option<String>,
 }
@@ -134,6 +143,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
     });
     Some(CityPage {
         id,
+        from_list: false,
         name: city.name.clone(),
         capital: city.is_capital,
         population: city.population,
@@ -148,6 +158,11 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
             .skip(1)
             .map(|item| item_name(item, Some(faction)))
             .collect(),
+        then_art: queue
+            .iter()
+            .skip(1)
+            .map(|item| item_picture(item, faction))
+            .collect(),
         defence: Defence {
             hp: city.hp,
             max_hp: city.max_hp,
@@ -161,6 +176,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
             .iter()
             .map(|b| Built {
                 name: item_name(&ProductionItem::Building { building: *b }, Some(faction)),
+                picture: item_picture(&ProductionItem::Building { building: *b }, faction),
                 idle: d
                     .idle_buildings
                     .iter()
@@ -194,9 +210,13 @@ fn making(
     };
     Making {
         name,
+        picture: item_picture(&item, faction),
         place: site_of(&item).map(|tile| tile_where(view, city.pos, tile)),
-        stored,
-        cost: cost.filter(|_| !project),
+        unit: build_price(0, faction).unit,
+        stored: build_price(stored, faction).amount,
+        cost: cost
+            .filter(|_| !project)
+            .map(|c| build_price(c, faction).amount),
         turns: if project {
             None
         } else {
@@ -302,7 +322,8 @@ mod tests {
         let snap = s
             .call(&json!({ "m": "open_production", "city": page.id }).to_string())
             .unwrap();
-        let Some(crate::session::PickerSnapshot::Production { rows, current, .. }) = snap.picker
+        let Some(crate::session::production_page::ProductionPage { rows, current, .. }) =
+            snap.production_page
         else {
             panic!("the production picker is open");
         };
@@ -316,7 +337,7 @@ mod tests {
         let snap = s
             .call(&json!({ "m": "build", "city": page.id, "item": pick.item }).to_string())
             .unwrap();
-        assert!(snap.picker.is_none());
+        assert!(snap.production_page.is_none());
         let after = snap.city_page.expect("the page is still open");
         let making = after.making.expect("a build");
         assert_eq!(making.name, pick.name);
@@ -344,7 +365,9 @@ mod tests {
             let snap = s
                 .call(&json!({ "m": "open_production", "city": page.id }).to_string())
                 .unwrap();
-            let Some(crate::session::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+            let Some(crate::session::production_page::ProductionPage { rows, .. }) =
+                snap.production_page
+            else {
                 panic!("the production picker is open");
             };
             let unit = rows
@@ -427,7 +450,7 @@ mod tests {
         }
     }
 
-    /// Buy a tile from the page: a tap queues it (or says why not), a second tap cancels it.
+    /// Buy a tile from the page: Buy queues it (or says why not), Cancel takes it back; each sent twice does it once.
     #[test]
     fn a_tile_is_bought_and_cancelled_from_the_page() {
         let mut s = session(Faction::Switzerland);
@@ -438,12 +461,17 @@ mod tests {
         let tiles = page.tiles.expect("Switzerland has Gold");
         let row = tiles.rows.first().expect("a tile next to the borders");
         assert!(row.what.contains(" tile"), "{}", row.what);
-        let buy = json!({ "m": "buy_tile", "city": page.id, "tile": row.tile }).to_string();
-        let snap = s.call(&buy).unwrap();
+        let buy = |on| {
+            json!({ "m": "buy_tile", "city": page.id, "tile": row.tile, "on": on }).to_string()
+        };
+        s.call(&buy(true)).unwrap();
+        // A quick second tap buys it still.
+        let snap = s.call(&buy(true)).unwrap();
         let queued = snap.city_page.unwrap().tiles.unwrap().rows[0].queued;
         if row.price <= tiles.gold && tiles.blocker.is_none() {
             assert!(queued && snap.notice.is_none(), "{:?}", snap.notice);
-            let snap = s.call(&buy).unwrap();
+            s.call(&buy(false)).unwrap();
+            let snap = s.call(&buy(false)).unwrap();
             assert!(!snap.city_page.unwrap().tiles.unwrap().rows[0].queued);
             assert!(
                 snap.orders.is_empty()
@@ -461,7 +489,7 @@ mod tests {
     /// page then show that one.
     #[test]
     fn a_wonder_is_one_row_and_its_tile_can_be_changed() {
-        use crate::session::PickerSnapshot;
+        use crate::session::production_page::ProductionPage;
         use legatum_client::pickers::PickerRow;
         use legatum_core::{BuildingKind, ProductionItem};
         fn picker(
@@ -469,8 +497,8 @@ mod tests {
             city: legatum_core::CityId,
         ) -> (Vec<PickerRow<ProductionItem>>, Option<usize>) {
             let open = json!({ "m": "open_production", "city": city }).to_string();
-            match s.call(&open).unwrap().picker {
-                Some(PickerSnapshot::Production { rows, current, .. }) => (rows, current),
+            match s.call(&open).unwrap().production_page {
+                Some(ProductionPage { rows, current, .. }) => (rows, current),
                 _ => panic!("the city's picker opens"),
             }
         }
@@ -489,6 +517,12 @@ mod tests {
         for _ in 0..60 {
             s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();
             s.call(r#"{"m":"end_turn"}"#).unwrap();
+            while s
+                .call(r#"{"m":"dismiss_moment"}"#)
+                .unwrap()
+                .moment
+                .is_some()
+            {}
             let (rows, _) = picker(&mut s, city);
             let mut open: Vec<_> = rows
                 .iter()

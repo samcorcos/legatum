@@ -58,9 +58,27 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 @container (max-width: 360px) {
   .m-top:has(.m-race.hold) .m-treasury .m-of { display: none; }
 }
-/* Blitz adds the turn counter: at 375 the Reserve's /5k gives way so the score never covers the treasury. */
-@container (max-width: 380px) {
+/* Blitz adds the turn counter: at 446 px of screen and narrower (the row is the screen less 16 px)
+   the Reserve's /5k gives way so the score never covers the treasury. */
+@container (max-width: 430px) {
   .m-top:has(.m-limit) .m-treasury .m-of { display: none; }
+  /* The score and rank say what the pill is: they never squeeze, and the laurel gives them its room. */
+  .m-top:has(.m-limit) .m-race { flex-shrink: 0; }
+  .m-top:has(.m-limit) .m-race > .icon { display: none; }
+  .m-top:has(.m-limit) .m-grow { margin-left: -6px; }
+  .m-top:has(.m-limit) .m-plq:not(.hold) { padding: 0 8px; }
+  /* A hold, in any game: its countdown matters more than the income, the exact Gold and Blitz's turn limit. */
+  .m-top:has(.m-race.hold) :is(.m-treasury:has(.m-tiny) .m-inc, .m-full, .m-limit .m-of), .m-race.hold > .icon { display: none; }
+  .m-top:has(.m-race.hold) .m-tiny { display: inline; }
+  .m-race.hold { flex-shrink: 0; }
+}
+@container (max-width: 365px) {
+  .m-top:has(.m-limit) .m-treasury .m-inc { display: none; }
+  .m-top:has(.m-limit) .m-race.hold { gap: 4px; padding: 0 8px 0 5px; font-size: 13px; }
+}
+@container (max-width: 350px) {
+  /* A hold's countdown stands in for the turn counter: there is no room for both. */
+  .m-top:has(.m-race.hold) .m-limit { display: none; }
 }
 @container (max-width: 330px) {
   .m-plq { padding: 0 8px; }
@@ -68,9 +86,16 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
   .m-race { flex-shrink: 0; }
   .m-race.hold { gap: 4px; padding: 0 8px 0 5px; font-size: 13px; }
   .m-race.hold .m-seal { width: 20px; height: 20px; }
+  .m-top:has(.m-limit) :is(.m-race:not(.hold), .m-limit) { padding: 0 7px; font-size: 13px; }
   .m-treasury { gap: 4px; }
   .m-treasury .m-inc, .m-full { display: none; }
   .m-tiny { display: inline; }
+}
+/* Blitz at 320 px: the five instruments stand 4 px apart, and none loses a figure. */
+@container (max-width: 310px) {
+  .m-top:has(.m-limit) > :is(.m-race, .m-limit, .m-research, .m-menu-slot) { margin-left: -2px; }
+  .m-top:has(.m-limit) :is(.m-race:not(.hold), .m-limit) { padding: 0 6px; }
+  .m-top:has(.m-limit) .m-treasury { gap: 3px; padding: 0 7px; }
 }
 
 /* The menu medallion opens the menu sheet (mobile/sheets/MenuSheet.tsx). */
@@ -168,7 +193,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-orb.danger { color: var(--bad); } .m-orb.danger u { border-color: var(--bad); }
 .m-orb:disabled { color: var(--muted); cursor: default; }
 .m-orb:disabled u { border: 1px dashed var(--rule-2); color: var(--rule-2); background: none; }
-.m-orb small { display: block; font-weight: 500; font-size: 12px; color: var(--bad); }
+.m-orb small { display: block; font-weight: 500; font-size: 12px; }
 .m-orb small.sub { color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
 .m-aim { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .m-aim p { flex: 1; margin: 0; font-weight: 600; font-size: 14px; line-height: 1.2; }
@@ -266,6 +291,8 @@ div.m-row { cursor: default; }
 .m-menu-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-menu-who h2 { font: 600 26px/1 var(--display); margin: 0 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-menu-who .m-mut { overflow: hidden; text-overflow: ellipsis; }
+/* How the game is kept wraps: cut off, it loses "keep the game open". */
+.m-menu-who .m-mut:last-child { white-space: normal; text-wrap: balance; }
 .m-menu-head .m-x { align-self: flex-start; margin-top: -4px; }
 .m-row-val { flex: none; font: 700 15px var(--sans); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
 .m-menu-sheet .m-row.quiet .m-row-line { color: var(--ink-2); }
@@ -378,9 +405,9 @@ div.m-row { cursor: default; }
 /* The first row gives up room to the × too: a long city goes to the next line whole, never losing letters (#2539). */
 .m-plane .m-row-line .m-mut { display: inline-block; white-space: normal; }
 .m-plane .m-row-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-/* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */
+/* A narrow tray (320) leaves the status column about 100 px: four lines, so "At Peace with Switzerland and an unknown empire" fits (#2131, #2805). */
 .m-hangar { container: hangar / inline-size; }
-@container hangar (max-width: 340px) { .m-plane .m-row-text small { -webkit-line-clamp: 3; } }
+@container hangar (max-width: 340px) { .m-plane .m-row-text small { -webkit-line-clamp: 4; } }
 .m-plane-stats { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .m-plane-stats .m-meter { width: 36px; }
 .m-hangar > li.m-air-x { position: absolute; top: 8px; right: 0; border: 0; }
@@ -417,6 +444,9 @@ div.m-row { cursor: default; }
 .m-shell[data-bottom='command'] > .m-notes { right: 60px; }
 .m-notes > * { pointer-events: auto; }
 .m-notes > .m-fl { position: relative; }
+/* The loss notice (celebrate/LossesCard.tsx) takes the column's shape, its edge red as a loss strip's. */
+.m-notes > .losses-toast { border: 1px solid var(--bad); border-radius: 16px; background: var(--m-paper); box-shadow: var(--m-float); }
+.m-notes > .losses-toast .losses-toast-x .icon { width: 14px; height: 14px; }
 /* No room above the surface for the whole stack (MobileShell publish): the newest notice alone (#2131). */
 .m-notes[data-newest-only] > :not([data-newest]) { display: none; }
 .m-note { min-height: 38px; border-radius: 19px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 3px 2px 12px; font-weight: 600; font-size: 13px; line-height: 1.3; }

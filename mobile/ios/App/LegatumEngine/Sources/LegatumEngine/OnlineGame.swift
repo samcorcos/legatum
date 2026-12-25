@@ -86,6 +86,7 @@ struct OnlineRoomSeat: Decodable, Identifiable {
     let teamId: Int
     /// "you", "human", "ai" or "closed".
     let kind: String
+    /// Whose portrait the row shows; none for a random people, or an open or closed seat.
     let faction: String?
     let ready: Bool
     let mine: Bool
@@ -103,6 +104,8 @@ struct OnlineGameSeat: Decodable, Identifiable {
     let people: String
     /// "Mongol", "Swiss": the singular word for the seat ("Take the Mongol seat").
     let peopleAdjective: String
+    /// Whose portrait the row shows; none for a random people.
+    let faction: String?
     var id: Int { seat }
 }
 
@@ -166,8 +169,10 @@ struct OnlineSeatLine: Decodable, Identifiable {
     let seat: Int
     let name: String
     let people: String
-    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders").
-    let peopleAdjective: String
+    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders"); nil while unmet.
+    let peopleAdjective: String?
+    /// Whose portrait the row shows; none for an empire not met or a random people.
+    let faction: String?
     let me: Bool
     let ready: Bool
     let connected: Bool

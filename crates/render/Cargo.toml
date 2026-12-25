@@ -7,6 +7,10 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# The website's optional 3D map. Only crates/map-web turns it on, so no other program compiles or ships it.
+landscape = []
+
 [dependencies]
 ab_glyph = "0.2.33"
 bytemuck = { version = "1.25.2", features = ["derive"] }

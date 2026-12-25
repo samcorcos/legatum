@@ -596,7 +596,6 @@ fn completes_pop_consuming_build_this_turn(
     if c.resistance > 0
         || c.population < data::SETTLER_MIN_POP
         || super::occupation::city_freeze(sim, c).is_some()
-        || crate::goals::tomb_working(sim, player)
         || !economy::consumes_population(sim, player, item)
         || economy::production_blocker(sim, c, item, false).is_some()
     {
@@ -609,17 +608,8 @@ fn completes_pop_consuming_build_this_turn(
         return false;
     }
     let y = economy::city_yields(sim, c);
-    let egypt = sim.player(player).faction == Faction::Egypt
-        && !sim
-            .setup
-            .rule_experiments
-            .faction_rules_off
-            .contains(crate::experiments::FactionRule::EgyptNile);
-    // Egypt's Nile (`economy.rs`) already converts surplus Food into `y.total.production`
-    // (leaving `y.total.food` at subsistence), so `y.total.production > 0` is the exact Nile gate.
-    if egypt && y.total.production <= 0 {
-        return false;
-    }
+    // While the royal tomb is built the city makes no Production, but a build already paid for
+    // still completes.
     let cost = economy::city_production_cost(sim, c, item);
     c.production_stored.saturating_add(y.total.production) >= cost
 }
@@ -643,6 +633,17 @@ pub fn projected_raze_lost_aircraft(
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
+    // Phase 1 actions resolve before cities: a queued Royal Tomb Build or Pause flips `tomb_work`,
+    // changing whether cities produce this turn (#2810).
+    for order in &prospective {
+        if let Order::Action {
+            action: crate::orders::Action::Tomb { build },
+        } = order
+            && super::actions::tomb_blocker(&sim, player, *build).is_none()
+        {
+            sim.player_mut(player).tomb_work = *build;
+        }
+    }
     // Phase 2 rebases resolve in deterministic aircraft-id order BEFORE ordinary city production
     // (so a size-2 razing city completing a Settler still accepts an incoming rebase in Phase 2,
     // then drops to pop 1 during production and is destroyed with the rebased plane in razing).
@@ -1063,7 +1064,20 @@ pub fn projected_raze_lost_aircraft_from_view(
     // and Settler cost escalation from live Settlers + cities (plus faction modifiers such as
     // Sparta's +50% non-military premium and the first-Settler discount).
     let me_player = view.players.iter().find(|p| p.id == view.me);
-    let tomb_working = me_player.is_some_and(|p| p.faction == Faction::Egypt && p.tomb_work);
+    let tomb_now = me_player.is_some_and(|p| p.tomb_work);
+    let mut tomb_after = tomb_now;
+    if let Some(tomb_view) = view.actions.tomb.as_ref() {
+        for order in &prospective {
+            if let Order::Action {
+                action: crate::orders::Action::Tomb { build },
+            } = order
+                && *build != tomb_after
+                && (*build == tomb_now || tomb_view.blocker.is_none())
+            {
+                tomb_after = *build;
+            }
+        }
+    }
     let live_settlers_start = view
         .units
         .iter()
@@ -1081,54 +1095,70 @@ pub fn projected_raze_lost_aircraft_from_view(
             scale,
         )
     };
-    if !tomb_working {
-        let mut extra_settlers = settlers_bought;
-        for (&cid, c) in &view_cities {
-            let Some(detail) = &c.detail else {
-                continue;
-            };
-            if detail.resistance > 0 || c.occupation_lock.is_some() {
-                continue;
-            }
-            let mut producing = detail.producing;
-            for order in &prospective {
-                match order {
-                    Order::SetProduction { city: id, item } if *id == cid => {
-                        producing = Some(*item);
-                    }
-                    Order::SetProductionQueue { city: id, queue } if *id == cid => {
-                        producing = queue.first().copied();
-                    }
-                    _ => {}
+    let mut extra_settlers = settlers_bought;
+    for (&cid, c) in &view_cities {
+        let Some(detail) = &c.detail else {
+            continue;
+        };
+        if detail.resistance > 0 || c.occupation_lock.is_some() {
+            continue;
+        }
+        let mut producing = detail.producing;
+        for order in &prospective {
+            match order {
+                Order::SetProduction { city: id, item } if *id == cid => {
+                    producing = Some(*item);
                 }
+                Order::SetProductionQueue { city: id, queue } if *id == cid => {
+                    producing = queue.first().copied();
+                }
+                _ => {}
             }
-            if let Some(item) = producing
-                && let Some(opt) = detail
-                    .options
-                    .iter()
-                    .find(|o| o.item == item && o.consumes_population)
-            {
-                let is_settler = item
-                    == ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    };
-                let completes = if is_settler && extra_settlers > 0 {
-                    let escalated_cost = settler_cost_for(extra_settlers);
-                    opt.production_stored
-                        .saturating_add(opt.yields.total.production)
-                        >= escalated_cost
-                        && opt.turns > 0
-                } else {
-                    opt.turns == 1
+        }
+        if let Some(item) = producing
+            && let Some(opt) = detail
+                .options
+                .iter()
+                .find(|o| o.item == item && o.consumes_population)
+        {
+            let is_settler = item
+                == ProductionItem::Unit {
+                    unit: UnitKind::Settler,
                 };
-                if completes
-                    && let Some(p) = city_pop.get_mut(&cid)
-                    && *p >= data::SETTLER_MIN_POP
-                {
-                    *p -= 1;
-                    if is_settler {
-                        extra_settlers += 1;
-                    }
+            let opt_production = if tomb_after == tomb_now {
+                opt.yields.total.production
+            } else if tomb_after {
+                0
+            } else {
+                // Reversing the Royal Tomb's negative production source restores this turn's
+                // production (`economy::city_yields`).
+                let taken = opt
+                    .yields
+                    .sources
+                    .iter()
+                    .find(|s| s.label == "The Royal Tomb: this city works on it")
+                    .map_or(0, |s| s.yields.production);
+                opt.yields.total.production.saturating_sub(taken)
+            };
+            let completes = if tomb_after == tomb_now && !(is_settler && extra_settlers > 0) {
+                opt.turns == 1
+            } else if opt.resource_blocker.is_some() {
+                false
+            } else {
+                let cost = if is_settler && extra_settlers > 0 {
+                    settler_cost_for(extra_settlers)
+                } else {
+                    opt.cost
+                };
+                opt.production_stored.saturating_add(opt_production) >= cost
+            };
+            if completes
+                && let Some(p) = city_pop.get_mut(&cid)
+                && *p >= data::SETTLER_MIN_POP
+            {
+                *p -= 1;
+                if is_settler {
+                    extra_settlers += 1;
                 }
             }
         }
@@ -1782,16 +1812,31 @@ pub(crate) fn process_cities_recorded(
     events: &mut Vec<Event>,
 ) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
+    let wonders = economy::map_wonders(state);
+    let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
+    let yields: BTreeMap<CityId, Yields> = state
+        .cities
+        .values()
+        .map(|c| {
+            let denials = denials_by_player
+                .entry(c.owner)
+                .or_insert_with(|| economy::denial_sources(state, c.owner));
+            (
+                c.id,
+                economy::city_totals_with_wonders_and_denials(state, c, &wonders, denials),
+            )
+        })
+        .collect();
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| (p.id, economy::base_player_income(state, p.id)))
-        .collect();
-    let yields: BTreeMap<CityId, Yields> = state
-        .cities
-        .values()
-        .map(|c| (c.id, economy::city_totals(state, c)))
+        .map(|p| {
+            (
+                p.id,
+                economy::base_player_income_with_yields(state, p.id, &yields),
+            )
+        })
         .collect();
     let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
     for (id, y) in &yields {
@@ -2636,7 +2681,7 @@ fn pay_gold(state: &mut GameState, p: PlayerId, net: i64, events: &mut Vec<Event
         events.push(Event::UnitDisbanded {
             unit,
             owner: p,
-            reason: format!("Treasury ran dry ({debt} Gold): could not pay unit upkeep"),
+            reason: format!("Treasury ran dry, {} Gold short of upkeep", -debt),
         });
     }
 }
@@ -2785,9 +2830,11 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         if player.techs.contains(&tech) {
             player.research_queue.retain(|t| !player.techs.contains(t));
             player.researching = player.research_queue.first().copied();
+            // A goal refills an empty queue before the report says what comes next.
+            follow_research_goal(state, id);
             events.push(Event::ResearchQueueAdvanced {
                 player: id,
-                next: player.researching,
+                next: state.player(id).researching,
             });
         }
     }

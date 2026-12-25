@@ -98,7 +98,7 @@ fn native(gpu: &mut Headless, art: &Arc<TerrainArt>, case: &Value) -> (Vec<u8>, 
     let t = case["t"].as_f64().unwrap();
     let cues = battle_cues(&seen_events(&case["events"]), &view);
     let delay = |hex: Hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
-    let cues = cues_at(&cues, t, false, Some(&delay));
+    let cues = cues_at(&cues, t, false, Some(&delay), Some(&|h| plan.cue_leave(h)));
     let mut effects = Effects::new(art.clone(), dpr);
     let frame = effects.frame(
         Some((&plan, t)),
@@ -614,7 +614,7 @@ fn play(effects: &mut Effects, case: &Value, mut each: impl FnMut(f64)) {
     let mut t = 0.0;
     while t < plan.total.max(CUE_HOLD_MS + CUE_FADE_MS) {
         let a = Instant::now();
-        let now = cues_at(&cues, t, false, Some(&delay));
+        let now = cues_at(&cues, t, false, Some(&delay), Some(&|h| plan.cue_leave(h)));
         let frame = effects.frame(Some((&plan, t)), &now, &seats, &cam, w as f32, h as f32);
         std::hint::black_box(frame);
         each(a.elapsed().as_secs_f64() * 1e3);
@@ -766,7 +766,7 @@ fn frame_cost_of_many_fights() {
             let moving = a.elapsed();
             let a = Instant::now();
             let delay = |hex: Hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
-            let now = cues_at(&cues, t, false, Some(&delay));
+            let now = cues_at(&cues, t, false, Some(&delay), Some(&|h| plan.cue_leave(h)));
             let seats = Seats::of(&view);
             std::hint::black_box(effects.frame(Some((&plan, t)), &now, &seats, &cam, w, h));
             let drawn = a.elapsed();

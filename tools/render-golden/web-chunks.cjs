@@ -64,7 +64,7 @@ let b;
     const t = window.__tc;
     const st = window.legatum.getState();
     const view = window.__override ?? (st.views ? (st.views[st.me ?? 0] ?? st.views[0]) : st.view);
-    return { organic: t.organic, plans: !!t.plans, variant: t.variant, dpr: t.dpr, w: t.w, h: t.h, me: view.me, bounds: t.bounds, relief: t.relief.size, rivers: t.rivers ? t.rivers.curves.length : 0, forest: t.forest ? t.forest.trees.length : 0,
+    return { organic: t.organic, regions: !!t.regions, variant: t.variant, dpr: t.dpr, w: t.w, h: t.h, me: view.me, bounds: t.bounds, relief: t.relief.size, rivers: t.rivers ? t.rivers.curves.length : 0, forest: t.forest ? t.forest.trees.length : 0,
       view: JSON.stringify(view), fw: t.fw, fh: t.fh };
   });
   fs.writeFileSync(path.join(out, 'view.json'), info.view);

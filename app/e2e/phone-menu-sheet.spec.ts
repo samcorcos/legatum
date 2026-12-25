@@ -90,4 +90,38 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await page.locator('.m-dim').tap({ position: { x: size.width / 2, y: (await sheet.boundingBox())!.y - 12 } });
     await expect(sheet).toHaveCount(0);
   });
+
+  test('Load from file asks before it replaces the game', async ({ page }) => {
+    test.setTimeout(150_000);
+    await startTurnOne(page);
+    const game = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().client!.save());
+    const file = { format: 'legatum-save', version: 1, client: 'wasm', savedAt: new Date().toISOString(), turn: 1, names: ['Ada'], game };
+    const pick = async () => {
+      await page.getByTestId('menu-medallion').tap();
+      await page.getByTestId('menu-more').tap();
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByTestId('menu-load').tap();
+      await (await chooser).setFiles({ name: 'game.legatum', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    };
+    const question = page.getByTestId('replace-game');
+    const sameClient = () => page.evaluate(() => { const w = window as unknown as GameWindow & { before?: unknown }; return w.before === w.legatum.getState().client; });
+    await page.evaluate(() => { const w = window as unknown as GameWindow & { before?: unknown }; w.before = w.legatum.getState().client; });
+
+    await pick();
+    await expect(question).toContainText('Replace this game?');
+    // The whole question fits the screen once it has slid in.
+    await expect.poll(async () => {
+      const box = (await question.boundingBox())!;
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height;
+    }).toBe(true);
+    await question.getByRole('button', { name: 'Go back' }).tap();
+    await expect(question).toHaveCount(0);
+    expect(await sameClient()).toBe(true);
+
+    await pick();
+    await question.getByRole('button', { name: 'Load the file' }).tap();
+    await expect(question).toHaveCount(0);
+    await expect.poll(sameClient).toBe(false);
+    await expect.poll(() => turn(page)).toBe(1);
+  });
 });

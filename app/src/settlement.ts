@@ -1,7 +1,7 @@
 /** Map advice from the Rust core's fogged view and anonymous city-spacing mask. */
 import { Game } from './engineGame';
 import { minCityGap, terrainYieldsFor, unitClass } from './data';
-import { empireOfPlayer } from './empires';
+import { empireIfMet } from './empires';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
 import { UNIT_ACTIONS, orderUnit } from './orders';
@@ -70,7 +70,7 @@ export function foundCityBlocker(view: PlayerView, pos: Hex, brief = false): str
     return 'Cities can only be founded on passable land.';
   if (typeof blocker === 'object' && 'Wonder' in blocker) return 'A natural wonder occupies this tile.';
   if (typeof blocker === 'object' && 'Foreign' in blocker)
-    return `This tile belongs to ${empireOfPlayer(view, blocker.Foreign)}${brief ? '' : ': found cities on land you or nobody owns.'}`;
+    return `This tile belongs to ${empireIfMet(view, blocker.Foreign)}${brief ? '' : ': found cities on land you or nobody owns.'}`;
   if (typeof blocker === 'object' && 'TooClose' in blocker) {
     const gap = minCityGap(view.players.find((p) => p.id === view.me)?.faction ?? 'Athens');
     const near = blocker.TooClose;
@@ -95,7 +95,7 @@ export const isReadyFounder = (view: PlayerView, unit: UnitView): boolean => uni
 export function foundCityUnitBlocker(view: PlayerView, unit: UnitView, brief = false): string | null {
   if (!isFounderCandidate(view, unit)) return 'Only Settlers or Roman melee veterans found cities.';
   if (unit.kind !== 'Settler') {
-    if ((unit.level ?? 0) < 1) return brief ? 'Needs promotion' : 'Fight until this melee unit earns its first promotion.';
+    if ((unit.level ?? 0) < 1) return brief ? 'Needs promotion' : 'To found a city, this unit must first earn a promotion.';
     if (unit.hp < 100) return brief ? 'Needs full health' : `Needs full health: ${unit.hp}/100. Heal before founding.`;
   }
   return foundCityBlocker(view, unit.pos, brief);

@@ -15,7 +15,8 @@ import { joinRoute, previewPath, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { empireTitle, headNameIfMet } from './empires';
+import { headNameIfMet, nameIfMet } from './empires';
+import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { upgradeCheck } from './ui/UnitImprovements';
 import { pendingSpend } from './ui/productionPurchases';
@@ -63,7 +64,7 @@ export function promptWar(team: TeamId, unit: number | null = null, target: Hex 
   if (!view) return;
   // War on them is already queued (on an ally it starts next turn): never ask to declare it a second time (#2099).
   if (warQueuedLater(view, st().orders[st().seat] ?? [], team)) {
-    st().set({ error: `War with ${empireTitle(view, team)} starts next turn. You can attack then.` });
+    st().set({ error: `War with ${withThe(nameIfMet(view, team))} starts next turn. You can attack then.` });
     feel.invalid();
     return;
   }
@@ -86,7 +87,7 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : air ? { type: 'AirStrike', plane: unit, target }
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
-  const name = empireTitle(view, team);
+  const name = withThe(nameIfMet(view, team));
   // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration. A team the player already
   // has an order toward (an offer with their own terms) keeps it: the bundle never replaces it.
   const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
@@ -242,10 +243,28 @@ export function issueMapMove(order: Extract<Order, { type: 'MoveUnit' | 'MoveUni
   issue(order);
 }
 
-/** The route a Shift+right-click extends: the unit's queued confirmed route, if it has one. */
-export function waypointRoute(orders: readonly Order[], unit: number): Hex[] | null {
-  const o = orders.find((x) => x.type === 'MoveUnitPath' && x.unit === unit);
-  return o?.type === 'MoveUnitPath' ? o.path : null;
+/**
+ * The route a Shift+right-click extends: the unit's queued confirmed route, or, with `from` (the unit's tile), a queued
+ * move to a tile next to it (a one-tile move is queued as `MoveUnit`) as a route of that one tile, so adding a stop
+ * keeps the move the player gave. Null when there is neither.
+ */
+export function waypointRoute(orders: readonly Order[], unit: number, from?: Hex): Hex[] | null {
+  for (const o of orders) {
+    if (o.type === 'MoveUnitPath' && o.unit === unit) return o.path;
+    if (o.type === 'MoveUnit' && o.unit === unit && from && distance(from, o.to) === 1) return [o.to];
+  }
+  return null;
+}
+
+/**
+ * Where the unit's queued move attacks, if it does: its destination holds an enemy, counting a War declared this turn,
+ * which is only queued while the view still says Peace (#2099). Such a move is queued as a route, or as a plain
+ * `MoveUnit` to a tile further off when War on a team at Peace is declared for it (`moveSelected`).
+ */
+export function queuedAttack(view: PlayerView, orders: readonly Order[], unit: number): Hex | null {
+  const o = orders.find((x) => (x.type === 'MoveUnit' || x.type === 'MoveUnitPath') && x.unit === unit);
+  if (!o || (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath')) return null;
+  return enemyAt(withQueuedWars(view, queuedWarTeams(view, orders)), o.to) ? o.to : null;
 }
 
 /**
@@ -263,18 +282,26 @@ export function addWaypointSelected(to: Hex) {
   if (lockedRefusal(u)) return;
   const view = seatView()!;
   const mine = st().orders[st().seat] ?? [];
-  const base = waypointRoute(mine, u.id);
+  const base = waypointRoute(mine, u.id, u.pos);
   const end = base?.at(-1) ?? u.pos;
+  // A queued attack takes no stop, a route or a move further off alike (`queuedAttack`), before a new route replaces it.
+  // Shift+right-click on the attack's own target changes nothing; anywhere else, the unit's own tile included (a far
+  // attack's `end` is that tile), is refused rather than cancelling the attack.
+  const attack = queuedAttack(view, mine, u.id);
+  if (attack && hexEq(attack, to)) return;
+  if (attack) {
+    // A civilian never attacks: its route only ends on an enemy, where it is blocked, so no stop goes past it either.
+    st().set({ error: u.military
+      ? 'This route already ends in an attack. Right-click without Shift to start a new route.'
+      : 'This route ends on an enemy. Right-click without Shift to start a new route.' });
+    feel.invalid();
+    return;
+  }
   if (!base || (u.military && peacefulAt(view, to))) {
     moveSelected(to, true);
     return;
   }
   if (hexEq(end, to)) return;
-  if (enemyAt(view, end)) {
-    st().set({ error: 'This route already ends in an attack. Right-click without Shift to start a new route.' });
-    feel.invalid();
-    return;
-  }
   const others = mine.filter((o) => !('unit' in o && o.unit === u.id));
   const leg = previewPath(view, end, to, others, u.id, { clears: routeClears(view) });
   if (!leg?.length) {
@@ -288,7 +315,8 @@ export function addWaypointSelected(to: Hex) {
     st().editOrders((o) => clearUnitOrder(o, u.id));
     return;
   }
-  stopsByUnit.set(u.id, [...(stopsByUnit.get(u.id) ?? []), to]);
+  // The move the stop is added to ends at the route's first stop (`routeStops` drops any mark no longer on the route).
+  stopsByUnit.set(u.id, [...(stopsByUnit.get(u.id) ?? [end]), to]);
   issue({ type: 'MoveUnitPath', unit: u.id, to: path[path.length - 1], path, stop_on_block: true }, false);
   waypointPending = true;
 }

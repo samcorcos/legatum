@@ -6,7 +6,7 @@ import { pointsAvailable } from '../../pointsAvailable';
 import { TECH_NAME } from '../../data';
 import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
-import { effectiveResearchQueue } from '../../orders';
+import { effectiveResearchQueue, researchGoal } from '../../orders';
 import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
 import { holdWhen, holdWords } from '../../raceView';
 import { isReadOnlyObserver, useGame } from '../../store';
@@ -53,7 +53,7 @@ function Treasury({ view }: { view: PlayerView }) {
         {hoard && <div className="bd" data-testid="reserve-note">
           <div className="bd-title">The Reserve · +{hoard.vp} VP</div>
           <p className="m-reserve-rule">{hoard.rule}.</p>
-          <div className="bd-row bd-total"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
+          <div className="bd-row"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
         </div>}
         <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
@@ -128,6 +128,8 @@ function Research({ view }: { view: PlayerView }) {
   const readOnly = useGame(isReadOnlyObserver);
   const queue = effectiveResearchQueue(orders, view.research);
   const tech = queue[0];
+  // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
+  const goal = researchGoal(orders, view.research);
   const forecastView = withOrderedTreatise(view, orders, errors);
   const turns = tech ? queueSchedule(forecastView.research, queue, view.economy.science_per_turn.total, view.turn, unpaidTreatise(forecastView))[0]?.turns : undefined;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
@@ -148,7 +150,7 @@ function Research({ view }: { view: PlayerView }) {
   const grant = freeTechGrant(view, orders);
   const free = !readOnly && !view.finished && !!grant.free && !grant.ordered;
   const label = free ? `Research: choose ${techCount(freeTechTarget(view))}, free` : pause ? `Research paused for your Treatise${pause.resumes ? `, resumes turn ${pause.resumes}` : ''}: ${TECH_NAME[tech!]}`
-    : tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
+    : tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : goal ? `Research: heading for ${TECH_NAME[goal]}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
   return (
     <button type="button" className="m-fl m-med m-research" data-advisor-target="research" aria-label={label} aria-haspopup="dialog"
       onClick={() => { useGame.getState().set(free ? { freeTechsOpen: true } : { techOpen: true }); feel.select(); }}>
@@ -159,7 +161,7 @@ function Research({ view }: { view: PlayerView }) {
       </svg>}
       {free ? <i className="m-badge free" aria-hidden="true" data-testid="research-free-badge">Free</i>
         : pause ? <i className="m-badge" aria-hidden="true"><svg width="7" height="9" viewBox="0 0 7 9" style={{ marginRight: pause.turns != null ? 2 : 0 }}><path d="M1 0v9M6 0v9" stroke="currentColor" strokeWidth="2" /></svg>{pause.turns ?? ''}</i>
-        : tech ? turns != null && <i className="m-badge" aria-hidden="true">{turns}</i> : !readOnly && <i className="m-badge alert" aria-hidden="true">!</i>}
+        : tech ? turns != null && <i className="m-badge" aria-hidden="true">{turns}</i> : !readOnly && !goal && <i className="m-badge alert" aria-hidden="true">!</i>}
     </button>
   );
 }

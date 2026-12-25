@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
 import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
 import { aircraftPassProgress } from './combatFxDraw';
-import { cuesAt, battleCues } from './cues';
+import { cuesAt, battleCues, CUE_HOLD_MS, CUE_LEAVE_FADE_MS, CUE_MIN_MS } from './cues';
 import type { Event, Hex, PlayerView } from '../types';
 
 const view = (units: { id: number; owner: number; kind: string; pos: Hex }[], cities: { id: number; owner: number; pos: Hex }[] = []) => ({
@@ -278,7 +278,7 @@ it('a lunge reaches out at contact and returns to rest', () => {
 it('cues wait for their blow and pop in', () => {
   const cues = battleCues([battle({ ranged: false })], before);
   const delay = () => 800;
-  expect(cuesAt(cues, 500, false, delay)).toEqual([]);
+  expect(cuesAt(cues, 500, false, delay).map((c) => c.alpha)).toEqual([0]);
   expect(cuesAt(cues, 900, false, delay)[0].alpha).toBe(1);
   expect(cuesAt(cues, 500, false)[0].alpha).toBe(1);
 });
@@ -439,6 +439,35 @@ describe('engagement queue', () => {
     expect(plan.shots.find((s) => s.shooter === 7)!.launch).toBeGreaterThanOrEqual(q.beats[1].start);
     expect(beatAt(q, q.beats[1].start + 1)).toBe(1);
     expect(beatAt(q, q.end)).toBe(-1);
+  });
+
+  it('a damage figure goes when the next fight takes the stage; the last fight\'s stays its full time', () => {
+    const plan = buildCombatPlan(events, far, after, { queue: true })!;
+    const [first, second] = plan.queue!.beats;
+    const cues = battleCues(events, after);
+    const lost = cues.findIndex((c) => c.hex.q === 20), won = cues.findIndex((c) => c.hex.q !== 20 && plan.queue!.beats[1].plan.cueDelay.has(`${c.hex.q},${c.hex.r}`));
+    expect(lost).toBeGreaterThanOrEqual(0);
+    expect(won).toBeGreaterThanOrEqual(0);
+    expect(cueLeave(plan, cues[lost].hex)).toBe(second.start);
+    expect(cueLeave(plan, cues[won].hex)).toBeUndefined();
+    expect(cueLeave(plan, { q: 31, r: 20 })).toBeUndefined();
+    const delay = (h: Hex) => plan.cueDelay.get(`${h.q},${h.r}`) ?? 0;
+    const shown = (t: number, leave = true) => cuesAt(cues, t, false, delay, leave ? (h) => cueLeave(plan, h) : undefined).map((c) => c.alpha);
+    const landed = delay(cues[lost].hex), out = Math.max(second.start, landed + CUE_MIN_MS);
+    expect(landed).toBeGreaterThanOrEqual(first.start);
+    expect(shown(landed + 1)[lost]).toBe(1);
+    // However late its blow landed, it shows long enough to read.
+    expect(shown(landed + CUE_MIN_MS - 1)[lost]).toBe(1);
+    expect(shown(out + CUE_LEAVE_FADE_MS / 2)[lost]).toBeCloseTo(0.5);
+    expect(shown(out + CUE_LEAVE_FADE_MS + 1)[lost]).toBe(0);
+    // Before this change it stayed up behind the next fight.
+    expect(shown(out + CUE_LEAVE_FADE_MS + 1, false)[lost]).toBe(1);
+    const last = delay(cues[won].hex);
+    expect(shown(last + CUE_HOLD_MS)[won]).toBe(1);
+    // Skipped: what is left plays together, so nothing goes early.
+    expect(cueLeave(skipQueue(plan, first.start + 10), cues[lost].hex)).toBeUndefined();
+    // Skipped after it went: it does not come back.
+    expect(cueLeave(skipQueue(plan, second.start + 10), cues[lost].hex)).toBe(second.start);
   });
 
   it('acceptance: a unit that falls in a later beat stands, at its health then, until its beat plays', () => {

@@ -9,7 +9,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { cityFireIsLethal, routeCityFireText } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { shootsOnTap } from '../rangedTargets';
-import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, waypointRoute } from '../commands';
+import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
 import { settleTileNote } from './settleAdvice';
@@ -23,7 +23,7 @@ import { Amounts } from '../ui/Amounts';
 import { PeaceHint, peaceHintText } from '../ui/PeaceHint';
 import { defenderAt } from '../combat';
 import { possessiveName } from '../plural';
-import { empireTitle, placeName } from '../empires';
+import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
@@ -88,7 +88,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const aim: typeof mode = warView && ownSel && shotTarget && shootsOnTap(warView, ownSel, shotTarget, mode) ? 'ranged' : mode;
   const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
-  const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
+  const hoverTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
   // Holding Shift plans the next waypoint: the preview and the reach start from the end of the queued route.
   const [shiftHeld, setShiftHeld] = useState(false);
   useEffect(() => {
@@ -103,7 +103,12 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); };
   }, []);
-  const waypointBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id) : null;
+  // A modifier held never draws a route the click would refuse: over a queued attack (a route, or a move further off),
+  // Shift keeps the queued order drawn.
+  const stopRefused = !!(shiftHeld && ownSel && view && orders && queuedAttack(view, orders, ownSel.id));
+  const shiftBase = shiftHeld && ownSel && orders && !stopRefused ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
+  const waypointBase = shiftBase?.length ? shiftBase : null;
+  const previewTarget = stopRefused ? pendingMove : hoverTarget;
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);
@@ -316,7 +321,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}
         {activePreview && previewPeace && <>
-          <p className="peace-hint-text">{peaceHintText(empireTitle(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
+          <p className="peace-hint-text">{peaceHintText(nameIfMet(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
           {!warQueuedLater(view, orders ?? [], previewPeace.team) && <div className="touch-card-foot"><button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button></div>}
         </>}
         {activePreview && !previewPeace && <>
@@ -334,7 +339,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           {!blockedShot && !previewDoomed && <p className="muted">{mouse ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
         </>}
         {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={!mouse} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
-        {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
+        {!activePreview && combined && <CombinedForecastCard combined={combined} view={attackView ?? view} />}
         {!inspectedSite && (() => {
           const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
@@ -358,7 +363,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         </div>
       </section>
     )}
-    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={empireTitle(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
+    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
     {!touchInfo && forecast && hover && ownSel && view && (
       <ForecastCard forecast={forecast} anchor={anchor!} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}
@@ -366,7 +371,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
       <ForecastCard forecast={airForecast} anchor={anchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
     )}
     {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesturing && (
-      <CombinedForecastCard combined={combined} anchor={anchor!} view={view} />
+      <CombinedForecastCard combined={combined} anchor={anchor!} view={attackView ?? view} />
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (

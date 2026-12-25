@@ -1,7 +1,8 @@
 // The plain facts and actions a view can offer against a team close to winning: how far it is from the target, who is already at
 // War with it, whether you can declare War on it, and which Alliance offers to its enemies you may make. Read from the viewer's
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
-import { headNameIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
+import { isNoGoldPlayer } from './data';
+import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { otherTeam, relationWith, warDeclaration } from './diplomacy';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
@@ -66,17 +67,23 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
 }
 
 /** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm.
- * `reason` off leaves out why no upkeep is due, for a caller that says it once for several offers. */
-export function allianceCost(action: DiplomaticAction, view: PlayerView, reason = true): string {
-  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, reason ? upkeepWaiver(view, otherTeam(view, action.order)) : null) : ''].filter(Boolean).join(' and ');
+ * `upkeep` off leaves the upkeep out, for a caller that says it in a note of its own (`waiverNote`).
+ * The Inca use no Gold, so they never owe any. */
+export function allianceCost(action: DiplomaticAction, view: PlayerView, upkeep = true): string {
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', upkeep && !isNoGoldPlayer(view) && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
 }
 
-/** Why none of these Alliance offers costs upkeep now, when there are two or more and one War covers them all; else null. */
-export function sharedWaiver(view: PlayerView, offers: readonly { team: TeamId; action: DiplomaticAction }[]): string | null {
+/** Why these Alliance offers cost no upkeep now, and what each costs later, when one War covers them all; else null.
+ * The caller then leaves the upkeep out of each offer's cost (`allianceCost`), so no line states a price and then denies it. */
+export function waiverNote(view: PlayerView, offers: readonly { team: TeamId; action: DiplomaticAction }[]): string | null {
+  if (isNoGoldPlayer(view)) return null;
   const enemies = offers.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
   const enemy = enemies[0];
-  if (enemy === undefined || enemies.length < 2 || enemies.some((e) => e !== enemy)) return null;
-  return `No upkeep for these Alliances for now: you or those empires are at War with ${headNameIfMet(view, enemy)}.`;
+  if (enemy === undefined || enemies.some((e) => e !== enemy)) return null;
+  const upkeep = offers[0]!.action.upkeep;
+  return enemies.length > 1
+    ? `No upkeep for now: you or those empires are at War with ${headNameIfMet(view, enemy)}. Later, each Alliance costs ${upkeep} Gold a turn.`
+    : `No upkeep for now: one of you is at War with ${headNameIfMet(view, enemy)}. Later, the Alliance costs ${upkeep} Gold a turn.`;
 }
 
 /** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */
@@ -113,7 +120,7 @@ export function rivalLine(view: PlayerView, r: RivalWin): string {
 
 /** "At War with them: you, the Celts." (null when nobody is). */
 export function atWarLine(view: PlayerView, r: RivalWin): string | null {
-  return r.atWar.length ? `At War with them: ${r.atWar.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ')}.` : null;
+  return r.atWar.length ? `At War with them: ${headNamesIfMet(view, r.atWar, 'you').join(', ')}.` : null;
 }
 
 /** The coalition against `team` (core `DiplomacyView::pact`, rules 97), or null when there is none to show. */
@@ -176,16 +183,15 @@ export const pactReachRule = (againstYou: boolean) =>
  */
 export function pactLine(view: PlayerView, pact: PactView): string | null {
   if (!pact.members.length) return null;
-  const names = pact.members.map((t) => (t === view.team ? 'you' : headNameIfMet(view, t))).join(', ');
+  const list = (ts: TeamId[]) => headNamesIfMet(view, ts, 'you').join(', ');
   if (pact.launched !== undefined) {
     // A member admitted after the launch declares at its next turn: it is listed, but not as at War yet.
     const [fighting, joining] = splitAtWar(view, pact);
-    const name = (t: TeamId) => (t === view.team ? 'you' : headNameIfMet(view, t));
-    return [fighting.length ? `The coalition is at War with them: ${fighting.map(name).join(', ')}.` : '',
+    return [fighting.length ? `The coalition is at War with them: ${list(fighting)}.` : '',
       joining.length === 1 && joining[0] === view.team ? 'You declare War next turn.'
-        : joining.length ? `Declaring War next turn: ${joining.map(name).join(', ')}.` : ''].filter(Boolean).join(' ');
+        : joining.length ? `Declaring War next turn: ${list(joining)}.` : ''].filter(Boolean).join(' ');
   }
-  return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`;
+  return `Coalition: ${list(pact.members)}. Army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`;
 }
 
 /** The declare button's label when the click also adds you to the pact: it declares War, so it says so first. */
@@ -212,9 +218,17 @@ export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): st
   return allies > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
 }
 
-/** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". */
+/** The hover text of the strip's Declare War button when it also offers Alliances: what one click does, in short sentences. */
+export function declareWithAlliesHint(people: string, allies: readonly string[], joins: boolean): string {
+  return `Declare War on ${people} and offer ${allies.length > 1 ? 'Alliances' : 'an Alliance'} to ${andList(allies)}.${joins ? ' You also join the coalition.' : ''}`;
+}
+
+/** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". A team of two is already
+ * "the Swiss and the Indians", so a list with one takes a comma before its own "and": "the Swiss and the Indians, and the Celts". */
 export function andList(names: readonly string[]): string {
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+  if (names.length < 2) return names.join('');
+  const last = names.some((n) => n.includes(' and ')) ? ', and ' : ' and ';
+  return `${names.slice(0, -1).join(', ')}${last}${names[names.length - 1]}`;
 }
 
 /**
@@ -234,16 +248,15 @@ export function pledgesWithWar(view: PlayerView, team: TeamId, allies: readonly 
  */
 export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: string; detail: string | null } | null {
   if (pact.target !== view.team || !pact.members.length) return null;
-  const names = pact.members.map((t) => headNameIfMet(view, t)).join(', ');
+  const list = (ts: TeamId[]) => headNamesIfMet(view, ts).join(', ');
   if (pact.launched !== undefined) {
     const [fighting, joining] = splitAtWar(view, pact);
-    const list = (ts: TeamId[]) => ts.map((t) => headNameIfMet(view, t)).join(', ');
     return fighting.length
       ? { head: `The coalition is at War with you: ${list(fighting)}.`, detail: joining.length ? `Declaring War next turn: ${list(joining)}.` : null }
-      : { head: `The coalition declares War on you next turn: ${andList(joining.map((t) => headNameIfMet(view, t)))}.`, detail: null };
+      : { head: `The coalition declares War on you next turn: ${andList(headNamesIfMet(view, joining))}.`, detail: null };
   }
   return {
-    head: `Coalition against you: ${names}.`,
+    head: `Coalition against you: ${list(pact.members)}.`,
     detail: `Their army points near you: ${pactFigure(pact)}.${pactTwoNote(pact)}`,
   };
 }
@@ -254,7 +267,7 @@ export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: st
  */
 export function pactLaunchLine(view: PlayerView, team: TeamId): string | null {
   const others = pactLaunchTeams(view, team);
-  return others.length ? `The rest of the coalition declares War on you too: ${andList(others.map((t) => headNameIfMet(view, t)))}.` : null;
+  return others.length ? `The rest of the coalition declares War on you too: ${andList(headNamesIfMet(view, others))}.` : null;
 }
 
 /** The other members of the coalition against you that declaring War on member `team` brings in (none once it has launched). */

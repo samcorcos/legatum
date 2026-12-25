@@ -6,8 +6,9 @@
 // Rules live in the core (`goals.rs`); nothing here decides who scores.
 import { isUnseated } from './capitalMark';
 import { RULES, factionGoalVp } from './data';
-import { empireOfPlayer } from './empires';
+import { empireIfMet, empireOfPlayer } from './empires';
 import { verbFor } from './plural';
+import { withThe } from './resources';
 import type { CityId, Faction, Hex, Order, PlayerId, PlayerPublic, PlayerView, UnitId } from './types';
 
 export type GoalCityKind = 'colonia' | 'tomb';
@@ -41,6 +42,12 @@ export const TOMB_TURNS: number = RULES.tombTurns;
 
 const goalVp = (kind: GoalCityKind) => factionGoalVp(GOAL_CITY_FACTION[kind]);
 const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
+/** A view that may say whom this seat has met. */
+type NameView = Pick<PlayerView, 'me' | 'players'> & Partial<Pick<PlayerView, 'team' | 'diplomacy'>>;
+/** The empire's name, or "an unknown empire" before this seat has met it. Someone who only watches knows them all. */
+const nameOf = (view: NameView, id: PlayerId): string =>
+  isUnseated(view) || !view.diplomacy ? empireOfPlayer(view, id) : empireIfMet(view as PlayerView, id);
+const unmet = (view: NameView, id: PlayerId) => nameOf(view, id) !== empireOfPlayer(view, id);
 const tiles = (n: number) => `${n} ${n === 1 ? 'tile' : 'tiles'}`;
 
 /** Every standing goal city in the view. */
@@ -68,7 +75,7 @@ export function tombSiteAt(view: Pick<PlayerView, 'tomb_sites'>, city: CityId): 
 
 /** A planned tomb's hover line: "Egypt's Royal Tomb will stand here in 9 turns: 2 VP to whoever holds the city.",
  *  "Your Royal Tomb will stand here in 9 turns.", or, paused, "Egypt's Royal Tomb will stand here: 2 VP to whoever holds the city. Paused at 6 of 15 turns." */
-export function tombSiteLine(view: Pick<PlayerView, 'me' | 'players'>, g: Pick<GoalCity, 'of'>): string {
+export function tombSiteLine(view: NameView, g: Pick<GoalCity, 'of'>): string {
   const p = view.players.find((x) => x.id === g.of);
   const st = p ? tombStatus(p) : null;
   const whose = goalCityName(view, { kind: 'tomb', of: g.of });
@@ -86,12 +93,12 @@ export function goalSealFor(view: Pick<PlayerView, 'colonias' | 'royal_tombs' | 
 }
 
 
-/** "Rome's Colonia Victrix", "Your Royal Tomb", "the Colonia Victrix" (lower-case start for mid-sentence). */
-export function goalCityName(view: Pick<PlayerView, 'me' | 'players'>, g: Pick<GoalCity, 'kind' | 'of'>): string {
-  return g.of === view.me ? `Your ${GOAL_CITY_TITLE[g.kind]}` : `${possessive(empireOfPlayer(view, g.of))} ${GOAL_CITY_TITLE[g.kind]}`;
+/** "Rome's Colonia Victrix", "Your Royal Tomb", or "An unknown empire's Royal Tomb" before you have met its empire. */
+export function goalCityName(view: NameView, g: Pick<GoalCity, 'kind' | 'of'>): string {
+  return g.of === view.me ? `Your ${GOAL_CITY_TITLE[g.kind]}` : `${possessive(nameOf(view, g.of).replace(/^an /, 'An '))} ${GOAL_CITY_TITLE[g.kind]}`;
 }
 
-type HoldView = Pick<PlayerView, 'me' | 'team' | 'players'>;
+type HoldView = Pick<PlayerView, 'me' | 'team' | 'players'> & Partial<Pick<PlayerView, 'diplomacy'>>;
 const teamOf = (view: HoldView, id: PlayerId) => view.players.find((p) => p.id === id)?.team;
 
 /** The one line every hover and panel prints for a goal city: whose goal, who scores now, and what a rival can do. */
@@ -99,7 +106,8 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
   const vp = goalVp(g.kind), what = goalCityName(view, g);
   if (g.holder === view.me) return `${what}: you score ${vp} VP while you hold it.`;
   if (teamOf(view, g.holder) === view.team) return `${what}: your teammate scores ${vp} VP while holding it.`;
-  const holder = empireOfPlayer(view, g.holder), scores = verbFor(holder, 'score');
+  if (unmet(view, g.holder)) return `${what}: the empire holding it scores ${vp} VP. Take the city to take the points.`;
+  const name = empireOfPlayer(view, g.holder), holder = withThe(name), scores = verbFor(name, 'score');
   if (isUnseated(view)) return `${what}: ${holder} ${scores} ${vp} VP while holding it.`;
   return g.of === view.me
     ? `${what}: ${holder} ${scores} ${vp} VP while holding it. Retake the city to score them.`
@@ -114,9 +122,9 @@ export function goalCityCaptures(view: Pick<PlayerView, 'players' | 'colonias' |
     .map((g) => ({ g, vp: goalVp(g.kind) }));
 }
 
-/** The forecast's gilt line for a capture: "+2 VP while you hold Ostia: Rome's Colonia Victrix". */
-export function goalCityCaptureLine(view: Pick<PlayerView, 'me' | 'players'>, g: GoalCity, vp: number): string {
-  return `+${vp} VP while you hold ${g.name}: ${g.of === view.me ? `your ${GOAL_CITY_TITLE[g.kind]}` : `${possessive(empireOfPlayer(view, g.of))} ${GOAL_CITY_TITLE[g.kind]}`}`;
+/** The forecast's gilt line for a capture: "+2 VP while you hold Ostia: Rome's Colonia Victrix" ("an unknown empire's" before you have met it). */
+export function goalCityCaptureLine(view: NameView, g: GoalCity, vp: number): string {
+  return `+${vp} VP while you hold ${g.name}: ${g.of === view.me ? `your ${GOAL_CITY_TITLE[g.kind]}` : `${possessive(nameOf(view, g.of))} ${GOAL_CITY_TITLE[g.kind]}`}`;
 }
 
 // ---- Egypt's Royal Tomb: the public work and its count ----
@@ -172,9 +180,13 @@ export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: rea
   return pendingTomb(orders) ?? tombWorking(view);
 }
 
-/** The city panel's and the overview's note on a stopped city. The work takes its new Food, but one that already
- *  stores enough still grows (core `rules::cities::grow`). */
-export const tombCityNote = (growing: boolean): string => `Working on the Royal Tomb: this city does not build${growing ? '' : ' or grow'}.`;
+/** The city panel's and the overview's note on a stopped city. The work takes its new Food and Production,
+ *  but stored Food still grows it and a build already paid for still finishes (`rules::cities`). */
+export const tombCityNote = (growing: boolean, completing = false): string => completing
+  ? (growing
+    ? 'Working on the Royal Tomb: this city stores no new progress; its paid-for build still finishes.'
+    : 'Working on the Royal Tomb: this city does not grow; its paid-for build still finishes.')
+  : `Working on the Royal Tomb: this city does not build${growing ? '' : ' or grow'}.`;
 
 /** Core tomb blockers mapped to a short phrase for a button's side; an unmapped one shows as the core wrote it. */
 export function tombBlockerPhrase(blocker: string): string {
@@ -184,11 +196,11 @@ export function tombBlockerPhrase(blocker: string): string {
 }
 
 /** What keeps a city's surplus Food from growing it (the tomb, the Inca's Tribute, Egypt's build): the growth slot's
- *  word and its reason, on every surface that shows growth. Null when nothing takes it. */
-export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string } | null {
-  if (by.tomb) return { word: 'Paused', why: tombCityNote(false) };
-  if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.` };
-  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.` };
+ *  word, its reason (`why`) and that reason in a few words (`short`, for a card). Null when nothing takes it. */
+export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string; short: string } | null {
+  if (by.tomb) return { word: 'Paused', why: tombCityNote(false), short: 'the Royal Tomb takes its Food' };
+  if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.`, short: 'the Tribute takes its Food' };
+  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.`, short: 'choose Grow to grow it' };
   return null;
 }
 

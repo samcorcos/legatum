@@ -2,21 +2,19 @@
 // opened from the roster grid. Painting, name, motto, two strengths, one price, the goal with its VP,
 // and the one filled button to pick it. Swiping moves to the next people; Back returns to the roster.
 import { useRef, useState, type PointerEvent } from 'react';
-import { FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../../data';
 import { useCombatFx } from '../../feel';
 import { touchHaptic } from '../../feel/haptics';
-import { FACTION_SHEETS } from '../../factionSheets';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import type { FactionChoice } from '../../lobby';
 import type { Faction } from '../../types';
 import { Amounts } from '../../ui/Amounts';
 import { useGuide } from '../../ui/guideState';
 import { Icon } from '../../ui/index';
-
-const DEFAULT_CHOICES: FactionChoice[] = ['Random', ...FACTIONS];
+import { peopleCard, ROSTER_CHOICES, RULES_LINK } from './peopleCard';
 
 export interface PagerSeat {
-  /** "Your people", "Choose an opponent", "Choose an empire". */
+  /** "Your people", "Choose an opponent", "Choose an empire": the roster's heading. The card only speaks it, because
+   * a chip over the painting covered a face on most cards. */
   title: string;
   /** The seat is the player's own: the button says "Play as …", else "Choose …". */
   own: boolean;
@@ -24,9 +22,7 @@ export interface PagerSeat {
   locked?: (f: Faction) => boolean;
 }
 
-const nameOf = (f: FactionChoice) => f === 'Random' ? 'Random people' : FACTION_INFO[f].name;
-
-export function FactionPager({ value, choices = DEFAULT_CHOICES, seat, onPick, onClose }: {
+export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, onClose }: {
   value: FactionChoice;
   choices?: FactionChoice[];
   seat: PagerSeat;
@@ -57,38 +53,31 @@ export function FactionPager({ value, choices = DEFAULT_CHOICES, seat, onPick, o
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1), dx < 0 ? 'next' : 'prev');
   };
   const locked = f !== 'Random' && seat.locked?.(f) === true;
-  const sheet = f === 'Random' ? null : FACTION_SHEETS[f];
-  const pairs = sheet?.pairs.filter((p) => !p.onCard) ?? [];
-  const strengths = pairs.filter((p) => p.strength).slice(0, 2);
-  const price = pairs.find((p) => p.price);
-  const goal = f !== 'Random' && factionGoalVp(f) > 0 ? FACTION_GOAL[f] : null;
+  const card = peopleCard(f);
   const art = f === 'Random' ? RANDOM_PORTRAIT_URL : largePortraitUrl(f) ?? leaderPortraitUrl(f);
-  const verb = locked ? `${nameOf(f)} is a paid faction`
-    : seat.own ? (f === 'Random' ? 'Play a random people' : `Play as ${nameOf(f)}`)
-    : f === 'Random' ? 'Choose a random people' : `Choose ${nameOf(f)}`;
+  const verb = locked ? `${card.name} is a paid faction` : seat.own ? card.play : card.choose;
 
   return (
-    <main className="m-page m-pager" data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
+    <main className="m-page m-pager" aria-label={seat.title} data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
       onKeyDown={(e) => { if (e.key === 'ArrowRight') go(at + 1, 'next'); else if (e.key === 'ArrowLeft') go(at - 1, 'prev'); else if (e.key === 'Escape') onClose(); }}>
       <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
       <header className="m-pager-top">
         <button type="button" className="m-back m-pager-back" aria-label="Back" onClick={() => { touchHaptic('select'); onClose(); }}>
           <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
         </button>
-        <span className="m-pager-seat">{seat.title}</span>
       </header>
       <section className="m-pager-sheet" aria-live="polite" aria-labelledby="m-pager-name">
         <div className="m-pager-read">
-          <h1 id="m-pager-name">{nameOf(f)}{sheet?.beta && <span className="m-tag">Beta</span>}</h1>
-          <p className="m-pager-motto">{f === 'Random' ? 'Decided by the map seed' : `“${FACTION_INFO[f].motto}”`}</p>
+          <h1 id="m-pager-name">{card.name}{card.beta && <span className="m-tag">Beta</span>}</h1>
+          {card.motto && <p className="m-pager-motto">{card.motto}</p>}
           <ul className="m-pager-lines">
-            {f === 'Random' && <li><Icon name="ui-random" size={20} /><span>Any people but a beta one, chosen when the game begins.</span></li>}
-            {strengths.map((p, i) => <li key={`s${i}`}><Icon name="ui-trend-up" size={20} className="m-good" /><span><Amounts text={p.strength!} /></span></li>)}
-            {price && <li><Icon name="ui-trend-down" size={20} className="m-bad" /><span><Amounts text={price.price!} /></span></li>}
-            {goal && f !== 'Random' && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{goal.name}</b> · <Amounts text={factionGoalTerms(f)} /></span></li>}
+            {card.note && <li><Icon name="ui-random" size={20} /><span>{card.note}</span></li>}
+            {card.strengths.map((text, i) => <li key={`s${i}`}><Icon name="ui-trend-up" size={20} className="m-good" /><span><Amounts text={text} /></span></li>)}
+            {card.price && <li><Icon name="ui-trend-down" size={20} className="m-bad" /><span><Amounts text={card.price} /></span></li>}
+            {card.goal && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{card.goal.name}</b> · <Amounts text={card.goal.terms} /></span></li>}
             {locked && <li><Icon name="mark-lock" size={20} /><span>A paid faction. AI empires can play it.</span></li>}
           </ul>
-          {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>Full rules in How to Play</button>}
+          {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>{RULES_LINK}</button>}
         </div>
         <button type="button" className="m-go" disabled={locked} data-testid="pager-play" onClick={() => { touchHaptic('select'); onPick(f); }}>{verb}</button>
       </section>

@@ -12,6 +12,8 @@
 # LEGATUM_ACCOUNTS_URL (optional) is the accounts & cloud-saves Worker (infra/accounts): when set, players can
 # sign in to sync games across devices, and _headers lets the page connect to it. Unset, accounts are hidden.
 # Usage: scripts/build-web.sh [--skip-wasm]     --skip-wasm reuses an engine already in app/src/wasm-pkg
+# LEGATUM_WEB_MAP=1 adds the optional 3D map (Settings > Map view), building it unless --skip-wasm (then run
+# scripts/build-map-web.sh first). By default the site holds none of it.
 # LEGATUM_SITE_URL overrides the public address used in the link-preview tags (default: app/package.json homepage).
 # LEGATUM_CARRY_ASSETS_FROM (the production deploy sets it to the live site) keeps the live site's earlier files in
 # the build, so a game left open in a tab keeps its art after the deploy (tools/release/carry-assets.mjs).
@@ -25,8 +27,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-if [ "${1:-}" != "--skip-wasm" ]; then scripts/build-wasm.sh; fi
+map="${LEGATUM_WEB_MAP:-0}"
+case "$map" in 0|1) ;; *) echo "LEGATUM_WEB_MAP must be 0 or 1" >&2; exit 1 ;; esac
+if [ "${1:-}" != "--skip-wasm" ]; then
+  scripts/build-wasm.sh
+  if [ "$map" = 1 ]; then scripts/build-map-web.sh; fi
+fi
 [ -f app/src/wasm-pkg/legatum_bg.wasm ] || { echo "app/src/wasm-pkg is missing: run scripts/build-wasm.sh" >&2; exit 1; }
+# app/public/map-gpu is where builds before 2026-12-23 put the 3D map; Vite would copy it into the site.
+rm -rf app/src/map-gpu-pkg app/public/map-gpu
+if [ "$map" = 1 ]; then scripts/build-map-web.sh --stage; fi
 
 cd app
 [ -d node_modules ] || npm ci
@@ -62,7 +72,10 @@ if [ -n "$accounts_url" ] && ! [[ "$accounts_url" =~ ^(https://[A-Za-z0-9.-]+|ht
   echo "LEGATUM_ACCOUNTS_URL must be an https origin (or local http://localhost:PORT)" >&2; exit 1
 fi
 # Bundled PNG art is served as WebP on the website (app/vite-plugin-webp.ts). LEGATUM_WEBP=0 keeps PNG.
-LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE_LEGATUM_RELAY_URL="$relay" VITE_LEGATUM_GAMES_URL="$games_url" VITE_LEGATUM_ACCOUNTS_URL="$accounts_url" npm run build
+LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE_LEGATUM_RELAY_URL="$relay" VITE_LEGATUM_GAMES_URL="$games_url" VITE_LEGATUM_ACCOUNTS_URL="$accounts_url" VITE_LEGATUM_MAP_PREVIEW="$map" npm run build
+# Before earlier builds' files join: this build holds the 3D map only when asked.
+found="$(find dist -name 'mapSurface*' -o -name 'legatum_map*' | wc -l | tr -d ' ')"
+if [ "$found" -ne $((map * 3)) ]; then echo "the site holds $found files of the 3D map; expected $((map * 3))" >&2; exit 1; fi
 
 cp hosted/404.html dist/
 if [ -z "$relay" ]; then
@@ -83,11 +96,13 @@ node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$ru
   --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
   ${legacy_keep[@]+"${legacy_keep[@]}"}
 # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-# a kept v/<id>/ build page above. The fallback is the last deployment before builds were kept for less than 30
-# days (#2255). It should hold the lazy styles of builds at rules 161 or below; only 4c3af2b's has been checked (issue
-# 2764). Remove it after 2027-01-18, when the last of those builds should have left versions.json.
+# a kept v/<id>/ build page above. The first fallback is the last deployment before builds were kept for less
+# than 30 days (#2255); it should hold the lazy styles of builds at rules 161 or below. The second is the last one before
+# 2026-12-25, when those of rules 163 to 165 could start to go. Only 4c3af2b's have been checked (issue 2764). Remove
+# both after 2027-01-18, when the last of the older builds should have left versions.json.
 if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
-  --fallback https://0ce54fc8.legatum-game.pages.dev ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
+  --fallback https://0ce54fc8.legatum-game.pages.dev --fallback https://5fd11fcb.legatum-game.pages.dev \
+  ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
 # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
 # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
 mkdir -p dist/media

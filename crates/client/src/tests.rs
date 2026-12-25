@@ -740,6 +740,44 @@ fn decisions_list_units_then_idle_cities_then_research() {
     );
 }
 
+#[test]
+fn a_research_goal_answers_the_empty_queue() {
+    let mut s = game(&[0, 1]);
+    // Both empires hold a city, so neither is eliminated before research resolves.
+    city(&mut s, 0, hex(3, 3));
+    city(&mut s, 1, hex(9, 8));
+    let me = PlayerId(0);
+    let asks = |s: &GameState, orders: &[Order]| {
+        pending_decisions(&view_of(s.clone(), 0), orders)
+            .iter()
+            .any(|d| matches!(d, Decision::Research { .. }))
+    };
+    // What the core researches once the turn ends, beside what the player was asked.
+    let researches = |s: &GameState, orders: &[Order]| {
+        let (after, _) = resolve_turn(s, &[(me, orders.to_vec())].into());
+        after.player(me).researching.is_some()
+    };
+    let goal = |tech| Order::SetResearchGoal { tech };
+    let clear = Order::SetResearchQueue { techs: vec![] };
+    let mut standing = s.clone();
+    standing.player_mut(me).research_goal = Some(TechId::Gunpowder);
+    for (state, orders, asked) in [
+        (&s, vec![], true),
+        (&s, vec![goal(Some(TechId::Gunpowder))], false),
+        (&standing, vec![], false),
+        (&standing, vec![clear.clone()], false),
+        (&standing, vec![goal(None)], true),
+        (&standing, vec![clear, goal(None)], true),
+    ] {
+        assert_eq!(asks(state, &orders), asked, "{orders:?}");
+        assert_eq!(researches(state, &orders), !asked, "{orders:?}");
+    }
+    // A goal already known leads nowhere.
+    standing.player_mut(me).techs.insert(TechId::Gunpowder);
+    assert!(asks(&standing, &[]));
+    assert!(!researches(&standing, &[]));
+}
+
 // ---- founding ----
 
 #[test]
@@ -788,6 +826,11 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
         b(&view, legion),
         Some(FoundBlocker::NeedsFullHealth { hp: 60 })
     );
+    // The full line says what the promotion is for: alone above the iPhone's buttons, it has no "Found city" beside it (#2478).
+    assert_eq!(
+        found_blocker_text(&view, &FoundBlocker::NeedsPromotion, false),
+        "To found a city, this unit must first earn a promotion."
+    );
     assert_eq!(
         found_blocker_text(&view, &FoundBlocker::NeedsFullHealth { hp: 60 }, false),
         "Needs full health: 60/100. Heal before founding."
@@ -795,6 +838,34 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
     s.units.get_mut(&legion).unwrap().hp = 100;
     let view = view_of(s, 0);
     assert_eq!(b(&view, legion), None);
+}
+
+// ---- the city list ----
+
+/// A queued unit needs room only when every tile it could stand on is taken; otherwise it starts by itself (#2799).
+/// The Inca buy nothing, so their buy block never says there is no room.
+#[test]
+fn a_waiting_unit_needs_room_only_when_there_is_none() {
+    let at = hex(4, 4);
+    for faction in [Faction::Switzerland, Faction::Inca] {
+        let doing = |crowded: bool| {
+            let mut s = game_with(&[0], &[faction], RelationState::War);
+            let c = city(&mut s, 0, at);
+            s.cities.get_mut(&c).unwrap().production_queue = vec![ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            }];
+            if crowded {
+                for h in at.within(1) {
+                    unit(&mut s, 0, UnitKind::Spearman, h);
+                }
+            }
+            let view = view_of(s, 0);
+            let row = crate::empire_lists::city_list(&view, &Plan::default(), &[]).remove(0);
+            (row.doing.split_once(" · ").unwrap().1.to_owned(), row.bad)
+        };
+        assert_eq!(doing(false), ("starts at turn end".into(), false));
+        assert_eq!(doing(true), ("needs room nearby".into(), true));
+    }
 }
 
 // ---- pickers ----
@@ -904,26 +975,18 @@ fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
     assert_eq!(dam.item, wonder(desert), "the tile that gives up least");
     assert_eq!(dam.sites[0].note, "Gives up 1 Gold");
     assert_eq!(dam.sites[1].note, "Gives up 2 Food");
-    // The tile in hand leads, and the rest keep their order.
+    // The row can stand for another tile; the tiles keep their order.
     let other = dam.sites[2].item;
-    let rest: Vec<_> = dam
-        .sites
-        .iter()
-        .map(|x| x.item)
-        .filter(|x| *x != other)
-        .collect();
+    let order: Vec<_> = dam.sites.iter().map(|x| x.item).collect();
     assert!(dam.covers(other));
     dam.show(other);
     assert_eq!(dam.item, other);
-    assert_eq!(dam.sites[0].item, other);
-    assert_eq!(
-        dam.sites[1..].iter().map(|x| x.item).collect::<Vec<_>>(),
-        rest
-    );
-    // Two tiles that read the same are one choice, and the tile in hand is the one that stays.
+    assert_eq!(dam.sites.iter().map(|x| x.item).collect::<Vec<_>>(), order);
+    // Two tiles that read the same are one choice, and the row's own tile is the one that stays.
     let mut twins = dam.clone();
-    twins.sites[1].place = twins.sites[0].place.clone();
-    twins.sites[1].note = twins.sites[0].note.clone();
+    twins.sites[2].place = twins.sites[0].place.clone();
+    twins.sites[2].note = twins.sites[0].note.clone();
+    twins.sites[2].turns = twins.sites[0].turns;
     twins.merge_alike();
     assert_eq!(twins.sites.len(), dam.sites.len() - 1);
     assert_eq!(twins.sites[0].item, other);
@@ -1233,4 +1296,79 @@ fn yield_tiles_list_explored_land_but_not_towns() {
     // Tile order, row by row, as `buildOverlayTiles` lists them.
     let order: Vec<usize> = tiles.iter().map(|t| view.index(t.hex).unwrap()).collect();
     assert!(order.windows(2).all(|w| w[0] < w[1]));
+}
+
+// ---- an empire not met ----
+
+/// Fogged land shows its owner, so words about it must not name an empire you have not met.
+#[test]
+fn land_of_an_empire_not_met_never_names_it() {
+    use legatum_core::settlement::SiteBlocker;
+    let mut s = game_with(
+        &[0, 1, 2],
+        &[Faction::Switzerland, Faction::Rome, Faction::Sparta],
+        RelationState::Peace,
+    );
+    city(&mut s, 0, hex(1, 1));
+    let mut view = view_of(s, 0);
+    for (owner, at) in [(1, hex(5, 5)), (2, hex(3, 7))] {
+        let i = view.index(at).unwrap();
+        view.tiles[i].explored = true;
+        view.tiles[i].owner = Some(PlayerId(owner));
+        view.tiles[i].resource = Some(legatum_core::resources::Resource::Iron);
+    }
+    let said = |view: &PlayerView| {
+        let blocker = crate::founding::FoundBlocker::Site {
+            blocker: SiteBlocker::Foreign(PlayerId(1)),
+        };
+        let iron = legatum_core::resources::Resource::Iron;
+        (
+            crate::founding::found_blocker_text(view, &blocker, true),
+            crate::supply::deposit_holders(view, iron).empires,
+        )
+    };
+    view.royal_tombs = vec![legatum_core::view::GoalCityView {
+        of: PlayerId(1),
+        holder: PlayerId(2),
+        city: legatum_core::CityId(99),
+        at: hex(5, 5),
+        name: "Memphis".into(),
+    }];
+    let tomb = |view: &PlayerView| {
+        let look = crate::look::tile_look(view, hex(5, 5), false).unwrap();
+        serde_json::to_string(&look).unwrap()
+    };
+    let all: Vec<TeamId> = view.players.iter().map(|p| p.team).collect();
+    view.diplomacy.met = all;
+    let (land, iron) = said(&view);
+    assert_eq!(land, "This tile belongs to Rome");
+    assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
+    assert!(tomb(&view).contains("Rome's Royal Tomb: Sparta"));
+    let mut mongols = view.clone();
+    mongols.players[2].faction = Faction::Mongols;
+    assert!(tomb(&mongols).contains("Rome's Royal Tomb: the Mongols score 2 VP while holding it."));
+    view.diplomacy.met = vec![view.team];
+    let (land, iron) = said(&view);
+    assert_eq!(land, "This tile belongs to an unknown empire");
+    assert_eq!(iron, ["an unknown empire"]);
+    let look = tomb(&view);
+    assert!(look.contains("An unknown empire's Royal Tomb: the empire holding it scores 2 VP."));
+    assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
+}
+
+/// An ally can show you a unit of an empire you have not met: an attack on it says the plain kind, never the name only
+/// its people use (#2805).
+#[test]
+fn an_attack_on_a_strangers_unit_never_names_its_people() {
+    let factions = [Faction::Switzerland, Faction::Rome];
+    let mut state = game_with(&[0, 1], &factions, RelationState::Peace);
+    let mine = unit(&mut state, 0, UnitKind::Spearman, hex(2, 2));
+    unit(&mut state, 1, UnitKind::Phalangite, hex(4, 2));
+    let mut view = view_of(state, 0);
+    let said =
+        |view: &PlayerView| crate::fight::later_line(view, unit_view(view, mine), hex(4, 2), 2);
+    view.diplomacy.met = vec![TeamId(0), TeamId(1)];
+    assert!(said(&view).contains("the enemy Legionary "));
+    view.diplomacy.met = vec![TeamId(0)];
+    assert!(said(&view).contains("the enemy Phalangite "));
 }

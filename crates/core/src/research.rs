@@ -16,10 +16,6 @@ pub struct UnlockCity {
     pub turns_to_eight_after: Option<i32>,
     #[serde(default)]
     pub turns_to_six_after: Option<i32>,
-    /// Installed family at max(current population, its gate); zero stored food if raised.
-    /// Excludes research, construction, and the time needed to reach the population gate.
-    #[serde(default)]
-    pub turns_to_eight_at_gate: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,19 +95,19 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
     }
     if economy::mongols_horse_discount(state, player, item) {
         result.add(
-            "Mongols: horse-mounted -33%",
+            "Mongols: horse-mounted −33%",
             result.total * economy::MONGOLS_HORSE_COST_PERCENT / 100 - result.total,
         );
     }
     if economy::russia_conscription_applies(state, player, item) {
         result.add(
-            "Russia: Mass Conscription -50%",
+            "Russia: Mass Conscription −50%",
             result.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - result.total,
         );
     }
     if economy::military_science_discount(state, player, item) {
         result.add(
-            "Military Science: land units -10%",
+            "Military Science: land units −10%",
             result.total * 90 / 100 - result.total,
         );
     }
@@ -145,11 +141,12 @@ pub(crate) fn tech_unlocks_for(
             production: Vec::new(),
         })
         .collect();
+    let era = state.era_of(player);
+    let no_gold = data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction);
     // Only what this faction can build and that does something for it, under its own name.
     let unlocks = items
         // A card lists what the technology will unlock for the faction, whatever its era now.
         .filter(|item| {
-            let era = state.era_of(player);
             state
                 .setup
                 .rule_experiments
@@ -158,14 +155,16 @@ pub(crate) fn tech_unlocks_for(
         .filter_map(|item| {
             let tech = data::item_requires_for_rules(state.setup.rule_experiments, item)?;
             let cost = economy::production_cost(state, player, item);
-            let no_gold =
-                data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction);
             let mut unlock = TechUnlock {
                 tech,
                 item,
                 name: String::new(),
                 cost,
-                cost_breakdown: cost_breakdown(state, player, item),
+                cost_breakdown: if full {
+                    cost_breakdown(state, player, item)
+                } else {
+                    Breakdown::default()
+                },
                 buy_cost: (!no_gold && !economy::is_unbuyable(item))
                     .then_some(economy::buy_price_for(state, player, cost)),
                 yields: Yields::ZERO,
@@ -191,7 +190,9 @@ pub(crate) fn tech_unlocks_for(
                         .setup
                         .rule_experiments
                         .building_stats_for(p.faction, building);
-                    unlock.name = data::building_name_for(p.faction, building).into();
+                    if full {
+                        unlock.name = data::building_name_for(p.faction, building).into();
+                    }
                     unlock.yields = stats.yields;
                     unlock.city_strength = stats.city_strength;
                     unlock.predecessor = data::building_predecessor(building);
@@ -205,96 +206,97 @@ pub(crate) fn tech_unlocks_for(
                 }
                 ProductionItem::Unit { unit } => {
                     let stats = state.setup.rule_experiments.unit_stats_for(p.faction, unit);
-                    unlock.name = data::unit_name_for(p.faction, unit).into();
+                    if full {
+                        unlock.name = data::unit_name_for(p.faction, unit).into();
+                        unlock.upgrade_from = UnitKind::ALL
+                            .into_iter()
+                            .find(|base| data::unit_stats(*base).upgrades_to == Some(unit));
+                        unlock.upgrade_cost = unlock
+                            .upgrade_from
+                            .and_then(|base| upgrade_price(state, player, base, false))
+                            .map(|c| c.total);
+                    }
                     unlock.unit_strength = stats.strength;
                     unlock.unit_ranged = stats.ranged;
                     unlock.unit_range = stats.range;
                     unlock.unit_moves =
                         state.setup.rule_experiments.unit_moves_for(p.faction, unit);
                     unlock.siege_bonus = data::siege_city_bonus(unit);
-                    unlock.upgrade_from = UnitKind::ALL
-                        .into_iter()
-                        .find(|base| data::unit_stats(*base).upgrades_to == Some(unit));
-                    unlock.upgrade_cost = unlock
-                        .upgrade_from
-                        .and_then(|base| upgrade_price(state, player, base, false))
-                        .map(|c| c.total);
                     if economy::consumes_population(state, player, item) {
                         unlock.min_population = 2;
                     }
                 }
             }
-            unlock.cities = bases
-                .iter_mut()
-                .map(|base| {
-                    let city = base.city;
-                    // Decision views keep only whether a block exists (empty words).
-                    let mut blocker = match item {
-                        ProductionItem::Building { building }
-                        | ProductionItem::Wonder { building, .. }
-                            if full =>
-                        {
-                            economy::building_blocker(state, city, building, true)
+            let installed = match item {
+                ProductionItem::Building { building } => Some(building),
+                _ => None,
+            };
+            // Decision views only read `unlock.cities` for Forge and Factory's Production gain
+            // (`legatum_ai::production`); skip per-city projections for all other items.
+            if full || matches!(installed, Some(BuildingKind::Forge | BuildingKind::Factory)) {
+                unlock.cities = bases
+                    .iter_mut()
+                    .map(|base| {
+                        let city = base.city;
+                        if !full {
+                            let yields = base.cached.yields(state, city, installed, false);
+                            let food = yields.total.food - data::FOOD_PER_POP * city.population;
+                            return UnlockCity {
+                                turns_to_six_after: None,
+                                turns_to_eight_after: None,
+                                city: city.id,
+                                blocker: None,
+                                build_turns: None,
+                                yields_after: yields,
+                                food_surplus_after: food,
+                            };
                         }
-                        ProductionItem::Building { building }
-                        | ProductionItem::Wonder { building, .. } => {
-                            economy::building_check::<economy::Blocked>(state, city, building, true)
-                                .map(|_| String::new())
-                        }
-                        ProductionItem::Unit { .. } => {
-                            if economy::consumes_population(state, city.owner, item)
-                                && city.population < 2
-                            {
-                                Some(if full {
-                                    "Needs population 2".into()
+                        let mut blocker = match item {
+                            ProductionItem::Building { building }
+                            | ProductionItem::Wonder { building, .. } => {
+                                economy::building_blocker(state, city, building, true)
+                            }
+                            ProductionItem::Unit { .. } => {
+                                if economy::consumes_population(state, city.owner, item)
+                                    && city.population < 2
+                                {
+                                    Some("Needs population 2".into())
                                 } else {
-                                    String::new()
-                                })
-                            } else {
+                                    None
+                                }
+                            }
+                            ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => {
                                 None
                             }
+                        };
+                        if city.resistance > 0 {
+                            blocker = Some("Resisting occupation".into());
                         }
-                        ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => None,
-                    };
-                    if city.resistance > 0 {
-                        blocker = Some(if full {
-                            "Resisting occupation".into()
-                        } else {
-                            String::new()
-                        });
-                    }
-                    let focus = economy::auto_focus(city, Some(item));
-                    let production = match base.production.iter().find(|(f, _)| *f == focus) {
-                        Some((_, p)) => *p,
-                        None => {
-                            let p = base
-                                .cached
-                                .totals(state, city, city.population, city.resistance, Some(item))
-                                .production;
-                            base.production.push((focus, p));
-                            p
-                        }
-                    };
-                    let build_turns = (blocker.is_none() && production > 0)
-                        .then(|| (cost + production - 1) / production.max(1));
-                    let installed = match item {
-                        ProductionItem::Building { building } => Some(building),
-                        _ => None,
-                    };
-                    // Decision views work out after-yields only where a brain reads them:
-                    // the industry buildings' Production gain (`legatum_ai::production`).
-                    let read = full
-                        || matches!(installed, Some(BuildingKind::Forge | BuildingKind::Factory));
-                    let (yields_after, food_surplus_after) = if read {
-                        let yields = base.cached.yields(state, city, installed, full);
-                        let food = yields.total.food - data::FOOD_PER_POP * city.population;
-                        (yields, food)
-                    } else {
-                        (economy::CityYields::empty(), 0)
-                    };
-                    // Growth forecasts (human views only) walk a copy with the item built.
-                    let (turns_to_eight_after, turns_to_six_after, turns_to_eight_at_gate) =
-                        if full && unlock.yields.food > 0 {
+                        let focus = economy::auto_focus(city, Some(item));
+                        let production = match base.production.iter().find(|(f, _)| *f == focus) {
+                            Some((_, p)) => *p,
+                            None => {
+                                let p = base
+                                    .cached
+                                    .totals(
+                                        state,
+                                        city,
+                                        city.population,
+                                        city.resistance,
+                                        Some(item),
+                                    )
+                                    .production;
+                                base.production.push((focus, p));
+                                p
+                            }
+                        };
+                        let build_turns = (blocker.is_none() && production > 0)
+                            .then(|| (cost + production - 1) / production.max(1));
+                        let yields_after = base.cached.yields(state, city, installed, true);
+                        let food_surplus_after =
+                            yields_after.total.food - data::FOOD_PER_POP * city.population;
+                        // Growth forecasts (human views only) walk a copy with the item built.
+                        let (turns_to_eight_after, turns_to_six_after) = if unlock.yields.food > 0 {
                             let mut completed = city.clone();
                             if let Some(building) = installed {
                                 economy::install_building(&mut completed, building);
@@ -307,29 +309,22 @@ pub(crate) fn tech_unlocks_for(
                             let six = crate::projects::turns_to_population_squatted(
                                 state, &completed, 6, squatted,
                             );
-                            if completed.population < unlock.min_population {
-                                completed.population = unlock.min_population;
-                                completed.food_stored = 0;
-                            }
-                            let gate = crate::projects::turns_to_population_squatted(
-                                state, &completed, 8, squatted,
-                            );
-                            (after, six, gate)
+                            (after, six)
                         } else {
-                            (None, None, None)
+                            (None, None)
                         };
-                    UnlockCity {
-                        turns_to_six_after,
-                        turns_to_eight_at_gate,
-                        turns_to_eight_after,
-                        city: city.id,
-                        blocker,
-                        build_turns,
-                        yields_after,
-                        food_surplus_after,
-                    }
-                })
-                .collect();
+                        UnlockCity {
+                            turns_to_six_after,
+                            turns_to_eight_after,
+                            city: city.id,
+                            blocker,
+                            build_turns,
+                            yields_after,
+                            food_surplus_after,
+                        }
+                    })
+                    .collect();
+            }
             Some(unlock)
         })
         .collect();

@@ -17,15 +17,21 @@ struct TourPage {
     let map: Bool
     /// Starts from what the page before it left (its saves and choices), not from a fresh install.
     let keeps: Bool
+    /// Taken at 390 points only; after the other pages. tour.py reads both from the page's line.
+    let once: Bool
+    let slow: Bool
     let open: @MainActor (NativeGame) async -> Void
     let shown: @MainActor (NativeGame) -> Bool
 
     init(_ name: String, save: String? = "p892-alliance-loop-t20.current.legatum", map: Bool = false, keeps: Bool = false,
+         once: Bool = false, slow: Bool = false,
          open: @escaping @MainActor (NativeGame) async -> Void, shown: @escaping @MainActor (NativeGame) -> Bool) {
         self.name = name
         self.save = save
         self.map = map
         self.keeps = keeps
+        self.once = once
+        self.slow = slow
         self.open = open
         self.shown = shown
     }
@@ -39,15 +45,22 @@ extension NativeGame {
     /// End the turn and wait for the next one.
     func playTurn() async {
         guard let turn = snapshot?.turn else { return }
+        await wait { !self.isSettling }
         endTurn()
         await wait { !self.busy && (self.snapshot?.turn ?? 0) > turn }
         // The new turn is kept in the autosaves after it is shown.
         try? await Task.sleep(nanoseconds: 1_000_000_000)
     }
 
-    /// Play until a game moment covers the screen, 5 turns at most.
-    func playToMoment() async {
-        for _ in 0..<5 where snapshot?.moment == nil { await playTurn() }
+    /// End turns, putting away the game moments, which cover every page.
+    func playTurns(_ count: Int) async {
+        for _ in 0..<count {
+            await playTurn()
+            while let moment = snapshot?.moment {
+                send(["m": "dismiss_moment"])
+                guard await wait({ self.snapshot?.moment?.id != moment.id }) else { return }
+            }
+        }
     }
 
     /// Bring the map twice as close, about a point a third of the way down the screen.
@@ -71,7 +84,7 @@ extension NativeGame {
     @discardableResult
     func wait(_ done: () -> Bool) async -> Bool {
         for _ in 0..<600 {
-            if done() { return true }
+            if done(), !isSettling { return true }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return done()
@@ -169,16 +182,22 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
                 return finish(failed: "The save did not open: \(game.problem ?? "no answer").")
             }
         }
+        // The game settles as its screen appears, and ignores orders until then.
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        await game.wait { true }
         log("ready")
         await page.open(game)
         log("opened")
         guard await game.wait({ !game.busy && page.shown(game) }) else {
             return finish(failed: "The page never opened. Notice: \(game.snapshot?.notice ?? game.problem ?? "none").")
         }
-        // The page slides in, and the turn's summary leaves after 4 seconds.
-        await game.wait { game.summary.isEmpty }
-        try? await Task.sleep(nanoseconds: (page.map ? 15 : 2) * 1_000_000_000)
+        // The turn's summary leaves after 4 seconds, but not while a game moment covers it.
+        await game.wait { game.summary.isEmpty || game.snapshot?.moment != nil }
+        try? await Task.sleep(nanoseconds: (page.map ? 15 : 2) * 1_000_000_000) // the page slides in
         guard page.shown(game) else { return finish(failed: "The page closed again.") }
+        guard GameFonts.missing.isEmpty else {
+            return finish(failed: "Fonts did not load: \(GameFonts.missing.joined(separator: ", ")).")
+        }
         finish(failed: nil)
     }
 
@@ -192,6 +211,43 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let file = folder.appendingPathComponent(reason == nil ? "shown" : "failed")
         try? Data((reason ?? "").utf8).write(to: file, options: .atomic)
+    }
+}
+
+/// The map's paintings, which load for several seconds behind flat colours. The map does not say when they are in, but it
+/// paints on threads of its own, and those then go quiet.
+@MainActor
+enum Paintings {
+    /// Wait until those threads have been quiet for 2 seconds: `least` seconds at least, `most` at most.
+    static func arrive(atLeast least: Double, atMost most: Double) async {
+        let uptime = { ProcessInfo.processInfo.systemUptime }
+        let start = uptime()
+        var at = start
+        var used = await painting()
+        var quiet = 0
+        var shares: [String] = []
+        while uptime() - start < most, quiet < 4 || uptime() - start < least {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let now = uptime()
+            let total = await painting()
+            let share = (total - used) / max(now - at, 0.001)
+            at = now
+            used = total
+            quiet = share < 0.15 ? quiet + 1 : 0
+            shares.append(String(Int(share * 100)))
+        }
+        ScreenTourScene.log("paintings \(quiet >= 4 ? "in" : "still coming"); % of a core each half second: "
+            + shares.joined(separator: " "))
+    }
+
+    /// Seconds of work so far on every thread but the main one and the engine's, which draws the map.
+    private static func painting() async -> Double {
+        let engine: UInt64 = await withCheckedContinuation { done in
+            EngineThread.shared.async { done.resume(returning: clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) }
+        }
+        let main = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let all = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        return (Double(all) - Double(engine) - Double(main)) / 1_000_000_000
     }
 }
 

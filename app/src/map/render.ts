@@ -6,13 +6,15 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
+import type { CityPlan } from './orderMarks';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
-import { growthProgress, productionProgress } from '../cityProgress';
+import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { itemIcon, itemName, sameItem } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
+import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
 import type { PathStep } from '../path';
@@ -37,7 +39,7 @@ import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../
 import { drawTargetTags, type DrawnTag, type TagBox } from './targetTags';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, farRankRect, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -189,6 +191,10 @@ export interface RenderInput {
   cityFocuses?: ReadonlyMap<number, import('../types').CityBuildFocus | null>;
   /** What each own city was told to build this turn (an order not yet resolved), so its banner shows the choice at once. */
   cityBuilds?: ReadonlyMap<number, ProductionItem>;
+  /** Own cities whose growth forecast this turn's orders change. */
+  cityPlans?: ReadonlyMap<number, CityPlan>;
+  /** The Royal Tomb order given this turn: true builds, false pauses, null none. */
+  tombOrder?: boolean | null;
   cam: Camera;
   width: number;
   height: number;
@@ -480,7 +486,7 @@ interface ViewRenderCache {
   banners: {
     camX: number; camY: number; zoom: number; w: number; h: number; dpr: number; look: LookId;
     selectedCity: number | null; siege: ReadonlyMap<number, SiegeLevel>;
-    cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; epoch: string;
+    cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; cityPlans: RenderInput['cityPlans']; tombOrder: RenderInput['tombOrder']; epoch: string;
     items: ReturnType<typeof cityBanners>; covers: Rect[]; liftCovers: Rect[];
   } | null;
   landmarkBoxes: {
@@ -495,11 +501,20 @@ interface ViewRenderCache {
 
 const viewRenderCache = new WeakMap<PlayerView, ViewRenderCache>();
 
+/** A city banner's emblem: its owner's, or the "?" every screen shows for an empire not met yet. */
+export const ownerGlyph = (faction: Faction | undefined): string => faction ? `glyph-${faction.toLowerCase()}` : 'mark-invalid';
+
+/** Each player's people as the map shows them. An empire not met yet has none: generic figures, a "?" for its emblem. */
+export function factionsOnMap(view: PlayerView): Map<number, Faction> {
+  const unmet = unmetSeats(view);
+  return new Map(view.players.filter((pl) => !unmet.has(pl.id)).map((pl) => [pl.id, pl.faction]));
+}
+
 function viewCacheOf(view: PlayerView): ViewRenderCache {
   const hit = viewRenderCache.get(view);
   if (hit) return hit;
   const W = view.width, H = view.height;
-  const factionOf = new Map<number, Faction>(view.players.map((pl) => [pl.id, pl.faction]));
+  const factionOf = factionsOnMap(view);
   const townTiles = new Set<number>();
   const cityHexes = new Set<string>();
   const besideImprovement = new Set<number>();
@@ -628,7 +643,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
   const bannerView = held?.size ? { ...view, cities: view.cities.map((c) => held.has(c.id) ? { ...c, owner: held.get(c.id)! } : c) } : view;
-  const focusOf = (c: CityView) => c.owner === view.me ? (inp.cityFocuses?.has(c.id) ? inp.cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
+  const focusOf = buildFocusOf(inp);
   const canCacheBanners = !held?.size && !moments?.hold.unscored.size;
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
   const { banners, bannerCovers, liftCovers } = (() => {
@@ -636,17 +651,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     if (canCacheBanners && bc
       && bc.camX === cam.x && bc.camY === cam.y && bc.zoom === z && bc.w === w && bc.h === h && bc.dpr === dpr
       && bc.look === look && bc.selectedCity === inp.selectedCity && bc.siege === siege
-      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.epoch === spriteEpoch) {
+      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
-    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds);
+    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
     const liftCovers = banners.filter((b) => !b.far).map((b) => b.cover);
     if (canCacheBanners) {
       vc.banners = {
         camX: cam.x, camY: cam.y, zoom: z, w, h, dpr, look,
-        selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds,
+        selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
         epoch: spriteEpoch, items: banners, covers: bannerCovers, liftCovers,
       };
     }
@@ -815,11 +830,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   }
 
   // The aircraft in the selected city: each range as a ring (the labels follow in screen space).
+  const labelRects: Rect[] = [];
   if (inp.air?.rings.length) {
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     // Labels under every token and banner: screen space, then back to the world transform.
     screenT();
-    drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...(inp.lensAvoid ?? []), ...bannerCovers]);
+    // A gap beside each panel, so a label never reads as part of a chip above it.
+    const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
+    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]));
     worldT();
   }
 
@@ -1079,7 +1097,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // Lettering: seas, ranges and regions. Names never print over one another (seas first, then
   // ranges, then regions), and zoomed out they keep clear of the city seals. The choice depends on
   // zoom only, not on the pan, so a name never flickers as the map scrolls.
-  const labelRects: Rect[] = [];
   const lscale = Math.max(0.8, Math.min(1.35, Math.sqrt(z / 0.9)));
   if (!inp.lens || inp.lens === 'default') {
     const rank = { sea: 0, range: 1, land: 2 } as const;
@@ -1374,12 +1391,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
           ctx.strokeStyle = MAP_STYLES[look].tone.ink; ctx.lineWidth = 4; ctx.stroke();
           ctx.strokeStyle = MAP_STYLES[look].tone.chevron; ctx.lineWidth = 2.4; ctx.stroke();
         }
-        const width = 20;
-        drawRankInsignia(ctx, rank, x + tw * 0.9 - width / 2, y - tw * 0.8 - width * 34 / 48, width);
+        // A unit you could attack carries the strength mark there instead: it already counts promotions.
+        if (!strengthCue?.targets.has(u.id)) {
+          const at = farRankRect(tw);
+          drawRankInsignia(ctx, rank, x + at.x, y + at.y, at.w);
+        }
       }
       if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, tw, 0, doomed);
       if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-      // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel.
+      // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge.
       if (strengthCue?.targets.has(u.id)) {
         const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
         drawStrengthChip(ctx, theirs, yours, x + tw + 6, y - tw, FONTS[look].sans, 0.8, true, strengthCue.neutralBarbarians && isBarbarian(u.owner));
@@ -1668,7 +1688,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
   const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-  const figures = (inp.cues ?? []).filter((c) => c.alpha > 0).map((c) => {
+  const figures = (inp.cues ?? []).map((c) => {
     const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
     // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
     const tile = S2(c.hex);
@@ -1677,8 +1697,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     return { cue: c, text: c.text, own: !!own, spot };
   }).sort((a, b) => Number(b.own) - Number(a.own));
   // A city's figure keeps its place; the others step clear of it.
-  const spots = spreadCues(figures, cueSize);
+  const spots = spreadCues(figures, cueSize, bannerCovers);
   for (const [i, { cue: c }] of figures.entries()) {
+    if (c.alpha <= 0) continue;
     const p = spots[i];
     ctx.save();
     ctx.globalAlpha = c.alpha;
@@ -1764,7 +1785,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
-export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null): BannerMeter[] {
+export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress): BannerMeter[] {
   if (c.razing) {
     return [{
       kind: 'production',
@@ -1774,7 +1795,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
       icon: 'goal-new-fire',
     }];
   }
-  const growth = growthProgress(c);
+  const growth = planned ?? growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
   // still grows on Food it stored, and still starves.
@@ -1840,20 +1861,22 @@ export function bannerOffScreen(p: { x: number; y: number }, w: number, h: numbe
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
-export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>) {
+export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null) {
   const hexPx = HEX_SIZE * cam.zoom;
   const far = isFar(hexPx);
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
   // The viewer's own Royal Tomb work, public on its player row: while it is on, every own banner shows its count.
-  const myTomb = tombStatus(view.players.find((pl) => pl.id === view.me) ?? {});
+  const own = view.players.find((pl) => pl.id === view.me);
+  const myTomb = tombStatus({ tomb_turns: own?.tomb_turns, tomb_work: tombOrder ?? own?.tomb_work });
+  const factions = factionsOnMap(view);
   const items = view.cities.flatMap((c) => {
     const p = worldToScreen(cam, w, h, hexToPixel(c.pos, HEX_SIZE).x, hexToPixel(c.pos, HEX_SIZE).y);
     const townScale = cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)));
     if (bannerOffScreen(p, w, h, hexPx, townScale)) return [];
     const mine = c.owner === view.me;
-    const faction = view.players.find((pl) => pl.id === c.owner)?.faction;
+    const faction = factions.get(c.owner);
     // Every named banner needs a shape for ownership, including the smallest named hexes.
-    const glyph = faction ? `glyph-${faction.toLowerCase()}` : null;
+    const glyph = ownerGlyph(faction);
     // A capital taken this turn keeps its filled star until the VP seal lands (momentFx.ts), then goes hollow.
     const marked = bannerSpec(view, c, glyph, c.id === selectedCity);
     const spec = marked.capital?.scored && unscored?.has(c.id) ? { ...marked, capital: { ...marked.capital, scored: false } } : marked;
@@ -1869,7 +1892,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb)
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth)
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])
@@ -1885,6 +1908,17 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   }) : [];
   if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges);
   return items;
+}
+
+const buildFocusOf = ({ view, cityFocuses }: Pick<RenderInput, 'view' | 'cityFocuses'>) => (c: CityView) =>
+  c.owner === view.me ? (cityFocuses?.has(c.id) ? cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
+
+/** How far a city's banner, with its bars and meters, reaches from the centre of its tile at this zoom, in screen pixels. */
+export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder'>, zoom: number) {
+  const { x, y } = hexToPixel(c.pos, HEX_SIZE);
+  // A screen of no size, centred on the city: its tile is at 0, 0.
+  const [{ cover }] = cityBanners({ ...inp.view, cities: [c] }, { x, y, zoom }, 0, 0, 1, 'atlas', null, inp.siege ?? NO_SIEGE, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+  return { left: -cover.x, top: -cover.y, right: cover.x + cover.w, bottom: cover.y + cover.h };
 }
 
 /**
@@ -1950,10 +1984,11 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
   if (hit && hit.look === look && hit.siege === siege) return hit.covers;
   const hexPx = HEX_SIZE * LANDMARK_REF_ZOOM;
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
+  const factions = factionsOnMap(view);
   const covers = view.cities.map((c) => {
     const world = hexToPixel(c.pos, HEX_SIZE);
-    const faction = view.players.find((pl) => pl.id === c.owner)?.faction;
-    const spec = bannerSpec(view, c, faction ? `glyph-${faction.toLowerCase()}` : null, false);
+    const faction = factions.get(c.owner);
+    const spec = bannerSpec(view, c, ownerGlyph(faction), false);
     const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     const tile = tileIndex(c.pos, view.width, view.height);

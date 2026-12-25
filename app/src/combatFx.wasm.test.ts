@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
-import { beatAt, buildCombatPlan, fxUnits, hpAt, interceptImpacts, interceptPoses, skipQueue, type CombatPlan } from './map/combatFx';
+import { beatAt, buildCombatPlan, cueLeave, fxUnits, hpAt, interceptImpacts, interceptPoses, skipQueue, type CombatPlan } from './map/combatFx';
 import { battleCues, cuesAt } from './map/cues';
 import type { Event, Hex, PlayerView } from './types';
 
@@ -30,7 +30,7 @@ function web(events: Event[], before: PlayerView | null, after: PlayerView, queu
     plan: {
       volley: p.volley, stepMs: p.stepMs, total: p.total,
       shots: p.shots.map(({ atCity, craft, ...s }) => ({ ...s, at_city: atCity, craft: craft ?? null })),
-      clashes: p.clashes.map((c) => ({ attacker: c.attacker, defender: c.defender, from: c.from, to: c.to, t: c.t, lunge: c.lunge, mounted: c.mounted, guns: c.guns, at_city: c.atCity, hit: c.hit, seed: c.seed, step_ms: c.stepMs ?? p.stepMs })),
+      clashes: p.clashes.map((c) => ({ attacker: c.attacker, defender: c.defender, from: c.from, to: c.to, t: c.t, lunge: c.lunge, mounted: c.mounted, guns: c.guns, rifles: c.rifles, armour: c.armour, at_city: c.atCity, hit: c.hit, seed: c.seed, step_ms: c.stepMs ?? p.stepMs })),
       deaths: p.deaths.map((d) => ({ ...d, unit: fallen(d.unit) })),
       captures: p.captures.map(({ orderedRaze, ...c }) => ({ ...c, ordered_raze: orderedRaze })),
       loots: p.loots,
@@ -49,7 +49,7 @@ function web(events: Event[], before: PlayerView | null, after: PlayerView, queu
         pos: Object.fromEntries(u.pos), shift: Object.fromEntries(u.shift), ghosts: u.ghosts.map((g) => ({ ...g, unit: fallen(g.unit) })),
         hp: Object.fromEntries([...p.hp.keys()].map((k) => [k, hpAt(p, k, t)])),
         poses: p.intercepts.map((x) => { const s = interceptPoses(x, t); return [s.striker, s.fighter]; }),
-        cues: cueOut(cuesAt(cues, t, false, (h) => p.cueDelay.get(`${h.q},${h.r}`) ?? 0)),
+        cues: cueOut(cuesAt(cues, t, false, (h) => p.cueDelay.get(`${h.q},${h.r}`) ?? 0, (h) => cueLeave(p, h))),
         beat: beat < 0 ? null : beat,
       };
     }),

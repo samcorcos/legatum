@@ -34,6 +34,11 @@ pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
     })
 }
 
+/// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
+pub fn people_hidden(view: &PlayerView, p: &PlayerPublic) -> bool {
+    !view.finished && unmet_team(view, p.team)
+}
+
 /// The empire's name everywhere (TS `empireNameOf`): its peoples joined with " & ", a player's own name added
 /// when another team plays the same people.
 pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
@@ -146,7 +151,15 @@ pub fn is_score_game(view: &PlayerView) -> bool {
 /// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
 /// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
-    let score_game = is_score_game(view);
+    ranked_race(view, is_score_game(view))
+}
+
+/// The race by VP in every game, a score game too: what the Age score check ranks by (TS `buildVpModel`).
+pub fn vp_race(view: &PlayerView) -> Vec<RaceTeam> {
+    ranked_race(view, false)
+}
+
+fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
         s.members
             .iter()
@@ -548,6 +561,53 @@ pub fn gift_forecast(
 /// The viewer uses Gold (not the Inca's moneyless Mit'a).
 pub fn uses_gold(view: &PlayerView) -> bool {
     !no_gold(view, view.me)
+}
+
+/// The orders declare War on `team` this turn, whenever that War starts.
+pub fn war_queued(orders: &[Order], team: TeamId) -> bool {
+    orders
+        .iter()
+        .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
+}
+
+/// TS `warQueuedNow`: War on `team` is queued and starts this turn, so attacks on them land.
+pub fn war_queued_now(view: &PlayerView, orders: &[Order], team: TeamId) -> bool {
+    war_declaration(view, team).is_ok_and(|a| a.effective_turn == view.turn)
+        && war_queued(orders, team)
+}
+
+/// TS `queuedWarTeams`: the teams this turn's queued War declarations put at War before the attacks resolve (#2099):
+/// each surprise war's target and the allies who defend it at once.
+pub fn queued_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<TeamId> {
+    let mut out = Vec::new();
+    for o in orders {
+        let Order::DeclareWar { against, .. } = *o else {
+            continue;
+        };
+        if out.contains(&against) || !war_queued_now(view, orders, against) {
+            continue;
+        }
+        out.push(against);
+        if let Ok(a) = war_declaration(view, against) {
+            for w in &a.new_wars {
+                if w.enemy == view.team && !out.contains(&w.team) {
+                    out.push(w.team);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// TS `withQueuedWars`: `view` with this turn's queued surprise wars in force (core `project_wars_on_view`), or None
+/// when none is queued.
+pub fn with_queued_wars(view: &PlayerView, orders: &[Order]) -> Option<PlayerView> {
+    let teams = queued_war_teams(view, orders);
+    (!teams.is_empty()).then(|| {
+        let mut v = view.clone();
+        legatum_core::forecast::project_wars_on_view(&mut v, &teams);
+        v
+    })
 }
 
 /// The declaration an attack on `team` needs (TS `warDeclaration`): the plain one, or the paid breach when a

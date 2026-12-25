@@ -7,11 +7,13 @@
 // the painting is Decide later.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
+import { keepWhole } from '../../../celebrate/alarms';
 import { queueDiplomacy, relationWith, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, type ForYou } from '../../../diplomacyTerms';
-import { empireMembers, empireTitle } from '../../../empires';
+import { empireMembers, empireTitle, UNKNOWN_EMPIRE, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
+import { withThe } from '../../../resources';
 import { useGame } from '../../../store';
 import type { Order, PeaceProposal, PlayerView, TeamId } from '../../../types';
 import { armyRows, warFacts, warPlateTerms } from '../../../warPlate';
@@ -20,6 +22,7 @@ import { Portrait } from './parts';
 
 /** "At Peace since turn 12", "Allied since turn 40", "At War since turn 8". */
 function since(view: PlayerView, team: TeamId): string | null {
+  if (unmetTeam(view, team)) return 'Not met yet';
   const r = relationWith(view, team);
   if (!r) return null;
   return `${r.state === 'Alliance' ? 'Allied' : `At ${r.state}`} since turn ${r.effective_turn}`;
@@ -52,7 +55,9 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
   const later = useRef<HTMLButtonElement>(null);
   useEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
   const lead = empireMembers(view, team)[0];
-  const art = lead ? largePortraitUrl(lead.faction) : null;
+  // An empire you haven't met (a race alarm, or War on a city of theirs in the fog) is the "?" disc, never its leader.
+  const unmet = unmetTeam(view, team);
+  const art = lead && !unmet ? largePortraitUrl(lead.faction) : null;
   const rows = plain ? null : armyRows(view, team, armyTeams);
   const kicker = kickerText ?? since(view, team);
   const facts = plain ? [] : extraFacts(view, team);
@@ -62,17 +67,17 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
     </button>}
     <div className="m-vr-body m-ep-body">
       <header className="m-ep-hero m-war-hero">
-        {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
+        {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} unmet={unmet} size={48} /></span>}
         <div className="m-ep-title">
           {kicker && <p className="m-war-kicker">{kicker}</p>}
-          <h1>{title}</h1>
+          <h1>{keepWhole(title)}</h1>
         </div>
       </header>
       {facts.length > 0 && <p className="m-vr-why">{facts.join(' · ')}</p>}
       {children}
       {rows && <dl className="m-war-army" aria-label="Army points">
         <dt><Icon name="title-strongest-army" size={16} /> Army points</dt>
-        {rows.map((r) => <dd key={r.name} className={r.you ? 'you' : undefined}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
+        {rows.map((r) => <dd key={r.team} className={r.you ? 'you' : undefined}><span>{keepWhole(r.name)}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
       </dl>}
     </div>
     <footer className="m-vr-dock"><div className="m-vr-dock-row">{dock}</div></footer>
@@ -86,7 +91,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => { keep.current?.focus({ preventScroll: true }); feel.sheet(); }, [team]);
   const t = warPlateTerms(view, team, { attackText, allies, orders });
-  const name = empireTitle(view, team);
+  const name = unmetTeam(view, team) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team));
   const atWar = relationWith(view, team)?.state === 'War';
   const ok = !!t.action && !t.action.blocked_reason;
   const unavailable = atWar ? `You are already at War with ${name}.` : t.action?.blocked_reason ?? 'War is unavailable now.';
@@ -127,13 +132,13 @@ export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView;
     feel.commit();
     onClose();
   };
-  return <Plate view={view} team={team} label={`Peace talks with ${name}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
+  return <Plate view={view} team={team} label={`Peace talks with ${withThe(name)}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
     dock={<>
       {decline && <button type="button" className="m-btn grow" data-testid="peace-refuse" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Refuse, fight on</button>}
       {accept && <button type="button" className="m-btn pri grow" data-testid="peace-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>Accept Peace</button>}
     </>}>
     <ul className="m-war-rows" aria-label="What Peace means for you">
-      <Row icon="fortify">Ends only your war with {name}.{others ? ' Your other wars continue.' : ''}</Row>
+      <Row icon="fortify">Ends only your war with {withThe(name)}.{others ? ' Your other wars continue.' : ''}</Row>
       {offerForecast(proposal, view, accept).map((l) => <Row key={l.text} icon={l.icon ?? TONE_ICON[l.tone]} bad={l.tone === 'cost'}>{l.text}{/[.!?]$/.test(l.text) ? '' : '.'}</Row>)}
     </ul>
     {accept?.blocked_reason && <p className="m-vr-why" data-testid="peace-blocked">Can’t accept now: {accept.blocked_reason}</p>}

@@ -11,9 +11,12 @@ import { HEX_W, ROW_H } from './grid';
 
 const W = 44;
 const H = 28;
+/** Relief pixels per world unit: a little above the overview scale (0.3) the backdrop is painted at. At the game map's 2, the ranges took over 10 s to fill in on a slow machine. */
+const BACKDROP_RELIEF = 0.5;
 
 let world: PlayerView | null = null;
-function backdropView(): PlayerView {
+/** Not a game: only what the land painter reads. A field it starts to read must be added here (the cast hides it). */
+export function backdropView(): PlayerView {
   if (world) return world;
   const setup = JSON.parse(Game.standard_setup('771934', 'India', 'India', 'P0', 'P1'));
   setup.width = W; setup.height = H;
@@ -36,7 +39,7 @@ function backdropView(): PlayerView {
     }
     cities.push({ id: owner, owner, name: '', pos, population: 4 + (owner % 3), hp: 200, max_hp: 200, strength: 20, is_capital: true, walls: false, great_works: [], visible: true, detail: null });
   });
-  world = { width: W, height: H, tiles, cities, units: [], me: 0 } as unknown as PlayerView;
+  world = { width: W, height: H, tiles, cities, units: [], players: [], me: 0 } as unknown as PlayerView;
   return world;
 }
 
@@ -54,7 +57,7 @@ export function WorldBackdrop() {
     // Target TerrainCache's OVERVIEW mip (0.3): behind the parchment veil it renders the entire world
     // in 2 chunks (~100ms) at any viewport size, eliminating progressive chunk-boundary seams.
     const dpr = Math.min(1, 0.3 / initZoom);
-    const cache = new TerrainCache(view, MAP_STYLES.atlas, dpr);
+    const cache = new TerrainCache(view, MAP_STYLES.atlas, dpr, undefined, false, BACKDROP_RELIEF);
     let raf = 0;
     const reveal = () => {
       window.clearTimeout(revealTimer);

@@ -7,9 +7,10 @@
 //! (`rules::actions::ActionsView`, `goals::spec`); this is only what the screens say about it.
 
 use crate::diplomacy::verb_for;
-use crate::founding::empire_of_player;
+use crate::founding::{empire_if_met, empire_of_player};
 use crate::pickers::{item_name, unit_name};
 use crate::plan::effective_production;
+use crate::report::{cap, with_the};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::orders::Action;
 use legatum_core::view::PlayerView;
@@ -459,9 +460,10 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             line: if held {
                 format!("It stands in {}", standing.name)
             } else {
-                let holder = empire_of_player(view, standing.holder);
+                let holder = empire_if_met(view, standing.holder);
                 format!(
-                    "{holder} {} it in {}. Retake the city.",
+                    "{} {} it in {}. Retake the city.",
+                    cap(&with_the(&holder)),
                     verb_for(&holder, "hold"),
                     standing.name
                 )

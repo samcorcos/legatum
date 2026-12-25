@@ -6,5 +6,5 @@ export function ReclaimSeatButton() {
   const busy = useGame((s) => s.busy);
   const reclaim = useGame((s) => s.reclaimOnlineSeat);
   if (!allowed) return null;
-  return <button className="btn" disabled={!!busy} onClick={reclaim}>Reclaim my seat</button>;
+  return <button className="btn primary" disabled={!!busy} onClick={reclaim}>Reclaim my seat</button>;
 }

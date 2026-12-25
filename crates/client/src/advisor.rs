@@ -3,7 +3,7 @@
 //! it rings. Mirrors the core of `app/src/ui/advisorModel.ts::advisorSuggestion` (the turn report
 //! and how-to-win lessons, the turn's decisions in the order the turn asks for them, End turn) and
 //! its `advisorWhy` reasons, worded for the native controls: taps on the map, the turn button in
-//! the dock's bottom-right slot, the research line at the top, the city page and the pickers.
+//! the dock's bottom-right slot, the research button at the top, the city page and the pickers.
 //!
 //! Not ported yet (the web still teaches them): strategy tips (`advisorTips.ts`), optional
 //! lessons (`advisorDiscovery.ts`), the new-era card, supporting a city, occupation locks,
@@ -15,7 +15,7 @@
 //! `advisor_orders` does), so this stays a pure function of what is on screen.
 
 use crate::pickers::{item_name, unit_name};
-use crate::plan::{Decision, effective_research_queue, pending_decisions, unit_action};
+use crate::plan::{Decision, pending_decisions, research_chosen, unit_action, wonder_elsewhere};
 use crate::rel::team_of;
 use legatum_core::data::{attacks_in_melee, building_stats_for, tech_name};
 use legatum_core::view::{CityView, PlayerView, UnitView};
@@ -97,13 +97,17 @@ impl AdvisorMemory {
 pub enum Control {
     /// The turn button, bottom right ("Choose production", "End turn").
     Turn,
-    /// The research line on the top bar.
+    /// The research button on the top bar.
     Research,
-    /// The game menu, top right.
-    Menu,
-    /// A research picker row (`value`: the technology).
+    /// The turn's number, bottom left: it opens This turn.
+    ThisTurn,
+    /// A technology on the Research page (`value`: the technology).
     Tech,
-    /// A production picker row (`value`: the item).
+    /// The Research button of the technology whose details are open.
+    StartResearch,
+    /// Build, in a build's details on the Production page.
+    StartBuild,
+    /// A row of the Production page (`value`: the item).
     Build,
     /// The city page's Choose production / Change production, bottom right.
     ChangeProduction,
@@ -165,9 +169,13 @@ pub struct Screen {
     pub selected_unit: Option<UnitId>,
     /// Your city's page is open.
     pub city_page: Option<CityId>,
-    /// A production picker is open for this city.
+    /// The Production page is open for this city.
     pub production_picker: Option<CityId>,
     pub research_picker: bool,
+    /// The technology whose details the Research page shows.
+    pub tech_open: Option<TechId>,
+    /// The build whose details the Production page shows.
+    pub build_open: Option<ProductionItem>,
     pub report_open: bool,
     /// The victory race or a rival's page is open: none of the advisor's steps can be done there.
     pub rivals_open: bool,
@@ -175,6 +183,16 @@ pub struct Screen {
     pub war_prompt: bool,
     /// A previewed move or attack, waiting for a second tap or its button.
     pub preview: Option<(UnitId, Hex)>,
+}
+
+/// The same build, on any tile: the player may move the advised one to another.
+fn same_build(a: ProductionItem, b: ProductionItem) -> bool {
+    use ProductionItem::{Improvement, Wonder};
+    match (a, b) {
+        (Wonder { building: a, .. }, Wonder { building: b, .. }) => a == b,
+        (Improvement { improvement: a, .. }, Improvement { improvement: b, .. }) => a == b,
+        _ => a == b,
+    }
 }
 
 impl Screen {
@@ -201,6 +219,18 @@ pub struct AdvisorInput<'a> {
 
 const RESEARCH_FALLBACK: &str = "Research gives your empire new choices.";
 const PAN_HINT: &str = "Drag to move the map. Pinch to zoom.";
+/// A target with no name of its own.
+const RINGED_TILE: &str = "the tile the advisor rings";
+
+/// "tap the Archer again": the second tap on a previewed target. By then the ring is on the strip's button.
+fn tap_again(target: &str) -> String {
+    let target = if target == RINGED_TILE {
+        "that tile"
+    } else {
+        target
+    };
+    format!("tap {target} again")
+}
 
 fn tile(hex: Hex) -> Option<AdvisorTarget> {
     Some(AdvisorTarget::Tile { hex })
@@ -498,7 +528,7 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
 /// TS `advisorWhy` for a production choice.
 pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&ProductionItem>) -> String {
     let Some(item) = item else {
-        return format!("{} needs a build to use its Production.", city.name);
+        return format!("{} needs something to build.", city.name);
     };
     let f = faction(view);
     match *item {
@@ -541,9 +571,14 @@ pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&Producti
                 Some(f),
             );
             let blocked = city.detail.as_ref().is_some_and(|d| d.walls_blocked);
-            if matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls) && blocked {
+            let work = match building {
+                BuildingKind::Walls | BuildingKind::UpgradeWalls => Some(walls.clone()),
+                BuildingKind::WallsOfConstantinople => Some(item_name(item, Some(f))),
+                _ => None,
+            };
+            if let Some(work) = work.filter(|_| blocked) {
                 return format!(
-                    "No {walls} work can finish while {} is under attack. Production waits.",
+                    "No {work} work can finish while {} is under attack. Production waits.",
                     city.name
                 );
             }
@@ -754,6 +789,13 @@ fn city_suggestion(
             0,
         )
     };
+    let (mut steps, mut current) = (steps, current);
+    if item.is_some() {
+        steps.push(step("Tap Build.", control(Control::StartBuild)));
+        if screen.production_picker == Some(city.id) && screen.build_open.is_some() {
+            current = steps.len() - 1;
+        }
+    }
     let title = match (&name, grow) {
         (_, true) => format!("Grow {}", city.name),
         (Some(n), _) => format!("{verb} {n} in {}", city.name),
@@ -782,7 +824,7 @@ fn research_suggestion(
         step("Tap Choose research.", control(Control::Turn))
     } else {
         step(
-            "Tap the research line at the top.",
+            "Tap the round research button at the top.",
             control(Control::Research),
         )
     };
@@ -793,6 +835,10 @@ fn research_suggestion(
         ),
         None => step("Choose a technology.", None),
     };
+    let mut steps = vec![open, pick];
+    if tech.is_some() {
+        steps.push(step("Tap Research.", control(Control::StartResearch)));
+    }
     Suggestion {
         id: "research".into(),
         title: tech.map_or_else(
@@ -801,8 +847,17 @@ fn research_suggestion(
         ),
         why: tech.map_or_else(|| RESEARCH_FALLBACK.into(), |t| research_why(view, t)),
         detail: None,
-        steps: vec![open, pick],
-        current: usize::from(input.screen.research_picker),
+        steps,
+        current: match input.screen {
+            Screen {
+                research_picker: false,
+                ..
+            } => 0,
+            Screen {
+                tech_open: None, ..
+            } => 1,
+            _ => 2,
+        },
         acknowledge: false,
     }
 }
@@ -910,7 +965,7 @@ fn unit_suggestion(
             let target = match (city, enemy) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the tile the advisor rings".into(),
+                _ => RINGED_TILE.into(),
             };
             let why = move_why(view, unit, at);
             let supported = (!attack).then(|| supported_city(view, unit, at)).flatten();
@@ -928,7 +983,7 @@ fn unit_suggestion(
                     vec![
                         step(format!("Tap {target}."), tile(at)),
                         step(
-                            format!("Tap {button}, or tap {target} again."),
+                            format!("Tap {button}, or {}.", tap_again(&target)),
                             control(Control::Confirm),
                         ),
                     ],
@@ -938,7 +993,14 @@ fn unit_suggestion(
             Some(base(
                 title,
                 why,
-                vec![step(format!("Tap {target} twice."), tile(at))],
+                vec![step(
+                    if attack {
+                        format!("Tap {target} twice.")
+                    } else {
+                        format!("Tap twice on {target}.")
+                    },
+                    tile(at),
+                )],
                 current,
             ))
         }
@@ -983,7 +1045,7 @@ fn unit_suggestion(
             ) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the tile the advisor rings".into(),
+                _ => RINGED_TILE.into(),
             };
             let title = format!("Fire with your {name}");
             let why = "A ranged attack hits without moving and takes no damage back.".to_string();
@@ -1004,7 +1066,7 @@ fn unit_suggestion(
                     vec![
                         step(format!("Tap {target}."), tile(at)),
                         step(
-                            format!("Tap Ranged Attack, or tap {target} again."),
+                            format!("Tap Ranged Attack, or {}.", tap_again(&target)),
                             control(Control::Confirm),
                         ),
                     ],
@@ -1104,15 +1166,19 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     if screen.report_open || screen.rivals_open || screen.war_prompt {
         return None;
     }
-    if view.turn > 1 && !memory.seen("report") && !screen.picker_open() {
+    if view.turn > 1
+        && !memory.seen("report")
+        && !screen.picker_open()
+        && screen.city_page.is_none()
+    {
         return Some(Suggestion {
             id: "report".into(),
             title: "Read the Turn report".into(),
             why: "The Turn report lists battles, discoveries and failed orders.".into(),
             detail: None,
             steps: vec![step(
-                "Tap the menu, then Turn report.",
-                control(Control::Menu),
+                "Tap the turn number, then Turn report.",
+                control(Control::ThisTurn),
             )],
             current: 0,
             acknowledge: true,
@@ -1147,21 +1213,22 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         }
         s
     };
-    // Follow the screen: the open picker, page or selected unit is the decision in hand. An open picker covers the
-    // rest, so nothing else is in hand, or taught, until it closes.
+    // Follow the screen: the open picker, page or selected unit is the decision in hand. An open picker or a city's
+    // page covers the map and the turn button, so nothing else is in hand, or taught, until it closes.
     let picker_open = screen.picker_open();
+    let covered = picker_open || screen.city_page.is_some();
     let in_hand = |d: &Decision| match d {
         Decision::Research { .. } => screen.research_picker,
         Decision::City { id, .. } => {
             screen.production_picker == Some(*id) || (!picker_open && screen.city_page == Some(*id))
         }
-        Decision::Unit { id, .. } => !picker_open && screen.selected_unit == Some(*id),
+        Decision::Unit { id, .. } => !covered && screen.selected_unit == Some(*id),
         Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
     };
     let ordered = decisions
         .iter()
         .filter(|d| in_hand(d))
-        .chain(decisions.iter().filter(|d| !picker_open && !in_hand(d)));
+        .chain(decisions.iter().filter(|d| !covered && !in_hand(d)));
     for d in ordered {
         match d {
             Decision::City { id, .. } => {
@@ -1180,6 +1247,19 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                // One world wonder at a time: with another city's queued, the planned one can't be built.
+                let item = item.filter(|i| {
+                    !legatum_core::data::is_great_work_item(*i)
+                        || !wonder_elsewhere(view, orders, *id)
+                });
+                // Reading about another build: nothing on that page is the step to take.
+                if screen.production_picker == Some(*id)
+                    && screen
+                        .build_open
+                        .is_some_and(|b| !item.is_some_and(|i| same_build(b, i)))
+                {
+                    continue;
+                }
                 return Some(pan_hint(city_suggestion(
                     input,
                     &decisions,
@@ -1189,9 +1269,11 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                 )));
             }
             Decision::Research { .. } => {
-                if skipped("research")
-                    || !effective_research_queue(orders, &view.research).is_empty()
-                {
+                // The free technologies come first: one of them may be the technology this would name.
+                let free_first = decisions
+                    .iter()
+                    .any(|d| matches!(d, Decision::FreeTechs { .. }));
+                if skipped("research") || research_chosen(view, orders) || free_first {
                     continue;
                 }
                 let tech = plan.and_then(|p| {
@@ -1201,6 +1283,13 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                // The plan does not know which free technologies were just chosen: one of those is not to be researched.
+                let chosen = crate::goals::ordered_free_techs(orders).unwrap_or_default();
+                let tech = tech.filter(|t| !chosen.contains(t));
+                // Reading about another technology: nothing on that page is the step to take.
+                if screen.research_picker && screen.tech_open.is_some_and(|t| Some(t) != tech) {
+                    continue;
+                }
                 return Some(pan_hint(research_suggestion(input, &decisions, d, tech)));
             }
             Decision::Unit { id, .. } => {
@@ -1236,7 +1325,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             Decision::Air { .. } => continue,
         }
     }
-    if picker_open || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
+    if covered || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
         return None;
     }
     Some(Suggestion {

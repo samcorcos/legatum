@@ -6,6 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { HoldStrips } from './VpHoldings';
 import { keepNameTogether } from './nameWrap';
 import { ObjectiveSheet } from './ObjectiveSheet';
+import { empireTitle } from '../empires';
 import { captureHoldLine, holdSources } from '../holdSources';
 import { useGame } from '../store';
 import { withV2 } from '../test/vpV2Fixture';
@@ -93,11 +94,11 @@ it('shows team VP over its first member and hold turns in that head', () => {
   expect(mine).toHaveLength(team.members.length);
   expect(sheet().querySelectorAll('.sl-col.mine')).toHaveLength(1);
   expect(mine[0].querySelector('.sl-col-vp')!.textContent).toBe(`${team.target}/${team.target} VP`);
-  expect(mine[0].querySelector('.sl-hold')!.textContent).toContain('Your team wins in 6');
+  expect(mine[0].querySelector('.sl-hold')!.textContent).toBe('Wins in 6');
   for (const other of mine.slice(1)) expect(other.querySelector('.sl-col-vp')!.textContent).toBe(`${team.target}/${team.target} VP`);
   // The last turn of the hold reads "now", never "in 0".
   act(() => useGame.setState({ views: [{ ...v, standings: v.standings.map((r) => r.team === v.team ? { ...r, victory_hold: { turns_held: 10, turns_needed: 10 } } : r) }] }));
-  expect(sheet().querySelector('.sl-col.own-team .sl-hold')!.textContent).toBe('Your team wins now');
+  expect(sheet().querySelector('.sl-col.own-team .sl-hold')!.textContent).toBe('Wins now');
 });
 
 it('an Age scored with a card no longer drawn shows a token beside "scored", never an empty socket', () => {
@@ -225,10 +226,10 @@ it('links only scored, known locations and closes the ledger before centering th
 
 it('distinguishes taking the last point from reducing a margin and hides unknown locations', () => {
   const { view, rival, city, standing } = rivalHold();
-  expect(captureHoldLine(view, city)).toContain('9/10). The count would reset');
+  expect(captureHoldLine(view, city)).toBe(`Capture takes 1 VP from ${empireTitle(view, rival.team)}, leaving 9 of 10. Their countdown resets unless they score this turn.`);
   standing.vp++;
   rival.vp_sources.push([{ kind: 'EraObjective', era: 3 }, 1]);
-  expect(captureHoldLine(view, city)).toContain('10/10). The count would continue');
+  expect(captureHoldLine(view, city)).toMatch(/, leaving 10 of 10\. Their countdown continues\.$/);
   view.cities = [];
   expect(holdSources(view, rival.team)?.stakes[0]).toEqual({ name: 'Captured capital', vp: 1, at: undefined });
   expect(captureHoldLine(view, city)).toBeNull();
@@ -253,7 +254,7 @@ it('counts earned points from eliminated teammates and combines two stakes at on
   view.tiles = [{ ...view.tiles[0]!, owner: rival.id, landmark: { of: rival.id, building: 'GreatLibrary', city: city.id } }];
   standing.vp = 12;
   expect(holdSources(view, rival.team)?.secured).toBe(10);
-  expect(captureHoldLine(view, city)).toContain('2 VP (down to 10/10). The count would continue');
+  expect(captureHoldLine(view, city)).toMatch(/ takes 2 VP from .+, leaving 10 of 10\. Their countdown continues\.$/);
   act(() => root.render(<ObjectiveSheet />));
   expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('Enough VP are permanent');
 });

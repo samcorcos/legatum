@@ -145,19 +145,19 @@ describe('carry-assets', () => {
     /** Build with one kept page (old.js -> screen.css -> paper.webp) whose styles the live site has lost. */
     async function carry(fallback, own = {}) {
       const live = await deployment({ 'asset-history.json': '{"files":{}}', 'assets/old.js': preload });
-      const old = await deployment(fallback);
+      const old = await Promise.all([fallback].flat().map(deployment));
       const dist = site({ 'index.html': '<script src="./assets/current.js"></script>', 'assets/current.js': 'export {}', ...own });
       mkdirSync(join(dist, 'v/old'), { recursive: true });
       writeFileSync(join(dist, 'v/old/index.html'), '<base href="../../"><script src="./assets/old.js"></script>');
       try {
         const out = await promisify(execFile)(process.execPath,
-          [join(tools, 'carry-assets.mjs'), dist, '--from', live.url, '--fallback', old.url],
+          [join(tools, 'carry-assets.mjs'), dist, '--from', live.url, ...old.flatMap(o => ['--fallback', o.url])],
           { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } });
         const read = (f) => existsSync(join(dist, 'assets', f)) ? readFileSync(join(dist, 'assets', f), 'utf8') : null;
-        return { ...out, hits: old.hits, css: read('screen.css'), art: read('paper.webp'), checked: check(dist),
+        return { ...out, hits: old.flatMap(o => o.hits), css: read('screen.css'), art: read('paper.webp'), checked: check(dist),
           history: JSON.parse(readFileSync(join(dist, 'asset-history.json'), 'utf8')) };
       } finally {
-        live.close(); old.close();
+        live.close(); old.forEach(o => o.close());
         rmSync(dist, { recursive: true, force: true });
       }
     }
@@ -171,6 +171,11 @@ describe('carry-assets', () => {
       expect(r.history.unavailable).toEqual([]);
       expect(Object.keys(r.history.files)).toContain('assets/screen.css');
       expect(r.checked.stderr).toBe('');
+    });
+
+    it('asks the next fallback for what the first one lacks', async () => {
+      const r = await carry([{ 'assets/paper.webp': 'first' }, { 'assets/screen.css': css, 'assets/paper.webp': 'second' }]);
+      expect([r.css, r.art]).toEqual([css, 'first']);
     });
 
     it('never replaces a file of this build', async () => {

@@ -8,9 +8,10 @@
 //! card's `canRename`.
 
 use crate::doomed::{can_shoot, shot_clear};
-use crate::path::{PathStep, TurnStart, ViewCost, find_path, path_turns};
+use crate::path::{PathStep, TurnStart, ViewCost, path_turns};
 use crate::plan::pending_unit_order;
-use crate::rel::{BorderSteps, at_war};
+use crate::rel::at_war;
+use crate::route::{RouteOptions, preview_route_with};
 use legatum_core::view::{AircraftView, CityView, PlayerView, UnitView};
 use legatum_core::{Automation, CityId, Hex, Order, UnitId, VeteranPerk};
 use serde::Serialize;
@@ -253,12 +254,39 @@ pub fn exploring_units(view: &PlayerView, orders: &[Order]) -> Vec<UnitId> {
     out
 }
 
-/// TS `waypointRoute`: the unit's queued exact route, if it has one.
-pub fn waypoint_route(orders: &[Order], unit: UnitId) -> Option<&[Hex]> {
+/// TS `waypointRoute`: the route a stop is added to. The unit's queued exact route, or a queued move to a tile next to
+/// `unit` (a one-tile move is queued as `MoveUnit`) as a route of that one tile, so adding a stop keeps the move the
+/// player gave.
+pub fn waypoint_route(orders: &[Order], unit: &UnitView) -> Option<Vec<Hex>> {
     orders.iter().find_map(|o| match o {
-        Order::MoveUnitPath { unit: u, path, .. } if *u == unit => Some(path.as_slice()),
+        Order::MoveUnitPath { unit: u, path, .. } if *u == unit.id => Some(path.clone()),
+        Order::MoveUnit { unit: u, to } if *u == unit.id && unit.pos.distance(*to) == 1 => {
+            Some(vec![*to])
+        }
         _ => None,
     })
+}
+
+/// A route of stops ending on `end` ends in an attack, so no stop is added to it (TS `addWaypointSelected`): an enemy
+/// there, counting a War declared this turn, which is only queued while the view still says Peace (TS `enemyAt` on
+/// `withQueuedWars`). A teammate's, an ally's or a team at Peace's tile is no attack.
+pub fn route_ends_in_attack(view: &PlayerView, orders: &[Order], end: Hex) -> bool {
+    match crate::diplomacy::with_queued_wars(view, orders) {
+        Some(v) => crate::intent::enemy_at(&v, end),
+        None => crate::intent::enemy_at(view, end),
+    }
+}
+
+/// TS `queuedAttack`: where the unit's queued move attacks (a War declared this turn counts), if it does. A stop is
+/// refused on it, whether it is a route or a move to a tile further off (a move onto a team at Peace is queued as a
+/// plain `MoveUnit` once War on them is declared), so Shift+right-click never replaces the attack.
+pub fn queued_attack(view: &PlayerView, orders: &[Order], unit: UnitId) -> Option<Hex> {
+    match crate::plan::pending_unit_order(orders, unit)? {
+        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => {
+            route_ends_in_attack(view, orders, *to).then_some(*to)
+        }
+        _ => None,
+    }
 }
 
 /// TS `joinRoute`: `route` then `leg`, cut back wherever it comes back to a tile it already
@@ -278,17 +306,30 @@ pub fn join_route(from: Hex, route: &[Hex], leg: &[Hex]) -> Vec<Hex> {
     out
 }
 
-/// The next leg of a route with stops: the cheapest way for `unit` from `from` (the end of its
-/// route so far) to `to`, without the start tile (TS `previewPath` from the route's end).
-pub fn route_leg(view: &PlayerView, unit: &UnitView, from: Hex, to: Hex) -> Option<Vec<Hex>> {
-    let border = BorderSteps::new(view, unit.kind);
-    let cost = ViewCost::new(view, unit);
-    let terrain = |h: Hex, prev: Option<Hex>| cost.cost(h, prev);
-    find_path(view, &border, from, to, &terrain).filter(|p| !p.is_empty())
+/// The next leg of a route with stops, without its start tile: from the end of `base` (the route so far) to `to`,
+/// planned round units like any route (TS `commands.ts::addWaypointSelected`: `previewPath(view, end, to, others,
+/// unit, { clears })`). With no route so far it is the first stop, planned as a move is (TS `moveSelected(to, true)`:
+/// round known enemy reach too). `orders` are this turn's; the unit's own is left out, as the leg replaces it.
+pub fn route_leg(
+    view: &PlayerView,
+    orders: &[Order],
+    unit: &UnitView,
+    base: &[Hex],
+    to: Hex,
+) -> Option<Vec<Hex>> {
+    let others = crate::marks::others(orders, unit.id);
+    let options = match base.last() {
+        Some(&end) => RouteOptions::leg(end),
+        None => RouteOptions::player(),
+    };
+    preview_route_with(view, &others, unit.id, to, &options)
+        .path
+        .filter(|p| !p.is_empty())
 }
 
-/// The turns along an exact route the unit follows as given (a route with stops), for the map's
-/// route marks: the same split as a previewed route's (`planTurns`).
+/// The turns along an exact route the unit follows as given, with no friends crossed (TS `planTurns` without
+/// `crossable`): for a route of stops the planner refuses to preview (it ends on an ally or a closed city), which
+/// `MapCards.tsx` still draws.
 pub fn route_steps(view: &PlayerView, unit: &UnitView, path: &[Hex]) -> Vec<PathStep> {
     let cost = ViewCost::new(view, unit);
     let terrain = |h: Hex, prev: Option<Hex>| cost.cost(h, prev);
@@ -594,30 +635,39 @@ mod tests {
             Some("Already at full health: nothing to heal.")
         );
         u.hp = 55;
-        u.resting_heal = Some(Breakdown {
-            total: 0,
-            parts: vec![("Closed foreign territory".into(), 0)],
-        });
+        u.resting_heal = Some(
+            Breakdown {
+                total: 0,
+                parts: vec![("Closed foreign territory".into(), 0)],
+            }
+            .into(),
+        );
         assert!(
             heal_blocker(&u)
                 .unwrap()
                 .starts_with("Closed foreign territory")
         );
         assert_eq!(turns_to_heal(&u), None);
-        u.resting_heal = Some(Breakdown {
-            total: 15,
-            parts: vec![("Home territory".into(), 15)],
-        });
+        u.resting_heal = Some(
+            Breakdown {
+                total: 15,
+                parts: vec![("Home territory".into(), 15)],
+            }
+            .into(),
+        );
         assert_eq!(heal_blocker(&u), None);
         assert_eq!(turns_to_heal(&u), Some(3));
         assert_eq!(
             heal_forecast(&u).as_deref(),
             Some("Heals 15 health a turn in your territory: full in 3 turns.")
         );
-        u.resting_heal = Some(Breakdown {
-            total: 25,
-            parts: vec![("Neutral land".into(), 10), ("Castrum".into(), 15)],
-        });
+        u.resting_heal = Some(
+            Breakdown {
+                total: 25,
+                parts: vec![("Neutral land".into(), 10), ("Castrum".into(), 15)],
+            }
+            .into(),
+        );
         assert_eq!(
             heal_forecast(&u).as_deref(),
             Some("Heals 25 health a turn here (Neutral land +10, Castrum +15): full in 2 turns.")

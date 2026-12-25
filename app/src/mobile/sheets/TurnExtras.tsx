@@ -3,7 +3,7 @@
 // line with where or the one fact that matters. The rules are shared with desktop (goalActionModel.ts, onlineSeats.ts).
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
-import { empireOfPlayer } from '../../empires';
+import { empireOfPlayer, unmetPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { clearAction } from '../../goalActions';
 import { goalRow } from '../../goalActionModel';
@@ -88,7 +88,7 @@ function goalProgress(view: PlayerView, kind: string): string | null {
 
 /** A seat's second line: its empire, its connection and its orders this turn; your own row names only your empire. */
 export function seatLine(row: SeatRow, view: PlayerView): string {
-  const empire = view.players.some((p) => p.id === row.player) ? empireOfPlayer(view, row.player) : null;
+  const empire = !view.players.some((p) => p.id === row.player) ? null : unmetPlayer(view, row.player) ? 'Unknown empire' : empireOfPlayer(view, row.player);
   if (row.me) return empire ?? row.ownName ?? '';
   return [empire, row.conn, `${row.orders} ${row.orders === 1 ? 'order' : 'orders'}`].filter(Boolean).join(' · ');
 }
@@ -100,7 +100,7 @@ const seatArmedLine = (row: SeatRow) => row.canOpen ? `Tap Open seat again: anot
 function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; disabled: boolean; onDo: () => void }) {
   const two = useTwoTap();
   const armed = two.armed !== null;
-  const away = row.status.startsWith('Away');
+  const away = !!row.status?.startsWith('Away');
   const free = !row.me && !row.connected && row.conn === 'open';
   const status = free ? 'Free seat' : row.status;
   const open = row.canOpen;
@@ -108,7 +108,7 @@ function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; d
     <div className={`m-row m-seat${row.me ? ' me' : ''}${armed ? ' armed' : ''}`}>
       <Portrait url={row.faction ? leaderPortraitUrl(row.faction) : null} size={40} className="m-row-art" />
       <span className="m-row-text">
-        <span className="m-row-line"><b>{row.name}</b> <span className={`m-seat-status${row.ready ? ' ready' : ''}${away && !free ? ' away' : ''}`}>{row.ready && <Icon name="ui-check" size={12} />}{status}</span></span>
+        <span className="m-row-line"><b>{row.name}</b> {status && <span className={`m-seat-status${row.ready ? ' ready' : ''}${away && !free ? ' away' : ''}`}>{row.ready && <Icon name="ui-check" size={12} />}{status}</span>}</span>
         <small>{armed ? seatArmedLine(row) : seatLine(row, view)}</small>
       </span>
       {(row.canOpen || row.canRemove) && <button type="button" className={`m-link m-seat-act${open ? '' : ' m-danger'}${armed ? ' armed' : ''}`} disabled={disabled}

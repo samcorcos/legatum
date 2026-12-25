@@ -360,6 +360,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
         turns,
         supply_need: None,
         resource_blocker: None,
+        no_room: false,
         improvement: None,
         upkeep: None,
         wonder: None,
@@ -451,6 +452,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         turns,
         supply_need: None,
         resource_blocker: None,
+        no_room: false,
         improvement: None,
         upkeep: None,
         wonder: None,
@@ -625,7 +627,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
     let u = v2.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
     u.upgrade_cost = Some(100);
     u.upgrade_to = Some(UnitKind::Phalangite);
-    u.upgrade_breakdown = Some(breakdown(100));
+    u.upgrade_breakdown = Some(breakdown(100).into());
     let mut p2 = hard_byz_planner(&v2);
     p2.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
     p2.guard_capital();

@@ -1,30 +1,46 @@
 //! Paid reinforcements use the same combat forecasts as the human preview, on observed data.
 use legatum_core::combat::{self, CityTileDefender};
-use legatum_core::path::find_path;
+use legatum_core::path::find_path_by_index_within;
 use legatum_core::rules::movement::can_step;
 use legatum_core::view::{CityView, UnitView};
-use legatum_core::{AttackMode, Hex, PlayerView, UnitId, UnitKind, forecast_attack_mode};
+use legatum_core::{AttackMode, Hex, PlayerView, UnitId, UnitKind, forecast_attack_mode_quiet};
 
 /// Known path and this turn's replenished movement budget, for either side of a forecast.
 pub(crate) fn can_arrive(view: &PlayerView, unit: &UnitView, target: Hex) -> bool {
-    if unit.pos == target {
+    let dist = unit.pos.distance(target);
+    if dist == 0 {
         return true;
     }
-    if unit.pos.distance(target) > unit.max_moves {
+    if dist > unit.max_moves {
         return false;
     }
-    // find_path reads only the map's geometry; costs come from the closure.
+    if dist == 1 {
+        if view.index(unit.pos).is_none() {
+            return false;
+        }
+        let Some(cost) = view.tile(target).and_then(|t| t.move_cost()) else {
+            return false;
+        };
+        return can_step(unit.max_moves, unit.max_moves, cost);
+    }
+    let Some(goal_idx) = view.index(target) else {
+        return false;
+    };
+    // find_path_by_index_within reads only the map's geometry; costs come from the closure.
     let map = view.tiles.terrain_map(view.width, view.height);
-    let path = find_path(map, unit.pos, target, |h| {
-        if h != target
-            && view
+    let path = find_path_by_index_within(map, unit.pos, target, unit.max_moves, |_, bi| {
+        let cost = view.tiles[bi].move_cost()?;
+        if bi != goal_idx {
+            let h = map.hex_at(bi);
+            if view
                 .units
                 .iter()
                 .any(|u| u.military && u.id != unit.id && u.pos == h)
-        {
-            return None;
+            {
+                return None;
+            }
         }
-        view.tile(h)?.move_cost()
+        Some(cost)
     });
     let Some(path) = path else {
         return false;
@@ -153,7 +169,7 @@ fn city_risk_round(
             .filter(|(phase, _, _)| *phase == 1)
             .filter_map(|(_, enemy, _)| {
                 let at = projected.units.iter().find(|u| u.id == *enemy)?.pos;
-                let f = forecast_attack_mode(projected, shooter, at, AttackMode::Ranged)?;
+                let f = forecast_attack_mode_quiet(projected, shooter, at, AttackMode::Ranged)?;
                 Some((f.win_chance, f.expected_damage_to_defender, *enemy))
             })
             .max_by_key(|(win, damage, enemy)| (*win, *damage, std::cmp::Reverse(*enemy)));
@@ -173,7 +189,7 @@ fn city_risk_round(
         };
         projected.me = unit.owner;
         projected.team = projected.team_of(unit.owner);
-        let Some(forecast) = forecast_attack_mode(projected, attacker, city.pos, mode) else {
+        let Some(forecast) = forecast_attack_mode_quiet(projected, attacker, city.pos, mode) else {
             continue;
         };
         let guard = guard_at(projected);

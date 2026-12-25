@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { empireOfPlayer } from '../../empires';
 import { useGame } from '../../store';
+import { RemoteClient } from '../../remote';
 import { diplomacyState } from '../../test/diplomacyFixture';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { scorchedEarthState } from '../../test/goalActionsFixture';
@@ -68,6 +69,38 @@ it('armed in place, a second tap 80 ms later does not end the turn; one past the
   expect(endButton().textContent).toMatch(/^Tap again to/);
   tapAt(2400);
   expect(onClose).toHaveBeenCalled();
+});
+
+it('with the connection down, the end button neither looks armed nor asks for a second tap, and the timer note takes the date\'s place', () => {
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ client: new RemoteClient(0, 'Ana'), net: { status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open', turnSecondsLeft: 75 } });
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  tapAt(2000);
+  expect(endButton().classList.contains('armed')).toBe(true);
+  expect(host.querySelectorAll('header .m-mut')).toHaveLength(2);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'taken' } }));
+  expect(endButton().disabled).toBe(true);
+  expect(endButton().classList.contains('armed')).toBe(false);
+  expect(endButton().textContent).not.toContain('Tap again');
+  expect([...host.querySelectorAll('header .m-mut')].map((e) => e.textContent)).toEqual(['· Timer unavailable']);
+});
+
+it('with the connection down, Keep planning is off: Ready can only be taken back once the host hears it', () => {
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ ready: [true], client: new RemoteClient(0, 'Ana'), net: { status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open', turnSecondsLeft: 75 } });
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  const keep = () => [...host.querySelectorAll<HTMLButtonElement>('footer button, button')].find((b) => b.textContent === 'Keep planning')!;
+  expect(keep().disabled).toBe(false);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
+  expect(keep().disabled).toBe(true);
+  // Still planning: Next opens a decision while the app reconnects, but not once the connection is over.
+  act(() => useGame.setState({ ready: [false], net: { ...useGame.getState().net!, conn: 'reconnecting' } }));
+  const next = () => host.querySelector<HTMLButtonElement>('[data-primary-action]')!;
+  expect(next().textContent).toMatch(/^Next: /);
+  expect(next().disabled).toBe(false);
+  expect(host.querySelector<HTMLButtonElement>('[data-testid="phone-end-anyway"]')!.disabled).toBe(true);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
+  expect(next().disabled).toBe(true);
 });
 
 it('someone watching AI empires reads the whole view they picked, with no team to choose', () => {

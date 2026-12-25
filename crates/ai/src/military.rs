@@ -10,9 +10,11 @@ use legatum_core::data;
 use legatum_core::path::find_path;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
-    AttackMode, Faction, Hex, Order, TeamId, Terrain, UnitKind, forecast_attack_mode,
-    forecast_city_strike,
+    AttackMode, Faction, Hex, Order, TeamId, Terrain, UnitKind, forecast_attack_mode_quiet,
+    forecast_city_strike_quiet,
 };
+#[cfg(test)]
+use legatum_core::{forecast_attack_mode, forecast_city_strike};
 
 /// Army units this far from a threatened city are called back to defend it.
 pub(crate) const DEFEND_RADIUS: i32 = 6;
@@ -481,7 +483,7 @@ impl Planner<'_> {
             // ordinary strike and assault passes can stage there and keep their own timing.
             let blocked = c.pos.ring(1).into_iter().all(|h| {
                 v.index(h).is_none_or(|i| {
-                    self.ctx.land_region[i].is_none()
+                    !self.ctx.is_passable_land(i)
                         || self.ctx.move_cost(h).is_none()
                         || self.ctx.occupied[i]
                 })
@@ -564,7 +566,7 @@ impl Planner<'_> {
                 self.ctx.move_cost(h).is_some()
                     && !self.ctx.hostile_at[i]
                     && !self.ctx.neutral_at[i]
-                    && self.ctx.land_region[i].is_some()
+                    && self.ctx.is_passable_land(i)
             })
         };
         let starts: Vec<Hex> = city
@@ -1735,7 +1737,7 @@ impl Planner<'_> {
                 continue;
             }
             for home in &self.ctx.own_cities {
-                for h in home.pos.within(6) {
+                for h in home.pos.within_iter(6) {
                     if v.tile(h)
                         .is_some_and(|t| t.explored && t.owner == Some(p.id))
                     {
@@ -1750,8 +1752,7 @@ impl Planner<'_> {
         };
         // Look from the nearest tile we may stand on; at peace that is our side of the border.
         let Some(spot) = lead
-            .within(2)
-            .into_iter()
+            .within_iter(2)
             .filter(|h| {
                 v.tile(*h).is_some_and(|t| {
                     t.terrain.and_then(|t| t.move_cost()).is_some()
@@ -1859,8 +1860,7 @@ impl Planner<'_> {
     /// in place).
     fn out_of_city_range(&self, u: &UnitView, city: Option<&CityView>) -> Option<Hex> {
         u.pos
-            .within(u.max_moves)
-            .into_iter()
+            .within_iter(u.max_moves)
             .filter(|h| {
                 self.free_tile_for(u, *h)
                     && self.reaches_this_turn(u, *h)
@@ -1881,8 +1881,7 @@ impl Planner<'_> {
             .or_else(|| {
                 let c = city?;
                 u.pos
-                    .within(u.max_moves)
-                    .into_iter()
+                    .within_iter(u.max_moves)
                     .filter(|h| {
                         h.distance(c.pos) > u.pos.distance(c.pos)
                             && self.free_tile_for(u, *h)
@@ -1925,7 +1924,7 @@ impl Planner<'_> {
             let Some(city) = self.ctx.enemy_cities.iter().copied().find(|c| {
                 !fighting.contains(&v.team_of(c.owner))
                     && c.hp * 2 > c.max_hp
-                    && forecast_city_strike(v, c, u, u.pos).is_some()
+                    && forecast_city_strike_quiet(v, c, u, u.pos).is_some()
             }) else {
                 continue;
             };
@@ -1945,7 +1944,7 @@ impl Planner<'_> {
                 .enemy_cities
                 .iter()
                 .copied()
-                .find(|c| forecast_city_strike(self.view(), c, u, u.pos).is_some());
+                .find(|c| forecast_city_strike_quiet(self.view(), c, u, u.pos).is_some());
             let threatened = city.is_some() && {
                 let first = self.city_damage_now(u);
                 let mut after = u.clone();
@@ -2093,7 +2092,7 @@ impl Planner<'_> {
             && city_hp > 0;
         let volley: i32 = near.iter().filter_map(|u| {
             self.orders.iter().any(|o| matches!(o, Order::RangedAttack { unit, target } if *unit == u.id && *target == pos))
-                .then(|| forecast_attack_mode(&self.attack_view(), u.id, pos, AttackMode::Ranged))
+                .then(|| forecast_attack_mode_quiet(&self.attack_view(), u.id, pos, AttackMode::Ranged))
                 .flatten().map(|f| f.expected_damage_to_defender)
         }).sum();
         for u in self.free(&near) {
@@ -2223,17 +2222,18 @@ impl Planner<'_> {
 
     /// A tile the unit may stand on: not reserved, and not held by another friendly military
     /// unit or anything hostile.
+    #[inline]
     pub(crate) fn free_tile_for(&self, u: &UnitView, h: Hex) -> bool {
-        if h == u.pos {
-            return !self.mil_dest.contains(&h);
-        }
         let Some(i) = self.ctx.view.index(h) else {
             return false;
         };
+        if h == u.pos {
+            return !self.mil_dest.contains_index(i);
+        }
         !self.ctx.occupied[i]
-            && self.ctx.move_costs[i].is_some()
-            && self.ctx.reachable(u.pos, h)
-            && !self.mil_dest.contains(&h)
+            && self.ctx.move_costs[i] != 0
+            && !self.mil_dest.contains_index(i)
+            && self.ctx.reachable_to_index(u.pos, i)
     }
 
     pub(crate) fn hold_or_upgrade(&mut self, u: &UnitView) {
@@ -2421,9 +2421,12 @@ impl Planner<'_> {
                         continue;
                     }
                 }
-                if let Some(f) =
-                    forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Ranged)
-                {
+                if let Some(f) = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    u.id,
+                    target,
+                    AttackMode::Ranged,
+                ) {
                     *committed.entry(target).or_default() += f.expected_damage_to_defender;
                 }
                 self.mil_dest.insert(u.pos);
@@ -2433,7 +2436,8 @@ impl Planner<'_> {
     }
 
     fn ranged_action_value(&self, u: &UnitView, target: Hex) -> i32 {
-        let Some(f) = forecast_attack_mode(self.view(), u.id, target, AttackMode::Ranged) else {
+        let Some(f) = forecast_attack_mode_quiet(self.view(), u.id, target, AttackMode::Ranged)
+        else {
             return 0;
         };
         if let Some(e) = self.ctx.enemy_units.iter().find(|e| e.pos == target)
@@ -2547,7 +2551,7 @@ impl Planner<'_> {
                 continue;
             }
             if let Some(f) =
-                forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Ranged)
+                forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Ranged)
             {
                 *committed.entry(target).or_default() += f.expected_damage_to_defender;
             }
@@ -2560,8 +2564,12 @@ impl Planner<'_> {
         let mut committed = std::collections::BTreeMap::<Hex, i32>::new();
         for o in &self.orders {
             if let Order::RangedAttack { unit, target } = *o
-                && let Some(f) =
-                    forecast_attack_mode(&self.attack_view(), unit, target, AttackMode::Ranged)
+                && let Some(f) = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    unit,
+                    target,
+                    AttackMode::Ranged,
+                )
             {
                 *committed.entry(target).or_default() += f.expected_damage_to_defender;
             }
@@ -2627,7 +2635,7 @@ impl Planner<'_> {
                 continue;
             }
             let Some(f) =
-                forecast_attack_mode(&self.attack_view(), u.id, e.pos, AttackMode::Ranged)
+                forecast_attack_mode_quiet(&self.attack_view(), u.id, e.pos, AttackMode::Ranged)
             else {
                 continue;
             };
@@ -2686,8 +2694,12 @@ impl Planner<'_> {
             if c.hp <= 0 {
                 // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
                 if !automatic
-                    && let Some(f) =
-                        forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                    && let Some(f) = forecast_attack_mode_quiet(
+                        &self.attack_view(),
+                        u.id,
+                        c.pos,
+                        AttackMode::Ranged,
+                    )
                     && let Some(b) = &f.bombard
                 {
                     let denial = i64::from(self.hold_denial_city(c));
@@ -2706,7 +2718,7 @@ impl Planner<'_> {
                 continue;
             }
             let Some(f) =
-                forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                forecast_attack_mode_quiet(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
             else {
                 continue;
             };
@@ -2778,7 +2790,12 @@ impl Planner<'_> {
             .flat_map(|s| s.deposits.iter().map(move |d| (s.resource, d)))
             .filter(|(_, d)| d.city == Some(c.id))
             .map(|(resource, d)| {
-                let stake = crate::supply_value::own_loss(self.view(), resource, d.supply);
+                let stake = crate::supply_value::own_loss_cached(
+                    self.view(),
+                    &self.supply_demand,
+                    resource,
+                    d.supply,
+                );
                 let threat = if stake > 0 {
                     self.ctx
                         .threat_units
@@ -2927,8 +2944,7 @@ impl Planner<'_> {
             }
             let spot = city
                 .pos
-                .within(HOME_RADIUS)
-                .into_iter()
+                .within_iter(HOME_RADIUS)
                 .filter(|h| {
                     self.free_tile_for(u, *h)
                         && self.can_defend_at(u, *h)
@@ -3015,8 +3031,7 @@ impl Planner<'_> {
         }
         let mut spots: Vec<Hex> = city
             .pos
-            .within(HOME_RADIUS)
-            .into_iter()
+            .within_iter(HOME_RADIUS)
             .filter(|h| self.free_tile_for(u, *h) && self.can_defend_at(u, *h))
             .collect();
         spots.sort_by_key(|h| {
@@ -3044,8 +3059,7 @@ impl Planner<'_> {
             // while the city falls helps nobody: close in to strike the attackers next turn.
             let closer = city
                 .pos
-                .within(HOME_RADIUS + 1)
-                .into_iter()
+                .within_iter(HOME_RADIUS + 1)
                 .filter(|h| {
                     h.distance(city.pos) < u.pos.distance(city.pos)
                         && self.free_tile_for(u, *h)
@@ -3782,7 +3796,7 @@ impl Planner<'_> {
     /// Each enemy gets one attack, choosing its largest expected reduction of our force.
     /// Charge successive attacks at the resulting HP; take no credit for retaliation.
     fn assault_force_after_exposure(&self, staged: &[(&UnitView, Hex)]) -> i32 {
-        let mut projected = self.view().clone();
+        let mut projected = self.view().clone_for_combat_sim();
         for (u, to) in staged {
             let arrival = projected.units.iter_mut().find(|v| v.id == u.id).unwrap();
             arrival.hp = (arrival.hp - self.city_damage_now(u)).max(0);
@@ -3798,7 +3812,9 @@ impl Planner<'_> {
                 .iter()
                 .filter_map(|(u, _)| projected.units.iter().find(|v| v.id == u.id))
                 .filter(|u| u.hp > 0)
-                .filter_map(|u| forecast_city_strike(&projected, city, u, u.pos).map(|s| (u, s)))
+                .filter_map(|u| {
+                    forecast_city_strike_quiet(&projected, city, u, u.pos).map(|s| (u, s))
+                })
                 .min_by_key(|(u, _)| (u.hp, u.id));
             if let Some((u, shot)) = target {
                 *city_damage.entry(u.id).or_default() += shot.expected_damage(u.hp);
@@ -3827,7 +3843,8 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    let Some(f) = forecast_attack_mode(&projected, enemy.id, *to, mode) else {
+                    let Some(f) = forecast_attack_mode_quiet(&projected, enemy.id, *to, mode)
+                    else {
                         continue;
                     };
                     let mut damaged = arrival.clone();
@@ -3872,7 +3889,8 @@ impl Planner<'_> {
         u: &UnitView,
         target: Hex,
     ) -> Option<legatum_core::BattleForecast> {
-        let forecast = forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Melee)?;
+        let forecast =
+            forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Melee)?;
         let damage = self.attack_city_damage(u, &forecast);
         // Volleys share the original snapshot. Credit only the low-roll damage; excess
         // city-scale damage reaches a garrison through damage_tile_defender.
@@ -3886,8 +3904,12 @@ impl Planner<'_> {
                 if *at != target {
                     return None;
                 }
-                let shot =
-                    forecast_attack_mode(&self.attack_view(), *unit, target, AttackMode::Ranged)?;
+                let shot = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    *unit,
+                    target,
+                    AttackMode::Ranged,
+                )?;
                 Some(legatum_core::combat::damage(
                     shot.attacker_strength.total,
                     shot.defender_strength.total,
@@ -3901,10 +3923,10 @@ impl Planner<'_> {
         if damage >= u.hp {
             return None;
         }
-        let mut projected = self.view().clone();
+        let mut projected = self.view().clone_for_combat_sim();
         projected.units.iter_mut().find(|v| v.id == u.id)?.hp -= damage;
         crate::analysis::damage_tile_defender(&mut projected, target, volley);
-        let mut after = forecast_attack_mode(&projected, u.id, target, AttackMode::Melee)?;
+        let mut after = forecast_attack_mode_quiet(&projected, u.id, target, AttackMode::Melee)?;
         after.city_strike = forecast.city_strike;
         Some(self.queued_split_forecast(u, target, after))
     }
@@ -4046,7 +4068,8 @@ impl Planner<'_> {
             && d <= u.range
             && visible
             && self.ranged_unit_clear(u, u.pos, target)
-            && forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Ranged).is_some()
+            && forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Ranged)
+                .is_some()
         {
             self.mil_dest.insert(u.pos);
             self.unit_order(u.id, Order::RangedAttack { unit: u.id, target });
@@ -4295,19 +4318,42 @@ impl Planner<'_> {
             .or_default()
             .clone();
         let reach = &*reach;
-        let safe = |h| {
+        // find_path_by_index reads only the map's geometry; costs come from the closures.
+        let map = self.movement_map();
+        let safe_at = |idx: usize, h: Hex| {
             if u.kind == UnitKind::Scout {
-                self.safe_scout_tile(u, h)
+                {
+                    let memo = reach.safe_tile.borrow();
+                    if let Some(&v) = memo.get(idx)
+                        && v != 0
+                    {
+                        return v == 2;
+                    }
+                }
+                let ok = self.safe_scout_tile(u, h);
+                let mut memo = reach.safe_tile.borrow_mut();
+                if memo.is_empty() {
+                    memo.resize(map.len(), 0);
+                }
+                memo[idx] = if ok { 2 } else { 1 };
+                ok
             } else {
                 self.safe_campaign_tile(h)
             }
         };
+        let safe = |h: Hex| {
+            map.index(h)
+                .map_or_else(|| self.safe_campaign_tile(h), |idx| safe_at(idx, h))
+        };
         if to == u.pos {
             return safe(to).then_some(to);
         }
-        // find_path reads only the map's geometry; costs come from the closures.
-        let map = self.movement_map();
-        let cost = |h| self.ctx.move_cost(h).filter(|_| self.free_tile_for(u, h));
+        let cost_idx = |_ai: usize, bi: usize| {
+            let h = map.hex_at(bi);
+            self.ctx
+                .move_cost_at(bi)
+                .filter(|_| self.free_tile_for(u, h))
+        };
         let index = map.index(to);
         let blocked = |set: &std::cell::OnceCell<Vec<bool>>| {
             set.get().is_some_and(|r| index.is_none_or(|i| !r[i]))
@@ -4319,31 +4365,39 @@ impl Planner<'_> {
         // None: skip the unfiltered search too.
         if blocked(&reach.safe) {
             debug_assert!(
-                find_path(map, u.pos, to, |h| cost(h).filter(|_| safe(h))).is_none(),
+                legatum_core::path::find_path_by_index(map, u.pos, to, |ai, bi| {
+                    cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)))
+                })
+                .is_none(),
                 "safe flood excludes a goal with a safe path"
             );
             return None;
         }
-        let safe_cost = |h| cost(h).filter(|_| safe(h));
-        let safe_step = || match find_path(map, u.pos, to, safe_cost) {
-            Some(path) => path.first().copied(),
-            None => {
-                reach.safe.get_or_init(|| flood(map, u.pos, safe_cost));
-                None
-            }
-        };
+        let safe_cost_idx =
+            |ai: usize, bi: usize| cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)));
+        let safe_step =
+            || match legatum_core::path::find_path_by_index(map, u.pos, to, safe_cost_idx) {
+                Some(path) => path.first().copied(),
+                None => {
+                    reach
+                        .safe
+                        .get_or_init(|| flood_by_index(map, u.pos, |bi| safe_cost_idx(0, bi)));
+                    None
+                }
+            };
         let danger_nearby = u
             .pos
-            .within(u.max_moves)
-            .into_iter()
-            .any(|h| self.view().index(h).is_some() && !safe(h));
+            .within_iter(u.max_moves)
+            .any(|h| map.index(h).is_some_and(|idx| !safe_at(idx, h)));
         // With danger nearby the answer is the safe route's first step whatever the
         // unfiltered route is (no unfiltered route means no safe one either).
         if danger_nearby {
             return safe_step();
         }
-        let Some(path) = find_path(map, u.pos, to, cost) else {
-            reach.any.get_or_init(|| flood(map, u.pos, cost));
+        let Some(path) = legatum_core::path::find_path_by_index(map, u.pos, to, cost_idx) else {
+            reach
+                .any
+                .get_or_init(|| flood_by_index(map, u.pos, |bi| cost_idx(0, bi)));
             return None;
         };
         if path.iter().all(|h| safe(*h)) {
@@ -5032,8 +5086,7 @@ impl Planner<'_> {
                 if free < 2
                     && let Some(to) = city
                         .pos
-                        .within(3)
-                        .into_iter()
+                        .within_iter(3)
                         .filter(|h| {
                             h.distance(city.pos) >= 2
                                 && self.free_tile_for(u, *h)
@@ -5052,8 +5105,7 @@ impl Planner<'_> {
             }
             let spot = city
                 .pos
-                .within(1)
-                .into_iter()
+                .within_iter(1)
                 .filter(|h| self.free_tile_for(u, *h) && self.can_defend_at(u, *h))
                 .min_by_key(|h| (h.distance(u.pos), *h));
             match spot {
@@ -5366,14 +5418,16 @@ pub use combat_probe::AssaultProbe;
 pub(crate) struct ApproachReach {
     any: std::cell::OnceCell<Vec<bool>>,
     safe: std::cell::OnceCell<Vec<bool>>,
+    /// Tri-state memo for `safe_scout_tile(u, h)` by tile index (0 = unset, 1 = unsafe, 2 = safe).
+    safe_tile: std::cell::RefCell<Vec<u8>>,
 }
 
 /// Every tile reachable from `from` stepping only onto tiles `cost` allows (the start tile
-/// itself needs no cost): exactly the goals `find_path` can reach with the same rule.
-fn flood(
+/// itself needs no cost): exactly the goals `find_path_by_index` can reach with the same rule.
+fn flood_by_index(
     map: &legatum_core::state::Map,
     from: Hex,
-    cost: impl Fn(Hex) -> Option<i32>,
+    cost: impl Fn(usize) -> Option<i32>,
 ) -> Vec<bool> {
     let mut seen = vec![false; map.len()];
     let Some(start) = map.index(from) else {
@@ -5384,7 +5438,7 @@ fn flood(
     while let Some(cur) = stack.pop() {
         for nb in cur.neighbors() {
             let Some(i) = map.index(nb) else { continue };
-            if !seen[i] && cost(nb).is_some() {
+            if !seen[i] && cost(i).is_some() {
                 seen[i] = true;
                 stack.push(nb);
             }

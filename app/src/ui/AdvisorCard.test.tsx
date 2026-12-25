@@ -9,7 +9,9 @@ import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
 import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, onMapSurface, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
+import { setMapProjector } from '../map/screenPos';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -929,4 +931,24 @@ it('rings a tile only where the map itself is on top, not a card standing in the
   expect(onMapSurface(at('b'))).toBe(false);
   expect(onMapSurface(null)).toBe(false);
   document.body.innerHTML = '';
+});
+
+it.each([
+  ['keeps the card off the tile an open site card describes', 40, false],
+  ['keeps the card off the selected tile when it cannot also clear the described one', 2000, true],
+])('%s', async (_, radius, select) => {
+  const inspected = { q: 40, r: 40 }, unit = view.units.find((u) => u.owner === view.me)!, small = { x: innerWidth / 2, y: 150, radius: 40 };
+  const same = (a: { q: number; r: number }, b: { q: number; r: number }) => a.q === b.q && a.r === b.r;
+  setMapProjector((h) => same(h, inspected) ? { ...small, radius } : select && same(h, unit.pos) ? small : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, parseFloat((this as HTMLElement).style.top) || 76, 340, 180) : new DOMRect(0, 0, 0, 0);
+  });
+  try {
+    act(() => { setTouchInfo({ hex: inspected, context: true, placement: 'top' }); if (select) useGame.setState({ selection: { kind: 'unit', id: unit.id } }); });
+    render(<Advisor />);
+    await vi.waitFor(() => {
+      const card = screen.getByTestId('advisor').getBoundingClientRect();
+      expect(card.top >= small.y + small.radius || card.bottom <= small.y - small.radius).toBe(true);
+    });
+  } finally { act(() => setTouchInfo(null)); setMapProjector(null); }
 });

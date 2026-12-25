@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { dropKeptTurn, listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
+import { dropKeptTurn, gamesKeptHere, listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
 import { localGet, localSet, safeRemoveItem } from './storage';
 
 /**
@@ -60,8 +60,12 @@ export interface AccountSnapshot {
   session: AccountSession | null;
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
-  /** The server has given the list since sign-in: until then an empty `cloudSaves` does not mean there are none. */
-  listed: boolean;
+  /** How the last try to read the list went: null before the first. Unless `loaded`, an empty `cloudSaves` does not
+   *  mean there are none. Only the next try changes it: an upload that works says nothing about the list. */
+  lastList: null | 'loaded' | 'refused' | 'unreached';
+  /** Whether the server answered the last try to sync. When it did, `syncState: 'offline'` means something is still
+   *  unsynced, not that this device is offline (`shownSync` in `accountFlow.ts` turns this into words). */
+  answered: boolean;
   loadingSaves: boolean;
   pendingCount: number;
 }
@@ -421,7 +425,8 @@ let snapshot: AccountSnapshot = {
   session: readStoredSession(),
   syncState: 'idle',
   cloudSaves: [],
-  listed: false,
+  lastList: null,
+  answered: true,
   loadingSaves: false,
   pendingCount: 0,
 };
@@ -449,7 +454,12 @@ function isCurrentSession(gen: number, accountId: string): boolean {
   return gen === sessionGeneration && snapshot.session?.account.id === accountId;
 }
 
-function setSession(next: AccountSession | null): void {
+/** Whether the player ended the last session (Sign out, or deleting the account), not the server. */
+let endedByPlayer = false;
+export const playerSignedOut = (): boolean => endedByPlayer;
+
+function setSession(next: AccountSession | null, byPlayer = false): void {
+  endedByPlayer = byPlayer;
   sessionGeneration++;
   deleteInDoubt = null;
   pendingUploads.clear();
@@ -464,7 +474,8 @@ function setSession(next: AccountSession | null): void {
     session: next,
     pendingCount: 0,
     cloudSaves: [],
-    listed: false,
+    lastList: null,
+    answered: true,
     syncState: 'idle',
     loadingSaves: false,
   });
@@ -489,7 +500,8 @@ export function resetAccountStateForTest(): void {
     session: readStoredSession(),
     syncState: 'idle',
     cloudSaves: [],
-    listed: false,
+    lastList: null,
+    answered: true,
     loadingSaves: false,
     pendingCount: 0,
   });
@@ -567,7 +579,7 @@ export async function verifySignInCode(
 export async function signOut(): Promise<void> {
   const current = snapshot.session;
   const base = accountsUrl();
-  setSession(null);
+  setSession(null, true);
   if (!current || !base) return;
   try {
     await fetch(`${base}/v1/auth/sign-out`, {
@@ -597,7 +609,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     const still = isCurrentSession(gen, current.account.id);
     // Deleted, even if a refresh or an upload was refused first and signed out here meanwhile.
     if (resp.ok) {
-      if (still) setSession(null);
+      if (still) setSession(null, true);
       forgetAccountGames(current.account.id);
       return { ok: true };
     }
@@ -739,6 +751,7 @@ async function performUpload(
 
   updateSnapshot({ syncState: 'syncing' });
   const effectiveBase = baseRevision ?? loadedTabRevisions.get(draft.campaign) ?? null;
+  let answered = false;
   try {
     const gz = await gzipText(draft.text);
     const faction = asciiHeader(draft.faction);
@@ -757,6 +770,8 @@ async function performUpload(
       body: gz ? (gz as unknown as BodyInit) : draft.text,
     });
     if (!isCurrentSession(gen, current.account.id)) return false;
+    answered = true;
+    updateSnapshot({ answered });
     if (resp.status === 401) {
       setSession(null);
       return false;
@@ -838,7 +853,7 @@ async function performUpload(
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline', answered });
     }
     return false;
   }
@@ -1103,6 +1118,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   }
 
   const doubt = deleteInDoubt;
+  let answered = false;
   try {
     const resp = await fetch(`${base}/v1/saves`, {
       headers: { Authorization: `Bearer ${current.token}` },
@@ -1112,8 +1128,10 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
       setSession(null);
       return null;
     }
+    answered = true;
+    updateSnapshot({ answered });
     if (!resp.ok) {
-      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
+      updateSnapshot({ loadingSaves: false, lastList: 'refused', syncState: 'offline' });
       return null;
     }
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
@@ -1122,19 +1140,24 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
     // earlier proves nothing.
     if (deleteInDoubt === doubt) deleteInDoubt = null;
-    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
+    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], lastList: Array.isArray(data.saves) ? 'loaded' : 'refused' });
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;
     const saves = snapshot.cloudSaves;
 
     // Reconcile persisted pending markers whose local draft was pruned from IndexedDB:
-    // clear if the server already has >= turn (for non-rewinds), otherwise keep offline so unresolved progress is visible.
+    // clear if the server already has >= turn (for non-rewinds), or if this device holds no turn of that game, since
+    // then no refresh can ever send it. Otherwise keep offline so unresolved progress is visible.
+    const keptHere = await gamesKeptHere();
+    if (!isCurrentSession(gen, current.account.id)) return null;
     const persisted = readPendingSyncMap();
     let hasUnresolvedPersisted = false;
     for (const [cid, entry] of Object.entries(persisted)) {
       if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
       const serverSave = saves.find((s) => s.campaignId === cid);
-      if (!pendingUploads.has(cid) && !entry.rewind && serverSave && serverSave.turn >= entry.turn) {
+      const caughtUp = !entry.rewind && !!serverSave && serverSave.turn >= entry.turn;
+      const nothingToSend = keptHere !== null && !keptHere.has(cid) && !uncertainWrites.has(cid);
+      if (!pendingUploads.has(cid) && (caughtUp || nothingToSend)) {
         clearPendingSyncEntry(cid);
       } else {
         hasUnresolvedPersisted = true;
@@ -1149,20 +1172,28 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     return saves;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
+      updateSnapshot({ loadingSaves: false, lastList: answered ? 'refused' : 'unreached', syncState: 'offline', answered });
     }
     return null;
   }
 }
+
+/** How long a synced game's download may bring nothing before it is given up. A slow one that keeps coming goes on. */
+const DOWNLOAD_STALL_MS = 30_000;
 
 export async function downloadCloudSave(campaignId: string): Promise<string | null> {
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return null;
   const gen = sessionGeneration;
+  const stalled = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arrived = () => { clearTimeout(timer); timer = setTimeout(() => stalled.abort(), DOWNLOAD_STALL_MS); };
   try {
+    arrived();
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(campaignId)}`, {
       headers: { Authorization: `Bearer ${current.token}` },
+      signal: stalled.signal,
     });
     if (!isCurrentSession(gen, current.account.id)) return null;
     if (resp.status === 401) {
@@ -1170,14 +1201,24 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
       return null;
     }
     if (!resp.ok) return null;
-    const text = await resp.text();
+    // Read piece by piece, so each piece restarts the wait.
+    let text = '';
+    const decoder = new TextDecoder();
+    const reader = resp.body?.getReader();
+    for (let piece = await reader?.read(); piece && !piece.done; piece = await reader!.read()) {
+      arrived();
+      text += decoder.decode(piece.value, { stream: true });
+    }
+    text += decoder.decode();
     if (!isCurrentSession(gen, current.account.id)) return null;
     return text;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ syncState: 'offline' });
+      updateSnapshot({ syncState: 'offline', answered: false });
     }
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

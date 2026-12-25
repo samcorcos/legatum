@@ -108,6 +108,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByTestId('make-deal').click();
     const terms = page.getByTestId('deal-table');
     await expect(terms.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
+    await expect(terms.getByText('At War: make Peace first.')).toHaveCount(1);
     await expect(terms.getByTestId('deal-you-give')).toBeVisible();
     await expect(terms.getByTestId('deal-they-give')).toBeVisible();
     // The terms you edit come first: their add buttons and the answer are on screen, not under the cut.
@@ -169,7 +170,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const alarm = page.getByTestId('alarm-screen');
     await expect(alarm).toHaveAttribute('data-armed', '');
     await expect(alarm.locator('h1')).toContainText('2 VP from victory: 8 of 10');
-    await expect(alarm.getByTestId('rival-win')).toContainText('from winning.');
+    await expect(alarm).not.toContainText('from winning.'); // the headline says it once
     await expect(alarm.locator('.btn.primary')).toHaveCount(1);
     await expect(alarm.locator('.alarm-primary')).toHaveAccessibleName(/^(Declare War on|Declare War and join|Join the coalition|See the race)/);
     await shot(page, size, '30b-near-victory');

@@ -10,7 +10,7 @@ import { siegeFixture } from '../../src/test/siegeFixture';
 import { BARBARIAN, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { neighbors, tileIndex, hexEq } from '../../src/hex';
 import type { Faction } from '../../src/types';
-import { SIZES, aim, closeReportIfOpen, dismissCelebrations, hexPoint, loadFixture, openReport, posOf, primaries, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, aim, dismissCelebrations, hexPoint, loadFixture, openReport, posOf, primaries, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -127,8 +127,12 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
         await report.locator('.report-group[data-category="combat"]').first().scrollIntoViewIfNeeded().catch(() => undefined);
         await page.mouse.move(5, size.height / 2);
         await shot(page, size, `cb-${label}-08-report-combat`);
-        await deferPeaceTalks(page);
-        await closeReportIfOpen(page);
+        // The talks can open between looking for them and closing the report, and then cover its button: look again.
+        await expect(async () => {
+          await deferPeaceTalks(page);
+          const close = page.getByRole('button', { name: 'Close report', exact: true });
+          if (await close.isVisible()) await close.click({ timeout: 2_000 });
+        }).toPass({ timeout: 30_000 });
       }
     });
   }

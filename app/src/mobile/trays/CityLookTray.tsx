@@ -9,8 +9,9 @@ import { buyChoice, capitalFallLine, renameSeats, withBuy, withoutBuy } from '..
 import { capitalLine, capitalMark, replacementKickerLine, unseated, type CapitalMark } from '../../capitalMark';
 import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
-import { empireOfPlayer, empireTitle } from '../../empires';
-import { verbFor } from '../../plural';
+import { empireOfPlayer, empireTitle, unmetPlayer } from '../../empires';
+import { upperFirst, verbFor } from '../../plural';
+import { withThe } from '../../resources';
 import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
 import { feel } from '../../feel';
 import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine } from '../../goalCities';
@@ -45,11 +46,13 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const buy = watching ? null : buyChoice(view, city, orders);
   const celts = watching ? null : celticCapture(view, city);
   const fire = city.visible ? cityFireStatus(view, city) : null;
+  // A city on fogged land can belong to an empire you have not met: no name, portrait or relation (`unmetTeam`).
+  const unmet = unmetPlayer(view, city.owner);
   const close = () => useGame.getState().select(null);
   const whose = city.owner === reader.me ? `Your ${city.is_capital ? 'capital' : 'city'}`
     : teammate ? `${city.is_capital ? 'Capital' : 'City'} of ${owner?.name ?? 'your teammate'}`
-    : owner ? empireOfPlayer(view, owner.id) : 'Unknown';
-  const relation = choice ? (choice.declared ? { kind: 'war' as const, text: 'War declared' }
+    : unmet ? 'Unknown empire' : owner ? empireOfPlayer(view, owner.id) : 'Unknown';
+  const relation = choice && (!unmet || choice.declared) ? (choice.declared ? { kind: 'war' as const, text: 'War declared' }
     : { kind: choice.state === 'War' ? 'war' as const : choice.state === 'Alliance' ? 'alliance' as const : 'peace' as const, text: choice.state }) : null;
   const unitName = choice?.unit ? itemName({ kind: 'Unit', unit: choice.unit.kind }, view.players.find((p) => p.id === view.me)?.faction) : '';
   const asks = choice && !choice.atWar && !choice.declared;
@@ -73,7 +76,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const buyFilled = canBuy && !attackFilled;
   const walls = (city.walls_max_hp ?? 0) > 0;
   /** The owner's name for the bar ("Alpine Redoubt"), as on every surface that labels it (#2183). */
-  const wallsName = itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction);
+  const wallsName = itemName({ kind: 'Building', building: 'Walls' }, unmet ? undefined : owner?.faction);
   const sightings = (view.air_sightings ?? []).filter((a) => a.city === city.id);
   // War on this city's owner can happen: already at War, declared this turn, or a declaration on offer. A line never
   // suggests an order the relation forbids (an ally, a treaty that blocks War).
@@ -101,14 +104,14 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : mark ? <p className="m-line" data-testid="look-capital"><Tip content={capitalLine(reader, mark)} summary={capitalShort(mark, watching)}><span className="m-look-why">{capitalShort(mark, watching)}</span></Tip></p>
     : replaced ? <p className="m-line" data-testid="look-replaced"><Tip content={replaced} summary="Capturing it scores no VP"><span className="m-look-why">Not the original capital: no VP for taking it</span></Tip></p>
     : teammate ? <p className="m-line">Managed by {owner?.name}</p>
-    : city.greece_captive_tech ? <p className="m-line">{watching ? `${empireOfPlayer(view, view.me)} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Take it: +1 free technology'}</p>
+    : city.greece_captive_tech ? <p className="m-line">{watching ? `${upperFirst(withThe(empireOfPlayer(view, view.me)))} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Take it: +1 free technology'}</p>
     : city.greece_captive_at_risk ? <p className="m-line warn">If a rival takes it, they get a free technology</p>
     : celts ? <p className="m-line" data-testid="look-celts">{celts.line}</p>
     : buy && buy.never ? <p className="m-line">Not for sale: {renameSeats(view, `${city.name} is a capital`)}</p>
     : buy && buy.reason ? <p className="m-line warn" data-testid="buy-city-why">{buy.reason}</p>
     : noWar ? noWar
     : warOpen && choice?.unit && !choice.inRange ? <p className="m-line" data-testid="look-too-far">{unitName} is {choice.tiles} tiles away: move it closer to {choice.ranged ? 'fire' : 'attack'}</p>
-    : sightings.length ? <p className="m-line">Hangar: {sightings.map((a) => itemName({ kind: 'Unit', unit: a.kind }, owner?.faction)).join(', ')}</p>
+    : sightings.length ? <p className="m-line">Hangar: {sightings.map((a) => itemName({ kind: 'Unit', unit: a.kind }, unmet ? undefined : owner?.faction)).join(', ')}</p>
     : null;
   // What taking it pays (a Swiss city's capture bounty), beside the attack that would take it: only when War can happen.
   const bounty = warOpen && !teammate && !celts?.burns ? captureBounty(view, city) : null;
@@ -122,12 +125,12 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
       onClick={() => { editOrders((os) => (buy.queued ? withoutBuy(os) : withBuy(os, city.id))); feel.commit(); }}>
       {buy.queued ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy <YieldIcon k="gold" size={14} />{buy.price.toLocaleString('en-US')}</>}</button>}
     {!choice.canAttack && asks && 'action' in choice.war && <button type="button" className="m-btn grow" data-testid="look-war" onClick={() => promptWar(choice.team, null, city.pos)}>Declare War…</button>}
-    <button type="button" className="m-btn grow" data-testid="look-diplomacy" aria-label={`Diplomacy with ${empireTitle(view, choice.team)}`} onClick={diplomacy}>Diplomacy</button>
+    {!unmet && <button type="button" className="m-btn grow" data-testid="look-diplomacy" aria-label={`Diplomacy with ${withThe(empireTitle(view, choice.team))}`} onClick={diplomacy}>Diplomacy</button>}
   </div> : null;
   return (
     <section className="m-fl m-tray m-look" data-testid="city-look" aria-label={city.name} data-advisor-actions="">
       <div className="m-th m-look-head">
-        <span className="m-look-crest"><Portrait faction={owner?.faction} size={40} ring={playerInk(city.owner)} /></span>
+        <span className="m-look-crest"><Portrait faction={owner?.faction} unmet={unmet} size={40} ring={playerInk(city.owner)} /></span>
         <span className="m-look-who">
           <h2 data-testid="city-look-title">{city.name}</h2>
           <span className="m-look-owner"><span>{whose}</span>{relation && <RelationTag kind={relation.kind} text={relation.text} />}</span>

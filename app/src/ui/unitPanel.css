@@ -29,6 +29,8 @@
 .game .refined-unit-panel .act-wrap > .tip-trigger { gap: 0; }
 .game .refined-unit-panel .act-pair { flex: none; gap: 8px; }
 .game .refined-unit-panel .act-pair .act-wrap { flex: 1 1 auto; }
+/* One height across the row, whichever button is the filled one. */
+.game .refined-unit-panel .act-pair .act-wrap > .tip-trigger { flex: 1; }
 .game .refined-unit-panel .act-pair .act { background: var(--field); border: 1px solid var(--rule-2); box-shadow: none; width: 100%; padding: 6px; }
 .game .refined-unit-panel .act-pair .act-wrap:last-child .act { background: transparent; border-color: var(--rule); }
 .game .refined-unit-panel .act-pair .act.primary { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); }
@@ -104,6 +106,8 @@
   .game .refined-unit-panel .improve-reason { line-height: 1.3; margin: 2px 0 0; }
   .game .refined-unit-panel .act-needs { row-gap: 0; }
   .game .refined-unit-panel .act-pair .act { padding: 4px; min-height: 28px; gap: 4px; white-space: nowrap; }
+  /* Skip on its own row under Heal sits as close as the other rows. */
+  @media (pointer: fine) { .game .refined-unit-panel .act-pair.has-heal { row-gap: 3px; } }
   .game .refined-unit-panel .unit-orders { gap: 3px; }
   .game .refined-unit-panel .act-pair .action-icon { display: none; }
   .game .refined-unit-panel .act-pair .kbd { font-size: 9px; padding: 1px 3px; }
@@ -190,7 +194,8 @@
    promotion waits. A longer label ("Cancel targeting", "Stop auto-explore") sends the last button to a row of its own. */
 .game .refined-unit-panel .actions:has(> .unit-promote) > .unit-movement-actions:has(> :nth-child(3)) { display: flex; flex-wrap: wrap; gap: 4px; }
 .game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) > .act-wrap { flex: 1 1 auto; }
-.game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) .act { width: 100%; white-space: nowrap; padding-left: 6px; padding-right: 6px; gap: 4px; }
+.game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) > .act-wrap > .tip-trigger { flex: 1; }
+.game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) .act { width: 100%; justify-content: center; white-space: nowrap; padding-left: 6px; padding-right: 6px; gap: 4px; }
 @media (max-height: 700px) {
   .game .refined-unit-panel .unit-promote { padding: 3px 6px 4px; gap: 2px; }
   .game .refined-unit-panel .promote-choice { padding: 3px 6px; gap: 0; }
@@ -199,6 +204,9 @@
   .game .refined-unit-panel .actions:has(> .unit-promote) { gap: 2px; }
   /* The rows name themselves ("Upgrade to…", "Siege"), so the heading gives its line to them. */
   .game .refined-unit-panel .actions:has(> .unit-promote) .unit-improve h3 { display: none; }
+  /* What can't be done now folds to its reason, which names it: a blocked Upgrade, Siege or Retire comes back once the promotion is chosen. */
+  .game .refined-unit-panel:not([data-testid='air-wing']) .actions:has(> .unit-promote) :is(.improve-row.blocked, .unit-retire > .blocked > .tip-trigger) { display: none; }
+  .game .refined-unit-panel .actions:has(> .unit-promote) > .unit-retire .act-reason { margin: 2px 0 0; line-height: 1.3; }
   .game .refined-unit-panel .unit-panel-body:has(.unit-promote) > .up-hints { margin-top: 2px; }
   /* As small as a promotion's effect: "Full damage to Walls up to level III" stays on one line. */
   .game .refined-unit-panel .improve-copy small { font-size: 10.5px; }

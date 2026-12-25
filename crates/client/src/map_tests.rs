@@ -511,6 +511,284 @@ fn shift_plans_the_next_stop_from_the_end_of_the_queued_route() {
     assert_eq!(loose.route.unwrap().steps.last().map(|s| s.hex), Some(next));
 }
 
+/// A one-tile move is queued as `MoveUnit`; a stop added to it keeps that tile (the Guide: "After you give a move, tap
+/// Add a stop in its tray"). Shift draws the route through it, and `route_leg` joined on it queues both tiles in order.
+#[test]
+fn a_stop_added_to_a_one_tile_move_keeps_that_tile() {
+    let b = board();
+    let v = &b.view;
+    let u = unit_view(v, b.soldier);
+    let first = u.pos.neighbor(2);
+    let orders = vec![Order::MoveUnit {
+        unit: b.soldier,
+        to: first,
+    }];
+    assert_eq!(
+        crate::unit_orders::waypoint_route(&orders, u),
+        Some(vec![first])
+    );
+    let next = first.neighbor(2).neighbor(2);
+    let held = Pointer {
+        hover: Some(next),
+        stops: true,
+        ..pointer(Some(Picked::Unit(b.soldier)))
+    };
+    let marks = turn_marks(v, &orders, &held, |_| None);
+    let tiles: Vec<Hex> = marks.route.unwrap().steps.iter().map(|s| s.hex).collect();
+    assert_eq!(tiles.first(), Some(&first));
+    assert_eq!(tiles.last(), Some(&next));
+    assert_eq!(marks.reach_from, Some(first));
+    // What is queued is what is drawn.
+    let base = vec![first];
+    let leg = crate::unit_orders::route_leg(v, &orders, u, &base, next).unwrap();
+    assert_eq!(crate::unit_orders::join_route(u.pos, &base, &leg), tiles);
+    // A move to a farther tile is no route to extend.
+    let far = vec![Order::MoveUnit {
+        unit: b.soldier,
+        to: next,
+    }];
+    assert_eq!(crate::unit_orders::waypoint_route(&far, u), None);
+}
+
+/// A one-tile attack on a team you declared War on this turn is queued as `MoveUnit` while the view still says Peace:
+/// a stop is refused on it (it ends in an attack), and Shift draws no route on from it. A unit or a city counts. A
+/// one-tile move onto a teammate's tile still takes a stop.
+#[test]
+fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
+    use crate::intent::enemy_at;
+    use crate::unit_orders::{route_ends_in_attack, waypoint_route};
+    for city_target in [false, true] {
+        let mut s = game_with(&[0, 1, 0], &[], RelationState::Peace);
+        let at = hex(4, 5);
+        let me = unit(&mut s, 0, UnitKind::Spearman, at);
+        let theirs = at.neighbor(0);
+        if city_target {
+            city(&mut s, 1, theirs);
+        } else {
+            unit(&mut s, 1, UnitKind::Spearman, theirs);
+        }
+        let mate = at.neighbor(3);
+        unit(&mut s, 2, UnitKind::Settler, mate);
+        let view = view_of(s, 0);
+        let u = unit_view(&view, me);
+        let orders = vec![
+            Order::DeclareWar {
+                against: TeamId(1),
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: me,
+                to: theirs,
+            },
+        ];
+        assert_eq!(waypoint_route(&orders, u), Some(vec![theirs]));
+        // The old check missed it: the War is only queued.
+        assert!(!enemy_at(&view, theirs));
+        assert!(
+            route_ends_in_attack(&view, &orders, theirs),
+            "city {city_target}"
+        );
+        let held = Pointer {
+            hover: Some(at.neighbor(2)),
+            stops: true,
+            ..pointer(Some(Picked::Unit(me)))
+        };
+        let marks = turn_marks(&view, &orders, &held, |_| None);
+        assert_eq!(marks.reach_from, Some(at));
+        // The click would be refused, so the queued attack stays drawn, never a route to the hovered tile (the Rust
+        // preview does not yet open the way for a War declared this turn, so it may draw none).
+        assert!(
+            marks
+                .route
+                .is_none_or(|r| r.steps.last().map(|s| s.hex) == Some(theirs)),
+            "no route on from the attack"
+        );
+        // A teammate's tile is no attack: a stop joins on it.
+        let onto_mate = vec![Order::MoveUnit { unit: me, to: mate }];
+        assert!(!route_ends_in_attack(&view, &onto_mate, mate));
+        assert_eq!(waypoint_route(&onto_mate, u), Some(vec![mate]));
+        let marks = turn_marks(
+            &view,
+            &onto_mate,
+            &Pointer {
+                hover: Some(mate.neighbor(3)),
+                ..held
+            },
+            |_| None,
+        );
+        assert_eq!(marks.reach_from, Some(mate));
+    }
+}
+
+/// Shift over a longer route that ends in an attack: a stop is refused, so the queued route stays drawn (in attack
+/// ink, to the enemy), not a route to the hovered tile, and the reach is the unit's own.
+#[test]
+fn shift_over_a_longer_route_that_ends_in_an_attack_keeps_it_drawn() {
+    use crate::unit_orders::route_ends_in_attack;
+    let mut s = game_with(&[0, 1], &[], RelationState::War);
+    let at = hex(4, 5);
+    let me = unit(&mut s, 0, UnitKind::Horseman, at);
+    let mid = at.neighbor(0);
+    let enemy = mid.neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, enemy);
+    let view = view_of(s, 0);
+    let orders = vec![Order::MoveUnitPath {
+        unit: me,
+        to: enemy,
+        path: vec![mid, enemy],
+        stop_on_block: false,
+    }];
+    assert!(route_ends_in_attack(&view, &orders, enemy));
+    let away = at.neighbor(3);
+    let held = Pointer {
+        hover: Some(away),
+        stops: true,
+        ..pointer(Some(Picked::Unit(me)))
+    };
+    let marks = turn_marks(&view, &orders, &held, |_| None);
+    let route = marks.route.expect("the queued route stays drawn");
+    assert_eq!(route.steps.last().map(|s| s.hex), Some(enemy));
+    assert!(route.attack);
+    assert_eq!(marks.reach_from, Some(at));
+    // Without Shift the hover previews a move there as before.
+    let plain = turn_marks(
+        &view,
+        &orders,
+        &Pointer {
+            stops: false,
+            ..held
+        },
+        |_| None,
+    );
+    assert_eq!(
+        plain.route.and_then(|r| r.steps.last().map(|s| s.hex)),
+        Some(away)
+    );
+}
+
+/// A Settler's one-tile move onto a unit of a team at Peace is no attack (a civilian never attacks, and no War is
+/// queued): a stop joins on it and the Shift route starts from that tile, as on the web.
+#[test]
+fn a_settlers_one_tile_move_onto_a_unit_at_peace_takes_a_stop() {
+    use crate::unit_orders::{route_ends_in_attack, waypoint_route};
+    let mut s = game_with(&[0, 1], &[], RelationState::Peace);
+    let at = hex(4, 5);
+    let me = unit(&mut s, 0, UnitKind::Settler, at);
+    let theirs = at.neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, theirs);
+    let view = view_of(s, 0);
+    let u = unit_view(&view, me);
+    let orders = vec![Order::MoveUnit {
+        unit: me,
+        to: theirs,
+    }];
+    assert_eq!(waypoint_route(&orders, u), Some(vec![theirs]));
+    assert!(!route_ends_in_attack(&view, &orders, theirs));
+    let held = Pointer {
+        hover: Some(theirs.neighbor(0)),
+        stops: true,
+        ..pointer(Some(Picked::Unit(me)))
+    };
+    let marks = turn_marks(&view, &orders, &held, |_| None);
+    assert_eq!(marks.reach_from, Some(theirs));
+    assert_eq!(
+        marks.route.and_then(|r| r.steps.first().map(|s| s.hex)),
+        Some(theirs),
+        "the Shift route starts from the queued tile"
+    );
+}
+
+/// The queued orders for an attack on team 1, declared this turn: War, then a move onto `to`.
+fn declared_attack(me: UnitId, to: Hex) -> Vec<Order> {
+    vec![
+        Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        },
+        Order::MoveUnit { unit: me, to },
+    ]
+}
+
+/// A unit two tiles off with an attack queued on a War declared this turn: the move is a plain `MoveUnit` that
+/// `waypoint_route` does not see, so Shift used to plan a new route that replaced the attack. A stop is refused on it
+/// (`queued_attack`), and Shift keeps the attack drawn (#2779).
+#[test]
+fn a_longer_attack_on_a_war_declared_this_turn_takes_no_stop() {
+    use crate::unit_orders::{queued_attack, waypoint_route};
+    let mut s = game_with(&[0, 1], &[], RelationState::Peace);
+    let at = hex(4, 5);
+    let me = unit(&mut s, 0, UnitKind::Horseman, at);
+    let theirs = at.neighbor(0).neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, theirs);
+    let view = view_of(s, 0);
+    let orders = declared_attack(me, theirs);
+    assert_eq!(waypoint_route(&orders, unit_view(&view, me)), None);
+    assert_eq!(queued_attack(&view, &orders, me), Some(theirs));
+    let held = Pointer {
+        hover: Some(at.neighbor(3)),
+        stops: true,
+        ..pointer(Some(Picked::Unit(me)))
+    };
+    let marks = turn_marks(&view, &orders, &held, |_| None);
+    assert_eq!(marks.reach_from, Some(at));
+    let route = marks.route.expect("the attack stays drawn");
+    assert_eq!(route.steps.last().map(|s| s.hex), Some(theirs));
+    assert!(route.attack);
+}
+
+/// The Rust map draws a queued attack on a War declared this turn as the ordinary map does, planned with the War in
+/// force: into a city, onto a unit inside their closed borders, and onto a unit in open ground, each with its attack
+/// end (#2779).
+#[test]
+fn a_queued_attack_on_a_war_declared_this_turn_is_drawn() {
+    for target in ["city", "borders", "open"] {
+        let mut s = game_with(&[0, 1], &[], RelationState::Peace);
+        let at = hex(4, 5);
+        let me = unit(&mut s, 0, UnitKind::Horseman, at);
+        let theirs = at.neighbor(0).neighbor(0);
+        match target {
+            "city" => {
+                city(&mut s, 1, theirs);
+            }
+            "borders" => {
+                city(&mut s, 1, theirs.neighbor(0));
+                unit(&mut s, 1, UnitKind::Spearman, theirs);
+            }
+            _ => {
+                unit(&mut s, 1, UnitKind::Spearman, theirs);
+            }
+        }
+        let view = view_of(s, 0);
+        let marks = turn_marks(
+            &view,
+            &declared_attack(me, theirs),
+            &pointer(Some(Picked::Unit(me))),
+            |_| None,
+        );
+        let route = marks
+            .route
+            .unwrap_or_else(|| panic!("{target}: the attack is drawn"));
+        assert_eq!(route.steps.last().map(|s| s.hex), Some(theirs), "{target}");
+        assert!(route.attack, "{target}: in attack ink");
+    }
+}
+
+/// A Settler's right-click on a unit of a team at Peace queues the move there, as the ordinary map's `moveSelected`
+/// does (a civilian never attacks); a tap still selects that unit (#2779).
+#[test]
+fn a_settlers_right_click_on_a_unit_at_peace_moves_there() {
+    let b = board();
+    let v = &b.view;
+    let settler = unit_view(v, b.settler).clone();
+    let tap = |hex, now| map_tap(v, &[], Some(&settler), None, 0, TapMode::Normal, hex, now);
+    assert_eq!(tap(b.calm, false), MapTap::Select);
+    assert!(
+        matches!(tap(b.calm, true), MapTap::Order { order: Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } } if to == b.calm),
+        "{:?}",
+        tap(b.calm, true)
+    );
+}
+
 /// Your Bomber in its hangar at (3, 5), another city of yours at (9, 5), an enemy Spearman at War at (5, 5) and one of
 /// a team at Peace at (3, 7).
 fn airbase() -> (PlayerView, UnitId, CityId, CityId) {

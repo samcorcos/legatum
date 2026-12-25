@@ -452,7 +452,13 @@ export function drawPromotion(ctx: CanvasRenderingContext2D, _look: LookId, leve
   drawRankInsignia(ctx, rank, x - w - width / 2, bottom - height, width);
 }
 
-/** The SVG uses these exact paths, colours and weights. At far zoom the badge stays screen-sized. */
+/** Zoomed out, where a rank badge goes beside a roundel of half-width `half` at the origin: off its upper right, over the rim and clear of the people's emblem. */
+export function farRankRect(half: number): Rect {
+  const w = 13, h = w * 34 / 24;
+  return { x: half * 0.7, y: half * 0.25 - h, w, h };
+}
+
+/** The SVG uses these exact paths, colours and weights. */
 const rankPaths = new Map<string, Path2D>();
 export function drawRankInsignia(ctx: CanvasRenderingContext2D, rank: RankLevel, left: number, top: number, width = 18) {
   const pathOf = (d: string) => {
@@ -686,7 +692,7 @@ export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: numb
     return;
   }
   if (round) {
-    const sp = cached(`rpip|${kind}|${faction ?? ''}|${owner}|${half}|${dpr}`, () => {
+    const sp = cached(`rpip|${kind}|${faction ?? ''}|${playerInk(owner)}|${half}|${dpr}`, () => {
       const pad = 3, r = half + 1, size = 2 * r + 2 * pad;
       const [c, g] = canvas(size, size, dpr);
       const o = pad + r;
@@ -703,7 +709,7 @@ export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: numb
     ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
     return;
   }
-  const sp = cached(`pip|${look}|${owner === 255 ? 'b' : owner}|${military}|${half}|${dpr}`, () => {
+  const sp = cached(`pip|${look}|${owner === 255 ? 'b' : playerInk(owner)}|${faction ?? ''}|${military}|${half}|${dpr}`, () => {
     const { pen, seat } = ATLAS;
     const B = barb();
     const pad = 3, size = 2 * half + 2 * pad;
@@ -741,7 +747,7 @@ export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: numb
 /** A city's seal when zoomed out: a parchment disc ringed in the seat colour, the faction glyph (or population) in ink, the founder's star for an original capital. */
 export function sealSprite(look: LookId, b: BannerSpec, r: number, dpr: number): Sprite {
   const q = Math.round(r * 2) / 2;
-  return cached(`seal|${look}|${b.owner}|${b.pop}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${q}|${dpr}`, () => {
+  return cached(`seal|${look}|${b.color}|${b.pop}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${q}|${dpr}`, () => {
     const I = INK.atlas, { pen, seat } = ATLAS;
     // The capital's star and a goal city's mark stand out past the disc, so a marked seal gets the room it needs.
     const pad = b.capital || b.goal ? Math.max(4, Math.ceil(q * 0.95) + 1) : 4, size = 2 * q + 2 * pad;

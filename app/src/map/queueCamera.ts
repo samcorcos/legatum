@@ -1,12 +1,16 @@
 // The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
-// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME), and
-// never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
+// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME; its top
+// edge is measured over the map below the fight strip) or a panel covers its tile or the 40 px around it (looked at again when the turn report opens), and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
 import { useGame } from '../store';
-import { observerAnimElapsedMs } from '../observer';
+import { visibleTilePoint } from '../celebrate/visibleTile';
+import { fightsLeft, observerAnimElapsedMs } from '../observer';
+import { tipOpen } from '../ui/Tip';
 import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
+import { HEX_SIZE } from './grid';
+import type { Box } from './placeCard';
 
 type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
 export interface QueueCameraHost {
@@ -15,10 +19,31 @@ export interface QueueCameraHost {
   /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
   glide: { current: number };
   redraw(): void;
+  /** The panels over the map, in its own px: a fight under one of them is not seen. */
+  covers(): Box[];
+  /** Closes the hover card: the player is watching the fight, and only a mouse move brings a card back. */
+  clearHover(): void;
 }
 
 /** How long a glide to the next fight takes (ms): within the beat's quiet opening (`BEAT_LEAD_MS`), so no blow lands on the way. */
 export const GLIDE_MS = 380;
+
+/** The least a fight keeps clear on every side (px): half the width of "Destroyed" at its smallest, and a little air. */
+const LABEL_ROOM = 40;
+
+/** The fight strip's least height (`.fight-strip` in celebrate.css), for the frame before it is drawn. */
+const STRIP_MIN = 36;
+
+/**
+ * How much of the map's top the fight strip covers (px), given the map's own top and height on the page: down to the
+ * strip's foot, or where it will be in the moment lane before it is drawn. Nothing for a strip in the lower half.
+ */
+function stripCover(top: number, height: number): number {
+  const strip = document.querySelector('.fight-strip'), lane = document.querySelector('.moment-lane');
+  const foot = strip ? strip.getBoundingClientRect().bottom : lane ? lane.getBoundingClientRect().top + STRIP_MIN : top;
+  const cover = foot - top;
+  return cover > 0 && cover < height / 2 ? cover : 0;
+}
 
 /** Follows the queue of `anim` on `host` until it ends; returns the cleanup. Nothing for a skipped queue. */
 export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
@@ -26,15 +51,36 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   if (!q || q.skipped) return () => {};
   const { canvas, cam } = host;
   let taken = !!q.replay, shown = -1, frameId = 0;
+  /** When the last glide ends: a fight is judged where it stands, not on the way there. */
+  let landed = 0;
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) skip(); };
+  // Esc does one thing (#2428). One that closed something over the map (`handleOverlayKey`), or is about to close a
+  // tooltip, a dialog or the open Lens sheet (wherever focus is), or is typed in a text field, leaves the fights playing. Otherwise, while fights are left to
+  // play (the strip need not be up yet), it is the strip's Skip: the game does not also clear the selection, and
+  // focus goes back to the map from a control, as the game's own Esc would send it, so the next Esc is the game's.
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return;
+    if (tipOpen() || document.querySelector('dialog[open], [data-game-overlay], .map-lenses[data-open="true"]')) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+    if (useGame.getState().anim !== anim || !fightsLeft(anim)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const map = document.querySelector<HTMLElement>('[data-game-map]');
+    if (map && target && target !== map && target !== document.body) map.focus({ preventScroll: true });
+    skip();
+  };
   const unsubscribe = useGame.subscribe((s, p) => {
     if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
+    // An opened report can cover the fight on stage: look at it again.
+    if (s.reportOpen && !p.reportOpen) shown = -1;
   });
   const glideTo = (p: Pt) => {
     cancelAnimationFrame(host.glide.current);
+    host.clearHover();
     const start = { x: cam.x, y: cam.y }, t0 = performance.now();
+    landed = t0 + GLIDE_MS;
     const step = (now: number) => {
       if (taken) return;
       const e = 1 - Math.pow(1 - Math.min(1, Math.max(0, now - t0) / GLIDE_MS), 3);
@@ -49,12 +95,28 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     if (useGame.getState().anim !== anim) return;
     const t = observerAnimElapsedMs(anim, performance.now());
     const k = beatAt(q, t);
-    if (!taken && k >= 0 && k !== shown) {
+    if (!taken && k >= 0 && k !== shown && performance.now() >= landed) {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
-      const sx = (p.x - cam.x) * cam.zoom + r.width / 2, sy = (p.y - cam.y) * cam.zoom + r.height / 2;
-      const mx = r.width * (1 - QUEUE_SAFE_FRAME) / 2, my = r.height * (1 - QUEUE_SAFE_FRAME) / 2;
-      if (r.width && (sx < mx || sx > r.width - mx || sy < my || sy > r.height - my)) glideTo(p);
+      const mid = { x: r.width / 2, y: r.height / 2 };
+      const sx = (p.x - cam.x) * cam.zoom + mid.x, sy = (p.y - cam.y) * cam.zoom + mid.y;
+      // A fight just under the strip would show its damage figures behind it (#2428): the frame's top edge is
+      // measured over the map below the strip. Its other edges stay where they were.
+      const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
+      const mx = r.width * m, top = cover + (r.height - cover) * m, foot = r.height * (1 - m);
+      // Inside the frame, a panel (the turn dock, the minimap, an open unit card) can still cover the fight's tile.
+      // Zoomed out, its words ("Destroyed") are wider than the tile.
+      const room = Math.max(LABEL_ROOM, HEX_SIZE * cam.zoom), area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
+      const covered = covers.some((b) => sx + room > b.left && sx - room < b.right && sy + room > b.top && sy - room < b.bottom);
+      const outside = sx < mx || sx > r.width - mx || sy < top || sy > foot;
+      if (r.width && (covered || outside)) {
+        // To the middle of the map, or the clear spot nearest it when a panel covers that too (of two about as near,
+        // the one on the fight's side): with room for the tiles around the fight, or as much as the panels leave.
+        // With no clear spot at all, only a fight outside the frame moves.
+        const clear = (tiles: number) => visibleTilePoint(mid, room * tiles, area, covers, { x: sx, y: sy });
+        const to = clear(2.5) ?? clear(2) ?? clear(1) ?? (outside ? mid : null);
+        if (to) glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
+      }
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);
   };

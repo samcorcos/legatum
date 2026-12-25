@@ -42,10 +42,10 @@ fn a_new_game_shows_the_race_with_every_rival_unknown() {
     let setup = legatum_wasm::json::setup_to_value(&setup).to_string();
     let mut session = ClientSession::new(&setup).unwrap();
     let s = call(&mut session, json!({ "m": "snapshot" }));
-    assert_eq!(s["race"]["you"]["name"], "You");
-    assert_eq!(s["race"]["you"]["vp"], 0);
-    assert!(s["race"]["you"]["target"].as_u64().unwrap() > 0);
-    assert_eq!(s["race"]["rival"]["name"], "Unknown", "{}", s["race"]);
+    assert_eq!(s["top"]["race"]["you"], "0");
+    assert_ne!(s["top"]["race"]["of"], "/0");
+    // Nobody is ahead of you, so no rival is named.
+    assert!(s["top"]["race"]["rival"].is_null());
     assert!(s["rivals"].is_null(), "the page opens only when asked");
 
     let s = call(&mut session, json!({ "m": "open_rivals" }));
@@ -186,6 +186,11 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     let s = call(&mut session, json!({ "m": "end_turn" }));
     assert!(s["empire"].is_null() && s["rivals"].is_null());
     assert_eq!(s["turn"], 21);
+    // The turn's own moments cover every page until they are put away.
+    let mut top = s;
+    while !top["moment"].is_null() {
+        top = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
     let s = call(
         &mut session,
         json!({ "m": "open_empire", "team": SWITZERLAND }),
@@ -246,6 +251,7 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
     });
     eprintln!("an offer a rival would agree to: {willing:?}");
     if let Some((t, o)) = willing {
+        let place = call(&mut session, json!({ "m": "open_empire", "team": t }))["place"].clone();
         let s = call(
             &mut session,
             json!({ "m": "offer", "team": t, "kind": o["kind"] }),
@@ -263,6 +269,8 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
             .clone();
         assert_eq!(row["state"], "queued");
         assert_eq!(row["price"], o["price"], "offered at the price shown");
+        // A queued offer changes `place`, so a quick second tap on its × waits (`TapGuard.swift`).
+        assert_ne!(s["place"], place);
         let s = call(&mut session, json!({ "m": "cancel_diplomacy", "team": t }));
         assert!(orders_of(&s, "ProposeTreaty").is_empty());
     }
@@ -314,8 +322,12 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
 
     // War stays queued through End turn: the next turn they are at War.
     call(&mut session, json!({ "m": "declare_war", "team": team }));
-    let s = call(&mut session, json!({ "m": "end_turn" }));
+    let mut s = call(&mut session, json!({ "m": "end_turn" }));
     assert!(s["rivals"].is_null());
+    // A new unit's plate, say, covers the pages until it is put away.
+    while !s["moment"].is_null() {
+        s = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
     let s = call(&mut session, json!({ "m": "open_empire", "team": team }));
     assert_eq!(s["empire"]["relation"], "War", "{}", s["empire"]);
     assert!(s["empire"]["war"].is_null(), "no Declare War while at War");
@@ -475,4 +487,62 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     assert!(order.is_none());
     assert_eq!(row.note.as_deref(), Some("Asks 600 Gold: you have 599."));
     assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
+}
+
+/// Once the game is over an empire's page only tells you about it: no offer, gift, answer or War, and the race marks
+/// nobody as waiting for you.
+#[test]
+fn a_finished_game_leaves_an_empires_page_with_nothing_to_order() {
+    // The race's rows and the page of every empire met.
+    let pages = |save: &str, finished: bool| -> Vec<(Value, Value)> {
+        let mut envelope: Value = serde_json::from_str(save).unwrap();
+        let mut game: Value = serde_json::from_str(envelope["game"].as_str().unwrap()).unwrap();
+        // The app turns deals on for new games; these playtests predate them.
+        game["setup"]["deals"] = json!(true);
+        game["finished"] = json!(finished);
+        envelope["game"] = json!(game.to_string());
+        let mut s = load(&envelope.to_string());
+        // A finished game opens on its end plate: put it away to look around.
+        while !call(&mut s, json!({ "m": "snapshot" }))["moment"].is_null() {
+            call(&mut s, json!({ "m": "dismiss_moment" }));
+        }
+        let race = call(&mut s, json!({ "m": "open_rivals" }));
+        let rows = race["rivals"]["rows"].as_array().unwrap().clone();
+        rows.into_iter()
+            .filter(|r| r["opens"] == true)
+            .map(|r| {
+                let open = json!({ "m": "open_empire", "team": r["team"] });
+                (call(&mut s, open)["empire"].clone(), r)
+            })
+            .collect()
+    };
+    let empty = |v: &Value| v.is_null() || *v == json!([]);
+    // While the games go on, their pages have each of these between them, and an answer waits.
+    let playing = [pages(ALLIANCE_LOOP, false), pages(MID_GAME, false)].concat();
+    for part in ["answers", "offers", "gift", "war"] {
+        assert!(playing.iter().any(|(p, _)| !empty(&p[part])), "{part}");
+    }
+    assert!(playing.iter().any(|(_, row)| row["waiting"] == true));
+
+    let over = [pages(ALLIANCE_LOOP, true), pages(MID_GAME, true)].concat();
+    assert_eq!(over.len(), playing.len());
+    for ((page, row), (before, _)) in over.iter().zip(&playing) {
+        for part in [
+            "answers",
+            "sent",
+            "offers",
+            "offers_note",
+            "gift",
+            "endings",
+            "war",
+        ] {
+            assert!(empty(&page[part]), "{part}: {page:#}");
+        }
+        assert_eq!(page["can_deal"], false);
+        assert_eq!(row["waiting"], false, "nothing waits for an answer");
+        // What the page says about them stays.
+        for part in ["name", "relation", "relation_lines", "stats"] {
+            assert_eq!(page[part], before[part], "{part}");
+        }
+    }
 }

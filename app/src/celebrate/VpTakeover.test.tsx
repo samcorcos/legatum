@@ -43,7 +43,7 @@ describe('a victory point gained', () => {
     const moments = momentsForTurn([...noise, paid(), captured], 0, null, view);
     const { shown, collapsed } = planMoments(moments);
     expect(shown.slice(0, 2).map((m) => [m.vp?.name, m.vp?.total])).toEqual([['Tribute', 4], ['Athens', 5]]);
-    expect(shown[1].vp).toMatchObject({ amount: 1, keep: 'Held, not kept. Whoever takes Athens takes the points.' });
+    expect(shown[1].vp).toMatchObject({ amount: 1, keep: 'Held, not kept. Lose Athens and you lose the point.' });
     expect(shown[1].vp!.how).toBe('You took Athens, a rival’s original capital.');
     expect(collapsed.some((m) => m.vp)).toBe(false);
     expect(shown.filter((m) => !m.vp)).toHaveLength(3);

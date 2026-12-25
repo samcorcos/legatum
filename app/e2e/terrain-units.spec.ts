@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
 import { mapArtFixture } from '../src/test/mapArtFixture';
-import { spawnUnit } from '../src/test/fixtureEngine';
+import { meetAll, spawnUnit } from '../src/test/fixtureEngine';
 import { hexEq, neighbors, within } from '../src/hex';
 import type { Hex } from '../src/types';
 import type { UnitKind } from '../src/types';
@@ -93,6 +93,8 @@ function scene() {
   const enemyScout = spawnUnit(g, 2, 'Scout', ownerScout, false);
   // A Scout of seat 0 beside it, so the enemy's tile is in sight and its tile card names its owner.
   spawnUnit(g, 0, 'Scout', neighbors(ownerScout)[0], false);
+  // An empire you haven't met has no name, crest or colour on the map.
+  meetAll(g);
   return { g, spots, deep, lone, settler, ownerScout, enemyScout };
 }
 

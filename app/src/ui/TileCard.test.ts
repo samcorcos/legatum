@@ -460,3 +460,17 @@ it('names the empire instead of "your" for someone who only watches (#2535)', as
   expect(await text()).not.toContain('Your');
   useGame.setState({ observer });
 });
+
+it('names a watched plural people with its "the" on a city worth a free technology (#2883)', async () => {
+  const seat = { ...view('Celts'), cities: [{ id: 1, owner: 1, name: 'Sparta', pos: { q: 1, r: 1 }, population: 3, strength: 20, visible: true, greece_captive_tech: true }] } as unknown as PlayerView;
+  seat.players = [...seat.players, { id: 1, team: 1, faction: 'Sparta', name: 'AI 1' }] as unknown as PlayerView['players'];
+  const { observer } = useGame.getState();
+  useGame.setState({ observer: { ...observer, active: true } });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: seat, hex: { q: 1, r: 1 } })));
+  expect(host.textContent).toContain('The Celts get 1 free technology for taking it');
+  await act(async () => root.unmount());
+  useGame.setState({ observer });
+});

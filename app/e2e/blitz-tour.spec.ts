@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 import { buildSetup, newLobby, setBlitz } from '../src/lobby';
 import { test, expect } from './fixtures';
+import type { GameWindow } from './tour/helpers';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -100,6 +101,41 @@ for (const vp of VIEWPORTS) {
 
       if (vp.phone) {
         await expect(page.getByRole('img', { name: 'Turn 36 of 40' })).toBeVisible({ timeout: 30_000 });
+        // The fullest top row: a four-digit score, Gold in the thousands, a real income. Nothing is cut or runs off the edge.
+        const real = await page.evaluate(() => {
+          const s = (window as unknown as GameWindow).legatum.getState(), before = s.views!;
+          s.set({ views: before.map((v) => ({ ...v, economy: { ...v.economy, gold: 9870, gold_per_turn: { ...v.economy.gold_per_turn, total: 114 } },
+            players: v.players.map((p) => (p.id === v.me ? { ...p, score: [['Cities', 28, 2810]] as typeof p.score } : p)) })) });
+          return before;
+        });
+        await expect(page.getByTestId('score-chip')).toHaveText('2,810 · 1st');
+        // Then a rival's hold, your own, and your own in a standard game: the countdown takes the pill.
+        for (const hold of ['', 'rival-hold', 'my-hold', 'standard-hold']) {
+          if (hold) {
+            await page.evaluate((hold) => {
+              const s = (window as unknown as GameWindow).legatum.getState();
+              s.set({ views: s.views!.map((v) => {
+                const holder = v.standings.find((t) => (t.team === v.team) === (hold !== 'rival-hold'))!;
+                return { ...v, players: hold === 'standard-hold' ? v.players.map((p) => ({ ...p, score: [] })) : v.players,
+                  standings: v.standings.map((t) => (t === holder ? { ...t, vp: t.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : { ...t, vp: 0, victory_hold: null })) };
+              }) });
+            }, hold);
+            await expect(page.locator('.m-race.hold')).toContainText(hold === 'rival-hold' ? 'wins in' : 'You win in');
+            await expect(page.locator('.m-limit')).toHaveCount(hold === 'standard-hold' ? 0 : 1);
+          }
+          for (const width of [440, 430, 412, 402, 390, 375, 360, 344, 320]) {
+            await page.setViewportSize({ width, height: 664 });
+            await shot(page, `blitz-top-row-${hold}${hold && '-'}${width}`);
+            const bad = await page.locator('.m-top > :not(.m-grow):visible').evaluateAll((els) => els.flatMap((el, i) => {
+              const r = el.getBoundingClientRect(), next = els[i + 1]?.getBoundingClientRect();
+              const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc, span')].some((b) => b.getBoundingClientRect().right > r.right - 4);
+              return cut || r.right > innerWidth - 7 || (next && r.right > next.left) ? [el.className] : [];
+            }));
+            expect(bad, `the top row fits at ${width} ${hold}`).toEqual([]);
+          }
+        }
+        await page.evaluate((views) => (window as unknown as GameWindow).legatum.getState().set({ views }), real);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.locator('.m-race').click();
         const race = page.getByTestId('race-page');
         await expect(race).toBeVisible();
@@ -135,6 +171,32 @@ for (const vp of VIEWPORTS) {
       if (await skip.isVisible().catch(() => false)) await skip.click();
       await expect(dialog).toContainText(/highest score after turn 40/i, { timeout: 15_000 });
       await shot(page, `blitz-end-${vp.name}`);
+      if (vp.phone) {
+        // The longest it gets: every empire the same people, so each carries its seat. No line of the result is cut,
+        // and everything fits without scrolling, down to the smallest phone.
+        // Then a winning team of two, the first empire with a seat and the second without.
+        const real = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views);
+        for (const team of [false, true]) {
+          await page.evaluate((team) => {
+            const s = (window as unknown as GameWindow).legatum.getState();
+            s.set({ views: s.views!.map((v) => {
+              const other = v.standings.find((t) => t.team !== v.winner && !t.members.includes(v.me))!;
+              return { ...v,
+                players: v.players.map((p) => ({ ...p, faction: team && other.members.includes(p.id) ? 'Mongols' as const : 'Switzerland' as const, team: team && other.members.includes(p.id) ? v.winner! : p.team })),
+                standings: !team ? v.standings : v.standings.filter((t) => t !== other).map((t) => (t.team === v.winner ? { ...t, members: [...t.members, ...other.members] } : t)) };
+            }) });
+          }, team);
+          await expect(page.getByTestId('end-plate').locator('h1')).toContainText(team ? '&' : 'Switzerland');
+          for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) {
+            await page.setViewportSize(size);
+            await shot(page, `blitz-end-${team ? 'team' : 'seats'}-${size.width}`);
+            const cut = await page.getByTestId('end-plate').locator('.m-plate-lines, .m-plate-body').evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className));
+            expect(cut, `nothing cut at ${size.width}`).toEqual([]);
+          }
+        }
+        await page.evaluate((views) => (window as unknown as GameWindow).legatum.getState().set({ views }), real);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+      }
 
       // The report ranks empires by the score that decided the game, and draws no VP target.
       await dialog.getByRole('button', { name: /game report/i }).click();

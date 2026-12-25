@@ -9,6 +9,8 @@ export interface CardAnchor {
   avoid: Box[];
   /** City name banners: covered before a panel. */
   banners?: Box[];
+  /** A tile picker's lit tiles, other than the hovered one: each is covered before the sidebar's soft edge or a banner. */
+  picks?: Box[];
   /** The selected unit's tile: never covered while any other place fits. */
   unit?: Box;
   /** The route being previewed: the card prefers the side away from the unit and covers as little of it as it can. */
@@ -41,11 +43,18 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       });
     const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const controls = boxes('.unit-panel');
+    // The minimap and the legend docked outside its box are painted above the hover.
+    // Settlement advice slides clear of both, and of the turn panel.
+    const settlement = el.classList.contains('settlement-card');
+    const minimap = settlement ? boxes('.minimap, .minimap .lens-legend') : [];
+    const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
+    const controls = [...boxes('.unit-panel'), ...minimap];
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
+      // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.
+      el.toggleAttribute('data-narrow', !!width);
       const size = { width: el.offsetWidth, height: el.offsetHeight };
-      const at = placeCard(anchor, size, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, controls });
+      const at = placeCard(anchor, size, area, avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls });
       const over = controls.reduce((sum, c) => sum
         + Math.max(0, Math.min(c.right, at.left + size.width) - Math.max(c.left, at.left))
         * Math.max(0, Math.min(c.bottom, at.top + size.height) - Math.max(c.top, at.top)), 0);
@@ -55,7 +64,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     if (narrow && next.over > 0) {
       const slim = place(narrow);
       if (!slim.cut && slim.over < next.over) next = slim;
-      else el.style.width = '';
+      else { el.style.width = ''; el.removeAttribute('data-narrow'); }
     }
     setPos((p) => (p && p.left === next.at.left && p.top === next.at.top && p.width === next.at.width ? p : next.at));
   });

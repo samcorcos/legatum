@@ -1,3 +1,4 @@
+import { chooseMap, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { feel } from '../feel';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
 
@@ -9,9 +10,23 @@ export function DisplaySettings() {
   const fullscreen = useDisplay((s) => s.fullscreen);
   const canInstall = useDisplay((s) => s.installPrompt !== null);
   const canFullscreen = fullscreenSupported();
-  if (!canFullscreen && !(canInstall && !runningInstalled())) return null;
+  const { desktop, enabled, failed } = useMapDisplay();
+  const showMap = previewEnabled && desktop;
+  if (!showMap && !canFullscreen && !(canInstall && !runningInstalled())) return null;
   const set = (on: boolean) => { feel.select(); void setFullscreen(on); };
   return <>
+    {showMap && <div className="settings-row map-view-row">
+      <span id="map-view-label" className="lbl">Map view</span>
+      <div className="seg small" role="group" aria-labelledby="map-view-label"
+        aria-describedby={gpuSupported ? undefined : 'map-view-support'}>
+        {[false, true].map(on => <button type="button" key={String(on)} aria-pressed={enabled === on}
+          className={enabled === on ? 'on' : ''} disabled={on && !gpuSupported}
+          onClick={() => { feel.select(); chooseMap(on ? '3d' : '2d'); }}>{on ? '3D' : '2D'}</button>)}
+      </div>
+      {!gpuSupported ? <p id="map-view-support">This browser cannot show the 3D map.</p>
+        : failed && <p role="status">{failed === 'start' ? "The 3D map couldn't start. Choose 3D to try again."
+          : 'The 3D map stopped. Choose 3D to try again, or 2D to stay in 2D.'}</p>}
+    </div>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>
       <div className="seg small" role="group" aria-labelledby="full-screen-label">

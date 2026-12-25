@@ -9,6 +9,7 @@
 
 // The Machine Age's city sprites are sepia-tinted Industrial ones until its own art (increment 2). `modern` is the World War
 // era's; the Modern era (`contemporary`) has no sprites yet and falls back to the nearest finished era, the World War one.
+import { unmetSeats } from '../empires';
 import type { CityView, PlayerView } from '../types';
 import { sitesOf } from './constructionSites';
 import { HEX_SIZE, neighborIndex } from './grid';
@@ -160,7 +161,7 @@ export function resolveWallRing(era: number, bastion: boolean, constantinople: b
 /** The wall ring a city's town stands in on the map (finished Walls, else footings while Walls are built), as the terrain cache draws it. */
 export function cityRing(view: PlayerView, c: CityView, tierOverride?: CityTier): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
-  const bastion = owner?.faction === 'Switzerland';
+  const bastion = owner?.faction === 'Switzerland' && !unmetSeats(view).has(c.owner);
   const tier = tierOverride ?? cityTier(c.population);
   if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false, tier);
   const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);
@@ -502,7 +503,7 @@ export function walledTown(town: HTMLImageElement, ring: CitySprite): HTMLCanvas
  */
 export function courtMask(ring: CitySprite): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const n = citySpriteWidth(ring), k = n / CITY_CANVAS;
+  const n = citySpriteWidth(ring);
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -510,38 +511,75 @@ export function courtMask(ring: CitySprite): HTMLCanvasElement | null {
   g.drawImage(ring, 0, 0);
   let data: ImageData;
   try { data = g.getImageData(0, 0, n, n); } catch { return null; }
-  const alpha = (i: number) => data.data[i * 4 + 3];
-  const court = new Uint8Array(n * n);
+  if (!courtPixels(data.data, n)) return null;
+  g.putImageData(data, 0, 0);
+  return c;
+}
+
+/** `courtMask` on a ring's RGBA pixels (side `n`), turned in place into the mask. False, and unchanged, when the centre is not clear ground. */
+export function courtPixels(pixels: Uint8ClampedArray, n: number): boolean {
+  const k = n / CITY_CANVAS;
+  // Flood by horizontal runs; an opaque alpha marks a pixel as visited. A row keeps its outermost ends, so a tower
+  // that splits the court in two on that row is spanned.
+  const clear = (i: number) => pixels[i * 4 + 3] < 40;
   const cut = Math.round(WALL_CUT * k), start = cut * n + Math.round((CITY_GROUND.x0 + CITY_GROUND.x1) / 2 * k);
-  if (alpha(start) >= 40) return null;
+  if (!clear(start)) return false;
+  const left = new Int32Array(n).fill(n), right = new Int32Array(n);
   const stack = [start];
-  court[start] = 1;
   while (stack.length) {
-    const i = stack.pop()!, x = i % n;
-    for (const j of [i - n, i + n, x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1]) if (j >= 0 && j < n * n && !court[j] && alpha(j) < 40) { court[j] = 1; stack.push(j); }
+    const i = stack.pop()!;
+    if (!clear(i)) continue;
+    const y = Math.floor(i / n), row = y * n;
+    let l = i, r = i;
+    while (l > row && clear(l - 1)) l--;
+    while (r + 1 < row + n && clear(r + 1)) r++;
+    left[y] = Math.min(left[y], l - row);
+    right[y] = Math.max(right[y], r + 1 - row);
+    let above = false, below = false;
+    for (let p = l; p <= r; p++) {
+      pixels[p * 4 + 3] = 255;
+      const up = y > 0 && clear(p - n), down = y + 1 < n && clear(p + n);
+      if (up && !above) stack.push(p - n);
+      if (down && !below) stack.push(p + n);
+      above = up;
+      below = down;
+    }
   }
-  const allow = new Uint8Array(n * n);
+  // Neighbouring rows of a connected court overlap, so the columns reached by any run of rows are one interval. Every
+  // column is open above its first court row, so a row allows its own span plus the strips either side that no row
+  // above it has reached yet.
+  let lo = n, hi = 0;
   for (let y = 0; y < n; y++) {
-    let l = -1, r = -1;
-    for (let x = 0; x < n; x++) if (court[y * n + x]) { if (l < 0) l = x; r = x; }
-    if (l >= 0) for (let x = l; x <= r; x++) allow[y * n + x] = 1;
+    lo = Math.min(lo, left[y]);
+    hi = Math.max(hi, right[y]);
   }
-  for (let x = 0; x < n; x++) {
-    let top = -1;
-    for (let y = 0; y < n; y++) if (allow[y * n + x]) { top = y; break; }
-    if (top > 0) for (let y = 0; y < top; y++) allow[y * n + x] = 1;
-  }
-  for (let i = cut * n; i < n * n; i++) allow[i] = 1;
   // Grow by about 6 master pixels, so the clip edge sits under the wall, not in the open court.
   const grow = Math.max(1, Math.round(6 * k));
-  const out = g.createImageData(n, n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let on = allow[y * n + x];
-    for (let d = 1; !on && d <= grow; d++) on = (x >= d && allow[y * n + x - d]) || (x + d < n && allow[y * n + x + d]) || (y >= d && allow[(y - d) * n + x]) || (y + d < n && allow[(y + d) * n + x]) ? 1 : 0;
-    out.data[(y * n + x) * 4 + 3] = on ? 255 : 0;
+  const rgba = new Uint32Array(pixels.buffer, pixels.byteOffset, n * n);
+  rgba.fill(0);
+  const black = new Uint32Array(Uint8Array.of(0, 0, 0, 255).buffer)[0];
+  // It grows as a cross, so only the span's own row widens.
+  const paint = (y: number, l: number, r: number) => {
+    if (l >= r) return;
+    rgba.fill(black, y * n + Math.max(0, l - grow), y * n + Math.min(n, r + grow));
+    for (let j = Math.max(0, y - grow); j <= Math.min(n - 1, y + grow); j++) {
+      if (j !== y) rgba.fill(black, j * n + l, j * n + r);
+    }
+  };
+  let seenL = n, seenR = 0;
+  for (let y = 0; y < cut; y++) {
+    seenL = Math.min(seenL, left[y]);
+    seenR = Math.max(seenR, right[y]);
+    if (!seenR) paint(y, lo, hi);
+    else {
+      paint(y, lo, seenL);
+      paint(y, left[y], right[y]);
+      paint(y, seenR, hi);
+    }
   }
-  g.putImageData(out, 0, 0);
-  return c;
+  // The whole front half is allowed, so it grows upward as a block.
+  rgba.fill(black, Math.max(0, cut - grow) * n);
+  return true;
 }
 
 /**

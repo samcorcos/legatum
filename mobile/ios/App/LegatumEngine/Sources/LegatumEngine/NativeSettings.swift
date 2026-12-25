@@ -274,7 +274,7 @@ struct SettingsSliderRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // The slider says its own name to VoiceOver.
-                Text(label).font(Atlas.body(17)).foregroundColor(Atlas.ink).accessibilityHidden(true)
+                Text(label).font(Atlas.body(17)).foregroundColor(enabled ? Atlas.ink : Atlas.muted).accessibilityHidden(true)
                 Spacer()
                 Text("\(Int((value * 100).rounded()))")
                     .font(Atlas.number(15))
@@ -284,14 +284,13 @@ struct SettingsSliderRow: View {
             Slider(value: $value, in: 0...1) { editing in
                 if !editing { onRelease() }
             }
-            .tint(Atlas.ink)
+            .tint(enabled ? Atlas.ink : Atlas.rule2)
             .accessibilityLabel("\(label) volume")
             .accessibilityValue("\(Int((value * 100).rounded())) percent")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(minHeight: 44)
-        .opacity(enabled ? 1 : 0.5)
         .disabled(!enabled)
     }
 }

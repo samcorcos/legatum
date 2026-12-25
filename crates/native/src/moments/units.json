@@ -1,0 +1,1546 @@
+{
+ "Scout": {
+  "all": {
+   "id": "scout",
+   "name": "Scout",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "5 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "3 moves"
+    }
+   ],
+   "line": "Explores quickly and finds ruins and rivals. Fast explorer. Finds ruins and rivals.",
+   "guide": "start"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "scout",
+    "name": "Scout",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "5 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "4 moves"
+     }
+    ],
+    "line": "Explores quickly and finds ruins and rivals. Fast explorer. Finds ruins and rivals.",
+    "guide": "start"
+   }
+  }
+ },
+ "Settler": {
+  "all": {
+   "id": "settler",
+   "name": "Settler",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "0 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Founds a city. Costs 1 population. Founds a new city. A city needs 2 population to train one, and loses 1 population when it does.",
+   "guide": "cities"
+  }
+ },
+ "Spearman": {
+  "all": {
+   "id": "spearman",
+   "name": "Spearman",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "20 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Holds ground and takes cities. The spear line of the Ancient Era. +40% strength against mounted units.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "spearman",
+    "name": "Spearman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "20 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The spear line of the Ancient Era. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Sparta": {
+    "id": "spartan-hoplite",
+    "name": "Spartan Hoplite",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "20 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities; beats mounted units. Spartan Hoplite replaces Spearman: 80 Production, 20 strength, 2 moves. Military units trained at the Agoge start one level higher.",
+    "guide": "combat"
+   },
+   "Aztecs": {
+    "id": "eagle-warrior",
+    "name": "Eagle Warrior",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "24 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The spear line of the Ancient Era. +40% strength against mounted units.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Archer": {
+  "all": {
+   "id": "archer",
+   "name": "Archer",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "8 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "15 range 2"
+    }
+   ],
+   "line": "Strikes from 2 tiles away, and the target can't hit back.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "archer",
+    "name": "Archer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "8 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "15 range 2"
+     }
+    ],
+    "line": "Strikes from 2 tiles away, and the target can't hit back.",
+    "guide": "combat"
+   },
+   "Egypt": {
+    "id": "chariot-archer",
+    "name": "Chariot Archer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "8 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "15 range 2"
+     }
+    ],
+    "line": "3 moves, +40% shooting melee units; Forest or Hills take its whole turn. Strikes from 2 tiles away, and the target can't hit back.",
+    "guide": "combat"
+   },
+   "Inca": {
+    "id": "warakaq",
+    "name": "Warak'aq",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "8 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "15 range 2"
+     }
+    ],
+    "line": "Hills & Forest cost 1 move; +20% ranged strength from Hills. Inca slinger. Strikes from 2 tiles away, and the target can't hit back.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Pikeman": {
+  "all": {
+   "id": "pikeman",
+   "name": "Pikeman",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "29 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Holds ground and takes cities. The pike line of the Medieval Era. +40% strength against mounted units.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Switzerland": {
+    "id": "reislaufer",
+    "name": "Reisläufer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "29 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The pike line of the Medieval Era. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Byzantium": {
+    "id": "tagmatic-soldier",
+    "name": "Tagmatic Soldier",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "33 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Stronger Pikeman; holds ground and takes cities. Tagmatic Soldier replaces Pikeman: 162 Production, 33 strength, 2 moves. Needs Feudalism. Phalangite upgrade costs 84 Gold.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "pikeman",
+    "name": "Pikeman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "29 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The pike line of the Medieval Era. +40% strength against mounted units.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Crossbowman": {
+  "all": {
+   "id": "crossbowman",
+   "name": "Crossbowman",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "20 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "28 range 2"
+    }
+   ],
+   "line": "Strikes from 2 tiles away, and the target can't hit back. Medieval crossbow line.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "crossbowman",
+    "name": "Crossbowman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "20 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "28 range 2"
+     }
+    ],
+    "line": "Strikes from 2 tiles away, and the target can't hit back. Medieval crossbow line.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Musketman": {
+  "all": {
+   "id": "musketman",
+   "name": "Musketman",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "35 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Holds ground and takes cities. The musket line of the Renaissance. +40% strength against mounted units.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "musketman",
+    "name": "Musketman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "39 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The musket line of the Renaissance. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "musketman",
+    "name": "Musketman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "35 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The musket line of the Renaissance. +40% strength against mounted units.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Horseman": {
+  "all": {
+   "id": "horseman",
+   "name": "Horseman",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "26 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "4 moves"
+    }
+   ],
+   "line": "Fast riders. Riders of the Ancient Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "horseman",
+    "name": "Horseman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "26 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "5 moves"
+     }
+    ],
+    "line": "Fast riders. Riders of the Ancient Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Knight": {
+  "all": {
+   "id": "knight",
+   "name": "Knight",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "38 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "4 moves"
+    }
+   ],
+   "line": "Armoured riders. Riders of the Medieval Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "India": {
+    "id": "war-elephant",
+    "name": "War Elephant",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "45 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Armoured riders. Riders of the Medieval Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "knight",
+    "name": "Knight",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "38 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "5 moves"
+     }
+    ],
+    "line": "Armoured riders. Riders of the Medieval Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Cavalry": {
+  "all": {
+   "id": "cavalry",
+   "name": "Cavalry",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "53 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "4 moves"
+    }
+   ],
+   "line": "Fast riders. Riders of the Industrial Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "cavalry",
+    "name": "Cavalry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "53 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "5 moves"
+     }
+    ],
+    "line": "Fast riders. Riders of the Industrial Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+    "guide": "combat"
+   },
+   "Russia": {
+    "id": "cossack",
+    "name": "Cossack",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "53 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "4 moves"
+     }
+    ],
+    "line": "+20% combat strength in or next to own territory. Riders of the Industrial Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Tank": {
+  "all": {
+   "id": "tank",
+   "name": "Tank",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "64 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "5 moves"
+    }
+   ],
+   "line": "Heavy armour with 5 moves. Armour of the World War Era. No class bonuses for or against it.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Germany": {
+    "id": "panzer",
+    "name": "Panzer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "64 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "6 moves"
+     }
+    ],
+    "line": "Heavy armour with 6 moves. Armour of the World War Era. No class bonuses for or against it.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "tank",
+    "name": "Tank",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "64 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "6 moves"
+     }
+    ],
+    "line": "Heavy armour with 6 moves. Armour of the World War Era. No class bonuses for or against it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "AutonomousArmour": {
+  "all": {
+   "id": "autonomous-armour",
+   "name": "Autonomous Armour",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "92 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "6 moves"
+    }
+   ],
+   "line": "Unmanned armour with 6 moves. Armour of the Future Era, stronger than the Main Battle Tank. No class bonuses for or against it.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "autonomous-armour",
+    "name": "Autonomous Armour",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "92 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "7 moves"
+     }
+    ],
+    "line": "Unmanned armour with 7 moves. Armour of the Future Era, stronger than the Main Battle Tank. No class bonuses for or against it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Rifleman": {
+  "all": {
+   "id": "rifleman",
+   "name": "Rifleman",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "41 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Holds ground and takes cities. The rifle line of the Industrial Era. +40% strength against mounted units.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "rifleman",
+    "name": "Rifleman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "45 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The rifle line of the Industrial Era. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "rifleman",
+    "name": "Rifleman",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "41 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The rifle line of the Industrial Era. +40% strength against mounted units.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Infantry": {
+  "all": {
+   "id": "infantry",
+   "name": "Infantry",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "60 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "World War infantry; takes cities. Stronger than Trench Infantry. No class bonuses for or against it.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "infantry",
+    "name": "Infantry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "65 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "World War infantry; takes cities. Stronger than Trench Infantry. No class bonuses for or against it.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "infantry",
+    "name": "Infantry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "60 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "World War infantry; takes cities. Stronger than Trench Infantry. No class bonuses for or against it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "HunterKiller": {
+  "all": {
+   "id": "hunter-killer",
+   "name": "Hunter-Killer",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "86 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Armed autonomous ground robot; takes cities. A four-legged armed autonomous robot. No class bonuses for or against it.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "hunter-killer",
+    "name": "Hunter-Killer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "92 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Armed autonomous ground robot; takes cities. A four-legged armed autonomous robot. No class bonuses for or against it.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "hunter-killer",
+    "name": "Hunter-Killer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "86 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Armed autonomous ground robot; takes cities. A four-legged armed autonomous robot. No class bonuses for or against it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "FieldCannon": {
+  "all": {
+   "id": "field-cannon",
+   "name": "Field Cannon",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "34 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "44 range 2"
+    }
+   ],
+   "line": "Strikes from 2 tiles away, and the target can't hit back. Industrial gun line.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "field-cannon",
+    "name": "Field Cannon",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "34 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "44 range 2"
+     }
+    ],
+    "line": "Strikes from 2 tiles away, and the target can't hit back. Industrial gun line.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Artillery": {
+  "all": {
+   "id": "artillery",
+   "name": "Artillery",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "52 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "66 range 2"
+    }
+   ],
+   "line": "Indirect fire and built-in Siege. World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "artillery",
+    "name": "Artillery",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "52 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "66 range 2"
+     }
+    ],
+    "line": "Indirect fire and built-in Siege. World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.",
+    "guide": "combat"
+   }
+  }
+ },
+ "CombatDrone": {
+  "all": {
+   "id": "drone-swarm",
+   "name": "Combat Drone",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "77 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "3 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "97 range 2"
+    }
+   ],
+   "line": "Quick indirect fire and built-in Siege. Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "drone-swarm",
+    "name": "Combat Drone",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "77 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "4 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "97 range 2"
+     }
+    ],
+    "line": "Quick indirect fire and built-in Siege. Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Fighter": {
+  "all": {
+   "id": "fighter",
+   "name": "Fighter",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "70 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "5 range"
+    }
+   ],
+   "line": "Guards 5 tiles against air strikes, or strikes as far. Its targets can't hit back. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ },
+ "Bomber": {
+  "all": {
+   "id": "bomber",
+   "name": "Bomber",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "43 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "8 range"
+    }
+   ],
+   "line": "Strikes units or cities within 8 tiles. Its targets can't hit back, and it gets +28 against city health. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ },
+ "StealthFighter": {
+  "all": {
+   "id": "stealth-fighter",
+   "name": "Stealth Fighter",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "89 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "7 range"
+    }
+   ],
+   "line": "Guards 7 tiles against air strikes, or strikes as far. The only aircraft that stops a Stealth Bomber. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ },
+ "StealthBomber": {
+  "all": {
+   "id": "stealth-bomber",
+   "name": "Stealth Bomber",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "55 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "Map range"
+    }
+   ],
+   "line": "Strikes and scouts anywhere on the map; only Stealth Fighters intercept. Its targets can't hit back, and it gets +34 against city health. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ },
+ "Phalangite": {
+  "all": {
+   "id": "phalangite",
+   "name": "Phalangite",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "24 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Holds ground and takes cities. The pike phalanx of the Classical Era. +40% strength against mounted units.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "phalangite",
+    "name": "Phalangite",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "28 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The pike phalanx of the Classical Era. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Celts": {
+    "id": "gaesatae",
+    "name": "Gaesatae",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "24 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "+7 strength attacking, −5 defending; takes cities. Celtic charge infantry of the Classical Era. Built to attack, not hold ground. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "phalangite",
+    "name": "Phalangite",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "24 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The pike phalanx of the Classical Era. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Rome": {
+    "id": "legionary",
+    "name": "Legionary",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "24 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The pike phalanx of the Classical Era. +40% strength against mounted units.",
+    "guide": "combat"
+   }
+  }
+ },
+ "CompositeArcher": {
+  "all": {
+   "id": "composite-archer",
+   "name": "Composite Archer",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "14 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "21 range 2"
+    }
+   ],
+   "line": "Strikes from 2 tiles away, and the target can't hit back. Classical composite bow.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "composite-archer",
+    "name": "Composite Archer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "14 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "21 range 2"
+     }
+    ],
+    "line": "Strikes from 2 tiles away, and the target can't hit back. Classical composite bow.",
+    "guide": "combat"
+   },
+   "Athens": {
+    "id": "peltast",
+    "name": "Peltast",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "14 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "21 range 2"
+     }
+    ],
+    "line": "Strikes from 2 tiles away, and the target can't hit back. Classical composite bow.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Cataphract": {
+  "all": {
+   "id": "cataphract",
+   "name": "Cataphract",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "31 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "4 moves"
+    }
+   ],
+   "line": "Armoured riders. Riders of the Classical Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "keshig",
+    "name": "Keshig",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "31 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "5 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "17 range 2"
+     }
+    ],
+    "line": "Rides or shoots at range 2; a shot cannot take a city. Each turn it shoots or charges, never both. A shot never moves it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Arquebusier": {
+  "all": {
+   "id": "arquebusier",
+   "name": "Arquebusier",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "27 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "36 range 2"
+    }
+   ],
+   "line": "Strikes from 2 tiles away, and the target can't hit back. Renaissance gunpowder line.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "arquebusier",
+    "name": "Arquebusier",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "27 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "36 range 2"
+     }
+    ],
+    "line": "Strikes from 2 tiles away, and the target can't hit back. Renaissance gunpowder line.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Cuirassier": {
+  "all": {
+   "id": "cuirassier",
+   "name": "Cuirassier",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "45 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "4 moves"
+    }
+   ],
+   "line": "Armoured riders. Riders of the Renaissance Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "cuirassier",
+    "name": "Cuirassier",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "45 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "5 moves"
+     }
+    ],
+    "line": "Armoured riders. Riders of the Renaissance Era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies.",
+    "guide": "combat"
+   }
+  }
+ },
+ "TrenchInfantry": {
+  "all": {
+   "id": "trench-infantry",
+   "name": "Trench Infantry",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "50 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    }
+   ],
+   "line": "Holds ground and takes cities. The trench line of the Machine Age. +40% strength against mounted units.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "trench-infantry",
+    "name": "Trench Infantry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "54 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "2 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The trench line of the Machine Age. +40% strength against mounted units.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "trench-infantry",
+    "name": "Trench Infantry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "50 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Holds ground and takes cities. The trench line of the Machine Age. +40% strength against mounted units.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Howitzer": {
+  "all": {
+   "id": "howitzer",
+   "name": "Howitzer",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "42 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "54 range 2"
+    }
+   ],
+   "line": "Indirect fire and built-in Siege. Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "howitzer",
+    "name": "Howitzer",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "42 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "54 range 2"
+     }
+    ],
+    "line": "Indirect fire and built-in Siege. Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.",
+    "guide": "combat"
+   }
+  }
+ },
+ "EarlyTank": {
+  "all": {
+   "id": "landship",
+   "name": "Early Tank",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "58 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "3 moves"
+    }
+   ],
+   "line": "Slow first armour, 3 moves. The first armour, of the Machine Age. +40% strength charging ranged units, with no penalty charging a city.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "landship",
+    "name": "Early Tank",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "58 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "4 moves"
+     }
+    ],
+    "line": "Slow first armour, 4 moves. The first armour, of the Machine Age. +40% strength charging ranged units, with no penalty charging a city.",
+    "guide": "combat"
+   }
+  }
+ },
+ "Biplane": {
+  "all": {
+   "id": "biplane",
+   "name": "Biplane",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "41 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "3 range"
+    }
+   ],
+   "line": "Sees 4 tiles around its city, strikes 3 tiles away and guards as far. Its targets can't hit back, but it does 50% damage to city health. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ },
+ "MechanisedInfantry": {
+  "all": {
+   "id": "mechanised-infantry",
+   "name": "Mechanised Infantry",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "72 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "3 moves"
+    }
+   ],
+   "line": "Infantry with 3 moves, keeping pace with armour; takes cities. Modern infantry in armoured carriers. No class bonuses for or against it.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Byzantium": {
+    "id": "mechanised-infantry",
+    "name": "Mechanised Infantry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "78 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     }
+    ],
+    "line": "Infantry with 3 moves, keeping pace with armour; takes cities. Modern infantry in armoured carriers. No class bonuses for or against it.",
+    "guide": "combat"
+   },
+   "Mongols": {
+    "id": "mechanised-infantry",
+    "name": "Mechanised Infantry",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "72 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "4 moves"
+     }
+    ],
+    "line": "Infantry with 4 moves, keeping pace with armour; takes cities. Modern infantry in armoured carriers. No class bonuses for or against it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "MainBattleTank": {
+  "all": {
+   "id": "main-battle-tank",
+   "name": "Main Battle Tank",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "76 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "5 moves"
+    }
+   ],
+   "line": "Modern armour with 5 moves. Armour of the Modern Era, stronger than the Tank. No class bonuses for or against it.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "main-battle-tank",
+    "name": "Main Battle Tank",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "76 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "6 moves"
+     }
+    ],
+    "line": "Modern armour with 6 moves. Armour of the Modern Era, stronger than the Tank. No class bonuses for or against it.",
+    "guide": "combat"
+   }
+  }
+ },
+ "RocketArtillery": {
+  "all": {
+   "id": "rocket-artillery",
+   "name": "Rocket Artillery",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "62 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "2 moves"
+    },
+    {
+     "icon": "unit-archer",
+     "text": "79 range 3"
+    }
+   ],
+   "line": "Indirect fire from 3 tiles away. Modern rocket launchers. Fire over terrain from 3 tiles away. Their built-in Siege does full damage to Walls up to level VII.",
+   "guide": "combat"
+  },
+  "peoples": {
+   "Mongols": {
+    "id": "rocket-artillery",
+    "name": "Rocket Artillery",
+    "stats": [
+     {
+      "icon": "fortify",
+      "text": "62 strength"
+     },
+     {
+      "icon": "mark-move",
+      "text": "3 moves"
+     },
+     {
+      "icon": "unit-archer",
+      "text": "79 range 3"
+     }
+    ],
+    "line": "Indirect fire from 3 tiles away. Modern rocket launchers. Fire over terrain from 3 tiles away. Their built-in Siege does full damage to Walls up to level VII.",
+    "guide": "combat"
+   }
+  }
+ },
+ "JetFighter": {
+  "all": {
+   "id": "jet-fighter",
+   "name": "Jet Fighter",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "84 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "6 range"
+    }
+   ],
+   "line": "Guards 6 tiles against air strikes, or strikes as far. Its targets can't hit back. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ },
+ "JetBomber": {
+  "all": {
+   "id": "jet-bomber",
+   "name": "Jet Bomber",
+   "stats": [
+    {
+     "icon": "fortify",
+     "text": "52 strength"
+    },
+    {
+     "icon": "mark-move",
+     "text": "16 range"
+    }
+   ],
+   "line": "Strikes units or cities within 16 tiles. Its targets can't hit back, and it gets +39 against city health. Stays in a city's hangar.",
+   "guide": "combat"
+  }
+ }
+}
