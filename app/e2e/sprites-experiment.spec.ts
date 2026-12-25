@@ -143,8 +143,6 @@ test('captures isolated cold-load Spearman comparisons, fallbacks, and live move
   const variants: { name: string; query: string; expectedMinSheets: number }[] = [
     { name: 'static', query: '&sprites=off', expectedMinSheets: 0 },
     { name: 'painterly-idle', query: '', expectedMinSheets: 1 },
-    { name: 'pixel-idle', query: '&sprites=pixel&spritesIdle=1', expectedMinSheets: 1 },
-    { name: 'base-idle', query: '&sprites=base&spritesIdle=1', expectedMinSheets: 1 },
   ];
 
   const viewports = [

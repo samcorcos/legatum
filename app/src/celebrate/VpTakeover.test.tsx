@@ -11,7 +11,7 @@ import { CelebrationProvider, MomentLane } from './MomentLane';
 import { VpTakeover } from './VpTakeover';
 import { vpNext } from './vpCards';
 import { vpLostWith } from './alarms';
-import { ageEra, ageView } from './ageCardFixture';
+import { ageEra, ageView } from '../test/ageCardFixture';
 
 const paid = (extra: Partial<Extract<Event, { type: 'EraObjectiveScored' }>> = {}): Event =>
   ({ type: 'EraObjectiveScored', player: 0, era: 3, slot: 0, objective: 'Tribute: pay 450 Gold', vp: 1, how: 'Paid 450 Gold', ...extra });

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { largePortraitUrl } from '../brand/ornaments';
-import { ageView } from '../celebrate/ageCardFixture';
+import { ageView } from './ageCardFixture';
 import { useGame } from '../store';
 import { AlarmLayer } from '../mobile/pages/race/AlarmPlate';
 import { Icon } from '../ui/bits';
