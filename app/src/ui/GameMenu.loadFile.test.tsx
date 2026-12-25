@@ -38,7 +38,7 @@ it('asks before a file replaces the game being played, and Go back keeps it', as
   const dialog = await screen.findByTestId('replace-game');
   expect(dialog.textContent).toContain('Replace this game?');
   expect(dialog.textContent).toContain('Loading this file replaces this game: Rome, turn 9.');
-  expect(dialog.textContent).toContain('To keep it, choose Go back, then Menu\u00a0→\u00a0Save to file.');
+  expect(dialog.textContent).toContain('To keep it, choose Go back, then Menu\u00a0→\u00a0Save\u00a0to\u00a0file.');
   expect(document.activeElement?.textContent).toBe('Go back');
   fireEvent.click(screen.getByText('Go back'));
   expect(screen.queryByTestId('replace-game')).toBeNull();
@@ -56,7 +56,7 @@ it('watching AI empires, asks about the game saved here, not the one on screen',
   const { unmount } = render(<GameMenu />);
   pickFile();
   expect((await screen.findByTestId('replace-game')).textContent).toContain('You have a saved game: Egypt, turn 41. Loading this file replaces it.');
-  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title screen, then Menu\u00a0→\u00a0Save to file.');
+  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title screen, then Menu\u00a0→\u00a0Save\u00a0to\u00a0file.');
   expect(loadSave).not.toHaveBeenCalled();
   unmount();
 });
