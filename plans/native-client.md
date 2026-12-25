@@ -547,9 +547,10 @@ phone's. It replaces the research picker wherever that opened. The technology in
 queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
 technologies, the goal's row, the finished eras folded under Finished eras, and Science per turn, which unfolds to where
 it comes from. A tap opens a technology over the list: its price, its date, what it needs and everything it gives, with
-Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. The advisor
-rings the technology, then Research. Not yet, against the web phone: a unit's class and an improvement's own rule under
-its line, an upgrade named on the unit's line, and a free technology chosen on this page.
+Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. Under a
+unit are its strength, its class, the unit it upgrades from and its own notes; under a shortened rule, the whole rule
+(`Benefit::notes` in `art.rs`, held to the web's words by `native-art.json`). The advisor rings the technology, then
+Research. Not yet, against the web phone: a free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its

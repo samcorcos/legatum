@@ -12,7 +12,7 @@ import { itemArtUrl, unlockEntryArt } from './unlockArt';
 interface Row<T> { factions: Faction[]; is: T }
 interface Fixture {
   items: Row<{ item: ProductionItem; art: string; icon: string }>[];
-  techs: Row<{ tech: TechId; unlocks: { item: ProductionItem; name: string }[]; art: string | null; icon: string; line: string | null; rows: [string, string | null][] }>[];
+  techs: Row<{ tech: TechId; unlocks: { item: ProductionItem; name: string }[]; art: string | null; icon: string; line: string | null; rows: [string, string | null, string[]][] }>[];
 }
 const fixture = JSON.parse(readFileSync(path.resolve(__dirname, '../../crates/native/tests/fixtures/native-art.json'), 'utf8')) as Fixture;
 
@@ -38,6 +38,11 @@ describe('the native screens draw the web’s paintings', () => {
       // Every line of the card, in its order, with its painting.
       const rows = entries.map((e) => [e.unlock ? `Unlocks ${e.label}` : techCardLine(e), slug(unlockEntryArt(e.unlock?.item, e.label, e.tech, f, 128))]);
       expect(is.rows.map(([line, art]) => [line, slug(art)]), `${f} ${is.tech}`).toEqual(rows);
+      // What a line leaves out: a unit's notes as its card's slip has them, or the shortened rule in full (of "Reveals Iron on the map", only what follows).
+      const notes = entries.map((e) => e.unlock ? [...(e.upgradeFrom ? [`From ${e.upgradeFrom}`] : []), ...e.notes]
+        : techCardLine(e) === e.label ? []
+          : (/^Reveals \w+ on the map(.*)$/.exec(e.label)?.[1] ?? e.label).split(' · ').filter(Boolean).map((l) => l[0]!.toUpperCase() + l.slice(1)));
+      expect(is.rows.map(([, , said]) => said), `${f} ${is.tech}`).toEqual(notes);
       const head = entries[0];
       expect(is.line, `${f} ${is.tech}`).toBe(!head ? null : head.kind === 'Effect' ? techCardLine(head) : `Unlocks ${head.label}`);
     }
