@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, CUE_MIN_MS, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
 import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
 import { aircraftPassProgress } from './combatFxDraw';
-import { cuesAt, battleCues, CUE_HOLD_MS, CUE_LEAVE_FADE_MS, CUE_MIN_MS } from './cues';
+import { cuesAt, battleCues, CUE_HOLD_MS, CUE_LEAVE_FADE_MS } from './cues';
 import type { Event, Hex, PlayerView } from '../types';
 
 const view = (units: { id: number; owner: number; kind: string; pos: Hex }[], cities: { id: number; owner: number; pos: Hex }[] = []) => ({
@@ -501,6 +501,20 @@ describe('engagement queue', () => {
     const lots = beatGaps(Array(20).fill(2500));
     expect(lots).toHaveLength(20);
     expect(Math.min(...lots)).toBe(BEAT_LEAD_MS + BEAT_FLOOR_MS);
+  });
+
+  it('a fight stays until its last damage figure has been seen, while the budget has room', () => {
+    expect(beatGaps([1000, 1000], [1500, 1500])).toEqual([BEAT_LEAD_MS + 1500, BEAT_LEAD_MS + 1500]);
+    // Five fights of 1.0 s leave 1.0 s of the budget, shared by waits of 0.5 s each.
+    expect(beatGaps(Array(5).fill(1000), Array(5).fill(1500))).toEqual(Array(5).fill(BEAT_LEAD_MS + 1200));
+    // A figure seen before the fight is over adds nothing, and with no room to spare the fights shorten as before.
+    expect(beatGaps([1000], [900])).toEqual([BEAT_LEAD_MS + 1000]);
+    expect(beatGaps(Array(6).fill(2500), Array(6).fill(3000))).toEqual(beatGaps(Array(6).fill(2500)));
+    // In a real plan, the camera leaves for the next fight only once this one's figure has had its time.
+    const shot = [battle({ defender_hp_after: 70 }), battle({ attacker: 21, attacker_owner: 2, attacker_at: { q: 22, r: 10 }, defender: { kind: 'Unit', unit: 20, owner: 0, unit_kind: 'Spearman' }, at: { q: 20, r: 10 } })];
+    const plan = buildCombatPlan(shot, far, far, { queue: true })!, [first, second] = plan.queue!.beats;
+    const landed = plan.cueDelay.get(`${first.at.q},${first.at.r}`)!;
+    expect(second.start).toBeGreaterThanOrEqual(landed + CUE_MIN_MS);
   });
 
   it('is off without the option (an observer) and keeps one clock', () => {

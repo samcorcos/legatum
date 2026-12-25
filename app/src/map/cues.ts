@@ -2,7 +2,7 @@
 // ("−24", "Destroyed") for a few seconds, so the outcome reads on the map, not only in the report.
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import { hexEq } from '../hex';
-import { interceptionHex, isInterception } from './combatFx';
+import { CUE_MIN_MS, interceptionHex, isInterception } from './combatFx';
 
 export interface MapCue {
   /** Where the blow landed. */
@@ -133,8 +133,7 @@ export function arrowAt(arrow: { from: Hex | null; to: Hex }, elapsed: number): 
   return { from: arrow.from, to: arrow.to, alpha };
 }
 
-/** The least a figure shows once its blow has landed, and how fast it goes, when the next fight takes the stage (ms). */
-export const CUE_MIN_MS = 900;
+/** How fast a figure goes when the next fight takes the stage (ms), after its `CUE_MIN_MS`. */
 export const CUE_LEAVE_FADE_MS = 300;
 
 /**
