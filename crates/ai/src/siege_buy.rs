@@ -68,12 +68,7 @@ impl<'a> Planner<'a> {
 
     /// Gold a forecast may count on for Siege at the moment the army could equip.
     fn siege_budget(&self) -> i32 {
-        let future = if self.decisions.siege_timeline == 0 {
-            SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0)
-        } else {
-            0
-        };
-        self.gold_left + future - self.ordinary_gold_reserve()
+        self.gold_left - self.ordinary_gold_reserve()
     }
 
     /// The Iron supply left for more Siege units, `i32::MAX` when Siege uses none (or the view
@@ -568,10 +563,12 @@ mod tests {
         let p = planner(&view);
         let mut sim = view.clone();
         assert_eq!(p.add_siege_cover(&mut sim, city, &ids, true).planned, 0);
-        let mut old = planner(&view);
-        old.decisions.siege_timeline = 0;
+        // With that Gold in hand it can.
+        view.economy.gold += 600;
+        let city = view.cities.iter().find(|c| c.id.0 == 9).unwrap();
         let mut sim = view.clone();
-        assert_eq!(old.add_siege_cover(&mut sim, city, &ids, true).planned, 2);
+        let p = planner(&view);
+        assert_eq!(p.add_siege_cover(&mut sim, city, &ids, true).planned, 2);
     }
 
     #[test]

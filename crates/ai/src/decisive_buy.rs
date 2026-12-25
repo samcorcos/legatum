@@ -518,9 +518,7 @@ impl Planner<'_> {
         let mut best = passing
             .iter()
             .max_by_key(|c| {
-                let combat = if self.decisions.hard_purchase_scorer > 0
-                    && let ProductionItem::Unit { unit } = c.item
-                {
+                let combat = if let ProductionItem::Unit { unit } = c.item {
                     self.ctx
                         .own_cities
                         .iter()

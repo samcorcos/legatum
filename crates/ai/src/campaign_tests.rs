@@ -841,9 +841,8 @@ fn units_leave_a_firing_citys_range_once_no_plan_attacks_it() {
         .walled(9)
         .unit(1, ME, UnitKind::Spearman, TARGET.neighbor(0).neighbor(0))
         .build();
-    let run = |gene: i32, campaigning: bool| {
+    let run = |campaigning: bool| {
         let mut p = planner(&view);
-        p.decisions.strike_range_exit = gene;
         if campaigning {
             p.campaigns.active = Some(Campaign {
                 target: CityId(9),
@@ -867,17 +866,12 @@ fn units_leave_a_firing_citys_range_once_no_plan_attacks_it() {
             _ => None,
         })
     };
-    assert_eq!(run(0, false), None, "gene off");
-    let to = run(1, false).expect("walks out");
+    let to = run(false).expect("walks out");
     assert!(
         to.distance(TARGET) > 2,
         "{to:?} is outside the strike range"
     );
-    assert_eq!(
-        run(1, true),
-        None,
-        "a running campaign keeps its units there"
-    );
+    assert_eq!(run(true), None, "a running campaign keeps its units there");
 }
 
 /// Player campaigns spike (#1431): only members get orders, and no member falls back beyond

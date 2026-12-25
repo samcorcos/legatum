@@ -1925,7 +1925,7 @@ pub(crate) struct Planner<'a> {
     pub settle_targets: Vec<Hex>,
     /// Sites settlers are walking to (not founding at this turn): candidates for an escort.
     pub escort_sites: Vec<Hex>,
-    /// Gene `roman_found_first`: the Roman veteran sent to found a city this turn.
+    /// The Roman veteran sent to found a city this turn.
     pub(crate) roman_founder: Option<UnitId>,
     /// Gene `rome_found_now`: the Roman veterans founding or walking to their site this turn.
     pub(crate) rome_founders_now: BTreeSet<UnitId>,
@@ -2499,15 +2499,11 @@ impl<'a> Planner<'a> {
         })
     }
 
-    /// Gene `hoard_at_war`: the plan fights a war we are in, and the not-yet-held hoard is not
+    /// Swiss hoard: the plan fights a war we are in, and the not-yet-held hoard is not
     /// what wins the game, so the Gold saved toward it is spendable.
     /// `swiss_hoard_any_war` also releases it when an actual war lacks that plan.
     pub(crate) fn hoard_spent_at_war(&self) -> bool {
-        if self.decisions.hoard_at_war == 0
-            || !self.hard_defense()
-            || self.hoard_held()
-            || self.saving_wins()
-        {
+        if !self.hard_defense() || self.hoard_held() || self.saving_wins() {
             return false;
         }
         let v = self.view();
