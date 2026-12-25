@@ -6,7 +6,7 @@
 // (airWing.ts::airChoices). More opens the air wing page (pages/AirWingPage.tsx): the base's aircraft, range and strength,
 // rebase, the upgrade, the name, the record and Disband.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { airChoices, aircraftAsUnit, peaceStrikeText, peaceWord, strikeTargets, type Spot, type StrikeTarget } from '../../airWing';
+import { airChoices, aircraftAsUnit, peaceStrikeText, peaceWord, strikeTargets, withoutAsk, type Spot, type StrikeTarget } from '../../airWing';
 import { distance, hexEq } from '../../hex';
 import { RULES, itemName } from '../../data';
 import { bearing, factionIfMet } from '../../empires';
@@ -137,7 +137,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
               {art ? <img className="m-row-art" src={art} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
               <span className="m-row-text">
                 <span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>{i === 0 && <> <span className="m-mut">· {city.name}</span></>}</span>
-                <small className={ac.refused || ac.stopped ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : free ? rowStatus(ac.status) : ac.status}</small>
+                <small className={ac.refused || ac.stopped ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : free ? (quiet ? withoutAsk : rowStatus)(ac.status) : ac.status}</small>
               </span>
               <span className="m-plane-stats">
                 <span className={`m-meter${a.hp < 35 ? ' low' : a.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${a.hp}`}><i style={{ width: `${a.hp}%` }} /></span><b className="m-num">{a.hp}</b>

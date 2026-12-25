@@ -21,7 +21,7 @@ export function unitCardLeads(decisions: PendingDecision[], selection: Parameter
   return !(next.kind === 'siege' || next.kind === 'diplomacy' || next.kind === 'treasury' || next.kind === 'goal' || (next.kind === 'unit' && !!next.issue));
 }
 
-/** Whether an online game's connection is over, so no unit or aircraft card fills an order: the banner holds the primary. */
+/** Whether an online game's connection is over, so no unit card, aircraft card, rival city action or promotion popup competes with the banner's primary. */
 export const useConnectionOver = (): boolean => useGame((s) => s.client?.kind === 'remote' && !!s.net && connectionOver(s.net));
 
 /** Whether the selected unit's card holds the screen's one primary (the dock's call to action steps back). */

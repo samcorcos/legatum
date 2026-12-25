@@ -130,7 +130,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <Tip as="span" content={planeName ? 'Strikes and interceptions it has fought, and the enemy units it destroyed.' : "An aircraft's third promotion gives it a name."}><RecordTally record={plane.record} /></Tip>
         </p>}
       </div>
-      <div className={`up-status ${!observerActive && (why.length || stopped) ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered ? '' : 'standing'}`}>{quiet ? withoutAsk(status) : status}</div>
+      <div className={`up-status ${!observerActive && (why.length || stopped) ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered && !quiet ? '' : 'standing'}`}>{quiet ? withoutAsk(status) : status}</div>
       {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
       {plane.unsupplied && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
     </div>

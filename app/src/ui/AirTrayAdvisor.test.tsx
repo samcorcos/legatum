@@ -102,6 +102,7 @@ describe.skipIf(!available)('the air tray', () => {
       expect(filled()).toEqual([lead]);
       act(() => useGame.setState({ net: { ...net, conn: 'taken' } }));
       expect(filled()).toEqual([]);
+      expect(container.textContent).not.toMatch(/needs orders/i);
       expect(container.querySelector(`[data-advisor-action="${lead}"]`)).not.toBeNull();
     }
   });

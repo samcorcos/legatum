@@ -333,6 +333,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(button(/^Strike/, card(900))).toBeTruthy();
     // Nothing can be sent, so nothing asks for orders; what else the status said stays.
     expect(container.textContent).not.toMatch(/needs orders/i);
+    expect(card(900).querySelector('.up-status')!.className).toContain('standing');
     expect([withoutAsk('Needs orders · no targets within 8 tiles'), withoutAsk('Healed to full · needs orders')]).toEqual(['No targets within 8 tiles', 'Healed to full']);
   });
 

@@ -4,7 +4,7 @@
 // with it, Rebase as a row per city, the upgrade as orbs, and Disband as red text armed by a second tap. Its orders and
 // their state are the desktop card's own (airWing.ts::airChoices, airUpgrades), never re-derived here.
 import { useEffect, useRef, useState } from 'react';
-import { airChoices, airRestingHeal, airUpgrades, guardRange, upgradeEffect } from '../../airWing';
+import { airChoices, airRestingHeal, airUpgrades, guardRange, upgradeEffect, withoutAsk } from '../../airWing';
 import { renameUnit } from '../../commands';
 import { RULES, itemName, siegeBonusOf, unitStatsFor } from '../../data';
 import { distance } from '../../hex';
@@ -18,6 +18,7 @@ import type { AircraftView, CityView, Order, PlayerView } from '../../types';
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
 import { Icon, Tip } from '../../ui/index';
 import { RecordTally } from '../../ui/TallyMarks';
+import { useConnectionOver } from '../shared';
 import { OrbButton } from '../trays/UnitTray';
 import type { Orb } from '../trays/unitOrbs';
 import '../trays/combat.css';
@@ -46,6 +47,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   const kindName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
   const planeName = pendingRenameOrder(orders, plane.id)?.name ?? plane.name ?? null;
   const name = planeName ?? kindName;
+  const quiet = useConnectionOver();
   const c = airChoices(view, city, plane, orders, errors, held, null, readOnly);
   const mine = plane.owner === view.me && !readOnly;
   const over = !mine || view.finished;
@@ -135,7 +137,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
             <small>{t.word}</small>
           </Tip>)}
         </div>
-        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{c.status}{plane.unsupplied ? ` · No ${plane.unsupplied}: half strength` : ''}</p>}
+        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied ? ` · No ${plane.unsupplied}: half strength` : ''}</p>}
         {((plane.promotions?.length ?? 0) > 0 || (plane.record?.battles ?? 0) > 0) && <div className="m-unit-record" data-testid="air-record">
           {(plane.promotions?.length ?? 0) > 0 && <ul className="m-chips">
             {plane.promotions!.map((perk) => <li key={perk}><Tip as="span" className="m-chip" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>{perkName(perk)}</Tip></li>)}
@@ -151,7 +153,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
               return <li key={a.id}><button type="button" className="m-row" data-testid={`air-page-plane-${a.id}`}
                 onClick={() => { onClose(); useGame.getState().select({ kind: 'air', id: a.id }, true); feel.select(); }}>
                 {thumb ? <img className="m-row-art" src={thumb} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
-                <span className="m-row-text"><span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b></span><small>{ac.status}</small></span>
+                <span className="m-row-text"><span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b></span><small>{quiet ? withoutAsk(ac.status) : ac.status}</small></span>
                 <span className="m-row-val"><Icon name="mark-heal" size={14} /><b className={a.hp < 35 ? 'm-neg' : undefined}>{a.hp}</b></span>
               </button></li>;
             })}
