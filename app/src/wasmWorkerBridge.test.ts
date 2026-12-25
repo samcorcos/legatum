@@ -587,7 +587,7 @@ describe('worker city fire snapshot', () => {
     client.dispose();
   });
 
-  it('binds each seat immediately, including empty forecasts, and defers reload until another query', async () => {
+  it('binds the answers of every seat the engine sends them for, empty ones too, and defers reload until another query', async () => {
     const { client, calls, live, counts } = setup(p => p === 1 ? json([], 1) : json());
     const { views } = await client.endTurnAsync({}, { viewsFor: [1, 0] });
     expect(calls).toEqual(['view1', 'snapshot1', 'view0', 'snapshot0']);

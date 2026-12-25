@@ -2699,6 +2699,77 @@ mod tests {
         assert!(snapshot(&game, 0).is_null());
     }
 
+    /// The answers sent with a turn are the ones the engine gives when it is asked about each unit.
+    #[test]
+    fn city_fire_sent_with_a_turn_is_what_the_engine_answers() {
+        use legatum_core::{
+            TeamId, Terrain, UnitKind, game::spawn_unit, rules::cities::found_city,
+        };
+        let mut setup = GameSetup::all_ai(700001);
+        setup.players.truncate(2);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+            p.is_human = true;
+        }
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let s = &mut game.session.state;
+        s.units.clear();
+        s.cities.clear();
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Grassland;
+            t.owner = None;
+            t.city = None;
+            t.ruin = false;
+        }
+        // An empire without a city is out of the game, so each has one.
+        let [_, city] = [(0, 24), (1, 10)].map(|(player, c)| {
+            let settler = spawn_unit(
+                s,
+                PlayerId(player),
+                UnitKind::Settler,
+                Hex::from_offset(c, 5),
+            );
+            found_city(s, settler, &mut Vec::new()).unwrap()
+        });
+        s.cities.get_mut(&city).unwrap().walls_level = 1;
+        // Hurt, so the city picks it, and Prepared by its campaign; whole and in range; out of range.
+        let [prepared, near, far] = [8, 12, 15]
+            .map(|c| spawn_unit(s, PlayerId(0), UnitKind::Spearman, Hex::from_offset(c, 5)));
+        s.units.get_mut(&prepared).unwrap().hp = 80;
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet(TeamId(0), TeamId(1));
+        let relation = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)));
+        relation.unwrap().state = legatum_core::diplomacy::RelationState::War;
+        legatum_core::visibility::update_explored(s);
+        game.invalidate_view();
+        let join = serde_json::json!([{"type": "SetCampaign", "unit": prepared.0, "city": city.0}]);
+        assert_eq!(game.validate_json(0, &join.to_string()).unwrap(), "[]");
+        let orders = serde_json::json!({"0": join, "1": []});
+        let turn = game.end_turn_json(&orders.to_string()).unwrap();
+        assert!(game.session.state.units[&prepared].prepared, "{turn}");
+        let sent: Value =
+            serde_json::from_str(&game.player_city_fire_snapshot_json(0).unwrap()).unwrap();
+        let asked = |unit: UnitId| -> Vec<Value> {
+            serde_json::from_str(&game.player_city_fire_on_unit_json(0, unit.0).unwrap()).unwrap()
+        };
+        for unit in [prepared, near, far] {
+            let shots = sent["shots"].as_array().unwrap().iter();
+            let of_unit: Vec<_> = shots
+                .filter(|s| s["unit"] == unit.0)
+                .map(|s| serde_json::json!({"city": s["city"], "damage": s["damage"]}))
+                .collect();
+            assert_eq!(of_unit, asked(unit), "{unit:?}");
+        }
+        let hit = asked(prepared);
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0]["city"], city.0);
+        assert!(hit[0]["damage"].as_i64().unwrap() > 0);
+        assert!(asked(near).is_empty() && asked(far).is_empty());
+    }
+
     #[test]
     fn forecast_view_is_reused_until_the_state_changes() {
         let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
