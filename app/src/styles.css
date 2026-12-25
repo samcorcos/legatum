@@ -2674,6 +2674,9 @@ dialog.settings-modal {
   text-overflow: ellipsis;
 }
 .seat-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   grid-column: 2 / -1;
   grid-row: 2;
   align-self: start;

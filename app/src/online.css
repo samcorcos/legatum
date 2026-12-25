@@ -660,11 +660,6 @@ div.seat {
     grid-template-columns: 36px minmax(0, 1fr);
     grid-template-rows: auto auto auto;
   }
-  .game .seatbar .seats > .seat > .seat-meta {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .game .seatbar .seats > .seat > .seat-ready {
     grid-column: 2;
     grid-row: 3;
@@ -683,10 +678,13 @@ div.seat {
 .closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
 @media (min-width: 700px) {
   .game:not(.mobile-game, .desk-game) { --conn-right: var(--story-right); }
+  /* Story cards and the turn report start below the banner. */
+  .game:not(.mobile-game, .desk-game):has(> .conn-banner) { --story-top: calc(76px + var(--conn-h, 0px)); }
 }
-/* No free column is left between an open panel and the sidebar: the panel opens under the banner, as under a story card (touch.css). */
+/* No free column is left between an open panel and the sidebar: the panel opens under the banner too. :where() lets a story
+   card's own rule win, which puts the panel under the card (touch.css). */
 @media (min-width: 700px) and (max-width: 960px) {
-  .game:not(.mobile-game, .desk-game):has(> .conn-banner) .left-dock { top: calc(76px + var(--conn-h, 0px)); }
+  .game:where(:not(.mobile-game, .desk-game):has(> .conn-banner)) .left-dock { top: var(--story-top); }
 }
 @media (min-width: 961px) {
   .game:not(.mobile-game, .desk-game):has(.left-dock > *) { --conn-left: var(--story-left); }
