@@ -9,7 +9,7 @@
 .earlier-turn-row:hover { border-color: var(--ink-2); }
 .earlier-turn-row.chosen { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
 .earlier-turn-row:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; } /* keyboard only: a mouse click shows no ring */
-.earlier-turn-row input { margin: 0; accent-color: var(--ink); }
+.earlier-turn-row input { margin: 0; accent-color: var(--ink); scroll-margin: 20px; } /* the arrow keys scroll to the radio: bring its whole row and ring */
 .earlier-turn-row input:focus-visible { outline: none; } /* the row carries the ring; the shared one would draw a second around the radio */
 .earlier-turn-name { font-weight: 600; color: var(--ink); }
 dialog.earlier-turn .earlier-turn-when { color: var(--label-color); font-size: 13px; text-align: right; }

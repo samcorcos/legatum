@@ -328,7 +328,7 @@ the email, then the 6-digit code, then the synced games, Sync for a game only th
 out, and Delete account and each game's × on a second tap. A game started, or opened from a saved file, while signed in goes up after it starts,
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
-turns are played again, and whether orders kept on this phone for this turn are lost (those given since the last autosave are not counted), before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
+turns are played again, and whether orders kept on this phone for this turn are lost (opening Settings during a game autosaves first, so this turn's count), before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
 turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
 with that cost. Nor does it offer
 another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
