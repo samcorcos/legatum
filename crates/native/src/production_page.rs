@@ -1592,7 +1592,10 @@ mod tests {
         let p = made(&s);
         let idle = p.idle.unwrap();
         assert_eq!(idle.head, "Occupied");
-        assert_eq!(idle.line, "It builds and buys nothing until Peace with the Mongols.");
+        assert_eq!(
+            idle.line,
+            "It builds and buys nothing until Peace with the Mongols."
+        );
         assert!(p.groups.is_empty() && p.now.is_none() && p.queue.is_empty());
     }
 
