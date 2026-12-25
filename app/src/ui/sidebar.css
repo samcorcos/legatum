@@ -357,7 +357,7 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   /* Two teams holding: one line each, so the second's turns are never cut. The rest is a tap away in the Score ledger. */
   .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 8px; }
-  .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 15px; }
+  .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
   .right-sidebar .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
   .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }

@@ -156,6 +156,20 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
     if (size.height === 600) for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line').toBeLessThan(36);
     await shot(page, size, '80f-race-two-holds');
+    // The longest one-empire line, "An unknown empire wins in 7 turns", keeps to one line too.
+    const setUnmet = (unmet: boolean) => page.evaluate((unmet) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const rivals = v.standings.filter((r) => r.team !== v.team).map((r) => r.team);
+      v.diplomacy!.met = unmet ? [] : rivals;
+      v.diplomacy!.strangers = unmet ? rivals : [];
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    }, unmet);
+    if (size.height === 600) {
+      await setUnmet(true);
+      await expect(strips.locator('.vhc-hold-text b')).toHaveText([/^An unknown empire wins in/, /^An unknown empire wins in/]);
+      for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line for an unmet empire').toBeLessThan(36);
+      await setUnmet(false);
+    }
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
     await expect(sheet.locator('.sl-countdown').first().getByRole('button', { name: /Show on map/ })).toBeInViewport();
