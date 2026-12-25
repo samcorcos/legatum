@@ -4,6 +4,7 @@
 // sheet. Shots only.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -23,10 +24,7 @@ const maps = [
 ];
 
 async function open(page: Page, f: ReturnType<typeof bordersFixture>) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 90, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(f.fixture) });
+  await seedGame(page, coreFixture(f.fixture), { turn: 90 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('90');

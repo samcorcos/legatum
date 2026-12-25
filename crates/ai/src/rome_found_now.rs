@@ -93,7 +93,7 @@ impl Planner<'_> {
                 return Some(Kept::Siege);
             }
         }
-        // Gene `roman_finish_siege`: a capture that forecasts only with this unit keeps it.
+        // A capture that forecasts only with this unit keeps it.
         if let Some((city, ids)) = self.roman_live_siege()
             && ids.contains(&u.id)
         {

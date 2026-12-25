@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 import { buildSetup, newLobby, setBlitz } from '../src/lobby';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
@@ -34,11 +35,7 @@ function wrapSave(game: string, turn: number): string {
 }
 
 async function openSave(page: Page, saveJson: string) {
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, saveJson);
+  await seedSave(page, saveJson);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });

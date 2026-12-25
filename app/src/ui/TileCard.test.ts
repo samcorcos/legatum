@@ -490,5 +490,10 @@ it("leaves out the yields a wonder's placement note already lists, and keeps the
   expect(await yieldsRow()).not.toBeNull();
   expect(await yieldsRow(all)).toBeNull();
   expect(await yieldsRow({ ...all, food: food + 1 })).not.toBeNull();
+  // The move cost doesn't help choose a wonder's tile; its defence does.
+  expect(host.textContent).toContain('defence');
+  expect(host.textContent).not.toMatch(/Costs \d/);
+  await yieldsRow();
+  expect(host.textContent).toMatch(/Costs \d moves? · \+\d+ defence/);
   await act(async () => root.unmount());
 });

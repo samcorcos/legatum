@@ -3494,16 +3494,12 @@ struct AdvisorSeat {
 /// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
 /// what a Hard seat would do (the web's `advisor_orders`; the native session keeps its own).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
-    if view.rule_experiments.hard_v2_ai {
-        legatum_ai::hard_v2::brain(faction, 0, view.me)
-    } else {
-        Box::new(legatum_ai::ScriptedBrain::with_difficulty(
-            faction,
-            0,
-            view.me,
-            legatum_core::AiDifficulty::Hard,
-        ))
-    }
+    Box::new(legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    ))
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {

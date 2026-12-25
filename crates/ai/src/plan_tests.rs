@@ -555,10 +555,10 @@ fn era_terms_reward_a_lead_and_charge_a_deficit_toward_a_war_target() {
 }
 
 /// Idea 24d: under VP v2 population and territory are 0 for every team, so a projection that
-/// moves them for the capturer alone handed it a 100% share of both. With `extent_guard` a
-/// lost city moves only the city count, and the swing shrinks accordingly.
+/// moves them for the capturer alone handed it a 100% share of both. A lost
+/// city moves only the city count.
 #[test]
-fn extent_guard_stops_a_lost_city_swinging_unread_facts() {
+fn a_lost_city_does_not_swing_unread_facts() {
     use legatum_core::{Faction, TeamId};
     let view = ViewBuilder::new(16, 16)
         .city(1, ME, Hex::from_offset(4, 4), 3)
@@ -574,26 +574,18 @@ fn extent_guard_stops_a_lost_city_swinging_unread_facts() {
         team.territory = 0;
     }
     assert!(!facts.extent_known());
-    let swing = |guard: i32| {
-        let mut p = crate::scripted::Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Mongols),
-            Faction::Mongols,
-            1,
-        );
-        p.decisions.extent_guard = guard;
-        let lost = p.city_lost(&facts, TeamId(2));
-        facts.chance() - lost.chance()
-    };
-    let (old, guarded) = (swing(0), swing(1));
-    assert!(
-        guarded > 0,
-        "losing a city still costs something: {guarded}"
+    let p = crate::scripted::Planner::new(
+        &view,
+        Knobs::for_faction(Faction::Mongols),
+        Faction::Mongols,
+        1,
     );
+    let lost = p.city_lost(&facts, TeamId(2));
     assert!(
-        guarded < old,
-        "the unread facts no longer inflate the loss: {old} -> {guarded}"
+        lost.chance() < facts.chance(),
+        "losing a city still costs something"
     );
+    assert!(!lost.extent_known(), "the unread facts stay unread");
 }
 
 /// Idea 24a, 24b: a rival city out of sight for longer than the gene's turns is stale (and

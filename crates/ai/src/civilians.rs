@@ -502,7 +502,7 @@ impl Planner<'_> {
             && self.hard_defense()
             && (wants_ordinary || colonia_actionable)
         {
-            // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
+            // A siege whose capture still forecasts keeps its
             // committed units; a captured city is worth more than a founded one.
             let siege = self.roman_live_siege();
             // Gene `rome_found_now`: a wounded veteran fights on only where
@@ -597,7 +597,7 @@ impl Planner<'_> {
                 .count()
                 > self.ctx.own_cities.len()
         {
-            // Gene `roman_finish_siege`: a veteran the live siege still needs stays in it; a
+            // A veteran the live siege still needs stays in it; a
             // spare one (the capture forecasts without it) may found.
             let siege = self.roman_live_siege();
             let mut founders: Vec<_> = self
@@ -622,9 +622,7 @@ impl Planner<'_> {
                 .collect();
             founders.sort_by_key(|u| (self.unit_keep_value(u), u.id));
             if let Some(founder) = founders.first() {
-                if self.decisions.roman_found_first > 0 {
-                    self.roman_founder = Some(founder.id);
-                }
+                self.roman_founder = Some(founder.id);
                 self.plan_settler(founder);
             }
         }
@@ -671,13 +669,10 @@ impl Planner<'_> {
             .count() as i32
     }
 
-    /// Gene `roman_finish_siege`: the target and committed units of Rome's campaign while its
+    /// The target and committed units of Rome's campaign while its
     /// capture forecast holds on that force.
     pub(crate) fn roman_live_siege(&self) -> Option<(legatum_core::view::CityView, Vec<UnitId>)> {
-        if self.faction != Faction::Rome
-            || !self.hard_defense()
-            || self.decisions.roman_finish_siege == 0
-        {
+        if self.faction != Faction::Rome || !self.hard_defense() {
             return None;
         }
         let active = self.campaigns.active.as_ref()?;

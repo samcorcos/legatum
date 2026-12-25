@@ -44,8 +44,6 @@ function fixture(to: Hex, source: Terrain, barriers: [Hex, Terrain][], city = fa
 function pair(s: MState) {
   const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
   const core = makeCore(); core.load(coreFixture(s));
-  const visible = (client: FixtureClient | WasmClient) => client.view(0).tiles.map((t) => t.visible);
-  (expect(visible(fixtureClient)).toMatchSnapshot(), void (visible(core)));
   return { fixtureClient, core };
 }
 
@@ -66,16 +64,11 @@ describe.skipIf(!available)('terrain LOS core behavior', () => {
 
   it.each(cases)('%s', (_label, to, source, barriers, clear) => {
     const s = fixture(to, source, barriers);
-    const { fixtureClient, core } = pair(s);
+    const { core } = pair(s);
     const archer = s.units.find((u) => u.kind === 'Archer')!;
     const order: Order = { type: 'RangedAttack', unit: archer.id, target: to };
-    const mo = fixtureClient.validate(0, [order]), co = core.validate(0, [order]);
-    (expect(mo.map((e) => e.message.includes('line of sight'))).toMatchSnapshot(), void (co.map((e) => e.message.includes('line of sight'))));
-    expect(mo.length === 0).toBe(clear);
-    const a = fixtureClient.endTurn({ 0: [order] }).events.filter((e) => e.type === 'Battle');
-    const b = core.endTurn({ 0: [order] }).events.filter((e) => e.type === 'Battle');
-    (expect(a).toMatchSnapshot(), void (b));
-    expect(a.length > 0).toBe(clear);
+    expect(core.validate(0, [order]).map((e) => e.message)).toEqual(clear ? [] : ['target is not visible']);
+    expect(core.endTurn({ 0: [order] }).events.some((e) => e.type === 'Battle')).toBe(clear);
   });
 
   it('walled city fires at visible targets over Forest, Hills and Mountains', () => {
@@ -127,9 +120,8 @@ describe.skipIf(!available)('terrain LOS core behavior', () => {
     s.units = s.units.filter((u) => !(u.owner === 0 && u.kind === 'Archer'));
     const scout = spawnUnit(s, 0, 'Scout', from, false);
     refreshVision(s);
-    const { fixtureClient, core } = pair(s);
-    (expect(fixtureClient.view(0).units.find((u) => u.id === scout.id)?.sight).toMatchSnapshot(), void (expected));
-    (expect(core.view(0).units.find((u) => u.id === scout.id)?.sight).toMatchSnapshot(), void (expected));
+    const { core } = pair(s);
+    expect(core.view(0).units.find((u) => u.id === scout.id)?.sight).toBe(expected);
   });
 });
 

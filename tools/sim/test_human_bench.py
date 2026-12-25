@@ -608,18 +608,18 @@ class HumanBenchTest(unittest.TestCase):
             g2 = make_proxy_game(2, 1, 0)
             for p in g2["players"]:
                 if p["id"] != 1:
-                    p["brain"] = "hard-v2-handoff:standard"
+                    p["brain"] = "scripted@standard"
             p1 = make_proxy_payload([g1], first_seed=1)
             p1["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--seed", "1", "--games", "1"]
             p2 = make_proxy_payload([g2], first_seed=2)
-            p2["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--hard-v2-handoff", "--seed", "2", "--games", "1"]
+            p2["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--legacy-hard", "all", "--seed", "2", "--games", "1"]
             (mixed_dir / "shard_0.json").write_text(json.dumps(p1))
             (mixed_dir / "shard_1.json").write_text(json.dumps(p2))
 
             with self.assertRaisesRegex(ValueError, "Inconsistent opponent treatment across shards"):
                 hb.load_proxy_run(mixed_dir)
 
-            # Intentional baseline (plain Hard) vs candidate (all shards --hard-v2-handoff) is allowed.
+            # Intentional baseline (plain Hard) vs candidate (all shards --legacy-hard) is allowed.
             base_dir = root / "base"
             cand_dir = root / "cand"
             base_dir.mkdir()
@@ -629,9 +629,9 @@ class HumanBenchTest(unittest.TestCase):
             c1_g = make_proxy_game(1, 0, 1)
             for p in c1_g["players"]:
                 if p["id"] != 0:
-                    p["brain"] = "hard-v2-handoff:standard"
+                    p["brain"] = "scripted@standard"
             c1 = make_proxy_payload([c1_g], first_seed=1)
-            c1["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--hard-v2-handoff", "--seed", "1", "--games", "1"]
+            c1["meta"]["command"] = ["legatum-sim", "--proxy", "0", "--difficulty", "hard", "--legacy-hard", "all", "--seed", "1", "--games", "1"]
             (base_dir / "shard_0.json").write_text(json.dumps(b1))
             (cand_dir / "shard_0.json").write_text(json.dumps(c1))
 

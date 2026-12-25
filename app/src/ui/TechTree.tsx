@@ -115,7 +115,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     if (!el) return;
     el.scrollLeft = bands.find(b => b.era === era)?.x ?? 0;
   };
-  const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? (complete ? researchCatalog(r).at(-1) : r.catalog[0])?.tech;
+  const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? (complete ? bands.find((b) => b.era === r.era)?.techs[0] : r.catalog[0]?.tech);
   // The card the side panel describes is always in view, never behind the panel or past the edge.
   const showChoice = () => {
     const el = scroller.current, at = choice ? pos.get(choice) : undefined;

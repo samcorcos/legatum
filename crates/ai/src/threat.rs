@@ -902,16 +902,13 @@ impl Planner<'_> {
         self.fall_warning(city, false)
     }
 
-    /// Gene `neighbour_alarm`: the warning production answers (unit positioning, Gold
+    /// The warning production answers (unit positioning, Gold
     /// reserves and diplomacy keep `neighbour_fall_power`). It also starts from a public
     /// capture plus a sighting, grows with his pace, and does not hand over to live
     /// forecasts when the conqueror's army reaches our border:
     /// one-turn hold forecasts read a walled city under a multi-turn siege as safe until the
     /// turn it falls (Sparta 8.9.57, Gergovia T29 to T32), too late to build a defender.
     pub(crate) fn conqueror_alarm(&self, city: &CityView) -> i32 {
-        if self.decisions.neighbour_alarm == 0 {
-            return self.fall_warning(city, false);
-        }
         self.fall_warning(city, true)
     }
 
@@ -930,7 +927,7 @@ impl Planner<'_> {
         let seen_fronts = model.threats.records.iter().filter_map(|(rival, record)| {
             let (at, seen) = model.threats.approach_sightings.get(rival)?;
             let turn = *record.captures.last()?;
-            // Gene `neighbour_alarm`: a public capture with his army seen near us is enough;
+            // On the alarm, a public capture with his army seen near us is enough;
             // waiting for an elimination missed Rome 8.9.71 (Kabul fell T26 and Egypt, whose
             // capital stands six hexes from it, never knew the city).
             ((!record.eliminations.is_empty() || alarm)
@@ -1023,7 +1020,7 @@ impl Planner<'_> {
                     return None;
                 }
                 let distance = front.distance(city.pos);
-                // Gene `neighbour_alarm`: the pace of his conquest is the evidence a person
+                // The pace of his conquest is the evidence a person
                 // reads first ("after athens, and then after celts... surely India knew").
                 let strength = if alarm {
                     let pace = model
@@ -1592,9 +1589,7 @@ impl<'a> Planner<'a> {
                         _ => true,
                     })
                     .max_by_key(|o| {
-                        if self.decisions.hard_purchase_scorer == 0
-                            || self.difficulty != legatum_core::AiDifficulty::Hard
-                        {
+                        if self.difficulty != legatum_core::AiDifficulty::Hard {
                             return -(crate::composition::RANGED_LADDER
                                 .iter()
                                 .position(|unit| o.item == ProductionItem::Unit { unit: *unit })
@@ -1736,9 +1731,7 @@ impl<'a> Planner<'a> {
                                         d.options.iter().find(|o| o.item == item && affordable(o))
                                     })
                                     .max_by_key(|o| {
-                                        if self.decisions.hard_purchase_scorer == 0
-                                            || self.difficulty != legatum_core::AiDifficulty::Hard
-                                        {
+                                        if self.difficulty != legatum_core::AiDifficulty::Hard {
                                             return -(l
                                                 .iter()
                                                 .position(|unit| {
@@ -2011,33 +2004,23 @@ mod tests {
         model.update(&v);
         capture(&mut v, 4, ENEMY);
         model.update(&v);
-        let genes = |p: &mut Planner, alarm: i32| {
-            p.decisions.neighbour_fall = 100;
-            p.decisions.neighbour_alarm = alarm;
-        };
-        let mut on = planner(&v, &model, Faction::India);
-        genes(&mut on, 1);
-        let mut off_gene = planner(&v, &model, Faction::India);
-        genes(&mut off_gene, 0);
-        let city = on.ctx.own_cities[0];
-        // One capture in the last 20 turns: half as much again as the former warning.
-        let former = off_gene.neighbour_fall_power(off_gene.ctx.own_cities[0]);
-        assert!(former > 0);
-        assert!(on.conqueror_alarm(city) > former);
-        assert_eq!(off_gene.conqueror_alarm(off_gene.ctx.own_cities[0]), former);
+        let mut p = planner(&v, &model, Faction::India);
+        p.decisions.neighbour_fall = 100;
+        let city = p.ctx.own_cities[0];
+        // One capture in the last 20 turns: half as much again as the positioning warning.
+        let warning = p.neighbour_fall_power(city);
+        assert!(warning > 0);
+        assert!(p.conqueror_alarm(city) > warning);
         // His army at our border: unit positioning hands over to live forecasts, production
         // keeps the alarm.
         let door_view = ViewBuilder { view: v.clone() }
             .unit(70, ENEMY, UnitKind::Spearman, off(5, 8))
             .build();
         let mut door = planner(&door_view, &model, Faction::India);
-        genes(&mut door, 1);
+        door.decisions.neighbour_fall = 100;
         let home = door.ctx.own_cities[0];
         assert_eq!(door.neighbour_fall_power(home), 0);
         assert!(door.conqueror_alarm(home) > 0);
-        let mut door_off = planner(&door_view, &model, Faction::India);
-        genes(&mut door_off, 0);
-        assert_eq!(door_off.conqueror_alarm(door_off.ctx.own_cities[0]), 0);
     }
 
     #[test]

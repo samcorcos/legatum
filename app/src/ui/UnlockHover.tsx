@@ -5,7 +5,7 @@ import { costInFactionYield, costYield } from '../data';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
 import { Amount, Amounts, YieldAmounts } from './Amounts';
 import { Icon } from './bits';
-import { claimTip, noteTipClosed, releaseTip, tipPinnedElsewhere, tipWarm, type TipSlot } from './Tip';
+import { claimTip, noteTipClosed, pointerAtRest, releaseTip, tipPinnedElsewhere, tipWarm, type TipSlot } from './Tip';
 import type { TechCardUnlock } from './techCardUnlocks';
 import { PieceVsBlock } from './PieceVs';
 import { unlockHover, type BuildingHover, type EffectHover, type HoverStat, type UnitHover } from './unlockCardModel';
@@ -48,6 +48,7 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef<Mode>(null);
   const lastPointer = useRef<string>('mouse');
+  const awaitsMove = useRef(false);
   const [mode, setMode] = useState<Mode>(null);
   const [host, setHost] = useState<Element | null>(null);
   const token = useRef<TipSlot>({ close: () => {}, mode: () => null }).current;
@@ -106,8 +107,10 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
 
   return <li ref={li} className={className} tabIndex={0} data-enter-activates aria-describedby={mode ? id : undefined}
     data-unlock-hover={entry.kind.toLowerCase()}
-    onPointerEnter={(e: PointerEvent) => { if (e.pointerType === 'mouse') hoverIn(); }}
-    onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') hoverOut(); }}
+    // The click that brings the details back can put this row under a still pointer: that is not a hover until it moves.
+    onPointerEnter={(e: PointerEvent) => { if (e.pointerType !== 'mouse') return; awaitsMove.current = pointerAtRest(); if (!awaitsMove.current) hoverIn(); }}
+    onPointerMove={() => { if (awaitsMove.current) { awaitsMove.current = false; hoverIn(); } }}
+    onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') { awaitsMove.current = false; hoverOut(); } }}
     // Pressing is a decision about the card (it researches): the hover steps aside. A touch tap pins instead.
     onPointerDown={(e: PointerEvent) => { lastPointer.current = e.pointerType; cancel(); if (e.pointerType === 'mouse' && modeRef.current === 'hover') close(); }}
     onClick={(e) => {

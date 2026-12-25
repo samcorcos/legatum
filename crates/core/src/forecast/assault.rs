@@ -8,7 +8,7 @@
 //! counterattack to the melee stage's pooled reply (supported defence, designer 2026-11-15).
 
 use super::{AttackMode, fighter, known_terrain, siege_cover};
-use crate::combat;
+use crate::combat::{self, ROLL_MIN};
 use crate::los;
 use crate::types::*;
 use crate::view::{CityView, PlayerView, UnitView};
@@ -28,12 +28,12 @@ pub struct AssaultGarrison {
     pub owner: PlayerId,
     pub kind: UnitKind,
     pub hp: i32,
-    /// Expected HP left after this turn's attacks, averaged over the attacker's rolls.
+    /// HP left after this turn's attacks.
     pub hp_after: i32,
     /// Chance (0-100) the garrison is destroyed.
     pub destroyed_chance: u32,
     /// Expected HP the garrison loses to the carried part of the hit that empties the city's HP
-    /// (`combat::carried_share`), averaged over the attacker's rolls; later hits are not in it.
+    /// (`combat::carried_share`); later hits are not in it.
     #[serde(default)]
     pub carried: i32,
 }
@@ -46,7 +46,7 @@ pub struct AssaultSupporter {
     pub unit: UnitId,
     pub kind: UnitKind,
     pub hp: i32,
-    /// Expected HP left after this turn's attacks, averaged over the attacker's rolls.
+    /// HP left after this turn's attacks.
     pub hp_after: i32,
     /// Chance (0-100) the supporter is destroyed.
     pub destroyed_chance: u32,
@@ -84,7 +84,7 @@ pub struct CityAssaultForecast {
     /// Attacks pooled, this one included.
     pub attacks: u32,
     pub city_hp: i32,
-    /// Expected city HP left, averaged over the attacker's rolls (the other attacks at a 100% roll).
+    /// City HP left after this turn's attacks.
     pub city_hp_after: i32,
     /// The Walls bar before and (expected) after, and the chance (0-100) the attacks break it.
     #[serde(default)]
@@ -254,21 +254,20 @@ struct Outcome {
     walls: i32,
     garrison: Option<i32>,
     supporters: Vec<i32>,
-    /// Defending rolls (of 41) that permit capture.
-    capture_rolls: i32,
+    /// Whether a melee attacker survives to take the emptied city.
+    captured: bool,
     /// Garrison HP lost to the carried part of the hit that empties the city.
     carried: i32,
-    /// The primary attacker's share of the pooled reply, summed over the 41 defending rolls.
-    reply: i64,
+    /// The primary attacker's share of the pooled reply.
+    reply: i32,
     /// Per attack: (unit, Walls damage, city health damage, damage past the city).
     shares: Vec<(UnitId, i32, i32, i32)>,
 }
 
-/// Simulate the stages once with the primary attacker's roll `roll` (every other attack at 100%).
+/// Simulate the ranged and melee stages; `primary` is the primary attacker's index in `hits`.
 fn run(
     hits: &[Hit],
     primary: usize,
-    roll: i32,
     city_hp: i32,
     walls_hp: i32,
     defenders: &Defenders,
@@ -277,7 +276,7 @@ fn run(
     let mut walls = walls_hp;
     let mut g = defenders.garrison;
     let mut sup: Vec<i32> = defenders.supporters.iter().map(|(_, hp)| *hp).collect();
-    let (mut capture_rolls, mut carried_total, mut reply) = (0, 0, 0i64);
+    let (mut captured, mut carried_total, mut reply) = (false, 0, 0);
     let mut shares: Vec<(UnitId, i32, i32, i32)> = hits.iter().map(|h| (h.unit, 0, 0, 0)).collect();
     for ranged in [true, false] {
         let stage: Vec<(usize, &Hit)> = hits
@@ -288,7 +287,6 @@ fn run(
         if stage.is_empty() {
             continue;
         }
-        let roll_of = |i: usize| if i == primary { roll } else { 100 };
         let city_before = city;
         let garrison_alive_before = g.is_some_and(|hp| hp > 0);
         let supporters_before: Vec<bool> = sup.iter().map(|hp| *hp > 0).collect();
@@ -296,11 +294,10 @@ fn run(
         // the garrison or on an emptied city) is shared evenly among the living defenders, the
         // remainder to the garrison, each share judged against the unit that takes it.
         for (i, h) in &stage {
-            let r = roll_of(*i);
             let direct_g = defenders
                 .garrison
-                .map(|_| combat::damage(h.to_garrison, h.garrison_defense, r));
-            let to_city = || combat::damage(h.to_city, h.city_defense, r);
+                .map(|_| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN));
+            let to_city = || combat::damage(h.to_city, h.city_defense, ROLL_MIN);
             let (base, past, empties) = if city > 0 || walls > 0 {
                 let d = combat::damage_to_city_hp(h.city_percent, to_city());
                 // The Walls bar first, then the city's HP (`combat::city_hit`).
@@ -340,7 +337,7 @@ fn run(
                     }
                     Some(s) => {
                         let (attack, defense) = h.vs_supporters[s];
-                        let direct = combat::damage(attack, defense, r);
+                        let direct = combat::damage(attack, defense, ROLL_MIN);
                         let share = combat::carried_share(direct, part, base);
                         dealt_past += share.min(sup[s].max(0));
                         sup[s] -= share;
@@ -377,40 +374,36 @@ fn run(
         };
         let n = stage.len() as i32;
         let falls = city == 0 && g.is_none_or(|hp| hp <= 0) && sup.iter().all(|hp| *hp <= 0);
-        for defense_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-            let mut retaliation = if city_before == 0 && !garrison_alive_before {
-                0
-            } else {
-                combat::damage(defense, attack, defense_roll)
-            };
-            for (s, alive) in supporters_before.iter().enumerate() {
-                if *alive {
-                    let (attack, defense) = strongest_hit.vs_supporters[s];
-                    retaliation += combat::damage(defense, attack, defense_roll);
-                }
-            }
-            let share_of = |i: usize| {
-                retaliation / n
-                    + if i == strongest_index {
-                        retaliation % n
-                    } else {
-                        0
-                    }
-            };
-            if stage.iter().any(|(i, _)| *i == primary) {
-                reply += i64::from(share_of(primary));
-            }
-            if falls {
-                capture_rolls += i32::from(stage.iter().any(|(i, h)| h.hp > share_of(*i)));
+        let mut retaliation = if city_before == 0 && !garrison_alive_before {
+            0
+        } else {
+            combat::damage(defense, attack, ROLL_MIN)
+        };
+        for (s, alive) in supporters_before.iter().enumerate() {
+            if *alive {
+                let (attack, defense) = strongest_hit.vs_supporters[s];
+                retaliation += combat::damage(defense, attack, ROLL_MIN);
             }
         }
+        let share_of = |i: usize| {
+            retaliation / n
+                + if i == strongest_index {
+                    retaliation % n
+                } else {
+                    0
+                }
+        };
+        if stage.iter().any(|(i, _)| *i == primary) {
+            reply = share_of(primary);
+        }
+        captured = falls && stage.iter().any(|(i, h)| h.hp > share_of(*i));
     }
     Outcome {
         city,
         walls,
         garrison: g.map(|hp| hp.max(0)),
         supporters: sup.into_iter().map(|hp| hp.max(0)).collect(),
-        capture_rolls,
+        captured,
         carried: carried_total,
         reply,
         shares,
@@ -496,103 +489,61 @@ pub fn forecast_city_assault_supported(
         })
         .flatten();
     others.retain(|h| Some(h.unit) != intercepted.map(|(unit, _)| unit));
-    let shot_rolls: Vec<Option<(UnitId, i32)>> = super::city_strike_target(view, city)
-        .and_then(|id| {
-            let target = view.units.iter().find(|u| u.id == id)?;
-            if id != att.id && !others.iter().any(|h| h.unit == id) {
-                return None;
-            }
-            let strike = super::forecast_city_strike(view, city, target, target.pos)?;
-            Some(
-                (combat::ROLL_MIN..=combat::ROLL_MAX)
-                    .map(|roll| Some((id, strike.damage_at_roll(roll).min(target.hp))))
-                    .collect(),
-            )
-        })
-        .unwrap_or_else(|| vec![None]);
+    let shot: Option<(UnitId, i32)> = super::city_strike_target(view, city).and_then(|id| {
+        let target = view.units.iter().find(|u| u.id == id)?;
+        if id != att.id && !others.iter().any(|h| h.unit == id) {
+            return None;
+        }
+        let strike = super::forecast_city_strike(view, city, target, target.pos)?;
+        Some((id, strike.expected_damage(target.hp)))
+    });
+    let shot_at = |unit: UnitId| shot.filter(|(id, _)| *id == unit).map_or(0, |(_, d)| d);
     let defenders = Defenders {
         garrison: garrison.map(|u| u.hp),
         supporters: backers.iter().map(|u| (u.id, u.hp)).collect(),
     };
-    let mut runs = 0i64;
-    let (mut walls_sum, mut walls_broken) = (0i64, 0i64);
-    let (mut city_sum, mut garrison_sum, mut captured, mut destroyed, mut carried_sum) =
-        (0i64, 0i64, 0i64, 0i64, 0i64);
-    let mut reply_sum = 0i64;
-    // Per attack, in `primary, others` order: Walls, city health and past-the-city damage.
-    let mut share_sum: Vec<(i64, i64, i64)> = vec![(0, 0, 0); 1 + others.len()];
-    let mut sup_sum = vec![0i64; backers.len()];
-    let mut sup_dead = vec![0i64; backers.len()];
-    for shot in &shot_rolls {
-        let left = forecast.attacker_hp
-            - shot
-                .as_ref()
-                .filter(|(id, _)| *id == att.id)
-                .map_or(0, |(_, damage)| *damage);
-        for roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-            // A melee attacker the shot destroys never attacks; a ranged strike still lands.
-            let mut hits: Vec<Hit> = Vec::new();
-            let primary = if left > 0 || ranged {
-                hits.push(primary_at(if ranged { forecast.attacker_hp } else { left }));
-                0
-            } else {
-                usize::MAX
+    // A melee attacker the shot destroys never attacks; a ranged strike still lands.
+    let left = forecast.attacker_hp - shot_at(att.id);
+    let mut hits: Vec<Hit> = Vec::new();
+    let primary = if left > 0 || ranged {
+        hits.push(primary_at(if ranged { forecast.attacker_hp } else { left }));
+        0
+    } else {
+        usize::MAX
+    };
+    for h in &others {
+        let damage = shot_at(h.unit);
+        if !h.ranged && h.hp <= damage {
+            continue;
+        }
+        if damage > 0 && !h.ranged {
+            let Some(mut u) = view.units.iter().find(|u| u.id == h.unit).cloned() else {
+                continue;
             };
-            for h in &others {
-                let damage = shot
-                    .as_ref()
-                    .filter(|(id, _)| *id == h.unit)
-                    .map_or(0, |(_, damage)| *damage);
-                if !h.ranged && h.hp <= damage {
-                    continue;
-                }
-                if damage > 0 && !h.ranged {
-                    let Some(mut u) = view.units.iter().find(|u| u.id == h.unit).cloned() else {
-                        continue;
-                    };
-                    u.hp -= damage;
-                    hits.push(hit_for(view, city, &u, false, garrison, &backers));
-                } else {
-                    hits.push(h.clone());
-                }
-            }
-            let out = run(&hits, primary, roll, city.hp, city.walls_hp, &defenders);
-            let defender_rolls = i64::from(combat::ROLL_MAX - combat::ROLL_MIN + 1);
-            walls_sum += i64::from(out.walls) * defender_rolls;
-            walls_broken += i64::from(city.walls_hp > 0 && out.walls <= 0) * defender_rolls;
-            runs += defender_rolls;
-            city_sum += i64::from(out.city) * defender_rolls;
-            garrison_sum += i64::from(out.garrison.unwrap_or(0)) * defender_rolls;
-            captured += i64::from(out.capture_rolls);
-            carried_sum += i64::from(out.carried) * defender_rolls;
-            destroyed += i64::from(out.garrison.is_some_and(|hp| hp <= 0)) * defender_rolls;
-            reply_sum += out.reply;
-            for (unit, w, hp, past) in &out.shares {
-                let k = if *unit == att.id {
-                    0
-                } else {
-                    1 + others.iter().position(|h| h.unit == *unit).unwrap_or(0)
-                };
-                share_sum[k].0 += i64::from(*w) * defender_rolls;
-                share_sum[k].1 += i64::from(*hp) * defender_rolls;
-                share_sum[k].2 += i64::from(*past) * defender_rolls;
-            }
-            for (k, hp) in out.supporters.iter().enumerate() {
-                sup_sum[k] += i64::from(*hp) * defender_rolls;
-                sup_dead[k] += i64::from(*hp <= 0) * defender_rolls;
-            }
+            u.hp -= damage;
+            hits.push(hit_for(view, city, &u, false, garrison, &backers));
+        } else {
+            hits.push(h.clone());
         }
     }
-    let rolls = runs;
+    let out = run(&hits, primary, city.hp, city.walls_hp, &defenders);
+    // An attack that never lands has no share.
+    let share_of = |unit: UnitId| {
+        out.shares
+            .iter()
+            .find(|(id, ..)| *id == unit)
+            .map_or((0, 0, 0), |&(_, w, hp, past)| (w, hp, past))
+    };
+    let percent = |yes: bool| if yes { 100 } else { 0 };
     let attacks = 1 + others.len() as u32;
     let can_capture = !ranged || others.iter().any(|h| !h.ranged);
     Some(CityAssaultForecast {
         attacks,
         city_hp: city.hp,
-        city_hp_after: (city_sum / rolls) as i32,
+        city_hp_after: out.city,
         walls_hp: city.walls_hp,
-        walls_hp_after: (walls_sum / rolls) as i32,
-        walls_break_chance: (walls_broken * 100 / rolls) as u32,
+        walls_hp_after: out.walls,
+        walls_break_chance: percent(city.walls_hp > 0 && out.walls <= 0),
         garrison: garrison
             .zip(defenders.garrison)
             .map(|(u, hp)| AssaultGarrison {
@@ -600,9 +551,9 @@ pub fn forecast_city_assault_supported(
                 owner: u.owner,
                 kind: u.kind,
                 hp,
-                hp_after: (garrison_sum / rolls) as i32,
-                destroyed_chance: (destroyed * 100 / rolls) as u32,
-                carried: (carried_sum / rolls) as i32,
+                hp_after: out.garrison.unwrap_or(0),
+                destroyed_chance: percent(out.garrison.is_some_and(|hp| hp <= 0)),
+                carried: out.carried,
             }),
         supporters: backers
             .iter()
@@ -611,25 +562,27 @@ pub fn forecast_city_assault_supported(
                 unit: u.id,
                 kind: u.kind,
                 hp: u.hp,
-                hp_after: (sup_sum[k] / rolls) as i32,
-                destroyed_chance: (sup_dead[k] * 100 / rolls) as u32,
+                hp_after: out.supporters[k],
+                destroyed_chance: percent(out.supporters[k] <= 0),
             })
             .collect(),
-        reply: (reply_sum / rolls) as i32,
-        capture_chance: (captured * 100 / rolls) as u32,
+        reply: out.reply,
+        capture_chance: percent(out.captured),
         can_capture,
         shares: std::iter::once((att.id, att.kind, ranged, false))
             .chain(others.iter().map(|h| (h.unit, h.kind, h.ranged, h.air)))
-            .zip(&share_sum)
-            .map(|((unit, kind, ranged, air), (w, hp, past))| AssaultShare {
-                unit,
-                kind,
-                air,
-                ranged,
-                walls: (w / rolls) as i32,
-                city_hp: (hp / rolls) as i32,
-                defenders: (past / rolls) as i32,
-                intercepted: false,
+            .map(|(unit, kind, ranged, air)| {
+                let (walls, city_hp, defenders) = share_of(unit);
+                AssaultShare {
+                    unit,
+                    kind,
+                    air,
+                    ranged,
+                    walls,
+                    city_hp,
+                    defenders,
+                    intercepted: false,
+                }
             })
             .chain(intercepted.map(|(unit, kind)| AssaultShare {
                 unit,

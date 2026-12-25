@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { assaultFixture } from '../src/test/assaultFixture';
 
@@ -30,14 +31,7 @@ const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS
 test.beforeEach(async ({ page }, info) => {
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 2,
-      names: ['Explorer'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, info.title.includes('every attack') ? bigSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture));
+  await seedGame(page, info.title.includes('every attack') ? bigSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });

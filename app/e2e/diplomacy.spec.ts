@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { diplomacyCoreSave, diplomacyState } from '../src/test/diplomacyFixture';
 import { coreFixture } from '../src/test/coreFixture';
@@ -18,11 +19,7 @@ function incomingOfferBadge(page: Page) {
 
 /** Continue a saved game at `turn` (advisor off). */
 async function loadSave(page: Page, game: string, turn: number) {
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  await seedGame(page, game, { turn });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
 }

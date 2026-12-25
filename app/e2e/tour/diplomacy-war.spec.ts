@@ -373,3 +373,34 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '87-alliance-offer');
   });
 });
+
+// Two allies call you against one empire: once the first Join is queued, the second call needs no reply.
+for (const size of [...SIZES, { name: '390x844', width: 390, height: 844 }]) test.describe(`a settled call ${size.name}`, () => {
+  const phone = size.width < 700;
+  test.use({ viewport: { width: size.width, height: size.height }, hasTouch: phone, isMobile: phone });
+  test('leaves the decisions once an earlier Join brings its war', async ({ page }) => {
+    await loadFixture(page, callToArmsCoreSave(false, true), 16);
+    const queue = (proposal: number) => page.evaluate((proposal) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders(() => [{ type: 'RespondToProposal', proposal, accept: true }]);
+      s.set({ diplomacyOpen: true, diplomacyTeam: 3 });
+    }, proposal);
+    await queue(4);
+    if (phone) {
+      await expect(page.getByTestId('empire-answered')).toContainText('when you end the turn');
+      await queue(3);
+      await expect(page.getByTestId('empire-call-ended')).toContainText('You don’t need to reply.');
+      await expect(page.getByTestId('empire-answer')).toHaveCount(0);
+      await shot(page, size as (typeof SIZES)[number], '17c-settled-call');
+      return;
+    }
+    await expect(page.locator('.call-card').first()).toContainText('You already plan to join');
+    await shot(page, size as (typeof SIZES)[number], '17c-later-join-queued');
+    await queue(3);
+    const settled = page.getByRole('region', { name: 'No reply needed' });
+    await expect(settled).toContainText('You don’t need to reply.');
+    await expect(settled.getByRole('button', { name: /^Join/ })).toHaveCount(0);
+    await settled.scrollIntoViewIfNeeded();
+    await shot(page, size as (typeof SIZES)[number], '17c-settled-call');
+  });
+});

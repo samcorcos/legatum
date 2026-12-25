@@ -62,11 +62,6 @@ pub struct Fight {
     pub defender_leaving: bool,
 }
 
-/// The two rolls (attacker, defender) for a fight: always 100%, since combat has no dice (rules 103).
-pub fn rolls() -> (i32, i32) {
-    (ROLL_MIN, ROLL_MIN)
-}
-
 /// Whether another Spartan Hoplite of `u`'s empire stands on a tile next to it in this snapshot:
 /// the phalanx (`data::HOPLITE_PHALANX_STRENGTH`). False for any unit that is not a Hoplite.
 pub fn has_phalanx_neighbour(state: &GameState, u: &crate::state::Unit) -> bool {
@@ -195,12 +190,7 @@ fn plan_fight_inner(
         city: foe.is_none(),
         foe: foe.as_ref(),
     });
-    let (attacker_roll, mut defender_roll) = rolls();
-    let normal_damage = combat::damage(
-        attacker_strength.total,
-        defender_strength.total,
-        attacker_roll,
-    );
+    let normal_damage = combat::damage(attacker_strength.total, defender_strength.total, ROLL_MIN);
     let (damage_to_defender, wall_percent) = if let Target::City(c) = target {
         (
             combat::damage_to_city_hp(combat::city_damage_percent(a.kind), normal_damage),
@@ -213,15 +203,12 @@ fn plan_fight_inner(
     } else {
         (normal_damage, 100)
     };
-    let damage_to_attacker = if kind == FightKind::Ranged {
-        defender_roll = 0;
-        0
+    // A shot draws no counterattack, so its event carries no defender's roll.
+    let (defender_roll, damage_to_attacker) = if kind == FightKind::Ranged {
+        (0, 0)
     } else {
-        combat::damage(
-            defender_strength.total,
-            attacker_strength.total,
-            defender_roll,
-        )
+        let damage = combat::damage(defender_strength.total, attacker_strength.total, ROLL_MIN);
+        (ROLL_MIN, damage)
     };
     Fight {
         attacker,
@@ -230,7 +217,7 @@ fn plan_fight_inner(
         at,
         attacker_strength,
         defender_strength,
-        attacker_roll,
+        attacker_roll: ROLL_MIN,
         defender_roll,
         damage_to_attacker,
         damage_to_defender,
@@ -2545,11 +2532,9 @@ mod tests {
             assert_eq!(defender_strength.total, 8);
             assert_eq!(*damage_to_defender, combat::damage(15, 8, *attacker_roll));
         }
-        let (ra, _) = rolls();
-        let (rb, _) = rolls();
         // Healing does not apply: both fought.
-        assert_eq!(next.units[&b].hp, 100 - combat::damage(15, 8, ra));
-        assert_eq!(next.units[&a].hp, 100 - combat::damage(15, 8, rb));
+        assert_eq!(next.units[&b].hp, 100 - combat::damage(15, 8, ROLL_MIN));
+        assert_eq!(next.units[&a].hp, 100 - combat::damage(15, 8, ROLL_MIN));
         assert_eq!(next.units[&a].moves_left, 0);
     }
 

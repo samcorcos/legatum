@@ -1,6 +1,7 @@
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { explorationFixture } from '../src/test/explorationFixture';
 
@@ -17,13 +18,7 @@ test('Found City clears selection before the next click on a tile shared with an
   const settler = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Settler')!;
   const escort = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Scout')!;
   escort.pos = { ...settler.pos };
-  await page.addInitScript((game) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 1,
-      names: ['Ada'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(fixture));
+  await seedGame(page, coreFixture(fixture), { turn: 1 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);

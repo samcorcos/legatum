@@ -278,7 +278,7 @@ impl Planner<'_> {
                 .iter()
                 .copied()
                 .filter(|u| u.military && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
-                // Gene `roman_found_first`: a stand staged against a neighbour's visible
+                // A stand staged against a neighbour's visible
                 // units does not recall the veteran founding a city this turn (or walking
                 // to its site); the site's own danger gates already priced them.
                 .filter(|u| Some(u.id) != self.roman_founder)
@@ -1275,16 +1275,12 @@ impl Planner<'_> {
             })
             .filter(|(_, cost, _)| *cost <= worth)
             .collect();
-        let (item, cost, now) = if self.decisions.hard_purchase_scorer > 0 {
-            choices.into_iter().max_by_key(|(item, cost, _)| {
-                let legatum_core::ProductionItem::Unit { unit } = item else {
-                    unreachable!()
-                };
-                (self.military_purchase_score(*unit, *cost, city.pos), -*cost)
-            })?
-        } else {
-            choices.into_iter().min_by_key(|(_, cost, _)| *cost)?
-        };
+        let (item, cost, now) = choices.into_iter().max_by_key(|(item, cost, _)| {
+            let legatum_core::ProductionItem::Unit { unit } = item else {
+                unreachable!()
+            };
+            (self.military_purchase_score(*unit, *cost, city.pos), -*cost)
+        })?;
         if self.military_upgrade_hold(city) {
             return None;
         }
@@ -1798,22 +1794,20 @@ mod tests {
                 .faction = faction;
             v
         };
-        let threat = |faction, prior: i32| {
+        let threat = |faction| {
             let v = view(faction);
             let mut model = crate::opponents::OpponentAssessments::default();
             model.update(&v);
             let mut p = planner(&v);
-            p.decisions.faction_threat_prior = prior;
             // The faction prior alone; `rush_walls` (tested below) would also fire here.
             p.decisions.rush_walls = 0;
             p.opponents = Some(&model);
             p.assessed_border_threat(off(2, 3))
         };
-        assert!(threat(legatum_core::Faction::Sparta, 1));
-        assert!(threat(legatum_core::Faction::Mongols, 1));
-        assert!(!threat(legatum_core::Faction::Sparta, 0));
+        assert!(threat(legatum_core::Faction::Sparta));
+        assert!(threat(legatum_core::Faction::Mongols));
         assert!(
-            !threat(legatum_core::Faction::Germany, 1),
+            !threat(legatum_core::Faction::Germany),
             "a slow neighbour at peace leaves us economic"
         );
     }
@@ -2105,7 +2099,7 @@ mod tests {
         assert!(!p.recent_surprise_war(legatum_core::PlayerId(3)));
     }
 
-    /// Gene `roman_found_first`: the peace-time supported-defence stand does not recall the
+    /// The peace-time supported-defence stand does not recall the
     /// Roman veteran founding a city this turn (rome-founders trace, seed 930027 T44: staging
     /// replaced its FoundCity with a step back beside the capital).
     #[test]
@@ -2122,10 +2116,9 @@ mod tests {
         v.units[0].level = 1;
         let city = v.cities[0].clone();
         let enemy = v.units[2].clone();
-        let run = |found_first: i32| {
+        let run = |founder_known: bool| {
             let mut p = planner(&v);
-            p.decisions.roman_found_first = found_first;
-            // `rome_found_now` also exempts founders from this recall; off, to test this gene alone.
+            // `rome_found_now` also exempts founders from this recall; off, to test `roman_founder` alone.
             p.decisions.rome_found_now = 0;
             p.decisions.settler_min_site_score = 1000;
             p.plan_settlers();
@@ -2134,10 +2127,13 @@ mod tests {
                 "{:?}",
                 p.orders
             );
+            if !founder_known {
+                p.roman_founder = None;
+            }
             p.stage_supported_defence(&city, &[&enemy]);
             p.orders.contains(&Order::FoundCity { unit: UnitId(1) })
         };
-        assert!(!run(0), "the control arm reproduces the recall");
-        assert!(run(1));
+        assert!(!run(false), "without the exemption the stand recalls it");
+        assert!(run(true));
     }
 }

@@ -343,13 +343,11 @@ impl Planner<'_> {
                             if urgent {
                                 Some(i64::from(gain.min(gap)) * 1_000_000 - i64::from(cost))
                             } else {
-                                (self.decisions.hard_purchase_scorer > 0
-                                    && self.difficulty == legatum_core::AiDifficulty::Hard)
-                                    .then(|| {
-                                        i64::from(self.military_purchase_score(unit, cost, c.pos))
-                                            * i64::from(gain.min(gap))
-                                            / i64::from(gain.max(1))
-                                    })
+                                (self.difficulty == legatum_core::AiDifficulty::Hard).then(|| {
+                                    i64::from(self.military_purchase_score(unit, cost, c.pos))
+                                        * i64::from(gain.min(gap))
+                                        / i64::from(gain.max(1))
+                                })
                             },
                             Order::BuyItem {
                                 city: c.id,

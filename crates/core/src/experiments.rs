@@ -352,11 +352,6 @@ pub struct RuleExperiments {
     /// Experimental listed Production price of Walls (default 100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub walls_cost: Option<u16>,
-    /// Hard AI seats play Hard v2 (league-tuned openings, `legatum_ai::hard_v2`) instead of the
-    /// scripted Hard. An AI choice, not a rule; it lives here so saves and tapes reload the
-    /// same brains. Off in every app game (validation: harder for AIs, easier for humans).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub hard_v2_ai: bool,
     /// Extra starting Settlers per seat, placed around the already-founded capital.
     #[serde(skip_serializing_if = "is_zero")]
     pub start_settlers: u8,
@@ -583,7 +578,6 @@ impl RuleExperiments {
             "frontier-cities" => self.frontier_cities = true,
             "market-plunder" => self.market_plunder = true,
             "wall-masonry" => self.wall_masonry = true,
-            "hard-v2-ai" => self.hard_v2_ai = true,
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
             _ => {
@@ -759,9 +753,15 @@ mod tests {
 
     #[test]
     fn removed_opening_flags_no_longer_parse() {
-        for flag in ["opening-ramp", "capital-production"] {
+        for flag in ["opening-ramp", "capital-production", "hard-v2-ai"] {
             assert!(RuleExperiments::default().apply(flag).is_err(), "{flag}");
         }
+    }
+
+    #[test]
+    fn a_save_with_the_removed_hard_v2_switch_still_loads() {
+        let r: RuleExperiments = serde_json::from_str(r#"{"hard_v2_ai":true}"#).unwrap();
+        assert!(r.is_default());
     }
 
     #[test]

@@ -9,6 +9,7 @@ import type { Hex } from '../src/types';
 import { distance, tileIndex, within } from '../src/hex';
 import { idxOf } from '../src/test/fixtureEngine';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { diplomacyState } from '../src/test/diplomacyFixture';
@@ -36,11 +37,7 @@ async function load(page: Page, { busy = false, gold }: { busy?: boolean; gold?:
     for (const h of within(s.cities[0].pos, 2).filter((h) => distance(h, s.cities[0].pos) === 2).slice(0, 6)) { const i = idxOf(s, h); s.owner[i] = 0; s.tileCity[i] = 0; }
   }
   const game = coreFixture(s);
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, game);
+  await seedGame(page, game, { turn: 12 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');

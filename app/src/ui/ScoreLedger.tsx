@@ -56,6 +56,13 @@ function WorkCell({ s, e }: { s: Source; e: VpEmpire }) {
   return <div className="sl-cell"><Socket title={`${subjectOf(e)} ${e.isMe || pluralName(e.name) ? 'have' : 'has'} no world wonder`} /></div>;
 }
 
+/** Your goal's progress in its cell: a small bar, or its words when it has one step (as `Meter` in the opened row). */
+function MiniMeter({ goal: { name, progress: p } }: { goal: VpEmpire['goal'] }) {
+  if (!p) return null;
+  if (p.target <= 1) return <small className="sl-public">{p.label}</small>;
+  return <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)} aria-label={`${name}: ${p.label}`}><i style={{ width: `${Math.min(100, (p.value / p.target) * 100)}%` }} /><b>{fmt(Math.min(p.value, p.target))}/{fmt(p.target)}</b></span>;
+}
+
 /** The faction goal row: each empire's own goal (and any held goal its colours score for). */
 function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boolean }) {
   const scoring = e.held.filter((s) => s.kind === 'goal' && Boolean(s.live || s.held) === held);
@@ -68,14 +75,14 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
     return <div className="sl-cell">
       <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
       <small className="sl-under">{scoring.map((s) => s.name).join(', ')}</small>
-      {e.isMe && ownGoalHere && !ownScored && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={`${g.name}: ${g.progress.label}`}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
+      {e.isMe && ownGoalHere && !ownScored && <MiniMeter goal={g} />}
     </div>;
   }
   const publicLine = g.facts[0]?.label;
   return <div className="sl-cell" title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}`}>
     <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
     <small className="sl-under">{g.name}</small>
-    {e.isMe && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={`${g.name}: ${g.progress.label}`}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
+    {e.isMe && <MiniMeter goal={g} />}
     {!e.isMe && publicLine && <small className="sl-public">{publicLine.replace(/ \(public count\)$/, '')}</small>}
   </div>;
 }
@@ -122,14 +129,16 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
         {model.empires.filter((e) => !e.unmet && Boolean(e.goal.live || e.goal.held) === (kind === 'heldGoal')).map((e) => {
           const g = e.goal;
           const done = g.owners.length > 0;
+          const measured = e.isMe && !!g.progress && !done;
           return <li key={e.id} className={e.isMe ? 'me' : ''} style={empireVars(e)}>
             <CrestMedallion faction={e.faction} color={e.ink} size={18} />
             <div>
               <span className="sl-goal-title"><b>{e.isMe ? 'Your goal' : e.name}: {g.name}</b><VpSeal vp={g.vp} className="inline sl-seal" /></span>
               <span className="sl-goal-rule">{g.rule}.{g.live && !g.held ? ' Lost the turn it stops holding.' : ''}</span>
-              {g.held && g.holdNote && <span className="sl-goal-note">{g.holdNote}</span>}
+              {/* Your own progress line says it isn't built. The Yam Relay Station can also stand on unclaimed land, which only the note says. */}
+              {g.held && g.holdNote && (!measured || e.faction === 'Mongols') && <span className="sl-goal-note">{g.holdNote}</span>}
               {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
-              {e.isMe && g.progress && !done && <Meter p={g.progress} color={e.ink} />}
+              {measured && <Meter p={g.progress!} color={e.ink} />}
             </div>
             <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${holderName(model.empires.find((x) => x.id === g.owners[0]))}` : 'Done') : 'Not yet'}</span>
           </li>;

@@ -2737,7 +2737,7 @@ dialog.settings-modal {
   border-color: color-mix(in srgb, var(--good) 45%, transparent);
 }
 .open-seat {
-  padding: 4px 6px;
+  padding: 4px 8px;
   font-size: 11px;
 }
 .seat > .open-seat {

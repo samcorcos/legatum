@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { seedGame } from './autosave';
 // Playtest-6.2 "The Last Bridge": an attack preview routes to the free tile beside the city,
 // never through a friend that stays to attack (an attack cannot start two tiles away), a route
 // through a parked friend is clear (it is passed through, never ended on), and a route that may
@@ -47,14 +48,7 @@ const orders = (page: Page) => page.evaluate(() => {
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 2,
-      names: ['Explorer'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(setup.fixture));
+  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');

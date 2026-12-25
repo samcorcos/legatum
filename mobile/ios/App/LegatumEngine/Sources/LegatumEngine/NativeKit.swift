@@ -234,8 +234,8 @@ struct Meter: View {
 extension NativeGame {
     /// The Production page's row the advisor points at (its step's "build").
     var advisedRow: Int? {
-        guard let card = snapshot?.advisor, card.ringed == "build" else { return nil }
-        return card.row
+        guard ringed == "build" else { return nil }
+        return snapshot?.advisor?.row
     }
 }
 

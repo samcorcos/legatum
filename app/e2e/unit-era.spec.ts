@@ -6,6 +6,7 @@
 // off units out of reach; the rest is shots for review.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -20,10 +21,7 @@ const setup = unitEraFixture();
 setup.fixture.players.forEach((p, i) => { p.isHuman = i === 0; setup.fixture.setup.players[i].is_human = i === 0; });
 
 async function open(page: Page) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 60, names: ['Leonidas'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(setup.fixture) });
+  await seedGame(page, coreFixture(setup.fixture), { turn: 60, names: ['Leonidas'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('60');

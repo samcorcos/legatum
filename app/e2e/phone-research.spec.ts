@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { TECH_NAME } from '../src/data';
 import type { TechId } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
@@ -173,11 +174,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
 
   test('turn 203: later eras, a full queue, prerequisites by name, and queue edits in the open card', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.addInitScript((save) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save());
+    await seedSave(page, save());
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
