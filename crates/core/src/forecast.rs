@@ -247,12 +247,9 @@ pub struct CityStrikeForecast {
 }
 
 impl CityStrikeForecast {
-    /// Exact integer mean of capped damage over the engine's rolls, not the neutral roll.
+    /// The shot's damage, capped at the target's `hp`.
     pub fn expected_damage(&self, hp: i32) -> i32 {
-        (combat::ROLL_MIN..=combat::ROLL_MAX)
-            .map(|roll| self.damage_at_roll(roll).min(hp.max(0)))
-            .sum::<i32>()
-            / (combat::ROLL_MAX - combat::ROLL_MIN + 1)
+        self.damage_at_roll(combat::ROLL_MIN).min(hp.max(0))
     }
 
     pub fn damage_at_roll(&self, roll: i32) -> i32 {
@@ -983,7 +980,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
     })
 }
 
-/// Exact uniform-roll forecast for an already computed strength pair. Used by full battle
+/// The forecast for an already computed strength pair. Used by full battle
 /// forecasts and by UI what-if explanations (for example, if fortification is lost first).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -995,7 +992,7 @@ pub struct PrimitiveOdds {
 }
 
 /// The attacked city's shot and the following attack share a turn but not a snapshot: the
-/// shot can wound or destroy a melee attacker before its attack. Keep the combined roll
+/// shot can wound or destroy a melee attacker before its attack. Keep the combined
 /// calculation in core so the card does not run a second combat engine in TypeScript.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1027,68 +1024,57 @@ pub fn city_fire_outcome(
             (data::UNIT_HP - remaining) / 10
         }
     };
-    let rolls = i64::from(combat::ROLL_MAX - combat::ROLL_MIN + 1);
     // A walled city's bar takes its share of each hit before the health (`combat::city_hit`).
     let (walls_hp, wall_percent) = f.walls.as_ref().map_or((0, 100), |w| (w.hp, w.percent));
-    let (mut fire, mut attack, mut win, mut loss, mut dealt) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    let mut to_walls = 0i64;
-    for city_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-        let shot =
-            combat::damage(cs.city_strength.total, cs.attacker_defense.total, city_roll).min(hp);
-        let left = hp - shot;
-        fire += i64::from(shot) * rolls * rolls;
-        if left <= 0 {
-            loss += rolls * rolls;
-        }
-        if left <= 0 && !f.ranged {
-            continue;
-        }
-        let attacker = if f.ranged {
-            f.attacker_strength.total
-        } else {
-            f.attacker_strength.total - (wounds(left) - wounds(hp))
-        };
-        for attack_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-            for defense_roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-                let hit = combat::city_hit(
-                    walls_hp,
-                    f.defender_hp,
-                    combat::damage_to_city_hp(
-                        f.city_hp_percent.unwrap_or(100),
-                        combat::damage(attacker, defender, attack_roll),
-                    ),
-                    wall_percent,
-                );
-                let to_defender = hit.hp;
-                let to_attacker = if f.ranged {
-                    0
-                } else {
-                    combat::damage(defender, attacker, defense_roll)
-                };
-                if to_defender >= f.defender_hp && walls_hp - hit.walls <= 0 {
-                    win += 1;
-                }
-                if !f.ranged && to_attacker >= left {
-                    loss += 1;
-                }
-                dealt += i64::from(to_defender.min(f.defender_hp));
-                to_walls += i64::from(hit.walls);
-                attack += i64::from(to_attacker.min(left));
-            }
-        }
+    let fire = combat::damage(
+        cs.city_strength.total,
+        cs.attacker_defense.total,
+        combat::ROLL_MIN,
+    )
+    .min(hp);
+    let left = hp - fire;
+    if left <= 0 && !f.ranged {
+        return Some(CityFireOutcome {
+            fire,
+            attack: 0,
+            hp_after: 0,
+            can_die: true,
+            win: 0,
+            loss: 100,
+            dealt: 0,
+            walls: 0,
+        });
     }
-    let outcomes = rolls * rolls * rolls;
-    let fire = (fire / outcomes) as i32;
-    let attack = (attack / outcomes) as i32;
+    let attacker = if f.ranged {
+        f.attacker_strength.total
+    } else {
+        f.attacker_strength.total - (wounds(left) - wounds(hp))
+    };
+    let hit = combat::city_hit(
+        walls_hp,
+        f.defender_hp,
+        combat::damage_to_city_hp(
+            f.city_hp_percent.unwrap_or(100),
+            combat::damage(attacker, defender, combat::ROLL_MIN),
+        ),
+        wall_percent,
+    );
+    let attack = if f.ranged {
+        0
+    } else {
+        combat::damage(defender, attacker, combat::ROLL_MIN).min(left)
+    };
+    let dies = left - attack <= 0;
+    let wins = hit.hp >= f.defender_hp && walls_hp - hit.walls <= 0;
     Some(CityFireOutcome {
         fire,
         attack,
-        hp_after: (hp - fire - attack).max(0),
-        can_die: loss > 0,
-        win: (win * 100 / outcomes) as i32,
-        loss: (loss * 100 / outcomes) as i32,
-        dealt: (dealt / outcomes) as i32,
-        walls: (to_walls / outcomes) as i32,
+        hp_after: (left - attack).max(0),
+        can_die: dies,
+        win: if wins { 100 } else { 0 },
+        loss: if dies { 100 } else { 0 },
+        dealt: hit.hp.min(f.defender_hp),
+        walls: hit.walls,
     })
 }
 
@@ -1100,41 +1086,22 @@ pub fn primitive_odds(
     counterattack: bool,
     city_percent: i32,
 ) -> PrimitiveOdds {
-    // Both rolls are independent, so their 41x41 pairs factor into one sum per side.
-    let rolls = i64::from(combat::ROLL_MAX - combat::ROLL_MIN + 1);
-    let (mut win_rolls, mut loss_rolls, mut dealt_sum, mut taken_sum) = (0i64, 0i64, 0i64, 0i64);
-    for roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-        let normal_damage = combat::damage(a, d, roll);
-        let to_defender = combat::damage_to_city_hp(city_percent, normal_damage);
-        let to_attacker = if counterattack {
-            combat::damage(d, a, roll)
-        } else {
-            0
-        };
-        if to_defender >= defender_hp {
-            win_rolls += 1;
-        }
-        if to_attacker >= attacker_hp {
-            loss_rolls += 1;
-        }
-        dealt_sum += i64::from(to_defender.min(defender_hp));
-        taken_sum += i64::from(to_attacker.min(attacker_hp));
-    }
-    let pairs = rolls * rolls;
-    let wins = win_rolls * rolls;
-    let losses = loss_rolls * rolls;
-    let dealt = dealt_sum * rolls;
-    let taken = taken_sum * rolls;
-
+    let to_defender =
+        combat::damage_to_city_hp(city_percent, combat::damage(a, d, combat::ROLL_MIN));
+    let to_attacker = if counterattack {
+        combat::damage(d, a, combat::ROLL_MIN)
+    } else {
+        0
+    };
     PrimitiveOdds {
-        win: (wins * 100 / pairs) as u32,
-        loss: (losses * 100 / pairs) as u32,
-        exp_to_atk: (taken / pairs) as i32,
-        exp_to_def: (dealt / pairs) as i32,
+        win: if to_defender >= defender_hp { 100 } else { 0 },
+        loss: if to_attacker >= attacker_hp { 100 } else { 0 },
+        exp_to_atk: to_attacker.min(attacker_hp),
+        exp_to_def: to_defender.min(defender_hp),
     }
 }
 
-/// [`primitive_odds`] against a city: each roll's hit goes through `combat::city_hit` (its Walls
+/// [`primitive_odds`] against a city: the hit goes through `combat::city_hit` (its Walls
 /// bar first at `wall_percent`, then its HP at `hp_percent`). `exp_to_def` counts both layers and
 /// `win` is the chance the city's HP reaches 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1155,47 +1122,32 @@ pub fn primitive_odds_city(
     hp_percent: i32,
     wall_percent: i32,
 ) -> CityOdds {
-    let rolls = i64::from(combat::ROLL_MAX - combat::ROLL_MIN + 1);
-    let (mut win, mut loss, mut broke) = (0i64, 0i64, 0i64);
-    let (mut dealt, mut taken, mut to_walls) = (0i64, 0i64, 0i64);
-    for roll in combat::ROLL_MIN..=combat::ROLL_MAX {
-        let hit = combat::city_hit(
-            walls_hp,
-            city_hp,
-            combat::damage_to_city_hp(hp_percent, combat::damage(a, d, roll)),
-            wall_percent,
-        );
-        let to_attacker = if counterattack {
-            combat::damage(d, a, roll)
-        } else {
-            0
-        };
-        if hit.hp >= city_hp && walls_hp - hit.walls <= 0 {
-            win += 1;
-        }
-        if walls_hp > 0 && hit.walls >= walls_hp {
-            broke += 1;
-        }
-        if to_attacker >= attacker_hp {
-            loss += 1;
-        }
-        dealt += i64::from(hit.walls + hit.hp);
-        to_walls += i64::from(hit.walls);
-        taken += i64::from(to_attacker.min(attacker_hp));
-    }
+    let hit = combat::city_hit(
+        walls_hp,
+        city_hp,
+        combat::damage_to_city_hp(hp_percent, combat::damage(a, d, combat::ROLL_MIN)),
+        wall_percent,
+    );
+    let to_attacker = if counterattack {
+        combat::damage(d, a, combat::ROLL_MIN)
+    } else {
+        0
+    };
+    let wins = hit.hp >= city_hp && walls_hp - hit.walls <= 0;
+    let breaks = walls_hp > 0 && hit.walls >= walls_hp;
     CityOdds {
         odds: PrimitiveOdds {
-            win: (win * 100 / rolls) as u32,
-            loss: (loss * 100 / rolls) as u32,
-            exp_to_atk: (taken / rolls) as i32,
-            exp_to_def: (dealt / rolls) as i32,
+            win: if wins { 100 } else { 0 },
+            loss: if to_attacker >= attacker_hp { 100 } else { 0 },
+            exp_to_atk: to_attacker.min(attacker_hp),
+            exp_to_def: hit.walls + hit.hp,
         },
-        exp_to_walls: (to_walls / rolls) as i32,
-        break_chance: (broke * 100 / rolls) as u32,
+        exp_to_walls: hit.walls,
+        break_chance: if breaks { 100 } else { 0 },
     }
 }
 
-/// Chance that a split counterattack destroys this attacker, at uniform defender rolls.
+/// Whether a split counterattack destroys this attacker, as a percent: 0 or 100.
 pub fn split_counterattack_loss(
     defender: i32,
     attacker: i32,
@@ -1205,12 +1157,12 @@ pub fn split_counterattack_loss(
     if attackers <= 0 {
         return 0;
     }
-    let lethal = (combat::ROLL_MIN..=combat::ROLL_MAX)
-        .filter(|roll| {
-            (combat::damage(defender, attacker, *roll) + attackers - 1) / attackers >= attacker_hp
-        })
-        .count() as i32;
-    lethal * 100 / (combat::ROLL_MAX - combat::ROLL_MIN + 1)
+    let hit = combat::damage(defender, attacker, combat::ROLL_MIN);
+    if (hit + attackers - 1) / attackers >= attacker_hp {
+        100
+    } else {
+        0
+    }
 }
 
 /// The siege tier of the viewer's unit `u` (0 when it has no Siege): the view-side twin of
