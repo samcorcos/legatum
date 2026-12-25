@@ -65,7 +65,7 @@ test('kept progress shows on its card and in the city, and switching says what i
     productionBanked: [{ item: { kind: 'Unit', unit: 'Settler' }, progress: 38 }] }));
   await expect(panel.locator('.production-choice[data-item="u:Settler"] .prod-cost')).toHaveText(/^38\/\d+ kept$/);
   await expect(panel.locator('.production-choice[data-item="u:Spearman"] .prod-cost')).toHaveText(/^12\/\d+ so far$/);
-  await expect(panel.getByTestId('city-banked')).toHaveText(/^Kept Settler 38\/\d+$/);
+  await expect(panel.getByTestId('city-banked')).toHaveText(/^Kept Settler\u00a038\/\d+$/);
   await panel.getByRole('button', { name: 'Build Settler', exact: true }).click();
   expect(await productionOrders(page)).toEqual([expect.objectContaining({ type: 'SetProductionQueue', queue: [{ kind: 'Unit', unit: 'Settler' }] })]);
   await page.evaluate(() => {
