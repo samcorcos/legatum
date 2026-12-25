@@ -74,7 +74,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (m.closed) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
     if (unit.unsupplied) notes.push(`Short of ${unit.unsupplied}: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
     if (m.onRoad) notes.push(`The open road: ${possessiveName(ownerName(view, m.roadOwner!))} Yam Relay Station lets every empire cross their land at Peace.`);
-    if (isColoniaFounder(view, unit.id)) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${coloniaSiteKnown(view) === false ? `: a site within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
+    if (isColoniaFounder(view, unit.id)) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${unit.hp < 100 ? ' once at full health' : coloniaSiteKnown(view) === false ? `: a site within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
     if (unit.military && unit.fortify > 0) notes.push(`Resting defence +${unit.fortify}.`);
     if (!m.exploring && !m.closed && !m.doomed && unit.resting_heal && unit.hp < 100) notes.push(`Resting here heals up to ${Math.min(unit.resting_heal.total, 100 - unit.hp)} health a turn.`);
     if (m.healOffered && m.healBlocked && m.standing !== 'Heal') notes.push(m.healBlocked);
