@@ -15,6 +15,7 @@ mod adaptation;
 mod age_cards;
 mod air;
 mod analysis;
+mod arena;
 mod army_commit;
 #[doc(hidden)]
 pub mod assembly_trace;
