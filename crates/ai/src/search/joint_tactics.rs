@@ -1310,7 +1310,11 @@ fn unit_portfolio(
                 .filter(|e| e.pos.distance(u.pos) <= moves)
                 .filter(|e| {
                     forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Melee)
-                        .is_some_and(|f| f.win_chance >= 35 || (e.hp <= 35 && f.win_chance >= 20))
+                        .is_some_and(|f| {
+                            f.win_chance >= 15
+                                || f.expected_damage_to_defender >= 25
+                                || (e.hp <= 45 && f.win_chance >= 10)
+                        })
                 })
                 .min_by_key(|e| (e.hp, e.id))
             {
@@ -1321,7 +1325,7 @@ fn unit_portfolio(
                 .filter(|e| e.pos.distance(u.pos) <= moves)
                 .filter(|e| {
                     forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Melee)
-                        .is_some_and(|f| f.win_chance >= 40)
+                        .is_some_and(|f| f.win_chance >= 20 || f.expected_damage_to_defender >= 25)
                 })
                 .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
             {
@@ -1357,7 +1361,10 @@ fn unit_portfolio(
                 }) {
                     continue;
                 }
-                let next = spent + step;
+                if !legatum_core::rules::movement::can_step(moves - spent, moves, step) {
+                    continue;
+                }
+                let next = (spent + step).min(moves);
                 if dist_cost.get(&n).is_none_or(|c| next < *c) {
                     dist_cost.insert(n, next);
                     frontier.push(n);
@@ -1711,17 +1718,12 @@ pub(crate) fn choose(
         .collect();
     let mut fixed_units: BTreeSet<UnitId> = BTreeSet::new();
     let me_faction = view.faction_of(view.me);
-    if matches!(
-        me_faction,
-        legatum_core::Faction::Rome | legatum_core::Faction::Inca
-    ) {
-        for o in &scripted {
-            if let Order::FoundCity { unit, .. }
-            | Order::UpgradeUnit { unit, .. }
-            | Order::UpgradeSiege { unit, .. } = o
-            {
-                fixed_units.insert(*unit);
-            }
+    for o in &scripted {
+        if let Order::FoundCity { unit, .. }
+        | Order::UpgradeUnit { unit, .. }
+        | Order::UpgradeSiege { unit, .. } = o
+        {
+            fixed_units.insert(*unit);
         }
     }
     if me_faction == legatum_core::Faction::Rome {
@@ -1877,10 +1879,7 @@ pub(crate) fn choose(
                     break;
                 }
                 if opts.len() <= 1 {
-                    if fixed_units.contains(&theater.units[u_idx]) {
-                        continue;
-                    }
-                    break;
+                    continue;
                 }
                 let current_screen =
                     rollouts.eval(&best_orders, &search_seeds, SCREEN_SAMPLES, &mut budget);
