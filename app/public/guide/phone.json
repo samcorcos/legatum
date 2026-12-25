@@ -1368,7 +1368,7 @@
     },
     {
      "k": "p",
-     "t": "Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. A wonder you finish counts as your only one, even if it is later captured or destroyed. A city that switches to another build keeps its progress on the wonder, and can come back to it until someone finishes that wonder. Capturing a city clears its queue and all its banked Production."
+     "t": "Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Once you finish a world wonder, you can never finish another, even if you lose it. If a city switches to another build, it keeps its wonder progress for that tile. Choose the same tile again to resume it, until someone finishes the wonder. Capturing a city clears its queue and all its banked Production."
     },
     {
      "k": "h4",
