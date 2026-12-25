@@ -223,13 +223,13 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
   });
 
-  // The same with an Age card still open, and with three cities under attack: an open card, "Scored: ..." and "Turn details" stay whole (#2462).
+  // The same with one or two Age cards still open, and with three cities under attack: the cards, "Scored: ..." and "Turn details" stay whole (#2462).
   if (size.height > 600) test('a city under attack: an open Age card is whole beside the countdowns, and three alerts keep Turn details', async ({ page }) => {
     await openLateRace(page);
     await meetEveryone(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
-    const newest = Math.max(...base.eras.filter((e) => e.scored_by.some((x) => x.player === base.me)).map((e) => e.era));
+    const eras = base.eras.filter((e) => e.scored_by.some((x) => x.player === base.me)).map((e) => e.era).sort((a, b) => b - a);
     const show = (v: typeof base) => page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, v);
     // With no city under attack there is room: two countdowns keep their meters at 899 px.
     const calm = structuredClone(base);
@@ -240,23 +240,25 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.setViewportSize({ width: size.width, height: 899 });
     await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
     await expect(page.locator('.race-headline .vhc-hold-meter').filter({ visible: true })).toHaveCount(2);
-    for (const cities of [1, 3]) for (const holders of [0, 1, 2]) {
+    for (const [cities, open] of [[1, 1], [1, 2], [3, 0]]) for (const holders of [0, 1, 2]) {
       const view = structuredClone(base);
       view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
-      if (cities === 1) for (const e of view.eras) if (e.era === newest) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
+      for (const e of view.eras) if (eras.slice(0, open).includes(e.era)) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
       view.cities.filter((c) => c.owner === view.me && c.detail && !c.detail.attacked_last_turn).slice(0, cities - 1).forEach((c) => { c.detail!.attacked_last_turn = true; });
       await show(view);
-      await expect(page.locator('.right-sidebar .agc')).toHaveCount(cities === 1 ? 1 : 0);
+      await expect(page.locator('.right-sidebar :is(.agc, .agc-tab)')).toHaveCount(open);
       await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
-      for (const height of [781, 821, 899, 900, 961, 1199, 1200]) {
+      // Two open cards don't fit under a countdown much below 899 px: the column scrolls.
+      for (const height of open === 2 ? [899, 900, 960] : [781, 821, 899, 900, 961, 1199, 1200]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
           const cut = (sel: string) => { const el = bar.querySelector(sel)!; return Math.max(0, el.scrollHeight - el.clientHeight - 1); };
           return { race: cut('.sidebar-scroll'), turn: cut('.turn-details') };
-        }), { message: `${cities} attacked, ${holders} holding at ${size.width}x${height}` }).toEqual({ race: 0, turn: 0 });
+        }), { message: `${cities} attacked, ${open} open, ${holders} holding at ${size.width}x${height}` }).toEqual({ race: 0, turn: 0 });
       }
       await page.setViewportSize({ width: size.width, height: size.height });
-      if (cities === 1 && holders === 1) await shot(page, size, '80h-open-age-card-under-attack');
+      if (open === 1 && holders === 1) await shot(page, size, '80h-open-age-card-under-attack');
+      if (open === 2 && holders === 2) await shot(page, size, '80n-two-open-age-cards-under-attack');
     }
   });
 

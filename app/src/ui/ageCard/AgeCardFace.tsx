@@ -57,7 +57,7 @@ export function AgeCardFace({ card, onPay, onCancel, onFold, refusal }: AgeCardF
   const blocker = card.blocker;
   const top = <>
     <span>{card.age} · {vpWords(card.vp)}</span>
-    <span className="agc-state">{STATE_WORD[card.status]}{onFold && <> <span className="agc-fold-mark" aria-hidden="true">›</span></>}</span>
+    <span className="agc-state">{STATE_WORD[card.status]}{onFold && <> <span className="agc-mark" aria-hidden="true">▴</span></>}</span>
   </>;
   return <article tabIndex={-1} className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
     {onFold
@@ -89,6 +89,6 @@ export function AgeCardTab({ card, onOpen, count = false }: { card: AgeCard; onO
     aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}, ${STATE_WORD[card.status].toLowerCase()}${progress ? `, ${progress}` : ''}. Show the card`}>
     <span className="agc-tab-age">{card.age} · {vpWords(card.vp)}</span>
     <span className="agc-tab-name">{card.name}</span>
-    <span className={`agc-state${progress ? ' agc-tab-count' : ''}`}>{progress ?? STATE_WORD[card.status]} <span aria-hidden="true">›</span></span>
+    <span className={`agc-state${progress ? ' agc-tab-count' : ''}`}>{progress ?? STATE_WORD[card.status]} <span className="agc-mark" aria-hidden="true">▾</span></span>
   </button>;
 }
