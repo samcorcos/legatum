@@ -500,7 +500,6 @@ impl Planner<'_> {
         if self.faction == Faction::Rome
             && (found_now || !self.rome_opening_active())
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && (wants_ordinary || colonia_actionable)
         {
             // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
@@ -589,7 +588,6 @@ impl Planner<'_> {
         if self.faction == Faction::Rome
             && !self.rome_opening_active()
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.ctx.own_cities.len() < 6
             && self
                 .ctx
@@ -643,7 +641,6 @@ impl Planner<'_> {
     ) -> i32 {
         if self.faction != Faction::Rome
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.decisions.roman_promotion_value == 0
         {
             return 0;
@@ -679,7 +676,6 @@ impl Planner<'_> {
     pub(crate) fn roman_live_siege(&self) -> Option<(legatum_core::view::CityView, Vec<UnitId>)> {
         if self.faction != Faction::Rome
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.decisions.roman_finish_siege == 0
         {
             return None;
@@ -718,7 +714,6 @@ impl Planner<'_> {
         s.military
             && self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.decisions.roman_soldier_route > 0
     }
 
@@ -781,7 +776,6 @@ impl Planner<'_> {
         // chasing a newly revealed higher-scoring site across the map.
         if self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.ctx.own_cities.len() < 6
             && self.found_here_value(s).is_some()
         {
@@ -956,10 +950,7 @@ impl Planner<'_> {
             return None;
         }
         let quality_floor = self.decisions.settler_min_site_score;
-        let roman_site = self.faction == Faction::Rome
-            && self.hard_defense()
-            && self.decisions.roman_founders > 0
-            && site.quality > 0;
+        let roman_site = self.faction == Faction::Rome && self.hard_defense() && site.quality > 0;
         let site_quality = self.india_site_value(h, site.quality);
         let preferred = roman_site
             || (site_quality >= quality_floor
@@ -1162,9 +1153,6 @@ impl Planner<'_> {
     /// a Settler can collect an uncontested ruin instead of waiting at home. The route is the
     /// same two-turn, danger-free one we require for a short founding trip.
     fn idle_settler_ruin(&self, s: &UnitView) -> Option<(Hex, Vec<Hex>)> {
-        if self.decisions.ruin_collect == 0 {
-            return None;
-        }
         self.ctx
             .frontier
             .iter()
@@ -1814,9 +1802,7 @@ impl Planner<'_> {
             // Rome cannot train Settlers. A spare veteran or a captured Settler
             // is already a paid-for city if it can reach safe land. The ordinary
             // quality and capital-distance floors can strand either of them.
-            let roman_founder = self.faction == Faction::Rome
-                && self.hard_defense()
-                && self.decisions.roman_founders > 0;
+            let roman_founder = self.faction == Faction::Rome && self.hard_defense();
             let preferred = first_city
                 || (roman_founder && site.score > 0 && turns <= 10)
                 || (quality.is_some_and(|score| score >= self.decisions.settler_min_site_score)

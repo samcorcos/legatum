@@ -250,6 +250,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
             "player_units_can_reach" => g
                 .player_units_can_reach(a.u8(0)?, a.s(1)?, a.i32(2)?, a.i32(3)?)
                 .and_then(s),
+            "player_city_fire_snapshot" => g.player_city_fire_snapshot(a.u8(0)?).and_then(s),
             "player_city_fire_on_unit" => {
                 g.player_city_fire_on_unit(a.u8(0)?, a.u32(1)?).and_then(s)
             }

@@ -537,8 +537,8 @@ pub fn add_cossack_homeland_bonus_rules(
     }
 }
 
-/// Build an attacker's strength in the same order for resolution and both forecasts.
-/// `meeting` is only meaningful for a melee fight; `city` adds the city-specific modifiers.
+/// An attacker's own lines (`Fighter::attack` adds the rest of the fight's).
+/// `city` adds the city-specific modifiers.
 /// `faction` is the owner's (its faction-wide rules); `made_by` the faction whose version of the
 /// unit it is (always the owner's now).
 #[allow(clippy::too_many_arguments)]
@@ -550,15 +550,12 @@ pub fn attack_strength_rules(
     hp: i32,
     level: u8,
     ranged: bool,
-    meeting: bool,
     phalanx: bool,
     unsupplied: Option<crate::resources::Resource>,
     city: bool,
 ) -> Breakdown {
     let mut strength = if ranged {
         unit_ranged_strength_for_rules(off, faction, made_by, kind, hp, level)
-    } else if meeting {
-        unit_meeting_strength_for_rules(off, faction, made_by, kind, hp, level)
     } else {
         unit_attack_strength_for_rules(off, faction, made_by, kind, hp, level)
     };
@@ -638,11 +635,6 @@ pub fn walls_max_hp_with(level: u8, constantinople: bool) -> i32 {
     } else {
         walls_max_hp(level)
     }
-}
-
-/// `walls_hp` with the Walls of Constantinople (`walls_max_hp_with`).
-pub fn walls_hp_with(level: u8, damage: i32, constantinople: bool) -> i32 {
-    (walls_max_hp_with(level, constantinople) - damage).max(0)
 }
 
 /// The Walls bar of a city at era `level`, with `upgrades` stackable +10% `UpgradeWalls`
@@ -1408,7 +1400,7 @@ pub fn city_defense_vs_total(
     total
 }
 
-/// `attack_strength_rules(..).total` for non-meeting attacks, without building the labelled breakdown lines.
+/// `attack_strength_rules(..).total`, without building the labelled breakdown lines.
 #[allow(clippy::too_many_arguments)]
 pub fn attack_strength_total_rules(
     off: FactionRuleSet,
@@ -1444,11 +1436,198 @@ pub fn attack_strength_total_rules(
     debug_assert_eq!(
         total,
         attack_strength_rules(
-            off, faction, made_by, kind, hp, level, ranged, false, phalanx, unsupplied, city
+            off, faction, made_by, kind, hp, level, ranged, phalanx, unsupplied, city
         )
         .total
     );
     total
+}
+
+/// One unit in a fight. The turn fills it in from the true state (`rules::battle::fighter`) and
+/// the forecasts from what their viewer sees (`forecast::fighter`); the lines of its strength are
+/// added up only here, so the two can't drift apart (#3164).
+#[derive(Clone, Copy, Debug)]
+pub struct Fighter<'a> {
+    pub off: FactionRuleSet,
+    pub faction: Faction,
+    pub made_by: Faction,
+    pub kind: UnitKind,
+    pub hp: i32,
+    pub level: u8,
+    pub promotions: &'a [VeteranPerk],
+    /// Another Hoplite of its empire stands next to it (`add_phalanx_rules`).
+    pub phalanx: bool,
+    /// A Cossack in or next to its own territory (`add_cossack_homeland_bonus_rules`).
+    pub homeland: bool,
+    pub unsupplied: Option<crate::resources::Resource>,
+    pub barbarian: bool,
+}
+
+/// How a `Fighter` attacks.
+#[derive(Clone, Copy, Debug)]
+pub struct Attack<'a> {
+    pub ranged: bool,
+    /// The terrain it attacks from.
+    pub from: Terrain,
+    pub across_river: bool,
+    pub prepared: bool,
+    /// The target is a city, not a unit.
+    pub city: bool,
+    /// The unit it attacks, when there is one.
+    pub foe: Option<&'a Fighter<'a>>,
+}
+
+impl Fighter<'_> {
+    /// Its strength attacking. Without `PARTS` the total is the same, but most lines are left out
+    /// (`forecast::forecast_attack_mode_quiet`).
+    pub fn attack<const PARTS: bool>(&self, a: Attack) -> Breakdown {
+        let &Fighter {
+            off,
+            faction,
+            made_by,
+            kind,
+            hp,
+            level,
+            phalanx,
+            unsupplied,
+            ..
+        } = self;
+        let mut b = if PARTS {
+            attack_strength_rules(
+                off, faction, made_by, kind, hp, level, a.ranged, phalanx, unsupplied, a.city,
+            )
+        } else {
+            total_only(attack_strength_total_rules(
+                off, faction, made_by, kind, hp, level, a.ranged, phalanx, unsupplied, a.city,
+            ))
+        };
+        self.add_attack_perks(&mut b, a.ranged, a.city, a.foe);
+        add_warakaq_hills_bonus_rules(&mut b, off, made_by, kind, a.ranged, a.from);
+        self.add_homeland(&mut b);
+        crate::campaigns::add_prepared_bonus(
+            &mut b, off, faction, made_by, kind, a.ranged, a.prepared,
+        );
+        if let Some(foe) = a.foe {
+            self.add_foe(&mut b, foe, true, a.ranged);
+        }
+        add_river_crossing_penalty_rules(&mut b, off, made_by, kind, a.ranged, a.across_river);
+        b
+    }
+
+    /// Its strength defending on `terrain`. `attacker` is the unit attacking it and whether that
+    /// is a shot; None for a city's own shot.
+    pub fn defend<const PARTS: bool>(
+        &self,
+        terrain: Terrain,
+        in_city: bool,
+        fortify: i32,
+        attacker: Option<(&Fighter, bool)>,
+    ) -> Breakdown {
+        let &Fighter {
+            off,
+            faction,
+            made_by,
+            kind,
+            hp,
+            level,
+            promotions,
+            ..
+        } = self;
+        let mut b = if PARTS {
+            unit_defense_strength_for_rules(
+                off, faction, made_by, kind, hp, terrain, fortify, level,
+            )
+        } else {
+            total_only(unit_defense_total_rules(
+                off, faction, made_by, kind, hp, terrain, fortify, level,
+            ))
+        };
+        add_defense_perk_bonuses(
+            &mut b, off, faction, made_by, kind, promotions, terrain, in_city,
+        );
+        self.add_standing(&mut b);
+        if let Some((foe, shot)) = attacker {
+            self.add_foe(&mut b, foe, false, shot);
+        }
+        b
+    }
+
+    /// Its strength when it and `foe` move into each other: no terrain or fortification.
+    pub fn meet(&self, foe: &Fighter) -> Breakdown {
+        let mut b = unit_meeting_strength_for_rules(
+            self.off,
+            self.faction,
+            self.made_by,
+            self.kind,
+            self.hp,
+            self.level,
+        );
+        self.add_attack_perks(&mut b, false, false, Some(foe));
+        self.add_standing(&mut b);
+        self.add_foe(&mut b, foe, false, false);
+        b
+    }
+
+    fn add_attack_perks(&self, b: &mut Breakdown, ranged: bool, city: bool, foe: Option<&Fighter>) {
+        add_attack_perk_bonuses(
+            b,
+            self.off,
+            self.faction,
+            self.made_by,
+            self.kind,
+            self.promotions,
+            ranged,
+            city,
+            foe.is_some_and(|f| f.hp < UNIT_HP),
+        );
+    }
+
+    fn add_homeland(&self, b: &mut Breakdown) {
+        add_cossack_homeland_bonus_rules(
+            b,
+            self.off,
+            self.faction,
+            self.made_by,
+            self.kind,
+            self.homeland,
+        );
+    }
+
+    /// A defender's lines for where it stands and its supply.
+    fn add_standing(&self, b: &mut Breakdown) {
+        add_phalanx_rules(b, self.off, self.made_by, self.kind, self.phalanx);
+        self.add_homeland(b);
+        crate::resources::add_unsupplied(b, self.made_by, self.kind, false, self.unsupplied);
+    }
+
+    /// The lines that depend on which unit it fights.
+    fn add_foe(&self, b: &mut Breakdown, foe: &Fighter, attacking: bool, shot: bool) {
+        add_fight_class_bonus_rules(
+            b,
+            self.off,
+            self.made_by,
+            self.kind,
+            foe.kind,
+            attacking,
+            shot,
+        );
+        add_rome_barbarian_bonus_rules(
+            b,
+            self.off,
+            self.faction,
+            self.made_by,
+            self.kind,
+            attacking && shot,
+            foe.barbarian,
+        );
+    }
+}
+
+fn total_only(total: i32) -> Breakdown {
+    Breakdown {
+        total,
+        parts: Vec::new(),
+    }
 }
 
 #[cfg(test)]

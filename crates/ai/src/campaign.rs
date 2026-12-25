@@ -662,20 +662,7 @@ impl Planner<'_> {
         });
     }
 
-    /// The Celts sack rather than keep cities, and without gene `celtic_campaign` they run no
-    /// city campaign, siege or assault at all. With it they do, priced by the sack's Gold and
-    /// the city the owner loses (`plan.rs::price_campaign`; idea #25, the 8.9.4 Swiss review:
-    /// the second-strongest army held a war on the leader for 76 turns with no campaign).
-    pub(crate) fn takes_no_cities(&self) -> bool {
-        self.faction == Faction::Celts
-            && self.decisions.celtic_campaign == 0
-            && self.rule_on(legatum_core::experiments::FactionRule::CeltsNoKeep)
-    }
-
     pub(crate) fn reconcile_campaign(&mut self) {
-        if self.takes_no_cities() {
-            return;
-        }
         let v = self.view();
         if let Some((id, _)) = &self.campaigns.held_capture {
             let hold = v.cities.iter().any(|c| {
@@ -922,8 +909,7 @@ impl Planner<'_> {
     /// foresee. Own the actual attack as a campaign so next turn either pursues it or records
     /// a reasoned withdrawal. Only the original, observed war state can authorize this.
     pub(crate) fn adopt_started_siege(&mut self, observed: &PlayerView, orders: &[Order]) {
-        if self.takes_no_cities()
-            || self.campaigns.active.is_some()
+        if self.campaigns.active.is_some()
             || self.campaigns.held_capture.is_some()
             || !self.campaign_withdraw.is_empty()
         {

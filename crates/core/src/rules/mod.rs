@@ -929,26 +929,26 @@ pub(crate) mod test_support {
     use crate::state::{City, GameSetup, Map, PlayerSetup};
     use crate::types::*;
 
-    /// A small all-grassland game with `teams.len()` players on the given teams.
-    pub fn game(teams: &[u8]) -> GameState {
-        let players = teams
-            .iter()
-            .enumerate()
-            .map(|(i, t)| PlayerSetup {
-                name: format!("P{i}"),
-                faction: Faction::Switzerland,
-                team: TeamId(*t),
-                is_human: false,
-                difficulty: Default::default(),
-                search: false,
-                experimental: false,
-            })
-            .collect();
+    /// An all-grassland game with one AI empire per (faction, team) and no units or cities.
+    /// Every foreign team starts at War, as the tactical tests expect.
+    pub fn war_game(seed: u64, width: i32, height: i32, seats: &[(Faction, u8)]) -> GameState {
         let setup = GameSetup {
-            seed: 7,
-            width: 12,
-            height: 10,
-            players,
+            seed,
+            width,
+            height,
+            players: seats
+                .iter()
+                .enumerate()
+                .map(|(i, &(faction, team))| PlayerSetup {
+                    name: format!("P{i}"),
+                    faction,
+                    team: TeamId(team),
+                    is_human: false,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                })
+                .collect(),
             turn_limit: Some(150),
             legacy_all_war: false,
             ai_alliances: false,
@@ -957,14 +957,18 @@ pub(crate) mod test_support {
             deals: false,
             blitz: false,
         };
-        {
-            let mut state = crate::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
-            // These pre-diplomacy tactical fixtures assume every foreign team is at War.
-            for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-                relation.state = crate::diplomacy::RelationState::War;
-            }
-            state
+        let mut state =
+            crate::game::blank_game(&setup, Map::new(width, height, Terrain::Grassland));
+        for relation in &mut state.diplomacy.as_mut().unwrap().relations {
+            relation.state = crate::diplomacy::RelationState::War;
         }
+        state
+    }
+
+    /// A small `war_game` with a Swiss empire on each of the given teams.
+    pub fn game(teams: &[u8]) -> GameState {
+        let seats: Vec<_> = teams.iter().map(|t| (Faction::Switzerland, *t)).collect();
+        war_game(7, 12, 10, &seats)
     }
 
     pub fn hex(col: i32, row: i32) -> Hex {
@@ -993,46 +997,57 @@ pub(crate) mod test_support {
         s.units.get_mut(&u).unwrap().goto = Some(to);
     }
 
+    /// A size-1 city with nothing stored, built or damaged. It isn't on any map yet.
+    pub fn bare_city(id: CityId, owner: PlayerId, pos: Hex, capital: bool) -> City {
+        City {
+            last_attacked_turn: None,
+            id,
+            owner,
+            founder: owner,
+            name: format!("City {}", id.0),
+            pos,
+            population: 1,
+            food_stored: 0,
+            production_stored: 0,
+            producing: None,
+            bought: None,
+            production_queue: Vec::new(),
+            build_automation: None,
+            last_auto_pick: None,
+            auto_queued: None,
+            production_banked: Vec::new(),
+            production_queue_notified: Default::default(),
+            wonder_lost: None,
+            last_purchase_turn: None,
+            buildings: Default::default(),
+            walls_level: 0,
+            walls_upgrades: 0,
+            walls_damage: 0,
+            hp: data::CITY_HP,
+            grown_tiles: Vec::new(),
+            tiles_claimed: 0,
+            is_capital: capital,
+            original_capital: capital,
+            greece_captive_paid: Default::default(),
+            occupied_from: None,
+            walls_breached_by: None,
+            founded_turn: 1,
+            resistance: 0,
+            razing: false,
+        }
+    }
+
     /// Insert a city directly, owning its radius-1 tiles.
     pub fn city(s: &mut GameState, owner: u8, at: Hex, pop: i32) -> CityId {
         let id = s.alloc_city_id();
+        let first = !s.cities.values().any(|c| c.founder == PlayerId(owner));
         s.cities.insert(
             id,
             City {
-                last_attacked_turn: None,
-                id,
-                owner: PlayerId(owner),
-                founder: PlayerId(owner),
-                name: format!("City {}", id.0),
-                pos: at,
                 population: pop,
                 food_stored: 5,
                 production_stored: 7,
-                producing: None,
-                bought: None,
-                production_queue: Vec::new(),
-                build_automation: None,
-                last_auto_pick: None,
-                auto_queued: None,
-                production_banked: Vec::new(),
-                production_queue_notified: Default::default(),
-                wonder_lost: None,
-                last_purchase_turn: None,
-                buildings: Default::default(),
-                walls_level: 0,
-                walls_upgrades: 0,
-                walls_damage: 0,
-                hp: data::CITY_HP,
-                grown_tiles: Vec::new(),
-                tiles_claimed: 0,
-                is_capital: !s.cities.values().any(|c| c.founder == PlayerId(owner)),
-                original_capital: !s.cities.values().any(|c| c.founder == PlayerId(owner)),
-                greece_captive_paid: Default::default(),
-                occupied_from: None,
-                walls_breached_by: None,
-                founded_turn: 1,
-                resistance: 0,
-                razing: false,
+                ..bare_city(id, PlayerId(owner), at, first)
             },
         );
         for h in at.within(1) {

@@ -1,22 +1,9 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 // A looted capital: the map's loot effect, the first-raid film (once per game) and the looted city's card.
 const art = path.resolve('../.progress/art/barbarian-raid');
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('No Vite address');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 async function inject(page: import('@playwright/test').Page) {
   await page.evaluate(async () => {

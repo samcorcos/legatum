@@ -2,8 +2,8 @@
 // 8-empire mid-game map (src/test/bordersFixture.ts), at 1000x600 and 1440x900, at normal and far zoom.
 // BORDERS_SHOTS=<dir> picks where they go; BORDERS_SHEET=<png path> also builds the portrait comparison
 // sheet. Shots only.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -16,19 +16,6 @@ import type { Faction } from '../src/types';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; setBorderVariant(v: BorderVariant): void } };
 const out = process.env.BORDERS_SHOTS ? path.resolve(process.env.BORDERS_SHOTS) : path.resolve('test-results/borders-variants');
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const maps = [
   { name: '4-empire', opts: { players: 4, width: 40, height: 26, seed: '31337' }, far: 0.3 },

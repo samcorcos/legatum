@@ -18,10 +18,7 @@ impl Planner<'_> {
     ///
     /// The running campaign's city first, then a storm over a siege, then the best value.
     pub(super) fn siege_stance_cities(&mut self, army: &[&UnitView]) {
-        if self.decisions.siege_stance == 0
-            || self.difficulty != AiDifficulty::Hard
-            || self.takes_no_cities()
-        {
+        if self.decisions.siege_stance == 0 || self.difficulty != AiDifficulty::Hard {
             return;
         }
         let v = self.view();
@@ -64,10 +61,7 @@ impl Planner<'_> {
             _ => None,
         };
         for c in self.ctx.enemy_cities.iter().copied() {
-            if self.decisions.stance_plan_war > 0
-                && Some(c.id) != target
-                && plan_enemy != Some(v.team_of(c.owner))
-            {
+            if Some(c.id) != target && plan_enemy != Some(v.team_of(c.owner)) {
                 continue;
             }
             if !c.visible
@@ -260,7 +254,6 @@ impl Planner<'_> {
             .aircraft
             .iter()
             .filter(|a| a.owner == v.me)
-            .filter(|a| !data::is_fighter(a.kind) || self.decisions.fighter_strike != 0)
             .filter(|a| {
                 v.cities
                     .iter()

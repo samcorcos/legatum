@@ -535,7 +535,6 @@ fn rome_founds_at_once_with_a_spare_veteran_on_a_safe_site() {
 fn rome_planner(view: &PlayerView) -> Planner<'_> {
     let mut p = planner(view);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.roman_founders = 1;
     p.decisions.roman_hunt_radius = 8;
     p.decisions.roman_soldier_route = 1;
     p.decisions.roman_veteran_retreat = 1;

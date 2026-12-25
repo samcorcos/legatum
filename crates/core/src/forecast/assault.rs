@@ -7,9 +7,8 @@
 //! judged against the unit that takes it (`combat::carried_share`). Every defender adds its own
 //! counterattack to the melee stage's pooled reply (supported defence, designer 2026-11-15).
 
-use super::{AttackMode, phalanx_neighbour, siege_cover};
+use super::{AttackMode, fighter, known_terrain, siege_cover};
 use crate::combat;
-use crate::hex::Hex;
 use crate::los;
 use crate::types::*;
 use crate::view::{CityView, PlayerView, UnitView};
@@ -128,8 +127,8 @@ struct Hit {
     to_city: i32,
     /// Attack strength against the garrison once the city has fallen.
     to_garrison: i32,
-    /// Class bonus of a garrison defending against this particular attack.
-    garrison_defense_bonus: i32,
+    /// The garrison's defence against this particular attack.
+    garrison_defense: i32,
     /// The city's defence against this attacker (the attacker's Siege changes it).
     city_defense: i32,
     /// Percent of the damage the city's Walls bar takes (`combat::wall_damage_percent`).
@@ -139,195 +138,10 @@ struct Hit {
     vs_supporters: Vec<(i32, i32)>,
 }
 
-/// The defending units: the garrison (HP, defence) and the supporters (unit id, HP).
+/// The defending units: the garrison (HP) and the supporters (unit id, HP).
 struct Defenders {
-    garrison: Option<(i32, i32)>,
+    garrison: Option<i32>,
     supporters: Vec<(UnitId, i32)>,
-}
-
-/// Strength of `u` attacking a city (`city = true`) or a unit (`city = false`, with
-/// `defender_wounded` matching `rules/battle.rs::plan_fight_inner`), including both veteran
-/// perk bonuses and melee river-crossing penalties.
-fn attack_strength(
-    view: &PlayerView,
-    u: &UnitView,
-    target: Hex,
-    ranged: bool,
-    city: bool,
-    defender_wounded: bool,
-) -> i32 {
-    let faction = view.faction_of(u.owner);
-    let made_by = view.made_by(u);
-    let across_river = !ranged && view.has_river_between(u.pos, target);
-    let mut b = combat::attack_strength_rules(
-        view.rule_experiments.faction_rules_off,
-        faction,
-        made_by,
-        u.kind,
-        u.hp,
-        u.level,
-        ranged,
-        false,
-        phalanx_neighbour(view, u),
-        u.unsupplied,
-        city,
-    );
-    combat::add_attack_perk_bonuses(
-        &mut b,
-        view.rule_experiments.faction_rules_off,
-        faction,
-        made_by,
-        u.kind,
-        &u.promotions,
-        ranged,
-        city,
-        defender_wounded,
-    );
-    combat::add_river_crossing_penalty_rules(
-        &mut b,
-        view.rule_experiments.faction_rules_off,
-        made_by,
-        u.kind,
-        ranged,
-        across_river,
-    );
-    combat::add_cossack_homeland_bonus_rules(
-        &mut b,
-        view.rule_experiments.faction_rules_off,
-        faction,
-        made_by,
-        u.kind,
-        super::view_in_or_adjacent_own_territory(view, u.owner, u.pos),
-    );
-    let attacker_terrain = view
-        .tile(u.pos)
-        .and_then(|t| t.terrain)
-        .unwrap_or(Terrain::Grassland);
-    combat::add_warakaq_hills_bonus_rules(
-        &mut b,
-        view.rule_experiments.faction_rules_off,
-        made_by,
-        u.kind,
-        ranged,
-        attacker_terrain,
-    );
-    b.total
-}
-
-/// Class bonuses of attacker `u` against defender `d`: (to the attack, to the defence).
-fn class_bonuses(view: &PlayerView, u: &UnitView, d: &UnitView, ranged: bool) -> (i32, i32) {
-    let off = view.rule_experiments.faction_rules_off;
-    let attack =
-        combat::fight_class_bonus_for_rules(off, view.made_by(u), u.kind, d.kind, true, ranged).1
-            + combat::fight_reislaufer_bonus_for_rules(
-                off,
-                view.made_by(u),
-                u.kind,
-                d.kind,
-                true,
-                ranged,
-            )
-            .1
-            + combat::fight_chariot_volley_for_rules(
-                off,
-                view.made_by(u),
-                u.kind,
-                d.kind,
-                true,
-                ranged,
-            )
-            .1
-            + combat::rome_barbarian_bonus_rules(
-                off,
-                view.faction_of(u.owner),
-                view.made_by(u),
-                u.kind,
-                ranged,
-                d.owner.is_barbarian(),
-            )
-            + crate::campaigns::prepared_bonus(
-                off,
-                view.faction_of(u.owner),
-                view.made_by(u),
-                u.kind,
-                ranged,
-                u.prepared,
-            );
-    let defense =
-        combat::fight_class_bonus_for_rules(off, view.made_by(d), d.kind, u.kind, false, ranged).1
-            + combat::fight_reislaufer_bonus_for_rules(
-                off,
-                view.made_by(d),
-                d.kind,
-                u.kind,
-                false,
-                ranged,
-            )
-            .1
-            + combat::fight_chariot_volley_for_rules(
-                off,
-                view.made_by(d),
-                d.kind,
-                u.kind,
-                false,
-                ranged,
-            )
-            .1
-            + combat::rome_barbarian_bonus_rules(
-                off,
-                view.faction_of(d.owner),
-                view.made_by(d),
-                d.kind,
-                false,
-                u.owner.is_barbarian(),
-            );
-    (attack, defense)
-}
-
-/// A unit's defence on the city's tile: its terrain, `fortify`, phalanx and supply.
-fn defense_on_city(view: &PlayerView, city: &CityView, u: &UnitView, fortify: i32) -> i32 {
-    let terrain = view
-        .tile(city.pos)
-        .and_then(|t| t.terrain)
-        .unwrap_or(Terrain::Plains);
-    let made_by = view.made_by(u);
-    let mut d = combat::unit_defense_strength_for_rules(
-        view.rule_experiments.faction_rules_off,
-        view.faction_of(u.owner),
-        made_by,
-        u.kind,
-        u.hp,
-        terrain,
-        fortify,
-        u.level,
-    );
-    combat::add_defense_perk_bonuses(
-        &mut d,
-        view.rule_experiments.faction_rules_off,
-        view.faction_of(u.owner),
-        made_by,
-        u.kind,
-        &u.promotions,
-        terrain,
-        true,
-    );
-    combat::add_phalanx_rules(
-        &mut d,
-        view.rule_experiments.faction_rules_off,
-        made_by,
-        u.kind,
-        phalanx_neighbour(view, u),
-    );
-    combat::add_cossack_homeland_bonus_rules(
-        &mut d,
-        view.rule_experiments.faction_rules_off,
-        view.faction_of(u.owner),
-        made_by,
-        u.kind,
-        super::view_in_or_adjacent_own_territory(view, u.owner, city.pos),
-    );
-    crate::resources::add_unsupplied(&mut d, made_by, u.kind, false, u.unsupplied);
-    d.total
 }
 
 fn hit_for(
@@ -335,44 +149,31 @@ fn hit_for(
     city: &CityView,
     u: &UnitView,
     ranged: bool,
+    garrison: Option<&UnitView>,
     supporters: &[&UnitView],
 ) -> Hit {
-    let to_city = attack_strength(view, u, city.pos, ranged, true, false);
-    let mut to_garrison = attack_strength(view, u, city.pos, ranged, false, false);
-    let mut garrison_defense_bonus = 0;
-    if let Some(garrison) = view
-        .units
-        .iter()
-        .find(|g| g.owner == city.owner && g.pos == city.pos && g.military)
-    {
-        let (attack, defense) = class_bonuses(view, u, garrison, ranged);
-        to_garrison = attack_strength(
-            view,
-            u,
-            city.pos,
+    let us = fighter(view, u, u.pos);
+    let attack = |foe: Option<&combat::Fighter>, city_itself: bool| {
+        us.attack::<false>(combat::Attack {
             ranged,
-            false,
-            garrison.hp < crate::data::UNIT_HP,
-        ) + attack;
-        garrison_defense_bonus = defense;
-    }
-    let vs_supporters = supporters
-        .iter()
-        .map(|s| {
-            let (attack, defense) = class_bonuses(view, u, s, ranged);
-            (
-                attack_strength(
-                    view,
-                    u,
-                    city.pos,
-                    ranged,
-                    false,
-                    s.hp < crate::data::UNIT_HP,
-                ) + attack,
-                defense_on_city(view, city, s, 0) + defense,
-            )
+            from: known_terrain(view, u.pos),
+            across_river: !ranged && view.has_river_between(u.pos, city.pos),
+            // An attack ordered by hand takes the unit out of its campaign, and the bonus with it.
+            prepared: false,
+            city: city_itself,
+            foe,
         })
-        .collect();
+        .total
+    };
+    // This attack's strength against `d` and `d`'s defence on the city's tile against it.
+    let versus = |d: &UnitView, fortify: i32| {
+        let foe = fighter(view, d, city.pos);
+        let terrain = known_terrain(view, city.pos);
+        let defense = foe.defend::<false>(terrain, true, fortify, Some((&us, ranged)));
+        (attack(Some(&foe), false), defense.total)
+    };
+    let (to_garrison, garrison_defense) =
+        garrison.map_or_else(|| (attack(None, false), 0), |g| versus(g, g.fortify));
     let tier = u8::from(city.walls) + city.fort_tier();
     let covered = siege_cover(view, u);
     let air = crate::data::is_aircraft(u.kind);
@@ -383,9 +184,9 @@ fn hit_for(
         ranged,
         air,
         city_percent: combat::city_damage_percent(u.kind),
-        to_city,
+        to_city: attack(None, true),
         to_garrison,
-        garrison_defense_bonus,
+        garrison_defense,
         city_defense: combat::city_defense_vs(
             view.rule_experiments,
             view.faction_of(city.owner),
@@ -397,7 +198,7 @@ fn hit_for(
         )
         .total,
         percent: combat::wall_damage_percent(tier, covered, air),
-        vs_supporters,
+        vs_supporters: supporters.iter().map(|s| versus(s, 0)).collect(),
     }
 }
 
@@ -407,6 +208,7 @@ fn alongside_hit(
     city: &CityView,
     primary: UnitId,
     a: &AlongsideAttack,
+    garrison: Option<&UnitView>,
     supporters: &[&UnitView],
 ) -> Option<Hit> {
     // An air strike ordered on the city: the plane strikes from its hangar city like a shot.
@@ -415,7 +217,7 @@ fn alongside_hit(
         && let Some(plane) = super::aircraft_strike_unit(view, a.unit, city.pos)
     {
         return (plane.hp > 0 && plane.id != primary)
-            .then(|| hit_for(view, city, &plane, true, supporters));
+            .then(|| hit_for(view, city, &plane, true, garrison, supporters));
     }
     let u = view
         .units
@@ -439,11 +241,10 @@ fn alongside_hit(
                     city.pos,
                     |h| view.tile(h).and_then(|t| t.terrain),
                 );
-            clear.then(|| hit_for(view, city, u, true, supporters))
+            clear.then(|| hit_for(view, city, u, true, garrison, supporters))
         }
-        AttackMode::Melee => {
-            crate::data::attacks_in_melee(u.kind).then(|| hit_for(view, city, u, false, supporters))
-        }
+        AttackMode::Melee => crate::data::attacks_in_melee(u.kind)
+            .then(|| hit_for(view, city, u, false, garrison, supporters)),
     }
 }
 
@@ -474,7 +275,7 @@ fn run(
 ) -> Outcome {
     let mut city = city_hp;
     let mut walls = walls_hp;
-    let mut g = defenders.garrison.map(|(hp, _)| hp);
+    let mut g = defenders.garrison;
     let mut sup: Vec<i32> = defenders.supporters.iter().map(|(_, hp)| *hp).collect();
     let (mut capture_rolls, mut carried_total, mut reply) = (0, 0, 0i64);
     let mut shares: Vec<(UnitId, i32, i32, i32)> = hits.iter().map(|h| (h.unit, 0, 0, 0)).collect();
@@ -496,9 +297,9 @@ fn run(
         // remainder to the garrison, each share judged against the unit that takes it.
         for (i, h) in &stage {
             let r = roll_of(*i);
-            let direct_g = defenders.garrison.map(|(_, defense)| {
-                combat::damage(h.to_garrison, defense + h.garrison_defense_bonus, r)
-            });
+            let direct_g = defenders
+                .garrison
+                .map(|_| combat::damage(h.to_garrison, h.garrison_defense, r));
             let to_city = || combat::damage(h.to_city, h.city_defense, r);
             let (base, past, empties) = if city > 0 || walls > 0 {
                 let d = combat::damage_to_city_hp(h.city_percent, to_city());
@@ -567,9 +368,7 @@ fn run(
         let defense = if city_before > 0 {
             strongest_hit.city_defense
         } else {
-            defenders.garrison.map_or(0, |(_, defense)| {
-                defense + strongest_hit.garrison_defense_bonus
-            })
+            strongest_hit.garrison_defense
         };
         let attack = if city_before > 0 {
             strongest_hit.to_city
@@ -671,7 +470,7 @@ pub fn forecast_city_assault_supported(
     let primary_at = |hp: i32| -> Hit {
         let mut u = att.clone();
         u.hp = hp;
-        hit_for(view, city, &u, ranged, &backers)
+        hit_for(view, city, &u, ranged, garrison, &backers)
     };
     let mut others = Vec::new();
     let mut seen = vec![att.id];
@@ -679,7 +478,7 @@ pub fn forecast_city_assault_supported(
         if seen.contains(&a.unit) {
             continue;
         }
-        if let Some(h) = alongside_hit(view, city, att.id, a, &backers) {
+        if let Some(h) = alongside_hit(view, city, att.id, a, garrison, &backers) {
             seen.push(a.unit);
             others.push(h);
         }
@@ -712,7 +511,7 @@ pub fn forecast_city_assault_supported(
         })
         .unwrap_or_else(|| vec![None]);
     let defenders = Defenders {
-        garrison: garrison.map(|u| (u.hp, defense_on_city(view, city, u, u.fortify))),
+        garrison: garrison.map(|u| u.hp),
         supporters: backers.iter().map(|u| (u.id, u.hp)).collect(),
     };
     let mut runs = 0i64;
@@ -752,7 +551,7 @@ pub fn forecast_city_assault_supported(
                         continue;
                     };
                     u.hp -= damage;
-                    hits.push(hit_for(view, city, &u, false, &backers));
+                    hits.push(hit_for(view, city, &u, false, garrison, &backers));
                 } else {
                     hits.push(h.clone());
                 }
@@ -796,7 +595,7 @@ pub fn forecast_city_assault_supported(
         walls_break_chance: (walls_broken * 100 / rolls) as u32,
         garrison: garrison
             .zip(defenders.garrison)
-            .map(|(u, (hp, _))| AssaultGarrison {
+            .map(|(u, hp)| AssaultGarrison {
                 unit: u.id,
                 owner: u.owner,
                 kind: u.kind,

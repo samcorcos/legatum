@@ -1,21 +1,8 @@
 import { endPlanning } from './turnActions';
 import { skipPeopleIntro } from './fixtures';
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 
 // Other suites serve the production build. Feedback diagnostics deliberately exist only in dev.
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind a port');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 // Phone width (390) returns with the portrait layout (plans/mobile.md increment 2).
 for (const viewport of [{ width: 1024, height: 1366 }]) {

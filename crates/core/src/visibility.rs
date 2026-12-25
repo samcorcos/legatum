@@ -1149,7 +1149,7 @@ mod tests {
         CityId, Faction, GameSetup, Order, Terrain, UnitKind,
         diplomacy::RelationState,
         game::{blank_game, spawn_unit},
-        state::{City, Map},
+        state::Map,
         view::{ViewDetail, player_view_detail, public_view},
     };
 
@@ -1158,45 +1158,8 @@ mod tests {
 
     fn city(state: &mut GameState, owner: PlayerId, pos: Hex) {
         let id = CityId(state.cities.len() as u32);
-        state.cities.insert(
-            id,
-            City {
-                id,
-                owner,
-                founder: owner,
-                name: format!("City {}", id.0),
-                pos,
-                population: 1,
-                food_stored: 0,
-                production_stored: 0,
-                producing: None,
-                production_banked: Vec::new(),
-                production_queue: Vec::new(),
-                build_automation: None,
-                last_auto_pick: None,
-                auto_queued: None,
-                production_queue_notified: Default::default(),
-                wonder_lost: None,
-                last_purchase_turn: None,
-                bought: None,
-                buildings: Default::default(),
-                walls_level: 0,
-                walls_upgrades: 0,
-                walls_damage: 0,
-                hp: crate::data::CITY_HP,
-                last_attacked_turn: None,
-                tiles_claimed: 0,
-                grown_tiles: Vec::new(),
-                is_capital: true,
-                original_capital: true,
-                greece_captive_paid: Default::default(),
-                occupied_from: None,
-                walls_breached_by: None,
-                founded_turn: 1,
-                resistance: 0,
-                razing: false,
-            },
-        );
+        let city = crate::rules::test_support::bare_city(id, owner, pos, true);
+        state.cities.insert(id, city);
     }
 
     #[test]

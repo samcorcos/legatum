@@ -1,5 +1,4 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -8,18 +7,6 @@ import { gunzipSync } from 'node:zlib';
 // A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
 // card names what you lost; it stays until closed, and Show losses on map leaves the lost unit's tile clear of the card.
 const art = path.resolve('../.progress/art/losses');
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('No Vite address');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 async function inject(page: import('@playwright/test').Page, story = false) {
   await page.evaluate(async (story) => {
@@ -224,13 +211,17 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await page.getByRole('button', { name: /^Choose production/ }).click();
     await expect(report).toBeHidden();
     await expect(city).toBeVisible();
-    // A rival's era notice takes the same spot: it waits while the report is open, so it never covers the close button.
+    // A rival's era notice takes the same spot: it waits while the Losses card or the report is open, so it never covers
+    // a close button.
     await page.evaluate(() => {
       const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, s = store.getState(), v = s.views![s.seat]!;
       const rival = v.players.find((p) => p.team !== v.team)!.id;
       store.setState({ report: { ...s.report!, events: s.report!.events.map((e) => [...e, { type: 'EraEntered' as const, player: rival, era: 2, first: false }]) } });
     });
     const notice = page.getByTestId('era-notice');
+    await expect(card).toBeVisible();
+    await expect(notice, 'the notice waits for the Losses card').toBeHidden();
+    await card.getByRole('button', { name: 'Dismiss losses' }).click();
     await expect(notice).toBeVisible();
     // With the city open the notice shows at the foot of the map, clear of the panel (#2535).
     expect((await notice.boundingBox())!.y, 'the notice is under the city panel').toBeGreaterThanOrEqual((await city.boundingBox())!.y + (await city.boundingBox())!.height);

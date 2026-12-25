@@ -3052,36 +3052,8 @@ mod tests {
     }
 
     fn wide_arena() -> (GameState, CityId) {
-        let setup = crate::GameSetup {
-            seed: 7,
-            width: 40,
-            height: 16,
-            players: [0u8, 1]
-                .iter()
-                .enumerate()
-                .map(|(i, t)| crate::PlayerSetup {
-                    name: format!("P{i}"),
-                    faction: Faction::Switzerland,
-                    team: TeamId(*t),
-                    is_human: false,
-                    difficulty: Default::default(),
-                    search: false,
-                    experimental: false,
-                })
-                .collect(),
-            turn_limit: Some(150),
-            legacy_all_war: false,
-            ai_alliances: false,
-            barbarians: false,
-            rule_experiments: Default::default(),
-            deals: false,
-            blitz: false,
-        };
-        let mut s =
-            crate::game::blank_game(&setup, crate::state::Map::new(40, 16, Terrain::Grassland));
-        for relation in &mut s.diplomacy.as_mut().unwrap().relations {
-            relation.state = crate::diplomacy::RelationState::War;
-        }
+        let seats = [(Faction::Switzerland, 0), (Faction::Switzerland, 1)];
+        let mut s = crate::rules::test_support::war_game(7, 40, 16, &seats);
         let a = city(&mut s, 0, hex(2, 8), 3);
         (s, a)
     }

@@ -1317,7 +1317,7 @@ impl<'a> Planner<'a> {
     pub(crate) fn walls_beat_arrival(&self, c: &CityView) -> bool {
         use legatum_core::{BuildingKind, ProductionItem};
         let aztec_walls = self.aztec_walls_playbook();
-        if !(self.hard_defense() || aztec_walls) || self.decisions.walls_before_shooter == 0 {
+        if !(self.hard_defense() || aztec_walls) {
             return false;
         }
         let walls = ProductionItem::Building {

@@ -175,11 +175,11 @@ Every 30 minutes on Claude Opus while a landing or release is on the critical pa
 
 ## Act
 - **Fix directly when safe and reversible:**
-  - clear locks whose owner process is dead (slot pool, baseline locks), and git worktree locks naming a dead PID (`tools/cleanup/unlock-stale-locks.sh --apply`; user-approved 2026-10-04);
+  - clear locks whose owner process is dead (slot pool, baseline locks), and git worktree locks naming a dead PID (`git worktree unlock <path>`; user-approved 2026-10-04);
   - move Codex task files orphaned in `.progress/astra-queue/running/` (no live `codex exec` for them) back to `pending/`;
   - renice;
   - kill clear orphans by PID (never `pkill -f`; never an active agent's or the user's processes);
-  - fix ops tooling (`tools/astra`, `tools/sim`, `tools/cleanup`, `tools/release`) and your own playbook directly: test the change on a throwaway target first (never on a live task's worktree), then commit it to master with a clear message. Anything touching game code, the app or the rules goes on a `claude/ops-<topic>` branch for the lead;
+  - fix ops tooling (`tools/astra`, `tools/sim`, `tools/release`) and your own playbook directly: test the change on a throwaway target first (never on a live task's worktree), then commit it to master with a clear message. Anything touching game code, the app or the rules goes on a `claude/ops-<topic>` branch for the lead;
   - restart the Codex runners when tooling changes need it. Stop only the runner loops, by PID (their Codex tasks keep running; the reaper files them when they finish); never kill a running task;
   - re-queue a failed Astra task with a corrected prompt;
   - queue Astra tasks for mechanical fixes.

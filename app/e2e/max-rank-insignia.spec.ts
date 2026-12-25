@@ -1,5 +1,5 @@
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -11,18 +11,6 @@ import type { Faction, Hex } from '../src/types';
 
 const out = path.resolve('../docs/design/insignia/us-enlisted');
 const phase = process.env.INSIGNIA_PHASE === 'before' ? 'before' : 'after';
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const cases: { slug: string; faction: Faction; xp: number; level: number }[] = [
   { slug: 'india-level-1', faction: 'India', xp: 16, level: 1 },
