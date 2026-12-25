@@ -182,7 +182,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in about 4 turns');
     expect(await card.locator('.siege-compact-facts').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the deciding facts fit on the compact line').toBe(true);
     // A short window shows the two-line card, a taller one the full card (#2320).
-    const short = size.height < 900;
+    const short = size.height < 1200;
     await expect(card.locator('.siege-compact-facts')).toBeVisible({ visible: short });
     await expect(card.locator('.siege-who')).toBeVisible({ visible: !short });
     const pos = await cityHex(page, setup.own);
@@ -242,7 +242,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card.locator('.siege-head')).toHaveText('Army closing on Waypost Seven');
     // The short window's card keeps when it arrives and who is coming, whole (#2320).
     const facts = card.locator('.siege-compact-facts');
-    await expect(facts).toBeVisible({ visible: size.height < 900 });
+    await expect(facts).toBeVisible({ visible: size.height < 1200 });
     await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles\.$/);
     expect(await card.evaluate((el) => [el, ...el.querySelectorAll('.siege-head, .siege-compact-facts')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className)), 'nothing runs off the card').toEqual([]);
     await expect(card.locator('.siege-who')).toContainText(/2 Spearmen from .+ within 3 tiles/);

@@ -72,8 +72,8 @@
 
 /* At the 1000x600 laptop size the race panel needs four rows. Keep the deciding siege facts
    together in two compact lines so the goal action below the dock body remains visible.
-   Beside the desktop race panel (700px wide and up) the full card has room only from 900px tall (#2462). */
-@media (max-height: 640px), (min-width: 700px) and (max-height: 899px) {
+   Beside the desktop race panel (700px wide and up) the full card has room only from 1200px tall (#2462). */
+@media (max-height: 640px), (min-width: 700px) and (max-height: 1199px) {
   .siege-alerts { gap: 4px; padding: 4px 8px 0; margin-bottom: 3px; }
   .siege-card { position: relative; gap: 2px; padding: 4px 7px; }
   .siege-head { gap: 5px; min-height: 18px; }

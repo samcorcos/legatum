@@ -19,3 +19,7 @@
 @media (max-height: 960px) {
   .right-sidebar:has(.race-headline):has(.siege-alerts) :is(.agc-reveal, .agc-none:has(+ .agc-scored)) { display: none; }
 }
+/* With a city alert on a shorter window, an open card keeps its rule and its count; the fine print under them goes, so the card is whole (#2462). */
+@media (max-height: 820px) {
+  .right-sidebar:has(.siege-alerts) :is(.agc-count ~ .agc-fact, .agc.is-ready .agc-fact) { display: none; }
+}
