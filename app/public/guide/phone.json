@@ -2256,7 +2256,7 @@
     },
     {
      "k": "p",
-     "t": "You can't open a saved game with other players on your own; you host it online. Tap Host online on the title or Host turn N on Account, or pick the file with Open a saved file. When Multiplayer opens, tap Host this save."
+     "t": "A saved game with other players must be hosted online. Tap Host online on the title or Host turn N on Account, or pick the file with Open a saved file. When Multiplayer opens, tap Host this save."
     },
     {
      "k": "p",
