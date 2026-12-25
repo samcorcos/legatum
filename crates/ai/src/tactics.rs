@@ -1461,7 +1461,7 @@ mod bombardment_tests {
         // The enemy Archer's volley can break the 10-HP city, exposing a 20-HP garrison that
         // the Spearman can kill in the first movement round.
         assert!(threat(&build(10, Some(20), true)) >= data::CITY_HP);
-        // The same, but the garrison survives the Spearman's best roll.
+        // The same, but the garrison survives the Spearman's hit.
         assert!(threat(&build(10, Some(100), true)) < data::CITY_HP);
     }
 
