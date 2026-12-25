@@ -29,8 +29,8 @@ later the native apps ask it; none has its own sum. The page's present flat view
    browsers, reviews. An advisor lesson and a Guide entry teach leaning, turning and resetting. Then the Settings switch, once the
    user says yes.
 
-Until the user has played step 1 and confirmed or changed the normal view, the unit size and the controls, art goes only as far as
-the pieces a new game opens with and one solid model per unit class. The full set of looks waits for that.
+Art first went only as far as the pieces a new game opens with and one solid model per unit class, so that the user could play step 1
+and judge the normal view, the unit size and the controls. The full set of looks is built and lands with these packs.
 
 ## Controls
 

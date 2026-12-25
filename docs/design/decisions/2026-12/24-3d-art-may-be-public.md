@@ -12,5 +12,11 @@ pictures, so they stay out for now.
 **What it does not cover.** Unfinished or rejected art, source paintings that aren't in the repository, models and pictures
 made only as experiments, saved games, and any other host or store.
 
+**The final look (user, 2026-12-25).** Asked "Is the look final, so I may publish the 80 models, including the Knight?", he answered:
+"Yes, publish them". He had been told that the files can't be taken back once public, that they come to 71 MB instead of about 42, and
+which pieces are weak: the late and Future towns, the Jet Bomber, Autonomous Armour, Victoria Falls, the Grand Canyon and the upgraded
+Quarry and Mine. He had also been told that the Knight holds pieces of its archived painting, which isn't in the repository. Those
+pieces are covered; whole source paintings that aren't in the repository still are not.
+
 **First (lead).** The look is final, every borrowed part is listed with its licence and compared with its author's own file, and
 `THIRD_PARTY_NOTICES.md` names it. The packs then land once, not after every round, because the history keeps every version.
