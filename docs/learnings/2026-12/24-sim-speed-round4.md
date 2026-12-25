@@ -33,4 +33,7 @@ Follow-up to PR #2959 targeting another >= 10% speedup on 6-player Hard census/r
 - Callgrind (200-turn 6-player Hard census, `--seed 80001`): `16,057,472,330 -> 13,941,419,389 Ir` (**−13.18%**).
 - All 6 `sim_bench` modes (`views`, `duel 8 1`, `small 4 1`, `eight 2 1`, `rollout`, `search`) produce bit-identical digests vs `2c3a832c` (`duel 8 1`: `16.19s -> 14.59s` [−9.9%], `eight 2 1`: `19.01s -> 15.70s` [−17.4%], `rollout eight`: `39.895 -> 35.864 ms/turn` [−10.1%]).
 - Local interleaved `B-C-C-B` 6-player Hard census (`--games 8 --seed 70001 --threads 4`): `19.88s -> 15.88s` wall (**−20.1%**), `64,498ms -> 55,379ms` sum game `wall_ms` (**−14.1%**), **0 / 8 non-timing diffs**.
-- Paired 48-game GitHub Actions (`ubuntu-latest` 4-vCPU, `ai-bench.yml`, seeds `80001..80048`, `skip_baseline_cache=true`): *pending workflow run*.
+- Paired 48-game GitHub Actions (`ubuntu-latest` 4-vCPU, `ai-bench.yml` run `51694886629`, seeds `80001..80048`, `skip_baseline_cache=true`, `2c3a832c` vs `00b68762`):
+  - Combined wall time: `87.9s -> 76.1s` (**−13.42%**; Shard 0: `45.3s -> 38.5s` [−15.01%], Shard 1: `42.6s -> 37.6s` [−11.74%]).
+  - Combined `total_game_ms`: `327.53s -> 288.04s` (**−12.06%**; Shard 0: `−11.95%`, Shard 1: `−12.16%`).
+  - Parity: **0 / 48 non-timing diffs**, `+0 / −0` flips across all 13 factions (`p=1.000`), `0` panics.
