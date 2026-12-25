@@ -1063,7 +1063,7 @@ impl Planner<'_> {
         }
         for id in chosen {
             if self.unit_order(id, Order::DisbandUnit { unit: id }) {
-                self.ctx.own_units.retain(|u| u.id != id);
+                self.remove_own_unit(id);
             }
         }
     }
@@ -1129,7 +1129,7 @@ impl Planner<'_> {
                 if let Some(id) = candidate
                     && self.unit_order(id, Order::DisbandUnit { unit: id })
                 {
-                    self.ctx.own_units.retain(|u| u.id != id);
+                    self.remove_own_unit(id);
                 }
             }
         }
@@ -2370,6 +2370,12 @@ impl Planner<'_> {
             / 70
             + k.aggression / 25
             + (cities + 2) * pressure / 100
+    }
+
+    /// Remove a unit disbanded mid-turn from `ctx.own_units` and invalidate dependent caches.
+    pub(crate) fn remove_own_unit(&mut self, id: legatum_core::UnitId) {
+        self.ctx.own_units.retain(|u| u.id != id);
+        self.local_defense_cache.borrow_mut().clear();
     }
 
     /// Own military power standing within 2 of a city.
@@ -11859,6 +11865,44 @@ mod coastal_fish_tests {
             run(AiDifficulty::Normal, 1),
             "Normal difficulty remains unchanged"
         );
+    }
+
+    #[test]
+    fn local_defense_invalidates_after_remove_own_unit() {
+        use super::{attack_power, defense_power};
+        use crate::fixture::{ME, ViewBuilder, off};
+        use legatum_core::UnitKind;
+        let view = ViewBuilder::new(14, 10)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(5, 5), 3)
+            .unit(10, ME, UnitKind::Archer, off(4, 5))
+            .unit(11, ME, UnitKind::Spearman, off(6, 5))
+            .build();
+        let mut p = crate::scripted::Planner::new(
+            &view,
+            crate::Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        let city = view.cities[0].clone();
+        let before = p.local_defense(&city);
+        assert!(before > 0);
+        // Warm cache, then disband unit 11 mid-turn.
+        assert_eq!(p.local_defense(&city), before);
+        p.remove_own_unit(legatum_core::UnitId(11));
+        let after = p.local_defense(&city);
+        assert!(
+            after < before,
+            "local_defense must drop after remove_own_unit: before={before}, after={after}"
+        );
+        let expected: i32 = p
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military && u.kind != UnitKind::Scout && u.pos.distance(city.pos) <= 2)
+            .map(|u| defense_power(&view, u).max(attack_power(&view, u)))
+            .sum();
+        assert_eq!(after, expected);
     }
 }
 

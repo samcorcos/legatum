@@ -514,7 +514,6 @@ impl Planner<'_> {
         let mut lazy_entry: Option<legatum_core::view::EntryTable> = None;
         let mut lazy_regions: Option<(usize, crate::scripted::MovementRegions)> = None;
         let walk_turns_memo = self.shared_walk_turns.unwrap_or(&self.assault_walk_turns);
-        let (packed, _) = v.tiles.packed_tiles();
         let mut force = Vec::new();
         let mut candidates: Vec<(i32, i32, Hex, usize)> = Vec::new();
         for u in units {
@@ -545,7 +544,7 @@ impl Planner<'_> {
                 };
                 if taken.contains(&i)
                     || (h != u.pos && blocked[i])
-                    || (packed[i] >> legatum_core::view::PACKED_COST_SHIFT) == 0
+                    || v.tiles[i].terrain.and_then(|t| t.move_cost()).is_none()
                 {
                     return;
                 }
@@ -1535,5 +1534,31 @@ mod sparta_wound_tests {
                 assert_eq!(d, 1, "melee unit must be assigned a ring-1 tile");
             }
         }
+    }
+
+    #[test]
+    fn assault_tiles_excludes_unexplored_tiles() {
+        let mut view = ViewBuilder::new(14, 10)
+            .faction(Faction::Rome)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, crate::fixture::ENEMY, off(8, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(6, 5))
+            .build();
+        let city_pos = off(8, 5);
+        // Mark every ring-1 tile around the target city unexplored (`terrain: None`).
+        for nb in city_pos.neighbors() {
+            let i = view.index(nb).unwrap();
+            view.tiles[i].explored = false;
+            view.tiles[i].visible = false;
+            view.tiles[i].terrain = None;
+        }
+        let p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        let city = view.cities.iter().find(|c| c.id.0 == 2).unwrap();
+        let units: Vec<_> = view.units.iter().filter(|u| u.owner == ME).collect();
+        let force = p.assault_tiles(&view, city, 3, units);
+        assert!(
+            force.is_empty(),
+            "unexplored ring-1 tiles (`terrain: None`) must not be assigned as assault tiles: {force:?}"
+        );
     }
 }

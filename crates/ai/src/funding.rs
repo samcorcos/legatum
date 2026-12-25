@@ -487,7 +487,7 @@ impl Planner<'_> {
             if !self.unit_order(id, Order::DisbandUnit { unit: id }) {
                 return;
             }
-            self.ctx.own_units.retain(|u| u.id != id);
+            self.remove_own_unit(id);
         }
     }
 }

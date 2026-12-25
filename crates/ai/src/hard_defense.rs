@@ -131,16 +131,10 @@ pub(crate) fn declaration_arrival_turns(
                 if i == crate::analysis::OFF_MAP {
                     continue;
                 }
-                let p = packed[i];
-                let cost = if (p & legatum_core::view::PACKED_EXPLORED) == 0 {
-                    1
-                } else {
-                    let c = (p >> legatum_core::view::PACKED_COST_SHIFT) as i32;
-                    if c == 0 {
-                        continue;
-                    }
-                    c
-                };
+                let cost = (packed[i] >> legatum_core::view::PACKED_COST_SHIFT) as i32;
+                if cost == 0 {
+                    continue;
+                }
                 if !can_enter_tile(v.tiles[i].owner) {
                     continue;
                 }

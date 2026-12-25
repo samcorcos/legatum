@@ -670,12 +670,8 @@ impl Planner<'_> {
         let (packed, has_roads) = view.tiles.packed_tiles();
         #[inline(always)]
         fn tile_step_cost(p: u16) -> Option<i32> {
-            if (p & legatum_core::view::PACKED_EXPLORED) == 0 {
-                Some(1)
-            } else {
-                let c = (p >> legatum_core::view::PACKED_COST_SHIFT) as i32;
-                (c != 0).then_some(c)
-            }
+            let c = (p >> legatum_core::view::PACKED_COST_SHIFT) as i32;
+            (c != 0).then_some(c)
         }
         if dist == 1 {
             if view.index(e.pos).is_none() {
@@ -693,9 +689,6 @@ impl Planner<'_> {
             #[inline(always)]
             fn edge_cost(&self, _ai: usize, bi: usize, _dir: usize) -> Option<i32> {
                 let p = self.packed[bi];
-                if (p & legatum_core::view::PACKED_EXPLORED) == 0 {
-                    return Some(legatum_core::path::STEP_SCALE);
-                }
                 let c = (p >> legatum_core::view::PACKED_COST_SHIFT) as i32;
                 if c == 0 {
                     return None;
