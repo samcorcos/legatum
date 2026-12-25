@@ -306,7 +306,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     expect(core.filter((c) => c && c[0] === 2)).toHaveLength(2);
     expect(core.filter((c) => c && c[0] === 1)).toHaveLength(0);
     // The first claim is the tile the city said it would take next, and both are now its land.
-    expect(core[0]).toEqual([2, before.next_claim!.q, before.next_claim!.r]);
+    expect(core[0]).toEqual([2, before.next_claim!.tile.q, before.next_claim!.tile.r]);
     expect(detail(p.core, 1).territory).toHaveLength(before.territory.length + 2);
   });
   it('an ally that is attacked is defended at once, an ally\'s own war is a call, and leaving keeps the wars', () => {

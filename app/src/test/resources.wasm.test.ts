@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS, TECHS } from '../data';
-import { fromOffset, tileIndex, within } from '../hex';
+import { distance, fromOffset, tileIndex, within } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, Resource, TechId, UnitView } from '../types';
 import { RESOURCE_INFO } from '../resources';
 import { FixtureClient } from './fixtureEngine';
@@ -369,12 +369,16 @@ describe.skipIf(!available)('WASM resource behavior', () => {
 
   it('growth leans toward a known deposit and its neighbours', () => {
     const { s, a } = fixture();
-    put(s, fromOffset(5, 4), null);
-    put(s, fromOffset(6, 5), 'Iron');
+    const deposit = fromOffset(6, 5);
     a.population = 4; // Three claims, all by population growth.
-    const client = start(s);
-    const claims = turn(client, {}).filter((e) => e.type === 'TileClaimed');
-    expect(claims).toContainEqual(expect.objectContaining({ city: a.id, tile: fromOffset(6, 5) }));
+    // How far from the deposit city A's first two claims are: it is three tiles out, so they reach for its neighbours.
+    const firstTwo = (iron: Resource | null) => {
+      put(s, fromOffset(5, 4), null);
+      put(s, deposit, iron);
+      return turn(start(s), {}).flatMap((e) => (e.type === 'TileClaimed' && e.city === a.id ? [distance(e.tile, deposit)] : [])).slice(0, 2);
+    };
+    expect(firstTwo('Iron')).toEqual([1, 1]);
+    expect(firstTwo(null)).not.toEqual([1, 1]);
   });
 
   it.each(FACTIONS)('settlement scores and breakdowns count known resources for %s', (faction) => {
