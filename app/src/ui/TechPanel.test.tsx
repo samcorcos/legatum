@@ -232,7 +232,7 @@ it('activating + via keyboard restores focus to the persistent card so next Tab 
   act(() => { researchNow.focus(); researchNow.click(); });
   expect(queue()).toEqual([b, a]);
 });
-it('someone only watching is told whose research it is, and nothing says "your" (#2459)', async () => {
+it('someone only watching is told whose research it is, and the page never says "your" (#2459)', async () => {
   const v = await game(); render(createElement(TechPanel));
   const title = () => container.querySelector('h2')!.textContent;
   expect(title()).toBe('Research');
@@ -242,5 +242,6 @@ it('someone only watching is told whose research it is, and nothing says "your" 
   act(() => useGame.setState((s) => ({ views: [none], observer: { ...s.observer, active: true, perspective: 'god' } })));
   expect(title()).toBe("India's research");
   expect(container.textContent).toContain('No Science income.');
-  expect(container.textContent).not.toMatch(/\byour?\b/i);
+  // The page's own words; a technology's rule keeps its wording ("in your territory").
+  for (const part of ['.modal-head', '.tree-toolbar', '.tree-inspector', '.modal-foot']) expect(container.querySelector(part)!.textContent).not.toMatch(/\byour?\b/i);
 });

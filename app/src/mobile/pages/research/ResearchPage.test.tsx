@@ -97,7 +97,7 @@ it('Clear goal drops the goal and asks for a technology again; a spectator has n
   expect(document.querySelector('.m-rp-now-card')!.textContent).toMatch(/NothingViewing only$/);
 });
 
-it('someone only watching is told whose research it is, and nothing says "your" (#2459)', () => {
+it('someone only watching is told whose research it is, and the page never says "your" (#2459)', () => {
   const page = () => document.querySelector('[data-testid="research-page"]')!;
   render(<ResearchPage />);
   expect(page().getAttribute('aria-label')).toBe('Research');
@@ -108,5 +108,6 @@ it('someone only watching is told whose research it is, and nothing says "your" 
   expect(page().querySelector('h1')!.textContent).toBe("Athens' research");
   expect(page().querySelector('[aria-current="true"]')!.getAttribute('aria-label')).toMatch(/, current era$/);
   expect(page().textContent).toContain('No Science income.');
-  expect(page().textContent).not.toMatch(/\byour?\b/i);
+  // The page's own words; a technology's rule keeps its wording ("to your team").
+  for (const part of ['.m-rp-nav', '.m-rp-now', '.m-rp-dock']) expect(page().querySelector(part)!.textContent).not.toMatch(/\byour?\b/i);
 });
