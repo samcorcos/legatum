@@ -1072,9 +1072,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     </section>;
     const name = baseItemName({ kind: 'Building', building: place.building! }, faction);
     const named = theName(name);
+    const held = siteCard(place.building!);
+    const banked = held && !siteChosen(held) ? heldProgress(held, d.producing) : 0;
     return <section className="panel city-panel city-placement" aria-label="Choose a build tile" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {named}</p>
       <p className="city-placement-instruction">Choose a tile for {named}: {tap ? 'tap' : 'click'} a highlighted tile near {city.name}</p>
+      {held?.item.kind === 'Wonder' && banked > 0 && <p className="city-placement-note" data-testid="placement-banked">{banked}/{held.cost} is banked on {sitePlace(held.item.tile)}.</p>}
       {!tap && <p className="city-placement-note">Hover a highlighted tile to see what it gives up.</p>}
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;

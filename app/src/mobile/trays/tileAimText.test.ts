@@ -42,6 +42,12 @@ describe('the phone aim tray', () => {
     const bare = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: { q: 0, r: 1 } }, [], []);
     expect(bare.sub).toBe('Gives up nothing · tap the tile again to build');
   });
+  it('says which tile holds a wonder\'s progress before one is tapped', () => {
+    const c = city();
+    Object.assign(c.detail!.options[1]!, { production_stored: 60, production_banked: 60 });
+    const open = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: null }, [], []);
+    expect(open.sub).toMatch(/^60 of 200 kept on Grassland, 1 tile [NESW]+$/);
+  });
   it('marks the free tiles of a terrain improvement, then names the tapped one and what it adds', () => {
     const farm = (q: number) => ({ item: { kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }, cost: 30, turns: 5,
       improvement: { gain: { food: 1, production: 0, gold: 0, science: 0 }, resource: null, repair: false } });

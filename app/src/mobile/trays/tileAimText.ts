@@ -4,7 +4,8 @@
 // tray's one filled button orders it. No JSX: the tray (trays/TileAim.tsx) only lays this out.
 import { yieldsText } from '../../cityProgress';
 import { tileWhere } from '../../cityTileBuy';
-import { itemName, theName } from '../../data';
+import { costInFactionYield, itemName, theName } from '../../data';
+import { heldProgress, siteOption } from '../../ui/productionChoices';
 import { improvementName, improvementSites } from '../../improvements';
 import { hexEq, tileIndex } from '../../hex';
 import { nileYields, tileYields } from '../../resources';
@@ -68,8 +69,13 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
   const site = at ? sites.find((o) => o.item.kind === 'Wonder' && hexEq(o.item.tile, at)) : undefined;
   const verb = VERB[place.intent];
   if (!at || !site) {
+    // Progress stays with its tile, so the tray says which one holds it.
+    const held = siteOption(sites, () => false, city.detail?.producing);
+    const kept = held ? heldProgress(held, city.detail?.producing) : 0;
+    const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
     return { title: `Tap a marked tile for ${theName(name)}`, price: null, short: false, confirm: null, ready: false,
-      sub: `${verb} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
+      sub: held?.item.kind === 'Wonder' && kept > 0 ? `${paid(kept)} of ${paid(held.cost)} kept on ${tileWhere(view, city, held.item.tile)}`
+        : `${verb} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
   }
   const lost = site.wonder?.lost;
   return { title: `${name}: ${tileWhere(view, city, at)}`, price: null, confirm: verb, ready: !view.finished, short: false,
