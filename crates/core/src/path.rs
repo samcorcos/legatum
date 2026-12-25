@@ -142,6 +142,192 @@ impl<F: Fn(usize, usize, usize) -> Option<i32>> IndexedCost for F {
     }
 }
 
+/// Connected-component terrain cache for one `&Map` (built lazily once per turn in
+/// `rules::units::apply_unit_orders` so multi-order turns never re-scan `map.tiles`).
+pub struct TerrainRegions {
+    width: i32,
+    height: i32,
+    classes: Vec<u8>,
+    land: Vec<u32>,
+    embark: Vec<u32>,
+}
+
+impl TerrainRegions {
+    pub fn new(map: &Map) -> Self {
+        let classes = map.tiles.iter().map(terrain_class).collect();
+        Self {
+            width: map.width,
+            height: map.height,
+            classes,
+            land: Vec::new(),
+            embark: Vec::new(),
+        }
+    }
+
+    /// Whether `to` is reachable from `from` over passable terrain (`Terrain::move_cost().is_some()`,
+    /// plus `Terrain::Coast` when `can_embark`), matching `find_path_by_index`.
+    pub fn connected(&mut self, map: &Map, from: Hex, to: Hex, can_embark: bool) -> bool {
+        let (Some(start), Some(goal)) = (map.index(from), map.index(to)) else {
+            return false;
+        };
+        if start == goal {
+            return true;
+        }
+        let goal_cls = self.classes[goal];
+        if goal_cls == 0 || (goal_cls == 2 && !can_embark) {
+            return false;
+        }
+        if from.distance(to) == 1 {
+            return true;
+        }
+        let regions = if can_embark {
+            if self.embark.is_empty() {
+                build_terrain_regions(
+                    self.width,
+                    self.height,
+                    &self.classes,
+                    true,
+                    &mut self.embark,
+                );
+            }
+            &self.embark
+        } else {
+            if self.land.is_empty() {
+                build_terrain_regions(
+                    self.width,
+                    self.height,
+                    &self.classes,
+                    false,
+                    &mut self.land,
+                );
+            }
+            &self.land
+        };
+        let goal_reg = regions[goal];
+        if goal_reg == 0 {
+            return false;
+        }
+        let start_reg = regions[start];
+        if start_reg != 0 {
+            return start_reg == goal_reg;
+        }
+        // `find_path_by_index` only checks destination passability (`bi`), so a unit standing
+        // on an impassable tile (e.g. Coast without embark) can still step out onto a neighbor.
+        from.neighbors()
+            .into_iter()
+            .any(|nb| map.index(nb).is_some_and(|ni| regions[ni] == goal_reg))
+    }
+}
+
+#[inline(always)]
+fn terrain_class(t: &crate::state::Tile) -> u8 {
+    if t.terrain == crate::types::Terrain::Coast {
+        2
+    } else if t.terrain.move_cost().is_some() {
+        1
+    } else {
+        0
+    }
+}
+
+fn build_terrain_regions(
+    width: i32,
+    height: i32,
+    classes: &[u8],
+    allow_coast: bool,
+    out: &mut Vec<u32>,
+) {
+    let n = classes.len();
+    out.clear();
+    out.resize(n, 0);
+    let w = width as usize;
+    let h = height as usize;
+    let passable = |c: u8| c == 1 || (allow_coast && c == 2);
+    let mut stack = Vec::new();
+    for start in 0..n {
+        if out[start] != 0 || !passable(classes[start]) {
+            continue;
+        }
+        let label = (start as u32) + 1;
+        out[start] = label;
+        stack.clear();
+        stack.push(start);
+        while let Some(i) = stack.pop() {
+            let row = i / w;
+            let col = i - row * w;
+            let parity = row & 1;
+            if col > 0 {
+                let j = i - 1;
+                if out[j] == 0 && passable(classes[j]) {
+                    out[j] = label;
+                    stack.push(j);
+                }
+            }
+            if col + 1 < w {
+                let j = i + 1;
+                if out[j] == 0 && passable(classes[j]) {
+                    out[j] = label;
+                    stack.push(j);
+                }
+            }
+            if row > 0 {
+                let up = i - w;
+                let left_col = col + parity;
+                if left_col > 0 {
+                    let j = up + parity - 1;
+                    if out[j] == 0 && passable(classes[j]) {
+                        out[j] = label;
+                        stack.push(j);
+                    }
+                }
+                if left_col < w {
+                    let j = up + parity;
+                    if out[j] == 0 && passable(classes[j]) {
+                        out[j] = label;
+                        stack.push(j);
+                    }
+                }
+            }
+            if row + 1 < h {
+                let down = i + w;
+                let left_col = col + parity;
+                if left_col > 0 {
+                    let j = down + parity - 1;
+                    if out[j] == 0 && passable(classes[j]) {
+                        out[j] = label;
+                        stack.push(j);
+                    }
+                }
+                if left_col < w {
+                    let j = down + parity;
+                    if out[j] == 0 && passable(classes[j]) {
+                        out[j] = label;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Standalone check whether `to` is reachable from `from` over passable terrain.
+pub fn terrain_connected(map: &Map, from: Hex, to: Hex, can_embark: bool) -> bool {
+    let (Some(start), Some(goal)) = (map.index(from), map.index(to)) else {
+        return false;
+    };
+    if start == goal {
+        return true;
+    }
+    let goal_cls = terrain_class(&map.tiles[goal]);
+    if goal_cls == 0 || (goal_cls == 2 && !can_embark) {
+        return false;
+    }
+    if from.distance(to) == 1 {
+        return true;
+    }
+    TerrainRegions::new(map).connected(map, from, to, can_embark)
+}
+
 #[inline]
 fn grid_index(width: i32, height: i32, hex: Hex) -> Option<usize> {
     let (c, r) = hex.to_offset();
@@ -411,9 +597,10 @@ thread_local! {
     static SEARCH: std::cell::RefCell<ScratchCache> = std::cell::RefCell::new(ScratchCache::default());
 }
 
-/// Bits of a packed open-list key: f and g (`KEY_BITS` each) above a tile's rank in hex order.
-const KEY_BITS: u32 = 20;
-const RANK_BITS: u32 = 24;
+/// Bits of a packed open-list key: f (16) | g (16) | rank (16) | tile index (16).
+/// Since `rank` is a bijection with tile index `ci`, `(f, g, rank, ci)` orders identically
+/// to `(f, g, hex)` while allowing O(1) index extraction on `pop()` with no lookup table.
+const KEY_BITS: u32 = 16;
 
 #[derive(Clone, Copy, Default)]
 struct SearchNode {
@@ -434,8 +621,6 @@ struct Scratch {
     height: i32,
     /// Neighbour tile index per tile and direction (`Hex::neighbors` order); u16::MAX off map.
     neighbors: Vec<[u16; 6]>,
-    /// Tile index at each `Hex`-order rank.
-    tile_at_rank: Vec<u16>,
     /// Per-tile search state + static `(rank, q, r)` packed into 16 bytes (4 per cache line).
     nodes: Vec<SearchNode>,
     epoch: u32,
@@ -486,7 +671,6 @@ impl Scratch {
             for (r, &i) in order.iter().enumerate() {
                 self.nodes[i as usize].rank = r as u16;
             }
-            self.tile_at_rank = order;
             self.epoch = 0;
         }
         self.epoch = self.epoch.wrapping_add(1);
@@ -517,8 +701,8 @@ impl Scratch {
             return None;
         }
         const LIMIT: i32 = 1 << KEY_BITS;
-        let pack = |f: i32, g: i32, rank: u16| -> u64 {
-            ((f as u64) << (KEY_BITS + RANK_BITS)) | ((g as u64) << RANK_BITS) | u64::from(rank)
+        let pack = |f: i32, g: i32, rank: u16, idx: usize| -> u64 {
+            ((f as u64) << 48) | ((g as u64) << 32) | (u64::from(rank) << 16) | (idx as u64)
         };
         let epoch = self.epoch;
         let h0 = from.distance(to).saturating_mul(hscale);
@@ -530,10 +714,10 @@ impl Scratch {
         self.nodes[start].stamp = epoch;
         self.nodes[start].g = 0;
         let start_rank = self.nodes[start].rank;
-        self.open.push(Reverse(pack(h0, 0, start_rank)));
+        self.open.push(Reverse(pack(h0, 0, start_rank, start)));
         while let Some(Reverse(key)) = self.open.pop() {
-            let ci = self.tile_at_rank[(key & ((1 << RANK_BITS) - 1)) as usize] as usize;
-            let cur_g = ((key >> RANK_BITS) & ((1 << KEY_BITS) - 1)) as i32;
+            let ci = (key & 0xFFFF) as usize;
+            let cur_g = ((key >> 32) & 0xFFFF) as i32;
             if ci == goal {
                 let mut path = vec![to];
                 let mut i = goal;
@@ -584,7 +768,7 @@ impl Scratch {
                     node.stamp = epoch;
                     node.g = ng;
                     node.prev = ci as u16;
-                    self.open.push(Reverse(pack(f, ng, prev_node.rank)));
+                    self.open.push(Reverse(pack(f, ng, prev_node.rank, ni)));
                 }
             }
         }
@@ -622,8 +806,8 @@ impl Scratch {
         }) {
             return Some(None);
         }
-        let pack = |f: i32, g: i32, rank: u16| -> u64 {
-            ((f as u64) << (KEY_BITS + RANK_BITS)) | ((g as u64) << RANK_BITS) | u64::from(rank)
+        let pack = |f: i32, g: i32, rank: u16, idx: usize| -> u64 {
+            ((f as u64) << 48) | ((g as u64) << 32) | (u64::from(rank) << 16) | (idx as u64)
         };
         let epoch = self.epoch;
         let to_q = to.q;
@@ -631,11 +815,11 @@ impl Scratch {
         self.nodes[start].stamp = epoch;
         self.nodes[start].g = 0;
         let start_rank = self.nodes[start].rank;
-        self.open.push(Reverse(pack(h0, 0, start_rank)));
+        self.open.push(Reverse(pack(h0, 0, start_rank, start)));
         let min_step = (STEP_SCALE - 1).min(hscale);
         while let Some(Reverse(key)) = self.open.pop() {
-            let ci = self.tile_at_rank[(key & ((1 << RANK_BITS) - 1)) as usize] as usize;
-            let cur_g = ((key >> RANK_BITS) & ((1 << KEY_BITS) - 1)) as i32;
+            let ci = (key & 0xFFFF) as usize;
+            let cur_g = ((key >> 32) & 0xFFFF) as i32;
             if ci == goal {
                 let mut path = vec![to];
                 let mut i = goal;
@@ -683,7 +867,7 @@ impl Scratch {
                     node.stamp = epoch;
                     node.g = ng;
                     node.prev = ci as u16;
-                    self.open.push(Reverse(pack(f, ng, node.rank)));
+                    self.open.push(Reverse(pack(f, ng, node.rank, ni)));
                 }
             }
         }
@@ -1109,10 +1293,13 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     // Which tiles a search treats as walls: the blocked ones; friends that stay unless
     // `cross`; the first tile of any crossing that cannot be made (unless that friend is
     // waited for); risky ones when asked. Also whether the route waits behind a friend.
+    let per_turn_cost_cap = (moves_left.max(max_moves) + 2).max(4);
+    let max_cost_for_turns = |turns: i32| -> i32 { turns.max(0).saturating_mul(per_turn_cost_cap) };
     let around = |cross: bool,
                   avoid_risky: bool,
                   avoid_reserved: bool,
                   avoid_coast: bool,
+                  max_cost: i32,
                   used_walls: &mut bool|
      -> Option<(Vec<Hex>, bool)> {
         let mut walls: Vec<usize> = Vec::new();
@@ -1134,13 +1321,7 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
                 reserved: &reserved,
             };
             let path = find_path_on_grid_scaled_dir_within_cost(
-                width,
-                height,
-                has_roads,
-                from,
-                to,
-                i32::MAX,
-                &edge,
+                width, height, has_roads, from, to, max_cost, &edge,
             )?;
             let faults = crossing_faults_with_bonus(
                 &path,
@@ -1188,12 +1369,12 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
 
     let mut cross = true;
     let mut used_walls = false;
-    let mut found = around(true, false, false, false, &mut used_walls);
+    let mut found = around(true, false, false, false, i32::MAX, &mut used_walls);
     // Only retry without friend crossings if `around(true, ...)` actually hit crossing-fault
     // walls (so `around(false, ...)` can route around all friends in one shot). If the initial
     // search with zero extra walls found no path, adding more walls cannot find one either.
     if found.is_none() && used_walls {
-        found = around(false, false, false, false, &mut false);
+        found = around(false, false, false, false, i32::MAX, &mut false);
         cross = false;
     }
     // Passing through friends that stay usually wins; walking round them only when that
@@ -1206,13 +1387,23 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     {
         let through_turns = walk(through, *waits);
         cached_turns = Some(through_turns);
-        if let Some((round, _)) = around(false, false, false, false, &mut false) {
+        let target_turns = if *waits {
+            through_turns
+        } else {
+            through_turns - 1
+        };
+        if target_turns >= 1
+            && let Some((round, _)) = around(
+                false,
+                false,
+                false,
+                false,
+                max_cost_for_turns(target_turns),
+                &mut false,
+            )
+        {
             let round_turns = walk(&round, false);
-            if if *waits {
-                round_turns <= through_turns
-            } else {
-                round_turns < through_turns
-            } {
+            if round_turns <= target_turns {
                 found = Some((round, false));
                 cross = false;
                 cached_turns = Some(round_turns);
@@ -1244,7 +1435,16 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     // in turns; a one-round pause only matters if it makes arrival a later turn.
     if interior(&path).iter().any(|h| reserved(idx(*h))) {
         let cur_turns = *cached_turns.get_or_insert_with(|| walk(&path, waits));
-        if let Some((free, free_waits)) = around(cross, false, true, false, &mut false) {
+        if cur_turns > 1
+            && let Some((free, free_waits)) = around(
+                cross,
+                false,
+                true,
+                false,
+                max_cost_for_turns(cur_turns - 1),
+                &mut false,
+            )
+        {
             let free_turns = walk(&free, free_waits);
             if free_turns < cur_turns {
                 path = free;
@@ -1256,7 +1456,14 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     let mut avoided_risky = false;
     if interior(&path).iter().any(|h| risky(idx(*h))) {
         let cur_turns = *cached_turns.get_or_insert_with(|| walk(&path, waits));
-        if let Some((free, free_waits)) = around(cross, true, false, false, &mut false) {
+        if let Some((free, free_waits)) = around(
+            cross,
+            true,
+            false,
+            false,
+            max_cost_for_turns(cur_turns),
+            &mut false,
+        ) {
             let free_turns = walk(&free, free_waits);
             if free_turns <= cur_turns {
                 path = free;
@@ -1269,8 +1476,14 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     // Stay on land whenever a land-only route arrives in the same or fewer turns (#967).
     if !tile_flags(to_idx).1 && interior(&path).iter().any(|h| tile_flags(idx(*h)).1) {
         let cur_turns = *cached_turns.get_or_insert_with(|| walk(&path, waits));
-        if let Some((land, land_waits)) = around(cross, avoided_risky, false, true, &mut false)
-            && walk(&land, land_waits) <= cur_turns
+        if let Some((land, land_waits)) = around(
+            cross,
+            avoided_risky,
+            false,
+            true,
+            max_cost_for_turns(cur_turns),
+            &mut false,
+        ) && walk(&land, land_waits) <= cur_turns
         {
             return Some(land);
         }
@@ -1794,5 +2007,42 @@ mod tests {
                 Some(step)
             });
         assert_eq!(scaled_path, Some(expected));
+    }
+
+    #[test]
+    fn terrain_regions_matches_find_path_by_index() {
+        let mut map = Map::new(10, 8, Terrain::Grassland);
+        for y in 0..8 {
+            map.get_mut(Hex::from_offset(4, y)).unwrap().terrain = Terrain::Mountains;
+        }
+        // Coastal bridge at y = 3 linking the two halves only when embarked.
+        map.get_mut(Hex::from_offset(4, 3)).unwrap().terrain = Terrain::Coast;
+        let coast_tile = Hex::from_offset(4, 3);
+        let left = Hex::from_offset(1, 2);
+        let left2 = Hex::from_offset(2, 6);
+        let right = Hex::from_offset(8, 5);
+        let mountain = Hex::from_offset(4, 1);
+
+        let mut regions = TerrainRegions::new(&map);
+        for can_embark in [false, true] {
+            for from in [left, left2, right, coast_tile, mountain] {
+                for to in [left, left2, right, coast_tile, mountain] {
+                    let expected = find_path_by_index(&map, from, to, |_, bi| {
+                        let t = map.tiles[bi].terrain;
+                        if t == Terrain::Coast && can_embark {
+                            Some(1)
+                        } else {
+                            t.move_cost()
+                        }
+                    })
+                    .is_some();
+                    assert_eq!(
+                        regions.connected(&map, from, to, can_embark),
+                        expected,
+                        "mismatch for {from:?}->{to:?} can_embark={can_embark}"
+                    );
+                }
+            }
+        }
     }
 }

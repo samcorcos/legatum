@@ -2018,7 +2018,8 @@ pub fn era_walls_level(state: &GameState, owner: PlayerId) -> u8 {
 /// - When the tier drops (e.g., a city bought by a less advanced owner), the Walls bar scales down
 ///   to the new owner's era tier; a full bar stays full and a damaged bar is clamped to stay intact
 ///   (`walls_damage <= new_max_hp - 1`).
-pub(crate) fn scale_walls_to_era(state: &mut GameState) {
+pub(crate) fn scale_walls_to_era(state: &mut GameState) -> bool {
+    let mut changed = false;
     let ids: Vec<CityId> = state
         .cities
         .values()
@@ -2030,6 +2031,7 @@ pub(crate) fn scale_walls_to_era(state: &mut GameState) {
         let level = era_walls_level(state, owner);
         let c = state.cities.get_mut(&id).expect("city exists");
         if c.wall_tier() != level {
+            changed = true;
             let before = c.walls_max_hp();
             c.walls_level = level;
             c.buildings.remove(&BuildingKind::Castle);
@@ -2044,6 +2046,7 @@ pub(crate) fn scale_walls_to_era(state: &mut GameState) {
             }
         }
     }
+    changed
 }
 
 /// Whether standing regular Walls in `c` have gone enough quiet turns without a hit to repair

@@ -654,25 +654,34 @@ impl Planner<'_> {
                 {
                     return (0, 0);
                 }
-                let mut sites: Vec<_> = self
-                    .ctx
-                    .site_score
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, score)| {
-                        let h = self.ctx.hex_at(i);
-                        (score.is_some_and(|s| s >= self.decisions.settler_min_site_score)
-                            && city.pos.distance(h) <= self.decisions.settler_max_site_distance
-                            && !self.ctx.in_danger(h)
-                            && self.ctx.reachable(city.pos, h))
-                        .then_some(h)
-                    })
-                    .collect();
-                sites.sort_by_key(|h| (city.pos.distance(*h), *h));
-                let Some(&site) = sites.first() else {
+                let mut best: Option<(i32, legatum_core::Hex)> = None;
+                if let Some(ci) = self.ctx.view.index(city.pos)
+                    && self.ctx.move_region[ci] != 0
+                {
+                    let c_region = self.ctx.move_region[ci];
+                    let w = self.ctx.view.width;
+                    let h_dim = self.ctx.view.height;
+                    let max_dist = self.decisions.settler_max_site_distance;
+                    let min_score = self.decisions.settler_min_site_score;
+                    legatum_core::settlement::for_each_within(w, h_dim, ci, max_dist, |i| {
+                        if self.ctx.danger[i] || self.ctx.move_region[i] != c_region {
+                            return;
+                        }
+                        if let Some(s) = self.ctx.site_score.get(i)
+                            && s >= min_score
+                        {
+                            let h = self.ctx.hex_at(i);
+                            let cand = (city.pos.distance(h), h);
+                            if best.is_none_or(|b| cand < b) {
+                                best = Some(cand);
+                            }
+                        }
+                    });
+                }
+                let Some((dist, _)) = best else {
                     return (0, 0);
                 };
-                delay = city.pos.distance(site) + 2;
+                delay = dist + 2;
             }
             ProductionItem::Unit { .. } => return (0, 0),
             ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {

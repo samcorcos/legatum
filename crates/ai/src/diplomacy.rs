@@ -1494,29 +1494,25 @@ impl Planner<'_> {
     /// units, the enemy's known cities.
     pub(crate) fn helper_reach_percent(&self, helper: TeamId, enemy: TeamId) -> i32 {
         let v = self.view();
-        let mine: Vec<_> = v
-            .cities
-            .iter()
-            .filter(|c| v.team_of(c.owner) == helper)
-            .map(|c| c.pos)
-            .chain(
-                v.units
-                    .iter()
-                    .filter(|u| u.military && v.team_of(u.owner) == helper)
-                    .map(|u| u.pos),
-            )
-            .collect();
-        let theirs: Vec<_> = v
-            .cities
-            .iter()
-            .filter(|c| v.team_of(c.owner) == enemy)
-            .map(|c| c.pos)
-            .collect();
-        let distance = mine
-            .iter()
-            .flat_map(|a| theirs.iter().map(move |b| a.distance(*b)))
-            .min();
-        match distance {
+        let mut min_dist: Option<i32> = None;
+        for tc in v.cities.iter().filter(|c| v.team_of(c.owner) == enemy) {
+            for c in v.cities.iter().filter(|c| v.team_of(c.owner) == helper) {
+                let d = c.pos.distance(tc.pos);
+                min_dist = Some(min_dist.map_or(d, |m| m.min(d)));
+            }
+            for u in v
+                .units
+                .iter()
+                .filter(|u| u.military && v.team_of(u.owner) == helper)
+            {
+                let d = u.pos.distance(tc.pos);
+                min_dist = Some(min_dist.map_or(d, |m| m.min(d)));
+            }
+            if min_dist.is_some_and(|d| d <= 8) {
+                return 100;
+            }
+        }
+        match min_dist {
             Some(d) if d <= 8 => 100,
             Some(d) if d <= 16 => 100 * (16 - d) / 8,
             _ => 0,

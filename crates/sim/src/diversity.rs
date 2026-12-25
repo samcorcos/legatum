@@ -228,27 +228,29 @@ impl Collector {
     }
 
     pub fn observe_resolved_turn(&mut self, turn: u32, state: &GameState) {
+        let totals = (turn <= self.telemetry.development_end_turn)
+            .then(|| economy::alive_city_totals_by_player(state));
         for p in &state.players {
             let e = self.telemetry.empires.entry(p.id.0).or_default();
             if turn > self.telemetry.development_end_turn || !p.alive {
                 continue;
             }
+            let y = totals
+                .as_ref()
+                .and_then(|ts| ts.iter().find(|&&(id, _)| id == p.id).map(|&(_, y)| y))
+                .unwrap_or(legatum_core::Yields::ZERO);
             e.development_turn = turn;
             e.cities = 0;
             e.population = 0;
-            e.production = 0;
-            e.science = 0;
-            e.gold = 0;
+            e.production = y.production;
+            e.science = y.science;
+            e.gold = y.gold;
             e.laboratories = 0;
             e.markets = 0;
             e.walls = 0;
             for city in state.cities_of(p.id) {
                 e.cities += 1;
                 e.population += city.population;
-                let y = economy::city_yields(state, city).total;
-                e.production += y.production;
-                e.science += y.science;
-                e.gold += y.gold;
                 e.laboratories +=
                     u32::from(data::has_building(&city.buildings, BuildingKind::Library));
                 e.markets += u32::from(data::has_building(&city.buildings, BuildingKind::Market));

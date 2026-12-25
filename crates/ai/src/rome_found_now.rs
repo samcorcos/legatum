@@ -261,7 +261,7 @@ impl Planner<'_> {
                     && !self.enemy_war_tile(h)
                     && !near_war_city
                     && !near_war_unit
-                    && self.ctx.site_score[i].unwrap_or(0) >= min_score
+                    && self.ctx.site_score.get(i).unwrap_or(0) >= min_score
                     && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
             })
             .collect();
@@ -361,7 +361,7 @@ impl Planner<'_> {
                                 turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i))
                             })
                             .min_by_key(|&(i, turns)| {
-                                let score = self.ctx.site_score[i].unwrap_or(0);
+                                let score = self.ctx.site_score.get(i).unwrap_or(0);
                                 (turns, std::cmp::Reverse(score), i)
                             })
                             .map(|(i, _)| self.ctx.hex_at(i))
@@ -390,7 +390,7 @@ impl Planner<'_> {
                         .map(|i| (i, (field[i] + moves - 1) / moves))
                         .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
                         .min_by_key(|&(i, turns)| {
-                            let score = self.ctx.site_score[i].unwrap_or(0);
+                            let score = self.ctx.site_score.get(i).unwrap_or(0);
                             (std::cmp::Reverse(score - turns * 20), turns, i)
                         })
                         .map(|(i, _)| self.ctx.hex_at(i))

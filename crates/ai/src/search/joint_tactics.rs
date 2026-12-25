@@ -346,6 +346,9 @@ impl ViewArena {
         }
 
         let mut setup = determinize::setup_for(view, seed);
+        for ps in &mut setup.players {
+            ps.name.clear();
+        }
         setup.legacy_all_war = true;
         setup.barbarians = false;
         setup.width = w;
@@ -568,13 +571,13 @@ fn fast_tactical_orders_state(
         .and_then(|id| state.cities.get(&id))
         .filter(|c| c.owner != me)
         .map(|c| (c.pos, c.hp));
-    let own_cities: BTreeSet<Hex> = state
+    let own_cities: Vec<Hex> = state
         .cities
         .values()
         .filter(|c| c.owner == me)
         .map(|c| c.pos)
         .collect();
-    let occupied: BTreeSet<Hex> = state.units.values().map(|u| u.pos).collect();
+    let occupied: Vec<Hex> = state.units.values().map(|u| u.pos).collect();
     let knows_steel = state.player(me).techs.contains(&TechId::Steel);
 
     let mut out = Vec::new();
@@ -643,7 +646,7 @@ fn fast_tactical_orders_state(
     }
 
     // Pass 2: Melee units (strength-aware attacks, breach/storm, hold garrison, or advance).
-    let mut claimed: BTreeSet<Hex> = BTreeSet::new();
+    let mut claimed: Vec<Hex> = Vec::new();
     for u in state
         .units
         .values()
@@ -719,7 +722,7 @@ fn fast_tactical_orders_state(
                 })
                 .min_by_key(|n| (n.distance(goal), *n))
             {
-                claimed.insert(step);
+                claimed.push(step);
                 out.push(Order::MoveUnit {
                     unit: u.id,
                     to: step,
@@ -935,9 +938,133 @@ fn precompute_foes(
     PrecomputedFoes { hard, sortie }
 }
 
+/// Reset a tactical arena scratch `GameState` to match `src` (with `dice_seed` set)
+/// while reusing heap allocations for `map.tiles`, `players`, `units`, and `cities`.
+fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
+    dst.dice_seed = src.dice_seed;
+    dst.turn = src.turn;
+    dst.map.tiles.clone_from(&src.map.tiles);
+    dst.map.roaded = src.map.roaded;
+    dst.units.clone_from(&src.units);
+    dst.cities.clone_from(&src.cities);
+    dst.next_unit_id = src.next_unit_id;
+    dst.next_city_id = src.next_city_id;
+    dst.winner = src.winner;
+    dst.finished = src.finished;
+    dst.continued_after_victory = src.continued_after_victory;
+    if dst.wonders_discovered != src.wonders_discovered {
+        dst.wonders_discovered.clone_from(&src.wonders_discovered);
+    }
+    if dst.vp_holds != src.vp_holds {
+        dst.vp_holds.clone_from(&src.vp_holds);
+    }
+    if dst.era_firsts != src.era_firsts {
+        dst.era_firsts.clone_from(&src.era_firsts);
+    }
+    if dst.aircraft != src.aircraft {
+        dst.aircraft.clone_from(&src.aircraft);
+    }
+    if dst.air_recons != src.air_recons {
+        dst.air_recons.clone_from(&src.air_recons);
+    }
+    if dst.air_contacts != src.air_contacts {
+        dst.air_contacts.clone_from(&src.air_contacts);
+    }
+    if dst.history != src.history {
+        dst.history.clone_from(&src.history);
+    }
+    if dst.barbarians != src.barbarians {
+        dst.barbarians.clone_from(&src.barbarians);
+    }
+    if dst.diplomacy != src.diplomacy {
+        dst.diplomacy.clone_from(&src.diplomacy);
+    }
+    for (dp, sp) in dst.players.iter_mut().zip(&src.players) {
+        if !sp.alive && !dp.alive {
+            continue;
+        }
+        dp.alive = sp.alive;
+        dp.gold = sp.gold;
+        dp.science_stored = sp.science_stored;
+        dp.science_conversion = sp.science_conversion;
+        dp.researching = sp.researching;
+        dp.research_goal = sp.research_goal;
+        dp.techs = sp.techs.clone();
+        dp.ruins_explored = sp.ruins_explored;
+        dp.settlers_trained = sp.settlers_trained;
+        dp.military_purchases = sp.military_purchases;
+        dp.decadence_percent = sp.decadence_percent;
+        dp.fight = sp.fight;
+        dp.great_work_completed = sp.great_work_completed;
+        dp.great_work_holder = sp.great_work_holder;
+        dp.faction_goal_done = sp.faction_goal_done;
+        dp.faction_goal_reached_before = sp.faction_goal_reached_before;
+        dp.goal_holder = sp.goal_holder;
+        dp.hall_city = sp.hall_city;
+        dp.diwan_city = sp.diwan_city;
+        dp.colonia_city = sp.colonia_city;
+        dp.tomb_work = sp.tomb_work;
+        dp.tomb_turns = sp.tomb_turns;
+        dp.tomb_city = sp.tomb_city;
+        dp.scorched_earth_used = sp.scorched_earth_used;
+        dp.free_techs_pending = sp.free_techs_pending;
+        dp.free_techs_from = sp.free_techs_from;
+        dp.free_techs_captured = sp.free_techs_captured;
+        dp.free_techs_pool = sp.free_techs_pool.clone();
+        dp.veterans_retired = sp.veterans_retired;
+        dp.sakoku_turns = sp.sakoku_turns;
+        dp.goal_rule = sp.goal_rule;
+        dp.cities_bought = sp.cities_bought;
+        dp.wild_called_turn = sp.wild_called_turn;
+        if dp.explored != sp.explored {
+            dp.explored.clone_from(&sp.explored);
+        }
+        if dp.tile_memory != sp.tile_memory {
+            dp.tile_memory.clone_from(&sp.tile_memory);
+        }
+        if !dp.research_queue.is_empty() || !sp.research_queue.is_empty() {
+            dp.research_queue.clone_from(&sp.research_queue);
+        }
+        if !dp.observed_threats.is_empty() || !sp.observed_threats.is_empty() {
+            dp.observed_threats.clone_from(&sp.observed_threats);
+        }
+        if !dp.failed_city_sites.is_empty() || !sp.failed_city_sites.is_empty() {
+            dp.failed_city_sites.clone_from(&sp.failed_city_sites);
+        }
+        if !dp.campaigns.is_empty() || !sp.campaigns.is_empty() {
+            dp.campaigns.clone_from(&sp.campaigns);
+        }
+        if !dp.science_history.is_empty() || !sp.science_history.is_empty() {
+            dp.science_history.clone_from(&sp.science_history);
+        }
+        if !dp.power_history.is_empty() || !sp.power_history.is_empty() {
+            dp.power_history.clone_from(&sp.power_history);
+        }
+        if !dp.eras.is_empty() || !sp.eras.is_empty() {
+            dp.eras.clone_from(&sp.eras);
+        }
+        if !dp.supply.is_empty() || !sp.supply.is_empty() {
+            dp.supply.clone_from(&sp.supply);
+        }
+        if dp.treatise != sp.treatise {
+            dp.treatise.clone_from(&sp.treatise);
+        }
+        if dp.food_tribute != sp.food_tribute {
+            dp.food_tribute.clone_from(&sp.food_tribute);
+        }
+        if dp.levy != sp.levy {
+            dp.levy.clone_from(&sp.levy);
+        }
+    }
+    debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");
+    dst.dice_seed = Some(dice_seed);
+}
+
 /// One theater's rollouts: the fixed inputs, and the scores already worked out.
 struct Rollouts<'a> {
     arena: &'a GameState,
+    scratch: Option<GameState>,
+    my_orders: Vec<Order>,
     me: PlayerId,
     theater: &'a Theater,
     center_arena: Hex,
@@ -958,16 +1085,28 @@ struct KnownScore {
 }
 
 impl Rollouts<'_> {
-    /// Play `my_orders` out against one foe response and score the end position.
-    fn play(&self, my_orders: &[Order], sortie: bool, dice_seed: u64) -> i64 {
+    /// Play `unit_orders` (combined with `base_other`) out against one foe response and score.
+    fn play(&mut self, unit_orders: &[Order], sortie: bool, dice_seed: u64) -> i64 {
         let (me, theater) = (self.me, self.theater);
         let foe_t1 = if sortie {
             &self.foes.sortie
         } else {
             &self.foes.hard
         };
-        let mut s = self.arena.clone();
-        s.dice_seed = Some(dice_seed);
+        let s = match &mut self.scratch {
+            Some(s) => {
+                reset_arena_state(s, self.arena, dice_seed);
+                s
+            }
+            slot => {
+                let mut fresh = self.arena.clone();
+                fresh.dice_seed = Some(dice_seed);
+                slot.insert(fresh)
+            }
+        };
+        self.my_orders.clear();
+        self.my_orders.extend_from_slice(self.base_other);
+        self.my_orders.extend_from_slice(unit_orders);
         let my_target = match theater.kind {
             TheaterKind::Attack => theater.city,
             _ => None,
@@ -980,18 +1119,18 @@ impl Rollouts<'_> {
         for t in 1..=HORIZON {
             let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
             if t == 1 {
-                orders.insert(me, my_orders.to_vec());
+                orders.insert(me, self.my_orders.clone());
                 for (pid, fo) in foe_t1 {
                     orders.insert(*pid, fo.clone());
                 }
             } else {
-                orders.insert(me, fast_tactical_orders_state(&s, me, my_target));
+                orders.insert(me, fast_tactical_orders_state(s, me, my_target));
                 for p in s.players.iter().filter(|p| p.alive && p.id != me) {
-                    orders.insert(p.id, fast_tactical_orders_state(&s, p.id, foe_target));
+                    orders.insert(p.id, fast_tactical_orders_state(s, p.id, foe_target));
                 }
             }
-            play_tactical_turn(&mut s, &orders);
-            heal_arena_cities(&mut s);
+            play_tactical_turn(s, &orders);
+            heal_arena_cities(s);
 
             if let Some(cid) = theater.city {
                 let owner = s.cities.get(&cid).map(|c| c.owner);
@@ -1008,7 +1147,7 @@ impl Rollouts<'_> {
         }
         score_arena(
             self.arena,
-            &s,
+            s,
             me,
             theater,
             self.center_arena,
@@ -1039,9 +1178,8 @@ impl Rollouts<'_> {
         {
             return score;
         }
-        let my_orders = [self.base_other, unit_orders].concat();
         let reads = legatum_core::dice_reads();
-        let score = self.play(&my_orders, sortie, dice_seed);
+        let score = self.play(unit_orders, sortie, dice_seed);
         let seed = (legatum_core::dice_reads() != reads).then_some(dice_seed);
         if let Some(found) = found {
             debug_assert_eq!(found, score, "reused rollout score");
@@ -1672,6 +1810,8 @@ pub(crate) fn choose(
         let mut budget = per_theater_budget;
         let mut rollouts = Rollouts {
             arena: &arena.state,
+            scratch: None,
+            my_orders: Vec::new(),
             me: view.me,
             theater,
             center_arena,

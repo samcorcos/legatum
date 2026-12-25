@@ -376,7 +376,7 @@ impl AirGuard {
                             == oil;
                     (
                         !holds_oil,
-                        -economy::city_yields(state, c).total.production,
+                        -economy::city_totals(state, c).production,
                         c.id,
                     )
                 })

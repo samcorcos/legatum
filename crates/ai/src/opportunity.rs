@@ -21,7 +21,7 @@ use legatum_core::{
     AttackMode, CityId, Faction, Hex, Order, PlayerId, TeamId, UnitId, UnitKind,
     forecast_attack_mode_quiet, forecast_city_strike_quiet,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// Gold the Celtic AI expects a capture to bring: 60 per population, the exact amount the
 /// forecast shows (`economy::celts_sack_gold`). Other factions keep cities and take nothing here.
@@ -507,12 +507,14 @@ impl Planner<'_> {
         });
         let mut taken: Vec<usize> = Vec::with_capacity(units.len().min(18));
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
-        // Own units (one owner) on one view: one entry rule for every route.
+        // Own units (one owner) on one view: one entry rule for every route, initialized lazily
+        // only when an own unit actually needs pathing to a non-self assault tile.
         let target_team = v.team_of(city.owner);
         let can_embark = prospective.can_embark_coast(v.me);
-        let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
-        let (region_slot, regions) = self.movement_regions_for(prospective, target_team, &entry);
+        let mut lazy_entry: Option<legatum_core::view::EntryTable> = None;
+        let mut lazy_regions: Option<(usize, crate::scripted::MovementRegions)> = None;
         let walk_turns_memo = self.shared_walk_turns.unwrap_or(&self.assault_walk_turns);
+        let (packed, _) = v.tiles.packed_tiles();
         let mut force = Vec::new();
         let mut candidates: Vec<(i32, i32, Hex, usize)> = Vec::new();
         for u in units {
@@ -522,12 +524,11 @@ impl Planner<'_> {
                 1
             };
             let moves = u.max_moves.max(1);
+            let min_dist = (u.pos.distance(city.pos) - max_ring).max(0);
+            if min_dist > 0 && (min_dist + moves - 1) / moves > approach {
+                continue;
+            }
             let u_idx = v.index(u.pos);
-            let u_region = if u.owner == v.me {
-                u_idx.map_or(0, |i| regions[i])
-            } else {
-                0
-            };
             // Each turn walks at most max_moves steps (every step costs at least 1), so
             // ceil(distance / moves) bounds a tile's turns from below.
             let bound = |h: Hex| {
@@ -544,11 +545,8 @@ impl Planner<'_> {
                 };
                 if taken.contains(&i)
                     || (h != u.pos && blocked[i])
-                    || v.tiles[i].terrain.and_then(|t| t.move_cost()).is_none()
+                    || (packed[i] >> legatum_core::view::PACKED_COST_SHIFT) == 0
                 {
-                    return;
-                }
-                if u.owner == v.me && u_region != 0 && h != u.pos && regions[i] != u_region {
                     return;
                 }
                 let b = bound(h);
@@ -572,6 +570,7 @@ impl Planner<'_> {
             // already worse than the best found can't win, nor can any after it.
             candidates.sort_unstable_by_key(|&(b, d, h, _)| (b, d, h));
             let mut tile: Option<(i32, i32, Hex, usize)> = None;
+            let mut unit_region: Option<(usize, u32)> = None;
             for &(b, d, h, hi) in &candidates {
                 if tile.is_some_and(|(bt, bd, bh, _)| (b, d, h) > (bt, bd, bh)) {
                     break;
@@ -579,12 +578,29 @@ impl Planner<'_> {
                 let turns = if h == u.pos {
                     0
                 } else if u.owner == v.me {
+                    let Some(from_idx) = u_idx else { continue };
+                    let entry = lazy_entry.get_or_insert_with(|| {
+                        prospective.entry_table(v.me, legatum_core::UnitKind::Spearman)
+                    });
+                    let (region_slot, u_region) = *unit_region.get_or_insert_with(|| {
+                        let (slot, map) = lazy_regions.get_or_insert_with(|| {
+                            self.movement_regions_for(prospective, target_team, entry)
+                        });
+                        let reg = map.borrow_mut().region_of(prospective, from_idx);
+                        (*slot, reg)
+                    });
+                    let map_ref = lazy_regions
+                        .as_ref()
+                        .expect("lazy_regions initialized with unit_region")
+                        .1
+                        .borrow();
+                    let regions = map_ref.labels();
                     if u_region != 0 && regions[hi] != u_region {
                         continue;
                     }
-                    let Some(from_idx) = u_idx else { continue };
                     let max_turns = tile.map_or(approach, |(bt, _, _, _)| bt.min(approach));
-                    let cache_key = (region_slot, from_idx, hi, u.max_moves);
+                    let cache_key =
+                        crate::scripted::pack_walk_turn_key(region_slot, from_idx, hi, u.max_moves);
                     let cached = walk_turns_memo.borrow().get(&cache_key).copied();
                     let found = match cached {
                         Some(crate::scripted::WalkTurnEntry::Exact(res)) => res,
@@ -597,7 +613,7 @@ impl Planner<'_> {
                             if u_region != 0 {
                                 let max_cost = max_turns.saturating_mul((2 * moves).max(3));
                                 let path = prospective.movement_path_with_region_within(
-                                    &regions, u_region, can_embark, u.pos, h, max_cost,
+                                    regions, u_region, can_embark, u.pos, h, max_cost,
                                 );
                                 match path {
                                     Some(path) => {
@@ -617,7 +633,7 @@ impl Planner<'_> {
                                     }
                                 }
                             } else {
-                                let path = prospective.movement_path_with(&entry, u.pos, h);
+                                let path = prospective.movement_path_with(entry, u.pos, h);
                                 let res = path.and_then(|path| walk_turns(v, u, &path));
                                 walk_turns_memo
                                     .borrow_mut()
@@ -691,8 +707,24 @@ impl Planner<'_> {
         }
         let mut ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
         let me = prospective.me;
-        let mut sim =
-            prospective.clone_for_combat_sim_filtered(|u| u.owner != me || ids.contains(&u.id));
+        // Precompute the force's furthest assault tile so we avoid cloning enemy units that are
+        // too far away to attack, flank, defend `city`, or join a joint siege.
+        let base_force_max_dist = force
+            .iter()
+            .map(|(_, to, _)| to.distance(city.pos))
+            .max()
+            .unwrap_or(0);
+        let force_keep_radius = base_force_max_dist.max(3);
+        let mut sim = prospective.clone_for_combat_sim_filtered(|u| {
+            if u.owner == me {
+                return ids.contains(&u.id);
+            }
+            let reach = u
+                .max_moves
+                .max(1)
+                .max(if u.ranged > 0 { u.range } else { 0 });
+            u.pos.distance(city.pos) <= (force_keep_radius + reach + 1).max(4)
+        });
         for (plane, _) in planes {
             if !sim.aircraft.iter().any(|a| a.id == plane.id) {
                 sim.aircraft.push(plane.clone());
@@ -763,13 +795,22 @@ impl Planner<'_> {
         // A unit that needs `t` turns to reach its tile acts from round t + 1; the enemy
         // shoots at every unit of the force from round 1, approach included (rush-offense
         // replays: an Archer two turns out was shot to 15 HP before it could fire).
-        let arrives: BTreeMap<UnitId, i32> = force
-            .iter()
-            .map(|(u, _, t)| (u.id, *t))
-            .chain(joined.iter().map(|id| (*id, 0)))
-            .collect();
-        let ready = |id: &UnitId, round: i32| arrives.get(id).is_some_and(|t| *t < round);
-        let start_hp: BTreeMap<UnitId, i32> = force.iter().map(|(u, _, _)| (u.id, u.hp)).collect();
+        let mut arrives: Vec<(UnitId, i32)> = Vec::with_capacity(force.len() + joined.len());
+        for &(u, _, t) in force {
+            arrives.push((u.id, t));
+        }
+        for &id in &joined {
+            if !arrives.iter().any(|&(uid, _)| uid == id) {
+                arrives.push((id, 0));
+            }
+        }
+        let ready = |id: &UnitId, round: i32| {
+            arrives
+                .iter()
+                .find(|&&(uid, _)| uid == *id)
+                .is_some_and(|&(_, t)| t < round)
+        };
+        let start_hp: Vec<(UnitId, i32)> = force.iter().map(|(u, _, _)| (u.id, u.hp)).collect();
         let me = sim.me;
         let my_team = sim.team;
         // Gene `siege_window`: how many rounds past the arrival the forecast plays (combat lab
@@ -799,6 +840,15 @@ impl Planner<'_> {
             .unwrap_or(0);
         let mut force_indices: Vec<usize> = Vec::with_capacity(ids.len());
         let mut enemies: Vec<SiegeEnemy> = Vec::new();
+        let mut incoming: Vec<(UnitId, i32)> = Vec::with_capacity(ids.len());
+        let mut counters: Vec<(UnitId, i32)> = Vec::with_capacity(ids.len());
+        let add_incoming = |buf: &mut Vec<(UnitId, i32)>, id: UnitId, dmg: i32| {
+            if let Some((_, cur)) = buf.iter_mut().find(|(uid, _)| *uid == id) {
+                *cur += dmg;
+            } else {
+                buf.push((id, dmg));
+            }
+        };
         #[derive(Clone, Copy)]
         struct SiegeEnemy {
             id: UnitId,
@@ -817,7 +867,7 @@ impl Planner<'_> {
                 }
             }
             // Enemy fire first: the city's strike (walls only) and any ranged defender.
-            let mut incoming = BTreeMap::<UnitId, i32>::new();
+            incoming.clear();
             if let Some(c) = sim
                 .cities
                 .iter()
@@ -841,7 +891,7 @@ impl Planner<'_> {
                     })
                     .min_by_key(|(hp, id, _)| (*hp, *id));
                 if let Some((_, id, damage)) = shot {
-                    *incoming.entry(id).or_default() += damage;
+                    add_incoming(&mut incoming, id, damage);
                 }
             }
             // On a surprise declaration the defender chose this turn's orders at
@@ -932,17 +982,19 @@ impl Planner<'_> {
                     }
                 }
                 if let Some((damage, std::cmp::Reverse(id))) = hit {
-                    *incoming.entry(id).or_default() += damage;
+                    add_incoming(&mut incoming, id, damage);
                 }
             }
             sim.me = me;
             sim.team = my_team;
-            for u in &mut sim.units {
-                if let Some(&dmg) = incoming.get(&u.id) {
-                    u.hp -= dmg;
+            if !incoming.is_empty() {
+                for u in &mut sim.units {
+                    if let Some(&(_, dmg)) = incoming.iter().find(|&&(uid, _)| uid == u.id) {
+                        u.hp -= dmg;
+                    }
                 }
+                sim.units.retain(|u| u.hp > 0);
             }
-            sim.units.retain(|u| u.hp > 0);
             force_indices.clear();
             for (idx, u) in sim.units.iter().enumerate() {
                 if ids.contains(&u.id) {
@@ -1002,7 +1054,8 @@ impl Planner<'_> {
             };
             // The resolver takes the counter from the strongest attack in the simultaneous
             // snapshot, divides it evenly, and gives its remainder to that attacker.
-            let counters = if self.decisions.split_counterattack > 0 {
+            counters.clear();
+            if self.decisions.split_counterattack > 0 {
                 let strongest = melee
                     .iter()
                     .filter_map(|(_, id)| {
@@ -1017,19 +1070,15 @@ impl Planner<'_> {
                         )
                     })
                     .max_by_key(|(id, strength, _)| (*strength, std::cmp::Reverse(*id)));
-                let mut shares = BTreeMap::new();
                 if let Some((strongest_id, _, total)) = strongest {
-                    for (_, id) in &melee {
-                        shares.insert(
-                            *id,
-                            total / split + i32::from(*id == strongest_id) * (total % split),
-                        );
+                    for &(_, id) in &melee {
+                        counters.push((
+                            id,
+                            total / split + i32::from(id == strongest_id) * (total % split),
+                        ));
                     }
                 }
-                shares
-            } else {
-                BTreeMap::new()
-            };
+            }
             for (_, id) in melee {
                 let open = garrison_at(&sim, city.pos).is_none()
                     && sim.cities.iter().any(|c| c.pos == city.pos && c.hp == 0);
@@ -1049,8 +1098,9 @@ impl Planner<'_> {
                 };
                 let hp = sim.units.iter().find(|u| u.id == id).map_or(0, |u| u.hp);
                 let counter = counters
-                    .get(&id)
-                    .copied()
+                    .iter()
+                    .find(|&&(uid, _)| uid == id)
+                    .map(|&(_, c)| c)
                     .unwrap_or(f.expected_damage_to_attacker / split);
                 if counter >= hp {
                     continue;
@@ -1091,7 +1141,7 @@ impl Planner<'_> {
     fn siege_result(
         &self,
         sim: &PlayerView,
-        start: &BTreeMap<UnitId, i32>,
+        start: &[(UnitId, i32)],
         captured_at: Hex,
         turns: i32,
         planned_cost: i32,
@@ -1104,7 +1154,7 @@ impl Planner<'_> {
             .own_units
             .iter()
             .filter_map(|u| {
-                let before = *start.get(&u.id)?;
+                let before = start.iter().find(|&&(uid, _)| uid == u.id)?.1;
                 let eligible_capture_heal = sparta_capture_heal
                     && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
                 let after = sim.units.iter().find(|s| s.id == u.id).map_or(0, |s| {
@@ -1253,7 +1303,7 @@ mod sparta_wound_tests {
             .build();
         let mut after = v.clone();
         after.units.iter_mut().next().unwrap().hp = 60;
-        let start = BTreeMap::from([(after.units[0].id, 100)]);
+        let start = vec![(after.units[0].id, 100)];
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
         p.decisions.sparta_capture_heal_forecast = 0;
         let old = p.siege_result(&after, &start, off(9, 5), 2, 0, 0).losses;
@@ -1264,7 +1314,7 @@ mod sparta_wound_tests {
             p.siege_result(&after, &start, off(15, 5), 2, 0, 0).losses,
             old
         );
-        let already_wounded = BTreeMap::from([(after.units[0].id, 60)]);
+        let already_wounded = vec![(after.units[0].id, 60)];
         p.decisions.sparta_capture_heal_forecast = 2;
         assert!(
             p.siege_result(&after, &already_wounded, off(9, 5), 2, 0, 0)
@@ -1286,8 +1336,8 @@ mod sparta_wound_tests {
         for u in &mut after.units {
             u.hp = 60;
         }
-        let start: BTreeMap<_, _> = after.units.iter().map(|u| (u.id, 100)).collect();
-        let already_wounded: BTreeMap<_, _> = after.units.iter().map(|u| (u.id, 60)).collect();
+        let start: Vec<_> = after.units.iter().map(|u| (u.id, 100)).collect();
+        let already_wounded: Vec<_> = after.units.iter().map(|u| (u.id, 60)).collect();
 
         // Mixed army: only the Spearman (Melee) gets capture-heal (mode 1) and repaired-wounds credit (mode 2).
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
@@ -1355,6 +1405,7 @@ mod sparta_wound_tests {
             view.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
         }
         // Closed foreign border pocket on the left side at Peace.
+        view.diplomacy.legacy = false;
         let enemy_team = view.team_of(crate::fixture::ENEMY);
         if let Some(rel) = view
             .diplomacy
@@ -1391,24 +1442,39 @@ mod sparta_wound_tests {
         let right = off(9, 4);
         let mountain = off(6, 4);
 
+        let ui = view.index(left_a).unwrap();
+        let u_reg = regions.borrow_mut().region_of(&view, ui);
         for target in [left_a, left_b, right, mountain, closed_tile] {
-            let ui = view.index(left_a).unwrap();
             let ti = view.index(target).unwrap();
-            let same_region = regions[ui] != 0 && regions[ui] == regions[ti];
+            let same_region = u_reg != 0 && regions.borrow().labels()[ti] == u_reg;
             let has_path = view.movement_path_with(&entry, left_a, target).is_some();
             assert_eq!(
                 same_region, has_path,
                 "movement_regions_for disagreed with movement_path_with for target {target:?}"
             );
         }
+        let right_open = off(8, 1);
+        let right_reg = regions
+            .borrow_mut()
+            .region_of(&view, view.index(right_open).unwrap());
+        assert_ne!(right_reg, 0);
+        assert_ne!(right_reg, u_reg);
+        assert_eq!(
+            regions
+                .borrow_mut()
+                .region_of(&view, view.index(mountain).unwrap()),
+            0
+        );
+        assert_eq!(regions.borrow_mut().region_of(&view, ci), 0);
 
         // Under prospective war, the enemy-owned tile opens up and joins left_a's region.
         let war_view = p.war_view_with(enemy_team).unwrap();
         let war_entry = war_view.entry_table(ME, UnitKind::Spearman);
         let (_, war_regions) = p.movement_regions_for(&war_view, enemy_team, &war_entry);
+        let war_u_reg = war_regions.borrow_mut().region_of(&war_view, ui);
         assert_eq!(
-            war_regions[view.index(left_a).unwrap()],
-            war_regions[ci],
+            war_u_reg,
+            war_regions.borrow().labels()[ci],
             "enemy-owned tile should join our region under prospective war"
         );
         assert!(

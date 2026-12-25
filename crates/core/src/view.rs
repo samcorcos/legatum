@@ -161,6 +161,8 @@ pub const PACKED_COAST: u16 = 1 << 7;
 pub const PACKED_EXPLORED: u16 = 1 << 8;
 pub const PACKED_ROUGH: u16 = 1 << 9;
 pub const PACKED_COST_SHIFT: u32 = 14;
+/// Sentinel owner code in [`SharedTileViews::packed_owners`] representing an unowned tile (`None`).
+pub const PACKED_NO_OWNER: u16 = 256;
 
 /// Cloning a view shares its fogged map until a test or fixture edits a tile.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -173,6 +175,9 @@ pub struct SharedTileViews(
     /// Compact L1 tile-info table (`packed_tiles`) plus `has_roads`, built without allocating `Map`.
     #[serde(skip)]
     Arc<std::sync::OnceLock<(Vec<u16>, bool)>>,
+    /// Compact L1 tile-owner table (`packed_owners`: `PACKED_NO_OWNER` or `owner.0 as u16`).
+    #[serde(skip)]
+    Arc<std::sync::OnceLock<Vec<u16>>>,
 );
 
 impl PartialEq for SharedTileViews {
@@ -205,38 +210,37 @@ impl SharedTileViews {
             let mut packed = Vec::with_capacity(self.0.len());
             let mut has_roads = false;
             for known in self.0.iter() {
-                let terrain = known.terrain.unwrap_or(Terrain::Grassland);
-                let base = if known.road != 0 {
-                    has_roads = true;
-                    if terrain.move_cost().is_some() {
-                        1u16
-                    } else {
-                        0u16
-                    }
-                } else {
-                    terrain.move_cost().unwrap_or(0) as u16
-                };
-                let mut bits = u16::from(known.river & 0x3f) | (base << PACKED_COST_SHIFT);
-                if known.road != 0 {
-                    bits |= PACKED_ROAD;
-                }
-                if terrain == Terrain::Coast {
-                    bits |= PACKED_COAST;
-                }
-                if known.explored && known.terrain.is_some() {
-                    bits |= PACKED_EXPLORED;
-                }
-                if known
-                    .terrain
-                    .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
-                {
-                    bits |= PACKED_ROUGH;
-                }
+                let (bits, road) = pack_tile_view(known);
+                has_roads |= road;
                 packed.push(bits);
             }
             (packed, has_roads)
         });
         (packed.as_slice(), *has_roads)
+    }
+
+    /// Compact L1-packed per-tile owner codes (`PACKED_NO_OWNER` for `None`, else `owner.0 as u16`),
+    /// shared across cloned views and invalidated on tile mutation.
+    pub fn packed_owners(&self) -> &[u16] {
+        self.3
+            .get_or_init(|| {
+                self.0
+                    .iter()
+                    .map(|t| t.owner.map_or(PACKED_NO_OWNER, |o| u16::from(o.0)))
+                    .collect()
+            })
+            .as_slice()
+    }
+
+    pub(crate) fn with_packed(tiles: Vec<TileView>, packed: Vec<u16>, has_roads: bool) -> Self {
+        let lock = std::sync::OnceLock::new();
+        let _ = lock.set((packed, has_roads));
+        Self(
+            Arc::new(tiles),
+            Arc::new(std::sync::OnceLock::new()),
+            Arc::new(lock),
+            Arc::new(std::sync::OnceLock::new()),
+        )
     }
 
     /// Like [`Self::terrain_map`], returning the L1-packed per-tile movement info alongside it.
@@ -247,13 +251,51 @@ impl SharedTileViews {
     fn edit(&mut self) -> &mut Vec<TileView> {
         self.1 = Default::default();
         self.2 = Default::default();
+        self.3 = Default::default();
         Arc::make_mut(&mut self.0)
     }
 }
 
+#[inline(always)]
+fn pack_tile_view(known: &TileView) -> (u16, bool) {
+    let terrain = known.terrain.unwrap_or(Terrain::Grassland);
+    let road = known.road != 0;
+    let base = if road {
+        if terrain.move_cost().is_some() {
+            1u16
+        } else {
+            0u16
+        }
+    } else {
+        terrain.move_cost().unwrap_or(0) as u16
+    };
+    let mut bits = u16::from(known.river & 0x3f) | (base << PACKED_COST_SHIFT);
+    if road {
+        bits |= PACKED_ROAD;
+    }
+    if terrain == Terrain::Coast {
+        bits |= PACKED_COAST;
+    }
+    if known.explored && known.terrain.is_some() {
+        bits |= PACKED_EXPLORED;
+    }
+    if known
+        .terrain
+        .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+    {
+        bits |= PACKED_ROUGH;
+    }
+    (bits, road)
+}
+
 impl From<Vec<TileView>> for SharedTileViews {
     fn from(tiles: Vec<TileView>) -> Self {
-        Self(Arc::new(tiles), Default::default(), Default::default())
+        Self(
+            Arc::new(tiles),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+        )
     }
 }
 
@@ -3179,30 +3221,86 @@ fn build_player_view(
     }
     let has_discovered_wonders = !state.wonders_discovered.is_empty();
 
-    let tiles: Vec<TileView> = state
-        .map
-        .tiles
-        .iter()
-        .enumerate()
-        .map(|(i, t)| {
-            let vis = visible.get(i);
-            let blocked = !tactical && t.owner == Some(me) && blocked_hexes[i];
-            if vis {
-                let improvement = if !t.improved && t.terrain_improvement.is_none() {
-                    None
-                } else {
-                    improvement_view(
-                        state,
-                        me,
-                        t,
-                        Some((t.improved, t.terrain_improvement, t.pillaged)),
-                    )
+    let prepack = !lightweight;
+    let mut packed_tiles = if prepack {
+        Vec::with_capacity(tile_count)
+    } else {
+        Vec::new()
+    };
+    let mut has_roads = false;
+    let mut tiles = Vec::with_capacity(tile_count);
+    for (i, t) in state.map.tiles.iter().enumerate() {
+        let vis = visible.get(i);
+        let blocked = !tactical && t.owner == Some(me) && blocked_hexes[i];
+        let tv = if vis {
+            let improvement = if !t.improved && t.terrain_improvement.is_none() {
+                None
+            } else {
+                improvement_view(
+                    state,
+                    me,
+                    t,
+                    Some((t.improved, t.terrain_improvement, t.pillaged)),
+                )
+            };
+            let tv = TileView {
+                explored: true,
+                visible: true,
+                terrain: Some(t.terrain),
+                ruin: t.ruin,
+                wonder: t.wonder,
+                landmark: t.landmark,
+                wonder_found: has_discovered_wonders
+                    && t.wonder.is_some()
+                    && state.wonders_discovered.contains(&state.map.hex_at(i)),
+                owner: t.owner,
+                resource: t
+                    .resource
+                    .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                improvement,
+                road: t.road,
+                river: t.river,
+                blocked,
+            };
+            if prepack {
+                let (bits, road) = pack_tile_view(&tv);
+                has_roads |= road;
+                packed_tiles.push(bits);
+            }
+            tv
+        } else {
+            let memory = player.tile_memory.get(i).and_then(Option::as_ref);
+            let explored = player.explored.get(i) || memory.is_some();
+            if !explored {
+                if prepack {
+                    packed_tiles.push(1u16 << PACKED_COST_SHIFT);
+                }
+                TileView {
+                    explored: false,
+                    visible: false,
+                    terrain: None,
+                    ruin: false,
+                    wonder: None,
+                    landmark: t.landmark,
+                    wonder_found: false,
+                    owner: if t.landmark.is_some() { t.owner } else { None },
+                    resource: None,
+                    improvement: None,
+                    road: 0,
+                    river: 0,
+                    blocked,
+                }
+            } else {
+                let imp_state = memory.map(|m| (m.improved, m.terrain_improvement, m.pillaged));
+                let improvement = match imp_state {
+                    Some((false, None, _)) | None => None,
+                    other => improvement_view(state, me, t, other),
                 };
-                return TileView {
+                let tv = TileView {
                     explored: true,
-                    visible: true,
+                    visible: false,
                     terrain: Some(t.terrain),
-                    ruin: t.ruin,
+                    ruin: memory.is_some_and(|m| m.ruin),
                     wonder: t.wonder,
                     landmark: t.landmark,
                     wonder_found: has_discovered_wonders
@@ -3217,52 +3315,21 @@ fn build_player_view(
                     river: t.river,
                     blocked,
                 };
+                if prepack {
+                    let (bits, road) = pack_tile_view(&tv);
+                    has_roads |= road;
+                    packed_tiles.push(bits);
+                }
+                tv
             }
-            let memory = player.tile_memory.get(i).and_then(Option::as_ref);
-            let explored = player.explored.get(i) || memory.is_some();
-            if !explored {
-                return TileView {
-                    explored: false,
-                    visible: false,
-                    terrain: None,
-                    ruin: false,
-                    wonder: None,
-                    landmark: t.landmark,
-                    wonder_found: false,
-                    owner: if t.landmark.is_some() { t.owner } else { None },
-                    resource: None,
-                    improvement: None,
-                    road: 0,
-                    river: 0,
-                    blocked,
-                };
-            }
-            let imp_state = memory.map(|m| (m.improved, m.terrain_improvement, m.pillaged));
-            let improvement = match imp_state {
-                Some((false, None, _)) | None => None,
-                other => improvement_view(state, me, t, other),
-            };
-            TileView {
-                explored: true,
-                visible: false,
-                terrain: Some(t.terrain),
-                ruin: memory.is_some_and(|m| m.ruin),
-                wonder: t.wonder,
-                landmark: t.landmark,
-                wonder_found: has_discovered_wonders
-                    && t.wonder.is_some()
-                    && state.wonders_discovered.contains(&state.map.hex_at(i)),
-                owner: t.owner,
-                resource: t
-                    .resource
-                    .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
-                improvement,
-                road: t.road,
-                river: t.river,
-                blocked,
-            }
-        })
-        .collect();
+        };
+        tiles.push(tv);
+    }
+    let tiles = if prepack {
+        SharedTileViews::with_packed(tiles, packed_tiles, has_roads)
+    } else {
+        SharedTileViews::from(tiles)
+    };
     let city_gap_blocked: Shared<BTreeSet<Hex>> = if tactical {
         Shared::default()
     } else {
@@ -3476,7 +3543,7 @@ fn build_player_view(
             team,
             width: state.map.width,
             height: state.map.height,
-            tiles: tiles.into(),
+            tiles,
             units,
             cities: cities.into(),
             failed_city_sites: Default::default(),
@@ -3715,7 +3782,7 @@ fn build_player_view(
         team,
         width: state.map.width,
         height: state.map.height,
-        tiles: tiles.into(),
+        tiles,
         units,
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
@@ -4380,6 +4447,7 @@ fn city_detail(
             .map_or((None, None), |(b, _)| (Some(b), Some(String::new())))
         };
         let preview = yields_for(Some(item));
+        let supply_need = crate::resources::item_need_for(owner_player, item);
         options.push(ProductionOption {
             item,
             cost,
@@ -4405,9 +4473,9 @@ fn city_detail(
                 .unwrap_or(-1)
             },
             yields: preview,
-            supply_need: crate::resources::item_need_for(owner_player, item),
+            supply_need,
             no_room: full && economy::placement_blocker(state, c, item).is_some(),
-            resource_blocker: (!is_producing)
+            resource_blocker: (!is_producing && supply_need.is_some())
                 .then(|| {
                     worded(
                         full,
@@ -6315,5 +6383,25 @@ pub(crate) mod tests {
             let direct = crate::diplomacy::view_detail(&s, p.id, true);
             assert_eq!(*via_pub, direct, "diplomacy view mismatch for {:?}", p.id);
         }
+    }
+
+    #[test]
+    fn shared_tile_views_packed_caches_invalidate_on_edit() {
+        let mut setup = GameSetup::all_ai(71);
+        setup.players.truncate(2);
+        let mut s = crate::new_game(&setup);
+        visibility::update_explored(&mut s);
+        let mut v = player_view(&s, PlayerId(0));
+        let fresh = SharedTileViews::from(v.tiles.to_vec());
+        assert_eq!(v.tiles.packed_tiles(), fresh.packed_tiles());
+        assert_eq!(v.tiles.packed_owners(), fresh.packed_owners());
+        for (t, &o) in v.tiles.iter().zip(v.tiles.packed_owners().iter()) {
+            assert_eq!(o, t.owner.map_or(PACKED_NO_OWNER, |p| u16::from(p.0)));
+        }
+        v.tiles[0].owner = Some(PlayerId(1));
+        v.tiles[0].road = 1;
+        assert_eq!(v.tiles.packed_owners()[0], 1);
+        assert_ne!(v.tiles.packed_tiles().0[0] & PACKED_ROAD, 0);
+        assert!(v.tiles.packed_tiles().1);
     }
 }

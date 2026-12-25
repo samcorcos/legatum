@@ -2127,31 +2127,84 @@ impl Planner<'_> {
         if cap <= 0 {
             return 0;
         }
+        if let Some(picked) = self.good_sites.get() {
+            return (picked.len() as i32).min(cap);
+        }
+        if cap == 1 {
+            let has = *self.has_good_site.get_or_init(|| {
+                let ctx = &self.ctx;
+                if ctx.own_cities.is_empty() {
+                    return false;
+                }
+                let max_dist = self.decisions.settler_max_site_distance;
+                let min_score = self.decisions.settler_min_site_score;
+                let w = ctx.view.width;
+                let h_dim = ctx.view.height;
+                let mut found = false;
+                let mut visited = vec![false; ctx.view.tiles.len()];
+                for c in &ctx.own_cities {
+                    if found {
+                        break;
+                    }
+                    let Some(ci) = ctx.view.index(c.pos) else {
+                        continue;
+                    };
+                    let c_region = ctx.move_region[ci];
+                    if c_region == 0 {
+                        continue;
+                    }
+                    legatum_core::settlement::for_each_within(w, h_dim, ci, max_dist, |i| {
+                        if found || visited[i] || ctx.danger[i] || ctx.move_region[i] != c_region {
+                            return;
+                        }
+                        visited[i] = true;
+                        if ctx.site_score.get(i).is_some_and(|s| s >= min_score) {
+                            found = true;
+                        }
+                    });
+                }
+                if !found {
+                    let _ = self.good_sites.set(Vec::new());
+                }
+                found
+            });
+            return i32::from(has);
+        }
         let picked = self.good_sites.get_or_init(|| {
             let ctx = &self.ctx;
+            if ctx.own_cities.is_empty() {
+                return Vec::new();
+            }
             let max_dist = self.decisions.settler_max_site_distance;
             let min_score = self.decisions.settler_min_site_score;
             let min_gap = ctx
                 .view
                 .rule_experiments
                 .min_city_gap(ctx.view.faction_of(ctx.me));
-            let mut sites: Vec<(i32, Hex)> = ctx
-                .site_score
-                .iter()
-                .enumerate()
-                .filter_map(|(i, s)| {
-                    let s = (*s)?;
-                    if s < min_score || ctx.danger[i] {
-                        return None;
+            let w = ctx.view.width;
+            let h_dim = ctx.view.height;
+            let mut visited = vec![false; ctx.view.tiles.len()];
+            let mut sites: Vec<(i32, Hex)> = Vec::new();
+            for c in &ctx.own_cities {
+                let Some(ci) = ctx.view.index(c.pos) else {
+                    continue;
+                };
+                let c_region = ctx.move_region[ci];
+                if c_region == 0 {
+                    continue;
+                }
+                legatum_core::settlement::for_each_within(w, h_dim, ci, max_dist, |i| {
+                    if visited[i] || ctx.danger[i] || ctx.move_region[i] != c_region {
+                        return;
                     }
-                    let h = ctx.hex_at(i);
-                    let near = ctx
-                        .own_cities
-                        .iter()
-                        .any(|c| c.pos.distance(h) <= max_dist && ctx.reachable(c.pos, h));
-                    near.then_some((s, h))
-                })
-                .collect();
+                    visited[i] = true;
+                    if let Some(s) = ctx.site_score.get(i)
+                        && s >= min_score
+                    {
+                        sites.push((s, ctx.hex_at(i)));
+                    }
+                });
+            }
             sites.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
             let mut picked: Vec<Hex> = Vec::new();
             for (_, h) in sites {
@@ -2159,6 +2212,7 @@ impl Planner<'_> {
                     picked.push(h);
                 }
             }
+            let _ = self.has_good_site.set(!picked.is_empty());
             picked
         });
         (picked.len() as i32).min(cap)
@@ -2320,12 +2374,23 @@ impl Planner<'_> {
 
     /// Own military power standing within 2 of a city.
     pub(crate) fn local_defense(&self, c: &CityView) -> i32 {
-        self.ctx
+        if let Some(&(_, power)) = self
+            .local_defense_cache
+            .borrow()
+            .iter()
+            .find(|(pos, _)| *pos == c.pos)
+        {
+            return power;
+        }
+        let power: i32 = self
+            .ctx
             .own_units
             .iter()
             .filter(|u| u.military && u.kind != UnitKind::Scout && u.pos.distance(c.pos) <= 2)
             .map(|u| defense_power(self.view(), u).max(attack_power(self.view(), u)))
-            .sum()
+            .sum();
+        self.local_defense_cache.borrow_mut().push((c.pos, power));
+        power
     }
 
     /// Burn a captured city only when the visible counterattack outweighs the troops that can
@@ -2515,25 +2580,37 @@ impl Planner<'_> {
     /// Hard can use its starting garrison while settling a known safe site; fog alone need
     /// not postpone that investment. Ruins alone are not a threat.
     fn opening_exposed(&self, c: &CityView) -> bool {
+        if let Some(&(_, exposed)) = self
+            .opening_exposed_cache
+            .borrow()
+            .iter()
+            .find(|(pos, _)| *pos == c.pos)
+        {
+            return exposed;
+        }
         let near = |h: Hex| c.pos.distance(h) <= 6 && self.ctx.reachable(c.pos, h);
-        self.ctx.enemy_cities.iter().any(|e| near(e.pos))
+        let exposed = self.ctx.enemy_cities.iter().any(|e| near(e.pos))
             || self.ctx.threat_units.iter().any(|e| near(e.pos))
-            || ((self.difficulty != legatum_core::AiDifficulty::Hard
-                || self.count_good_sites(1) == 0)
-                && self
-                    .ctx
-                    .frontier
-                    .iter()
-                    .filter(|h| {
-                        c.pos.distance(**h) <= 3
-                            && self.ctx.reachable(c.pos, **h)
-                            && h.neighbors()
-                                .iter()
-                                .any(|n| self.view().tile(*n).is_some_and(|t| !t.explored))
-                    })
-                    .take(11)
-                    .count()
-                    == 11)
+            || (self
+                .ctx
+                .frontier
+                .iter()
+                .filter(|h| {
+                    c.pos.distance(**h) <= 3
+                        && self.ctx.reachable(c.pos, **h)
+                        && h.neighbors()
+                            .iter()
+                            .any(|n| self.view().tile(*n).is_some_and(|t| !t.explored))
+                })
+                .take(11)
+                .count()
+                == 11
+                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                    || self.count_good_sites(1) == 0));
+        self.opening_exposed_cache
+            .borrow_mut()
+            .push((c.pos, exposed));
+        exposed
     }
 
     /// Every colony is a whole city: a Production floor, Food, border growth, territory and a
@@ -4552,25 +4629,43 @@ impl Planner<'_> {
                     }
                     // Any good site in the empire's reach counts, not only this city's
                     // surroundings: the core city trains the Settler for the frontier.
-                    let best_site = self
-                        .ctx
-                        .site_score
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, score)| {
-                            let h = self.ctx.hex_at(i);
-                            score
-                                .map(|s| self.india_site_value(h, s))
-                                .filter(|s| *s >= self.decisions.settler_min_site_score)
-                                .filter(|_| {
-                                    self.ctx.own_cities.iter().any(|home| {
-                                        home.pos.distance(h)
-                                            <= self.decisions.settler_max_site_distance
-                                    }) && self.ctx.reachable(c.pos, h)
-                                        && !self.ctx.in_danger(h)
-                                })
-                        })
-                        .max();
+                    let mut best_site: Option<i32> = None;
+                    if let Some(ci_self) = self.ctx.view.index(c.pos)
+                        && self.ctx.move_region[ci_self] != 0
+                    {
+                        let c_region = self.ctx.move_region[ci_self];
+                        let w = self.ctx.view.width;
+                        let h_dim = self.ctx.view.height;
+                        let max_dist = self.decisions.settler_max_site_distance;
+                        let min_score = self.decisions.settler_min_site_score;
+                        let mut visited = vec![false; self.ctx.view.tiles.len()];
+                        for home in &self.ctx.own_cities {
+                            let Some(hi) = self.ctx.view.index(home.pos) else {
+                                continue;
+                            };
+                            legatum_core::settlement::for_each_within(
+                                w,
+                                h_dim,
+                                hi,
+                                max_dist,
+                                |i| {
+                                    if visited[i]
+                                        || self.ctx.danger[i]
+                                        || self.ctx.move_region[i] != c_region
+                                    {
+                                        return;
+                                    }
+                                    visited[i] = true;
+                                    if let Some(raw) = self.ctx.site_score.get(i) {
+                                        let val = self.india_site_value(self.ctx.hex_at(i), raw);
+                                        if val >= min_score {
+                                            best_site = Some(best_site.map_or(val, |b| b.max(val)));
+                                        }
+                                    }
+                                },
+                            );
+                        }
+                    }
                     let room = best_site.is_some();
                     let sites = if t.sites < 0 {
                         self.count_good_sites(4)

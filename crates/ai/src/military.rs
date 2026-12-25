@@ -2236,6 +2236,23 @@ impl Planner<'_> {
             && self.ctx.reachable_to_index(u.pos, i)
     }
 
+    #[inline]
+    pub(crate) fn free_tile_for_index(
+        &self,
+        u_idx: Option<usize>,
+        u_region: u32,
+        i: usize,
+    ) -> bool {
+        if u_idx == Some(i) {
+            return !self.mil_dest.contains_index(i);
+        }
+        !self.ctx.occupied[i]
+            && self.ctx.move_costs[i] != 0
+            && !self.mil_dest.contains_index(i)
+            && u_region != 0
+            && self.ctx.move_region[i] == u_region
+    }
+
     pub(crate) fn hold_or_upgrade(&mut self, u: &UnitView) {
         self.mil_dest.insert(u.pos);
         let reserve = self.gold_reserve();
@@ -4241,11 +4258,13 @@ impl Planner<'_> {
     }
 
     pub(crate) fn has_reachable_enemy_city(&self) -> bool {
-        self.ctx.enemy_cities.iter().any(|e| {
-            self.ctx
-                .own_cities
-                .iter()
-                .any(|c| self.ctx.reachable(c.pos, e.pos))
+        *self.has_reachable_enemy_city_cache.get_or_init(|| {
+            self.ctx.enemy_cities.iter().any(|e| {
+                self.ctx
+                    .own_cities
+                    .iter()
+                    .any(|c| self.ctx.reachable(c.pos, e.pos))
+            })
         })
     }
 
@@ -4256,10 +4275,15 @@ impl Planner<'_> {
         let Some(i) = self.view().index(pos) else {
             return self.compute_safe_campaign_tile(pos);
         };
+        self.safe_campaign_tile_index(i)
+    }
+
+    #[inline]
+    pub(crate) fn safe_campaign_tile_index(&self, i: usize) -> bool {
         if let Some(safe) = self.safe_memo.borrow().get(i).copied().flatten() {
             return safe;
         }
-        let safe = self.compute_safe_campaign_tile(pos);
+        let safe = self.exposure_at_index(i) == 0 && self.outside_remembered_reach_index(i);
         let mut memo = self.safe_memo.borrow_mut();
         if memo.is_empty() {
             memo.resize(self.view().tiles.len(), None);
@@ -4287,7 +4311,60 @@ impl Planner<'_> {
         })
     }
 
+    fn build_remembered_reach_grid(&self) -> Vec<bool> {
+        let v = self.view();
+        let w = v.width;
+        let h_dim = v.height;
+        let mut inside = vec![false; v.tiles.len()];
+        for o in &self.ctx.remembered_threats {
+            let stats = v
+                .rule_experiments
+                .unit_stats_for(v.faction_of(o.owner), o.kind);
+            let ranged_r = if stats.ranged > 0 { stats.range } else { -1 };
+            let moves_r = forecast_moves(v, o.owner, o.kind);
+            if let Some(oi) = v.index(o.pos) {
+                if ranged_r >= 0 {
+                    legatum_core::settlement::for_each_within(w, h_dim, oi, ranged_r, |j| {
+                        inside[j] = true;
+                    });
+                }
+                let o_reg = self.ctx.move_region[oi];
+                if o_reg != 0 && moves_r >= 0 {
+                    legatum_core::settlement::for_each_within(w, h_dim, oi, moves_r, |j| {
+                        if self.ctx.move_region[j] == o_reg {
+                            inside[j] = true;
+                        }
+                    });
+                }
+            } else if ranged_r >= 0 {
+                for (j, slot) in inside.iter_mut().enumerate() {
+                    if o.pos.distance(self.ctx.hex_at(j)) <= ranged_r {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+        inside
+    }
+
+    #[inline]
+    pub(crate) fn outside_remembered_reach_index(&self, i: usize) -> bool {
+        if self.ctx.remembered_threats.is_empty() {
+            return true;
+        }
+        let grid = self
+            .remembered_reach_grid
+            .get_or_init(|| self.build_remembered_reach_grid());
+        !grid[i]
+    }
+
     pub(crate) fn outside_remembered_reach(&self, pos: Hex) -> bool {
+        if self.ctx.remembered_threats.is_empty() {
+            return true;
+        }
+        if let Some(i) = self.view().index(pos) {
+            return self.outside_remembered_reach_index(i);
+        }
         self.ctx.remembered_threats.iter().all(|o| {
             let stats = self
                 .view()
@@ -4320,8 +4397,11 @@ impl Planner<'_> {
         let reach = &*reach;
         // find_path_by_index reads only the map's geometry; costs come from the closures.
         let map = self.movement_map();
-        let safe_at = |idx: usize, h: Hex| {
-            if u.kind == UnitKind::Scout {
+        let u_idx = map.index(u.pos);
+        let u_region = u_idx.map_or(0, |ui| self.ctx.move_region[ui]);
+        let is_scout = u.kind == UnitKind::Scout;
+        let safe_at_idx = |idx: usize| {
+            if is_scout {
                 {
                     let memo = reach.safe_tile.borrow();
                     if let Some(&v) = memo.get(idx)
@@ -4330,7 +4410,7 @@ impl Planner<'_> {
                         return v == 2;
                     }
                 }
-                let ok = self.safe_scout_tile(u, h);
+                let ok = self.safe_scout_tile(u, map.hex_at(idx));
                 let mut memo = reach.safe_tile.borrow_mut();
                 if memo.is_empty() {
                     memo.resize(map.len(), 0);
@@ -4338,21 +4418,20 @@ impl Planner<'_> {
                 memo[idx] = if ok { 2 } else { 1 };
                 ok
             } else {
-                self.safe_campaign_tile(h)
+                self.safe_campaign_tile_index(idx)
             }
         };
         let safe = |h: Hex| {
             map.index(h)
-                .map_or_else(|| self.safe_campaign_tile(h), |idx| safe_at(idx, h))
+                .map_or_else(|| self.safe_campaign_tile(h), safe_at_idx)
         };
         if to == u.pos {
             return safe(to).then_some(to);
         }
         let cost_idx = |_ai: usize, bi: usize| {
-            let h = map.hex_at(bi);
             self.ctx
                 .move_cost_at(bi)
-                .filter(|_| self.free_tile_for(u, h))
+                .filter(|_| self.free_tile_for_index(u_idx, u_region, bi))
         };
         let index = map.index(to);
         let blocked = |set: &std::cell::OnceCell<Vec<bool>>| {
@@ -4366,15 +4445,14 @@ impl Planner<'_> {
         if blocked(&reach.safe) {
             debug_assert!(
                 legatum_core::path::find_path_by_index(map, u.pos, to, |ai, bi| {
-                    cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)))
+                    cost_idx(ai, bi).filter(|_| safe_at_idx(bi))
                 })
                 .is_none(),
                 "safe flood excludes a goal with a safe path"
             );
             return None;
         }
-        let safe_cost_idx =
-            |ai: usize, bi: usize| cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)));
+        let safe_cost_idx = |ai: usize, bi: usize| cost_idx(ai, bi).filter(|_| safe_at_idx(bi));
         let safe_step =
             || match legatum_core::path::find_path_by_index(map, u.pos, to, safe_cost_idx) {
                 Some(path) => path.first().copied(),
@@ -4385,10 +4463,25 @@ impl Planner<'_> {
                     None
                 }
             };
-        let danger_nearby = u
-            .pos
-            .within_iter(u.max_moves)
-            .any(|h| map.index(h).is_some_and(|idx| !safe_at(idx, h)));
+        let danger_nearby = if let Some(ui) = u_idx {
+            let mut danger = false;
+            legatum_core::settlement::for_each_within(
+                map.width,
+                map.height,
+                ui,
+                u.max_moves,
+                |idx| {
+                    if !danger && !safe_at_idx(idx) {
+                        danger = true;
+                    }
+                },
+            );
+            danger
+        } else {
+            u.pos
+                .within_iter(u.max_moves)
+                .any(|h| map.index(h).is_some_and(|idx| !safe_at_idx(idx)))
+        };
         // With danger nearby the answer is the safe route's first step whatever the
         // unfiltered route is (no unfiltered route means no safe one either).
         if danger_nearby {

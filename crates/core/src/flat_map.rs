@@ -9,11 +9,25 @@ use std::iter::Zip;
 use std::ops::Index;
 use std::{fmt, slice, vec};
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct FlatMap<K, V> {
     /// Strictly ascending; `values[i]` belongs to `keys[i]`.
     keys: Vec<K>,
     values: Vec<V>,
+}
+
+impl<K: Clone, V: Clone> Clone for FlatMap<K, V> {
+    fn clone(&self) -> Self {
+        Self {
+            keys: self.keys.clone(),
+            values: self.values.clone(),
+        }
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.keys.clone_from(&source.keys);
+        self.values.clone_from(&source.values);
+    }
 }
 
 impl<K, V> Default for FlatMap<K, V> {
@@ -68,13 +82,19 @@ impl<K, V> FlatMap<K, V> {
     }
 
     pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool) {
-        let kept: Vec<bool> = self.iter_mut().map(|(k, v)| keep(k, v)).collect();
-        let mut keys = kept.iter();
-        self.keys
-            .retain(|_| *keys.next().expect("one flag per entry"));
-        let mut values = kept.iter();
-        self.values
-            .retain(|_| *values.next().expect("one flag per entry"));
+        let len = self.keys.len();
+        let mut write = 0usize;
+        for read in 0..len {
+            if keep(&self.keys[read], &mut self.values[read]) {
+                if write != read {
+                    self.keys.swap(write, read);
+                    self.values.swap(write, read);
+                }
+                write += 1;
+            }
+        }
+        self.keys.truncate(write);
+        self.values.truncate(write);
     }
 }
 

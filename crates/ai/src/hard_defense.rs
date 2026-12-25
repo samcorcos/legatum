@@ -55,14 +55,20 @@ pub(crate) fn declaration_arrival_turns(
     }
     struct ArrivalScratch {
         epoch: u32,
+        width: i32,
+        height: i32,
+        coords: Vec<legatum_core::Hex>,
         stamps: Vec<u32>,
-        best: Vec<(u32, i32)>,
-        queue: BinaryHeap<Reverse<(u32, i32, usize)>>,
+        best: Vec<u64>,
+        queue: BinaryHeap<Reverse<u64>>,
     }
     thread_local! {
         static SCRATCH: std::cell::RefCell<ArrivalScratch> = const {
             std::cell::RefCell::new(ArrivalScratch {
                 epoch: 0,
+                width: 0,
+                height: 0,
+                coords: Vec::new(),
                 stamps: Vec::new(),
                 best: Vec::new(),
                 queue: BinaryHeap::new(),
@@ -70,13 +76,32 @@ pub(crate) fn declaration_arrival_turns(
         };
     }
     let table = crate::analysis::neighbor_table(v.width, v.height);
+    let (packed, _) = v.tiles.packed_tiles();
     let w = v.width;
+    let h = v.height;
     let n = v.tiles.len();
+    let max_moves = u.max_moves;
+    #[inline(always)]
+    fn pack_key(turn: u32, max_moves: i32, moves: i32, idx: usize) -> u64 {
+        let used = (max_moves - moves).max(0) as u64;
+        ((turn as u64) << 40) | (used << 24) | (idx as u64)
+    }
     SCRATCH.with(|cell| {
         let mut s = cell.borrow_mut();
+        if s.width != w || s.height != h || s.coords.len() != n {
+            s.width = w;
+            s.height = h;
+            s.coords.clear();
+            s.coords.reserve(n);
+            for r in 0..h {
+                for c in 0..w {
+                    s.coords.push(legatum_core::Hex::from_offset(c, r));
+                }
+            }
+        }
         if s.stamps.len() < n {
             s.stamps.resize(n, 0);
-            s.best.resize(n, (u32::MAX, -1));
+            s.best.resize(n, u64::MAX);
         }
         s.epoch = s.epoch.wrapping_add(1);
         if s.epoch == 0 {
@@ -85,33 +110,41 @@ pub(crate) fn declaration_arrival_turns(
         }
         let epoch = s.epoch;
         s.queue.clear();
+        let start_rank = pack_key(1, max_moves, max_moves, 0);
         s.stamps[start] = epoch;
-        s.best[start] = (1, u.max_moves);
-        s.queue.push(Reverse((1u32, -u.max_moves, start)));
-        while let Some(Reverse((turn, neg_moves, index))) = s.queue.pop() {
-            let moves = -neg_moves;
-            if s.best[index] != (turn, moves) {
+        s.best[start] = start_rank;
+        s.queue.push(Reverse(start_rank | (start as u64)));
+        while let Some(Reverse(entry)) = s.queue.pop() {
+            let index = (entry & 0xFF_FFFF) as usize;
+            let rank = entry & !0xFF_FFFF;
+            if s.best[index] != rank {
                 continue;
             }
             if index == goal {
-                return Some(turn);
+                return Some((rank >> 40) as u32);
             }
+            let turn = (rank >> 40) as u32;
+            let used = ((rank >> 24) & 0xFFFF) as i32;
+            let moves = max_moves - used;
             for &ni in &table[index] {
                 let i = ni as usize;
                 if i == crate::analysis::OFF_MAP {
                     continue;
                 }
-                let tile = &v.tiles[i];
-                let cost = if tile.terrain.is_none() {
-                    Some(1)
+                let p = packed[i];
+                let cost = if (p & legatum_core::view::PACKED_EXPLORED) == 0 {
+                    1
                 } else {
-                    tile.move_cost()
+                    let c = (p >> legatum_core::view::PACKED_COST_SHIFT) as i32;
+                    if c == 0 {
+                        continue;
+                    }
+                    c
                 };
-                let Some(cost) = cost else { continue };
-                if !can_enter_tile(tile.owner) {
+                if !can_enter_tile(v.tiles[i].owner) {
                     continue;
                 }
-                let next_turn = if can_step(moves, u.max_moves, cost) {
+                let next_turn = if can_step(moves, max_moves, cost) {
                     turn
                 } else {
                     turn + 1
@@ -119,21 +152,17 @@ pub(crate) fn declaration_arrival_turns(
                 if next_turn > horizon {
                     continue;
                 }
-                let allowance = if next_turn == turn {
-                    moves
-                } else {
-                    u.max_moves
-                };
+                let allowance = if next_turn == turn { moves } else { max_moves };
                 let left = (allowance - cost).max(0);
-                let next = legatum_core::Hex::from_offset((i as i32) % w, (i as i32) / w);
                 // Every step costs at least 1: from here it could no longer arrive in time.
-                if next.distance(to) > left + u.max_moves * (horizon - next_turn) as i32 {
+                if s.coords[i].distance(to) > left + max_moves * (horizon - next_turn) as i32 {
                     continue;
                 }
-                if s.stamps[i] != epoch || (next_turn, -left) < (s.best[i].0, -s.best[i].1) {
+                let next_rank = pack_key(next_turn, max_moves, left, 0);
+                if s.stamps[i] != epoch || next_rank < s.best[i] {
                     s.stamps[i] = epoch;
-                    s.best[i] = (next_turn, left);
-                    s.queue.push(Reverse((next_turn, -left, i)));
+                    s.best[i] = next_rank;
+                    s.queue.push(Reverse(next_rank | (i as u64)));
                 }
             }
         }
