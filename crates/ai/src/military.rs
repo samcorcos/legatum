@@ -102,7 +102,7 @@ impl Planner<'_> {
         self.watch_wild_camps(&army);
         self.pass("hold_captures");
         self.hold_captures(&army);
-        // Gene `storm_fallen`: a fallen enemy city is entered before withdrawals and strikes.
+        // A fallen enemy city is entered before withdrawals and strikes.
         self.pass("storm_fallen");
         self.storm_fallen(&army);
         // Rules 141: an empty fallen city of ours loses population to every shot; cover it.
@@ -420,7 +420,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `storm_fallen` (Hard): a fallen (0 HP) enemy city at war whose every land
+    /// Hard: a fallen (0 HP) enemy city at war whose every land
     /// neighbour is held gets a capturer. With a free tile beside it the ordinary strike and
     /// assault passes stage there; with none they hold forever when our own shooters hold the
     /// approach. Then a free charger beside the city storms it when its forecast is not too
@@ -431,7 +431,7 @@ impl Planner<'_> {
     /// Rules-50 seed 21999: Karakorum has two land neighbours, one held by Egypt's own CombatDrone
     /// with two more Drones behind it, and stayed at 0 HP for 888 turns.
     pub(crate) fn storm_fallen(&mut self, army: &[&UnitView]) {
-        if self.decisions.storm_fallen == 0 || !self.hard_defense() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -542,7 +542,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `storm_fallen`: the charger nearest (in steps through our own units) to a land tile
+    /// For `storm_fallen`: the charger nearest (in steps through our own units) to a land tile
     /// beside fallen `city` that one of our non-capturing units holds, and its next step there.
     /// The step is free, or held by our own free non-capturing military unit to swap with.
     fn storm_lane<'u>(
@@ -1883,15 +1883,14 @@ impl Planner<'_> {
             })
     }
 
-    /// Gene `strike_range_exit`: no plan attacks a firing enemy city any more (the Campaign
+    /// No plan attacks a firing enemy city any more (the Campaign
     /// went to Peace, or was abandoned after its first strike), so units standing within its
     /// two-hex strike range leave it at once (the 8.9.4 Mongols stood in Lugano's range for
     /// three turns after the plan changed and lost three units to its strikes). A city a
     /// plan, a running campaign or an opportunistic assault goes for keeps its units, and so
     /// does one already half broken; units in our own cities stay.
     fn leave_strike_range(&mut self, army: &[&UnitView]) {
-        if self.decisions.strike_range_exit == 0
-            || matches!(self.faction, Faction::Sparta | Faction::Celts)
+        if matches!(self.faction, Faction::Sparta | Faction::Celts)
             || self.conquest_city().is_some()
             || self.opportunity_strike().is_some()
         {

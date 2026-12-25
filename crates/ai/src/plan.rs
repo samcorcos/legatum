@@ -965,11 +965,11 @@ impl Planner<'_> {
         }
     }
 
-    /// Whether a plan's projection moves population and territory. Gene `extent_guard`: only
+    /// Whether a plan's projection moves population and territory: only
     /// when the win estimate reads them (`WinFacts::extent_known`); while both are 0 for
     /// every team, moving them for one side alone hands it a 100% share.
     fn projects_extent(&self, facts: &WinFacts) -> bool {
-        self.decisions.extent_guard == 0 || facts.extent_known()
+        facts.extent_known()
     }
 
     /// Facts after losing our most exposed small city to `team`.

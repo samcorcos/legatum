@@ -149,7 +149,7 @@ forces refusal replaces the score with −100.
 Offers to us are answered best first against the budget earlier acceptances leave. Refused when the partner is at
 ≥60% victory progress, has an active betrayal against us, or a non-zero-upkeep alliance cannot be covered for
 20 turns of any deficit the upkeep leaves (`TreatyCost::affordable`; zero-upkeep alliances, including those waived by `PlayerView::alliance_upkeep_waived_by` when either side fights a team close to winning or holding victory, are treated as affordable regardless of treasury in `diplomacy.rs::treaty_cost`). **Against a shared
-leader or active rival hold (Hard, gene `coalition_alliance`, 2026-10-07, playtest 8.4; the opt-in active-hold extension `vp_hold_contain_coalition` of 2026-11-30, #607, was removed with its code, retired at 0 in `params.rs`)**: when both teams are at war
+leader or active rival hold (Hard, 2026-10-07, playtest 8.4; the opt-in active-hold extension `vp_hold_contain_coalition` of 2026-11-30, #607, was removed with its code, retired at 0 in `params.rs`)**: when both teams are at war
 with a team counting down, with our diplomatic target, or with the strict public VP leader at 50%
 or more (`diplomacy.rs::shared_leader_war`), the 20-turn deficit check for non-zero-upkeep alliances is relaxed to solvency and a non-negative treasury (zero-upkeep/waived alliances remain affordable regardless of treasury; bankrupt or negative treasuries still refuse non-zero-upkeep alliances), the score gains
 `leader_war_value` ((leader progress − 40)/2, 0..30), and a partner past 60% is still accepted while

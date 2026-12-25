@@ -81,10 +81,9 @@ mod purchase_scorer_tests {
     };
     use legatum_core::{Order, TechId};
 
-    fn planner(v: &PlayerView, gene: i32) -> Planner<'_> {
+    fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 7);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.hard_purchase_scorer = gene;
         p.decisions.buy_hold = 0;
         p
     }
@@ -138,7 +137,7 @@ mod purchase_scorer_tests {
             })
             .unwrap()
             .buy_block = Some(legatum_core::economy::BuyBlock::Resource);
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 1;
         assert_eq!(
             p.purchase_generation(&v.cities[0], UnitKind::Spearman),
@@ -165,7 +164,7 @@ mod purchase_scorer_tests {
             })
             .unwrap()
             .buy_block = Some(legatum_core::economy::BuyBlock::Resource);
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 1;
         p.gold_left = 800 - 2 * data::unit_stats(UnitKind::Spearman).cost;
         p.orders.push(Order::BuyItem {
@@ -188,7 +187,7 @@ mod purchase_scorer_tests {
                 .build(),
             &[UnitKind::Spearman, UnitKind::Pikeman, UnitKind::Musketman],
         );
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 1;
         p.gold_left = 200 - 2 * data::unit_stats(UnitKind::Spearman).cost;
         p.orders.push(Order::BuyItem {
@@ -210,7 +209,7 @@ mod purchase_scorer_tests {
             .city(1, ME, Hex::new(6, 6), 4)
             .unit(2, ENEMY, UnitKind::Tank, Hex::new(12, 6))
             .build();
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 0;
         let quote = |unit| 2 * data::unit_stats(unit).cost;
         assert!(
@@ -259,8 +258,7 @@ mod purchase_scorer_tests {
             .unwrap()
             .buy_cost
             .unwrap();
-        assert!(planner(&v, 0).military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
-        assert!(!planner(&v, 1).military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
+        assert!(!planner(&v).military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
     }
 
     #[test]
@@ -312,7 +310,7 @@ mod purchase_scorer_tests {
             .unwrap()
             .buy_cost
             .unwrap();
-        let p = planner(&v, 1);
+        let p = planner(&v);
         let rifle_quote = city
             .detail
             .as_ref()
@@ -353,7 +351,7 @@ mod purchase_scorer_tests {
             .unit(2, ENEMY, UnitKind::Cuirassier, Hex::new(10, 6))
             .build();
         v.research.turns_left = Some(2);
-        let p = planner(&v, 1);
+        let p = planner(&v);
         let quote = |unit| 2 * data::unit_stats(unit).cost;
         assert!(
             p.military_purchase_score(
@@ -367,7 +365,6 @@ mod purchase_scorer_tests {
             )
         );
         assert!(p.military_upgrade_hold(&v.cities[0]));
-        assert!(!planner(&v, 0).military_upgrade_hold(&v.cities[0]));
     }
 
     #[test]
@@ -379,7 +376,7 @@ mod purchase_scorer_tests {
             .city(1, ME, Hex::new(6, 6), 4)
             .unit(2, ENEMY, UnitKind::Tank, Hex::new(9, 6))
             .build();
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 0;
         let quote = |unit| 2 * data::unit_stats(unit).cost;
         assert!(
@@ -407,18 +404,9 @@ mod purchase_scorer_tests {
             &[UnitKind::Spearman, UnitKind::Pikeman],
         );
         v.economy.gold_per_turn.total = 36;
-        let mut old = planner(&v, 0);
-        old.decisions.no_obsolete_unit_buys = 0;
-        old.plan_door_defense();
-        let mut new = planner(&v, 1);
-        new.plan_door_defense();
-        assert_eq!(
-            first_buy(&old),
-            Some(UnitKind::Spearman),
-            "{:?}",
-            old.orders
-        );
-        assert_eq!(first_buy(&new), None, "{:?}", new.orders);
+        let mut p = planner(&v);
+        p.plan_door_defense();
+        assert_eq!(first_buy(&p), None, "{:?}", p.orders);
     }
 }
 
@@ -683,8 +671,8 @@ impl Planner<'_> {
         self.gold_left = gold;
     }
 
-    /// Value of a fresh military purchase per Gold. The legacy branch is deliberately exact:
-    /// turning the gene off restores the former strength-per-Gold comparisons.
+    /// Value of a fresh military purchase per Gold: on Hard by combat against the visible foes
+    /// (aircraft, and every other level, by plain strength).
     pub(crate) fn military_purchase_score(&self, kind: UnitKind, cost: i32, pos: Hex) -> i32 {
         if self.decisions.purchase_generation_floor > 0
             && self.difficulty == AiDifficulty::Hard
@@ -702,10 +690,7 @@ impl Planner<'_> {
                 return -1_000_000;
             }
         }
-        if self.decisions.hard_purchase_scorer == 0 || self.difficulty != AiDifficulty::Hard {
-            return self.purchase_combat_strength(kind, pos).max(0) * 1000 / cost.max(1);
-        }
-        if data::is_aircraft(kind) {
+        if self.difficulty != AiDifficulty::Hard || data::is_aircraft(kind) {
             return self.purchase_combat_strength(kind, pos).max(0) * 1000 / cost.max(1);
         }
         let v = self.view();
@@ -835,7 +820,7 @@ impl Planner<'_> {
         kind: UnitKind,
         cost: i32,
     ) -> bool {
-        if self.decisions.hard_purchase_scorer == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Hard {
             return true;
         }
         let before = self.defense_risk(city, None);
@@ -888,7 +873,7 @@ impl Planner<'_> {
     /// The researched upgrade of a unit already in the army is due shortly. Spend now only
     /// when the city is forecast to fall before that upgrade can arrive.
     pub(crate) fn military_upgrade_hold(&self, city: &CityView) -> bool {
-        if self.decisions.hard_purchase_scorer == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Hard {
             return false;
         }
         let v = self.view();
@@ -3492,7 +3477,7 @@ impl Planner<'_> {
         if !rome_capital_melee_stream
             && (self.assessed_border_threat(c.pos)
                 || self.threat_exposure(c) >= 2
-                || (self.decisions.neighbour_alarm > 0 && alarm > self.local_defense(c)))
+                || alarm > self.local_defense(c))
             && (!c.walls || alarm > self.local_defense(c))
         {
             if c.walls {
@@ -3645,9 +3630,8 @@ impl Planner<'_> {
             {
                 return self.early_choice(item, "anticipatory defense: Mongol second defender");
             }
-            // Gene `neighbour_alarm`: prioritize a defender when a conqueror's alarm exceeds local defence.
-            if self.decisions.neighbour_alarm > 0
-                && alarm > self.local_defense(c)
+            // Prioritize a defender when a conqueror's alarm exceeds local defence.
+            if alarm > self.local_defense(c)
                 && (!self.mongol_horde() || tally.army < self.desired_army())
                 && let Some(item) = c
                     .detail
@@ -6600,9 +6584,7 @@ impl Planner<'_> {
                         cost,
                     );
                     let score = self.military_purchase_score(unit, cost, c.pos);
-                    let key = if self.decisions.hard_purchase_scorer > 0
-                        && self.difficulty == AiDifficulty::Hard
-                    {
+                    let key = if self.difficulty == AiDifficulty::Hard {
                         (0, after.garrison_lost, false, -score)
                     } else {
                         legacy_key
@@ -6780,9 +6762,7 @@ impl Planner<'_> {
                     };
                     let score = self.military_purchase_score(unit, cost, c.pos);
                     let counter = counter_value(unit);
-                    let (first, second, third) = if self.decisions.hard_purchase_scorer > 0
-                        && self.difficulty == AiDifficulty::Hard
-                    {
+                    let (first, second, third) = if self.difficulty == AiDifficulty::Hard {
                         (score, role, counter)
                     } else {
                         (counter, role, score)

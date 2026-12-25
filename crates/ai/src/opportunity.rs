@@ -737,11 +737,11 @@ impl Planner<'_> {
                 sim.aircraft.push(plane.clone());
             }
         }
-        // Gene `joint_siege`: other teams at War with the city's owner whose units already
+        // Other teams at War with the city's owner whose units already
         // stand within 3 tiles of the city fight it too. They join the forecast as part of
         // the force, in place from the first round; their losses are not ours.
         let mut joined: Vec<UnitId> = Vec::new();
-        if self.decisions.joint_siege > 0 && self.hard_defense() {
+        if self.hard_defense() {
             let (me, team, target) = (sim.me, sim.team, sim.team_of(city.owner));
             let theirs: Vec<UnitId> = sim
                 .units
@@ -779,7 +779,7 @@ impl Planner<'_> {
         // The Siege we would still have to buy is Gold the capture costs, counted in Production at
         // the upgrade rate (2 Gold a Production); buying consumes the unit's action turn.
         let planned_cost = cover.gold / 2;
-        let build_delay = i32::from(self.decisions.siege_timeline > 0 && cover.planned > 0);
+        let build_delay = i32::from(cover.planned > 0);
         if !city.visible && garrison_at(&sim, city.pos).is_none() {
             // Fog hides the garrison: assume one fortified Spearman holds the city.
             let mut phantom = force[0].0.clone();
@@ -1236,19 +1236,20 @@ mod sparta_wound_tests {
             .unit(3, legatum_core::PlayerId(3), UnitKind::Spearman, off(11, 5))
             .build();
         let city = v.cities.iter().find(|c| c.owner != ME).unwrap();
-        let force: Vec<_> = v
-            .units
-            .iter()
-            .filter(|u| u.owner == ME)
-            .map(|u| (u, u.pos, 0))
-            .collect();
-        let forecast = |gene: i32| {
-            let mut p = crate::fixture::planner(&v, 7);
+        let forecast = |v: &PlayerView| {
+            let force: Vec<_> = v
+                .units
+                .iter()
+                .filter(|u| u.owner == ME)
+                .map(|u| (u, u.pos, 0))
+                .collect();
+            let mut p = crate::fixture::planner(v, 7);
             p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.joint_siege = gene;
-            p.forecast_siege(&v, city, &force).map(|s| s.turns)
+            p.forecast_siege(v, city, &force).map(|s| s.turns)
         };
-        let (alone, joint) = (forecast(0), forecast(1));
+        let mut without = v.clone();
+        without.units = v.units.iter().filter(|u| u.owner == ME).cloned().collect();
+        let (alone, joint) = (forecast(&without), forecast(&v));
         let joint = joint.expect("three Spearmen take the city");
         assert!(
             alone.is_none_or(|t| joint < t),

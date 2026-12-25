@@ -20,7 +20,8 @@ use legatum_core::{Order, PlayerView, UnitId, UnitKind};
 const SIEGE_RADIUS: i32 = 9;
 /// Most Siege units an army wants at once.
 const MAX_SIEGE: i32 = 6;
-/// Turns of Gold income a forecast may count on for the Siege it would buy (the army saves for it).
+/// Siege Gold is set aside in advance only when it is at most this many turns of income away.
+/// A forecast (`siege_budget`) counts only Gold in hand.
 const SIEGE_SAVING_TURNS: i32 = 6;
 
 /// What a forecast counted on for cover.
@@ -68,12 +69,7 @@ impl<'a> Planner<'a> {
 
     /// Gold a forecast may count on for Siege at the moment the army could equip.
     fn siege_budget(&self) -> i32 {
-        let future = if self.decisions.siege_timeline == 0 {
-            SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0)
-        } else {
-            0
-        };
-        self.gold_left + future - self.ordinary_gold_reserve()
+        self.gold_left - self.ordinary_gold_reserve()
     }
 
     /// The Iron supply left for more Siege units, `i32::MAX` when Siege uses none (or the view
@@ -395,8 +391,8 @@ impl<'a> Planner<'a> {
             iron -= 1;
             have += 1;
         }
-        // Set aside what is still to pay, so other purchases leave it (never more than a few turns of
-        // income away: `siege_budget` is what a forecast counts on).
+        // Set aside what is still to pay, so other purchases leave it (only when it is at most
+        // `SIEGE_SAVING_TURNS` turns of income away).
         let reachable =
             self.gold_left + SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0);
         if saving > 0 && saving <= reachable {
@@ -568,10 +564,12 @@ mod tests {
         let p = planner(&view);
         let mut sim = view.clone();
         assert_eq!(p.add_siege_cover(&mut sim, city, &ids, true).planned, 0);
-        let mut old = planner(&view);
-        old.decisions.siege_timeline = 0;
+        // With that Gold in hand it can.
+        view.economy.gold += 600;
+        let city = view.cities.iter().find(|c| c.id.0 == 9).unwrap();
         let mut sim = view.clone();
-        assert_eq!(old.add_siege_cover(&mut sim, city, &ids, true).planned, 2);
+        let p = planner(&view);
+        assert_eq!(p.add_siege_cover(&mut sim, city, &ids, true).planned, 2);
     }
 
     #[test]
