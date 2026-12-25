@@ -210,3 +210,19 @@ it('the open sheet closes on Esc from the map too, and that Esc does nothing els
     expect(game).toHaveBeenCalledTimes(2);
   } finally { window.removeEventListener('keydown', game); dialog.remove(); map.remove(); m.done(); }
 });
+
+it('on a phone the Lens button is back on the page before closing the sheet gives it focus (#2428)', () => {
+  const m = mount({ shell: true });
+  const toggle = m.host.querySelector<HTMLButtonElement>('.lens-toggle')!, sheet = m.host.querySelector('.map-lenses')!;
+  // The phone's styles hide the button while the sheet is open, and a browser won't focus a hidden button.
+  const openAtFocus: (string | null)[] = [];
+  toggle.addEventListener('focus', () => openAtFocus.push(sheet.getAttribute('data-open')));
+  try {
+    act(() => toggle.click());
+    act(() => { radio(m.host, 'Default').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    act(() => toggle.click());
+    act(() => m.host.querySelector<HTMLButtonElement>('.lens-sheet-close')!.click());
+    expect(openAtFocus).toEqual(['false', 'false']);
+    expect(document.activeElement).toBe(toggle);
+  } finally { m.done(); }
+});

@@ -242,6 +242,8 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     expect(await uncovered(pinged.getByRole('button', { name: 'Dismiss' }))).toBe(true);
     await page.screenshot({ path: info.outputPath(`ping-over-lens-${size.width}.png`) });
     await lensSheet.getByRole('button', { name: 'Close map options' }).tap();
+    // Closing the sheet hands focus back to its button, which is hidden while the sheet is open.
+    await expect(lens).toBeFocused();
     await pinged.getByRole('button', { name: 'Dismiss' }).tap();
     await expect(pinged).toHaveCount(0);
 

@@ -1,5 +1,6 @@
 import { COLONIA_RING_KEY, COLONIA_SITE_RULE } from '../goalCities';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Hex, PlayerPublic } from '../types';
 import type { SettlementScore } from '../types';
 import { LENSES, LENS_NAMES, type MapLens } from './lenses';
@@ -39,7 +40,8 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   const persistentLegend = phone && lens === 'settle';
   const [open, setOpen] = useState(false);
   const contentId = useId();
-  const close = () => { setOpen(false); toggle.current?.focus({ preventScroll: true }); };
+  // On a phone the toggle is hidden while the sheet is open, and a hidden button can't take focus: draw it first.
+  const close = () => { flushSync(() => setOpen(false)); toggle.current?.focus({ preventScroll: true }); };
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
