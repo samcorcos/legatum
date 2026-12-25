@@ -2546,7 +2546,7 @@ mod tests {
         }
 
         // 2. Builtin template with explicit benchmark overrides (`set_decision_override`, as used
-        //    by `rush_ladder` / `byz_capital`): preserves equal-default overrides for BOTH Hard
+        //    by `rush_ladder`): preserves equal-default overrides for BOTH Hard
         //    Sparta and Hard Rome across JSON round-trips while keeping untouched Hard defaults.
         let mut arm = AiParams::builtin();
         arm.name = "bench-override".into();
