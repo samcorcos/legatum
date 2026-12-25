@@ -307,7 +307,7 @@ fn captured_city_uses_its_current_owners_industry_rule_and_names_the_loss() {
         indian_food - 2 - data::INDIA_NETWORK_FOOD
     );
     assert!(german.sources.iter().any(|source| source.label
-        == "Industry: -2 Food (Workshop, Ruhr Foundry)"
+        == "Industry: −2 Food (Workshop, Ruhr Foundry)"
         && source.yields.food == -2));
     s.cities.get_mut(&c).unwrap().owner = P1;
     assert!(

@@ -293,7 +293,7 @@ impl NativeMap {
             if let Some(plan) = plan {
                 let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
                 let beats = plan.queue.iter().flat_map(|q| &q.beats);
-                let fights = beats.map(|b| (b.start, clear.centre_on(b.center, cam.zoom, h)));
+                let fights = beats.map(|b| (b.start, clear.centre_on_fight(b.center, cam.zoom, h)));
                 let stops = std::iter::once((0.0, cam.center)).chain(fights);
                 land.1.warm(plan, &cam, stops, w, h);
             }
@@ -390,17 +390,19 @@ impl NativeMap {
         (battle.is_some() || land.is_some()).then_some(MapSounds { battle, land })
     }
 
-    /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers.
+    /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers;
+    /// a fight goes half a tile lower.
     fn look(&mut self, now: f64) {
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
-        let (to, secs) = match self.stage.look(now, |p| clear.in_sight(&cam, p, w, h)) {
-            Some(Look::Fight(p)) => (p, FIGHT_SECONDS),
+        match self.stage.look(now, |p| clear.in_sight(&cam, p, w, h)) {
+            Some(Look::Fight(p)) => self.go(clear.centre_on_fight(p, cam.zoom, h), FIGHT_SECONDS),
             // Unless a tap has chosen something else since.
-            Some(Look::Unit(at)) if self.selected() == Some(at) => (world(at), FOCUS_SECONDS),
-            _ => return,
-        };
-        self.go(clear.centre_on(to, cam.zoom, h), secs);
+            Some(Look::Unit(at)) if self.selected() == Some(at) => {
+                self.go(clear.centre_on(world(at), cam.zoom, h), FOCUS_SECONDS);
+            }
+            _ => {}
+        }
     }
 
     /// Glide the camera to `to` over `secs`; at once with Reduce Motion on.
@@ -521,14 +523,16 @@ impl NativeMap {
         Some(self.camera.world_to_screen(x, y, w, h))
     }
 
-    /// Centre the camera on a tile, at once or eased over a moment; for a turn whose fights are about to play, after
-    /// them.
+    /// Bring a tile to the middle of the part of the map no panel covers, at once or eased over a moment; for a turn
+    /// whose fights are about to play, after them.
     fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
         self.tapped = None;
         if !self.stage.go_now(hex) {
             return;
         }
-        self.center_on(legatum_render::geom::hex_center(hex), animate);
+        let h = self.config.height as f32;
+        let clear = Clear::of(h, self.covered, self.dpr_hint);
+        self.center_on(clear.centre_on(world(hex), self.camera.zoom, h), animate);
     }
 
     /// The map's view in world px (centre x and y, width, height), with a game shown.
@@ -648,6 +652,14 @@ impl Clear {
     /// The camera's centre that puts `p` in the middle of the clear part.
     fn centre_on(&self, p: Pt, zoom: f32, h: f32) -> [f32; 2] {
         [p.x as f32, p.y as f32 + (h / 2.0 - self.middle) / zoom]
+    }
+
+    /// The camera's centre for a fight at `p`: half a tile below the middle, because its figures stand above it and
+    /// must not touch the top bar. Less when zoomed in, so the fight stays well inside the clear part.
+    fn centre_on_fight(&self, p: Pt, zoom: f32, h: f32) -> [f32; 2] {
+        let drop = (legatum_render::geom::HEX_SIZE * zoom).min(self.height * 0.15);
+        let [x, y] = self.centre_on(p, zoom, h);
+        [x, y - drop / zoom]
     }
 }
 
@@ -1019,8 +1031,8 @@ pub unsafe extern "C" fn legatum_map_place(
     }
 }
 
-/// Centre the map on the tile at axial (`q`, `r`): eased over a moment if `animate`, else at once. A pan or pinch
-/// stops a glide.
+/// Bring the tile at axial (`q`, `r`) to the middle of the part of the map no panel covers: eased over a moment if
+/// `animate`, else at once. A pan or pinch stops a glide.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_focus(map: *mut NativeMap, q: i32, r: i32, animate: i32) {
     with_map(map, |m| m.focus(legatum_core::Hex::new(q, r), animate != 0));
@@ -1222,6 +1234,15 @@ mod tests {
             "{x},{y}"
         );
         assert!(clear.in_sight(&cam, fight, w, h));
+        // A fight goes half a tile lower, clear of the top bar and still in sight, also at the closest zoom.
+        for zoom in [opening_zoom(dpr), 2.4 * dpr as f32] {
+            cam.zoom = zoom;
+            cam.center = clear.centre_on_fight(fight, zoom, h);
+            let [_, y] = cam.world_to_screen(fight.x as f32, fight.y as f32, w, h);
+            let drop = (legatum_render::geom::HEX_SIZE * zoom).min(494.0 * 0.15);
+            assert!((y - 475.0 - drop).abs() < 0.1, "{y} at zoom {zoom}");
+            assert!(clear.in_sight(&cam, fight, w, h));
+        }
         // An open picker leaves no room: the camera aims as if nothing covered the map.
         assert_eq!(Clear::of(h, (200.0, 800.0), dpr), whole);
     }

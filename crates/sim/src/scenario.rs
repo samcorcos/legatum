@@ -187,17 +187,11 @@ pub fn play(
             .players
             .iter()
             .filter(|p| !p.is_human && (!opts.seat_only || p.id == file.seat))
-            .map(|p| (p.id, p.faction))
+            .map(|p| p.id)
             .collect();
-        for (id, faction) in seats {
-            let difficulty = session.state.setup.players[id.0 as usize].difficulty;
-            let seed = legatum_wasm::session::brain_seed(session.state.setup.seed, id);
-            session.replace_brain(
-                id,
-                Box::new(legatum_ai::ScriptedBrain::with_params(
-                    faction, seed, id, difficulty, params,
-                )),
-            );
+        for id in seats {
+            let brain = legatum_wasm::session::make_tuned_brain(&session.state, id, params);
+            session.replace_brain(id, brain);
         }
     }
     let seat = file.seat;
@@ -888,7 +882,7 @@ pub fn main(args: Vec<String>) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{distribution, hundredths};
+    use super::{AiDifficulty, ScenarioFile, SeatOptions, distribution, hundredths, play};
 
     #[test]
     fn mean_keeps_its_sign_below_zero() {
@@ -899,5 +893,30 @@ mod tests {
         );
         assert_eq!(hundredths(distribution(&[1, 2]).mean_x100), "1.50");
         assert_eq!(hundredths(0), "0.00");
+    }
+
+    /// As `--ai-params` does to every AI seat: the opponents keep the shipped Hard, search included.
+    /// In each of these scenarios, opponents without the search play a different game.
+    #[test]
+    fn an_empty_params_file_changes_nothing() {
+        let empty: &'static legatum_ai::AiParams = Box::leak(Box::new(
+            serde_json::from_str(r#"{"schema":1,"name":"empty"}"#).unwrap(),
+        ));
+        for json in [
+            include_str!("../../../scenarios/opening-race.json"),
+            include_str!("../../../scenarios/runaway-conqueror.json"),
+            include_str!("../../../scenarios/rush-defense.json"),
+        ] {
+            let file = ScenarioFile::parse(json).unwrap();
+            let game = |params| {
+                let opts = SeatOptions {
+                    params,
+                    ..SeatOptions::default()
+                };
+                let result = play(&file, AiDifficulty::Hard, 0, 99, opts).unwrap();
+                serde_json::to_string(&result).unwrap()
+            };
+            assert!(game(None) == game(Some(empty)), "{}", file.title);
+        }
     }
 }

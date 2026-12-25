@@ -37,6 +37,8 @@ pub struct ViewCache {
     build: u64,
     /// Map tiles holding a wonder for the current build, gathered once in `begin`.
     wonders: Vec<(usize, Hex, Wonder)>,
+    /// Per-owner denial sources (`economy::denial_sources`) for the current build.
+    denials: Vec<(PlayerId, Vec<Hex>)>,
 }
 
 /// Everything a city's yields read (see the module docs).
@@ -111,7 +113,13 @@ fn tile_key(state: &GameState, city: &City, h: Hex) -> TileKey {
 
 impl CityKey {
     /// Whether this key still describes `city` in `state`, without building a new key.
-    fn matches(&self, state: &GameState, city: &City, wonders: &[(usize, Hex, Wonder)]) -> bool {
+    fn matches(
+        &self,
+        state: &GameState,
+        city: &City,
+        wonders: &[(usize, Hex, Wonder)],
+        denials: &[Hex],
+    ) -> bool {
         let owner = state.player(city.owner);
         self.owner == city.owner
             && self.faction == owner.faction
@@ -139,7 +147,8 @@ impl CityKey {
                 .cities_of(city.owner)
                 .map(|c| (c.id, c.pos, c.is_capital)))
             && {
-                let squatted = economy::denied_near(state, city);
+                let squatted = economy::denied_near_from(city, denials);
+                debug_assert_eq!(squatted, economy::denied_near(state, city));
                 self.squatted == squatted
                     && self.squatted_barbarian.iter().copied().eq(squatted
                         .iter()
@@ -147,9 +156,15 @@ impl CityKey {
             }
     }
 
-    fn of(state: &GameState, city: &City, wonders: &[(usize, Hex, Wonder)]) -> Self {
+    fn of(
+        state: &GameState,
+        city: &City,
+        wonders: &[(usize, Hex, Wonder)],
+        denials: &[Hex],
+    ) -> Self {
         let owner = state.player(city.owner);
-        let squatted = economy::denied_near(state, city);
+        let squatted = economy::denied_near_from(city, denials);
+        debug_assert_eq!(squatted, economy::denied_near(state, city));
         let squatted_barbarian = squatted
             .iter()
             .map(|&h| economy::denied_by_barbarian(state, h))
@@ -214,11 +229,21 @@ impl ViewCache {
         }
         self.cities.retain(|id, _| state.cities.contains_key(id));
         self.wonders.clear();
+        self.denials.clear();
         for (i, tile) in state.map.tiles.iter().enumerate() {
             if let Some(wonder) = tile.wonder {
                 self.wonders.push((i, state.map.hex_at(i), wonder));
             }
         }
+    }
+
+    fn ensure_denials(&mut self, state: &GameState, owner: PlayerId) -> usize {
+        if let Some(pos) = self.denials.iter().position(|(p, _)| *p == owner) {
+            return pos;
+        }
+        self.denials
+            .push((owner, economy::denial_sources(state, owner)));
+        self.denials.len() - 1
     }
 
     /// The entry for `city`, taken out of the cache (fresh if any input changed). Return it
@@ -227,33 +252,37 @@ impl ViewCache {
         let build = self.build;
         if build == 0 {
             self.wonders.clear();
+            self.denials.clear();
             for (i, tile) in state.map.tiles.iter().enumerate() {
                 if let Some(wonder) = tile.wonder {
                     self.wonders.push((i, state.map.hex_at(i), wonder));
                 }
             }
         }
+        let existing = self.cities.remove(&city.id);
+        let d_idx = self.ensure_denials(state, city.owner);
+        let denials = &self.denials[d_idx].1;
         let wonders = &self.wonders;
-        match self.cities.remove(&city.id) {
+        match existing {
             Some(entry) if entry.checked == build => {
                 debug_assert_eq!(
                     entry.key,
-                    CityKey::of(state, city, wonders),
+                    CityKey::of(state, city, wonders, denials),
                     "state changed in a build"
                 );
                 entry
             }
-            Some(mut entry) if entry.key.matches(state, city, wonders) => {
+            Some(mut entry) if entry.key.matches(state, city, wonders, denials) => {
                 debug_assert_eq!(
                     entry.key,
-                    CityKey::of(state, city, wonders),
+                    CityKey::of(state, city, wonders, denials),
                     "CityKey::matches"
                 );
                 entry.checked = build;
                 entry
             }
             _ => CityCache {
-                key: CityKey::of(state, city, wonders),
+                key: CityKey::of(state, city, wonders, denials),
                 checked: build,
                 totals: Vec::new(),
                 yields: Vec::new(),

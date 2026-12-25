@@ -16,6 +16,9 @@
 }
 .conn-dot.warn {
   background: var(--y-gold);
+}
+/* It blinks only while the app is retrying by itself. */
+.conn-dot.retrying {
   animation: blink 1s ease-in-out infinite;
 }
 .net {
@@ -77,11 +80,12 @@
   color: var(--ink);
   border: var(--frame-pad) solid transparent;
   border-image: var(--frame-image);
-  box-shadow: inset 0 3px 0 var(--pc);
 }
 @media (hover: hover) {
   .join-seat:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--pc) 7%, transparent);
+    /* The frame's own fill is opaque and would hide a tint: draw only its edges, over a tinted card. */
+    border-image-slice: 5;
+    background: color-mix(in srgb, var(--pc) 14%, var(--panel)) padding-box;
   }
 }
 .join-top {
@@ -120,6 +124,28 @@
   color: var(--primary-ink, var(--panel));
   background: var(--ink);
   border: none;
+}
+/* A seat this guest can't take is a thin outline with quiet words, so the framed cards are the ones to press.
+   The outline sits where the frame was, so the card keeps its size. The frame also drew the card's opaque fill,
+   so without it the card needs its own: the words must read over the painted map. */
+.join-seat.shut {
+  border-image: none;
+  background: color-mix(in srgb, var(--panel) 70%, transparent) padding-box;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.join-seat.shut .join-name,
+.join-seat.shut .join-rule b {
+  color: var(--muted);
+}
+.join-seat.shut .join-rule {
+  color: var(--muted);
+}
+.join-seat.shut .conn-dot {
+  background: var(--muted);
+}
+.join-seat.shut .join-top > :first-child {
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 /* A seat that can't be chosen says why in plain words, never in the look of an action. */
 .join-seat:disabled:not(.mine) .join-cta {
@@ -652,10 +678,13 @@ div.seat {
   transform: none;
   font-size: 15px;
 }
-/* The connection is over: why, then the way back in, over the open map. */
+/* What is wrong with the connection, then the way on, over the open map. */
 .conn-banner.closed-banner { flex-wrap: wrap; width: max-content; max-width: min(560px, calc(100% - 24px)); }
 .closed-acts { display: flex; flex: none; gap: 12px; }
 .closed-why { flex: 1 1 220px; }
+/* One short line keeps its own width, so the buttons stay beside it where they fit. */
+.closed-why:not(:has(p)) { flex-basis: auto; }
+.spinner + .closed-why:not(:has(p)) { flex-basis: 120px; }
 .closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
 @media (min-width: 961px) {
   .conn-banner.closed-banner {

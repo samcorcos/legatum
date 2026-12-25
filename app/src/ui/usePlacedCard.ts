@@ -43,13 +43,18 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       });
     const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const controls = boxes('.unit-panel');
+    // The minimap and the legend docked outside its box are painted above the hover.
+    // Settlement advice slides clear of both, and of the turn panel.
+    const settlement = el.classList.contains('settlement-card');
+    const minimap = settlement ? boxes('.minimap, .minimap .lens-legend') : [];
+    const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
+    const controls = [...boxes('.unit-panel'), ...minimap];
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
       // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.
       el.toggleAttribute('data-narrow', !!width);
       const size = { width: el.offsetWidth, height: el.offsetHeight };
-      const at = placeCard(anchor, size, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls });
+      const at = placeCard(anchor, size, area, avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls });
       const over = controls.reduce((sum, c) => sum
         + Math.max(0, Math.min(c.right, at.left + size.width) - Math.max(c.left, at.left))
         * Math.max(0, Math.min(c.bottom, at.top + size.height) - Math.max(c.top, at.top)), 0);

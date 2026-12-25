@@ -226,10 +226,23 @@ export interface SaveFile {
 
 /** Old local saves with several human empires must be resumed through an online room. */
 export function needsOnlineHost(save: Pick<SaveFile, 'game'>): boolean {
+  return (humanPlayers(save) ?? 0) > 1;
+}
+
+/**
+ * A file of a watched AI vs AI game that opens here. Watched games are not autosaved, so opening one replaces no saved
+ * game and asks nothing. One from older rules may open in the build that made it, and that build may still save watched
+ * games: that one asks.
+ */
+export function opensWatched(save: Pick<SaveFile, 'game'>): boolean {
+  return humanPlayers(save) === 0 && saveHasCurrentRules(save.game);
+}
+
+function humanPlayers(save: Pick<SaveFile, 'game'>): number | null {
   try {
     const game = JSON.parse(save.game) as { players?: { is_human?: boolean }[] };
-    return (game.players?.filter((player) => player.is_human).length ?? 0) > 1;
-  } catch { return false; } // The normal save parser reports malformed files.
+    return game.players?.length ? game.players.filter((player) => player.is_human).length : null;
+  } catch { return null; } // The normal save parser reports malformed files.
 }
 
 /**
@@ -1109,9 +1122,11 @@ export const useGame = create<State>((set, get) => {
           ? JSON.stringify(save.pendingOrders)
           : null;
       campaign = resume ?? newCampaignId();
-      if (!resume) claimNewCampaignIfSignedIn(campaign);
       const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
       measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
+      // A watched game is not saved, as in startGame: an autosave here would replace the player's own saved game.
+      const watched = get().observer.active;
+      if (!resume && !watched) claimNewCampaignIfSignedIn(campaign);
       // A loaded turn may already have taken work before this session.
       workloadFor(get())?.markPartial();
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
@@ -1138,7 +1153,7 @@ export const useGame = create<State>((set, get) => {
       // Set only from a cloud save (cloudResume), now that it has loaded: the autosave below uploads against it.
       if (resume && baseRevision !== undefined) adoptCloudRevision(resume, baseRevision);
       // After a rewind the record goes up at once, so the stored copy loses the turns the player went back from.
-      if (views) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
+      if (views && !watched) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
@@ -1240,13 +1255,16 @@ export const useGame = create<State>((set, get) => {
   let trainedThisTurn: TrainingProgress | null = null;
 
   /** Start this turn's battle search while the human plans (games with a Training AI only). */
-  const startTraining = () => {
+  const startTraining = (resolvedView?: PlayerView) => {
     trainingDriver?.cancel();
     trainingDriver = null;
     trainedThisTurn = null;
     const client = get().client;
     const engine = client as unknown as Partial<TrainingEngine> | null;
-    if (!client || client.kind !== 'wasm' || typeof engine?.trainingBegin !== 'function') {
+    // Asking the engine reloads the whole save after a worker turn, so a view that names no searching seat settles it first.
+    const players = resolvedView?.players;
+    const noSearch = players?.length && !players.some((p) => p.search);
+    if (noSearch || !client || client.kind !== 'wasm' || typeof engine?.trainingBegin !== 'function') {
       if (get().training) set({ training: null });
       return;
     }
@@ -1625,7 +1643,7 @@ export const useGame = create<State>((set, get) => {
           setNet({ credentialRejected: true });
           // In the host's game the banner says so, beside Reclaim my seat; a notice would cover it.
           if (!seatLost && active()) { set({ error: null, busy: null }); return; }
-          message = seatLost ? 'You no longer hold your seat. Pick an open one, or ask the host to open one.' : 'You no longer hold your seat.';
+          message = 'You no longer hold your seat.'; // Choose your seat says what to do next.
           set({ screen: 'join' });
         }
         if (code === 'join_code_needed' || code === 'wrong_join_code') setNet({ locked: true });
@@ -1892,7 +1910,7 @@ export const useGame = create<State>((set, get) => {
         const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
         scheduleEndTurnPerf(resolvedTurn, wasmMs, 0, tCommit0, syncCommitMs);
         queueAutosave(client);
-        startTraining();
+        startTraining(asyncRes.views[0]);
         startPlanningAhead();
       } catch (e) {
         if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
@@ -2421,6 +2439,9 @@ export const useGame = create<State>((set, get) => {
         // After afterLoad, which starts this game's perf summary from zero.
         if (tMap !== null && tMapDone !== null) recordNewGameMs(tMapDone - tMap);
         if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);
+        // A watched game is not saved, but it is a new game too: under the last game's id, the title would hide that game's
+        // Continue, and Load an earlier turn would list its turns.
+        campaign = newCampaignId();
         const isObserver = get().observer.active;
         if (isObserver) {
           set({ rewinds: [], introSeats: [] });
@@ -2434,7 +2455,6 @@ export const useGame = create<State>((set, get) => {
         }
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
         const views = get().views;
-        campaign = newCampaignId();
         claimNewCampaignIfSignedIn(campaign);
         if (views) writeAutosave(client, views);
       } catch (e) {

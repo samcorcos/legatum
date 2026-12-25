@@ -186,11 +186,14 @@ impl Stage {
         }
     }
 
-    /// The player taps the map: every fight still waiting its turn plays now. The camera stays with them, but for the
-    /// new turn's first unit, whose tray is open.
+    /// The player taps the map: every fight still waiting its turn plays now. The camera glides to no further fight;
+    /// once those have played it goes to the new turn's first unit, whose tray is open, if that is out of sight. A
+    /// second tap before then keeps the map where it is: it never moves under a player who is aiming.
     pub fn skip(&mut self, now: f64) {
-        if let Some(s) = &mut self.on {
-            s.taken = true;
+        if let Some(s) = &mut self.on
+            && std::mem::replace(&mut s.taken, true)
+        {
+            self.held = None;
         }
         if let Some(s) = &mut self.on
             && let Some(plan) = &s.plan
@@ -241,7 +244,7 @@ impl Stage {
     }
 
     /// Where the camera should glide to at this moment, if anywhere: a fight of their team's that is not `in_sight`,
-    /// or after the last one the new turn's first unit.
+    /// or the new turn's first unit after the last one (after a skip, once the fights it started together have played).
     pub fn look(&mut self, now: f64, in_sight: impl Fn(Pt) -> bool) -> Option<Look> {
         if let Some(s) = &mut self.on
             && let Some(plan) = &s.plan
@@ -251,7 +254,7 @@ impl Stage {
                 let new = s.beat.replace(beat) != Some(beat);
                 return (new && !s.taken && !in_sight(center)).then_some(Look::Fight(center));
             }
-            if t < plan.queue_end() {
+            if t < plan.camera_free() {
                 return None;
             }
         }
@@ -287,7 +290,7 @@ impl Stage {
                 Moment {
                     plan: fx_live(plan, t).then_some((plan, t)),
                     // The slip over an interception already says it.
-                    cues: cues_at(cues, t, false, Some(&delay))
+                    cues: cues_at(cues, t, false, Some(&delay), Some(&|h| plan.cue_leave(h)))
                         .into_iter()
                         .filter(|c| !c.air || plan.intercepts.is_empty())
                         .collect(),
@@ -296,7 +299,7 @@ impl Stage {
             None => Moment {
                 plan: None,
                 // A turn of damage figures alone (a city's bombardment) lets them rise, as on the web.
-                cues: cues_at(cues, t, self.still, None),
+                cues: cues_at(cues, t, self.still, None, None),
             },
         })
     }
@@ -368,7 +371,7 @@ mod tests {
 
     fn end_of(stage: &Stage) -> f64 {
         let plan = stage.on.as_ref().unwrap().plan.as_ref().unwrap();
-        10.0 + plan.queue_end() / 1000.0
+        10.0 + plan.camera_free() / 1000.0
     }
 
     #[test]
@@ -432,12 +435,21 @@ mod tests {
         assert!(waiting(&s) < before);
         assert!(s.moment(10.1).unwrap().plan.is_some(), "they still play");
         let end = end_of(&s);
+        assert!(end > 10.5, "the fights the tap started still play");
+        assert_eq!(s.look(10.12, |_| false), None, "the map stays with them");
         assert_eq!(s.look(end - 0.01, |_| false), None);
         assert_eq!(
             s.look(end, |_| false),
             Some(Look::Unit(Hex::new(1, 1))),
             "its tray is open, so it is not left out of sight"
         );
+        // A second tap while they play: the map no longer moves by itself.
+        let mut s = stage(3, false);
+        s.go_now(Hex::new(1, 1));
+        s.sync(Some(3), 10.0);
+        s.skip(10.1);
+        s.skip(10.3);
+        assert_eq!(s.look(end_of(&s), |_| false), None);
         // In sight already: the player's view stays.
         let mut s = stage(3, false);
         s.go_now(Hex::new(1, 1));

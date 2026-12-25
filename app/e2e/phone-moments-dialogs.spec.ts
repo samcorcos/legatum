@@ -281,7 +281,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         }, after);
         await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
         await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
-        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8\sof\s10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8\sof\s10|(has|have) 10\sVP)$/);
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8\sof\s10|has 10\sVP)$/ : /^(?!The (?!Mongols|Celts|Aztecs|Inca)).+ ((is|are) 2\sVP from victory: 8\sof\s10|(has|have) 10\sVP)$/);
         await check(page, plate, size, `alarm-${kind}-${name}`);
         // At most two lines, and none ends on a number cut off from its "VP".
         const lines = await plate.locator('h1').evaluate((h1) => {
@@ -297,11 +297,15 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         expect(lines[0]).not.toMatch(lines.length > 1 ? /((?<!AI)\s\d+|·|AI)$/ : /^$/);
         const body = plate.locator('.m-vr-body');
         expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
-        // The painting takes the room the few rows leave, up to its cap of 56% of the screen.
-        if (!unmet) expect(await body.evaluate((el) => {
+        // The painting, or the space that holds the "?" disc of an empire you haven't met, takes the room the few rows leave, up to its cap of 56% of the screen.
+        expect(await body.evaluate((el) => {
           const box = el.getBoundingClientRect(), hero = el.querySelector('.m-war-hero')!.getBoundingClientRect(), last = [...el.children].at(-1)!.getBoundingClientRect();
           return Math.min(box.bottom - last.bottom, innerHeight * 0.56 - hero.height);
         }), 'the painting fills the room left, or is at its cap').toBeLessThanOrEqual(24);
+        if (unmet) expect(await plate.locator('.m-vr-unknown').evaluate((disc) => {
+          const d = disc.getBoundingClientRect(), close = document.querySelector('[data-testid="plate-later"]')!.getBoundingClientRect();
+          return { size: Math.round(d.height), aboveWords: d.bottom <= disc.closest('.m-war-hero')!.querySelector('.m-ep-title')!.getBoundingClientRect().top, clearOfClose: d.left >= close.right };
+        }), 'the disc is large and stands clear of the headline and the close control').toEqual({ size: 96, aboveWords: true, clearOfClose: true });
         await tapClear(page, plate.getByTestId('plate-later'));
         await expect(plate).toHaveCount(0);
       }
@@ -551,7 +555,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await line.locator('.m-rival-go').focus();
     await check(page, line, size, 'rival-point', { primary: false });
     // The race's label, the count whole: two lines rather than a cut.
-    await expect(line).toContainText(new RegExp(`A point for ${rival.faction}\\s·`));
+    await expect(line).toContainText(new RegExp(`A point for (the\\s)?${rival.faction}\\s·`));
     expect((await line.boundingBox())!.height, 'two lines at most').toBeLessThanOrEqual(52);
     await expect(page.locator('[data-testid="phone-notices"] [data-testid="rival-point"]'), 'a line in the notices column').toBeVisible();
     expect(await line.locator('.m-rival-text').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), 'the line is whole').toBe(true);

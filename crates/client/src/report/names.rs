@@ -175,12 +175,12 @@ impl Ctx<'_> {
         }
     }
 
-    /// "You" or the empire.
+    /// "You", or the empire as a sentence names it: "the Celts", "Sparta".
     pub fn who(&self, p: PlayerId) -> String {
         if p == self.me() {
             "You".into()
         } else {
-            self.empire_of(p)
+            with_the(&self.empire_of(p))
         }
     }
 
@@ -189,7 +189,7 @@ impl Ctx<'_> {
         if p == self.me() {
             "you".into()
         } else {
-            self.empire_of(p)
+            with_the(&self.empire_of(p))
         }
     }
 
@@ -204,17 +204,22 @@ impl Ctx<'_> {
         }
     }
 
-    /// "your", "Sparta's", "Barbarians'".
+    /// "your", "Sparta's", "the Mongols'", "Barbarians'".
     pub fn whose(&self, p: PlayerId) -> String {
         if p == self.me() {
             "your".into()
         } else {
-            possessive_of(&self.empire_of(p))
+            possessive_of(&with_the(&self.empire_of(p)))
         }
     }
 
-    /// A team's empire (TS `ctx.empireName`).
+    /// A team's empire as a sentence names it: "the Celts", "Sparta".
     pub fn empire(&self, team: TeamId) -> String {
+        with_the(&self.empire_label(team))
+    }
+
+    /// A team's bare name (TS `ctx.empireName`), for the verb that follows.
+    pub fn empire_label(&self, team: TeamId) -> String {
         if unmet_team(self.after, team) {
             UNKNOWN_EMPIRE.into()
         } else {

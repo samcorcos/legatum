@@ -20,7 +20,9 @@ export const leavingTurn = (view: PlayerView | undefined, current: number): stri
 
 /** Which turns are played again, and that what was done in them is lost. */
 export function earlierTurnForecast(pick: number, current: number): string {
-  return pick === current - 1 ? `Turn ${pick} is played again. What you did in it is lost.` : `Turns ${pick} to ${current - 1} are played again. What you did in them is lost.`;
+  const last = current - 1;
+  return pick === last ? `Turn ${pick} is played again. What you did in it is lost.`
+    : `Turns ${pick} ${last - pick === 1 ? 'and' : 'to'} ${last} are played again. What you did in them is lost.`;
 }
 
 /** How long ago a turn was saved: "just now", "12 min ago", "3 hours ago", then the day ("16 Dec"). */

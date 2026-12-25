@@ -74,11 +74,15 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await settled(() => expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321'));
   expect(button('Change email')).toBeTruthy();
+  // So does the code step.
+  expect(document.activeElement?.id).toBe('m-account-code');
   await act(async () => setVal(host.querySelector('#m-account-code')!, '654 321'));
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeTruthy());
 
   expect(page.querySelector('h1')!.textContent).toBe('Account');
+  // The code field is gone, so the focus moves to a button that stays.
+  expect(document.activeElement).toBe(button('Refresh'));
   expect(host.querySelector('[data-testid="account-email"]')!.textContent).toBe('sam@example.com');
   const list = host.querySelector('[data-testid="cloud-saves-list"]')!;
   expect(list.textContent).toContain('Athens');
@@ -116,6 +120,62 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   // Back closes it.
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="page-back"]')!.click());
   expect(onClose).toHaveBeenCalled();
+});
+
+it('shows again when a second Back closes it while a code is on its way', async () => {
+  globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+  const onClose = vi.fn();
+  await act(async () => root.render(<AccountPage onClose={onClose} />));
+  const page = host.querySelector('dialog')!;
+  const forceClose = () => act(async () => { page.removeAttribute('open'); page.dispatchEvent(new Event('close')); });
+  const email = host.querySelector<HTMLInputElement>('#m-account-email')!;
+  await act(async () => setVal(email, 'sam@example.com'));
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  // Read-only, never disabled: a disabled field drops the focus.
+  expect([email.readOnly, email.disabled]).toEqual([true, false]);
+  // Chrome gives a page it shows again to its first button, Back.
+  const showModal = vi.spyOn(page, 'showModal').mockImplementation(() => { page.setAttribute('open', ''); host.querySelector<HTMLElement>('.m-back')!.focus(); });
+  email.focus();
+  await forceClose();
+  expect(page.open).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(showModal).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(email);
+  // The button that sent the form is off while it waits: nothing is focused, however often the page is shown again.
+  const send = button('Sending…');
+  send.disabled = false;
+  send.focus();
+  send.disabled = true;
+  await forceClose();
+  await forceClose();
+  expect(document.activeElement).toBe(document.body);
+});
+
+it('puts the keyboard back on a synced game whose download failed', async () => {
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+  resetAccountStateForTest();
+  const save = (campaignId: string, faction: string) => ({ campaignId, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction, rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 });
+  let answer!: (r: Response) => void;
+  globalThis.fetch = vi.fn((input: RequestInfo | URL) => (
+    String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [save('camp-1', 'Athens'), save('camp-2', 'Rome')] })) : new Promise<Response>((r) => { answer = r; })
+  )) as unknown as typeof fetch;
+  await act(async () => root.render(<AccountPage onClose={() => {}} />));
+  const row = () => host.querySelector<HTMLButtonElement>('[aria-label="Continue Rome, turn 18"]')!;
+  await settled(() => expect(row()).toBeTruthy());
+  // Continue puts away the × question: that button is off while the game loads.
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove Rome"]')!.click());
+  expect(host.querySelector('.m-save.armed')).toBeTruthy();
+  await act(async () => row().click());
+  expect(host.querySelector('.m-save.armed')).toBeNull();
+  expect(row().disabled).toBe(true);
+  // Only the game being opened is marked, so it alone keeps its full strength (turnPages.css).
+  expect([...host.querySelectorAll('.m-save-go.loading')]).toEqual([row()]);
+  // A browser takes the focus from the row while it is off; happy-dom doesn't.
+  (document.activeElement as HTMLElement).blur();
+  await act(async () => answer(new Response('', { status: 500 })));
+  await settled(() => expect(row().disabled).toBe(false));
+  expect(document.activeElement).toBe(row());
+  expect(host.querySelector('.m-save-go.loading')).toBeNull();
 });
 
 it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {

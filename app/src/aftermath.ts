@@ -8,6 +8,7 @@ import type { BattleForecast, Hex, PlayerView, UnitKind, UnitView } from './type
 import { cityCanFire, exactOdds, fightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from './combat';
 import { distance, tileIndex } from './hex';
 import { atWar, isThreat } from './diplomacy';
+import { factionIfMet } from './empires';
 import { firesIndirect, itemName, pluralUnit, unitClass } from './data';
 import {rangedClear, viewTerrain, walledGarrisonAt} from './los';
 import { unitsCanReach } from './settlement';
@@ -97,7 +98,7 @@ export function attackAftermath(view: PlayerView, unit: UnitView, target: Hex, f
       ? unitRangedStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0).total
       : unitAttackStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0).total;
     const bonus = fightClassBonus(enemy.kind, unit.kind, true, shoots, eFaction).bonus;
-    const name = itemName({ kind: 'Unit', unit: enemy.kind }, eFaction);
+    const name = itemName({ kind: 'Unit', unit: enemy.kind }, factionIfMet(view, enemy.owner));
     const matchup = bonus > 0 ? `+${bonus} vs ${unitClass(unit.kind)?.toLowerCase() ?? 'this class'}` : undefined;
     hits.push({ kind: 'unit', phase: shoots ? 'ranged' : 'melee', label: name, count: 1, each: 0, strength: strength + bonus, against: enemy.kind, ...(matchup ? { bonus: matchup } : {}) });
   }
@@ -129,7 +130,7 @@ export function attackAftermath(view: PlayerView, unit: UnitView, target: Hex, f
   for (const s of sources) if (s.count > 1) s.label = pluralUnit(s.label);
 
   const unitName = itemName({ kind: 'Unit', unit: unit.kind }, faction);
-  const defenderName = itemName({ kind: 'Unit', unit: defender.kind }, view.players.find((p) => p.id === defender.owner)?.faction);
+  const defenderName = itemName({ kind: 'Unit', unit: defender.kind }, factionIfMet(view, defender.owner));
   return {
     tile: target, defenderName, unitName, sources, unseen, hp, total, risk,
     severe: risk === 'Likely lost' || (risk === 'Exposed' && total * 2 >= hp),

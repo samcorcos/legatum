@@ -8,6 +8,7 @@
 //! `legatum_client::goals` and `legatum_client::purchase`, and every order is validated before it is kept
 //! (`edit_plan`).
 
+use super::research_page::{Gift, gifts};
 use super::{ClientSession, Named, Page, Selection};
 use crate::art::{Picture, tech_art};
 use legatum_client::goals::{
@@ -128,6 +129,8 @@ pub enum EconomyRequest {
 pub struct TechArt {
     pub picture: Picture,
     pub line: Option<String>,
+    /// Everything it gives, for the free technologies page: a pick there can't be opened first.
+    pub gives: Vec<Gift>,
 }
 
 /// The economy's part of the snapshot.
@@ -146,7 +149,7 @@ pub struct EconomySnapshot {
     pub conversion: Option<Vec<ConversionOption>>,
     /// The research goal's list, while it is open.
     pub goal_techs: Option<Vec<GoalTech>>,
-    /// The painting and headline of each technology those two pages list, by its id.
+    /// The painting and gifts of each technology those two pages list, by its id.
     pub tech_art: BTreeMap<String, TechArt>,
     /// The open city page's purchase and automation.
     pub city: Option<CityEconomy>,
@@ -888,7 +891,14 @@ impl ClientSession {
                     .iter()
                     .map(|t| {
                         let (picture, line) = tech_art(view, t.tech);
-                        (format!("{:?}", t.tech), TechArt { picture, line })
+                        (
+                            format!("{:?}", t.tech),
+                            TechArt {
+                                picture,
+                                line,
+                                gives: gifts(view, t.tech),
+                            },
+                        )
                     })
                     .collect(),
                 _ => BTreeMap::new(),
@@ -1401,6 +1411,19 @@ mod tests {
             .take(3)
             .collect();
         assert!(open.len() >= 2);
+        // Each says everything it gives, as its details on the Research page do.
+        for tech in &open {
+            let art = &snap.economy.tech_art[&format!("{tech:?}")];
+            let gives: Vec<_> = art.gives.iter().map(|g| (&g.line, &g.note)).collect();
+            assert_eq!(gives.first().map(|g| g.0), art.line.as_ref(), "{tech:?}");
+            let details = s
+                .call(&json!({ "m": "open_tech", "tech": tech }).to_string())
+                .unwrap();
+            let details = details.research_page.unwrap().open.unwrap();
+            let there: Vec<_> = details.gives.iter().map(|g| (&g.line, &g.note)).collect();
+            assert_eq!(gives, there, "{tech:?}");
+        }
+        call(&mut s, json!({ "m": "open_free_techs" }));
         // Only two fit: the third pick is not taken.
         for tech in &open {
             call(&mut s, json!({ "m": "pick_free_tech", "tech": tech }));

@@ -1,15 +1,18 @@
+import { chooseMap, mapFailed, useMapDisplay } from '../platform/mapDisplay';
+import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { visibleTilePoint } from '../celebrate/visibleTile';
+import { visibleTimeout } from './visibleTimeout';
 import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
+import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -50,7 +53,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -190,6 +193,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
+  // The selection's reveal glide. A focus, minimap, zoom or fit-world move ends it, or what is left of it would be added
+  // on top. When a focus or minimap move is still running as the glide falls due (until `movingUntil`), the glide is dropped.
+  const revealGlide = useRef(0), movingUntil = useRef(0);
   const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
   const cancelZoom = () => {
     if (!zoomAnim.current) return;
@@ -197,6 +203,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     zoomAnim.current = null;
   };
   const [hover, setHover] = useState<Hover | null>(null);
+  // Where the mouse last was on the map: a move of the camera puts another tile under it without a pointer event.
+  const mouseAt = useRef<Point>({ x: 0, y: 0 });
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -272,17 +280,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const view: PlayerView | null = views ? views[seat] : null;
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
-  const [requested3d, request3d] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('map3d') === '1');
-  const [retry, setRetry] = useState(0);
+  const requested3d = useMapDisplay(s => s.enabled) && !shell;
+  const failed = useMapDisplay(s => s.failed);
+  useLayoutEffect(() => {
+    useMapDisplay.setState({ desktop: !shell });
+    return () => { useMapDisplay.setState({ desktop: false }); };
+  }, [shell]);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
       const mode = (e as CustomEvent<unknown>).detail;
-      if (mode === '3d') {
-        if (canvasRef.current?.dataset.mapStatus === 'failed') setRetry(n => n + 1);
-        request3d(true);
-      }
-      if (mode === '2d') request3d(false);
+      if (mode === '3d' || mode === '2d') chooseMap(mode, false);
     };
     window.addEventListener('legatum-map-mode', toggle);
     return () => window.removeEventListener('legatum-map-mode', toggle);
@@ -296,20 +304,25 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useLayoutEffect(() => {
     const canvas = canvasRef.current!;
     canvas.dataset.mapMode = '2d';
-    canvas.dataset.mapStatus = 'off';
-    if (!requested3d || viewer == null) return;
+    canvas.dataset.mapStatus = failed ? 'failed' : 'off';
+    // The uploaded frame times name the map the player is on. A start that never presents stays 2D.
+    if (!requested3d) setRendererMode('2d');
+    // Spelled out here so the bundler drops the import below from a build without 3D.
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !requested3d || viewer == null) return;
 
     // A fresh canvas per request prevents a late device callback from painting
     // another seat. Only a synchronous draw of the current frame can reveal it.
     const layer = document.createElement('canvas');
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-    let disposed = false;
+    const activation = new AbortController();
+    let disposed = false, shown = false;
     let renderer: import('./mapSurface').MapSurface | undefined;
     function retire(status: 'off' | 'failed') {
       if (disposed) return;
       disposed = true;
-      clearTimeout(timer);
+      activation.abort();
+      stopWaiting();
       surface.current = null;
       releaseSurfaceMarks();
       recordingGround.current = null;
@@ -319,14 +332,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       dirty.current = true;
       renderer?.dispose();
     }
-    const lost = () => retire('failed');
-    let timer = window.setTimeout(lost, 15000);
+    const lost = (reason: unknown) => {
+      if (disposed) return;
+      console.warn('3D map: back to 2D.', reason);
+      retire('failed');
+      mapFailed(shown ? 'running' : 'start');
+    };
+    // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
+    const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
+    let stopWaiting = startWaiting();
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
-      renderer = await createMapSurface(layer, lost);
+      renderer = await createMapSurface(layer, () => lost('The graphics device was lost'), activation.signal);
       if (disposed) { renderer.dispose(); return; }
       const active = renderer;
       surface.current = (input) => {
@@ -334,14 +354,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
         try { presented = active.draw(input); }
-        catch { lost(); return false; }
+        catch (error) { lost(error); return false; }
         if (disposed) return false;
         if (presented === 'defer' && layer.isConnected) return 'defer';
         if (presented !== true) {
           if (layer.isConnected) {
             recordingGround.current = null;
             layer.remove();
-            timer = window.setTimeout(lost, 15000);
+            stopWaiting = startWaiting();
             canvas.dataset.mapMode = '2d';
             canvas.dataset.mapStatus = 'loading';
           }
@@ -349,12 +369,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           return false;
         }
         if (!layer.isConnected) {
-          clearTimeout(timer);
+          shown = true;
+          stopWaiting();
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);
           recordingGround.current = composite;
           canvas.dataset.mapMode = '3d';
           canvas.dataset.mapStatus = 'active';
+          setRendererMode('3d');
         }
         return true;
       };
@@ -366,7 +388,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       try { compositeGround(ctx, layer); }
-      catch { lost(); }
+      catch (error) { lost(error); }
     };
     const recordingChanged = () => {
       dirty.current = true;
@@ -376,7 +398,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
       retire('off');
     };
-  }, [requested3d, client, seat, viewer, perspective, retry]);
+  }, [requested3d, client, seat, viewer, perspective, failed]);
 
   // Renderer switches preserve hit targets. Only a change of authority
   // invalidates them before the next draw.
@@ -674,11 +696,23 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
+    // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
     // In the phone shell: its floating parts (.m-fl) and the advisor's line, which stays in its slot there.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
+  };
+
+  // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view
+  // shows its name and meters too. `slack` is room for a report still sliding in. Null where no city stands.
+  const bannerRoom = (hex: Hex, zoom: number, room: number, slack = 10) => {
+    const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
+    if (!shown || !city) return null;
+    const banner = bannerReach(city, { ...frame.current, view: shown }, zoom);
+    // The report slides in 10 px as it opens, and is measured before it settles.
+    const reach = (px: number) => Math.max(room, px + slack);
+    return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
   };
 
   // The shell's chrome over the map, measured when target tags appear (and on a resize): tags keep out from under it.
@@ -702,6 +736,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   useEffect(() => {
     if (!focus) return;
+    cancelAnimationFrame(revealGlide.current);
     appliedSeq.current = focus.seq;
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
@@ -710,8 +745,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (r.width && r.height) {
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
+        const roomy = Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24);
+        const withBanner = bannerRoom(focus.hex, zoom, roomy);
         // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
-        const visible = visibleTilePoint(origin, Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24), bounds, obstacles)
+        const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
+          ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
         if (visible) p = { x: p.x + (origin.x - visible.x) / zoom, y: p.y + (origin.y - visible.y) / zoom };
       }
@@ -719,7 +757,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const start = { ...cam.current };
     const t0 = performance.now();
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 380);
+      const k = Math.min(1, Math.max(0, t - t0) / 380);
       const e = 1 - Math.pow(1 - k, 3);
       cam.current.x = start.x + (p.x - start.x) * e;
       cam.current.y = start.y + (p.y - start.y) * e;
@@ -731,7 +769,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       cam.current.x = p.x;
       cam.current.y = p.y;
       dirty.current = true;
-    } else focusAnimation.current = requestAnimationFrame(step);
+    } else {
+      movingUntil.current = t0 + 400;
+      focusAnimation.current = requestAnimationFrame(step);
+    }
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
 
@@ -739,7 +780,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!anim || still || !canvas) return;
-    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; } });
+    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; }, clearHover: () => setHover(null),
+      covers: () => { const game = canvas.closest('.game'); return game ? hudObstacles(canvas, game) : []; } });
   }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
@@ -748,6 +790,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const v = useGame.getState().views?.[useGame.getState().seat];
     if (!v || !size.current.w || !size.current.h) return;
     cancelAnimationFrame(focusAnimation.current);
+    cancelAnimationFrame(revealGlide.current);
     const fitted = fitWorldCamera(worldBounds(v), size.current);
     cam.current.x = fitted.x;
     cam.current.y = fitted.y;
@@ -766,6 +809,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!at || !canvas || !game) return;
     let timer: ReturnType<typeof setTimeout>;
     const reveal = () => {
+      cancelAnimationFrame(revealGlide.current);
+      if (performance.now() < movingUntil.current) return;
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
@@ -778,11 +823,28 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A phone tap selects what is under the finger. While that tile is in view, keep it there, so the next tap
       // at the same spot reaches it again (a garrison first, then its city).
       if (phone && tile?.x === origin.x && tile.y === origin.y) return;
-      const visible = visibleTilePoint(origin, Math.max(100, HEX_SIZE * camera.zoom * 2.5), bounds, obstacles) ?? tile;
+      const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
+      // A city: its banner and the tiles around it, or else its banner and its own tile.
+      const banner = (room: number) => {
+        const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room, 0);
+        return margin && visibleTilePoint(origin, margin, bounds, obstacles);
+      };
+      const visible = banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
-      camera.x += (origin.x - visible.x) / camera.zoom;
-      camera.y += (origin.y - visible.y) / camera.zoom;
-      dirty.current = true;
+      const dx = (origin.x - visible.x) / camera.zoom, dy = (origin.y - visible.y) / camera.zoom;
+      if (!dx && !dy) return;
+      // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
+      const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
+      let done = 0;
+      const step = (t: number) => {
+        const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = 1 - (1 - k) ** 3;
+        camera.x += dx * (ease - done);
+        camera.y += dy * (ease - done);
+        done = ease;
+        dirty.current = true;
+        if (k < 1) revealGlide.current = requestAnimationFrame(step);
+      };
+      step(t0);
     };
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
     const observer = new ResizeObserver(schedule);
@@ -797,8 +859,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     });
     if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
-    const cancel = () => clearTimeout(timer);
-    // A player already moving the mouse to the next click keeps the map still under the cursor.
+    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(revealGlide.current); };
+    // A player already moving the mouse to the next click keeps the map still under the cursor, a glide under way included.
     let aimFrom: Point | null = null;
     const aim = (e: PointerEvent) => {
       aimFrom ??= { x: e.clientX, y: e.clientY };
@@ -810,7 +872,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
-      clearTimeout(timer); observer.disconnect(); swaps.disconnect();
+      cancel(); observer.disconnect(); swaps.disconnect();
       canvas.removeEventListener('pointermove', aim);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);
@@ -823,7 +885,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const moment = celebration.active;
     if (moment?.tier !== 'legendary' || !moment.at) return;
-    const world = hexToPixel(moment.at, HEX_SIZE);
+    const at = moment.at, world = hexToPixel(at, HEX_SIZE);
     let measureFrame = 0;
     const reveal = () => {
       const canvas = canvasRef.current, game = canvas?.closest('.game');
@@ -833,8 +895,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       cancelAnimationFrame(focusAnimation.current);
       const start = { ...cam.current };
       const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
-      const visible = visibleTilePoint(origin, Math.max(48, HEX_SIZE * start.zoom + 24),
-        { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, hudObstacles(canvas, game));
+      const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
+      const roomy = Math.max(48, HEX_SIZE * start.zoom + 24), withBanner = bannerRoom(at, start.zoom, roomy);
+      const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles)) ?? visibleTilePoint(origin, roomy, bounds, obstacles);
       if (!visible) return;
       const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
       if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
@@ -976,6 +1039,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       center: (x, y, smooth) => {
         cancelZoom();
         cancelAnimationFrame(focusAnimation.current);
+        cancelAnimationFrame(revealGlide.current);
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
           cam.current.x = x;
           cam.current.y = y;
@@ -991,8 +1055,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         }
         const t0 = performance.now();
         const dur = 200;
+        movingUntil.current = t0 + dur + 20;
         const step = (now: number) => {
-          const k = Math.min(1, (now - t0) / dur);
+          const k = Math.min(1, Math.max(0, now - t0) / dur);
           const e = 1 - Math.pow(1 - k, 3);
           cam.current.x = from.x + (x - from.x) * e;
           cam.current.y = from.y + (y - from.y) * e;
@@ -1036,7 +1101,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it. Its floating
     // chrome (.m-fl) keeps the rose out from under it: the Turn medallion and a notice are corner pieces it may step up
     // past; a tray or sheet fades it (#2131).
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+    // The seat bar by its two groups, as in `hudObstacles`.
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
@@ -1058,6 +1124,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let lastFonts = -1;
     let reported = '';
     let lastCam = { x: NaN, y: NaN, zoom: NaN };
+    let settled: ReturnType<typeof setTimeout> | undefined;
     let hadFullMotion = false;
     let lastIdle = -Infinity;
     // The selection ring as the last frame drew it, and the clock of the last frame that drew more than the ring.
@@ -1330,7 +1397,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,
-        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
+        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
         ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
@@ -1415,6 +1482,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (camMoved) {
         lastCam = { x: c.x, y: c.y, zoom: c.zoom };
         placeInspector.current?.();
+        // Once the camera rests, the hover card, route preview and hover mark follow what is now under a still mouse.
+        clearTimeout(settled);
+        settled = setTimeout(() => setHover((h) => h && { hex: targetAtScreen(mouseAt.current.x, mouseAt.current.y) }), 120);
       }
       // Terrain chunks still rendering, or fonts and icons arriving: keep drawing.
       // A clipped frame that finished a chunk, or settled on another zoom level, has shown it in its boxes only.
@@ -1443,6 +1513,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return () => {
       paintRecording.current = null;
       cancelAnimationFrame(raf);
+      clearTimeout(settled);
       canvas.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
@@ -1522,6 +1593,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
     cancelAnimationFrame(focusAnimation.current);
+    cancelAnimationFrame(revealGlide.current);
     const base = zoomAnim.current?.target ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
@@ -1705,9 +1777,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
   };
 
-  // The map re-renders (and redraws) only when the hovered tile changes, never for each pixel the mouse
-  // moves inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
+  // A mouse move re-renders (and redraws) the map only when the hovered tile changes, never for each pixel
+  // inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
   const updateMouseHover = (point: Point) => {
+    mouseAt.current = point;
     const h = targetAtScreen(point.x, point.y);
     if (!hover || !hexEq(hover.hex, h)) setHover({ hex: h });
   };

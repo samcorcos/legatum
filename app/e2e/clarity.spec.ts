@@ -127,6 +127,8 @@ for (const viewport of VIEWPORTS) {
       // Inspect the era card with the longest forecast (Writing: a building with city forecasts).
       await page.locator('.tree-node[data-tech="Writing"]').click();
       await page.getByText('Build and upgrade forecasts', { exact: true }).click();
+      // Lines in a closed section still have a box, so open it: the check below reads the last line.
+      await page.locator('.research-detail').getByText('City forecasts', { exact: true }).click();
       const inDialog = async (selector: string) => {
         const r = await rectOf(page, selector);
         expect(r.top, `${selector} inside the dialog`).toBeGreaterThanOrEqual(dialog.top);

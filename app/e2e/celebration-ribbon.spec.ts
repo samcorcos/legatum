@@ -28,7 +28,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe(`Desktop
     for (const action of ['dismiss', 'escape', 'map']) {
       await stageHallReport(page, [{ type: 'CityCaptured', city: city.id, from: 1, to: 0 }]);
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
-      await expect(card).toContainText('Captured from Mongols');
+      await expect(card).toContainText('Captured from the Mongols');
       if (action === 'dismiss') {
         expect(await ribbon.boundingBox()).toEqual(bounds);
         await page.screenshot({ path: info.outputPath('celebration.png'), animations: 'disabled' });
@@ -40,7 +40,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe(`Desktop
         expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().focus?.hex)).toEqual(city.pos);
       }
       await expect(card).toHaveCount(0);
-      await expect(page.locator('.report')).toContainText('You captured Sarai from Mongols');
+      await expect(page.locator('.report')).toContainText('You captured Sarai from the Mongols');
     }
   });
 });

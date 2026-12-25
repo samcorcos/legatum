@@ -33,6 +33,12 @@
 .m-save .m-portrait { width: 40px; height: 40px; }
 :root .m-row.m-save .m-x { position: relative; width: 36px; height: 36px; min-width: 36px; min-height: 36px; margin: 0 0 0 4px; }
 .m-save .m-x::before { inset: -4px; }
+/* Off while a game loads, as faded as the rows that wait. */
+.m-save .m-x:disabled { opacity: .55; cursor: default; }
+/* The game being opened stays at full strength, so it stands out from the rows that wait for it. */
+.m-save .m-save-go.loading:disabled { opacity: 1; }
+/* Its chevron fades with the others: the row can't be tapped while it loads. */
+.m-save .m-save-go.loading:disabled .m-chev { opacity: .55; }
 .m-save .m-x.armed { background: var(--bad); color: var(--spend-ink); }
 .m-save.armed .m-row-text small { color: var(--bad); font-weight: 600; }
 .m-save-turn { white-space: nowrap; }

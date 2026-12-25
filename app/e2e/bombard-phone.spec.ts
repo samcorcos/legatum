@@ -46,7 +46,7 @@ test('an Archer tapping an empty fallen city gets a strip that says it kills 1 p
   await start(page);
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), fx.archer);
   await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
-  await page.waitForTimeout(600); // the map's reveal glide settles first
+  await page.waitForTimeout(900); // the map's reveal glide settles first
   const at = await centre(page, fx.openPos);
   await page.touchscreen.tap(at.x, at.y);
   const strip = page.getByTestId('forecast-strip');

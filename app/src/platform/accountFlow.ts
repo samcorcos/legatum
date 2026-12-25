@@ -1,6 +1,6 @@
 // Signing in and the account's synced games: the steps both the desktop dialog (ui/AccountDialog.tsx) and the phone
 // page (mobile/pages/AccountPage.tsx) take. No markup here: each side draws the same state its own way.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FACTION_INFO, factionName } from '../data';
 import type { SaveFile } from '../store';
 import type { Faction } from '../types';
@@ -12,6 +12,7 @@ import {
   importLocalSaveToAccount,
   refreshCloudSaves,
   requestSignInCode,
+  signOut as endSession,
   useAccount,
   verifySignInCode,
   type AccountSnapshot,
@@ -146,6 +147,16 @@ export function useUnsyncedGame() {
   return [game, setGame] as const;
 }
 
+/** A busy button is disabled, and a finished step's field goes: either way the browser drops the keyboard's focus.
+ *  When the wait ends, it goes to `target`, the control that stays. */
+export function useFocusAfterWait(busy: boolean, target: RefObject<HTMLElement | null>) {
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waited.current && !busy && document.activeElement === document.body) target.current?.focus({ preventScroll: true });
+    waited.current = busy;
+  }, [busy, target]);
+}
+
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
 export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; onHostSave?: (save: SaveFile) => void }) {
   const account = useAccount();
@@ -156,11 +167,14 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resumingId, setResumingId] = useState<string | null>(null);
+  // The synced game being opened. Signing out here forgets it, so its download, ending later, says nothing.
+  const opening = useRef<CloudSaveSummary | null>(null);
   const [importable, setImportable] = useUnsyncedGame();
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { if (session) void refreshCloudSaves(); }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Signed out while a game was downloading: nothing here waits for it any more, so Back works at once.
+  useEffect(() => { if (session) void refreshCloudSaves(); else setResumingId(null); }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCode = async () => {
     if (!email.trim()) return setError(EMAIL_MISSING);
@@ -189,15 +203,19 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const changeEmail = () => { setStep('email'); setCode(''); setError(null); };
 
   const resume = async (summary: CloudSaveSummary) => {
+    opening.current = summary;
     setResumingId(summary.campaignId);
     setError(null);
     const result = await openCloudSave(summary, {
       onHostSave: onHostSave ? (save) => { onClose(); onHostSave(save); } : undefined,
     });
+    if (!result.ok && opening.current !== summary) return;
     setResumingId(null);
     if (result.ok) onClose();
-    else setError(result.error);
+    else if (result.signedOut !== 'player') setError(result.error);
   };
+
+  const signOut = () => { opening.current = null; void endSession(); };
 
   const importLocal = async () => {
     if (!importable) return;
@@ -222,11 +240,12 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     const res = await deleteAccount();
     setBusy(false);
     if (!res.ok) { setError(res.error); return false; }
+    opening.current = null;
     return true;
   };
 
   return {
     ...account, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error,
-    sendCode, submitCode, changeEmail, resume, importLocal, removeSave, removeAccount,
+    sendCode, submitCode, changeEmail, resume, signOut, importLocal, removeSave, removeAccount,
   };
 }

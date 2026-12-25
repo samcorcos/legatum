@@ -635,30 +635,39 @@ mod tests {
             Some("Already at full health: nothing to heal.")
         );
         u.hp = 55;
-        u.resting_heal = Some(Breakdown {
-            total: 0,
-            parts: vec![("Closed foreign territory".into(), 0)],
-        });
+        u.resting_heal = Some(
+            Breakdown {
+                total: 0,
+                parts: vec![("Closed foreign territory".into(), 0)],
+            }
+            .into(),
+        );
         assert!(
             heal_blocker(&u)
                 .unwrap()
                 .starts_with("Closed foreign territory")
         );
         assert_eq!(turns_to_heal(&u), None);
-        u.resting_heal = Some(Breakdown {
-            total: 15,
-            parts: vec![("Home territory".into(), 15)],
-        });
+        u.resting_heal = Some(
+            Breakdown {
+                total: 15,
+                parts: vec![("Home territory".into(), 15)],
+            }
+            .into(),
+        );
         assert_eq!(heal_blocker(&u), None);
         assert_eq!(turns_to_heal(&u), Some(3));
         assert_eq!(
             heal_forecast(&u).as_deref(),
             Some("Heals 15 health a turn in your territory: full in 3 turns.")
         );
-        u.resting_heal = Some(Breakdown {
-            total: 25,
-            parts: vec![("Neutral land".into(), 10), ("Castrum".into(), 15)],
-        });
+        u.resting_heal = Some(
+            Breakdown {
+                total: 25,
+                parts: vec![("Neutral land".into(), 10), ("Castrum".into(), 15)],
+            }
+            .into(),
+        );
         assert_eq!(
             heal_forecast(&u).as_deref(),
             Some("Heals 25 health a turn here (Neutral land +10, Castrum +15): full in 2 turns.")

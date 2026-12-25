@@ -151,7 +151,15 @@ pub fn is_score_game(view: &PlayerView) -> bool {
 /// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
 /// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
-    let score_game = is_score_game(view);
+    ranked_race(view, is_score_game(view))
+}
+
+/// The race by VP in every game, a score game too: what the Age score check ranks by (TS `buildVpModel`).
+pub fn vp_race(view: &PlayerView) -> Vec<RaceTeam> {
+    ranked_race(view, false)
+}
+
+fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
         s.members
             .iter()
@@ -555,12 +563,17 @@ pub fn uses_gold(view: &PlayerView) -> bool {
     !no_gold(view, view.me)
 }
 
+/// The orders declare War on `team` this turn, whenever that War starts.
+pub fn war_queued(orders: &[Order], team: TeamId) -> bool {
+    orders
+        .iter()
+        .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
+}
+
 /// TS `warQueuedNow`: War on `team` is queued and starts this turn, so attacks on them land.
 pub fn war_queued_now(view: &PlayerView, orders: &[Order], team: TeamId) -> bool {
     war_declaration(view, team).is_ok_and(|a| a.effective_turn == view.turn)
-        && orders
-            .iter()
-            .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
+        && war_queued(orders, team)
 }
 
 /// TS `queuedWarTeams`: the teams this turn's queued War declarations put at War before the attacks resolve (#2099):

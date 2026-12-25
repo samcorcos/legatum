@@ -200,7 +200,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const native = core.view(0).cities.find((c) => c.id === b.id)!.detail!.yields;
     (expect(cityYields(s, b)).toMatchSnapshot(), void (native));
     const loss = Math.min(100, (distance - RULES.indiaCapitalRadius) * RULES.indiaYieldPercentPerHex);
-    expect(native.sources.some((x) => x.label === `Corruption: ${distance} tiles from the capital (-${loss}%)`)).toBe(distance > 4);
+    expect(native.sources.some((x) => x.label === `Corruption: ${distance} tiles from the capital (−${loss}%)`)).toBe(distance > 4);
     expect(native.sources.find((x) => x.label === 'India network')?.yields).toEqual({ food: 1, production: 0, gold: 0, science: 0 }); // Population is territory: the city network adds Food.
   });
 

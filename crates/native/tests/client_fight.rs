@@ -86,6 +86,21 @@ fn an_attack_on_a_city_shows_both_sides_with_pictures_and_walls() {
     }
 }
 
+#[test]
+fn a_barbarian_defender_is_drawn_as_a_raider() {
+    let camp = Hex::from_offset(9, 6);
+    let (mut s, _, _) = staged(true, Hex::from_offset(8, 6), |state| {
+        spawn_unit(state, PlayerId::BARBARIAN, UnitKind::Pikeman, camp);
+    });
+    let snap = call(&mut s, json!({"m": "tap", "hex": camp}));
+    let f = &snap["preview"]["forecast"];
+    assert_eq!(
+        f["them_picture"]["art"], "units/barbarian-pikeman-256.png",
+        "{f}"
+    );
+    assert_eq!(f["you_picture"]["art"], "units/spearman-256.png");
+}
+
 /// The page that offers War on a city at Peace shows the same fight as an attack on it at War: the core opens the War
 /// before the attack, so the city's shot falls on the attacker either way.
 #[test]
@@ -122,6 +137,75 @@ fn the_war_page_names_a_people_with_the() {
     });
     let snap = call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
     assert_eq!(snap["war_prompt"]["empire"], "the Inca", "{snap}");
+}
+
+/// War needs no contact, so a city in the fog offers it before you have met its owner: the page never says whose it is,
+/// and neither does the line about the ally who would defend it (#2805).
+#[test]
+fn the_war_page_never_names_an_empire_not_met() {
+    use legatum_core::diplomacy::RelationState;
+    let mut setup = GameSetup::standard(2, [Faction::Switzerland, Faction::Byzantium]);
+    setup.players[1].is_human = false;
+    (setup.width, setup.height) = (24, 16);
+    let mut state: GameState = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    let ally = PlayerId(3);
+    state.players[usize::from(FOE.0)].faction = Faction::Inca;
+    state.players[usize::from(ally.0)].faction = Faction::Mongols;
+    let to = Hex::from_offset(18, 6);
+    for (owner, pos) in [
+        (ME, Hex::from_offset(3, 4)),
+        (FOE, to),
+        (ally, Hex::from_offset(18, 12)),
+    ] {
+        let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
+        legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new()).unwrap();
+    }
+    let unit = spawn_unit(&mut state, ME, UnitKind::Spearman, Hex::from_offset(6, 6));
+    let them = [state.team_of(FOE), state.team_of(ally)];
+    for r in &mut state.diplomacy.as_mut().unwrap().relations {
+        if them.contains(&r.a) && them.contains(&r.b) {
+            r.state = RelationState::Alliance;
+            r.security = Some(legatum_core::diplomacy::SecurityTreaty {
+                id: 1,
+                started_turn: 0,
+                protected_until: 0,
+                coalition_target: None,
+            });
+        }
+    }
+    legatum_core::visibility::update_explored(&mut state);
+    legatum_core::visibility::reveal_all_to_team(&mut state, ME);
+    let mut save = serde_json::to_value(&state).unwrap();
+    save["save_version"] = json!(legatum_core::RULES_VERSION);
+    let mut s = ClientSession::load(&save.to_string()).unwrap();
+    call(&mut s, json!({"m": "plan_ahead", "on": false}));
+    call(&mut s, json!({"m": "select_unit", "unit": unit.0}));
+    let snap = call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
+    let prompt = &snap["war_prompt"];
+    assert_eq!(prompt["empire"], "an unknown empire", "{snap}");
+    assert_eq!(
+        prompt["lines"],
+        json!(["An unknown empire would defend them and be at War with you."])
+    );
+    for name in ["Inca", "Mongol"] {
+        assert!(!prompt.to_string().contains(name), "{prompt}");
+    }
+}
+
+/// Their own page does too, on its queued War (#2883).
+#[test]
+fn an_empires_page_names_a_people_with_the() {
+    let (_, _, to) = at_their_city(false);
+    let (mut s, ..) = staged(false, to.neighbor(3), |s| {
+        s.players[usize::from(FOE.0)].faction = Faction::Inca;
+    });
+    let team = legatum_core::TeamId(1);
+    call(&mut s, json!({"m": "open_empire", "team": team}));
+    let snap = call(&mut s, json!({"m": "declare_war", "team": team}));
+    let page = &snap["empire"];
+    assert_eq!(page["name"], "Inca", "the page's title has no article");
+    let line = "War on the Inca when you end the turn.";
+    assert_eq!(page["war"]["queued_line"], line, "{page}");
 }
 
 /// An attack that cannot arrive this turn claims no fight, at War or while it asks to declare one (#1551).

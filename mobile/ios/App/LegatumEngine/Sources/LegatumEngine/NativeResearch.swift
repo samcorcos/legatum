@@ -8,6 +8,8 @@ import SwiftUI
 
 struct ResearchPageInfo: Decodable {
     let science: Int
+    /// Where it comes from; none while nothing gives any.
+    let sources: GoldSum?
     let known: Int
     let total: Int
     let now: ResearchNow?
@@ -257,6 +259,7 @@ private struct ResearchList: View {
     /// The eras the player folded or unfolded, over how the session sent them.
     @State private var unfolded: [Int: Bool] = [:]
     @State private var knownOpen = false
+    @State private var sourcesOpen = false
     /// The advisor's pick the list last scrolled to.
     @State private var revealed: String?
 
@@ -288,6 +291,12 @@ private struct ResearchList: View {
                         .rowGroup()
                 }
                 if !page.knownEras.isEmpty { finished }
+                if let sources = page.sources {
+                    VStack(alignment: .leading, spacing: 8) {
+                        fold(sources.title, sources.total.value, open: sourcesOpen) { sourcesOpen.toggle() }
+                        if sourcesOpen { GoldSumTable(sum: sources) }
+                    }
+                }
             } dock: {
                 VStack(spacing: 8) {
                     if let notice { ResearchNotice(text: notice) }

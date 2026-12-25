@@ -7,6 +7,7 @@
 //! rule `SetResearchQueue` is checked against. Swift draws the page (`NativeResearch.swift`). A child module of the
 //! session, like `economy.rs`, so it reads the session's state without widening it.
 
+use super::this_turn::{Sum, sum};
 use super::{ClientSession, Named, Picker};
 use crate::art::{Picture, benefits, large, tech_art};
 use legatum_client::age_cards::{Status, age_cards};
@@ -157,6 +158,8 @@ pub struct TechDetail {
 pub struct ResearchPage {
     /// Science a turn.
     pub science: i32,
+    /// Where it comes from; None while nothing gives any.
+    pub sources: Option<Sum>,
     pub known: usize,
     pub total: usize,
     pub now: Option<Now>,
@@ -477,6 +480,19 @@ fn unlock_note(u: &TechUnlock, faction: Faction) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
+/// Everything `tech` gives, the most worth wanting first.
+pub(super) fn gifts(view: &PlayerView, tech: TechId) -> Vec<Gift> {
+    let faction = view.faction_of(view.me);
+    benefits(&view.research.unlocks, tech, faction)
+        .into_iter()
+        .map(|b| Gift {
+            note: b.unlock.and_then(|u| unlock_note(u, faction)),
+            line: b.line,
+            art: b.art,
+        })
+        .collect()
+}
+
 fn detail(
     f: &Forecast,
     queue: &[TechId],
@@ -486,7 +502,6 @@ fn detail(
     let view = f.view;
     let o = option(view, tech)?;
     let (state, order) = state_of(view, queue, o);
-    let faction = view.faction_of(view.me);
     let or_none = |turns: Option<i32>, words: &dyn Fn(i32) -> String| {
         turns.map_or_else(|| NO_SCIENCE.to_string(), words)
     };
@@ -555,14 +570,7 @@ fn detail(
         needs: needs(&o.missing_prerequisites),
         older: older_text(older.len()),
         older_needs: needs(&older),
-        gives: benefits(&view.research.unlocks, tech, faction)
-            .into_iter()
-            .map(|b| Gift {
-                note: b.unlock.and_then(|u| unlock_note(u, faction)),
-                line: b.line,
-                art: b.art,
-            })
-            .collect(),
+        gives: gifts(view, tech),
         can_research: play && order.is_none(),
         can_queue: play && order.is_none() && !queue.is_empty(),
         can_go_first: queued && order != Some(1) && o.researchable,
@@ -698,6 +706,10 @@ fn research_page(
     let (known_eras, eras) = eras.into_iter().partition(|e| e.known == e.total);
     ResearchPage {
         science: f.science,
+        sources: {
+            let b = &view.economy.science_per_turn;
+            (!b.parts.is_empty()).then(|| sum("Science per turn", b))
+        },
         known,
         total,
         now,
@@ -799,6 +811,24 @@ mod tests {
 
     fn queue(page: &ResearchPage) -> Vec<TechId> {
         page.queue.iter().map(|c| c.tech).collect()
+    }
+
+    /// The page says where its Science comes from, and the lines add up to the figure in its heading.
+    #[test]
+    fn science_is_shown_by_source() {
+        let save = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../wasm/tests/fixtures/saves/p894-rects-t36.current.legatum");
+        let mut s = ClientSession::load(&std::fs::read_to_string(save).unwrap()).unwrap();
+        let page = call(&mut s, json!({ "m": "open_research" }))
+            .research_page
+            .unwrap();
+        let science = &s.player_view().economy.science_per_turn;
+        let sources = page.sources.expect("this empire makes Science");
+        assert_eq!(sources.total.value, page.science.to_string());
+        let labels: Vec<&str> = sources.rows.iter().map(|r| r.label.as_str()).collect();
+        let parts: Vec<&str> = science.parts.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(!labels.is_empty());
+        assert_eq!(labels, parts);
     }
 
     /// Research puts a technology first and keeps the queue behind it; + Queue adds at the end.

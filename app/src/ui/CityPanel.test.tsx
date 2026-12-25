@@ -48,6 +48,18 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
+it("a rival city's header says 'the' before a people", async () => {
+  const { city, view } = await renderCity();
+  const header = (faction: Faction) => {
+    const players = view.players.map((p) => (p.id === 1 ? { ...p, faction } : p));
+    const seen = { ...view, players, diplomacy: { ...view.diplomacy, met: [0, 1] } };
+    act(() => root.render(<CityPanel city={{ ...city, owner: 1, detail: null } as typeof city} view={seen} />));
+    return container.textContent!.replace(/\s+/g, ' ');
+  };
+  expect(header('Celts')).toMatch(/(Capital|City) of the .{0,4}Celts/);
+  expect(header('Rome')).toMatch(/(Capital|City) of (?!the).{0,4}Rome/);
+});
+
 it('hides the Raze section on a captured original capital', async () => {
   const { city, view } = await renderCity('Switzerland', undefined, 2);
   city.detail!.captured = true;
@@ -1291,10 +1303,11 @@ it.each([
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
-  expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
-  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(greatWorkRules(faction)).toContain(`half the ${buildYield} you put in becomes Gold`);
   expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
+  // The hint says "once in the world" for every card, and its mark shows it has a tooltip.
+  expect(section.querySelector('.hint .hint-tip-mark')).not.toBeNull();
+  for (const card of section.querySelectorAll('.production-choice')) expect(card.textContent).not.toContain('one in the world');
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
@@ -1306,8 +1319,8 @@ it.each([
 });
 
 it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
-  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
-  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
+  expect(greatWorkRules('Inca')).toContain('you lose the Production you put in');
+  expect(greatWorkRules('Inca')).not.toContain('Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {

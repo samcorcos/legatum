@@ -362,7 +362,7 @@ impl Planner<'_> {
                 .iter()
                 .any(|c| !c.owner.is_barbarian() && near_home(c.pos))
             || self.ctx.own_cities.iter().any(|home| {
-                home.pos.within(6).into_iter().any(|h| {
+                home.pos.within_iter(6).any(|h| {
                     v.tile(h).is_some_and(|t| {
                         t.explored
                             && t.owner

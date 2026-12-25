@@ -554,14 +554,25 @@ fn d_at_war(relations: &[Relation], a: TeamId, b: TeamId) -> bool {
 /// The pact a view shows: the standing pact, or an empty one against the race panel's target
 /// that the viewer may start. `None` when there is neither.
 pub fn view(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Option<PactView> {
+    view_with_target(state, d, me, None)
+}
+
+pub(crate) fn view_with_target(
+    state: &GameState,
+    d: &DiplomacyState,
+    me: PlayerId,
+    cached_target: Option<Option<TeamId>>,
+) -> Option<PactView> {
     let team = state.team_of(me);
     let pact = d.pact.clone().or_else(|| {
-        pact_target(state).map(|target| CoalitionPact {
-            target,
-            members: BTreeMap::new(),
-            formed_turn: state.turn,
-            launched: None,
-        })
+        cached_target
+            .unwrap_or_else(|| pact_target(state))
+            .map(|target| CoalitionPact {
+                target,
+                members: BTreeMap::new(),
+                formed_turn: state.turn,
+                launched: None,
+            })
     })?;
     let join_blocked = if pact.members.contains_key(&team) {
         None

@@ -16,6 +16,11 @@ it('distinguishes routine plans from situational advice', () => {
   expect(controls).toContain('If the problem is still there, the same advice can come back later, with a longer wait each time.');
 });
 
+it('says that a new game or a saved file asks before replacing the saved game', () => {
+  const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  expect(controls).toContain('Starting a new game or opening a saved file asks before replacing your saved game.');
+});
+
 it('explains Peace, Alliance and War with Gold costs from the core snapshot', () => {
   const start = renderToStaticMarkup(<GuideContent section="start" />);
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
@@ -295,6 +300,14 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
   for (const gone of ['Monument', 'Patrons', 'Prosperity', 'Frontier', 'Dominion', 'Veterans', 'hold the card', 'holding']) {
     expect(ages).not.toContain(gone);
   }
+});
+
+it('lists the nine world wonders one per line, in era order', () => {
+  const doc = document.createElement('div');
+  doc.innerHTML = renderToStaticMarkup(<GuideContent section="victory" />);
+  const lines = [...doc.querySelectorAll('[data-testid="guide-wonder-list"] li')].map(li => li.textContent ?? '');
+  expect(lines.map(l => l.split(':')[0])).toEqual(['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Machine Age', 'World War', 'Modern', 'Future']);
+  expect(lines[2]).toBe('Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca).');
 });
 
 it('says barbarian guns fire over terrain once camps know Steel', () => {

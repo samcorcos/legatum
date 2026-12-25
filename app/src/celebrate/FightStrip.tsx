@@ -52,6 +52,30 @@ export function useReplayPlaying(): boolean {
   return useFightsPlaying() && replay;
 }
 
+/** How long after a click on Skip, and how near it, a second press is the same double click. */
+const DOUBLE_MS = 500, DOUBLE_PX = 24;
+
+/**
+ * Skip leaves as it is clicked, so the second press of a double click would land on what takes its place: the report's
+ * Close, a rival's portrait, the map (#2428). That press does nothing.
+ */
+function swallowSecondClick({ clientX, clientY }: { clientX: number; clientY: number }) {
+  const types = ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'mouseup', 'click'] as const;
+  const stop = () => { clearTimeout(timer); types.forEach((t) => window.removeEventListener(t, swallow, true)); };
+  let held = false;
+  const swallow = (e: MouseEvent) => {
+    // However long the second press is held, its click comes just after it is let go.
+    if (held && (e.type === 'pointerup' || e.type === 'pointercancel')) { held = false; timer = setTimeout(stop, DOUBLE_MS); }
+    if (Math.hypot(e.clientX - clientX, e.clientY - clientY) > DOUBLE_PX) return;
+    if (e.type === 'pointerdown') { held = true; clearTimeout(timer); }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'click') stop();
+  };
+  let timer = setTimeout(stop, DOUBLE_MS);
+  types.forEach((t) => window.addEventListener(t, swallow, true));
+}
+
 /**
  * The engagement queue's playback strip (#2097 Part 2): what is hitting you, "n of m" and Skip, while your
  * fights play one at a time. Skip, Esc or a click on the map ends the queue (what is left plays at once). Nothing
@@ -81,6 +105,6 @@ export function FightStrip({ phone = false }: { phone?: boolean }) {
   return <div className={`fight-strip${b.loss ? ' loss' : ''}${phone ? ' phone' : ''}`} role="status" data-testid="fight-strip">
     <span className="fight-strip-what">{b.label ?? 'Your fight'}</span>
     {of && <span className="fight-strip-count">{of}</span>}
-    <button type="button" className="btn fight-strip-skip" onClick={() => useGame.getState().skipFights()}>Skip{!touch && <> <span className="kbd">Esc</span></>}</button>
+    <button type="button" className="btn fight-strip-skip" onClick={(e) => { if (e.detail) swallowSecondClick(e); useGame.getState().skipFights(); }}>Skip{!touch && <> <span className="kbd">Esc</span></>}</button>
   </div>;
 }

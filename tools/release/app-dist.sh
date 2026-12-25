@@ -8,7 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ "${1:-}" != --art-only ]; then
-scripts/build-web.sh "$@"
+# The 3D map is for the website only, whatever the shell has set.
+LEGATUM_WEB_MAP=0 scripts/build-web.sh "$@"
 # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
 rm -rf app/dist/media app/dist/_headers app/dist/404.html
 # Every engine the apps use reads .woff2, so the web build's .woff fallbacks would only ship each face a second time.

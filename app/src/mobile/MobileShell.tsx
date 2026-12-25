@@ -2,7 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { useActivePlayClock, useCelebration, useStoryHolds, useStoryWaits } from './shared';
+import { useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
@@ -45,6 +45,7 @@ export default function MobileShell() {
   const [turnOpen, setTurnOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const loadFile = useLoadFromFile();
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
   // The Victory race and an empire's page cover the map and own the bottom surface (pages/race/RaceLayer.tsx).
@@ -197,7 +198,7 @@ export default function MobileShell() {
       {bottom === 'look' && city && <CityLookTray key={city.id} city={city} view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} />}
       {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? (watching ? 'Turn report' : 'This turn') : undefined} />}
-      {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
+      {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} onLoadFile={loadFile.pick} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
       {research && <ResearchPage />}
@@ -205,7 +206,8 @@ export default function MobileShell() {
       <FreeTechLayer view={view} />
       {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
       <PayLayer view={view} reduced={reduced} />
-      {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
+      {loadFile.question}
+      {menuDialog === 'settings' && <SettingsPage onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
       {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
       {/* The faction goal's confirm and a turn that will not finish are plates, never the desktop dialogs. */}

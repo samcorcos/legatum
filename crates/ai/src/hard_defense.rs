@@ -305,8 +305,7 @@ impl Planner<'_> {
                 .filter_map(|u| {
                     let dest = u
                         .pos
-                        .within(u.max_moves.max(1))
-                        .into_iter()
+                        .within_iter(u.max_moves.max(1))
                         .filter(|h| h.distance(city.pos) < u.pos.distance(city.pos))
                         .filter(|h| h.distance(city.pos) >= 1)
                         .filter(|h| {
@@ -773,7 +772,7 @@ impl Planner<'_> {
             {
                 continue;
             }
-            for h in u.pos.within(u.max_moves.max(u.range)) {
+            for h in u.pos.within_iter(u.max_moves.max(u.range)) {
                 if let Some(i) = v.index(h)
                     && (u.ranged > 0 && u.pos.distance(h) <= u.range || reachable(u, h))
                 {

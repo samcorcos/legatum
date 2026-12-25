@@ -1,5 +1,5 @@
 import { BUILDING_NAME, FACTION_GOAL, isGreatWork } from './data';
-import { empireTitle, unmetTeam } from './empires';
+import { nameIfMet, unmetTeam } from './empires';
 import { hexEq } from './hex';
 import type { CityView, Hex, PlayerView, TeamStanding } from './types';
 import { teamHold } from './vp';
@@ -73,5 +73,5 @@ export function captureHoldLine(view: PlayerView, city: CityView): string | null
   // The VP come before the name: "Rome · Rival 1 VP" ran the two together (#2696).
   // Two lines at most: a third cuts the hover card off at 1000x600 (e2e/strike-card-height.spec.ts).
   const effect = loss >= lossToReset(standing) ? 'Their countdown resets unless they score this turn.' : 'Their countdown continues.';
-  return `Capture takes ${loss} VP from ${empireTitle(view, standing.team)}, leaving ${standing.vp - loss} of ${standing.target}. ${effect}`;
+  return `Capture takes ${loss} VP from ${nameIfMet(view, standing.team)}, leaving ${standing.vp - loss} of ${standing.target}. ${effect}`;
 }

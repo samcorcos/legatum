@@ -4,12 +4,12 @@
 // screen (Make a deal), Quick deals (a price) and Offer Peace.
 import { useEffect, useRef, useState } from 'react';
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS } from '../deals';
-import { useDealDraft, type AddableResource, type DealVerdict, type SideResource } from '../dealDraft';
+import { kindReasons, useDealDraft, type AddableResource, type DealVerdict, type SideResource } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
 import { treatyDefinition } from '../treaties';
-import { pluralName, verbFor } from '../plural';
+import { pluralName, upperFirst, verbFor } from '../plural';
 import type { PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { Terms } from '../ui/DiplomacyPanel';
@@ -96,6 +96,8 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
 }) {
   const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, resources: initialResources });
   const { kind, gold, gpt, action, engineBlocked, blocked, deals } = d;
+  // A reason three or more agreements share is said once, under the row; any other stays on its own button.
+  const shared = kindReasons(d.kinds).filter((r) => r.kinds.length >= 3);
   const send = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const name = empireTitle(view, team);
@@ -121,14 +123,16 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
           <span id="dt-agreement-label" className="dt-label">Agreement</span>
           <div className="dt-kinds">
             {d.kinds.map(({ kind: k, why }) => {
+              const below = shared.some((r) => r.kinds.includes(k));
               return <button key={k} type="button" className={`dt-kind${kind === k ? ' on' : ''}`} aria-pressed={kind === k} disabled={!!why}
-                title={why ?? undefined} data-testid={`deal-kind-${k}`} onClick={() => d.setKind(k)}>
+                title={why ?? undefined} aria-describedby={below ? 'dt-kinds-why' : undefined} data-testid={`deal-kind-${k}`} onClick={() => d.setKind(k)}>
                 <TreatyEmblem kind={k} size={18} />
                 <span>{treatyLabel(k)}</span>
-                {why && <small className="dt-kind-why">{why}</small>}
+                {why && !below && <small className="dt-kind-why">{why}</small>}
               </button>;
             })}
           </div>
+          {shared.length > 0 && <p id="dt-kinds-why" className="dt-kinds-why" data-testid="deal-kinds-why">{shared.map((r) => r.text).join(' ')}</p>}
         </div>
 
         {deals ? <div className="dt-sides">
@@ -137,7 +141,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             onGold={gold < 0 ? null : (n) => d.setGold(n)} onGpt={gpt < 0 ? null : (n) => d.setGpt(n)}
             onResource={(r, n) => d.setResource(r, n)}
             startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))} />
-          <Side title={`${name} ${verbFor(name, 'give')}`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
+          <Side title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
             resources={d.theirs} addableResources={d.theirAddable}
             onGold={gold > 0 ? null : (n) => d.setGold(-n)} onGpt={gpt > 0 ? null : (n) => d.setGpt(-n)}
             onResource={(r, n) => d.setResource(r, -n)}
@@ -165,7 +169,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${d.answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!d.canAsk} onClick={d.takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {name} {pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {withThe(name)} {pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

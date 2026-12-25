@@ -408,6 +408,7 @@ mod purchase_scorer_tests {
         );
         v.economy.gold_per_turn.total = 36;
         let mut old = planner(&v, 0);
+        old.decisions.no_obsolete_unit_buys = 0;
         old.plan_door_defense();
         let mut new = planner(&v, 1);
         new.plan_door_defense();
@@ -1331,7 +1332,7 @@ impl Planner<'_> {
             scouts: 0,
             settler_pipeline: 0,
             relay_started: false,
-            sites: self.count_good_sites(4),
+            sites: -1,
         };
         for u in &ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
@@ -4063,7 +4064,7 @@ impl Planner<'_> {
             scouts: 0,
             settler_pipeline: 0,
             relay_started: false,
-            sites: self.count_good_sites(4),
+            sites: -1,
         };
         for u in &self.ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
@@ -4461,28 +4462,6 @@ impl Planner<'_> {
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
                     let time = opt.turns >= 0 && opt.turns + 24 < self.turns_remaining();
-                    // Any good site in the empire's reach counts, not only this city's
-                    // surroundings: the core city trains the Settler for the frontier.
-                    let best_site = self
-                        .ctx
-                        .site_score
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, score)| {
-                            let h = self.ctx.hex_at(i);
-                            score
-                                .map(|s| self.india_site_value(h, s))
-                                .filter(|s| *s >= self.decisions.settler_min_site_score)
-                                .filter(|_| {
-                                    self.ctx.own_cities.iter().any(|home| {
-                                        home.pos.distance(h)
-                                            <= self.decisions.settler_max_site_distance
-                                    }) && self.ctx.reachable(c.pos, h)
-                                        && !self.ctx.in_danger(h)
-                                })
-                        })
-                        .max();
-                    let room = best_site.is_some();
                     // Grow, invest, then export one citizen. The first colony is urgent;
                     // later settlers come from developed cities instead of resetting every
                     // new settlement to population one. Count the full pipeline.
@@ -4556,6 +4535,48 @@ impl Planner<'_> {
                     };
                     let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
                         && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
+                    let pipeline_ok = t.settler_pipeline < pipeline_limit;
+                    // When production tracing is off, skip expensive full-map settlement scoring
+                    // (`LazySites` + `count_good_sites`) if any cheap Settler gate already fails.
+                    if self.production_trace.is_none()
+                        && (threatened
+                            || local_siege
+                            || !pop_ok
+                            || !want
+                            || !time
+                            || !developed
+                            || !army_ok
+                            || !pipeline_ok)
+                    {
+                        return 0;
+                    }
+                    // Any good site in the empire's reach counts, not only this city's
+                    // surroundings: the core city trains the Settler for the frontier.
+                    let best_site = self
+                        .ctx
+                        .site_score
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, score)| {
+                            let h = self.ctx.hex_at(i);
+                            score
+                                .map(|s| self.india_site_value(h, s))
+                                .filter(|s| *s >= self.decisions.settler_min_site_score)
+                                .filter(|_| {
+                                    self.ctx.own_cities.iter().any(|home| {
+                                        home.pos.distance(h)
+                                            <= self.decisions.settler_max_site_distance
+                                    }) && self.ctx.reachable(c.pos, h)
+                                        && !self.ctx.in_danger(h)
+                                })
+                        })
+                        .max();
+                    let room = best_site.is_some();
+                    let sites = if t.sites < 0 {
+                        self.count_good_sites(4)
+                    } else {
+                        t.sites
+                    };
                     let mut gates = SettlerGates {
                         threatened,
                         pop_ok,
@@ -4564,8 +4585,8 @@ impl Planner<'_> {
                         room,
                         developed,
                         army_ok,
-                        sites_ok: t.sites > t.settler_pipeline,
-                        pipeline_ok: t.settler_pipeline < pipeline_limit,
+                        sites_ok: sites > t.settler_pipeline,
+                        pipeline_ok,
                         value: 0,
                     };
                     let value = if !threatened
@@ -7186,8 +7207,10 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
-                        || (self.faction == Faction::Switzerland
-                            && self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Hard
+                            && ((self.decisions.no_obsolete_unit_buys > 0
+                                && self.faction != Faction::Byzantium)
+                                || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
                             && self.difficulty == AiDifficulty::Hard
@@ -7316,8 +7339,10 @@ impl Planner<'_> {
                         return None;
                     };
                     if !is_military_unit(o.item)
-                        || (self.faction == Faction::Switzerland
-                            && self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Hard
+                            && ((self.decisions.no_obsolete_unit_buys > 0
+                                && self.faction != Faction::Byzantium)
+                                || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
                             !matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold)
@@ -11669,6 +11694,76 @@ mod coastal_fish_tests {
             1,
         );
         assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
+    }
+
+    #[test]
+    fn hard_no_obsolete_unit_buys_skips_ancient_spearman_in_medieval_era() {
+        use super::Tally;
+        use legatum_core::UnitKind;
+        let mut v = crate::fixture::ViewBuilder::new(16, 16)
+            .faction(Faction::Germany)
+            .city(0, crate::fixture::ME, crate::fixture::off(4, 4), 4)
+            .gold(800)
+            .build();
+        v.players[crate::fixture::ME.0 as usize].era = 3; // era 3 (Spearman tier <= 1, tier + 1 < 3)
+        if let Some(d) = v.cities[0].detail.as_mut() {
+            d.options.retain(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    }
+                )
+            });
+            for o in &mut d.options {
+                o.buy_cost = Some(100);
+                o.buy_block = None;
+            }
+        }
+        let run = |difficulty: AiDifficulty, gene: i32| {
+            let mut p = crate::scripted::Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                1,
+            );
+            p.difficulty = difficulty;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Germany, difficulty);
+            p.decisions.no_obsolete_unit_buys = gene;
+            let mut tally = Tally {
+                army: 1,
+                rangers: 0,
+                scouts: 0,
+                settler_pipeline: 0,
+                relay_started: false,
+                sites: 0,
+            };
+            p.buy_surplus_army(&mut tally, 0);
+            p.orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::BuyItem {
+                        item: ProductionItem::Unit {
+                            unit: UnitKind::Spearman
+                        },
+                        ..
+                    }
+                )
+            })
+        };
+        assert!(
+            !run(AiDifficulty::Hard, 1),
+            "Hard Germany with no_obsolete_unit_buys=1 must not buy Ancient Spearman in Medieval era"
+        );
+        assert!(
+            run(AiDifficulty::Hard, 0),
+            "Control (no_obsolete_unit_buys=0) preserves legacy surplus Spearman buy"
+        );
+        assert!(
+            run(AiDifficulty::Normal, 1),
+            "Normal difficulty remains unchanged"
+        );
     }
 }
 

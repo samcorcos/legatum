@@ -58,6 +58,26 @@ impl BitSet {
             .take_while(|&i| i < self.len)
     }
 
+    /// Set indices in `self` that are not set in `other`, in ascending order.
+    pub fn iter_ones_not_in<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = usize> + 'a {
+        self.words
+            .iter()
+            .enumerate()
+            .flat_map(move |(word_index, &word)| {
+                let mask = other.words.get(word_index).copied().unwrap_or(0);
+                let mut remaining = word & !mask;
+                std::iter::from_fn(move || {
+                    if remaining == 0 {
+                        return None;
+                    }
+                    let bit = remaining.trailing_zeros() as usize;
+                    remaining &= remaining - 1;
+                    Some(word_index * 64 + bit)
+                })
+            })
+            .take_while(|&i| i < self.len)
+    }
+
     pub fn count(&self) -> usize {
         self.words.iter().map(|w| w.count_ones() as usize).sum()
     }
@@ -137,5 +157,35 @@ mod tests {
             a.union_with(&b);
             assert_eq!(a, expected);
         }
+    }
+
+    #[test]
+    fn iter_ones_not_in_matches_difference_across_word_boundaries_and_padding() {
+        for len in [0, 1, 63, 64, 65, 128, 129, 3168] {
+            let mut a = BitSet::new(len);
+            let mut b = BitSet::new(len);
+            let mut rng = Rng::derive(len as u64, &[0xD1FF]);
+            for i in 0..len {
+                if rng.chance(40) {
+                    a.set(i);
+                }
+                if rng.chance(40) {
+                    b.set(i);
+                }
+            }
+            let expected: Vec<usize> = (0..len).filter(|&i| a.get(i) && !b.get(i)).collect();
+            assert_eq!(a.iter_ones_not_in(&b).collect::<Vec<_>>(), expected);
+        }
+        // Padding bits beyond `len` must never leak even when `other` has zeroed padding.
+        let padded: BitSet = serde_json::from_str(
+            r#"{"len":65,"words":[9223372036854775809,18446744073709551615]}"#,
+        )
+        .unwrap();
+        let mut mask = BitSet::new(65);
+        mask.set(63);
+        assert_eq!(
+            padded.iter_ones_not_in(&mask).collect::<Vec<_>>(),
+            vec![0, 64]
+        );
     }
 }

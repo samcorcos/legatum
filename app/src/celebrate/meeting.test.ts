@@ -68,7 +68,10 @@ describe('first contact', () => {
     expect(asTheirs("A city that is building doesn't grow: switch it to Grow to grow it.")).toBe("A city that is building doesn't grow.");
     expect(asTheirs('It lets you move, and if you win it costs you 5 Gold.')).toBe('It lets them move, and if they win it costs them 5 Gold.');
     for (const sheet of Object.values(FACTION_SHEETS)) for (const p of sheet.pairs) for (const line of [p.strength, p.price]) {
-      if (line) expect(asTheirs(line)).not.toMatch(/\b(you|your)\b/i);
+      if (!line) continue;
+      expect(asTheirs(line)).not.toMatch(/\b(you|your)\b/i);
+      // A "you" in the middle of a line becomes "them": "a unit you train" would read "a unit them train".
+      expect(asTheirs(line)).not.toMatch(/\bthem (have|own|train|buy|build|capture)\b/i);
     }
   });
 });

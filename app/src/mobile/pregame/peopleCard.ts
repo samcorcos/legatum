@@ -38,7 +38,7 @@ export function peopleCard(f: FactionChoice): PeopleCard {
   if (f === 'Random') {
     return {
       id: f, name: 'Random people', identity: 'A surprise', motto: null, beta: false,
-      note: 'You get any people except a beta one, chosen when the game begins.', strengths: [], price: null, goal: null,
+      note: 'Any people except a beta one, chosen when the game begins.', strengths: [], price: null, goal: null,
       play: 'Play a random people', choose: 'Choose a random people',
     };
   }

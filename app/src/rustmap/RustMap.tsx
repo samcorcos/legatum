@@ -50,14 +50,14 @@ const DOWNLOAD_MS = 120_000;
 /** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
 const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
-/** The panels a hover card and the rings' labels keep clear of: as MapCanvas's list, except that the seat bar is taken
- * by its drawn children here (its own box is a tall column down the right, open map and all). */
+/** The panels a hover card and the rings' labels keep clear of: the seat bar is taken by its drawn children
+ * (its own box is a tall column down the right, open map and all). */
 const PANELS = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
 
 /** The panels that can cover a tile, relative to the map (MapCanvas `hudObstacles`). */
 function hudObstacles(box: HTMLElement, game: Element, phone: boolean): Box[] {
   const r = box.getBoundingClientRect();
-  return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
+  return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
     .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
     .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
 }

@@ -44,7 +44,7 @@ describe('the victory race model', () => {
     view.players.filter((p) => p.id !== rival.id).forEach((p) => { p.faction = 'India'; });
     rival.capitals_taken = [[12, 'Rome']];
     const model = buildVpModel(view);
-    expect(model.byId.get(`capital-${rival.id}-12`)?.rule).toBe('Celts hold the original capital Rome: 1 VP while holding it');
+    expect(model.byId.get(`capital-${rival.id}-12`)?.rule).toBe('The Celts hold the original capital Rome: 1 VP while holding it');
   });
   it('feeds ledger columns in rank order, keeping teammates adjacent with one shared 20 VP target', async () => {
     const view = withV2(await eightEmpireView());
@@ -261,6 +261,14 @@ describe('the victory race model', () => {
       rival.vp_sources = rival.vp_sources.filter(([src]) => src.kind !== 'FactionGoal');
       india.vp_sources.push([{ kind: 'FactionGoal', of: india.id }, 2]);
       expect(diwanGoal(buildVpModel(view)).own).toBe('mine');
+    });
+
+    it('names a plural people that holds it with its "the" (#2883)', async () => {
+      const { view, india, rival, diwanGoal } = await setup();
+      view.players.filter((p) => p.faction === 'Mongols').forEach((p) => { p.faction = 'Sparta'; });
+      rival.faction = 'Mongols';
+      rival.vp_sources.push([{ kind: 'FactionGoal', of: india.id }, 2]);
+      expect(diwanGoal(buildVpModel(view)).holdNote).toBe('The Mongols hold the Imperial Diwan');
     });
   });
 });

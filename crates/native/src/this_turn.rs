@@ -10,6 +10,7 @@ use legatum_client::diplomacy::{is_score_game, race, verb_for};
 use legatum_client::pickers::unit_name;
 use legatum_client::plan::{Decision, next_unit_needing_orders};
 use legatum_client::purchase::spent_elsewhere;
+use legatum_client::report::{UNKNOWN_EMPIRE, cap, with_the};
 use legatum_core::types::Breakdown;
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, TeamId, UnitId, UnitKind};
@@ -177,7 +178,7 @@ fn turns(n: i32) -> String {
 }
 
 /// A sum as the web's `BreakdownTable`: the first line as it is, the others with their sign.
-fn sum(title: &str, b: &Breakdown) -> Sum {
+pub(super) fn sum(title: &str, b: &Breakdown) -> Sum {
     Sum {
         title: title.into(),
         rows: b
@@ -358,7 +359,12 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
         let who = if !r.you {
             let name = name(r);
             let wins = verb_for(&name, "win");
-            format!("{name} {wins}")
+            let holder = if r.unmet {
+                UNKNOWN_EMPIRE.into()
+            } else {
+                with_the(&name)
+            };
+            format!("{} {wins}", cap(&holder))
         } else if view.players.iter().filter(|p| p.team == view.team).count() > 1 {
             "Your team wins".into()
         } else {
@@ -569,7 +575,7 @@ impl ClientSession {
                 team, empire, what, ..
             } => NextCard {
                 kicker: what.clone(),
-                what: format!("Answer {empire}"),
+                what: format!("Answer {}", with_the(empire)),
                 picture: seal(view, *team),
             },
             Decision::Unit { id, .. } => unit(view.units.iter().find(|u| u.id == *id)?.kind),
@@ -835,7 +841,7 @@ mod tests {
         assert_eq!(bankruptcy_warning(&s.view), None);
     }
 
-    /// The countdown names its holder by the rules of grammar: "Mongols win", "Sparta wins", "Your team wins".
+    /// The countdown names its holder by the rules of grammar: "The Mongols win", "Sparta wins", "Your team wins".
     #[test]
     fn a_countdown_says_who_wins() {
         use legatum_core::view::{PlayerPublic, VictoryHold};
@@ -858,7 +864,7 @@ mod tests {
             (race.hold.unwrap(), race.spoken)
         };
         for (faction, words) in [
-            (Faction::Mongols, "; Mongols win in 4 turns"),
+            (Faction::Mongols, "; The Mongols win in 4 turns"),
             (Faction::Sparta, "; Sparta wins in 4 turns"),
         ] {
             let (hold, spoken) = say(&mut s, rival, &|p| {

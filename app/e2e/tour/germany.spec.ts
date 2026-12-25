@@ -88,7 +88,7 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await park(page);
     await shot(page, size, 'g08-city-with-foundry');
     await page.locator('[data-testid="city-yields"] .cp-yield').first().hover();
-    await expect(page.locator('.tip-bubble:not([hidden])')).toContainText('Industry: -2 Food (Workshop, Ruhr Foundry)');
+    await expect(page.locator('.tip-bubble:not([hidden])')).toContainText('Industry: −2 Food (Workshop, Ruhr Foundry)');
     await page.waitForTimeout(600);
     await shot(page, size, 'g09-city-food-hover');
     await page.locator('[data-testid="city-yields"] .cp-yield').nth(1).hover();
@@ -115,7 +115,7 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await selectThing(page, 'city', g.city.id);
     await expect(page.locator('.city-panel .cp-foot')).toContainText('Factory');
     await page.locator('[data-testid="city-yields"] .cp-yield').first().hover();
-    await expect(page.locator('.tip-bubble:not([hidden])')).toContainText('Industry: -3 Food (Workshop, Ruhr Foundry, Factory)');
+    await expect(page.locator('.tip-bubble:not([hidden])')).toContainText('Industry: −3 Food (Workshop, Ruhr Foundry, Factory)');
     await page.locator('.city-panel .cp-foot').scrollIntoViewIfNeeded();
     await park(page);
     await shot(page, size, 'g13-city-with-foundry-and-factory');

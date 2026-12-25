@@ -643,7 +643,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
   const bannerView = held?.size ? { ...view, cities: view.cities.map((c) => held.has(c.id) ? { ...c, owner: held.get(c.id)! } : c) } : view;
-  const focusOf = (c: CityView) => c.owner === view.me ? (inp.cityFocuses?.has(c.id) ? inp.cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
+  const focusOf = buildFocusOf(inp);
   const canCacheBanners = !held?.size && !moments?.hold.unscored.size;
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
   const { banners, bannerCovers, liftCovers } = (() => {
@@ -830,11 +830,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   }
 
   // The aircraft in the selected city: each range as a ring (the labels follow in screen space).
+  const labelRects: Rect[] = [];
   if (inp.air?.rings.length) {
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     // Labels under every token and banner: screen space, then back to the world transform.
     screenT();
-    drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...(inp.lensAvoid ?? []), ...bannerCovers]);
+    // A gap beside each panel, so a label never reads as part of a chip above it.
+    const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
+    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]));
     worldT();
   }
 
@@ -1094,7 +1097,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // Lettering: seas, ranges and regions. Names never print over one another (seas first, then
   // ranges, then regions), and zoomed out they keep clear of the city seals. The choice depends on
   // zoom only, not on the pan, so a name never flickers as the map scrolls.
-  const labelRects: Rect[] = [];
   const lscale = Math.max(0.8, Math.min(1.35, Math.sqrt(z / 0.9)));
   if (!inp.lens || inp.lens === 'default') {
     const rank = { sea: 0, range: 1, land: 2 } as const;
@@ -1906,6 +1908,17 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   }) : [];
   if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges);
   return items;
+}
+
+const buildFocusOf = ({ view, cityFocuses }: Pick<RenderInput, 'view' | 'cityFocuses'>) => (c: CityView) =>
+  c.owner === view.me ? (cityFocuses?.has(c.id) ? cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
+
+/** How far a city's banner, with its bars and meters, reaches from the centre of its tile at this zoom, in screen pixels. */
+export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder'>, zoom: number) {
+  const { x, y } = hexToPixel(c.pos, HEX_SIZE);
+  // A screen of no size, centred on the city: its tile is at 0, 0.
+  const [{ cover }] = cityBanners({ ...inp.view, cities: [c] }, { x, y, zoom }, 0, 0, 1, 'atlas', null, inp.siege ?? NO_SIEGE, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+  return { left: -cover.x, top: -cover.y, right: cover.x + cover.w, bottom: cover.y + cover.h };
 }
 
 /**

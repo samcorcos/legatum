@@ -10,5 +10,8 @@
   .right-sidebar .agc { gap: 4px; padding-block: 7px; }
   .right-sidebar .agc-name { font-size: 19px; }
   .right-sidebar .agc.is-ready .agc-fact, .right-sidebar .agc-reveal { display: none; }
+  /* Under a victory countdown every line counts: "Scored: ..." already says the cards so far are scored. */
+  .right-sidebar:has(.race-headline) .agc-none:has(+ .agc-scored) { display: none; }
+  .right-sidebar:has(.race-headline) .sidebar-objective.age-cards { gap: 4px; padding-block: 5px; }
 }
 

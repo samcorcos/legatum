@@ -883,13 +883,12 @@ const FAMILY_NAMES: Record<string, string> = {
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
   family === 'Workshop' ? `Workshop, ${itemName({ kind: 'Building', building: 'Forge' }, faction)} and Factory` : FAMILY_NAMES[family];
-/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names, a true minus. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
+/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
     .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
     .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out')
-    .replace(/^Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil$/, 'Stealth aircraft use Silicon instead of Oil')
-    .replace(/^Upgrade Gold costs -50%$/, 'Upgrade Gold costs −50%');
+    .replace(/^Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil$/, 'Stealth aircraft use Silicon instead of Oil');
   return faction === 'Mongols'
     ? text.replace(/^Horsemen can upgrade to Cataphracts$/, 'Horsemen can upgrade to Keshigs').replace(/^Cataphracts can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
     : text;
@@ -1185,10 +1184,8 @@ export function greatWorkRequirement(building: BuildingKind): [BuildingKind, num
 }
 export const greatWorkRules = (faction?: Faction) => {
   const buildYield = faction ? costYield(faction) : 'Production';
-  const refund = faction === 'Inca'
-    ? `When a rival completes it first, banked ${buildYield} on that wonder is lost.`
-    : `When a rival completes it first, banked ${buildYield} on that wonder returns as Gold at 50%.`;
-  return `Each empire can complete one world wonder, and build only one at a time. There is one wonder per era; each can be completed only once in the world. Choose an owned land tile within three tiles of the city, outside its centre. The wonder replaces that tile's yield and improvement. Its builder scores +${GREAT_WORK_VP} VP while holding the tile; capturing a rival's wonder denies their point without awarding VP to the captor. Rival builders you have met are public. ${refund} A city in resistance makes no progress. Switching builds banks ${buildYield}. Capturing a city clears its queue and banks. Completion uses up the builder's one wonder permanently.`;
+  const refund = faction === 'Inca' ? `you lose the ${buildYield} you put in` : `half the ${buildYield} you put in becomes Gold`;
+  return `If another empire finishes your wonder first, ${refund}. Capturing a rival's wonder removes its VP; you get none.`;
 };
 
 // City spacing and faction range, matching core/data.rs.

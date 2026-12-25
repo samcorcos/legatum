@@ -6,6 +6,7 @@ node_modules/
 __pycache__/
 app/dist/
 app/src/wasm-pkg/
+app/src/map-gpu-pkg/
 app/src/rustmap-pkg/
 app/public/map-gpu/
 app/public/THIRD_PARTY_LICENSES.txt

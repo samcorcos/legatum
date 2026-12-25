@@ -10,7 +10,8 @@ import { capitalLine, capitalMark, replacementKickerLine, unseated, type Capital
 import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../../empires';
-import { verbFor } from '../../plural';
+import { upperFirst, verbFor } from '../../plural';
+import { withThe } from '../../resources';
 import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
 import { feel } from '../../feel';
 import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine } from '../../goalCities';
@@ -103,7 +104,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : mark ? <p className="m-line" data-testid="look-capital"><Tip content={capitalLine(reader, mark)} summary={capitalShort(mark, watching)}><span className="m-look-why">{capitalShort(mark, watching)}</span></Tip></p>
     : replaced ? <p className="m-line" data-testid="look-replaced"><Tip content={replaced} summary="Capturing it scores no VP"><span className="m-look-why">Not the original capital: no VP for taking it</span></Tip></p>
     : teammate ? <p className="m-line">Managed by {owner?.name}</p>
-    : city.greece_captive_tech ? <p className="m-line">{watching ? `${empireOfPlayer(view, view.me)} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Take it: +1 free technology'}</p>
+    : city.greece_captive_tech ? <p className="m-line">{watching ? `${upperFirst(withThe(empireOfPlayer(view, view.me)))} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Take it: +1 free technology'}</p>
     : city.greece_captive_at_risk ? <p className="m-line warn">If a rival takes it, they get a free technology</p>
     : celts ? <p className="m-line" data-testid="look-celts">{celts.line}</p>
     : buy && buy.never ? <p className="m-line">Not for sale: {renameSeats(view, `${city.name} is a capital`)}</p>
@@ -124,7 +125,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
       onClick={() => { editOrders((os) => (buy.queued ? withoutBuy(os) : withBuy(os, city.id))); feel.commit(); }}>
       {buy.queued ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy <YieldIcon k="gold" size={14} />{buy.price.toLocaleString('en-US')}</>}</button>}
     {!choice.canAttack && asks && 'action' in choice.war && <button type="button" className="m-btn grow" data-testid="look-war" onClick={() => promptWar(choice.team, null, city.pos)}>Declare War…</button>}
-    {!unmet && <button type="button" className="m-btn grow" data-testid="look-diplomacy" aria-label={`Diplomacy with ${empireTitle(view, choice.team)}`} onClick={diplomacy}>Diplomacy</button>}
+    {!unmet && <button type="button" className="m-btn grow" data-testid="look-diplomacy" aria-label={`Diplomacy with ${withThe(empireTitle(view, choice.team))}`} onClick={diplomacy}>Diplomacy</button>}
   </div> : null;
   return (
     <section className="m-fl m-tray m-look" data-testid="city-look" aria-label={city.name} data-advisor-actions="">

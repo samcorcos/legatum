@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { refreshCloudSaves, signOut } from '../../platform/accounts';
-import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow } from '../../platform/accountFlow';
+import { refreshCloudSaves } from '../../platform/accounts';
+import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow, useFocusAfterWait } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
 import { Icon } from '../../ui/index';
@@ -25,10 +25,16 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
   // The synced game whose × was tapped once: the second tap removes it (a save is never deleted by one tap).
   const remove = useTwoTap<string>();
   const removing = remove.armed;
-  const emailField = useRef<HTMLInputElement>(null);
-  // Signing in starts with the email: the field takes focus when the page opens (and when Change email goes back).
-  const onEmailStep = !session && step === 'email';
-  useEffect(() => { if (onEmailStep) emailField.current?.focus({ preventScroll: true }); }, [onEmailStep]);
+  const field = useRef<HTMLInputElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  // Each step of signing in starts in its field (Change email goes back to the first).
+  const signedIn = !!session;
+  useEffect(() => { if (!signedIn) field.current?.focus({ preventScroll: true }); }, [signedIn, step]);
+  // Back to the field after a refusal, to type again; to Refresh once you are signed in.
+  useFocusAfterWait(busy, signedIn ? refresh : field);
+  // A synced game that did not open: back to its own row, to try again.
+  const continued = useRef<HTMLButtonElement | null>(null);
+  useFocusAfterWait(resumingId !== null, continued);
   const removeTap = (id: string) => {
     if (!remove.tap(id)) return;
     feel.commit();
@@ -58,14 +64,14 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
           {onEmail ? <>
             <p className="m-hint">Keep your games across devices. We email you a 6-digit code: no password.</p>
             <label className="m-label" htmlFor="m-account-email">Email address</label>
-            <div className="m-field"><input ref={emailField} id="m-account-email" className="m-input" type="email" autoComplete="email" placeholder="you@example.com" value={email} disabled={busy}
+            <div className="m-field"><input ref={field} id="m-account-email" className="m-input" type="email" autoComplete="email" placeholder="you@example.com" value={email} readOnly={busy}
               aria-invalid={!!error || undefined} onChange={(e) => flow.setEmail(e.target.value)} /></div>
           </> : <>
             <p className="m-hint">Enter the 6-digit code sent to <b>{email.trim()}</b>.</p>
             {devCode && <p className="m-hint" data-testid="dev-code-hint">Local dev code: <b>{devCode}</b></p>}
             <label className="m-label" htmlFor="m-account-code">6-digit code</label>
-            <div className="m-field"><input id="m-account-code" className="m-input m-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000000"
-              value={code} disabled={busy} aria-invalid={!!error || undefined} onChange={(e) => flow.setCode(e.target.value)} /></div>
+            <div className="m-field"><input ref={field} id="m-account-code" className="m-input m-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000000"
+              value={code} readOnly={busy} aria-invalid={!!error || undefined} onChange={(e) => flow.setCode(e.target.value)} /></div>
           </>}
         </form>
         {alert}
@@ -80,7 +86,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
       <h2 className="m-sec">Synced games
         <span className="m-grow" />
-        <button type="button" className="m-link m-sec-link" aria-disabled={loadingSaves} onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
+        <button ref={refresh} type="button" className="m-link m-sec-link" aria-disabled={loadingSaves} onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
       </h2>
       {listLine && <p className="m-hint m-account-empty">{listLine}</p>}
       {(cloudSaves.length > 0 || importRow) && <ul className="m-rows" data-testid="cloud-saves-list">
@@ -91,7 +97,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
             const off = resumingId !== null || busy;
             return <li key={s.campaignId} data-testid="cloud-save">
               <div className={`m-row m-save${armed ? ' armed' : ''}`}>
-                <button type="button" className="m-row m-save-go" disabled={off} aria-label={`Continue ${name}, turn ${s.turn}`} onClick={() => { feel.select(); void flow.resume(s); }}>
+                <button type="button" className={`m-row m-save-go${resumingId === s.campaignId ? ' loading' : ''}`} disabled={off} aria-label={`Continue ${name}, turn ${s.turn}`} onClick={(e) => { continued.current = e.currentTarget; remove.disarm(); feel.select(); void flow.resume(s); }}>
                   <Portrait url={faction ? leaderPortraitUrl(faction) : null} size={40} className="m-row-art" />
                   <span className="m-row-text"><span className="m-row-line"><b>{name}</b> · <span className="m-save-turn">Turn {s.turn}</span></span>
                     <small>{resumingId === s.campaignId ? 'Loading…' : armed ? 'Tap × again to remove this synced game' : [calendarLabel(s.turn), savedDay(s.savedAt)].filter(Boolean).join(' · ')}</small></span>
@@ -106,7 +112,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
         </ul>}
       {alert}
       <ul className="m-rows m-account-foot">
-        <li><button type="button" className="m-row" disabled={busy} onClick={() => { feel.select(); void signOut(); }}>
+        <li><button type="button" className="m-row" disabled={busy} onClick={() => { feel.select(); flow.signOut(); }}>
           <span className="m-row-art m-emblem"><LineIcon name="exit" /></span>
           <span className="m-row-text"><span className="m-row-line">Sign out</span><small>Games on this phone stay</small></span>
         </button></li>

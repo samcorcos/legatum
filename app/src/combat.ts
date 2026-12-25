@@ -1,6 +1,7 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
 import type { Breakdown, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
 import { RULES, itemName } from './data';
+import { factionIfMet } from './empires';
 import { hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
 import { Game } from './engineGame';
@@ -136,7 +137,7 @@ export function defenderAt(view: PlayerView, target: Hex) {
     ? (cityTileDefender(city.hp, !!garrison) === 'Garrison' ? garrison : undefined)
     : garrison ?? view.units.find((u) => hexEq(u.pos, target));
   const owner = unit?.owner ?? city?.owner ?? 0;
-  const name = unit && (!city || unit.military) ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction) : city?.name ?? 'Target';
+  const name = unit && (!city || unit.military) ? itemName({ kind: 'Unit', unit: unit.kind }, factionIfMet(view, unit.owner)) : city?.name ?? 'Target';
   return { city, unit, owner, name };
 }
 

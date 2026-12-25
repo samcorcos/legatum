@@ -71,6 +71,8 @@ struct GoalPlateRow: Decodable {
 struct TechArtInfo: Decodable {
     let picture: PictureInfo
     let line: String?
+    /// Everything it gives, for the free technologies page.
+    let gives: [TechGift]
 }
 
 struct GoalFreeTechs: Decodable {
@@ -390,23 +392,30 @@ struct GoalPlateView: View {
 
 // MARK: Free technologies
 
-/// A technology's name over its headline, in a list the player picks one from.
+/// A technology's name over its headline, or over everything it gives, in a list the player picks one from.
 private struct TechWords: View {
     let name: String
-    let line: String?
+    var line: String? = nil
+    var gifts: [TechGift] = []
     /// It can't be picked now.
     var off = false
+
+    private func words(_ text: String) -> some View {
+        Text(text)
+            .font(Atlas.body(12))
+            .foregroundColor(Atlas.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
                 .font(Atlas.body(16))
                 .foregroundColor(off ? Atlas.muted : Atlas.ink)
-            if let line {
-                Text(line)
-                    .font(Atlas.body(12))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let line { words(line) }
+            ForEach(Array(gifts.enumerated()), id: \.offset) { _, gift in
+                words(gift.line)
+                if let note = gift.note { YieldFigures(words: note) }
             }
         }
     }
@@ -435,7 +444,7 @@ struct GoalFreeTechPage: View {
             HStack(spacing: 10) {
                 GamePicture(art?.picture, frame: .plain, dimmed: full && !chosen)
                 VStack(alignment: .leading, spacing: 2) {
-                    TechWords(name: row.name, line: art?.line, off: full && !chosen)
+                    TechWords(name: row.name, gifts: art?.gives ?? [], off: full && !chosen)
                     if chosen {
                         // Under the name, which needs the row's width. The selected trait says it to VoiceOver.
                         Label("Chosen", systemImage: "checkmark")

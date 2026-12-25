@@ -339,7 +339,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           {!blockedShot && !previewDoomed && <p className="muted">{mouse ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
         </>}
         {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={!mouse} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
-        {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
+        {!activePreview && combined && <CombinedForecastCard combined={combined} view={attackView ?? view} />}
         {!inspectedSite && (() => {
           const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
@@ -371,7 +371,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
       <ForecastCard forecast={airForecast} anchor={anchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
     )}
     {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesturing && (
-      <CombinedForecastCard combined={combined} anchor={anchor!} view={view} />
+      <CombinedForecastCard combined={combined} anchor={anchor!} view={attackView ?? view} />
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (

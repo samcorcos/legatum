@@ -1,6 +1,6 @@
 # Desktop map surface test
 
-Refs #2353. This test keeps 2D as the only public setting. The opt-in build tests Landscape in the Rust renderer crate. Native clients still use its painted map. The companion policy change is in #2357. The Three.js study stays out of the game.
+Refs #2353. This test keeps 2D as the only public setting. The opt-in build tests Landscape in the Rust renderer crate. Native clients still use its painted map. The design decision is in #2398. The Three.js study stays out of the game.
 
 ## Checks for the first integration
 
@@ -12,11 +12,20 @@ Refs #2353. This test keeps 2D as the only public setting. The opt-in build test
 
 ## Reproduce locally
 
-Build the engine and install the web dependencies as usual. With the wasm32 target and wasm-pack installed, run `scripts/build-map-web.sh` at the repository root, then start the web app. Open `/?map3d=1` in a WebGPU browser and start or continue a game. Inspect `canvas.map-canvas` for `data-map-status="active"`. The optional build uses the playtest profile. Its generated files stay under the ignored `app/public/map-gpu/` directory and are included in local web builds until removed.
+Install the wasm32 target, wasm-pack and the web dependencies as usual, then run `LEGATUM_WEB_MAP=1 scripts/build-web.sh`. Open a desktop match in a browser with WebGPU and choose **Menu → Settings → Map view → 3D**, or start at `/?map3d=1`. Inspect `canvas.map-canvas` for `data-map-status="active"`. The browser saves a choice made in Settings; `?map3d=1` saves nothing. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D until 3D is chosen again in Settings or the page is reloaded, and leaves the saved choice alone. The Map view row shows in a game only, not on the title screen.
 
-For the hosted test, run `scripts/build-web.sh --skip-wasm` after both WASM packages exist, then `cd app && LEGATUM_MAP_GPU=1 npm run e2e:hosted -- mapSurface`. This requires a working Chromium GPU adapter. Without the optional package the two 2D network tests still run. The ordinary autosave smoke test also checks requests through a reload.
+For the hosted test, run `cd app && LEGATUM_WEB_MAP=1 npm run e2e:hosted -- mapSurface` on that build. It needs a working Chromium GPU adapter. Without the variable, the same file checks that an ordinary build holds no part of 3D and requests none.
 
-The first pass replaces terrain only. Cities, pieces, marks and inputs stay on the existing map canvas. There is no saved preference yet. A filtered PlayerView is serialized on first draw and when its tile array, viewer or map dimensions change. Profile that transfer and mesh rebuild on dense turns before extending this test.
+For the dev server, run `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-map-web.sh --stage`, then `cd app && VITE_LEGATUM_MAP_PREVIEW=1 npm run dev`.
+
+## Keeping 3D out of what players get
+
+- The renderer's 3D code sits behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
+- `scripts/build-web.sh` leaves 3D out unless `LEGATUM_WEB_MAP=1`, and stops if a site built without it holds any 3D file. In such a build the setting, the saved choice and `?map3d=1` do nothing.
+- `tools/release/app-dist.sh` always builds the installed apps without it. Phones never offer it.
+- `scripts/build-map-web.sh` records digests of the engine and the 3D map together, and the web build refuses a missing or mixed pair. Vite names both renderer files by content, so an open tab keeps the pair it was built with.
+
+The first pass replaces terrain only. Cities, pieces, marks and inputs stay on the existing map canvas. A filtered PlayerView is serialized on first draw and when its tile array, viewer or map dimensions change. Profile that transfer and mesh rebuild on dense turns before extending this test.
 
 Two submitted frames may be outstanding. A busy queue holds the last matched terrain and overlay together until the next available animation frame. A new player view or resize uses the painted fallback immediately when the GPU is busy. The hosted suite delays completion notifications and checks both recovery and a stalled queue. Terrain buffers and the shadow map are reused only when the seat, dimensions and all explored terrain, rivers and visibility agree.
 

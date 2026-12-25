@@ -8,7 +8,8 @@ import { ageName, ERA_NAMES, eraWords, FACTION_GOAL, itemName, theName } from '.
 import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
-import { pluralPeople } from './plural';
+import { pluralPeople, upperFirst } from './plural';
+import { withThe } from './resources';
 import { isScoreGame, playerScore } from './score';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
@@ -196,11 +197,12 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   });
   empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || (scored ? last(b.id, 'population') - last(a.id, 'population') : 0) || Number(b.alive) - Number(a.alive) || a.id - b.id);
   const byId = new Map(empires.map((e) => [e.id, e]));
-  const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
+  // Names as they stand in the middle of a sentence ("the Mongols"); the finished line is capitalised.
+  const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : withThe(byId.get(id)?.label ?? `Empire ${id + 1}`);
   const teamName = (team: TeamId) => {
     const members = view.players.filter((p) => p.team === team);
     if (!neutral && team === myTeam) return members.length > 1 ? 'Your team' : 'You';
-    return empireNameOf(members, view.players) || `Team ${team}`;
+    return withThe(empireNameOf(members, view.players) || `Team ${team}`);
   };
   const targets = new Set(view.standings.map((s) => s.target));
   const eras = eraBands(h, chronicle);
@@ -209,7 +211,8 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   const hold = won?.kind === 'Won' && / VP for \d+ turns?$/.test(won.reason) ? chronicle.findLast((c) => c.kind === 'HoldStarted' && c.team === won.team) : undefined;
   const markers: Marker[] = [];
   const timeline = chronicle.flatMap((c) => {
-    const t = timelineEntry(c, view, nameOf, teamName, neutral);
+    const told = timelineEntry(c, view, nameOf, teamName, neutral);
+    const t = told && { ...told, text: upperFirst(told.text) };
     markers.push(...marker(c, t?.text ?? '', view, neutral));
     return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first), size: c === hold ? 0 : sizeOf(c, t.yours, !neutral && c.kind === 'Eliminated' && c.player === view.me) }] : [];
   });
@@ -261,17 +264,18 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     case 'War': {
       const declarer = c.by ?? null;
       const other = declarer === c.a ? c.b : declarer === c.b ? c.a : null;
-      const onYou = !neutral && other === view.team;
+      // Your side in the middle of a sentence.
+      const object = (t: TeamId) => teamName(t).replace(/^You(?=$|r team$)/, 'you');
       const text = declarer !== null && other !== null
-        ? `${teamName(declarer)} declared war on ${onYou ? (teamName(other) === 'You' ? 'you' : 'your team') : teamName(other)}`
-        : `War between ${teamName(c.a)} and ${teamName(c.b) === 'You' ? 'you' : teamName(c.b)}`;
+        ? `${teamName(declarer)} declared war on ${object(other)}`
+        : `${teamName(c.a)} went to war with ${object(c.b)}`;
       const yours = !neutral && (c.a === view.team || c.b === view.team);
-      return { ...base, icon: 'unit-spearman', text: text.replace(/^War between You and/, 'War between you and'), who: leaders(view, [c.a, c.b]), tone: yours ? (declarer === view.team ? 'mine' : 'against') : 'neutral', yours };
+      return { ...base, icon: 'unit-spearman', text, who: leaders(view, [c.a, c.b]), tone: yours ? (declarer === view.team ? 'mine' : 'against') : 'neutral', yours };
     }
     case 'Peace': {
       const yours = !neutral && (c.a === view.team || c.b === view.team);
       const [x, y] = !neutral && c.b === view.team ? [c.b, c.a] : [c.a, c.b];
-      const text = !neutral && x === view.team ? `${teamName(x)} made peace with ${teamName(y)}` : `Peace between ${teamName(x)} and ${teamName(y)}`;
+      const text = `${teamName(x)} made peace with ${teamName(y)}`;
       return { ...base, icon: 'treaty-peace', text, who: leaders(view, [c.a, c.b]), tone: yours ? 'mine' : 'neutral', yours };
     }
     case 'Era': {

@@ -18,7 +18,7 @@ let reportPages: [TourPage] = [
 @MainActor private var openRow = false
 
 @MainActor
-private extension NativeGame {
+extension NativeGame {
     /// End a turn and keep the screen as it looks while the summary is up: it leaves after 4 seconds, before the tour
     /// takes its picture. The map's paintings get their time first.
     func holdSummary() async {
@@ -44,12 +44,14 @@ private extension NativeGame {
         }
     }
 
+    /// The report, or This turn, at its foot.
     func scrollToEnd() async {
-        await wait { self.snapshot?.report != nil }
+        await wait { self.snapshot?.report != nil || self.snapshot?.turnList?.page != nil }
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         guard let window = tourWindow, let list = scrollView(in: window) else { return }
         let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
         list.setContentOffset(CGPoint(x: 0, y: max(end, -list.adjustedContentInset.top)), animated: false)
+        ScreenTourScene.log("scrolled to \(Int(list.contentOffset.y)) of \(Int(list.contentSize.height)), \(Int(list.bounds.height)) on screen")
     }
 
     var tourWindow: UIWindow? {

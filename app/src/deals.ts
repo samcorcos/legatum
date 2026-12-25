@@ -3,9 +3,9 @@
 // panel and the report; nothing here works out a rule the core does not state.
 import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
-import { STRATEGIC_RESOURCES } from './resources';
+import { STRATEGIC_RESOURCES, withThe } from './resources';
 import { goldAfterPurchases } from './ui/productionPurchases';
-import { verbFor } from './plural';
+import { upperFirst, verbFor } from './plural';
 import type { ActiveGptDeal, ActiveResourceDeal, GameAction, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
@@ -363,7 +363,7 @@ function formatTerms(lump: number, gpt: number, resources: { resource: string; a
 }
 
 /**
- * An incoming offer's headline with its Gold, GPT, and/or resource leases: "Sparta offers Peace and 40 Gold.",
+ * An incoming offer's headline with its Gold, GPT, and/or resource leases: "The Mongols offer Peace and 40 Gold.",
  * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns".
  */
 export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'resources' | 'kind'>): string {
@@ -371,17 +371,17 @@ export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'go
   const res = p.resources ?? [];
   const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
-  const offer = verbFor(empire, 'offer'), ask = verbFor(empire, 'ask');
+  const who = upperFirst(withThe(empire)), offer = verbFor(empire, 'offer'), ask = verbFor(empire, 'ask');
   if (p.kind === 'Trade') {
-    if (offers && asks) return `${empire} ${offer} ${offers} for ${asks}`;
-    if (offers) return `${empire} ${offer} ${offers}`;
-    if (asks) return `${empire} ${ask} ${asks}`;
-    return `${empire} ${offer} ${what}`;
+    if (offers && asks) return `${who} ${offer} ${offers} for ${asks}`;
+    if (offers) return `${who} ${offer} ${offers}`;
+    if (asks) return `${who} ${ask} ${asks}`;
+    return `${who} ${offer} ${what}`;
   }
-  if (offers && asks) return `${empire} ${offer} ${what} and ${offers} for ${asks}`;
-  if (offers) return `${empire} ${offer} ${what} and ${offers}`;
-  if (asks) return `${empire} ${ask} ${asks} for ${what}`;
-  return `${empire} ${offer} ${what}`;
+  if (offers && asks) return `${who} ${offer} ${what} and ${offers} for ${asks}`;
+  if (offers) return `${who} ${offer} ${what} and ${offers}`;
+  if (asks) return `${who} ${ask} ${asks} for ${what}`;
+  return `${who} ${offer} ${what}`;
 }
 
 /** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept."), or null without extra terms. */

@@ -224,7 +224,7 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
 Needs Xcode and Node (the version in `.nvmrc`, 22.12 or later).
 
 ```sh
-scripts/build-web.sh                 # from the repository root: builds app/dist
+LEGATUM_WEB_MAP=0 scripts/build-web.sh   # from the repository root: builds app/dist, never with the 3D map
 node tools/release/bundle-films.mjs app/dist   # packs the cinematics (about 270 MB), so the app plays offline
 tools/release/ios-engine.sh          # builds the native engine (needs Rust from rust-toolchain.toml)
 cd mobile && npm ci && node scripts/add-licenses.mjs && npx cap sync ios

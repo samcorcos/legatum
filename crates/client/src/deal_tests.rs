@@ -12,7 +12,7 @@ use crate::deals::{
 use legatum_core::diplomacy::pact::PactView;
 use legatum_core::diplomacy::{RelationState, ResourceTerm, TreatyKind};
 use legatum_core::state::{GameSetup, Map, PlayerSetup};
-use legatum_core::view::{PlayerView, TeamStanding, player_view};
+use legatum_core::view::{PlayerView, TeamStanding, VictoryHold, player_view};
 use legatum_core::*;
 
 /// Sparta (you), Switzerland and the Celts, each its own team, every pair at Peace and met, deals on.
@@ -334,4 +334,61 @@ fn the_ledger_lists_your_page_first_with_your_goals_progress() {
     let goal = l.pages[1].lines.iter().find(|l| l.kind == "goal").unwrap();
     assert!(goal.value.ends_with(" · not yet"), "{goal:?}");
     assert_eq!(l.unmet, 0);
+}
+
+/// TS `holdWords` and the ledger's "held by": a people takes "the", and an empire you haven't met stays unnamed.
+#[test]
+fn the_ledger_names_who_holds_a_goal_and_who_is_about_to_win() {
+    let mut v = view(&game());
+    let (rome, celts) = (PlayerId(1), PlayerId(2));
+    v.players[1].faction = Faction::Rome;
+    let held = |by: PlayerId, v: &PlayerView| {
+        let mut v = v.clone();
+        v.players[by.0 as usize]
+            .vp_sources
+            .push((VpSource::FactionGoal { of: rome }, 2));
+        let l = crate::ledger::ledger(&v);
+        let page = l.pages.iter().find(|p| p.player == rome).unwrap();
+        page.lines
+            .iter()
+            .find(|l| l.value.contains("held by"))
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert!(held(celts, &v).ends_with("held by the Celts"));
+    assert!(held(v.me, &v).ends_with("held by you"));
+
+    let team = v.players[2].team;
+    v.standings
+        .iter_mut()
+        .find(|s| s.team == team)
+        .unwrap()
+        .victory_hold = Some(VictoryHold {
+        turns_held: 2,
+        turns_needed: 6,
+    });
+    let l = crate::ledger::ledger(&v);
+    let page = l.pages.iter().find(|p| p.player == celts).unwrap();
+    assert_eq!(page.hold.as_deref(), Some("The Celts win in 4 turns"));
+    // A fallen team-mate has no page, but the team's name still lists it.
+    let mut fallen = v.clone();
+    let mate = fallen.players.iter().position(|p| p.id == rome).unwrap();
+    fallen.players[mate].team = team;
+    fallen.players[mate].alive = false;
+    for s in &mut fallen.standings {
+        s.members.retain(|m| *m != rome);
+        if s.team == team {
+            s.members.push(rome);
+        }
+    }
+    let l = crate::ledger::ledger(&fallen);
+    let page = l.pages.iter().find(|p| p.player == celts).unwrap();
+    assert_eq!(
+        page.hold.as_deref(),
+        Some("Rome and the Celts win in 4 turns")
+    );
+
+    v.diplomacy.met.retain(|t| *t != team);
+    assert!(held(celts, &v).ends_with("held by an unknown empire"));
 }

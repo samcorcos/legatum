@@ -31,8 +31,9 @@ beforeEach(() => {
   root = createRoot(host);
   useGame.setState(useGame.getInitialState(), true);
   const seats = [{ seat: 0, player: 0, name: 'Ada', faction: 'India' as const, connected: false, reserved: false, ready: false, orders: 0 }];
+  // The host's own tab may take any open seat, seat 0 included; the guest cases below turn is_local off.
   useGame.setState({ screen: 'join', net: {
-    status: { mode: 'server', has_game: true, turn: 1, seats, is_local: false },
+    status: { mode: 'server', has_game: true, turn: 1, seats, is_local: true },
     mySeat: null, seats, conn: 'closed',
   } });
   act(() => root.render(<JoinScreen />));
@@ -124,7 +125,7 @@ it('gives every people a Strength, a Price and a short Goal on lines of their ow
     const lines = [...card.querySelectorAll('.join-rule > div')].map((l) => l.textContent!);
     expect(lines, card.textContent!).toEqual([expect.stringMatching(/^Strength: \S/), expect.stringMatching(/^Price: \S/), expect.stringMatching(/^Goal: [^·]+ · \+\d+ VP [^.]+$/)]);
   }
-  expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Pick an open seat to command that empire\. Turn \d+ is being planned\.$/);
+  expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Pick a seat to command that empire\. Turn \d+ is being planned\.$/);
 });
 
 it("lists this device's own seat first, and only that seat says Rejoin", () => {
@@ -148,7 +149,7 @@ it("lists this device's own seat first, and only that seat says Rejoin", () => {
 it("says when this device's own seat is in use, and asks for no code to take it back", () => {
   const seats = FACTIONS.slice(0, 2).map((faction, seat) => ({ seat, player: seat, name: `P${seat}`, faction, connected: seat === 1, reserved: seat === 1, ready: false, orders: 0 }));
   rememberSeat({ seat: 1, name: 'P1', gameId: null, token: 'mine', room: serverBase() });
-  act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats }, seats } })));
+  act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats, is_local: false }, seats } })));
   const mine = host.querySelector<HTMLButtonElement>('.join-seat')!;
   expect(mine.querySelector('.join-status')!.textContent).toBe('Your seat, in use right now');
   expect(mine.disabled).toBe(false);
@@ -162,7 +163,7 @@ it('asks for the private code when the host has opened this device\'s own seat',
   const seats = [{ seat: 0, player: 0, name: 'P0', faction: FACTIONS[0], connected: true, reserved: true, ready: false, orders: 0 },
     { seat: 1, player: 1, name: 'P1', faction: FACTIONS[1], connected: false, reserved: false, ready: false, orders: 0 }];
   rememberSeat({ seat: 1, name: 'P1', gameId: null, token: 'mine', room: serverBase() });
-  act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats }, seats } })));
+  act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats, is_local: false }, seats } })));
   expect(host.querySelector('#join-code-hint')!.textContent).toBe('Type the code the host gave you, then pick a seat.');
   expect(document.activeElement).toBe(host.querySelector('#join-code-input'));
   const own = host.querySelector<HTMLButtonElement>('.join-seat')!;
@@ -172,4 +173,48 @@ it('asks for the private code when the host has opened this device\'s own seat',
   act(() => useGame.getState().setJoinCodeText('WOLF41'));
   expect(own.disabled).toBe(false);
   expect(own.classList.contains('mine')).toBe(true);
+});
+
+it('says when no seat is open, asks for no code, and asks the host only for a seat nobody is playing', () => {
+  const seat = (n: number, connected: boolean, reserved: boolean) => ({ seat: n, player: n, name: `P${n}`, faction: FACTIONS[n], connected, reserved, ready: false, orders: 0 });
+  const show = (seats: ReturnType<typeof seat>[]) => act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats, is_local: false }, seats }, error: 'The host removed you from this game.' })));
+  const lede = () => host.querySelector('.setup-lede')!;
+  const actions = () => [...host.querySelectorAll('.join-seat')].map((c) => c.querySelector('.join-cta')?.textContent ?? null);
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, true)]);
+  expect(lede().textContent).toMatch(/^No seat is open\. Ask the host to open one\. Turn/);
+  expect(host.querySelector('#join-code-input')).toBeNull();
+  expect(lede().nextElementSibling!.textContent).toBe('The host removed you from this game.');
+  expect(actions()).toEqual([null, '\u00a0', 'Ask the host to open this seat']);
+
+  // Someone is playing every seat: the host has none to open.
+  show([seat(0, true, true), seat(1, true, true)]);
+  expect(lede().textContent).toMatch(/^Every seat is taken\. Turn/);
+  expect(host.querySelector('#join-code-input')).toBeNull();
+  expect(actions()).toEqual([null, '\u00a0']);
+
+  // The host opens a seat: the page asks for the code and a seat again, the open one first.
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, false)]);
+  expect(lede().textContent).toMatch(/^Pick a seat/);
+  expect(document.activeElement).toBe(host.querySelector('#join-code-input'));
+  expect(actions()).toEqual(['Play as P2', null, '\u00a0']);
+});
+
+it('shows a guest the seats it can take first, and the rest as shut, with the host seat never on offer', () => {
+  const seat = (n: number, connected: boolean, reserved: boolean) => ({ seat: n, player: n, name: `P${n}`, faction: FACTIONS[n], connected, reserved, ready: false, orders: 0 });
+  const show = (seats: ReturnType<typeof seat>[]) => act(() => useGame.setState((s) => ({ net: { ...s.net!, status: { ...s.net!.status, seats, is_local: false }, seats } })));
+  const cards = () => [...host.querySelectorAll<HTMLButtonElement>('.join-seat')]
+    .map((c) => `${c.querySelector('.join-name')!.textContent} ${c.querySelector('.join-status')!.textContent}${c.classList.contains('shut') ? ', shut' : ''}${c.disabled ? ', disabled' : ''}`);
+  // Nobody has taken the host's seat yet, but the host refuses it to every guest.
+  show([seat(0, false, false), seat(1, true, true), seat(2, false, true), seat(3, false, false), seat(4, false, false)]);
+  expect(cards()).toEqual(['P3 Open', 'P4 Open', 'P0 Host, shut, disabled', 'P1 In use, shut, disabled', 'P2 Reserved, shut, disabled']);
+
+  // Someone takes P3 while P4 is still open: nothing moves under a finger.
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, true), seat(3, true, true), seat(4, false, false)]);
+  expect(cards()).toEqual(['P3 In use, shut, disabled', 'P4 Open', 'P0 Host, shut, disabled', 'P1 In use, shut, disabled', 'P2 Reserved, shut, disabled']);
+
+  // None is open, then the host opens P2: it leads the list.
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, true), seat(3, true, true), seat(4, true, true)]);
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, false), seat(3, true, true), seat(4, true, true)]);
+  expect(cards()[0]).toBe('P2 Open');
+  expect(cards().slice(1).every((c) => c.endsWith('shut, disabled'))).toBe(true);
 });

@@ -54,6 +54,9 @@ export interface VpCard extends VpGain {
 export const KEPT = 'Kept for good. Nobody can take it.';
 /** A point that follows a city: whoever holds the city has the points. */
 export const heldWith = (place: string) => `Held, not kept. Whoever takes ${place} takes the points.`;
+/** A rival's original capital, your own world wonder, or both in one city (more than 1 VP). It says only what you lose:
+ *  a capital's founder scores nothing for taking it back, and a wonder's point is its builder's. */
+export const ownHeldWith = (place: string, vp = 1) => `Held, not kept. Lose ${place} and you lose ${vp > 1 ? 'both points' : 'the point'}.`;
 
 /** The next point within reach: an Age card ready to pay, else the unpaid card closest to its price, else another way to score. */
 export function vpNext(view: PlayerView): { next: VpNext | null; also: string | null } {
@@ -79,7 +82,7 @@ export function vpCardFor(view: PlayerView, gain: VpGain, amount: number, total:
   const at = Math.max(0, Math.min(target, total));
   const pieces = track.flatMap((s) => s.pieces.filter((p) => ours.includes(p.id)));
   for (const s of track) s.pieces = s.pieces.filter((p) => !ours.includes(p.id));
-  track[at]?.pieces.unshift(...pieces);
+  track[at]?.pieces.unshift(...pieces.map((p) => ({ ...p, vp: total })));
   const { next, also } = vpNext(view);
   const standing = view.standings?.find((s) => s.team === view.team);
   const left = standing?.victory_hold ? standing.victory_hold.turns_needed - standing.victory_hold.turns_held : null;

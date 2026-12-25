@@ -266,7 +266,7 @@ impl Planner<'_> {
         }
         let mut bare = self.view().clone();
         bare.cities.retain(|c| c.id != city.id);
-        for h in city.pos.within(1) {
+        for h in city.pos.within_iter(1) {
             if let Some(i) = bare.index(h)
                 && bare.tiles[i].owner == Some(city.owner)
             {
@@ -304,8 +304,7 @@ impl Planner<'_> {
         let here = self.exposure_key(city.pos);
         garrison
             .pos
-            .within(garrison.max_moves.max(1))
-            .into_iter()
+            .within_iter(garrison.max_moves.max(1))
             .any(|h| {
                 h != garrison.pos
                     && self.ctx.reachable(garrison.pos, h)

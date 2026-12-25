@@ -7,7 +7,6 @@
 // The retired round 1 and 2 directions (A, B, A-light, S1, S3) are recorded in docs/design/terrain-art/README.md. The
 // old one-sprite-per-hex S2 art (public/terrain/forests, hills, mountains and far, with `?organic=0`) was deleted on
 // 2026-12-20; an old `?organic=0` link now shows the default look.
-import { K } from './grid';
 import { untilStalled } from './artWait';
 import { loadGroundArt } from './groundTerrain';
 import { loadTerrainLibrary, treesReady } from './forest';
@@ -34,11 +33,6 @@ let treesLoaded = false;
 /** The organic look is active: not the old look, and the painted trees have loaded. */
 export const isOrganic = (): boolean => active !== 'current' && treesLoaded;
 
-/** Sprite square side, in mockup units (hex radius 27): the organic plan's footprint unit. */
-const SIDE = 58;
-/** Far plan square side, mockup units. */
-const FAR_SIDE = 34;
-
 let spritesReady: Promise<void> | null = null;
 /** The terrain art, loaded once: the title screen shows without it, every screen that paints terrain waits for it. */
 export function terrainSpritesReady(): Promise<void> {
@@ -51,7 +45,4 @@ async function loadTerrainSprites(): Promise<void> {
   // Decided once: trees that arrive later must not change the look of chunks already drawn.
   treesLoaded = treesReady();
 }
-
-/** Organic plan side, mockup units: the classic sprite side (SIDE) near, the far mark side (FAR_SIDE) zoomed out. */
-export const organicSide = (far: boolean) => (far ? FAR_SIDE : SIDE) * K;
 

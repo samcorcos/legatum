@@ -54,9 +54,10 @@ div.m-vr-row { cursor: default; }
 .m-vr-wide { width: 100%; }
 .m-vr-why { margin: 6px 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
 .m-vr-dock .m-vr-why { margin: 0; }
-.m-vr-queued { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 2px 0; font-size: 13.5px; line-height: 1.3; }
-.m-vr-queued > span:not(.m-vr-check) { flex: 1 1 auto; min-width: 0; }
+.m-vr-queued { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 2px 0; padding: 4px 0; font-size: 13.5px; line-height: 1.3; }
+.m-vr-queued > span:not(.m-vr-check) { flex: 1 1 auto; min-width: 0; text-wrap: pretty; }
 .m-vr-check { flex: none; color: var(--good); }
+.m-vr-check.off { color: var(--ink-2); }
 .m-vr-cancel { flex: none; padding: 0 4px; }
 
 /* Score ledger: one empire per screen, swiped sideways (the page itself never scrolls sideways). */
@@ -227,11 +228,16 @@ div.m-vr-row { cursor: default; }
 /* The alarm plate's painting is a little shorter than the war plate's, so a war's facts, the threat and the army points fit
    a 320 px phone whole (e2e/phone-moments-dialogs.spec.ts checks the body does not scroll). */
 .m-alarm-plate .m-war-hero { height: max(168px, 28vh); }
-/* A race alarm has few rows: its painting grows into the room they leave. An unmet empire has no painting to grow. */
+/* A race alarm has few rows: its painting grows into the room they leave, so the words end by the button. */
 .m-alarm-race .m-ep-body { display: flex; flex-direction: column; }
-.m-alarm-race .m-war-hero { flex: 0 0 auto; }
-.m-alarm-race .m-war-hero:has(img) { flex: 1 0 max(168px, 28vh); max-height: 56vh; }
+.m-alarm-race .m-war-hero { flex: 1 0 max(168px, 28vh); max-height: 56vh; }
 /* The fade ends a fixed distance above the foot, so the headline stays against the art however tall the painting grows. */
 .m-alarm-race .m-ep-art:not(.blank) { -webkit-mask-image: linear-gradient(#000 40%, transparent calc(100% - 64px)); mask-image: linear-gradient(#000 40%, transparent calc(100% - 64px)); }
 /* An unmet empire's "?" disc stands on the close control's row, clear of the headline. */
 .m-war-hero .m-ep-art.blank { place-items: start center; padding-top: calc(env(safe-area-inset-top, 0px) + 8px); box-sizing: border-box; }
+/* On a race alarm that disc takes the painting's place (#2806): larger, in the middle of the room above the headline.
+   The headline joins the column so the disc can never stand on it; `!important` beats the size `Portrait` sets inline. */
+.m-alarm-race .m-war-hero:not(:has(img)) { display: flex; flex-direction: column; }
+.m-alarm-race .m-war-hero .m-ep-art.blank { position: static; flex: 1 1 0; min-height: 0; place-items: center; padding-bottom: 8px; }
+.m-alarm-race .m-war-hero .m-ep-art.blank .m-vr-unknown { width: auto !important; height: min(96px, 100%) !important; aspect-ratio: 1; font-size: 40px !important; }
+.m-alarm-race .m-war-hero:not(:has(img)) .m-ep-title { position: static; }

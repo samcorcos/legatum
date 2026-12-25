@@ -32,7 +32,7 @@ use legatum_core::state::Map;
 use legatum_core::view::UnitView;
 use legatum_core::{
     AiDifficulty, CityId, GameState, Hex, Order, PlayerId, PlayerView, TechId, Terrain, UnitId,
-    UnitKind, ViewDetail,
+    UnitKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -356,11 +356,18 @@ impl ViewArena {
         let my_techs: KindSet<_> = view.research.known.iter().copied().collect();
         let tiles_len = s.map.len();
         for p in &view.players {
+            let alive = p.alive && is_combatant(p.id);
             let player = s.player_mut(p.id);
-            player.alive = p.alive && is_combatant(p.id);
-            player.techs = my_techs.clone();
-            for i in 0..tiles_len {
-                player.explored.set(i);
+            player.alive = alive;
+            player.name.clear();
+            player.tile_memory.clear();
+            if alive {
+                player.techs = my_techs.clone();
+                for i in 0..tiles_len {
+                    player.explored.set(i);
+                }
+            } else {
+                player.explored = legatum_core::bitset::BitSet::new(0);
             }
         }
         s.cities = cities;
@@ -903,6 +910,7 @@ struct PrecomputedFoes {
 
 fn precompute_foes(
     arena: &GameState,
+    public: &legatum_core::PublicView,
     me: PlayerId,
     theater: &Theater,
     seed: u64,
@@ -913,26 +921,17 @@ fn precompute_foes(
         TheaterKind::Defend => theater.city,
         _ => None,
     };
-    let public = legatum_core::public_view(arena);
-    super::with_rollout_views(|cache| {
-        for p in arena.players.iter().filter(|p| p.alive && p.id != me) {
-            let view = legatum_core::player_view_cached(
-                arena,
-                p.id,
-                &public,
-                ViewDetail::Decisions,
-                cache,
-            );
-            let b = ScriptedBrain::with_difficulty(
-                p.faction,
-                Rng::derive(seed, &[JOINT_STREAM, 1, p.id.0 as u64]).next_u64(),
-                p.id,
-                AiDifficulty::Hard,
-            );
-            hard.insert(p.id, b.tactical_orders(&view, foe_target));
-            sortie.insert(p.id, fast_tactical_orders_state(arena, p.id, foe_target));
-        }
-    });
+    for p in arena.players.iter().filter(|p| p.alive && p.id != me) {
+        let view = legatum_core::tactical_view(arena, p.id, public);
+        let b = ScriptedBrain::with_difficulty(
+            p.faction,
+            Rng::derive(seed, &[JOINT_STREAM, 1, p.id.0 as u64]).next_u64(),
+            p.id,
+            AiDifficulty::Hard,
+        );
+        hard.insert(p.id, b.tactical_orders(&view, foe_target));
+        sortie.insert(p.id, fast_tactical_orders_state(arena, p.id, foe_target));
+    }
     PrecomputedFoes { hard, sortie }
 }
 
@@ -1640,17 +1639,9 @@ pub(crate) fn choose(
 
         let arena = ViewArena::from_view(view, theater, base_seed);
         let center_arena = arena.to_arena(theater.center).unwrap_or(Hex::new(0, 0));
-        let arena_view = super::with_rollout_views(|cache| {
-            let public = legatum_core::public_view(&arena.state);
-            legatum_core::player_view_cached(
-                &arena.state,
-                view.me,
-                &public,
-                ViewDetail::Decisions,
-                cache,
-            )
-        });
-        let foes = precompute_foes(&arena.state, view.me, theater, base_seed);
+        let public = legatum_core::tactical_public_view(&arena.state);
+        let arena_view = legatum_core::tactical_view(&arena.state, view.me, &public);
+        let foes = precompute_foes(&arena.state, &public, view.me, theater, base_seed);
 
         let search_seeds: Vec<u64> = (0..SEARCH_SAMPLES as u64)
             .map(|k| Rng::derive(base_seed, &[JOINT_STREAM, 99, k]).next_u64())

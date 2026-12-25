@@ -122,7 +122,7 @@ fn a_war_leads_and_shows_the_map_only_when_it_is_last() {
         tech: TechId::BronzeWorking,
     };
     let one = moments(&before, &view, std::slice::from_ref(&war));
-    assert_eq!(one[0].title, "Inca declare War on you");
+    assert_eq!(one[0].title, "The Inca declare War on you");
     assert_eq!(
         (one[0].primary.as_str(), one[0].action, one[0].at),
         ("Show on map", Some("show"), Some(pos))
@@ -190,7 +190,10 @@ fn an_ally_that_joins_shares_the_war_plate() {
     };
     let out = moments(&before, &view, &[war, joined]);
     assert_eq!(out.len(), 1, "{out:?}");
-    assert_eq!(out[0].title, "Rome declares War on you, and Inca join them");
+    assert_eq!(
+        out[0].title,
+        "Rome declares War on you, and the Inca join them"
+    );
     assert_eq!(out[0].army.len(), 3);
 }
 
@@ -265,7 +268,7 @@ fn a_new_empire_is_met_once() {
     assert_eq!(
         texts(m)[..2],
         [
-            "A melee veteran at full health can found a city.",
+            "A melee veteran at full health can become a city.",
             "Rome cannot train or buy Settlers."
         ]
     );

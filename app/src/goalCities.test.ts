@@ -34,4 +34,9 @@ describe('a goal city of an empire you have not met', () => {
     expect(goalCityLine(view([0], [{ a: 0, b: 1, state: 'War', guarantee_until: 0 }]), tomb)).toBe(named);
     expect(goalCityLine(unseated(view([0])), tomb)).toBe("Egypt's Royal Tomb: Egypt scores 2 VP while holding it.");
   });
+
+  it('gives a plural people its "the" when it holds the city (#2883)', () => {
+    const v = { ...view([0, 1, 2]), players: players.map((p) => (p.id === 2 ? { ...p, faction: 'Mongols' } : p)) } as unknown as PlayerView;
+    expect(goalCityLine(v, { ...tomb, holder: 2 })).toBe("Egypt's Royal Tomb: the Mongols score 2 VP while holding it. Take the city to take the points.");
+  });
 });

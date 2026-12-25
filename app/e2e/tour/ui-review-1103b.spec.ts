@@ -12,6 +12,7 @@ for (const size of SIZES) test.describe(`ui review 1103b ${size.name}`, () => {
     const regained = kind === 'captured';
     const s = improvementCity({ techs: ['Masonry'] });
     const city = s.cities[0];
+    if (regained) city.resistance = 6;
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate(({ index, cityId, award }) => {
       const game = (window as unknown as GameWindow).legatum;
@@ -40,6 +41,7 @@ for (const size of SIZES) test.describe(`ui review 1103b ${size.name}`, () => {
       await expect(award).toHaveAttribute('data-amount', String(GREAT_WORK_VP));
       await expect(award.getByRole('heading', { name: 'Marib Dam' })).toBeVisible();
       await expect(award.getByTestId('vp-how')).toContainText(`regained ${city.name}`);
+      await expect(award.getByText('The city makes nothing for 6 turns.')).toBeInViewport({ ratio: 1 });
     } else {
       const loss = page.locator('.moment-card').filter({ hasText: 'World wonder lost' });
       await expect(loss).toContainText('Marib Dam');

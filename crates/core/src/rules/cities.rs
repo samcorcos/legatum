@@ -1813,10 +1813,19 @@ pub(crate) fn process_cities_recorded(
 ) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let wonders = economy::map_wonders(state);
+    let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
     let yields: BTreeMap<CityId, Yields> = state
         .cities
         .values()
-        .map(|c| (c.id, economy::city_totals_with_wonders(state, c, &wonders)))
+        .map(|c| {
+            let denials = denials_by_player
+                .entry(c.owner)
+                .or_insert_with(|| economy::denial_sources(state, c.owner));
+            (
+                c.id,
+                economy::city_totals_with_wonders_and_denials(state, c, &wonders, denials),
+            )
+        })
         .collect();
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players

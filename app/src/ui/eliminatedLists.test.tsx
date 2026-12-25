@@ -61,6 +61,18 @@ it('the score ledger skips the eliminated empire', () => {
   expect(sheet.querySelector('.sl-row[data-row="GreatLibrary"]')).toBeNull();
 });
 
+it('the score ledger writes a people with "the" in its tooltips', () => {
+  const view = useGame.getState().views![0];
+  const rival = view.players.find((p) => p.alive && p.team !== view.team && p.team !== ELIMINATED.team)!;
+  const players = view.players.map((p) => (p.id === rival.id ? { ...p, faction: 'Mongols' as const, name: 'Mongols' } : p));
+  useGame.setState({ views: [{ ...view, players }], vpExpanded: true });
+  act(() => root.render(<ObjectiveSheet />));
+  const labels = [...document.body.querySelectorAll('.vh-sheet [aria-label]')].map((el) => el.getAttribute('aria-label')!);
+  expect(labels).toContain("The Mongols hold no rival's first capital");
+  expect(labels.some((l) => l.startsWith('The Mongols’ goal: '))).toBe(true);
+  expect(labels.filter((l) => /^Mongols(’| (hold|have|has|are|scored)\b)/.test(l))).toEqual([]);
+});
+
 it('diplomacy lists only living empires and no betrayal record against the eliminated one', () => {
   act(() => root.render(<DiplomacyPanel />));
   const list = container.querySelector('.empire-list')!;

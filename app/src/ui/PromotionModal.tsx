@@ -153,7 +153,9 @@ export function PromotionModal() {
   // Capture prior focus and move focus into the modal only when it becomes the active overlay,
   // and restore prior focus when it closes (not when covered by another modal).
   useEffect(() => {
-    if (!active) return;
+    // A film from the turn's report can mount in the same update that activates this card, before the observer above
+    // has seen it: check again, so focus is not taken from the film.
+    if (!active || !isActiveOverlay(modalRef.current)) return;
     closeTips();
     const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (prior && !modalRef.current?.contains(prior)) {

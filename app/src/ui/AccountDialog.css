@@ -3,6 +3,11 @@
   width: min(460px, calc(100vw - 32px));
 }
 
+.account-dialog h2 {
+  margin: 0 0 10px;
+  font: var(--display-weight) 26px/1.15 var(--display);
+}
+
 .account-dialog a {
   color: var(--ink);
   text-underline-offset: 2px;
@@ -167,6 +172,12 @@
   height: 32px;
   padding: 0;
   color: var(--ink);
+}
+
+/* Off while a game loads. It has no words to keep readable, so the mark itself fades. */
+:root .account-dialog .account-save-remove:disabled {
+  color: var(--rule-2);
+  background: none;
 }
 
 /* The × clicked once: the second click removes the game. */

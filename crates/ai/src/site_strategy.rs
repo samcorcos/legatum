@@ -62,7 +62,7 @@ impl Planner<'_> {
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
         // The lane: open, settleable land behind the site, within two city gaps of it.
         let mut lane = 0;
-        for h in site.within(2 * gap) {
+        for h in site.within_iter(2 * gap) {
             let Some(i) = v.index(h) else { continue };
             let t = &v.tiles[i];
             if !t.explored
@@ -81,8 +81,7 @@ impl Planner<'_> {
         // A full lane is two rings of land behind the site.
         let lane_percent = (lane * 100 / 18).min(100);
         let deposits = site
-            .within(data::CITY_WORK_RADIUS)
-            .into_iter()
+            .within_iter(data::CITY_WORK_RADIUS)
             .filter_map(|h| v.tile(h))
             .filter(|t| {
                 t.owner.is_none()

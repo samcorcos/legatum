@@ -266,3 +266,76 @@ fn taking_a_last_city_names_the_people_it_eliminates() {
     let warn = c.warn.expect("the last city's warning");
     assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
 }
+
+/// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind and draws no people's
+/// picture, though its forecast counts the War the attack declares (#2805).
+#[test]
+fn the_card_never_names_a_stranger() {
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Switzerland, Faction::Rome],
+        RelationState::Peace,
+    );
+    let to = hex(3, 2);
+    let mine = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
+    unit(&mut s, 1, UnitKind::Phalangite, to);
+    let mut view = view_of(s, 0);
+    let mut at_war = view.clone();
+    project_wars_on_view(&mut at_war, &[TeamId(1)]);
+    let f = forecast_attack_mode(&at_war, mine, to, AttackMode::Melee).expect("a forecast");
+    let mut said = |met: &[TeamId]| {
+        view.diplomacy.met = met.to_vec();
+        let u = view.units.iter().find(|u| u.id == mine).unwrap();
+        let c = fight_card(&view, u, to, &f, None, 0);
+        let faction = c.them.as_ref().unwrap().unit.unwrap().1;
+        (faction, serde_json::to_string(&c).unwrap())
+    };
+    let (people, card) = said(&[TeamId(1)]);
+    assert_eq!(people, Some(Faction::Rome));
+    assert!(card.contains("Legionary"), "{card}");
+    let (people, card) = said(&[]);
+    assert_eq!(people, None);
+    assert!(
+        card.contains("Phalangite") && !card.contains("Legionary"),
+        "{card}"
+    );
+}
+
+/// The Peace a garrison waits for names only an empire you have met, and reads "the Mongols" (`occupationLockShort`,
+/// #2805). The lock is set by hand.
+#[test]
+fn a_captured_citys_peace_names_only_an_empire_you_have_met() {
+    let mut s = game_with(
+        &[0, 1, 2],
+        &[Faction::Switzerland, Faction::Rome, Faction::Mongols],
+        RelationState::War,
+    );
+    let to = hex(3, 2);
+    let taken = city(&mut s, 1, to);
+    s.cities.get_mut(&taken).unwrap().hp = 1;
+    city(&mut s, 1, hex(9, 6));
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+    let mut view = view_of(s, 0);
+    view.cities
+        .iter_mut()
+        .find(|c| c.id == taken)
+        .unwrap()
+        .occupation_lock = Some(PlayerId(2));
+    let f = forecast_attack_mode(&view, soldier, to, AttackMode::Melee).expect("a forecast");
+    let a = forecast_city_assault(&view, soldier, to, AttackMode::Melee, &[]);
+    let warn = |view: &PlayerView| {
+        let u = view.units.iter().find(|u| u.id == soldier).unwrap();
+        fight_card(view, u, to, &f, a.as_ref(), 0).warn.unwrap()
+    };
+    let line = warn(&view);
+    assert!(line.ends_with("until Peace with the Mongols."), "{line}");
+    view.diplomacy.met = vec![TeamId(1)];
+    view.diplomacy
+        .relations
+        .retain(|r| r.a != TeamId(2) && r.b != TeamId(2));
+    let line = warn(&view);
+    assert!(
+        line.ends_with("until Peace with an unknown empire."),
+        "{line}"
+    );
+}

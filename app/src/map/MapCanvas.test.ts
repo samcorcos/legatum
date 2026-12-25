@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
+import { centerOnWorld } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
 import { tileOnScreen } from './screenPos';
 import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
-import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
+import { hexEq, hexToPixel, neighbors, pixelToHex, tileIndex } from '../hex';
 import { useGame } from '../store';
+import { getPerfSummary } from '../perfTelemetry';
+import { useMapDisplay } from '../platform/mapDisplay';
+import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
@@ -18,8 +22,15 @@ import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
+// The 3D map is only in a build that asks for it (LEGATUM_WEB_MAP=1).
+vi.hoisted(() => {
+  vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1');
+  Object.defineProperty(navigator, 'gpu', { value: {} });
+});
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+// Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
+const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
 
 let root: Root;
 let map: HTMLCanvasElement;
@@ -42,6 +53,9 @@ beforeEach(async () => {
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
+  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
   frameId = 0;
@@ -90,9 +104,12 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(map.dataset.mapMode).toBe('2d');
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
+  expect(getPerfSummary().env.renderer).toBe('3d');
   expect(gpu.draw.mock.lastCall![0]).toBe(vi.mocked(draw).mock.lastCall![1]);
   expect(document.querySelector('[data-map-surface]')).toBe(open.mock.calls[0][0]);
-  open.mock.calls[0][1]();
+  act(() => { open.mock.calls[0][1](); });
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: 'running' });
+  expect(getPerfSummary().env.renderer).toBe('2d');
   frame(performance.now());
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
   expect(document.querySelector('[data-map-surface]')).toBeNull();
@@ -104,9 +121,122 @@ it('presents only ready frames and returns to the same game on device loss', asy
   open.mockResolvedValueOnce(gpu);
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: true, failed: undefined });
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
+});
+
+it.each([[false, 1], [true, 0]])('on a phone (%s) Settings offers 3D %i times, and only a desktop opens it from the address', async (shell, times) => {
+  const open = vi.mocked(createMapSurface).mockResolvedValue({ draw: vi.fn().mockReturnValue(true), dispose: vi.fn() });
+  useMapDisplay.setState({ enabled: true });
+  act(() => root.render(createElement('div', null, createElement(MapCanvas, { key: 'fresh', shell }), createElement(DisplaySettings))));
+  await act(() => vi.dynamicImportSettled());
+  expect(document.querySelectorAll('[aria-labelledby="map-view-label"]')).toHaveLength(times);
+  expect(open).toHaveBeenCalledTimes(times);
+});
+
+describe('starting the 3D map', () => {
+  const gpu = { draw: vi.fn(() => true), dispose: vi.fn() };
+  const show = (hidden: boolean) => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const saved = () => localStorage.getItem('legatum.map-view.v1');
+  const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  /** 3D is asked for, and its renderer is ready or fails when the test says so. */
+  async function start() {
+    gpu.draw.mockReset().mockReturnValue(true);
+    vi.useFakeTimers();
+    localStorage.setItem('legatum.map-view.v1', '3d');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let ready!: () => Promise<void>, fail!: (error: Error) => Promise<void>;
+    vi.mocked(createMapSurface).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      ready = async () => { resolve(gpu); await pass(0); frame(performance.now()); };
+      fail = async (error) => { reject(error); await pass(0); };
+    }));
+    mapMode('3d');
+    await vi.dynamicImportSettled();
+    expect(createMapSurface).toHaveBeenCalledOnce();
+    expect(map.dataset.mapStatus).toBe('loading');
+    return { warn, ready, fail };
+  }
+
+  it('shows 3D however slowly it starts, up to a minute', async () => {
+    const { warn, ready } = await start();
+    await pass(59);
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    await pass(120);
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('does not count the time the tab is hidden', async () => {
+    const { warn, ready } = await start();
+    await pass(10);
+    show(true);
+    await pass(600);
+    show(false);
+    await pass(49);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a visible minute, says why once, and starts again from Settings', async () => {
+    const { warn } = await start();
+    await pass(30);
+    show(true);
+    show(false);
+    await pass(29);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', 'No picture after 60 seconds');
+    expect(saved()).toBe('3d');
+    const settings = createRoot(document.body.appendChild(document.createElement('div')));
+    act(() => settings.render(createElement(DisplaySettings)));
+    const note = () => document.querySelector('[role="status"]')?.textContent;
+    expect(note()).toBe("The 3D map couldn't start. Choose 3D to try again.");
+    vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === '3D')!.click());
+    await vi.dynamicImportSettled();
+    await pass(0);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(note()).toBeUndefined();
+    act(() => { vi.mocked(createMapSurface).mock.lastCall![1](); });
+    expect(note()).toBe('The 3D map stopped. Choose 3D to try again, or 2D to stay in 2D.');
+    act(() => settings.unmount());
+  });
+
+  it('gives a map that stops showing its own minute', async () => {
+    const { ready } = await start();
+    await pass(50);
+    await ready();
+    gpu.draw.mockReturnValue(false);
+    (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+    await pass(0.1);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(59);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(useMapDisplay.getState().failed).toBe('running');
+  });
+
+  it.each(['start', 'draw'])('goes back to 2D at once when it cannot %s', async (when) => {
+    const { warn, ready, fail } = await start();
+    const error = new Error('bad shader');
+    if (when === 'start') await fail(error);
+    else { gpu.draw.mockImplementation(() => { throw error; }); await ready(); }
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', error);
+    expect(saved()).toBe('3d');
+  });
 });
 
 it('keeps both visible layers together until the GPU can draw the latest camera', async () => {
@@ -230,6 +360,7 @@ it.each([
     // The 1440px banner ends at y=486. The full tile plus its label clears that edge.
     const y = (world.y - camera().y) * camera().zoom + 450;
     expect(y - HEX_SIZE * camera().zoom).toBeGreaterThan(486);
+    expect(y - BANNER.top, 'the city\'s banner clears it too').toBeGreaterThan(486);
     expect(camera().x).toBeCloseTo(start.x);
   }
 });
@@ -559,6 +690,116 @@ it.each([false, true])('a phone tap on a garrisoned city keeps the city under th
   act(() => vi.advanceTimersByTime(1000)); // Not a double tap.
   tap(city.pos);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+});
+
+describe('selecting a city under a panel', () => {
+  // The city stands mid-map, 500 px along, with a panel of this width down the left.
+  function selectCovered(reduced = false, panel = 540) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
+    Object.assign(preference, { matches: reduced });
+    const { city } = selectSpearmanByCity();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1000, 600);
+      if (this.matches('.report')) return new DOMRect(0, 0, panel, 600);
+      return new DOMRect();
+    });
+    act(() => useGame.setState({ selection: null, focus: { hex: city.pos, seq: 1 } }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: `covered-${reduced}-${panel}` }), createElement('div', { className: 'report' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    frame(performance.now());
+    const start = { ...camera() };
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    act(() => vi.advanceTimersByTime(420));
+    return { start, city };
+  }
+
+  it('glides the map until the banner is clear', () => {
+    const { start, city } = selectCovered();
+    expect(camera(), 'it sets off from where it was').toEqual(start);
+    frame(performance.now() + 100);
+    const midway = camera().x;
+    expect(midway).toBeLessThan(start.x);
+    frame(performance.now() + 400);
+    expect(camera().x).toBeLessThan(midway);
+    const x = (hexToPixel(city.pos, HEX_SIZE).x - camera().x) * camera().zoom + 500;
+    expect(x - BANNER.left, 'the banner clears the panel').toBeGreaterThanOrEqual(550);
+    const end = { ...camera() };
+    frame(performance.now() + 800);
+    expect(camera()).toEqual(end);
+  });
+
+  it('does not move for a wide banner that is clear by 12 px', () => {
+    // 12 px between the panel and the banner.
+    const { start } = selectCovered(false, 500 - BANNER.left - 12);
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(start);
+  });
+
+  it('stops where it is when the mouse starts to aim', () => {
+    selectCovered();
+    frame(performance.now() + 100);
+    const midway = { ...camera() };
+    act(() => { for (const clientX of [600, 620]) map.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: 300, pointerType: 'mouse', bubbles: true })); });
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(midway);
+  });
+
+  it('gives way to a minimap click, which lands where it was asked', () => {
+    selectCovered();
+    frame(performance.now() + 100);
+    act(() => centerOnWorld(900, 700, false));
+    frame(performance.now() + 400);
+    expect(camera()).toMatchObject({ x: 900, y: 700 });
+  });
+
+  it('is dropped when the player has already sent the map elsewhere', () => {
+    const { start, city } = selectCovered();
+    act(() => useGame.getState().select(null));
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    // The place asked for leaves the city under the panel, so a postponed glide would still have somewhere to go.
+    const asked = { x: start.x + 10, y: start.y };
+    act(() => centerOnWorld(asked.x, asked.y, true));
+    act(() => vi.advanceTimersByTime(420));
+    frame(performance.now() + 250);
+    const later = performance.now() + 1000;
+    vi.spyOn(performance, 'now').mockReturnValue(later);
+    act(() => vi.advanceTimersByTime(1000));
+    frame(later + 400);
+    expect(camera().x).toBeCloseTo(asked.x);
+    expect(camera().y).toBeCloseTo(asked.y);
+  });
+
+  it('leaves the hover on what is under a still mouse once it has stopped', () => {
+    selectCovered();
+    const send = (type: string) => act(() => { map.dispatchEvent(new PointerEvent(type, { clientX: 700, clientY: 300, pointerType: 'mouse', bubbles: true })); });
+    const hovered = () => vi.mocked(draw).mock.lastCall![1].hover;
+    const under = () => pixelToHex(camera().x + 200 / camera().zoom, camera().y, HEX_SIZE);
+    const before = under();
+    send('pointermove');
+    frame(performance.now() + 10);
+    expect(hovered()).toEqual(before);
+    frame(performance.now() + 400);
+    act(() => vi.advanceTimersByTime(120));
+    frame(performance.now() + 450);
+    expect(hovered()).toEqual(under());
+    expect(hovered()).not.toEqual(before);
+    // A mouse that has left the map gets no hover back.
+    send('pointerout');
+    act(() => centerOnWorld(900, 700, false));
+    frame(performance.now() + 500);
+    act(() => vi.advanceTimersByTime(120));
+    frame(performance.now() + 550);
+    expect(hovered()).toBeNull();
+  });
+
+  it('is there at once with reduced motion', () => {
+    const { start } = selectCovered(true);
+    const now = { ...camera() };
+    expect(now.x).toBeLessThan(start.x);
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(now);
+  });
 });
 
 it('clicking an occupation-locked garrison never enters unit selection and shows the toast notice', () => {

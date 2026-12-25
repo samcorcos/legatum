@@ -306,7 +306,7 @@ struct LensSheet: View {
             if lens.settle {
                 SettleScale()
                 if lens.best.isEmpty {
-                    note("No safe reachable recommendations. Explore more land or clear nearby threats.")
+                    note("No safe spot within reach. Explore more or clear nearby threats.")
                 } else {
                     note(topKey)
                     VStack(spacing: 0) {
@@ -340,7 +340,7 @@ struct LensSheet: View {
                     .padding(.trailing, 10)
                 }
                 if lens.fromCapital {
-                    note("Travel is counted from your capital. Select or train a Settler to compare from its position.")
+                    note("Travel is counted from your capital. Train a Settler to count from where it is.")
                 }
                 // A Roman veteran ready to found, though none is in hand: the gilt ring's key.
                 if let key = lens.coloniaKey {

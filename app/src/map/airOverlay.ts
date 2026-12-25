@@ -119,13 +119,14 @@ export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) 
   return placed;
 }
 
-/** The ring labels, in screen space: a small vellum plate with ink text and the ring colour's rim. */
-export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, color: string, font: string, bounds: { w: number; h: number }, avoid: readonly Rect[] = []) {
+/** The ring labels, in screen space: a small vellum plate with ink text and the ring colour's rim. Returns the plates, which the compass keeps clear of. */
+export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, color: string, font: string, bounds: { w: number; h: number }, avoid: readonly Rect[] = []): Rect[] {
   ctx.save();
   ctx.font = `700 11px ${font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const { ring, x, y, w } of airLabelLayout(ov, toScreen, (label) => ctx.measureText(label).width, bounds, avoid)) {
+  const placed = airLabelLayout(ov, toScreen, (label) => ctx.measureText(label).width, bounds, avoid);
+  for (const { ring, x, y, w } of placed) {
     ctx.fillStyle = 'rgba(247,241,227,0.94)';
     ctx.strokeStyle = rgba(ring.line === 'dashed' ? GUARD_INK : color, 0.95);
     ctx.lineWidth = 1.5;
@@ -137,6 +138,7 @@ export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toS
     ctx.fillText(ring.label, x, y + 0.5);
   }
   ctx.restore();
+  return placed.map(({ x, y, w }) => ({ x: x - w / 2, y: y - 9, w, h: 18 }));
 }
 
 /** The picker's candidates (world coordinates): each is ringed; the hovered or focused one is heavy and washed. */

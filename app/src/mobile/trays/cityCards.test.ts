@@ -233,6 +233,19 @@ describe('the Now row and the queue', () => {
     expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
   });
 
+  it('names a lost wonder race while the queue behind it waits, until you choose (#2883)', () => {
+    const lost = { turn: 11, winner: 2, building: 'GrandCanal', production: 30, gold: 15 };
+    const city = cityWith({ options: [opt(granary, 60, 15)], production_queue: [granary], wonder_lost: lost });
+    const now = (orders: Order[]) => cityNow({ view: viewWith(city), city, orders });
+    expect(now([])).toMatchObject({ waiting: true, name: 'Granary', raceLost: lost });
+    // Resume, or any other choice for this city, answers it; another city's order does not.
+    expect(now([{ type: 'SetProductionQueue', city: city.id, queue: [granary] }]).raceLost).toBeNull();
+    expect(now([{ type: 'SetProductionQueue', city: city.id + 1, queue: [granary] }]).raceLost).toEqual(lost);
+    // With nothing queued it is named too.
+    const idle = cityWith({ wonder_lost: lost });
+    expect(cityNow({ view: viewWith(idle), city: idle, orders: [] })).toMatchObject({ item: null, choose: true, raceLost: lost });
+  });
+
   it('a waiting unit needs room only when the engine finds none, and starts by itself otherwise (#2799)', () => {
     const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
     const waits = (item: ProductionItem, extra: Partial<ProductionOption> = {}) =>

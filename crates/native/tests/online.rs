@@ -677,6 +677,56 @@ fn a_room_seat_is_left_and_a_late_guest_takes_an_open_game_seat() {
     assert_eq!(w.snapshot(2)["turn"], 1);
 }
 
+/// The host opened a seat while its player was away: the seat's credential is dead, so the phone forgets it, says
+/// so, and the game list stops calling the game theirs. Taking the seat again goes through the open seats.
+#[test]
+fn a_seat_the_host_opened_is_no_longer_offered_as_yours() {
+    // In the game when the network drops, or back at the list after leaving.
+    for in_game in [true, false] {
+        let mut w = started(false);
+        let seat = if in_game {
+            w.lose_network(1);
+            1
+        } else {
+            let kept = w.view(1)["kept"].clone();
+            w.call(1, json!({ "m": "leave" }));
+            w.wait(500.0);
+            w.phones.push(Phone::with_kept("Bo", kept));
+            2
+        };
+        for _ in 0..2 {
+            w.call(0, json!({ "m": "open_seat", "seat": 1, "name": "Bo" }));
+        }
+        if in_game {
+            w.wait(3000.0);
+        } else {
+            w.call(seat, json!({ "m": "list", "on": true }));
+            let row = w.view(seat)["games"]["rows"][0].clone();
+            assert!(
+                row["line"].as_str().unwrap().contains("You have a seat"),
+                "{row}"
+            );
+            w.call(seat, json!({ "m": "join", "room": ROOM, "playing": true }));
+        }
+        let v = w.view(seat);
+        assert_eq!(v["screen"], "home", "{v}");
+        assert_eq!(v["ended"], "You no longer hold your seat.", "{v}");
+        assert!(v["kept"].is_null(), "{v}");
+        assert!(w.phones[seat].online.session().is_none());
+
+        w.call(seat, json!({ "m": "list", "on": true }));
+        let row = w.view(seat)["games"]["rows"][0].clone();
+        let line = row["line"].as_str().unwrap();
+        assert!(!line.contains("You have a seat"), "{row}");
+        w.call(seat, json!({ "m": "join", "room": ROOM, "playing": true }));
+        assert_eq!(w.view(seat)["room"]["game_seats"][0]["seat"], 1);
+        w.call(seat, json!({ "m": "game_take", "seat": 1 }));
+        let v = w.view(seat);
+        assert_eq!(v["screen"], "game", "{v}");
+        assert!(v["kept"].is_object(), "the new credential is kept: {v}");
+    }
+}
+
 #[test]
 fn a_guest_sees_the_hosts_room_changes_at_once() {
     let mut w = World::new(&["Ada", "Bo"]);

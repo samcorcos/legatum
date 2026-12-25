@@ -133,16 +133,23 @@ export function arrowAt(arrow: { from: Hex | null; to: Hex }, elapsed: number): 
   return { from: arrow.from, to: arrow.to, alpha };
 }
 
+/** The least a figure shows once its blow has landed, and how fast it goes, when the next fight takes the stage (ms). */
+export const CUE_MIN_MS = 900;
+export const CUE_LEAVE_FADE_MS = 300;
+
 /**
  * The cues as drawn `elapsed` ms after the turn resolved (reduced motion: no drift). With combat animations on, each
  * cue waits for its blow to land: `delay` gives the ms from the turn's start (0 when the hex has none). A cue that is
  * not showing yet, or any more, is there at alpha 0: it keeps its place among the others (`spreadCues`).
+ * In the engagement queue a figure goes with its fight: `leave` gives when the next one takes the stage (`combatFx.ts::cueLeave`).
  */
-export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex) => number): MapCue[] {
+export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
   return cues.map((c) => {
-    const e = elapsed - (delay?.(c.hex) ?? 0);
-    if (e < 0 || e > CUE_HOLD_MS + CUE_FADE_MS) return { ...c, alpha: 0, rise: 0 };
-    const alpha = e <= CUE_HOLD_MS ? 1 : 1 - (e - CUE_HOLD_MS) / CUE_FADE_MS;
+    const d = delay?.(c.hex) ?? 0, e = elapsed - d, next = leave?.(c.hex);
+    const out = next == null ? CUE_HOLD_MS : Math.max(next - d, CUE_MIN_MS);
+    const [hold, fade] = out < CUE_HOLD_MS ? [out, CUE_LEAVE_FADE_MS] : [CUE_HOLD_MS, CUE_FADE_MS];
+    if (e < 0 || e > hold + fade) return { ...c, alpha: 0, rise: 0 };
+    const alpha = e <= hold ? 1 : 1 - (e - hold) / fade;
     // A delayed cue pops in: a quick lift as its blow lands, then the usual slow drift.
     const pop = delay && e < 160 ? (1 - e / 160) * -6 : 0;
     return { ...c, alpha, rise: reducedMotion ? 0 : Math.min(CUE_DRIFT, e / 60) + pop };

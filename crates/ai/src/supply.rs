@@ -462,14 +462,17 @@ mod tests {
             .iter_mut()
             .find(|u| u.id == UnitId(1))
             .unwrap()
-            .siege_offer = Some(SiegeOffer {
-            price: Breakdown {
-                total: 160,
-                parts: vec![],
-            },
-            blocker: None,
-            waits_for_gold: false,
-        });
+            .siege_offer = Some(
+            SiegeOffer {
+                price: Breakdown {
+                    total: 160,
+                    parts: vec![],
+                },
+                blocker: None,
+                waits_for_gold: false,
+            }
+            .into(),
+        );
         let siege = Order::UpgradeSiege { unit: UnitId(1) };
         let university = Order::SetProduction {
             city: legatum_core::CityId(2),
@@ -511,14 +514,17 @@ mod tests {
             held: vec![],
             spare: 2,
         });
-        view.units[0].siege_offer = Some(SiegeOffer {
-            price: Breakdown {
-                total: 160,
-                parts: vec![],
-            },
-            blocker: None,
-            waits_for_gold: false,
-        });
+        view.units[0].siege_offer = Some(
+            SiegeOffer {
+                price: Breakdown {
+                    total: 160,
+                    parts: vec![],
+                },
+                blocker: None,
+                waits_for_gold: false,
+            }
+            .into(),
+        );
         let needs_iron = |v: &PlayerView| {
             v.cities[0]
                 .detail
