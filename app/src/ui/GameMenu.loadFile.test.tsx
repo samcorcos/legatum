@@ -5,7 +5,7 @@ import type { GameClient } from '../client';
 import { loadFromFile } from '../platform/files';
 import { RULES } from '../data';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { needsOnlineHost, useGame } from '../store';
+import { currentCampaign, needsOnlineHost, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { GameMenu } from './GameMenu';
 
@@ -73,6 +73,7 @@ it('watching AI empires with nothing saved, loads at once', async () => {
 it('a file of a watched game replaces nothing, so it opens at once, unless its older rules would save it', async () => {
   const watched = (save_version: number) => JSON.stringify({ ...file, game: JSON.stringify({ save_version, players: [{ is_human: false }, { is_human: false }] }) });
   vi.mocked(loadFromFile).mockResolvedValue(watched(RULES.saveVersion));
+  vi.mocked(listAutosaves).mockResolvedValue([{ campaign: currentCampaign(), turn: 9 } as AutosaveRecord]);
   const { unmount } = render(<GameMenu />);
   pickFile();
   await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
@@ -81,6 +82,16 @@ it('a file of a watched game replaces nothing, so it opens at once, unless its o
   pickFile();
   expect(await screen.findByTestId('replace-game')).toBeTruthy();
   expect(loadSave).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it('a file of a watched game asks when the turn being played could not be saved', async () => {
+  vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify({ ...file, game: JSON.stringify({ save_version: RULES.saveVersion, players: [{ is_human: false }] }) }));
+  vi.mocked(listAutosaves).mockResolvedValue([{ campaign: currentCampaign(), turn: 8 } as AutosaveRecord]);
+  const { unmount } = render(<GameMenu />);
+  pickFile();
+  expect((await screen.findByTestId('replace-game')).textContent).toContain('Loading this file replaces this game: Rome, turn 9.');
+  expect(loadSave).not.toHaveBeenCalled();
   unmount();
 });
 

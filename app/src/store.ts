@@ -231,7 +231,8 @@ export function needsOnlineHost(save: Pick<SaveFile, 'game'>): boolean {
 
 /**
  * A file of a watched AI vs AI game that opens here. Watched games are not autosaved, so opening one replaces no saved
- * game and asks nothing. One from older rules may open in the build that made it, which does save it: that one asks.
+ * game and asks nothing. One from older rules may open in the build that made it, and that build may still save watched
+ * games: that one asks.
  */
 export function opensWatched(save: Pick<SaveFile, 'game'>): boolean {
   return humanPlayers(save) === 0 && saveHasCurrentRules(save.game);

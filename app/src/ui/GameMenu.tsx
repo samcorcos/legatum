@@ -60,7 +60,7 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
 /**
  * "Load from file" during a game: asks before the file replaces the game, as Load Game on the title does. Someone
  * watching AI empires has no saved copy of that game, so the question is about the game saved here, if there is one.
- * A file of a watched game replaces no saved game, so it opens at once.
+ * A file of a watched game replaces no saved game, so it opens at once, unless the turn being played could not be saved.
  */
 export function useLoadFromFile() {
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; during: 'play' | 'watch' } | null>(null);
@@ -69,9 +69,9 @@ export function useLoadFromFile() {
     // A file with other players can't open here: loading only says so, and there is nothing to ask. One from older rules
     // may still open, in the build that made it, so it asks.
     if (needsOnlineHost(save) && saveHasCurrentRules(save.game)) return load(save);
-    if (opensWatched(save)) return load(save);
     const { observer, views, seat } = useGame.getState();
     const view = views?.[seat];
+    if (opensWatched(save) && (observer.active || (await listAutosaves()).some((r) => r.campaign === currentCampaign() && r.turn === view?.turn))) return load(save);
     if (view && !observer.active) {
       const me = view.players.find((p) => p.id === view.me)!;
       return setChosen({ save, saved: { label: factionName(me.faction), turn: view.turn }, during: 'play' });
