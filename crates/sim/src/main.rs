@@ -14,10 +14,8 @@ mod proxy_benchmark;
 mod replay;
 mod runner;
 mod scenario;
-mod scenario_build;
 mod scenario_check;
 mod scenario_cut;
-mod scenario_reveal;
 mod scenario_told;
 mod stats;
 mod telemetry;
@@ -337,10 +335,8 @@ fn main() -> ExitCode {
     let sub: Option<Subcommand> = match args.get(1).map(String::as_str) {
         Some("scenario") => Some(scenario::main),
         Some("card-loop") => Some(card_loop::main),
-        Some("scenario-build") => Some(scenario_build::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
-        Some("scenario-reveal-migrate") => Some(scenario_reveal::main),
         Some("war-build") => Some(war_build::main),
         _ => None,
     };

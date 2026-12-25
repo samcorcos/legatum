@@ -490,23 +490,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         .ok_or(format!("the save has no turn {turn}"))?;
     let turn = state.turn;
     let seat = player_named(&state, &seat_name)?;
-    let mut edits = crate::war_build::modernize(&mut state, Some(seat), false);
-    // --state is an extracted old-engine position. For --save, inspect the recorded
-    // rules version; replay compatibility alone does not establish reveal semantics.
-    let old_save = if let Some(path) = &cli.save {
-        let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let outer: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-        outer["game"]
-            .as_str()
-            .and_then(|game| serde_json::from_str::<serde_json::Value>(game).ok())
-            .and_then(|game| game["save_version"].as_u64())
-            .is_some_and(|version| version < 25)
-    } else {
-        cli.state.is_some()
-    };
-    if old_save {
-        edits.extend(crate::scenario_reveal::migrate(&mut state));
-    }
+    let edits = crate::war_build::modernize(&mut state, Some(seat), false);
     let errors = legatum_core::scenario::validate_state(&state);
     if !errors.is_empty() {
         return Err(format!("illegal position: {}", errors.join("; ")));
