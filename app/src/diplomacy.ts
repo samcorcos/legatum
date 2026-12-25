@@ -161,9 +161,9 @@ export function unqueuedTeams(view: PlayerView, orders: Order[], teams: TeamId[]
  */
 export const endsOffers = (o: Order) => o.type === 'DeclareWar' || (o.type === 'BreakTreaty' && o.agreement !== 'OpenBorders');
 
-/** Whether `order` brings `team` to War with you as a defender of the empire it names. */
+/** Whether `order` also puts you at War with `team`: a defender of the empire it names, or an enemy a new ally is defending against. */
 export const bringsWar = (view: PlayerView, order: Order, team: TeamId): boolean =>
-  !!view.diplomacy.actions.find((a) => sameDiplomaticAction(a.order, order))?.new_wars?.some((w) => w.team === team && w.enemy === view.team);
+  !!view.diplomacy.actions.find((a) => sameDiplomaticAction(a.order, order))?.new_wars?.some((w) => (w.team === team && w.enemy === view.team) || (w.team === view.team && w.enemy === team));
 
 // Exits and declarations resolve before joins. A decline can still be recorded first.
 export function endsCall(view: PlayerView, order: Order, call: WarCall): boolean {

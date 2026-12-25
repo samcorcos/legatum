@@ -242,11 +242,20 @@ it('promises no Peace with a target that would defend against a war you already 
   expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: false }])).toContain('and your Peace with');
   expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: true }])).not.toContain('Peace');
   const card = () => container.querySelector('[aria-labelledby="offer-5"]')!;
-  expect(card().textContent).toMatch(/You already plan to join .+ would join against you\./);
+  expect(card().textContent).toMatch(/You already plan to join .+ That also puts you at War with .+\./);
+  // So does accepting an Alliance with an empire the target attacked.
+  d.proposals = [{ id: 7, kind: 'Alliance', from: 5, to: 0, proposer: 6, created_turn: 1, respond_by: 4, relation_version: relation(0, 5).version, consents: [5] }];
+  Object.assign(relation(2, 5), { state: 'War', war_id: 3, declarers: [2] });
+  d.next_war_id = 3; d.next_proposal_id = 8;
+  const allied = client.view(0);
+  const accept: Order = { type: 'RespondToProposal', proposal: 7, accept: true };
+  expect(allied.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === 7 && a.order.accept)?.new_wars).toContainEqual({ team: 0, enemy: 2 });
+  show(allied, { orders: [[accept]] });
+  expect([...card().querySelectorAll('.for-you-line')].at(-1)!.textContent).not.toContain('Peace');
   // Declaring that war yourself brings the target in before a Join could, so the call ends.
   const declare: Order = { type: 'DeclareWar', against: 4, breach: false };
   show(v, { orders: [[declare]] });
-  expect(card().textContent).toMatch(/Your declaration brings War with .+ before you can join\. You don’t need to reply\./);
+  expect(card().textContent).toMatch(/Your declaration puts you at War with .+ before you can join\. You don’t need to reply\./);
   expect(card().querySelector('button[aria-label^="Join"]')).toBeNull();
   expect(pendingDecisions(v, [declare]).filter((d) => d.kind === 'diplomacy').map((d) => d.id)).not.toContain(5);
 });

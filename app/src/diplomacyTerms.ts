@@ -169,22 +169,25 @@ export function callOutlook(call: WarCall, view: PlayerView, forecastView: Playe
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
   if (ending) return { ended: true, lapses: true, line: `${ending.type === 'DeclareWar' && ending.against !== call.ally
-    ? `Your declaration ${ending.against === call.target ? 'starts the war' : 'brings War'} with ${target} before you can join.`
+    ? `Your declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
     : `Your Alliance with ${ally} ends before you can join.`} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` };
   const other = joinedCall(forecastView, call);
   return { ended: false, lapses: !!other && other.id < call.id,
     line: other ? `You already plan to join ${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}.${
-      other.target === call.target ? '' : ` ${upperFirst(target)} would join against you.`}` : null };
+      other.target === call.target ? '' : ` That also puts you at War with ${target}.`}` : null };
 }
 /** What a call to arms means for you: the war joining starts, the target's allies it brings, and what declining keeps. */
 export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerView): ForYou[] {
   const join = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === call.id && a.order.accept);
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
+  // An Alliance you plan to accept can bring that war too; another call is `joinedCall`'s.
+  const peaceEnds = !!joinedCall(forecastView, call) || forecastView.diplomacy.queued.some(({ order }) => order.type === 'RespondToProposal' && order.accept
+    && !incomingCalls(forecastView).some((c) => c.id === order.proposal) && bringsWar(forecastView, order, call.target));
   const defenders = (join?.new_wars ?? []).map((w) => w.team);
   return [
     { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
     ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
-    { tone: 'gain', icon: 'ui-check', text: joinedCall(forecastView, call) ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
+    { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
   ];
 }
 
