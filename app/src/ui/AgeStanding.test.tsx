@@ -66,6 +66,14 @@ describe('the Age cards in the sidebar', () => {
     act(() => tabs()[0].click());
     expect(text('.agc-rule', face())).not.toBe('');
     expect(tabs()).toHaveLength(1);
+    // The focus follows the card up, and back down when its top line folds it.
+    expect(document.activeElement).toBe(face());
+    const era = face().dataset.era;
+    act(() => face().querySelector<HTMLButtonElement>('[data-testid=age-card-fold]')!.click());
+    expect(face()).toBeNull();
+    expect(tabs()).toHaveLength(2);
+    expect(document.activeElement).toBe(tabs().find((t) => t.dataset.era === era));
+    act(() => tabs()[0].click());
     // It folds again with the next turn.
     draw({ ...broke, turn: broke.turn + 1 }, true);
     expect(tabs()).toHaveLength(2);
@@ -76,6 +84,8 @@ describe('the Age cards in the sidebar', () => {
     expect(host.querySelectorAll('[data-testid=age-card-pay]')).toHaveLength(1);
     draw(twoAges(), true, payAgeCard([], 2));
     expect(face().dataset.status).toBe('queued');
+    // A card that is up without a press has nothing to fold back to.
+    expect(host.querySelector('[data-testid=age-card-fold]')).toBeNull();
   });
 
   it('keeps the other open Age as a tab that turns its card up: no Pay button, the reason instead', () => {

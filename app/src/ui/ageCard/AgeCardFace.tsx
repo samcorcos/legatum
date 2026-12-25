@@ -41,23 +41,29 @@ export interface AgeCardFaceProps {
   onPay?: (era: number) => void;
   /** Withdraw the payment ordered this turn. */
   onCancel?: () => void;
+  /** Fold the card back to its row: its top line becomes the button. Absent where the card can't fold. */
+  onFold?: (era: number) => void;
   /** The engine's refusal of the payment ordered this turn. */
   refusal?: string | null;
 }
 
 /** The card, face up. */
-export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps) {
+export function AgeCardFace({ card, onPay, onCancel, onFold, refusal }: AgeCardFaceProps) {
   const next = nextPriceLine(card);
   const progress = progressWords(card);
   // Gold short of the price, a Treatise or Food Tribute being paid and a capture card count up; the other prices are paid whole.
   const kind = card.price?.price;
   const counts = progress !== null && ((kind === 'Gold' && card.status === 'open') || ((kind === 'Science' || kind === 'Food') && card.status === 'paying') || (kind === 'Captures' && card.status !== 'scored'));
   const blocker = card.blocker;
-  return <article className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
-    <header className="agc-age">
-      <span>{card.age} · {vpWords(card.vp)}</span>
-      <span className="agc-state">{STATE_WORD[card.status]}</span>
-    </header>
+  const top = <>
+    <span>{card.age} · {vpWords(card.vp)}</span>
+    <span className="agc-state">{STATE_WORD[card.status]}{onFold && <> <span className="agc-fold-mark" aria-hidden="true">›</span></>}</span>
+  </>;
+  return <article tabIndex={-1} className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
+    {onFold
+      ? <button type="button" className="agc-age agc-fold" data-testid="age-card-fold" onClick={() => onFold(card.era)}
+          aria-label={`${card.age} · ${vpWords(card.vp)}, ${STATE_WORD[card.status].toLowerCase()}. Fold the card`}>{top}</button>
+      : <header className="agc-age">{top}</header>}
     <h4 className="agc-name">{card.name}</h4>
     <p className="agc-rule">{card.rule}</p>
     {counts && <div className="agc-count"><PriceMeter card={card} label={progress!} /><small>{progress}</small></div>}

@@ -290,6 +290,13 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         await page.getByTestId('age-card-tab').click();
         await expect(page.locator('.right-sidebar .agc-rule')).toBeVisible();
         await shot(page, size, '80l-age-card-opened');
+        // By keyboard: its top line folds it, and the focus stays with the card both ways.
+        await page.getByTestId('age-card-fold').press('Enter');
+        await expect(page.locator('.right-sidebar .agc')).toHaveCount(0);
+        await expect(page.getByTestId('age-card-tab')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.right-sidebar .agc')).toBeFocused();
+        await shot(page, size, '80m-age-card-opened-by-keyboard');
         // With the attack over there is room again, and the card is up without a click.
         const calm = structuredClone(view);
         calm.units = calm.units.filter((u) => u.owner === calm.me);

@@ -10,6 +10,10 @@
 .agc-age > span { white-space: nowrap; }
 .agc-state { color: #7a5a12; }
 .is-queued .agc-state, .is-met .agc-state { color: var(--good); }
+/* Opened from a fold, the top line folds the card back: the whole strip is the button, and takes no more room than the line did. */
+.agc-fold { width: calc(100% + 20px); margin: -7px -10px -3px; padding: 7px 10px 3px; text-align: left; background: none; border: 0; cursor: pointer; }
+.agc-fold-mark { display: inline-block; transform: rotate(90deg); }
+@media (hover: hover) { .agc-fold:hover { background: var(--panel-2); } }
 .agc-name { margin: 0; font: 700 22px/1 var(--display); letter-spacing: .01em; }
 .agc-rule { margin: 0; font: 500 12.5px/1.35 var(--sans); }
 .agc-fact { display: block; font: 500 11.5px/1.35 var(--sans); color: var(--ink-2); }
@@ -30,7 +34,7 @@
   box-shadow: inset 0 1px 0 rgb(255 240 200 / .35), 0 1px 0 rgb(43 36 25 / .35);
 }
 .agc-pay { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 34px; padding: 5px 10px; font: 700 13.5px/1.15 var(--sans); letter-spacing: .01em; text-align: center; cursor: pointer; }
-.agc-pay:focus-visible, .agc-tab:focus-visible, .vp-ready-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.agc:focus-visible, .agc-fold:focus-visible, .agc-pay:focus-visible, .agc-tab:focus-visible, .vp-ready-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) { .agc-pay:hover, .agp-confirm.btn.primary:hover:not(:disabled) { filter: brightness(1.07); } }
 .agc-pay:active { transform: translateY(1px); }
 .agc-hex { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--hex, 20px); height: var(--hex, 20px); clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); background: #fffaf0; color: #6a500f; font: 800 calc(var(--hex, 20px) * .5)/1 var(--sans); font-variant-numeric: lining-nums; }

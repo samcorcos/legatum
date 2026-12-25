@@ -2,7 +2,7 @@
 // own numbers; a price you can pay turns the card gilt and shows the one Pay button. Scored Ages fold to a quiet line.
 // On a short window with a city alert there is no room for a face-up card: every open Age is one row, with its count if it has one, until you open it,
 // and a card you can pay is its name beside its Pay button (#2462).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { answerDecision } from '../notice';
 import { Tip } from './Tip';
@@ -57,17 +57,26 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, 
   // A card opened while there was room doesn't stay open once the stack folds, and one opened from the fold closes with the turn.
   const [pick, setPick] = useState<{ era: number; folded: boolean; turn: number } | null>(null);
   const picked = pick?.folded === folded && (!folded || pick.turn === view.turn) ? pick.era : null;
+  // Opening or folding a card replaces the button that was pressed, so the focus follows the card (#2462).
+  const section = useRef<HTMLElement>(null), moved = useRef<number | null>(null);
+  useEffect(() => {
+    if (moved.current !== null) section.current?.querySelector<HTMLElement>(`[data-advisor="age-card"][data-era="${moved.current}"]`)?.focus();
+    moved.current = null;
+  }, [pick]);
+  const turnUp = (era: number) => { moved.current = era; setPick({ era, folded, turn: view.turn }); };
+  const fold = (era: number) => { moved.current = era; setPick(null); };
   const open = cards.filter((c) => c.status !== 'scored');
   const scored = cards.filter((c) => c.status === 'scored');
   const refusal = agePaymentRefusal(orders, errors);
   const leading = leadCard(view, cards);
   const acts = !!leading && (leading.status === 'ready' || leading.status === 'queued' || refusal?.era === leading.era);
-  const lead = open.find((c) => c.era === picked) ?? (folded && !acts ? null : leading);
+  const unpicked = folded && !acts ? null : leading;
+  const lead = open.find((c) => c.era === picked) ?? unpicked;
   const me = view.players.find((p) => p.id === view.me);
   const effects = me ? ageEffects(me, '', true).filter((e) => e.kind === 'levy') : [];
   if (!cards.length && !effects.length) return null;
   const newest = Math.max(0, ...cards.map((c) => c.era));
-  return <section className={`sidebar-objective age-cards${folded ? ' is-folded' : ''}`} data-testid="era-hud" aria-label="Age cards">
+  return <section ref={section} className={`sidebar-objective age-cards${folded ? ' is-folded' : ''}`} data-testid="era-hud" aria-label="Age cards">
     <h3 className="sidebar-section-link age">Age cards</h3>
     {effects.map((e) => {
       const until = me!.levy!.until;
@@ -75,8 +84,8 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, 
         <b>{e.label}</b><span>{counted(turnsLeft(until, view.turn), 'turn')} left</span>
       </Tip>;
     })}
-    {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} refusal={refusal?.era === lead.era ? refusal.message : null} />}
-    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} count={folded} onOpen={(era) => setPick({ era, folded, turn: view.turn })} />)}
+    {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} onFold={folded && lead !== unpicked ? fold : undefined} refusal={refusal?.era === lead.era ? refusal.message : null} />}
+    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} count={folded} onOpen={turnUp} />)}
     {cards.length > 0 && !open.length && <p className="agc-none">Every Age card so far is scored.</p>}
     {scored.length > 0 && <p className="agc-scored" data-testid="age-cards-scored">
       Scored: {scored.map((c) => c.age.replace(/ Age$/, '')).join(', ')} · {scored.reduce((n, c) => n + c.vp, 0)} VP
