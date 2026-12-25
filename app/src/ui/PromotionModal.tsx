@@ -5,7 +5,7 @@
 // (still accessible from the TurnBar decision or UnitPanel fallback).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName } from '../data';
-import { promoteUnit } from '../commands';
+import { promoteUnit, releaseHeldUnit } from '../commands';
 import { perkName, perkSummary } from '../promotion';
 import { promotionNamesUnit, promotionOffered, promotionTier, readyPromotions, type Promotable } from '../promotionChoices';
 import { pendingAlarms, useGame } from '../store';
@@ -142,6 +142,7 @@ export function PromotionModal() {
       promotionModalOpen: false,
       promotionModalDismissed: { ...useGame.getState().promotionModalDismissed, [view.me]: view.turn },
     });
+    releaseHeldUnit();
   };
 
   const choose = (perk: VeteranPerk) => {
@@ -150,8 +151,9 @@ export function PromotionModal() {
     if (!promoteUnit(unit.id, perk)) return;
     if (last) {
       set({ promotionModalOpen: false });
-      useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
+      if (unit.occupation_lock == null) useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
     }
+    releaseHeldUnit();
   };
 
   // Capture prior focus and move focus into the modal only when it becomes the active overlay,
@@ -252,7 +254,7 @@ export function PromotionModal() {
             <div className="promo-title-copy">
               <h2 id={titleId}>{unitName}</h2>
               <div className="promo-meta">
-                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</span>
+                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : unit.occupation_lock != null ? 'Free action.' : 'Free action: this unit still acts this turn.'}</span>
               </div>
             </div>
           </div>

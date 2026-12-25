@@ -336,6 +336,32 @@ it('with a land veteran and an aircraft both ready, shows the one This Turn name
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: 40, perk: 'Shock' });
 });
 
+it('promotes a garrison held in a captured city without the no-orders notice, then lets go of it', async () => {
+  const { client, view, unit } = await makeFixture();
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const held: UnitView = { ...structuredClone(unit), id: unit.id + 100, pos: city.pos, occupation_lock: view.players.find((p) => p.id !== view.me)!.id, promotion_choices: ['HeavyArmour', 'Breakthrough'] };
+  view.units.push(held);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  const prompt = () => pendingDecisions(view, useGame.getState().orders[0]!, []).find((d) => d.kind === 'promotion' && d.id === held.id)!;
+
+  // Its prompt shows its own perks, not the first veteran's, and claims no other action for it.
+  act(() => useGame.getState().openDecision(prompt()));
+  expect(useGame.getState().error).toBeNull();
+  expect(container.querySelector('[data-testid="promo-modal-choice-HeavyArmour"]')).not.toBeNull();
+  expect(container.querySelector('.promo-free-note')!.textContent).toBe('Free action.');
+
+  // Later lets go of it, as orders on it are refused.
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(useGame.getState().selection).toBeNull();
+
+  act(() => useGame.getState().openDecision(prompt()));
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })); });
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'PromoteUnit', unit: held.id, perk: 'HeavyArmour' }]);
+  expect(useGame.getState().selection).toBeNull();
+  expect(useGame.getState().error).toBeNull();
+});
+
 it('leaves focus on the film that mounts in the same update as promotion activation', async () => {
   const { client, view } = await makeFixture();
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });

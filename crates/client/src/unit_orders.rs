@@ -432,18 +432,19 @@ pub fn set_promotion(orders: &mut Vec<Order>, unit: UnitId, perk: VeteranPerk) {
 }
 
 /// TS `promotionNote` for a land unit, one line at 320 px: it costs nothing and the unit still acts; the last tier
-/// names an unnamed unit, and the others are kept when it upgrades.
+/// names an unnamed unit, and the others are kept when it upgrades. A unit held in a captured city can't act.
 pub fn promotion_note(unit: &UnitView) -> String {
-    perk_note(&unit.promotions, unit.name.is_some(), false)
+    let still = unit.occupation_lock.is_none().then_some("acts");
+    perk_note(&unit.promotions, unit.name.is_some(), still)
 }
 
 /// TS `promotionNote` for a based aircraft: it still flies.
 pub fn air_promotion_note(plane: &AircraftView) -> String {
-    perk_note(&plane.promotions, plane.name.is_some(), true)
+    perk_note(&plane.promotions, plane.name.is_some(), Some("flies"))
 }
 
-fn perk_note(held: &[VeteranPerk], named: bool, air: bool) -> String {
-    let free = format!("Free: it still {}", if air { "flies" } else { "acts" });
+fn perk_note(held: &[VeteranPerk], named: bool, still: Option<&str>) -> String {
+    let free = still.map_or("Free".to_string(), |does| format!("Free: it still {does}"));
     let tier = held.len() + 1;
     if !named && tier == legatum_core::rules::promotion::MAX_VETERAN_TIERS as usize {
         format!("{free}, and earns a name.")
@@ -710,7 +711,7 @@ mod tests {
 
     #[test]
     fn promotions_replace_the_units_earlier_choice_only() {
-        let (_, u) = spearman();
+        let (_, mut u) = spearman();
         let mut orders = vec![Order::SkipUnit { unit: u.id }];
         set_promotion(&mut orders, u.id, VeteranPerk::Bulwark);
         set_promotion(&mut orders, u.id, VeteranPerk::Shock);
@@ -720,6 +721,8 @@ mod tests {
             promotion_note(&u),
             "Free: it still acts. Kept when it upgrades."
         );
+        u.occupation_lock = Some(legatum_core::PlayerId(1));
+        assert_eq!(promotion_note(&u), "Free. Kept when it upgrades.");
         clear_promotion(&mut orders, u.id);
         assert_eq!(orders, vec![Order::SkipUnit { unit: u.id }]);
     }

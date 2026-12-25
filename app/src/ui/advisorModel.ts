@@ -219,7 +219,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
   if (order.type === 'PromoteUnit') {
-    return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action — this unit still acts this turn.`;
+    return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action${unit?.occupation_lock != null ? '' : ' — this unit still acts this turn'}.`;
   }
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
@@ -538,8 +538,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
-    return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} holds ${city}`,
-      why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
+    return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
+      why: `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
@@ -590,7 +590,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'promotion') {
       if (skipped.includes(`promotion:${d.id}`)) continue;
       const unit = ownUnits(v).find((u) => u.id === d.id);
-      if (!unit) continue;
+      // A held garrison can't be clicked on the map: the turn button opens its promotion, so there is no "Click your unit" step to teach.
+      if (!unit || (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id))) continue;
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
       if (planned) {
         const suggestion = unitSuggestion(ctx, unit, planned);

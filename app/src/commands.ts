@@ -509,6 +509,12 @@ export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
   return true;
 }
 
+/** Let go of a garrison held in a captured city once its promotion is chosen or put off: it was selected only for that. */
+export function releaseHeldUnit(): void {
+  const s = st(), sel = s.selection, v = seatView();
+  if (sel?.kind === 'unit' && v?.units.some((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null)) s.select(null);
+}
+
 /** Queue a free-action veteran rename for a specific own level 3+ combat unit or aircraft. */
 export function renameUnit(unitId: number, rawName: string): boolean {
   const s = st();
