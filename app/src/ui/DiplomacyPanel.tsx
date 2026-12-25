@@ -7,7 +7,7 @@ import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, cl
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { replyReason, replyScore } from '../diplomaticReplies';
-import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, leadNames, names, offerForecast, offerHeadline, peaceBorders, queuedCallText, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
+import { actionLabel, actionLines, allianceCosts, callLines, endingText, fitsRelation, goldTerm, isPeace, joinedCall, joinWarLine, leadNames, names, offerForecast, offerHeadline, peaceBorders, queuedCallText, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
@@ -375,15 +375,8 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
   const leader = members[0];
   const caller = empireTitle(view, call.ally), ally = withThe(caller), target = withThe(empireTitle(view, call.target));
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
-  const otherJoin = incomingCalls(view).filter((c) => c.id !== call.id && c.target === call.target && willJoin(forecastView, c))
-    .sort((a, b) => a.id - b.id)[0];
+  const otherJoin = joinedCall(forecastView, call);
   const joinLapses = ending || (otherJoin && otherJoin.id < call.id);
-  const defenders = (join?.new_wars ?? []).map((w) => w.team);
-  const lines: ForYou[] = [
-    { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
-    ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
-    { tone: 'gain', icon: 'ui-check', text: otherJoin ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
-  ];
   return <article className="diplomacy-item offer-card call-card" style={{ ['--empire' as string]: playerInk(leader?.id) }} aria-labelledby={`offer-${call.id}`}>
     <div className="offer-top">
       {leader ? <PortraitFrame faction={leader.faction} crest={false} className="offer-portrait"><span className="offer-emblem"><Icon name="unit-spearman" size={30} /></span></PortraitFrame>
@@ -421,7 +414,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
       <p className="offer-meaning">{upperFirst(ally)} declared this war. If you don’t answer, you decline.</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
-        <Terms items={lines} />
+        <Terms items={callLines(call, view, forecastView)} />
       </div>
     </>}
     <details className="rules-details"><summary>How this call works</summary>

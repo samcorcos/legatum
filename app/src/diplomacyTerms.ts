@@ -4,7 +4,7 @@
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
-import { callEnding, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
+import { callEnding, incomingCalls, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst } from './plural';
@@ -155,6 +155,21 @@ export function willJoin(view: PlayerView, call: WarCall): boolean {
   const plans = view.diplomacy.queued;
   const reply = plans.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order;
   return reply?.type === 'RespondToProposal' && reply.accept && !callEnding(view, plans, call);
+}
+/** Another call against the same target that you already plan to join (the first to resolve). */
+export const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefined =>
+  incomingCalls(forecastView).filter((c) => c.id !== call.id && c.target === call.target && willJoin(forecastView, c))
+    .sort((a, b) => a.id - b.id)[0];
+/** What a call to arms means for you: the war joining starts, the target's allies it brings, and what declining keeps. */
+export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerView): ForYou[] {
+  const join = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === call.id && a.order.accept);
+  const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
+  const defenders = (join?.new_wars ?? []).map((w) => w.team);
+  return [
+    { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
+    ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
+    { tone: 'gain', icon: 'ui-check', text: joinedCall(forecastView, call) ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
+  ];
 }
 
 

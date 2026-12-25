@@ -6,7 +6,7 @@
 // Cancel.
 import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
-import { offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { callLines, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { upperFirst, verbFor } from '../../../plural';
 import { feel } from '../../../feel';
@@ -48,10 +48,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const meaning = call ? `${ally} declared this war. If you don’t answer, you decline.`
     // Open Borders: the terms below already say all of it, with what each side gains.
     : definition && kind !== 'OpenBorders' ? firstSentences(definition) : null;
-  const terms: ForYou[] = call ? [
-    { tone: 'cost', text: `Joining puts you at War with ${target} from turn ${accept?.effective_turn ?? view.turn + 1}` },
-    { tone: 'gain', text: `Declining keeps your Alliance and keeps you at Peace with ${target}` },
-  ] : offerForecast(p!, view, accept)
+  const terms: ForYou[] = call ? callLines(call, view, forecast()) : offerForecast(p!, view, accept)
     // Trade: the definition above already says what its notes say.
     .filter((t) => !(t.tone === 'note' && kind === 'Trade' && t.text !== 'No terms specified'));
   const live = !view.finished && !readOnly;

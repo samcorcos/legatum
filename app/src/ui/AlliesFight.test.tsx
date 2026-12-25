@@ -9,11 +9,13 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { OfferSheet } from '../mobile/pages/race/OfferSheet';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { incomingOffers, proposalCounterparty } from '../diplomacy';
 import { contextFromViews, formatEvent } from '../format';
 import { describeOrder } from '../orders';
 import { empireTitle } from '../empires';
+import { upperFirst } from '../plural';
 import { withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import type { Order, PlayerView } from '../types';
@@ -172,6 +174,31 @@ it('keeps the other call on the same target answerable and previews the first jo
   expect(useGame.getState().orders[0]).toEqual([join, { ...join, proposal: 5 }]);
   act(() => useGame.setState({ diplomacyOpen: true }));
   expect(container.querySelector('[aria-labelledby="offer-6"] .diplomacy-queued')!.textContent).toContain('this order will lapse');
+});
+
+it('the card and the phone sheet say the same: the target\'s ally you would also fight, and no Peace kept once you join another call', () => {
+  callToArms();
+  const d = client.debugState().diplomacy!;
+  Object.assign(relation(0, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 } });
+  Object.assign(relation(2, 3), { state: 'War', war_id: 2, declarers: [3] });
+  Object.assign(relation(2, 4), { state: 'Alliance', security: { id: 3, started_turn: 1, protected_until: 11 } });
+  d.next_treaty_id = 3; d.next_war_id = 2; d.next_proposal_id = 6;
+  d.calls!.push({ ...d.calls![0], id: 6, ally: 3, alliance_version: relation(0, 3).version, war_version: relation(2, 3).version });
+  const v = client.view(0);
+  const target = withThe(empireTitle(v, 2)), ally = withThe(empireTitle(v, 1));
+  const terms = (orders: Order[]) => {
+    show(v, { orders: [orders] });
+    const card = [...container.querySelectorAll('[aria-labelledby="offer-5"] .for-you-line')].map((li) => li.lastElementChild!.textContent);
+    act(() => root.render(<OfferSheet view={v} id={5} onClose={() => {}} />));
+    const sheet = [...container.querySelectorAll('.m-offer-terms li')].map((li) => li.textContent!.replace(/^[+−](Gain|Cost): /, ''));
+    expect(sheet).toEqual(card);
+    return sheet;
+  };
+  const before = terms([]);
+  expect(before).toHaveLength(3);
+  expect(before[1]).toBe(`${upperFirst(withThe(empireTitle(v, 4)))}, an ally of ${target}, would be at War with you too`);
+  expect(before[2]).toBe(`Declining keeps your Alliance with ${ally} and your Peace with ${target}`);
+  expect(terms([{ type: 'RespondToProposal', proposal: 6, accept: true }])[2]).toBe(`Declining keeps your Alliance with ${ally}`);
 });
 
 it('an incoming Peace ends one war and names the offerers allied war that continues', () => {
