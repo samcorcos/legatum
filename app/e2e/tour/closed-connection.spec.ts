@@ -65,6 +65,35 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
       expect(lines.height).toBeGreaterThanOrEqual(100);
     }
   });
+
+  if (!phone) test('a tile\'s hover card stays off the banner and its buttons', async ({ page }) => {
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+    const banner = (await page.getByTestId('closed-banner').boundingBox())!;
+    const card = page.locator('.tilecard');
+    const over: string[] = [];
+    let seen = 0;
+    // Tiles below the banner and on both sides of it, first with the unit's card open, then without.
+    for (const open of [true, false]) for (const dy of [30, 110]) for (const x of [banner.x - (open ? -40 : 60), banner.x + banner.width / 2, banner.x + banner.width + 50]) {
+      if (!open) await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ selection: null }));
+      const y = banner.y + banner.height + dy;
+      await page.mouse.move(5, size.height - 5);
+      await page.mouse.move(x - 3, y);
+      await page.mouse.move(x, y);
+      // The card waits 650 ms on a still pointer (`MapCards.tsx`).
+      await page.waitForTimeout(800);
+      if (!(await card.isVisible())) continue;
+      const b = (await card.boundingBox())!;
+      seen++;
+      if (b.x < banner.x + banner.width && b.x + b.width > banner.x && b.y < banner.y + banner.height && b.y + b.height > banner.y) {
+        over.push(`pointer at ${Math.round(x)}, ${Math.round(y)}, unit card ${open ? 'open' : 'closed'}`);
+      }
+      if (seen === 1) await shot(page, size as (typeof SIZES)[number], 'c06-tile-card-beside-banner');
+    }
+    expect(seen).toBeGreaterThan(1);
+    expect(over).toEqual([]);
+  });
+
   test('each banner button holds its words, and a phone page starts below the banner', async ({ page }) => {
     test.setTimeout(120_000);
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
