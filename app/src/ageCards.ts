@@ -3,6 +3,7 @@
 import { RULES, ageName, eraName, itemName } from './data';
 import { counted, possessiveName } from './plural';
 import { placeName } from './empires';
+import { thousands } from './score';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
 /** From this Age on a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`). */
@@ -42,9 +43,9 @@ const resourceWords = (resources: readonly Resource[]): string => (resources.len
 /** A price in a few words, for a button or a "Next Age" line: "450 Gold", "1 veteran", "all your Iron". */
 export function priceWords(price: AgePrice): string {
   switch (price.price) {
-    case 'Gold': return `${price.amount} Gold`;
-    case 'Food': return `${price.amount} Food`;
-    case 'Science': return `${price.amount} Science`;
+    case 'Gold': return `${thousands(price.amount)} Gold`;
+    case 'Food': return `${thousands(price.amount)} Food`;
+    case 'Science': return `${thousands(price.amount)} Science`;
     case 'Veterans': return counted(price.units, 'veteran');
     case 'Supply': return price.resources.length === 1 ? `all your ${price.resources[0]}` : 'every strategic resource';
     case 'People': return price.cities === 1 ? 'half of your largest city' : `half of your ${price.cities} largest cities`;
@@ -255,7 +256,7 @@ export function riskLine(card: AgeCard): string {
   const seen = 'Rivals will see this.';
   if (!price) return seen;
   switch (price.price) {
-    case 'Gold': return `You will have ${Math.max(0, card.current - price.amount)} Gold left. ${seen}`;
+    case 'Gold': return `You will have ${thousands(Math.max(0, card.current - price.amount))} Gold left. ${seen}`;
     case 'Food': return seen;
     case 'Science': return `Your research stops until the Science is paid. ${seen}`;
     case 'Veterans': return `${price.units === 1 ? 'The unit leaves' : 'The units leave'} your army for good. ${seen}`;

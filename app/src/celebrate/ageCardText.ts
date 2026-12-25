@@ -4,6 +4,7 @@
 import { activeAgePayment } from '../ageCards';
 import { ageName } from '../data';
 import { upperFirst } from '../plural';
+import { thousands } from '../score';
 import type { AgeCardKind, AgePrice, ObjectiveProgress, ObjectiveView, PlayerId, PlayerView } from '../types';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -13,9 +14,9 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 /** A price in a few words, as a table cell or a button would say it: "450 Gold", "All your Iron for 30 turns". */
 export function priceLabel(price: AgePrice): string {
   switch (price.price) {
-    case 'Gold': return `${price.amount} Gold`;
-    case 'Food': return `${price.amount} Food`;
-    case 'Science': return `${price.amount} Science`;
+    case 'Gold': return `${thousands(price.amount)} Gold`;
+    case 'Food': return `${thousands(price.amount)} Food`;
+    case 'Science': return `${thousands(price.amount)} Science`;
     case 'Veterans': return `${plural(price.units, 'unit')} with ${plural(price.level, 'promotion')}`;
     case 'Supply': return `${price.resources.length === 1 ? `All your ${price.resources[0]}` : 'Every strategic resource'} for ${plural(price.turns, 'turn')}`;
     case 'People': return price.cities === 1 ? 'Half the people of your largest city' : `Half the people of your ${price.cities} largest cities`;
@@ -106,7 +107,7 @@ export function unpaidCards(view: PlayerView): AgeCardState[] {
 /** Where the viewer stands with an unpaid card, in one short line: "Ready to pay", "You have 468 of 600 Gold". */
 export function cardStatus(view: PlayerView, c: AgeCardState): string {
   if (c.paidTurn !== null) return c.paidTurn > 0 ? `Paid on turn ${c.paidTurn}` : 'Paid';
-  if (c.paidAmount !== null && c.price) return `${c.paidAmount} of ${priceLabel(c.price)} paid`;
+  if (c.paidAmount !== null && c.price) return `${thousands(c.paidAmount)} of ${priceLabel(c.price)} paid`;
   if (scoresByItself(c.kind)) {
     const p = c.progress;
     if (c.ready) return 'Met: it scores when the turn ends';
@@ -114,7 +115,7 @@ export function cardStatus(view: PlayerView, c: AgeCardState): string {
   }
   if (c.price?.price === 'Food' && c.progress && c.progress.current > 0) return `${c.progress.current} of ${c.price.amount} Food paid`;
   if (c.ready) return 'Ready to pay';
-  if (c.price?.price === 'Gold') return `You have ${Math.max(0, view.economy.gold)} of ${c.price.amount} Gold`;
+  if (c.price?.price === 'Gold') return `You have ${thousands(Math.max(0, view.economy.gold))} of ${thousands(c.price.amount)} Gold`;
   if (c.blocker) return sentence(c.blocker).replace(/\.$/, '');
   return 'Not ready yet';
 }

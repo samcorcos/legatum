@@ -4,6 +4,7 @@
 import { isNoGoldPlayer } from './data';
 import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { otherTeam, relationWith, warDeclaration } from './diplomacy';
+import { thousands } from './score';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
@@ -70,7 +71,7 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
  * `upkeep` off leaves the upkeep out, for a caller that says it in a note of its own (`waiverNote`).
  * The Inca use no Gold, so they never owe any. */
 export function allianceCost(action: DiplomaticAction, view: PlayerView, upkeep = true): string {
-  return [action.cost > 0 ? `${action.cost} Gold now` : '', upkeep && !isNoGoldPlayer(view) && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
+  return [action.cost > 0 ? `${thousands(action.cost)} Gold now` : '', upkeep && !isNoGoldPlayer(view) && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
 }
 
 /** Why these Alliance offers cost no upkeep now, and what each costs later, when one War covers them all; else null.

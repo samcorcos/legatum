@@ -13,6 +13,7 @@ import { isNoGoldPlayer } from './data';
 import { empireHeadName } from './empires';
 import { replacesText } from './offerStatus';
 import { DEAL_KINDS, firstDealKind, joinWarText, proposeAction, unavailableReason } from './quickTrade';
+import { thousands } from './score';
 import { useGame } from './store';
 import type { DiplomaticAction, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 import { acceptsAt, useDealQuote, type DealQuote } from './ui/dealQuotes';
@@ -53,7 +54,7 @@ export function dealVerdict(view: PlayerView, team: TeamId, kind: TreatyKind, go
   const refusal = (line: string): DealVerdict => (q.reason ? { tone: 'no', strong: line, text: q.reason } : { tone: 'no', text: line });
   if (q.no_answer) return refusal(`${they} won’t answer any ${treaty} offer this turn.`);
   if (!q.acceptable) return refusal(`${they} won’t agree to ${treaty} at any price right now.`);
-  const price = q.gold > 0 ? `you pay ${q.gold} Gold` : q.gold < 0 ? `they pay you up to ${-q.gold} Gold` : 'no Gold either way';
+  const price = q.gold > 0 ? `you pay ${thousands(q.gold)} Gold` : q.gold < 0 ? `they pay you up to ${thousands(-q.gold)} Gold` : 'no Gold either way';
   const withTerms = hasResources ? ', with the terms on the table' : gpt !== 0 ? ', with the Gold a turn on the table' : '';
   if (acceptsAt(q, gold)) return { tone: 'yes', strong: `${they} would accept these terms now.`, text: `Their price: ${price}${withTerms}.` };
   return { tone: 'no', strong: `${they} want more.`, text: `They accept if ${price}${withTerms}.` };

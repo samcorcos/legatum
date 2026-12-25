@@ -5,7 +5,8 @@ import { canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
-import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
+import { signedAmount } from './amountParts';
+import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
 import { unitNeed } from '../resources';
 import { thousands } from '../score';
 
@@ -42,6 +43,15 @@ function disbandFreesSpawn(city: CityView, view: PlayerView, item: ProductionIte
       && !view.cities.some((c) => hexEq(c.pos, pos) && !friendly(c.owner))
       && units.every((u) => disbanded.has(u.id) || (friendly(u.owner) && u.military !== military));
   });
+}
+
+/** How a purchase is priced: "The price is 300% of 54 Production. Listed cost 60, −6 (Military Science: land units −10%)." */
+function priceSentence(rate: string, production: Breakdown, pendingSettlers: number): string {
+  const parts: [string, number][] = pendingSettlers ? [...production.parts, ['pending Settlers', pendingSettlers]] : production.parts;
+  const price = `The price is ${rate} of ${thousands(production.total + pendingSettlers)} Production.`;
+  if (parts.length < 2) return price;
+  const [[label, listed], ...rest] = parts;
+  return `${price} ${[`${label} ${thousands(listed)}`, ...rest.map(([why, n]) => `${signedAmount(n)}${thousands(Math.abs(n))} (${why})`)].join(', ')}.`;
 }
 
 const earlierSettlers = (orders: Order[], errors: OrderError[], before: number) => orders.slice(0, before)
@@ -169,7 +179,7 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     const quote = o.buy_quote;
     const extra = quote ? quote.additional_settler_production * earlierSettlers(orders, pendingErrors, before) : 0;
     const rate = quote?.discount_percent ? `${quote.gold_percent}% × ${100 - quote.discount_percent}%` : `${quote?.gold_percent}%`;
-    const breakdown = quote ? `${rate} × (${quote.production.parts.map(([label, amount]) => `${amount} ${label}`).join(' + ')}${extra ? ` + ${extra} pending Settlers` : ''}) Production` : '';
+    const breakdown = quote ? priceSentence(rate, quote.production, extra) : '';
     // `gold`: the treasury this purchase is paid from (after earlier queued purchases and upgrades).
     return [itemKey(o.item), { cost, reason, selected, breakdown, gold }] as const;
   }));

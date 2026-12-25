@@ -8,6 +8,7 @@ import { strengthBonus } from '../promotion';
 import { siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
 import { Amounts } from './Amounts';
+import { thousands } from '../score';
 import { goldOnHand } from './productionPurchases';
 import { BreakdownTable, Icon, Kbd, Tip } from './index';
 import { NotMetMark } from './bits';
@@ -94,7 +95,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}
-        {!isNoGoldPlayer(view, unit.owner) && <p>Treasury: <Amounts text={`${gold} Gold → ${gold - (check.cost ?? 0)} Gold`} />.</p>}
+        {!isNoGoldPlayer(view, unit.owner) && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - (check.cost ?? 0))} Gold`} />.</p>}
         {unit.upgrade_breakdown && <BreakdownTable b={upgradeStepBreakdown(unit.upgrade_breakdown, unit.kind as UnitKind, unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to], faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
@@ -106,7 +107,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and the unit keeps Siege for good.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
-        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${siegeGold} Gold → ${siegeGold - offer.price.total} Gold`} />.</p>
+        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Upgrade needs</b>{check.needs.map((n) =>
@@ -144,7 +145,7 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
   const costAria = cost !== null && cost > 0
-    ? `Costs ${cost} Gold${resource ? `; uses 1 ${resource}` : ''}`
+    ? `Costs ${thousands(cost)} Gold${resource ? `; uses 1 ${resource}` : ''}`
     : resource ? `Uses 1 ${resource}` : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={effect} placement="top">
@@ -157,7 +158,7 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
     </Tip>
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" aria-label={costAria}>
-        {cost !== null && cost > 0 && <span><Amounts text={`−${cost} Gold`} /></span>}
+        {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
         {resource && <span className="improve-supply"><Amounts text={`Uses 1 ${resource}`} /></span>}
       </div>}
   </div>;
@@ -202,12 +203,12 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
     { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
-    ...(!noGold && cost !== null ? [{ label: `${cost} Gold`, met: affordable }] : []),
+    ...(!noGold && cost !== null ? [{ label: `${thousands(cost)} Gold`, met: affordable }] : []),
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];
   const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
-    : !noGold && cost !== null && !affordable ? `Needs ${cost} Gold (${goldOnHand(gold, view)})`
+    : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
     ?? (noGold && unit.upgrade_cost === null ? UPGRADE_INCA_CITY : null);
   return { to, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, needs, blocker, need };
@@ -218,7 +219,7 @@ export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, res
   const offer = unit.siege_offer;
   if (!offer) return null;
   if (offer.blocker) return offer.blocker;
-  if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${offer.price.total} Gold (${goldOnHand(gold, view)})`;
+  if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
   const spare = view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
   return SIEGE_USES_IRON && (reserved.get('Iron') ?? 0) >= spare ? 'No Iron to spare after your queued orders.' : null;
 }
