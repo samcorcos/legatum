@@ -25,7 +25,8 @@ export const connectionOver = (net: Connection): boolean => net.conn !== 'open' 
 
 /**
  * Whether the turn button is off for the connection, and so names it. While the app is reconnecting, a decision that is
- * left can still be opened: orders given meanwhile are kept (remote.ts, `unsentOrders`). Ready always needs the host.
+ * left can still be opened: orders given meanwhile are kept, and sent if the turn has not moved on (remote.ts,
+ * `unsentOrders`). Ready always needs the host.
  */
 export const turnHeld = (net: Connection, decisionLeft: boolean): boolean => net.conn !== 'open' && (!decisionLeft || connectionOver(net));
 

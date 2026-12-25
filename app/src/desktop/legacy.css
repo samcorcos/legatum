@@ -2,7 +2,7 @@
    names its part and the increment of docs/design/desktop-native/03-plan.md that deletes it. */
 /* The old layout's reservations, re-aimed at the new frame: a 32 px strip, no race column, a 104 px console. */
 :root .game.desk-game { --hud-height: 32px; --race-top: 44px; --race-width: 0px; --story-right: 16px; --lens-bottom: 112px; }
-.desk-game:has(.d-rail) { --story-right: 300px; }
+:root .game.desk-game:has(.d-rail) { --story-right: 300px; }
 /* An open rail keeps its first line (the turn timer): the connection banner centres on the map left beside it. */
 .desk-game:has(.d-rail) .conn-banner { left: calc((100% - var(--story-right)) / 2); box-sizing: border-box; width: max-content; max-width: calc(100% - var(--story-right) - 24px); }
 .desk-game .seat-frame { display: none; }

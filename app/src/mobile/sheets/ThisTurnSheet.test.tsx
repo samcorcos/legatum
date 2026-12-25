@@ -93,6 +93,14 @@ it('with the connection down, Keep planning is off: Ready can only be taken back
   expect(keep().disabled).toBe(false);
   act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
   expect(keep().disabled).toBe(true);
+  // Still planning: Next opens a decision while the app reconnects, but not once the connection is over.
+  act(() => useGame.setState({ ready: [false], net: { ...useGame.getState().net!, conn: 'reconnecting' } }));
+  const next = () => host.querySelector<HTMLButtonElement>('[data-primary-action]')!;
+  expect(next().textContent).toMatch(/^Next: /);
+  expect(next().disabled).toBe(false);
+  expect(host.querySelector<HTMLButtonElement>('[data-testid="phone-end-anyway"]')!.disabled).toBe(true);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
+  expect(next().disabled).toBe(true);
 });
 
 it('someone watching AI empires reads the whole view they picked, with no team to choose', () => {

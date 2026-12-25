@@ -10,7 +10,7 @@ import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
-import { noConnectionReason } from '../../connectionWords';
+import { connectionOver, noConnectionReason } from '../../connectionWords';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
@@ -210,7 +210,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     foot = <>
       <button type="button" className={`m-btn grow${live ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
         onClick={endTap}>{live ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
-      <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
+      <button type="button" className="m-btn pri grow" data-primary-action disabled={busy || resolvingToEnd || (!!net && connectionOver(net))}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
   } else {
