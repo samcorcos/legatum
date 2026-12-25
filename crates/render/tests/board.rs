@@ -437,6 +437,28 @@ fn unseen_land_changes_no_pixel() {
     }
 }
 
+/// Its shore can bring a little land into a sea hex while the hex it belongs to is still unexplored.
+#[test]
+fn land_with_no_known_land_beside_it_is_not_black() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let sea = 5 * SIZE[0] + 6;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| (i == sea).then_some(("Coast", true, 0)))
+        .collect();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let (size, texels) = shores(&land(|_| true).1, 0., [0; 4]);
+    let dry = [248, 0, 90, 0].repeat(texels.len() / 4);
+    let mut board = small_board(&gpu, &packet.to_string(), (size, dry));
+    let [x, y] = middle(sea);
+    let picture = see(&gpu, &mut board, [x, y, 1.25, 90., 0.]);
+    // The middle of the picture, well inside the hex.
+    let mut middle = (690..750).flat_map(|x| (420..480).map(move |y| (x, y)));
+    let dark = middle.find(|&(x, y)| picture.get_pixel(x, y)[0] < 90);
+    assert_eq!(dark, None);
+}
+
 /// Remembered land looks plainly different from the same land in sight.
 #[test]
 fn remembered_land_is_not_mistaken_for_land_in_sight() {

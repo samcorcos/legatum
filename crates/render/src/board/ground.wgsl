@@ -368,7 +368,8 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
         }
     }
     let w = pow(out.biome/max(all_,1e-9),vec4(1.4));
-    out.biome = w/max(dot(w,vec4(1.)),1e-9);
+    // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
+    out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
     out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
     out.hills /= max(all_,1e-9);
     out.peaks /= max(all_,1e-9);
