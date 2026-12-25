@@ -1,5 +1,7 @@
 # Scout sentry duty: what Hard's Scouts do with it on and off (rules 69)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Follow-up to #524. Measurement only: no default, rule or pin changes. The `sentry` gene
 stays 1.
 

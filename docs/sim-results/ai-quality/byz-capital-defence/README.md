@@ -1,5 +1,7 @@
 # Byzantium's existential capital defence on vs off, paired public seeds (rules 70)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Refs #482. Written by Devin (Cognition; agent: devin).
 
 Measurement only. `byz_capital_existential` stays 0 by default. This is the public-seed half of

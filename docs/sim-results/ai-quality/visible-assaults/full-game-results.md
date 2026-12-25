@@ -1,5 +1,7 @@
 # Full-game paired invasion-defense measurement
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 **Result: inconclusive; keep #366 open.** On 300 paired public seeds, defense-on won 48 games versus 46 with defense-off. The paired win-share difference is +0.67 percentage points, with a 95% bootstrap interval of −3.00 to +4.33 points. This does not establish nonregression. Attributed short-warning city losses fell from 147 to 135, but the paired per-game difference also includes zero. No AI behavior was changed or tuned from these results.
 
 ## Fixed comparison
