@@ -228,6 +228,34 @@ it.each([
   expect(container.querySelector('[data-testid=offer-queued]')!.textContent).toContain('won’t happen');
 });
 
+it.each([
+  { type: 'BreakTreaty', with: 1, agreement: 'Security' },
+  { type: 'DeclareWar', against: 2, breach: false },
+] as Order[])('a call that a queued %j ends asks for no answer: the phone shows a note, the panel lists it apart', (order) => {
+  callToArms();
+  Object.assign(client.debugState().setup, { deals: true });
+  const v = client.view(0);
+  const sections = () => [...container.querySelectorAll('.diplo-inbox-section')].map((el) => [el.getAttribute('aria-label'), el.querySelectorAll('.call-card').length]);
+  const phone = () => act(() => root.render(<>
+    <EmpirePage view={v} team={1} onBack={() => {}} onAnswer={() => {}} />
+    <RacePage view={v} tab="deals" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />
+  </>));
+  const has = (id: string) => !!container.querySelector(`[data-testid=${id}]`);
+  show(v);
+  expect(sections()).toEqual([['Needs your decision', 1]]);
+  phone();
+  expect([has('empire-answer'), has('deals-offer'), has('empire-call-ended'), has('deals-call-ended')]).toEqual([true, true, false, false]);
+  show(v, { orders: [[order]] });
+  expect(sections()).toEqual([['No reply needed', 1]]);
+  phone();
+  expect([has('empire-answer'), has('deals-offer')]).toEqual([false, false]);
+  for (const id of ['empire-call-ended', 'deals-call-ended'])
+    expect(container.querySelector(`[data-testid=${id}]`)!.textContent).toMatch(/ you to war with .+\. Your .+ before you can join\. You don’t need to reply\.$/);
+  // Undoing the plan asks again.
+  show(v, { orders: [[]] });
+  expect(sections()).toEqual([['Needs your decision', 1]]);
+});
+
 it('on the phone, a queued Join that your own plans already settle says so on every page that lists it', () => {
   callToArms();
   Object.assign(client.debugState().setup, { deals: true });

@@ -6,15 +6,15 @@
 // Cancel.
 import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
-import { callLines, callOutlook, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { callHeadline, callLines, callOutlook, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
-import { upperFirst, verbFor } from '../../../plural';
+import { upperFirst } from '../../../plural';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
 import { withThe } from '../../../resources';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
-import type { DiplomaticAction, PlayerView } from '../../../types';
+import type { DiplomaticAction, PlayerView, WarCall } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { firstSentences } from './DealPage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
@@ -35,6 +35,22 @@ export function AnsweredLine({ view, action, name, testId, focus, explained = fa
   const lapses = !!outlook?.lapses;
   return <QueuedLine name={name(accepting)} testId={testId} focus={focus} lapses={lapses}
     onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, order)))}>{lapses ? `won’t happen.${explained ? '' : ` ${outlook!.why}`}` : 'when you end the turn'}</QueuedLine>;
+}
+
+/** For each call to arms: the line that says one of your plans already ends it, or null while it still waits for you. */
+export function useCallEnded(view: PlayerView): (call: WarCall) => string | null {
+  const humans = useGame((s) => s.humans);
+  const orders = useGame((s) => s.orders);
+  const errors = useGame((s) => s.errors);
+  return (call) => {
+    const outlook = callOutlook(call, view, withLocalDiplomacy(view, humans, orders, errors), false);
+    return outlook.ended ? outlook.line : null;
+  };
+}
+
+/** A call one of your plans already ends: a note, with nothing to press. */
+export function EndedCall({ view, call, line, testId }: { view: PlayerView; call: WarCall; line: string; testId: string }) {
+  return <p className="m-ep-sent" data-testid={testId}><TreatyMark kind="War" size={18} /><span>{callHeadline(call, view)}. {line}</span></p>;
 }
 
 export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number; onClose: () => void }) {
@@ -60,8 +76,8 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const mine = view.players.find((x) => x.id === view.me)?.faction;
   const kind = call ? 'War' : p!.kind ?? 'Peace';
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
-  const ally = call && upperFirst(withThe(empireTitle(view, call.ally))), target = call && withThe(empireTitle(view, call.target));
-  const headline = call ? `${ally} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${target}` : offerHeadline(p!, view);
+  const ally = call && upperFirst(withThe(empireTitle(view, call.ally)));
+  const headline = call ? callHeadline(call, view) : offerHeadline(p!, view);
   // A plan of yours may already end the call: then there is nothing to join, and no terms to weigh.
   const outlook = call ? callOutlook(call, view, forecast(), !!answered && answered === decline) : null;
   const ended = !!outlook?.ended;

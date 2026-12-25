@@ -7,7 +7,7 @@ import { useGame } from './store';
 import { bringsWar, callEnding, incomingCalls, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
-import { possessiveName, upperFirst } from './plural';
+import { possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
@@ -178,6 +178,11 @@ export function callOutlook(call: WarCall, view: PlayerView, forecastView: Playe
   const war = other && `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
   const why = other ? other.target === call.target ? `You already plan to join ${war}.` : `Your plan to join ${war} also puts you at War with ${target}.` : null;
   return { ended: false, lapses: !!other && other.id < call.id, why, line: why };
+}
+/** "The Mongols call you to war with Athens". */
+export function callHeadline(call: WarCall, view: PlayerView): string {
+  const caller = empireTitle(view, call.ally);
+  return `${upperFirst(withThe(caller))} ${verbFor(caller, 'call')} you to war with ${withThe(empireTitle(view, call.target))}`;
 }
 /** What a call to arms means for you: the war joining starts, the target's allies it brings, and what declining keeps. */
 export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerView): ForYou[] {
