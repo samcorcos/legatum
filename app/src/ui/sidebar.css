@@ -334,7 +334,7 @@ h3.sidebar-section-link { margin: 0 0 4px; }
 }
 
 /* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; under 1200px tall,
-   siege.css's two-line card applies instead, so the race column above keeps its height (#2320), a countdown
+   siege.css's two-line card applies instead, so the race column above keeps its height (#2320), a countdown,
    an open Age card and the "Scored" line included (#2462). */
 .right-sidebar .siege-alerts { padding: 5px 0; }
 .right-sidebar .siege-card { border: 0; border-left: 2px solid var(--siege); background: none; padding: 6px 8px; gap: 5px; }
@@ -358,13 +358,21 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }
 }
-/* Two full countdowns, a city under attack and an open Age card fit together only from 900px tall (#2462). */
-@media (max-height: 899px) {
+/* Two full countdowns and an Age card fit together only from about 780px tall. */
+@media (max-height: 780px) {
   /* Two teams holding: one line each, so the second's turns are never cut. The rest is a tap away in the Score ledger. */
   .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
   .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
   .right-sidebar .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
   .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
+}
+
+/* ...and with a city alert below them only from 900px: the same one line each (#2462). */
+@media (max-height: 899px) {
+  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
+  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
+  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
+  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
 /* Narrow desktop (700-960px): compact Turn Action width so plenty of map stays open beside minimap */

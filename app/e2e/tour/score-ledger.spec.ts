@@ -176,7 +176,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     } else {
       // The heights either side of the one-line layout: the second countdown, two lines long for an unmet empire, is never cut.
       await setUnmet(true);
-      for (const height of [701, 780, 781]) {
+      for (const height of [701, 781, 899, 900]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(async () => {
           const box = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!, last = (await strips.last().boundingBox())!;
@@ -230,12 +230,22 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
     const newest = Math.max(...base.eras.filter((e) => e.scored_by.some((x) => x.player === base.me)).map((e) => e.era));
+    const show = (v: typeof base) => page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, v);
+    // With no city under attack there is room: two countdowns keep their meters at 899 px.
+    const calm = structuredClone(base);
+    calm.standings.filter((r) => r.team !== calm.team).slice(0, 2).forEach((r) => { r.vp = r.target; r.victory_hold = { turns_held: 3, turns_needed: 10 }; });
+    calm.units = calm.units.filter((u) => u.owner === calm.me);
+    for (const c of calm.cities) if (c.detail) c.detail.attacked_last_turn = false;
+    await show(calm);
+    await page.setViewportSize({ width: size.width, height: 899 });
+    await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
+    await expect(page.locator('.race-headline .vhc-hold-meter').filter({ visible: true })).toHaveCount(2);
     for (const cities of [1, 3]) for (const holders of [0, 1, 2]) {
       const view = structuredClone(base);
       view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
       if (cities === 1) for (const e of view.eras) if (e.era === newest) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
       view.cities.filter((c) => c.owner === view.me && c.detail && !c.detail.attacked_last_turn).slice(0, cities - 1).forEach((c) => { c.detail!.attacked_last_turn = true; });
-      await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, view);
+      await show(view);
       await expect(page.locator('.right-sidebar .agc')).toHaveCount(cities === 1 ? 1 : 0);
       await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
       for (const height of [781, 821, 899, 900, 961, 1199, 1200]) {
