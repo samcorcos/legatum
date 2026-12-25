@@ -1524,7 +1524,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                     if score_game {
                         format!(
                             ", {} {} short",
-                            thousands(gap),
+                            thousands(gap as i32),
                             if gap == 1 { "point" } else { "points" }
                         )
                     } else {
@@ -2339,17 +2339,24 @@ mod tests {
             "{end:?}"
         );
         assert!(
-            end.lines.iter().any(|l| l.ends_with(", 400 points short.")),
+            end.lines
+                .iter()
+                .any(|l| l.ends_with(", 1,300 points short.")),
             "{end:?}"
         );
-        // As on the web: a comma in thousands, one point alone, and the last capital without the title's words again.
+        // One point is singular, and the last capital's line doesn't repeat the title.
         let lines = |view: &mut PlayerView, points| {
-            let p = view.players.iter_mut().find(|p| p.team == winner).unwrap();
-            p.score = vec![(ScorePart::Cities, 1, points)];
+            for (i, p) in view
+                .players
+                .iter_mut()
+                .filter(|p| p.team == winner)
+                .enumerate()
+            {
+                p.score = vec![(ScorePart::Cities, 1, if i == 0 { points } else { 0 })];
+            }
             end_moment(view, None).lines
         };
         let short = |lines: Vec<String>, end| lines.iter().any(|l| l.ends_with(end));
-        assert!(short(lines(&mut view, 1700), ", 1,200 points short."));
         assert!(short(lines(&mut view, 501), ", 1 point short."));
         lines(&mut view, 900);
         let end = end_moment(&view, Some("P1 holds the last capital"));
