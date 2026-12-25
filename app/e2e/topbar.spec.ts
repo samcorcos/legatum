@@ -6,6 +6,7 @@ import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { coreFixture } from '../src/test/coreFixture';
+import { withWorldAges } from '../src/test/vpV2Fixture';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 type GameWindow = Window & { legatum: typeof useGame };
@@ -217,4 +218,32 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     }
     expect(errors).toEqual([]);
   });
+});
+
+/** Stage the Age cards in the local view (render only): one you can pay ("+1 VP available"), or one still open. */
+async function stageAgeCard(page: Page, payable: boolean) {
+  const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
+  const view = { ...base, eras: withWorldAges(base).eras, objective_progress: withWorldAges(base).objective_progress };
+  if (!payable) for (const p of view.objective_progress) { p.ready = false; if (p.era === 2) { p.current = 300; p.blocker = 'The Tribute costs 450 Gold; you have 300'; } }
+  await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, view);
+  await expect(page.getByTestId(payable ? 'point-ready' : 'age-card-chip')).toHaveCount(1);
+}
+
+// An Age card's mark shares the narrowest desktop bars with the treasury warning: the research prompt still wins (#2535).
+for (const width of [700, 720, 760, 761, 800, 801, 860]) test(`an Age card's mark leaves the research prompt whole at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 600 });
+  await crowdedTopBar(page, false);
+  const found: string[] = [];
+  for (const card of ['none', 'open', 'payable'] as const) {
+    if (card !== 'none') await stageAgeCard(page, card === 'payable');
+    await stageTreasuryWarning(page);
+    for (const online of [false, true]) {
+      if (online) await stageOnline(page, 'reconnecting', true, 299);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      if (SHOTS) await page.locator('.topbar').screenshot({ path: `${SHOTS}/topbar-age-${width}-${card}-${online ? 'online' : 'local'}.png` });
+      for (const problem of await topBarProblems(page)) found.push(`${card}, ${online ? 'online' : 'local'}: ${problem}`);
+      if (await researchTruncated(page)) found.push(`${card}, ${online ? 'online' : 'local'}: the research prompt is cut`);
+    }
+  }
+  expect(found).toEqual([]);
 });
