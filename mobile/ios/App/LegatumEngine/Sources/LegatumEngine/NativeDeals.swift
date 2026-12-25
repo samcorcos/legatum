@@ -183,8 +183,9 @@ private func toneColour(_ tone: String) -> Color {
 
 // MARK: Shared parts
 
-/// A queued order's trace: a check (an alert mark when it `lapses`), what is happening in the present tense (short), its terms under it, and × to
-/// cancel it, labelled. `spoken` is the whole sentence for VoiceOver when the line is shortened.
+/// A queued order's trace: a check (an alert mark when it `lapses`), what is happening in the present tense (short),
+/// its terms under it, and × to cancel it, labelled. `spoken` is the whole sentence for VoiceOver when the line is
+/// shortened.
 struct QueuedTrace: View {
     let text: String
     var detail: String? = nil

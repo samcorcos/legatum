@@ -674,7 +674,7 @@ struct EmpirePageView: View {
     }
 }
 
-/// A queued order's line: a check, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
+/// A queued order's line: a check or an alert mark, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
 private struct QueuedLine: View {
     let text: String
     var lapses = false
