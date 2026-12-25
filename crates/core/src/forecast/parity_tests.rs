@@ -1,14 +1,11 @@
 //! One fight, three calculations: the turn itself (`rules::battle::plan_fight`), the single
 //! forecast (`forecast_attack_mode`) and, for a city, the combined assault
-//! (`forecast_city_assault`) each add up the strength lines on their own. These tests hold them
-//! to the same strengths, lines and damage, one modifier at a time and together, so that the
-//! three can be merged without a change in play (#3164).
+//! (`forecast_city_assault`). All three add up a unit's strength in `combat::Fighter`, but each
+//! fills it in from what it knows. These tests hold them to the same strengths, lines and
+//! damage, one modifier at a time and together (#3164).
 //!
 //! What a forecast leaves out on purpose is not here: units and supply the viewer can't see, and
 //! fights only resolution has (two units meeting on a tile, a defender caught leaving).
-//! The Prepared bonus is compared for the single forecast only. The assault adds it against
-//! units and not against the city, but a manual attack clears the bonus before it fights, so a
-//! player's forecast should not have it (the online host does not clear it yet, #3172).
 
 use super::*;
 use crate::events::Event;
@@ -25,16 +22,6 @@ use UnitKind::*;
 /// `at(5, 5)` and, next to it, `at(6, 5)`.
 const FROM: Hex = Hex { q: 3, r: 5 };
 const TO: Hex = Hex { q: 4, r: 5 };
-
-/// How the order of the forecast's lines compares with the turn's.
-#[derive(Clone, Copy, PartialEq)]
-enum Lines {
-    Same,
-    /// The same lines, but the forecast names the river earlier than the turn (before the Cossack
-    /// homeland line and the lines that depend on the defender) and Prepared later (after the
-    /// defender lines). Merging the calculations should make these `Same`.
-    Reordered,
-}
 
 struct Duel {
     s: GameState,
@@ -117,18 +104,13 @@ impl Duel {
 
     /// The single forecast has the turn's strengths, lines and damage. `expect` names lines that
     /// must be there, so that a case can't pass without the modifier it is about.
-    fn single(&mut self, name: &str, lines: Lines, expect: &[&str]) {
+    fn single(&mut self, name: &str, expect: &[&str]) {
         let view = self.view();
         let f = forecast_attack_mode(&view, self.a, TO, self.mode)
             .unwrap_or_else(|| panic!("{name}: no forecast"));
         let fight = self.fight();
-        same_lines(name, &f.attacker_strength, &fight.attacker_strength, lines);
-        same_lines(
-            name,
-            &f.defender_strength,
-            &fight.defender_strength,
-            Lines::Same,
-        );
+        assert_eq!(f.attacker_strength, fight.attacker_strength, "{name}");
+        assert_eq!(f.defender_strength, fight.defender_strength, "{name}");
         for label in expect {
             assert!(
                 fight
@@ -198,28 +180,9 @@ impl Duel {
         assert_eq!(f.reply, fight.damage_to_attacker, "{name}: reply");
     }
 
-    fn both(&mut self, name: &str, lines: Lines, expect: &[&str]) {
-        self.single(name, lines, expect);
+    fn both(&mut self, name: &str, expect: &[&str]) {
+        self.single(name, expect);
         self.assault(name);
-    }
-}
-
-fn same_lines(name: &str, forecast: &Breakdown, turn: &Breakdown, lines: Lines) {
-    assert_eq!(forecast.total, turn.total, "{name}: {forecast:?} {turn:?}");
-    match lines {
-        Lines::Same => assert_eq!(forecast.parts, turn.parts, "{name}: lines"),
-        Lines::Reordered => {
-            assert_ne!(
-                forecast.parts, turn.parts,
-                "{name}: the order agrees now, so make this case `Same`"
-            );
-            let sorted = |b: &Breakdown| {
-                let mut parts = b.parts.clone();
-                parts.sort();
-                parts
-            };
-            assert_eq!(sorted(forecast), sorted(turn), "{name}: lines");
-        }
     }
 }
 
@@ -233,33 +196,29 @@ fn a_fight_between_units_has_the_turns_lines() {
     d.unit(u).fortify = 6;
     d.unit(u).hp = 60;
     d.terrain(TO, Terrain::Hills);
-    d.single(
-        "class, wounds, terrain",
-        Lines::Same,
-        &["Wounded", "Hills", "Fortified"],
-    );
+    d.single("class, wounds, terrain", &["Wounded", "Hills", "Fortified"]);
 
     let (mut d, _) = Duel::new(India, Horseman, Melee).against(India, Archer);
     d.river();
-    d.single("river before class", Lines::Reordered, &["across a river"]);
+    d.single("river before class", &["across a river"]);
 
     let (mut d, _) = Duel::new(India, Spearman, Melee).against(India, Spearman);
     d.river();
-    d.single("river alone", Lines::Same, &["across a river"]);
+    d.single("river alone", &["across a river"]);
 
     let (mut d, _) = Duel::new(India, Horseman, Melee).against(India, Archer);
     d.unit(d.a).prepared = true;
-    d.single("Prepared after class", Lines::Reordered, &["Prepared"]);
+    d.single("Prepared after class", &["Prepared"]);
 
     let (mut d, _) = Duel::new(India, Archer, Ranged).against(India, Spearman);
     d.unit(d.a).prepared = true;
-    d.single("a Prepared shot", Lines::Same, &["Prepared"]);
+    d.single("a Prepared shot", &["Prepared"]);
 
     // The phalanx on both sides.
     let (mut d, _) = Duel::new(Sparta, Spearman, Melee).against(Sparta, Spearman);
     spawn_unit(&mut d.s, P0, Spearman, at(4, 5));
     spawn_unit(&mut d.s, P2, Spearman, at(7, 5));
-    d.single("phalanx", Lines::Same, &["Phalanx"]);
+    d.single("phalanx", &["Phalanx"]);
     let fight = d.fight();
     for side in [&fight.attacker_strength, &fight.defender_strength] {
         assert!(side.parts.iter().any(|(l, _)| l == combat::PHALANX_LABEL));
@@ -268,42 +227,34 @@ fn a_fight_between_units_has_the_turns_lines() {
     // Cossacks at home, attacking and defending.
     let (mut d, _) = Duel::new(Russia, Cavalry, Melee).against(India, Musketman);
     d.s.map.get_mut(at(4, 5)).unwrap().owner = Some(P0);
-    d.single("Cossack attacks", Lines::Same, &["homeland"]);
+    d.single("Cossack attacks", &["homeland"]);
     d.river();
-    d.single(
-        "Cossack attacks over a river",
-        Lines::Reordered,
-        &["homeland"],
-    );
+    d.single("Cossack attacks over a river", &["homeland"]);
     let (mut d, _) = Duel::new(India, Musketman, Melee).against(Russia, Cavalry);
     d.s.map.get_mut(at(7, 5)).unwrap().owner = Some(P2);
-    d.single("Cossack defends", Lines::Same, &["homeland"]);
+    d.single("Cossack defends", &["homeland"]);
 
     // Short of Iron on both sides.
     let (mut d, _) = Duel::new(India, Pikeman, Melee).against(India, Pikeman);
     update_supply(&mut d.s, &mut Vec::new());
-    d.single("supply", Lines::Same, &["supply"]);
+    d.single("supply", &["supply"]);
 
     // The faction units' own lines.
     let (mut d, _) = Duel::new(Switzerland, Pikeman, Melee).against(India, Knight);
-    d.single("Reisläufer attacks", Lines::Same, &["Reisläufer"]);
+    d.single("Reisläufer attacks", &["Reisläufer"]);
     let (mut d, _) = Duel::new(India, Knight, Melee).against(Switzerland, Pikeman);
-    d.single("Reisläufer defends", Lines::Same, &["Reisläufer"]);
+    d.single("Reisläufer defends", &["Reisläufer"]);
     let (mut d, _) = Duel::new(Celts, Phalangite, Melee).against(Celts, Phalangite);
-    d.single(
-        "Gaesatae",
-        Lines::Same,
-        &["furious charge", "no shield wall"],
-    );
+    d.single("Gaesatae", &["furious charge", "no shield wall"]);
     let (mut d, _) = Duel::new(Egypt, Archer, Ranged).against(India, Spearman);
-    d.single("Chariot Archer", Lines::Same, &["Shooting melee units"]);
+    d.single("Chariot Archer", &["Shooting melee units"]);
     let (mut d, _) = Duel::new(Inca, Archer, Ranged).against(India, Spearman);
     d.terrain(FROM, Terrain::Hills);
-    d.single("Warak'aq", Lines::Same, &["high ground"]);
+    d.single("Warak'aq", &["high ground"]);
     let (mut d, _) = Duel::new(Mongols, Cataphract, Ranged).against(India, Spearman);
-    d.single("Keshig shoots", Lines::Same, &[]);
+    d.single("Keshig shoots", &[]);
     let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
-    d.single("Mass Conscription", Lines::Same, &["Mass Conscription"]);
+    d.single("Mass Conscription", &["Mass Conscription"]);
 }
 
 #[test]
@@ -333,7 +284,7 @@ fn promotions_have_the_turns_lines_in_a_fight_between_units() {
                 d.unit(u).hp = 80;
             }
             let name = format!("{kind:?} {perks:?}, wounded target: {wounded}");
-            d.single(&name, Lines::Same, &["Level 3"]);
+            d.single(&name, &["Level 3"]);
         }
     }
     for (kind, perks) in [
@@ -347,7 +298,7 @@ fn promotions_have_the_turns_lines_in_a_fight_between_units() {
             d.unit(u).promotions = perks.to_vec();
             d.terrain(TO, terrain);
             let name = format!("defending {kind:?} {perks:?} on {terrain:?}");
-            d.single(&name, Lines::Same, &["Level 3"]);
+            d.single(&name, &["Level 3"]);
         }
     }
 }
@@ -420,31 +371,27 @@ fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
                 d.unit(d.a).xp = threshold(perks.len().max(1) as u8).unwrap();
                 d.unit(d.a).promotions = perks.clone();
                 d.unit(d.a).hp = 90;
-                let mut lines = Lines::Same;
                 if river {
                     d.river();
-                    if faction == Russia {
-                        lines = Lines::Reordered;
-                    }
                 }
                 let name = format!("{faction:?} {kind:?} {mode:?}, Walls {walls}, river {river}");
                 let expect: Vec<&str> = [expect].into_iter().filter(|e| !e.is_empty()).collect();
-                d.both(&name, lines, &expect);
+                d.both(&name, &expect);
             }
         }
         // The phalanx and missing supply.
         let (mut d, _) = Duel::new(Sparta, Spearman, Melee).at_city(200, walls);
         spawn_unit(&mut d.s, P0, Spearman, at(4, 5));
-        d.both("phalanx at a city", Lines::Same, &["Phalanx"]);
+        d.both("phalanx at a city", &["Phalanx"]);
         let (mut d, _) = Duel::new(India, Pikeman, Melee).at_city(200, walls);
         update_supply(&mut d.s, &mut Vec::new());
-        d.both("supply at a city", Lines::Same, &["supply"]);
+        d.both("supply at a city", &["supply"]);
         // Siege bought for a unit takes the Walls it reaches out of the city's defence.
         let (mut d, _) = Duel::new(India, Pikeman, Melee).at_city(200, walls);
         d.unit(d.a).siege = true;
         d.s.player_mut(P0).techs.extend(TechId::ALL);
         assert_eq!(d.fight().wall_percent, 100, "Siege reaches these Walls");
-        d.both("bought Siege", Lines::Same, &[]);
+        d.both("bought Siege", &[]);
     }
 }
 
@@ -492,15 +439,7 @@ fn an_attack_on_a_fallen_citys_garrison_has_the_turns_lines_and_damage_in_both_f
                 if river {
                     d.river();
                 }
-                // Only the order can differ, and only when the river line has another after it.
-                let f = forecast_attack_mode(&d.view(), d.a, TO, mode).unwrap();
-                let lines = if f.attacker_strength.parts == d.fight().attacker_strength.parts {
-                    Lines::Same
-                } else {
-                    assert!(river, "{name}: only a river moves a line");
-                    Lines::Reordered
-                };
-                d.both(&name, lines, &["Hold the Line"]);
+                d.both(&name, &["Hold the Line"]);
             }
         }
     }
@@ -632,12 +571,10 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
     }
 }
 
-/// The two part on one point: a unit in a city that isn't an enemy's. The turn gives it Hold the
-/// Line for the city; the forecast looks only at enemy cities and doesn't. A unit can't normally
-/// end a move in another empire's city (a peaceful one blocks it, an allied one is transit only).
-/// Merging the calculations should take the turn's answer.
+/// A unit in a city that isn't an enemy's still gets Hold the Line for the city. A unit can't
+/// normally end a move there (a peaceful city blocks it, an allied one is transit only).
 #[test]
-fn hold_the_line_in_a_neutral_city_is_only_in_the_turn() {
+fn hold_the_line_counts_in_a_neutral_city() {
     let (mut d, u) =
         Duel::new(Faction::India, Spearman, AttackMode::Melee).against(Faction::India, Spearman);
     let neutral = PlayerId(3);
@@ -656,9 +593,7 @@ fn hold_the_line_in_a_neutral_city_is_only_in_the_turn() {
     let f = forecast_attack_mode(&d.view(), d.a, TO, d.mode).unwrap();
     let fight = plan_fight(&d.s, 1, d.a, Target::Unit(u), FightKind::Melee);
     assert_eq!(f.attacker_strength, fight.attacker_strength);
-    let mut turn = fight.defender_strength;
-    let (label, bonus) = turn.parts.pop().unwrap();
+    assert_eq!(f.defender_strength, fight.defender_strength);
+    let (label, _) = f.defender_strength.parts.last().unwrap();
     assert!(label.starts_with("Hold the Line"), "{label}");
-    assert_eq!(f.defender_strength.parts, turn.parts);
-    assert_eq!(f.defender_strength.total, turn.total - bonus);
 }
