@@ -37,3 +37,5 @@
 .is-folded :is(.agc-tab-name, .agc.is-ready .agc-name, .agc.is-queued .agc-name) { font-size: 15px; }
 .is-folded :is(.agc.is-ready, .agc.is-queued) :is(.agc-blocker, .agc-refusal) { grid-column: 1 / -1; }
 .is-folded .agc-pay { width: auto; min-height: 28px; padding-block: 2px; }
+/* A card opened from the fold is taller than what is left: the column scrolls to it, and the countdown stays pinned above it (#2462). */
+.right-sidebar .race-headline:has(~ .is-folded) { position: sticky; top: 0; z-index: 1; }

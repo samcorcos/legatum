@@ -240,7 +240,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.setViewportSize({ width: size.width, height: 899 });
     await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
     await expect(page.locator('.race-headline .vhc-hold-meter').filter({ visible: true })).toHaveCount(2);
-    for (const [cities, open] of [[1, 1], [1, 2], [3, 0]]) for (const holders of [0, 1, 2]) {
+    for (const [cities, open] of [[1, 1], [1, 2], [3, 0], [3, 1]]) for (const holders of [0, 1, 2]) {
       const view = structuredClone(base);
       view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
       for (const e of view.eras) if (eras.slice(0, open).includes(e.era)) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
@@ -248,8 +248,8 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await show(view);
       await expect(page.locator('.right-sidebar :is(.agc, .agc-tab)')).toHaveCount(open);
       await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
-      // Two open cards don't fit under a countdown much below 899 px: the column scrolls.
-      for (const height of open === 2 ? [899, 900, 960] : [781, 821, 899, 900, 961, 1199, 1200]) {
+      // Two open cards, or one with three alerts, don't fit under a countdown much below 899 px: the column scrolls.
+      for (const height of open === 2 || (open && cities > 1) ? [899, 900, 960, 961, 1000, 1080] : [781, 821, 899, 900, 961, 1199, 1200]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
           const cut = (sel: string) => { const el = bar.querySelector(sel)!; return Math.max(0, el.scrollHeight - el.clientHeight - 1); };
@@ -291,6 +291,12 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         if (holders !== 1) continue;
         await page.getByTestId('age-card-tab').click();
         await expect(page.locator('.right-sidebar .agc-rule')).toBeVisible();
+        // The column scrolls to the card, and the countdown stays pinned above it.
+        await expect(page.locator('.right-sidebar .agc')).toBeInViewport({ ratio: 1 });
+        expect(await page.locator('.right-sidebar').evaluate((bar) => {
+          const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
+          return { above: box('.race-headline').top >= box('.sidebar-scroll').top, clear: box('.race-headline').bottom <= box('.agc').top };
+        }), 'the countdown is whole above the card').toEqual({ above: true, clear: true });
         await shot(page, size, '80l-age-card-opened');
         // By keyboard: its top line folds it, and the focus stays with the card both ways.
         await page.getByTestId('age-card-fold').press('Enter');
