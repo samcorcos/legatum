@@ -14,7 +14,7 @@ import { loadFromFile, saveToFile } from '../platform/files';
 import { checkSaveText } from '../platform/saveLimits';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
-import { loadErrorMessage, parseSaveFile } from '../saveErrors';
+import { loadErrorMessage, parseSaveFile, saveHasCurrentRules } from '../saveErrors';
 import { exportRetainedHistories } from '../platform/archive';
 import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
@@ -65,8 +65,9 @@ export function useLoadFromFile() {
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; during: 'play' | 'watch' } | null>(null);
   const load = (save: SaveFile) => useGame.getState().loadSave(save, true);
   const pick = () => void pickSaveFile(async (save) => {
-    // It has other players, so it can't open here: loading only says so, and there is nothing to ask.
-    if (needsOnlineHost(save)) return load(save);
+    // A file with other players can't open here: loading only says so, and there is nothing to ask. One from older rules
+    // may still open, in the build that made it, so it asks.
+    if (needsOnlineHost(save) && saveHasCurrentRules(save.game)) return load(save);
     const { observer, views, seat } = useGame.getState();
     const view = views?.[seat];
     if (view && !observer.active) {

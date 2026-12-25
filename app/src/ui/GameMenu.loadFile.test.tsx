@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { loadFromFile } from '../platform/files';
+import { RULES } from '../data';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { needsOnlineHost, useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -55,7 +56,7 @@ it('watching AI empires, asks about the game saved here, not the one on screen',
   const { unmount } = render(<GameMenu />);
   pickFile();
   expect((await screen.findByTestId('replace-game')).textContent).toContain('You have a saved game: Egypt, turn 41. Loading this file replaces it.');
-  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title, then Menu →\u00a0Save to file.');
+  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title screen, then Menu →\u00a0Save to file.');
   expect(loadSave).not.toHaveBeenCalled();
   unmount();
 });
@@ -69,13 +70,18 @@ it('watching AI empires with nothing saved, loads at once', async () => {
   unmount();
 });
 
-it('a file with other players goes straight to its refusal', async () => {
-  const game = JSON.stringify({ players: [{ is_human: true }, { is_human: true }] });
+it('a file with other players goes straight to its refusal, unless older rules may still open it', async () => {
+  const twoPlayers = (save_version: number) => JSON.stringify({ save_version, players: [{ is_human: true }, { is_human: true }] });
+  const game = twoPlayers(RULES.saveVersion);
   expect(needsOnlineHost({ game })).toBe(true);
   vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify({ ...file, game }));
   const { unmount } = render(<GameMenu />);
   pickFile();
   await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
   expect(screen.queryByTestId('replace-game')).toBeNull();
+  vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify({ ...file, game: twoPlayers(RULES.saveVersion - 1) }));
+  pickFile();
+  expect(await screen.findByTestId('replace-game')).toBeTruthy();
+  expect(loadSave).toHaveBeenCalledOnce();
   unmount();
 });
