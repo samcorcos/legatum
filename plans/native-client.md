@@ -118,7 +118,7 @@ Pull requests, each shipped and tested on its own:
    counts follow the plan's choice, not the turn's start. A wonder or an improvement is one row, not one per tile
    (#2530): the row stands on the best tile, an improvement's on the best one not queued yet (kept progress first; then a
    wonder takes a tile off a resource that gives up least, and an improvement takes a resource tile first, then the one
-   that adds most; the advised row shows the planned tile), its details list every tile in that order with the chosen one
+   that adds most; the advised row shows the planned tile, or for a wonder the tile that holds its progress), its details list every tile in that order with the chosen one
    marked, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the

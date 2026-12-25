@@ -1044,7 +1044,7 @@ fn class_line(item: &ProductionItem) -> String {
     .into()
 }
 
-/// The page of `city`. `advised` is the build the advisor points at: its row stands for the tile the advisor planned.
+/// The page of `city`. `advised` is the build the advisor points at: its row stands for the tile the advisor names.
 fn production_page(
     view: &PlayerView,
     plan: &Plan,

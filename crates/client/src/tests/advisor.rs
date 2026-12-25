@@ -222,6 +222,60 @@ fn a_planned_wonder_is_not_taught_while_another_city_has_one() {
     assert_eq!(title(&queued), "Choose a build in City 2");
 }
 
+/// A wonder's progress stays with its tile. The plan can pick another tile, but the advisor names the one with progress.
+#[test]
+fn a_planned_wonder_is_taught_on_the_tile_that_holds_its_progress() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(4, 4));
+    let me = PlayerId(0);
+    s.player_mut(me).techs.insert(TechId::Masonry);
+    for h in hex(4, 4).within(1) {
+        let t = s.map.get_mut(h).unwrap();
+        t.owner = Some(me);
+        t.city = Some(c);
+    }
+    let sites: Vec<_> = view_of(s.clone(), 0).cities[0]
+        .detail
+        .as_ref()
+        .unwrap()
+        .options
+        .iter()
+        .filter(|o| matches!(o.item, ProductionItem::Wonder { building, .. } if building == BuildingKind::MaribDam))
+        .map(|o| o.item)
+        .collect();
+    let (planned, held) = (sites[0], sites[1]);
+    let plan = [Order::SetProduction {
+        city: c,
+        item: planned,
+    }];
+    let named = |s: &GameState| {
+        let card = ask(
+            &view_of(s.clone(), 0),
+            &[],
+            Some(&plan),
+            Screen {
+                production_picker: Some(c),
+                ..Screen::default()
+            },
+            &schooled(),
+        )
+        .unwrap();
+        ring(&card, 1).cloned()
+    };
+    let build = |item: ProductionItem| {
+        Some(AdvisorTarget::Control {
+            name: Control::Build,
+            value: Some(serde_json::to_value(item).unwrap()),
+        })
+    };
+    assert_eq!(named(&s), build(planned));
+    let own = s.cities.get_mut(&c).unwrap();
+    own.producing = Some(held);
+    own.production_stored = 40;
+    own.switch_production(None);
+    assert_eq!(named(&s), build(held));
+}
+
 #[test]
 fn a_city_after_the_first_decision_is_reached_through_its_page() {
     let mut s = game(&[0, 1]);
