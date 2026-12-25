@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { skipPeopleIntro } from '../e2e/fixtures';
 import { openLateRace } from '../e2e/lateRaceSave';
 import { setMapSeed } from '../e2e/mapSeed';
-import { endPlanning } from '../e2e/turnActions';
+import { endPlanning, skipOpeningFilm } from '../e2e/turnActions';
 import { assaultFixture } from '../src/test/assaultFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import type { useGame } from '../src/store';
@@ -81,10 +81,8 @@ async function generated(page: Page, enabled: boolean) {
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
-  const intro = page.getByTestId('people-intro'), film = page.getByTestId('opening-cinematic');
-  await expect(film.or(intro)).toBeVisible();
-  if (await film.isVisible()) await film.getByRole('button', { name: /^Skip/ }).click();
-  await intro.getByRole('button', { name: /^Begin/ }).click();
+  await skipOpeningFilm(page);
+  await page.getByTestId('people-intro').getByRole('button', { name: /^Begin/ }).click();
   await clearOverlays(page);
 }
 
