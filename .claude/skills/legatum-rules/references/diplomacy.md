@@ -57,8 +57,9 @@ the two**, and a declined offer never survives the turn. Core takes **one ordina
 decline plus a war toward the same empire is invalid: the war alone settles the offer. The client mirrors this: `queueDiplomacy`
 replaces the order toward that team, except that declining an offer from a team the plan already declares War on, leaves or pays
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
-toward its sender (`offerSettledBy`), so it is no longer "Answer offer"; on desktop its card moves from Needs your decision to **No reply needed** and reads "Ended by your War on X"; on the phone the
+toward its sender (`offerSettledBy`), so it is no longer "Answer offer"; on desktop its card moves from Needs your decision to **No reply needed** and reads "Ended by your War on X"; in the web phone layout the
 empire page and Quick deals show the same words as a note with nothing to press (`EndedNote`), and an offer sheet already open offers no answer.
+The native iPhone empire page (`crates/native/src/rivals.rs::empire_page`) still offers Decline and Accept.
 
 **A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason names the one empire that closed, not its whole team, and reads "X has closed the country (Sakoku): ...", or "You have closed ..." to that empire itself), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 
@@ -247,7 +248,7 @@ says whether it is on.
   state; `app/src/offerStatus.ts`): while an offer between the pair is open, the empire's other offers read, where
   they would stand (above Give Gold), "Not now: Alliance, Open Borders. Waiting for Athens’ answer to your
   Open Borders offer, due turn 6." (or "Athens’ Peace offer waits for your answer under Empires, due turn N.") in place
-  of core's "This pair already has an outstanding proposal"; our offer they declined, let lapse or that was
+  of core's "This pair already has an outstanding proposal" (on desktop no such line shows while your queued War or Alliance exit already ends their offer); our offer they declined, let lapse or that was
   invalidated shows on their row for 5 turns ("Declined your Open Borders offer · turn 5", "Didn’t answer your …",
   "Your Peace offer ended: War was declared · …"; `recentOfferOutcomes` over `reportHistory`, so only this session's
   last 20 turns) until the same offer is open again (on the desktop empire row and the phone’s empire page a declined Alliance also says why, `replyReason` through `recentOfferOutcomes`; the phone folds its score under that, `replyScore`); with a diplomatic order toward an empire queued, each other
