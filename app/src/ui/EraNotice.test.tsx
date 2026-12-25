@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event, PlayerView } from '../types';
 import { useGame } from '../store';
-import { ageView } from '../test/ageCardFixture';
+import { ageView } from '../celebrate/ageCardFixture';
 import { rivalEraNotices } from '../rivalNotices';
 import { useLossesShown } from '../celebrate/LossesCard';
 import { EraNotice, rivalPointNotices } from './EraNotice';

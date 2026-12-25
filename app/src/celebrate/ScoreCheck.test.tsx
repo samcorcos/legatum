@@ -9,7 +9,7 @@ import { useGame } from '../store';
 import { withScoreCheck, withV2, withWorldAges } from '../test/vpV2Fixture';
 import { momentsForTurn, planMoments } from './moments';
 import { scoreCheckFor } from './scoreCheckCards';
-import { ageEra } from '../test/ageCardFixture';
+import { ageEra } from './ageCardFixture';
 import { cardRule } from './ageCardText';
 import { ScoreCheck } from './ScoreCheck';
 import { EraUpTakeover } from './EraUpTakeover';
