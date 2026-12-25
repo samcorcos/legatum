@@ -327,6 +327,16 @@ describe('kept progress', () => {
     expect(switched.setAside).toEqual({ name: 'Spearman', progress: 12 });
     expect(switched.banked.map((b) => b.name)).toEqual(['Settler']);
   });
+  it('a world wonder\'s card stands for the tile that holds its progress, until another tile is chosen', () => {
+    const dam = (q: number) => ({ kind: 'Wonder', building: 'MaribDam', tile: { q, r: 0 } }) as const;
+    const city = cityWith({
+      producing: spear, production_queue: [],
+      options: [opt(dam(1), 360, 30), opt(dam(2), 360, 25, { production_stored: 60, production_banked: 60 }), opt(dam(3), 360, 30)],
+    });
+    const wonder = (orders: Order[]) => buildCards({ view: viewWith(city), city, orders }, null).filter((c) => c.kind === 'wonder');
+    expect(wonder([]).map((c) => [c.item, c.kept, c.unplaced])).toEqual([[dam(2), 60, true]]);
+    expect(wonder([{ type: 'SetProductionQueue', city: 10, queue: [spear, dam(3)] }]).map((c) => [c.item, c.unplaced])).toEqual([[dam(3), false]]);
+  });
 });
 
 describe('an improvement\'s yields', () => {

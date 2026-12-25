@@ -171,3 +171,16 @@ export function progressText(stored: number, banked: number, cost: number, activ
   if (stored <= 0) return null;
   return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'banked' : 'carried over'}`;
 }
+
+/** Progress an option holds from earlier work: the build the turn began on, or one an earlier switch banked. */
+export const heldProgress = (o: ProductionOption, active: ProductionItem | null | undefined): number =>
+  sameItem(o.item, active) ? o.production_stored : o.production_banked ?? 0;
+
+/**
+ * A tile-placed build (a world wonder) is one card per building, and progress belongs to one tile. The option the card
+ * stands for: the tile already chosen, else the one holding the most progress, else any eligible tile.
+ */
+export function siteOption(options: ProductionOption[], chosen: (o: ProductionOption) => boolean, active: ProductionItem | null | undefined): ProductionOption | undefined {
+  return options.find(chosen)
+    ?? options.reduce<ProductionOption | undefined>((best, o) => best && heldProgress(best, active) >= heldProgress(o, active) ? best : o, undefined);
+}

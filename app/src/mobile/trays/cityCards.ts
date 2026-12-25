@@ -16,7 +16,7 @@ import { nileYields } from '../../resources';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
-import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
+import { isPermanentlyUnavailable, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -159,12 +159,10 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const bought = orders.filter((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const placedSite = (o: ProductionOption) => queue.some((item) => sameItem(item, o.item)) || bought.some((b) => sameItem(b.item, o.item));
 
-  // A tile-placed build is one card per building: the tile already chosen, else any eligible tile standing for them all.
-  const sites = new Map<string, ProductionOption>();
-  for (const o of d.options) if (o.item.kind === 'Wonder') {
-    const was = sites.get(o.item.building);
-    if (!was || (!placedSite(was) && placedSite(o))) sites.set(o.item.building, o);
-  }
+  // A tile-placed build is one card per building, as on the desktop panel (`siteOption`).
+  const sites = new Map<string, ProductionOption | undefined>();
+  for (const { item } of d.options) if (item.kind === 'Wonder' && !sites.has(item.building))
+    sites.set(item.building, siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), placedSite, d.producing));
   // Terrain improvements are one card per kind, on the nearest free tile, with every free tile behind Queue all.
   const terrain = new Map<ImprovementKind, ProductionOption[]>();
   for (const o of d.options) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
