@@ -113,6 +113,20 @@ it('Yields stacks over either lens and shows its one-line key', () => {
   } finally { m.done(); }
 });
 
+it('phone sheet: Settle drops the line that introduces Yields, and keeps the key once Yields is on', () => {
+  const m = mount({ shell: true });
+  const note = () => m.host.querySelector('[data-testid="lens-note"]')?.textContent;
+  try {
+    expect(note()).toBe('Yields shows what each tile gives.');
+    m.lens = 'settle';
+    expect(note()).toBeUndefined();
+    act(() => checkbox(m.host, 'Yields').click());
+    expect(note()).toBe('One icon per point; 5 or more shows a number.');
+    m.lens = 'default';
+    expect(note()).toBe('One icon per point; 5 or more shows a number.');
+  } finally { m.done(); }
+});
+
 it('arrow keys wrap between the two lenses and leave Yields on', () => {
   setOverlay('yields', true);
   const m = mount();

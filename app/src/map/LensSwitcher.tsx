@@ -123,8 +123,9 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     </div>
     {phone ? yieldsToggle : <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
     </div>
-    {/* On a phone the explanation is one plain line under the row, not a separate ⓘ to tap. */}
-    {phone && <p className="lens-note" data-testid="lens-note">{overlays.yields ? OVERLAY_LEGENDS.yields : 'Yields shows what each tile gives.'}</p>}
+    {/* On a phone the explanation is one plain line under the row, not a separate ⓘ to tap. With Settle chosen the
+        sheet is about sites, so the line stays only as the key to icons already on the map. */}
+    {phone && (overlays.yields || lens !== 'settle') && <p className="lens-note" data-testid="lens-note">{overlays.yields ? OVERLAY_LEGENDS.yields : 'Yields shows what each tile gives.'}</p>}
     {!isDocked && !phone && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => (k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt') && (k !== 'gold' || players.find((p) => p.id === me)?.faction !== 'Inca')).map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
     {lens === 'settle' && <div className="lens-legend" aria-live="polite">
       <>
