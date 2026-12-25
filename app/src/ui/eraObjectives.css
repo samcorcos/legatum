@@ -37,3 +37,7 @@
 .is-folded :is(.agc-tab-name, .agc.is-ready .agc-name, .agc.is-queued .agc-name) { font-size: 15px; }
 .is-folded :is(.agc.is-ready, .agc.is-queued) :is(.agc-blocker, .agc-refusal) { grid-column: 1 / -1; }
 .is-folded .agc-pay { width: auto; min-height: 28px; padding-block: 2px; }
+/* A card opened from the fold is taller than what is left: the column scrolls to it, and the countdown stays pinned above it (#2462).
+   With a second city alert there is no room for both, so the card has the column. Every control below the pin scrolls clear of it when it takes the focus; the card itself needs the room. */
+.right-sidebar:not(:has(.siege-row)) .race-headline:has(~ .is-folded) { position: sticky; top: 0; z-index: 1; }
+.right-sidebar:not(:has(.siege-row)) .race-headline:has(~ .is-folded) ~ * :is(summary, button, [tabindex]:not(.agc)) { scroll-margin-top: 78px; }
