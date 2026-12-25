@@ -48,6 +48,31 @@ describe('the Age cards in the sidebar', () => {
     expect(pay[0].getAttribute('data-advisor')).toBe('age-card-pay');
   });
 
+  it('with no room, folds every open Age to a tab, but keeps up a card you can pay or have ordered', () => {
+    const broke = twoAges();
+    broke.objective_progress = broke.objective_progress.map((p) => (p.era === 2 ? { ...p, current: 300, ready: false } : p));
+    const draw = (view: PlayerView, folded: boolean, orders = [] as ReturnType<typeof payAgeCard>) => act(() => root.render(<AgeCardStack view={view} orders={orders} onPay={() => {}} folded={folded} />));
+    const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=age-card-tab]')];
+    draw(broke, false);
+    act(() => tabs()[0].click());
+    expect(face()).not.toBeNull();
+    // A card opened while there was room folds with the rest.
+    draw(broke, true);
+    expect(face()).toBeNull();
+    expect(tabs()).toHaveLength(2);
+    // It is still one press from its rule.
+    act(() => tabs()[0].click());
+    expect(text('.agc-rule', face())).not.toBe('');
+    expect(tabs()).toHaveLength(1);
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw(twoAges(), true);
+    expect(face().dataset.status).toBe('ready');
+    expect(host.querySelectorAll('[data-testid=age-card-pay]')).toHaveLength(1);
+    draw(twoAges(), true, payAgeCard([], 2));
+    expect(face().dataset.status).toBe('queued');
+  });
+
   it('keeps the other open Age as a tab that turns its card up: no Pay button, the reason instead', () => {
     act(() => root.render(<AgeCardStack view={twoAges()} onPay={() => {}} />));
     const tab = host.querySelector<HTMLButtonElement>('[data-testid=age-card-tab]')!;

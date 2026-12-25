@@ -1,6 +1,8 @@
 // World Ages in the sidebar: the Age cards sit on the table, face up. Each open Age is a card with its price and your
 // own numbers; a price you can pay turns the card gilt and shows the one Pay button. Scored Ages fold to a quiet line.
-import { useState } from 'react';
+// On a short window with a city alert there is no room for a face-up card: every open Age is a one-line tab until you
+// open it, and a card you can pay keeps its name and Pay button (#2462).
+import { useEffect, useState } from 'react';
 import { useGame } from '../store';
 import { answerDecision } from '../notice';
 import { Tip } from './Tip';
@@ -12,6 +14,7 @@ import { recommendedCard } from '../pointsAvailable';
 import type { Order, OrderError, PlayerView } from '../types';
 import { AgeCardFace, AgeCardTab } from './ageCard/AgeCardFace';
 import { useAgePay } from './ageCard/payDialog';
+import { useCityAlarms } from './useCityAlarms';
 import './eraObjectives.css';
 
 /** The card the stack shows face up when none is picked: the card the chip, the end-turn check and the advisor name
@@ -21,6 +24,22 @@ export function leadCard(view: PlayerView, cards: readonly AgeCard[], plan?: rea
   return recommendedCard(view, open, plan) ?? open.find((c) => c.status === 'queued') ?? open.find((c) => c.status === 'met') ?? open.find((c) => c.status === 'paying') ?? open[open.length - 1] ?? null;
 }
 
+/** The tallest window that folds the cards beside a city alert; `eraObjectives.css` shortens a payable card at the same height. */
+const SHORT_WINDOW = '(max-height: 780px)';
+
+function useShortWindow(): boolean {
+  const [short, setShort] = useState(() => globalThis.matchMedia?.(SHORT_WINDOW).matches ?? false);
+  useEffect(() => {
+    const media = globalThis.matchMedia?.(SHORT_WINDOW);
+    if (!media) return;
+    const update = () => setShort(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+  return short;
+}
+
 export interface AgeCardStackProps {
   view: PlayerView;
   orders?: readonly Order[];
@@ -28,16 +47,22 @@ export interface AgeCardStackProps {
   /** Open the Pay plate. Absent where nothing can be ordered. */
   onPay?: (era: number) => void;
   onCancel?: () => void;
+  /** No room for a face-up card: a card with nothing to press starts as a tab. */
+  folded?: boolean;
 }
 
 /** The Age cards for one seat: one face up, the other open Ages as tabs under it, the scored ones as a line. */
-export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }: AgeCardStackProps) {
+export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, folded = false }: AgeCardStackProps) {
   const cards = ageCards(view, orders, errors);
-  const [picked, setPicked] = useState<number | null>(null);
+  // A card opened while there was room doesn't stay open once the stack folds.
+  const [pick, setPick] = useState<{ era: number; folded: boolean } | null>(null);
+  const picked = pick?.folded === folded ? pick.era : null;
   const open = cards.filter((c) => c.status !== 'scored');
   const scored = cards.filter((c) => c.status === 'scored');
-  const lead = open.find((c) => c.era === picked) ?? leadCard(view, cards);
   const refusal = agePaymentRefusal(orders, errors);
+  const leading = leadCard(view, cards);
+  const acts = !!leading && (leading.status === 'ready' || leading.status === 'queued' || refusal?.era === leading.era);
+  const lead = open.find((c) => c.era === picked) ?? (folded && !acts ? null : leading);
   const me = view.players.find((p) => p.id === view.me);
   const effects = me ? ageEffects(me, '', true).filter((e) => e.kind === 'levy') : [];
   if (!cards.length && !effects.length) return null;
@@ -51,7 +76,7 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }
       </Tip>;
     })}
     {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} refusal={refusal?.era === lead.era ? refusal.message : null} />}
-    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} onOpen={setPicked} />)}
+    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} onOpen={(era) => setPick({ era, folded })} />)}
     {cards.length > 0 && !open.length && <p className="agc-none">Every Age card so far is scored.</p>}
     {scored.length > 0 && <p className="agc-scored" data-testid="age-cards-scored">
       Scored: {scored.map((c) => c.age.replace(/ Age$/, '')).join(', ')} · {scored.reduce((n, c) => n + c.vp, 0)} VP
@@ -65,6 +90,7 @@ export function SidebarAgeCards({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]);
   const errors = useGame((s) => s.errors[s.seat]);
   const openPay = useAgePay((s) => s.open);
+  const short = useShortWindow(), alarms = useCityAlarms();
   const cancel = () => { answerDecision('The payment is withdrawn', (o) => cancelAgePayment(o)); };
-  return <AgeCardStack view={view} orders={orders ?? []} errors={errors ?? []} onPay={openPay} onCancel={cancel} />;
+  return <AgeCardStack view={view} orders={orders ?? []} errors={errors ?? []} onPay={openPay} onCancel={cancel} folded={short && alarms.length > 0} />;
 }

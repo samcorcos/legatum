@@ -23,3 +23,7 @@
 @media (max-height: 820px) {
   .right-sidebar:has(.siege-alerts) :is(.agc-count ~ .agc-fact, .agc.is-ready .agc-fact) { display: none; }
 }
+/* Shorter still, no face-up card fits beside a city alert: EraObjectives.tsx folds the cards to tabs, and one you can pay, or have paid this turn, is its name and its button. The Pay plate spells out the trade. */
+@media (max-height: 780px) {
+  .right-sidebar:has(.siege-alerts) :is(.agc.is-ready, .agc.is-queued) :is(.agc-rule, .agc-fact, .agc-next) { display: none; }
+}
