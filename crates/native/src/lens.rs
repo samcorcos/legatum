@@ -26,6 +26,8 @@ pub struct LensSnapshot {
     pub founder: Option<String>,
     /// Rome: the founder founds the Colonia Victrix. Then the key names the gilt ring, or says why none shows.
     pub colonia_key: Option<String>,
+    /// Rome: a site that founds it is known, so only such sites are ever ranked.
+    pub colonia_known: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -157,8 +159,9 @@ impl LensState {
                 .as_ref()
                 .is_some_and(|c| c.founders.contains(&u.id))
         });
+        let colonia_known = colonia_founder && sites.sites.iter().any(|s| s.colonia);
         let colonia_key = (lens == Lens::Settle && colonia_founder).then(|| {
-            if sites.sites.iter().any(|s| s.colonia) {
+            if colonia_known {
                 colonia_ring_key()
             } else {
                 format!(
@@ -174,6 +177,7 @@ impl LensState {
             founder: founder
                 .map(|u| legatum_client::pickers::unit_name(view, u.owner, u.kind).to_string()),
             colonia_key,
+            colonia_known,
         }
     }
 }

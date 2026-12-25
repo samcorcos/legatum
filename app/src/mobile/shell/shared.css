@@ -46,9 +46,9 @@
 :root:root .mobile-game .map-lenses :is(.lens-options button, .overlay-toggle) {
   flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; margin: 0; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 600 13px/1 var(--sans); letter-spacing: .02em; border: 1px solid var(--rule); border-radius: 0; white-space: nowrap; }
-:root:root .mobile-game .map-lenses .lens-options button + button { border-left: 0; }
+:root:root .mobile-game .map-lenses :is(.lens-options button + button, .overlay-toggle) { border-left: 0; }
 /* Yields is a checkbox over either lens, not a third lens: on, it is ticked and framed as on the desktop, never filled like the chosen lens. */
-:root:root .mobile-game .map-lenses .overlay-toggle { width: auto; border-left: 0; color: var(--ink); background: var(--field); }
+:root:root .mobile-game .map-lenses .overlay-toggle { width: auto; color: var(--ink); background: var(--field); }
 :root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] { font-weight: 700; box-shadow: inset 0 0 0 1px var(--ink); }
 :root:root .mobile-game .map-lenses .lens-note { margin: 8px 0 0; color: var(--ink-2); font: 500 12px/1.35 var(--sans); }
 :root:root .mobile-game .map-lenses :is(.lens-legend, .lens-legend p, .settle-scale em) { font-size: 12px; }

@@ -29,6 +29,8 @@ struct LensSnapshot: Decodable, Equatable {
     let founder: String?
     /// Rome: the gilt ring's key, or why no ring shows.
     let coloniaKey: String?
+    /// Rome: a site that founds the Colonia Victrix is known, so only such sites are ever ranked.
+    let coloniaKnown: Bool
 
     var settle: Bool { lens == "settle" }
 }
@@ -306,7 +308,7 @@ struct LensSheet: View {
             if lens.settle {
                 SettleScale()
                 if lens.best.isEmpty {
-                    note("No safe spot within reach. Explore more or clear nearby threats.")
+                    note("No safe \(lens.coloniaKnown ? "Colonia site" : "spot") within reach. Explore more or clear nearby threats.")
                 } else {
                     note(topKey)
                     VStack(spacing: 0) {
