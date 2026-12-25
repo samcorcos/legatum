@@ -169,6 +169,21 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await setUnmet(true);
       await expect(strips.locator('.vhc-hold-text b')).toHaveText([/^An unknown empire wins in/, /^An unknown empire wins in/]);
       for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line for an unmet empire').toBeLessThan(36);
+      // Lucerne is under attack in this save, and the Age cards below the countdowns still show their last line whole.
+      await expect(page.getByTestId('siege-alerts')).toBeVisible();
+      expect(await page.locator('.right-sidebar .sidebar-scroll').evaluate((el) => el.scrollHeight - el.clientHeight), 'the race panel is not cut').toBeLessThanOrEqual(1);
+      await setUnmet(false);
+    } else {
+      // The heights either side of the one-line layout: the second countdown, two lines long for an unmet empire, is never cut.
+      await setUnmet(true);
+      for (const height of [701, 780, 781]) {
+        await page.setViewportSize({ width: size.width, height });
+        await expect.poll(async () => {
+          const box = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!, last = (await strips.last().boundingBox())!;
+          return last.y + last.height - (box.y + box.height);
+        }, { message: `the second countdown is whole at ${height}px` }).toBeLessThanOrEqual(0);
+      }
+      await page.setViewportSize({ width: size.width, height: size.height });
       await setUnmet(false);
     }
     const sheet = await openLedger(page);
