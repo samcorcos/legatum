@@ -33,7 +33,16 @@ Following Rounds 1–4 (`#2833`, `#2879`, `#2959`, `#3073`), baseline `412c2a829
 - **Local interleaved `B-C-C-B` 8-game 4-thread census (`seed 70001`)**: `17.552s` -> `15.506s` (**−11.66%** avg; **0/8** non-timing JSON diffs).
 
 ### GitHub Actions 48-Game Census Benchmark (`ai-bench.yml`)
-- Pending 48-game `ai-bench.yml` run (`skip_baseline_cache=true`, 2 shards × 24 games, `baseline_ref=412c2a82928d6f521625f0433591d2ea8f5fee9c`). Will be updated here once the workflow completes.
+- **Run [`51738374457`](https://github.com/samcorcos/legatum/actions/runs/51738374457)** (`skip_baseline_cache=true`, `ubuntu-latest` 4-vCPU runners, 2 shards × 24 = 48 paired 6p Hard `--random-all-factions` games, `seeds 80001..80048`, `baseline_ref=412c2a82928d6f521625f0433591d2ea8f5fee9c` vs candidate `ddf5ba82`):
+  - **Shard 0 `meta.wall_ms`**: `30,969 ms` -> `27,717 ms` (**−10.50%**); `sum(wall_ms)`: `114,667 ms` -> `101,762 ms` (**−11.25%**); **0/24** non-timing diffs.
+  - **Shard 1 `meta.wall_ms`**: `29,183 ms` -> `25,171 ms` (**−13.75%**); `sum(wall_ms)`: `108,734 ms` -> `97,826 ms` (**−10.03%**); **0/24** non-timing diffs.
+  - **Combined `meta.wall_ms`**: `60,152 ms` -> **`52,888 ms`** (**−12.08%**, 1.137× faster).
+  - **Combined `sum(wall_ms)`**: `223,401 ms` -> **`199,588 ms`** (**−10.66%**).
+  - **Parity**: **0 / 48** non-timing diffs (`+0/-0` flips, `p=1.000`, `+0.00 pp` VP Share Δ across all 13 factions, `0/0` panics).
+
+## Parity Catch & Lessons
+- **Invalidate `Planner` caches on mid-turn `ctx.own_units` mutations**: The first 48-game Actions run (`51730194981`) achieved `−11.14%` wall time with `47/48` bit-exact games and 1 divergence (`seed 80015`, turn 79, Sparta). `fund_campaign_clock` called `defending()` (warming `local_defense_cache`) and then disbanded a unit via `ctx.own_units.retain(...)`, leaving `local_defense_cache` stale for `plan_emergency_production`. Routing all three mid-turn disband sites (`settle_insolvency`, `fund_campaign_clock`, `trim_unfunded_army`) through `Planner::remove_own_unit` to clear `local_defense_cache` restored `48/48` bit-exact parity.
+- **Unexplored tiles in `packed_tiles`**: `pack_tile_view` maps unexplored tiles (`terrain: None`) to base cost `1` for reachability helpers, so callers like `assault_tiles` that reject `terrain: None` must check `v.tiles[i].terrain.and_then(|t| t.move_cost()).is_none()` directly rather than `(packed[i] >> PACKED_COST_SHIFT) == 0`.
 
 ## Rejected Experiments
 - **4-ary heap (`MinHeap4`) in `path.rs`**: Regressed `+99M Ir` vs `std::collections::BinaryHeap` (Floyd bottom-up sift beat the naive 4-way loop). Reverted while keeping 16-bit packed `(f, g, rank, idx)` keys.
