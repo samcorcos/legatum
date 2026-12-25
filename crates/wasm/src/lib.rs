@@ -539,6 +539,7 @@ impl Game {
             player: p,
             state_change: self.state_change,
             json: json.clone(),
+            city_fire: None,
         }));
         Ok(json)
     }
@@ -774,6 +775,18 @@ impl Game {
         units_can_reach_for_view(&view, units_json, q, r)
     }
 
+    /// Read only the turn result already cached for this seat. No new view construction.
+    pub fn player_city_fire_snapshot_json(&self, player: u8) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        Ok(self
+            .view_cache
+            .borrow()
+            .as_ref()
+            .filter(|v| v.player == p && v.state_change == self.state_change)
+            .and_then(|v| v.city_fire.clone())
+            .unwrap_or_else(|| "null".into()))
+    }
+
     pub fn player_city_fire_on_unit_json(&self, player: u8, unit: u32) -> Result<String, String> {
         let p = self.check_player(player)?;
         let view = self.forecast_view(p);
@@ -866,7 +879,7 @@ impl Game {
         let events_by_player: std::collections::BTreeMap<_, _> = before
             .iter()
             .map(|view| -> Result<_, String> {
-                let after = player_view(s, view.me);
+                let mut after = player_view(s, view.me);
                 let visible = legatum_core::event_visibility::visible_events(&events, view, &after);
                 let cache_empty = self.view_cache.borrow().is_none();
                 if cache_empty {
@@ -874,6 +887,7 @@ impl Game {
                         player: view.me,
                         state_change: self.state_change,
                         json: to_json(&after)?,
+                        city_fire: Some(city_fire_snapshot(&mut after)?),
                     }));
                 }
                 Ok((view.me, visible))
@@ -1288,22 +1302,42 @@ fn site_blockers_for_view(view: &PlayerView) -> Result<String, String> {
     to_json(&legatum_core::settlement::site_blockers(view))
 }
 
-/// The walled enemy cities whose shot this turn goes to the viewer's `unit` where it stands (core
-/// `forecast::city_strike_target`), with the damage it takes (`forecast::forecast_city_strike`,
-/// capped at its health). Cities shoot before anyone moves, so no order can dodge these.
-fn city_fire_on_unit_for_view(view: &PlayerView, unit: u32) -> Result<String, String> {
+/// One pass over known cities. The core chooses the target and damage from this seat's view.
+fn city_shots(
+    view: &PlayerView,
+    unit: Option<UnitId>,
+) -> impl Iterator<Item = (UnitId, CityId, i32)> + '_ {
     use legatum_core::forecast::{city_strike_target, forecast_city_strike};
-    let Some(u) = view.units.iter().find(|u| u.id == UnitId(unit)) else {
-        return to_json(&Vec::<serde_json::Value>::new());
-    };
-    let shots: Vec<serde_json::Value> = view
-        .cities
-        .iter()
-        .filter(|c| city_strike_target(view, c) == Some(u.id))
-        .filter_map(|c| {
-            let f = forecast_city_strike(view, c, u, u.pos)?;
-            Some(serde_json::json!({ "city": c.id.0, "damage": f.damage.min(u.hp.max(0)) }))
+    view.cities.iter().filter_map(move |city| {
+        let target = city_strike_target(view, city)?;
+        if unit.is_some_and(|id| id != target) {
+            return None;
+        }
+        let u = view.units.iter().find(|u| u.id == target)?;
+        if unit.is_none() && u.owner != view.me {
+            return None;
+        }
+        let f = forecast_city_strike(view, city, u, u.pos)?;
+        Some((u.id, city.id, f.damage.min(u.hp.max(0))))
+    })
+}
+
+/// Match forecast_view after serializing the unmodified view. This value never enters a save.
+fn city_fire_snapshot(view: &mut PlayerView) -> Result<String, String> {
+    for u in view.units.iter_mut().filter(|u| u.owner == view.me) {
+        u.prepared = false;
+    }
+    let shots: Vec<_> = city_shots(view, None)
+        .map(|(unit, city, damage)| {
+            serde_json::json!({"unit":unit.0, "city":city.0, "damage":damage})
         })
+        .collect();
+    to_json(&serde_json::json!({"player":view.me.0,"turn":view.turn,"shots":shots}))
+}
+
+fn city_fire_on_unit_for_view(view: &PlayerView, unit: u32) -> Result<String, String> {
+    let shots: Vec<_> = city_shots(view, Some(UnitId(unit)))
+        .map(|(_, city, damage)| serde_json::json!({ "city": city.0, "damage": damage }))
         .collect();
     to_json(&shots)
 }
@@ -1337,6 +1371,7 @@ fn units_can_reach_for_view(
 // ---- JavaScript surface ----
 
 struct CachedView {
+    city_fire: Option<String>,
     player: PlayerId,
     state_change: u64,
     json: String,
@@ -1545,6 +1580,11 @@ impl Game {
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
             city_fire_on_unit_for_view(&view, unit)
         }))
+    }
+
+    /// Optional city fire preview for the worker's just-resolved, seat-filtered view.
+    pub fn player_city_fire_snapshot(&self, player: u8) -> Result<String, BindErr> {
+        js(guard(|| self.player_city_fire_snapshot_json(player)))
     }
 
     /// Live-game counterpart to `city_fire_on_unit` using the cached `PlayerView`.
@@ -2629,6 +2669,34 @@ mod tests {
         game.fork_archive();
         assert!(game.view_cache.borrow().is_none());
         assert_eq!(game.view_json(0).unwrap(), fresh(&game));
+    }
+
+    #[test]
+    fn city_fire_is_bound_to_the_resolved_seat_and_turn() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let snapshot = |g: &Game, p| {
+            serde_json::from_str::<Value>(&g.player_city_fire_snapshot_json(p).unwrap()).unwrap()
+        };
+        game.view_json(0).unwrap();
+        assert!(snapshot(&game, 0).is_null());
+        game.end_turn_json("{}").unwrap();
+        let hash = game.hash();
+        let view = player_view(&game.session.state, PlayerId(0));
+        assert_eq!(game.view_json(0).unwrap(), to_json(&view).unwrap());
+        let batch = snapshot(&game, 0);
+        assert_eq!(batch["player"], 0);
+        assert_eq!(batch["turn"], view.turn);
+        assert!(batch["shots"].is_array());
+        assert!(snapshot(&game, 1).is_null());
+        assert!(game.player_city_fire_snapshot_json(255).is_err());
+        assert_eq!(game.hash(), hash);
+        game.view_json(1).unwrap();
+        assert!(snapshot(&game, 0).is_null());
+        game.end_turn_json("{}").unwrap();
+        assert_ne!(snapshot(&game, 0)["turn"], batch["turn"]);
+        game.fork_archive();
+        assert!(snapshot(&game, 0).is_null());
     }
 
     #[test]

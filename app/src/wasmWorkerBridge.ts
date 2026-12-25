@@ -28,6 +28,8 @@ export interface WorkerEndTurnResponse {
   save: string | null;
   saveError?: string | null;
   viewsJson: string[];
+  /** Same seat order as viewsJson. Null means unavailable, distinct from an empty shot list. */
+  cityFireJson?: (string | null)[];
   archiveJson?: string | null;
   publicArchiveJson?: string | null;
 }

@@ -142,6 +142,29 @@ export function loadWasmPackage(): Promise<WasmModule> {
   })().catch((error) => { packagePromise = null; throw error; });
 }
 
+// A complete forecast for this one immutable worker view, including owned units with no shots.
+// Discard the whole snapshot on any mismatch. Never treat an invalid reply as "safe to move".
+function cityFireSnapshot(view: PlayerView, json: string) {
+  try {
+    const data = JSON.parse(json);
+    if (!data || data.player !== view.me || data.turn !== view.turn || !Array.isArray(data.shots)) return null;
+    const shots = new Map<number, { city: number; damage: number }[]>();
+    const owned = new Map(view.units.filter(u => u.owner === view.me).map(u => [u.id, u.hp]));
+    const cities = new Set(view.cities.map(c => c.id));
+    for (const { unit, city, damage } of data.shots) {
+      const hp = owned.get(unit);
+      if (hp === undefined || !cities.delete(city) ||
+          !Number.isSafeInteger(damage) || damage < 0 || damage > Math.max(0, hp)) return null;
+      const rows = shots.get(unit) ?? [];
+      rows.push({ city, damage });
+      shots.set(unit, rows);
+    }
+    return (unit: number) => owned.has(unit) ? JSON.stringify(shots.get(unit) ?? []) : undefined;
+  } catch {
+    return null;
+  }
+}
+
 export async function createWasmClient(): Promise<GameClient> {
   const loader = Object.values(pkg)[0];
   if (!loader) {
@@ -242,7 +265,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     }
   }
 
-  private createLiveViewEngine(): LiveViewEngine {
+  private createLiveViewEngine(view: PlayerView, fireJson?: string | null): LiveViewEngine {
     const proto = this.game ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
     if (typeof proto?.player_settlement_sites === 'function') {
@@ -265,7 +288,15 @@ export class WasmClient implements GameClient, TrainingEngine {
         this.g.player_raze_lost_aircraft!(player, city, orders);
     }
     if (typeof proto?.player_city_fire_on_unit === 'function') {
-      engine.player_city_fire_on_unit = (player, unit) => this.g.player_city_fire_on_unit!(player, unit);
+      let lookup: ReturnType<typeof cityFireSnapshot> | undefined;
+      engine.player_city_fire_on_unit = (player, unit) => {
+        if (fireJson && player === view.me) {
+          if (lookup === undefined) lookup = cityFireSnapshot(view, fireJson);
+          const hit = lookup?.(unit);
+          if (hit !== undefined) return hit;
+        }
+        return this.g.player_city_fire_on_unit!(player, unit);
+      };
     }
     return engine;
   }
@@ -542,8 +573,9 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
     if (!options.observerView) {
-      const liveEngine = this.createLiveViewEngine();
-      for (const v of views) {
+      for (const [i, v] of views.entries()) {
+        const fire = req.viewsFor[i] === v.me && Array.isArray(res.cityFireJson) ? res.cityFireJson[i] : null;
+        const liveEngine = this.createLiveViewEngine(v, fire);
         this.liveViews.set(v, { generation: nextGen, player: v.me });
         registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
       }

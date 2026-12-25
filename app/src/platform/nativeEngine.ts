@@ -61,7 +61,7 @@ const finalizer = typeof FinalizationRegistry === 'function' ? new FinalizationR
 // The methods each game answers (legatum_wasm::Game; crates/native/src/lib.rs dispatches them).
 export const GAME_METHODS = [
   'archive', 'assault', 'combined_forecast', 'continue_after_victory', 'end_turn', 'forecast', 'fork_archive', 'hash',
-  'observer_view', 'observer_view_for', 'plan_ahead', 'player_city_fire_on_unit', 'player_raze_lost_aircraft',
+  'observer_view', 'observer_view_for', 'plan_ahead', 'player_city_fire_on_unit', 'player_city_fire_snapshot', 'player_raze_lost_aircraft',
   'player_settlement_site', 'player_settlement_sites', 'player_site_blocker', 'player_site_blockers',
   'player_units_can_reach', 'public_archive', 'record_frame_time', 'record_turn_time', 'save', 'suggest_deal_gold',
   'suggest_trade_gold', 'training_begin', 'training_finish', 'training_game_id', 'training_step', 'turn', 'validate',
