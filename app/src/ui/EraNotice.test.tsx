@@ -101,8 +101,7 @@ describe('the banner', () => {
     expect(host.querySelector('[data-testid="era-notice"]')!.textContent).toContain('entered the Renaissance era');
   });
 
-  it('waits for a report in the same column to close, then runs its full time (#2504)', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  it('waits for the report to close at any width, then runs its full time (#2504)', () => {
     show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     act(() => useGame.setState({ reportOpen: true }));
     act(() => { vi.advanceTimersByTime(60_000); });
@@ -116,21 +115,25 @@ describe('the banner', () => {
     expect(host.querySelector('[data-testid="era-notice"]')).not.toBeNull();
   });
 
-  it('follows a resize while the report stays open (#2504)', () => {
-    let narrow = false;
-    const changed = new Set<() => void>();
-    vi.stubGlobal('matchMedia', () => ({ get matches() { return narrow; }, addEventListener: (_: string, f: () => void) => changed.add(f), removeEventListener: (_: string, f: () => void) => changed.delete(f) }));
-    const resize = (to: boolean) => act(() => { narrow = to; changed.forEach((f) => f()); });
-    show([levy]);
-    act(() => useGame.setState({ reportOpen: true }));
+  it('steps aside while a fight replays, then runs its full time (#2428)', () => {
+    show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     expect(banner()).not.toBeNull();
-    resize(true);
+    const beat = { start: 0, lead: 0, gap: 2000 };
+    const replay = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan: { queue: { beats: [beat], start: 0, end: 2000, replay: true } }, moments: null };
+    act(() => useGame.setState({ anim: replay as never }));
     expect(banner()).toBeNull();
-    act(() => { vi.advanceTimersByTime(60_000); });
-    resize(false);
+    act(() => { vi.advanceTimersByTime(1_900); });
+    expect(banner()).toBeNull();
+    expect(host.querySelector('[data-testid="era-notice"]')).toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
     expect(banner()).not.toBeNull();
-    act(() => root.render(null));
-    expect(changed.size).toBe(0);
+    act(() => { vi.advanceTimersByTime(8_800); });
+    expect(banner()).not.toBeNull();
+    // Skipped, the replay is over at once.
+    act(() => useGame.setState({ anim: { ...replay, start: performance.now() } as never }));
+    expect(banner()).toBeNull();
+    act(() => useGame.getState().skipFights());
+    expect(banner()).not.toBeNull();
   });
 
   it('a click or its close button moves on at once', () => {

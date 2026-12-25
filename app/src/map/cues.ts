@@ -2,7 +2,7 @@
 // ("−24", "Destroyed") for a few seconds, so the outcome reads on the map, not only in the report.
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import { hexEq } from '../hex';
-import { CUE_MIN_MS, interceptionHex, isInterception } from './combatFx';
+import { CUE_MIN_MS, interceptionHex, isInterception, type FxBeat } from './combatFx';
 
 export interface MapCue {
   /** Where the blow landed. */
@@ -72,6 +72,11 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     }
   }
   return cues;
+}
+
+/** A replayed fight's own cues. A beat also carries the whole turn's bombardments and camps, so those count only on its tiles. */
+export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerView): MapCue[] {
+  return battleCues(beat.events.filter((e) => (e.type !== 'CityBombarded' && e.type !== 'BarbarianCampCleared') || beat.hexes.includes(`${e.at.q},${e.at.r}`)), view);
 }
 
 type Box = { x: number; y: number; w: number; h: number };

@@ -67,7 +67,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   );
 }
 
-/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
+/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css). */
 const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
 const matches = (query: string) => !!globalThis.matchMedia?.(query).matches;
 const reportTakesColumn = () => matches(COLUMN_QUERY);
@@ -77,7 +77,6 @@ const useWindowIs = (query: string) => useSyncExternalStore(useCallback((changed
   media?.addEventListener?.('change', changed);
   return () => media?.removeEventListener?.('change', changed);
 }, [query]), () => matches(query), () => false);
-export const useReportTakesColumn = () => useWindowIs(COLUMN_QUERY);
 /** Up to this height a story card leaves the report under it a heading and no whole line to read (#2535). */
 const SHORT_QUERY = '(max-height: 800px)';
 /**

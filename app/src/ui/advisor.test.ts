@@ -587,6 +587,24 @@ describe('one decision at a time', () => {
     expect(view.turn).toBeGreaterThan(0);
   });
 
+  it('sends a world wonder back to the tile that holds its progress, not the tile the plan picked', async () => {
+    const { city, ctx } = await opening();
+    const base = city.detail!.options[0];
+    const lost = { food: 0, production: 0, gold: 0, science: 0 };
+    const planned = { q: city.pos.q - 1, r: city.pos.r }, held = { q: city.pos.q + 1, r: city.pos.r }, other = { q: city.pos.q, r: city.pos.r + 1 };
+    const site = (tile: typeof held, building: 'GreatLibrary' | 'MaribDam', banked: number) =>
+      ({ ...base, item: { kind: 'Wonder' as const, tile, building }, wonder: { tile, lost }, cost: 360, production_stored: banked, production_banked: banked });
+    const heldSite = site(held, 'GreatLibrary', 0);
+    city.detail!.options.push(site(planned, 'GreatLibrary', 0), heldSite, site(other, 'MaribDam', 90));
+    const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', tile: planned, building: 'GreatLibrary' } };
+    const steps = () => advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, ['welcome', 'tileImprovements'], [])?.steps;
+    // With no progress on this wonder, the plan's tile stands (another wonder's progress doesn't count).
+    expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: planned });
+    Object.assign(heldSite, { production_stored: 60, production_banked: 60 });
+    expect(steps()?.[1].target).toMatchObject({ name: 'build', value: `w:GreatLibrary:${held.q},${held.r}` });
+    expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: held });
+  });
+
   it('on the phone shell, walks a terrain improvement with several free tiles through its tile aim', async () => {
     const { city, ctx } = await opening();
     const base = city.detail!.options[0];
