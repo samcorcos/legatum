@@ -1,5 +1,5 @@
 import { empireOfPlayer, empireTitle } from './empires';
-import { verbFor } from './plural';
+import { possessiveName, verbFor } from './plural';
 import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
@@ -274,6 +274,9 @@ export function plannedByTeammate(forecastView: PlayerView, order: Order | undef
   const plan = forecastView.diplomacy.queued.find((q) => q.order === order);
   return plan && plan.player !== forecastView.me ? withThe(empireOfPlayer(forecastView, plan.player)) : null;
 }
+/** The teammate who queued the Join on `call`, or null when it is this seat's own. */
+export const joinPlannedBy = (forecastView: PlayerView, call: WarCall): string | null =>
+  plannedByTeammate(forecastView, forecastView.diplomacy.queued.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order);
 /** Why a Join on `call` would do nothing, in a few words for a list's row, or null when it stands: a plan ends the call first, or an earlier Join brings its war. */
 export function joinLapse(forecastView: PlayerView, call: WarCall): string | null {
   const ending = callEnding(forecastView, forecastView.diplomacy.queued, call);
@@ -283,7 +286,10 @@ export function joinLapse(forecastView: PlayerView, call: WarCall): string | nul
     return mate ? `${mate} ${verbFor(mate, 'declare')} War first` : 'you declare War first';
   }
   const other = joinedCall(forecastView, call);
-  return other && other.id < call.id ? 'another Join comes first' : null;
+  if (!other || other.id > call.id) return null;
+  const mate = joinPlannedBy(forecastView, other), them = (team: TeamId) => withThe(teamName(forecastView, team));
+  // One ally can call you to two wars: then the war it is on tells them apart.
+  return `${mate ? `${mate} ${verbFor(mate, 'join')}` : 'you join'} ${possessiveName(them(other.ally))} war${other.ally === call.ally ? ` on ${them(other.target)}` : ''} first`;
 }
 
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */

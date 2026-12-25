@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
-import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
+import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerEnding, offerLabel, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -271,6 +271,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
   const decline = responses.find((a) => a.order.type === 'RespondToProposal' && !a.order.accept);
   const kind = p.kind ?? 'Peace';
   const scope = kind === 'Peace' ? peaceScope(view, p) : null;
+  const endingMate = plannedByTeammate(forecastView, ending);
   const queuedAccept = !!accept && orders.some((o) => sameDiplomaticAction(o, accept.order));
   const queuedDecline = !!decline && orders.some((o) => sameDiplomaticAction(o, decline.order));
   const justAnswered = useJustQueued(queuedAccept || queuedDecline);
@@ -309,9 +310,9 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
     {/* An answered offer shows a ready line; the other choice steps back. */}
     {ending && !queuedAccept && !queuedDecline ? <>
       <div className="offer-answered">
-        <span className="offer-status offer-answer" role="status"><Icon name="ui-check" size={12} className="ui-mark" /> {endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)))}</span>
+        <span className="offer-status offer-answer" role="status"><Icon name="ui-check" size={12} className="ui-mark" /> {endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)), endingMate)}</span>
       </div>
-      <p className="muted offer-undo-note">Nothing to answer: the offer ends when the turn ends. To answer it instead, undo that order first.</p>
+      <p className="muted offer-undo-note">Nothing to answer: the offer ends when the turn ends.{!endingMate && ' To answer it instead, undo that order first.'}</p>
     </> : queuedAccept || queuedDecline ? <>
       <div className="offer-answered">
         <QueuedDiplomacyLine name={queuedAccept ? `Accept ${treatyName(p)}` : `Decline ${treatyName(p)}`} testId="diplomacy-queued" focus={justAnswered}

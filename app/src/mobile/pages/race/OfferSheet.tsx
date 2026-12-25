@@ -5,7 +5,7 @@
 // queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
 // Cancel.
 import { useEffect, useRef } from 'react';
-import { incomingCalls, offerEnding, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
+import { incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
 import { callHeadline, callLines, callOutlook, endingText, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { upperFirst } from '../../../plural';
@@ -40,7 +40,7 @@ export function AnsweredLine({ view, action, name, testId, focus, explained = fa
 /** An offer that a queued war or exit already ends, in one line. */
 const endedOfferLine = (view: PlayerView, forecastView: PlayerView, p: PeaceProposal): string | null => {
   const ending = offerEnding(view, forecastView.diplomacy.queued, p);
-  return ending ? `${endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)))}. You don’t need to reply.` : null;
+  return ending ? `${endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : null;
 };
 
 /** For each call to arms or offer: the line that says one of your plans already ends it, or null while it still waits for you. */

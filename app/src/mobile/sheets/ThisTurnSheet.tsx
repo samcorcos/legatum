@@ -10,7 +10,7 @@ import { empireOfPlayer } from '../../empires';
 import { withLocalDiplomacy } from '../../diplomacy';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
-import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { describeOrder, joinWontHappen, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { connectionOver, noConnectionReason } from '../../connectionWords';
 import { canResolveToEnd, isGodView, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
@@ -155,6 +155,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const rows = decisionRows(view, decisions, alarms);
   const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
+  // Joins that a plan settles first: the closed row must not promise them.
+  const lapsed = seatOrders.filter((o) => joinWontHappen(o, planned)).length;
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const solo = !remote && humans.length === 1;
   const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
@@ -288,9 +290,9 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         <CampaignRows view={view} onGo={close} />
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
-            <span className="m-row-art m-emblem"><Icon name="ui-check" size={18} /></span>
+            <span className="m-row-art m-emblem"><Icon name={lapsed ? 'ui-alert' : 'ui-check'} size={18} /></span>
             <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
-              <small>{ordersOpen ? 'Tap × to cancel an order' : 'Carried out when the turn ends'}</small></span>
+              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === seatOrders.length + automated.length ? 'Won’t happen' : `${lapsed} won’t happen`}</small></span>
             <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
           </button>
           {ordersOpen && <ul className="m-order-list">

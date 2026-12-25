@@ -5425,6 +5425,15 @@ mod tests {
             said.starts_with("Joining the war won't happen. You already plan to join "),
             "{said}"
         );
+        // This turn's row names the Join that comes first (here the same ally's, so the war it is on too).
+        let call = &s.view.diplomacy.calls[1];
+        let (short, _) = crate::rivals::join_lapse(&s.view, &s.plan.orders, call).unwrap();
+        assert!(
+            short.starts_with("you join ")
+                && short.contains(" war on ")
+                && short.ends_with(" first"),
+            "{short}"
+        );
         // Declining the first leaves the later one standing.
         let (_, later) = both(&mut s, false, None);
         assert_eq!(later, (false, joining.to_string()));

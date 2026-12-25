@@ -57,7 +57,7 @@ the two**, and a declined offer never survives the turn. Core takes **one ordina
 decline plus a war toward the same empire is invalid: the war alone settles the offer. The client mirrors this: `queueDiplomacy`
 replaces the order toward that team, except that declining an offer from a team the plan already declares War on, leaves or pays
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
-toward its sender (`offerSettledBy`), so it is no longer "Answer offer"; on desktop its card moves from Needs your decision to **No reply needed** and reads "Ended by your War on X"; in the web phone layout the
+toward its sender (`offerSettledBy`), so it is no longer "Answer offer"; on desktop its card moves from Needs your decision to **No reply needed** and reads "Ended by your War on X" ("Ended by Rome's War on X" when a teammate declared it); in the web phone layout the
 empire page and Quick deals show the same words as a note with nothing to press (`EndedNote`), and an offer sheet already open offers no answer.
 The native iPhone empire page (`crates/native/src/rivals.rs::empire_page`) gives the reason on the card for an offer your team's queued War or exit ends, and for a call ended by your team's War on the caller or its target, by a War on another empire that brings the target in against you, or by leaving the caller; the dock then goes to the next answer, else Make a deal or Back to the map. As on the web, a human teammate's queued diplomacy counts (`legatum_client::diplomacy::team_orders`).
 

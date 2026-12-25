@@ -4,7 +4,7 @@
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
-import { bringsWar, callEnding, incomingCalls, joinedCall, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
+import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
@@ -166,7 +166,7 @@ export function callOutlook(call: WarCall, view: PlayerView, forecastView: Playe
   }
   const other = joinedCall(forecastView, call);
   const war = other && `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
-  const mate = other && plannedByTeammate(forecastView, forecastView.diplomacy.queued.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === other.id)?.order);
+  const mate = other && joinPlannedBy(forecastView, other);
   const why = other ? other.target === call.target ? `${mate ? `${upperFirst(mate)} already ${verbFor(mate, 'plan')}` : 'You already plan'} to join ${war}.` : `${mate ? upperFirst(possessiveName(mate)) : 'Your'} plan to join ${war} also puts you at War with ${target}.` : null;
   return { ended: false, lapses: !!other && other.id < call.id, why, line: why };
 }
@@ -180,13 +180,17 @@ export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerV
   const join = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === call.id && a.order.accept);
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
   // An Alliance you plan to accept can bring that war too; another call is `joinedCall`'s.
-  const peaceEnds = !!joinedCall(forecastView, call) || forecastView.diplomacy.queued.some(({ order }) => order.type === 'RespondToProposal' && order.accept
+  const other = joinedCall(forecastView, call);
+  const peaceEnds = !!other || forecastView.diplomacy.queued.some(({ order }) => order.type === 'RespondToProposal' && order.accept
     && !incomingCalls(forecastView).some((c) => c.id === order.proposal) && bringsWar(forecastView, order, call.target));
   const defenders = (join?.new_wars ?? []).map((w) => w.team);
+  const keeps: ForYou = { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` };
+  // An earlier Join already brings this War: joining here adds nothing.
+  if (other && other.id < call.id) return [keeps];
   return [
     { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
     ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
-    { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
+    keeps,
   ];
 }
 
@@ -349,9 +353,9 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
 }
 
 
-/** Why an offer needs no reply: the queued order toward its sender that ends it. */
-export function endingText(o: Order, empire: string): string {
-  return o.type === 'DeclareWar' ? `Ended by your War on ${withThe(empire)}` : `Ended by leaving the Alliance with ${withThe(empire)}`;
+/** Why an offer needs no reply: the queued order toward its sender that ends it. `mate`: the teammate whose plan it is. */
+export function endingText(o: Order, empire: string, mate: string | null): string {
+  return o.type === 'DeclareWar' ? `Ended by ${mate ? possessiveName(mate) : 'your'} War on ${withThe(empire)}` : `Ended by leaving the Alliance with ${withThe(empire)}`;
 }
 
 

@@ -484,7 +484,17 @@ pub(crate) fn join_lapse(
         } else {
             format!("You already plan to join {war}.")
         };
-        Some(("another Join comes first".into(), why))
+        // One ally can call you to two wars: then the war it is on tells them apart.
+        let on = if first.ally == call.ally {
+            format!(" on {}", names(view, &[first.target]))
+        } else {
+            String::new()
+        };
+        let who = mate.as_deref().map_or("you join".into(), |m| {
+            format!("{m} {}", verb_for(m, "join"))
+        });
+        let ally = possessive_of(&names(view, &[first.ally]));
+        Some((format!("{who} {ally} war{on} first"), why))
     })
 }
 
@@ -963,7 +973,11 @@ pub fn empire_page(
             offer
                 .and_then(|p| offer_ending(view, &team_plan, p))
                 .map(|order| match order {
-                    Order::DeclareWar { .. } => format!("Ended by your War on {them}."),
+                    Order::DeclareWar { .. } => {
+                        let mate = planned_by_teammate(view, order);
+                        let whose = mate.map_or("your".into(), |m| possessive_of(&m));
+                        format!("Ended by {whose} War on {them}.")
+                    }
                     _ => format!("Ended by leaving the Alliance with {them}."),
                 })
         };
