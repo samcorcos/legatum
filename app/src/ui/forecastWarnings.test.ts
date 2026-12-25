@@ -653,8 +653,7 @@ describe('built-in Siege mirrors core data::siege_cover (designer, 2026-10-28)',
 
 describe('occupation lock experiment', () => {
   it('warns before a unit enters a captured city and says what holds a locked unit', () => {
-    const rival = view.players.find((p) => p.team !== view.team)!;
-    rival.faction = 'Mongols';
+    const rival = view.players.find((p) => p.faction === 'Mongols')!;
     const mover = view.units.find((u) => u.owner === view.me && u.military)!;
     const away = { ...mover, pos: { q: city.pos.q + 3, r: city.pos.r } };
     expect(occupationLockWarning(view, away, city)).toBeNull();
@@ -684,8 +683,7 @@ describe('occupation lock experiment', () => {
   });
 
   it('a frozen city is never offered as a decision and says it is occupied', () => {
-    const rival = view.players.find((p) => p.team !== view.team)!;
-    rival.faction = 'Mongols';
+    const rival = view.players.find((p) => p.faction === 'Mongols')!;
     city.detail!.producing = null;
     city.detail!.production_queue = [];
     expect(idleCitiesNeedingProduction(view, []).map((c) => c.id)).toContain(city.id);
