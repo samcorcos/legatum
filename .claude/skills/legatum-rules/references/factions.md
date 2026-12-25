@@ -118,7 +118,7 @@ ordinary purchases during an actual war even if the routed plan is Peace. A held
 Reserve that would win the game stay protected; the deficit runway still applies. Its eight-Hard
 AI-only paired Swiss wins rose 388 to 404 on seed 9311003 and 374 to 422 held out on 8241001;
 the human-seat gate was noninferior for both seat and rivals.
-Hard releases it (always on; playtest 8.9.17) while the routed plan
+Hard also releases the unfinished Reserve (playtest 8.9.17) while the routed plan
 fights a war we are in, the hoard is not held and is not what wins: the ordinary reserve drops to the defence or deficit floor (`scripted.rs::hoard_spent_at_war`).
 Gene `decisive_buy` (default 1 since 2026-11-03) releases the reserve for one purchase a turn with
 decisive value, whatever the plan is called (`decisive_buy.rs::buy_decisive`, first in `plan_buy`): for each enemy city at war whose capture brings VP (an original capital, a live

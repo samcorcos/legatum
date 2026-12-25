@@ -671,8 +671,8 @@ impl Planner<'_> {
         self.gold_left = gold;
     }
 
-    /// Value of a fresh military purchase per Gold: on Hard by combat against the visible foes,
-    /// otherwise by plain strength.
+    /// Value of a fresh military purchase per Gold: on Hard by combat against the visible foes
+    /// (aircraft, and every other level, by plain strength).
     pub(crate) fn military_purchase_score(&self, kind: UnitKind, cost: i32, pos: Hex) -> i32 {
         if self.decisions.purchase_generation_floor > 0
             && self.difficulty == AiDifficulty::Hard

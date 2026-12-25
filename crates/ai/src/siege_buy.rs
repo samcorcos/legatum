@@ -20,7 +20,8 @@ use legatum_core::{Order, PlayerView, UnitId, UnitKind};
 const SIEGE_RADIUS: i32 = 9;
 /// Most Siege units an army wants at once.
 const MAX_SIEGE: i32 = 6;
-/// Turns of Gold income a forecast may count on for the Siege it would buy (the army saves for it).
+/// Siege Gold is set aside in advance only when it is at most this many turns of income away.
+/// A forecast (`siege_budget`) counts only Gold in hand.
 const SIEGE_SAVING_TURNS: i32 = 6;
 
 /// What a forecast counted on for cover.
@@ -390,8 +391,8 @@ impl<'a> Planner<'a> {
             iron -= 1;
             have += 1;
         }
-        // Set aside what is still to pay, so other purchases leave it (never more than a few turns of
-        // income away: `siege_budget` is what a forecast counts on).
+        // Set aside what is still to pay, so other purchases leave it (only when it is at most
+        // `SIEGE_SAVING_TURNS` turns of income away).
         let reachable =
             self.gold_left + SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0);
         if saving > 0 && saving <= reachable {
