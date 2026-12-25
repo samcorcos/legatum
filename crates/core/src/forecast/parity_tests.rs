@@ -7,8 +7,8 @@
 //! What a forecast leaves out on purpose is not here: units and supply the viewer can't see, and
 //! fights only resolution has (two units meeting on a tile, a defender caught leaving).
 //! The Prepared bonus is compared for the single forecast only. The assault adds it against
-//! units and not against the city, but a manual attack clears the bonus first, so no player's
-//! forecast has it.
+//! units and not against the city, but a manual attack clears the bonus before it fights, so a
+//! player's forecast should not have it (the online host does not clear it yet, #3172).
 
 use super::*;
 use crate::events::Event;
@@ -30,8 +30,9 @@ const TO: Hex = Hex { q: 4, r: 5 };
 #[derive(Clone, Copy, PartialEq)]
 enum Lines {
     Same,
-    /// The same lines, but the forecast names the river before, and Prepared after, the lines
-    /// that depend on the defender. Merging the calculations should make these `Same`.
+    /// The same lines, but the forecast names the river earlier than the turn (before the Cossack
+    /// homeland line and the lines that depend on the defender) and Prepared later (after the
+    /// defender lines). Merging the calculations should make these `Same`.
     Reordered,
 }
 
@@ -162,7 +163,7 @@ impl Duel {
     }
 
     /// The combined assault, with this attack alone in it, does what the turn's fight does. The
-    /// assault gives no strengths, but a point of strength shows in the damage.
+    /// assault gives no strengths, so it is compared by damage.
     fn assault(&mut self, name: &str) {
         let view = self.view();
         let f = forecast_city_assault(&view, self.a, TO, self.mode, &[])
@@ -632,9 +633,9 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
 }
 
 /// The two part on one point: a unit in a city that isn't an enemy's. The turn gives it Hold the
-/// Line for the city; the forecast looks only at enemy cities and doesn't. An allied city is
-/// transit only, so play does not normally leave a unit there. Merging the calculations should
-/// take the turn's answer.
+/// Line for the city; the forecast looks only at enemy cities and doesn't. A unit can't normally
+/// end a move in another empire's city (a peaceful one blocks it, an allied one is transit only).
+/// Merging the calculations should take the turn's answer.
 #[test]
 fn hold_the_line_in_a_neutral_city_is_only_in_the_turn() {
     let (mut d, u) =
