@@ -116,16 +116,22 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     el.scrollLeft = bands.find(b => b.era === era)?.x ?? 0;
   };
   const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? (complete ? researchCatalog(r).at(-1) : r.catalog[0])?.tech;
+  // The card the side panel describes is always in view, never behind the panel or past the edge.
+  const showChoice = () => {
+    const el = scroller.current, at = choice ? pos.get(choice) : undefined;
+    if (!el || !at) return;
+    if (at.x + W + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = at.x + W + 24 - el.clientWidth;
+    if (at.y + H + 8 > el.scrollTop + el.clientHeight) el.scrollTop = at.y + H + 8 - el.clientHeight;
+  };
+  // Bringing the panel back narrows the tree.
+  useLayoutEffect(() => { if (!detailsHidden) showChoice(); }, [detailsHidden]);
   useLayoutEffect(() => {
     if (!open) { select(null); return; }
     const frame = requestAnimationFrame(() => {
       const el = scroller.current;
       if (!el) return;
       el.scrollLeft = bands.find(b => b.era === r.era)?.x ?? 0; el.scrollTop = 0;
-      // The card the side panel describes is always in view, never behind the panel or past the edge.
-      const at = choice ? pos.get(choice) : undefined;
-      if (at && at.x + W + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = at.x + W + 24 - el.clientWidth;
-      if (at && at.y + H + 8 > el.clientHeight) el.scrollTop = at.y + H + 8 - el.clientHeight;
+      showChoice();
     });
     return () => cancelAnimationFrame(frame);
   }, [open, r.era, layout]);
