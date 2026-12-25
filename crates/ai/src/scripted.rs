@@ -873,12 +873,6 @@ impl ScriptedBrain {
 }
 
 impl ScriptedBrain {
-    /// One planning pass. Call `assess_opponents` for the view first: the planner reads the
-    /// opponent and threat model.
-    pub(crate) fn planner<'a>(&'a self, view: &'a PlayerView) -> Planner<'a> {
-        self.planner_with(view, false)
-    }
-
     pub(crate) fn planner_decisions(&self) -> crate::DecisionParams {
         let mut decisions = self.decisions;
         // Easy and Normal preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
