@@ -74,6 +74,8 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     // Nothing is queued behind Currency: the card offers the idle decision as a button too.
     const nextLine = card(page).getByTestId('unlock-choose-next');
     await expect(nextLine).toContainText('No research is set.');
+    // Measured once the card has arrived: it scales in, so an 8 px gap reads 7.99 until then.
+    await card(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     // The "No research is set." line has breathing room under the last unlock, aligns with the card body, and fits without scrolling.
     const [bodyBox, tilesBox, lastTileBox, nextBox] = await Promise.all([
       card(page).locator('.unlock-body').boundingBox(),
