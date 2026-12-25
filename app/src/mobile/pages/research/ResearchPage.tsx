@@ -261,13 +261,13 @@ function Conversion({ view, locked, watching }: { view: PlayerView; locked: bool
   const conversion = last?.type === 'SetScienceConversion' ? last.to : view.research.science_conversion ?? 'Gold';
   const local = view.economy.science_per_turn.parts.filter(([label]) => view.cities.some((c) => c.owner === view.me && c.name === label))
     .reduce((sum, [, amount]) => sum + Math.floor(amount / 2), 0);
-  const gain = (to: 'Gold' | 'Food' | 'Production') => <Amount sign="+" n={thousands(to === 'Gold' ? Math.floor(science / 2) : local)} unit={to} />;
+  const gain = (to: 'Gold' | 'Food' | 'Production', sign: '+' | '' = '+') => <Amount sign={sign} n={thousands(to === 'Gold' ? Math.floor(science / 2) : local)} unit={to} />;
   const choose = (to: 'Gold' | 'Food' | 'Production') => {
     editOrders((current) => [...current.filter((o) => o.type !== 'SetScienceConversion'), { type: 'SetScienceConversion', to }], 'queue');
   };
   return <section className="m-rp-era" aria-label="After the last technology">
     <h2>Every technology is known</h2>
-    {locked ? <p className="m-rp-note">Half {watching ? 'the' : 'your'} Science becomes {gain(conversion)} a turn.</p> : <>
+    {locked ? <p className="m-rp-note">Half {watching ? 'the' : 'your'} Science becomes {gain(conversion, '')} a turn.</p> : <>
       <p className="m-rp-note">Half your Science now becomes Gold, Food or Production. You can change it every turn.</p>
       <div className="m-seg" role="group" aria-label="What half your Science becomes">
         {(['Gold', 'Food', 'Production'] as const).map((to) => <button key={to} type="button" className={conversion === to ? 'on' : ''} aria-pressed={conversion === to} onClick={() => choose(to)}>{gain(to)}</button>)}

@@ -137,8 +137,8 @@ it("with every technology known, only someone who can choose gets the choices, a
   expect(part().textContent).toContain('You can change it every turn.');
   act(() => { useGame.setState({ views: [{ ...all, finished: true }] }); });
   expect(part().querySelector('button')).toBeNull();
-  expect(part().querySelector('p')!.textContent).toBe('Half your Science becomes +1,234 Gold a turn.');
+  expect(part().querySelector('p')!.textContent).toBe('Half your Science becomes 1,234 Gold a turn.');
   act(() => { useGame.setState((s) => ({ views: [all], observer: { ...s.observer, active: true, perspective: 'god' } })); });
   expect(part().querySelector('button')).toBeNull();
-  expect(part().querySelector('p')!.textContent).toBe('Half the Science becomes +1,234 Gold a turn.');
+  expect(part().querySelector('p')!.textContent).toBe('Half the Science becomes 1,234 Gold a turn.');
 });

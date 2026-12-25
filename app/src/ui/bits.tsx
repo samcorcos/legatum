@@ -51,7 +51,7 @@ export function FactionMark({ faction, size = 18, color }: { faction: Faction; s
 }
 
 export function signed(n: number) {
-  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0';
+  return n > 0 ? `+${thousands(n)}` : n < 0 ? `−${thousands(Math.abs(n))}` : '0';
 }
 
 export function BreakdownTable({ b, title, unit, plain, signedLabels }: { b: Breakdown; title?: string; unit?: string; plain?: boolean; signedLabels?: string[] }) {

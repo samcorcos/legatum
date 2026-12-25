@@ -62,7 +62,7 @@ export function TechPanel() {
   const conversion = conversionOrder?.type === 'SetScienceConversion' ? conversionOrder.to : r.science_conversion ?? 'Gold';
   const cityScience = view.economy.science_per_turn.parts.filter(([label]) => view.cities.some((c) => c.owner === view.me && c.name === label));
   const localForecast = cityScience.reduce((sum, [, amount]) => sum + Math.floor(amount / 2), 0);
-  const conversionGain = (to: 'Gold' | 'Food' | 'Production') => <Amount sign="+" n={thousands(to === 'Gold' ? Math.floor(science / 2) : localForecast)} unit={to} />;
+  const conversionGain = (to: 'Gold' | 'Food' | 'Production', sign: '+' | '' = '+') => <Amount sign={sign} n={thousands(to === 'Gold' ? Math.floor(science / 2) : localForecast)} unit={to} />;
   const chooseConversion = (to: 'Gold' | 'Food' | 'Production') => editOrders((current) => [
     ...current.filter((o) => o.type !== 'SetScienceConversion'),
     { type: 'SetScienceConversion', to },
@@ -127,7 +127,7 @@ export function TechPanel() {
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>
-          {locked ? <p>Every technology is known. Half {observerActive ? 'the' : 'your'} Science becomes {conversionGain(conversion)} a turn.</p> : <>
+          {locked ? <p>Every technology is known. Half {observerActive ? 'the' : 'your'} Science becomes {conversionGain(conversion, '')} per turn.</p> : <>
             <p>Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.</p>
             <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
               {(['Gold', 'Food', 'Production'] as const).map((to) => {
