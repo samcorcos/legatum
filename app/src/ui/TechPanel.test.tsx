@@ -194,7 +194,7 @@ it('retains all three Science conversions and their forecasts after the final te
   // The cards say the rule and the total; which city gives what is in the tooltip.
   expect(options[1].textContent).toContain('Each city turns half its own Science into Food.');
   expect(options[1].textContent).not.toContain(own.name);
-  expect(document.getElementById(options[1].getAttribute('aria-describedby')!)!.textContent).toContain(`${own.name} +5`);
+  expect(document.getElementById(options[1].getAttribute('aria-describedby')!)!.textContent).toContain(`Food from each city: ${own.name} +5`);
   expect(options[0].hasAttribute('aria-describedby')).toBe(false);
   click(options[2]); expect(orders()).toContainEqual({ type: 'SetScienceConversion', to: 'Production' });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true } }));

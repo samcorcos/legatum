@@ -136,7 +136,7 @@ export function TechPanel() {
                 <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}.`}</small>
               </button>;
               // The cities behind the total: one list for Food and Production, so the cards leave it to a tooltip.
-              return <Tip key={to} as="div" content={to === 'Gold' ? null : cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}>{card}</Tip>;
+              return <Tip key={to} as="div" content={to === 'Gold' ? null : `${to} from each city: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}`}>{card}</Tip>;
             })}
           </div>
         </>}
