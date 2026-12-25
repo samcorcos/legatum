@@ -2,7 +2,8 @@
 
 The turn (`rules/battle.rs`), the single forecast (`forecast.rs`) and the combined city assault (`forecast/assault.rs`)
 each used to add up a unit's strength on their own. Now `combat::Fighter` does it for all three (#3164). A new modifier
-goes in `Fighter::attack`, `defend` or `meet`, once.
+goes in `Fighter::attack`, `defend` or `meet`, once. A line added to the base strength functions also goes in
+their `*_total_rules` twins.
 
 - **What stays separate, on purpose:** filling in the `Fighter`. `rules::battle::fighter` reads the true state;
   `forecast::fighter` reads what the viewer can see (a hidden Hoplite gives no phalanx).
