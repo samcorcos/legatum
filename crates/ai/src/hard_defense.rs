@@ -1600,8 +1600,8 @@ mod tests {
         assert_eq!(p.ctx.threat[0], 0);
         p.prepare_hard_defense();
         assert!(p.ctx.threat[0] > 0);
-        // The shared context used by the benchmark does not gain this policy.
-        assert_eq!(crate::analysis::Ctx::for_proxy(&v).threat[0], 0);
+        // The shared context does not gain this Hard-only policy.
+        assert_eq!(crate::analysis::Ctx::new(&v).threat[0], 0);
     }
 
     #[test]
@@ -2124,7 +2124,6 @@ mod tests {
         let enemy = v.units[2].clone();
         let run = |found_first: i32| {
             let mut p = planner(&v);
-            p.decisions.roman_founders = 1;
             p.decisions.roman_found_first = found_first;
             // `rome_found_now` also exempts founders from this recall; off, to test this gene alone.
             p.decisions.rome_found_now = 0;

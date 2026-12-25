@@ -111,9 +111,8 @@ export function drawToken(
 ) {
   const q = Math.round(w * 2) / 2;
   if (animFrame) {
-    const stoneBase = !!animFrame.meta.stoneBase;
-    const base = cached(`animbase|${look}|${color}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
-      animatedTokenBase(color, q, dpr, stoneBase),
+    const base = cached(`animbase|${look}|${color}|${q}|${dpr}`, () =>
+      animatedTokenBase(color, q, dpr),
     );
     drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
     ctx.globalAlpha = alpha;
@@ -244,13 +243,12 @@ function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFra
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
-  if (animFrame.meta.mode === 'pixel') ctx.imageSmoothingEnabled = false;
   ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, r.x, r.y, r.w, r.h);
   ctx.restore();
 }
 
 /** Cached vellum pool + ground contact ellipse / owner ring beneath an opt-in animated unit sprite (#1042). */
-function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boolean, notch?: string): Sprite {
+function animatedTokenBase(color: string, w: number, dpr: number, notch?: string): Sprite {
   const S = miniSide(w);
   const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
   const size = S + 2 * pad;
@@ -271,29 +269,15 @@ function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boo
   }
   const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
   const ring = MINI.ring;
-  if (stoneBase) {
-    const shadedStone = mixInk(color, 0.46);
-    const ellipse = (rx: number, ry: number, fill: string) => { g.beginPath(); g.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
-    g.beginPath(); g.ellipse(cx + 1, baseY + 1.6, baseRx + 3 + ring, baseRy + 2.4 + ring * 0.4, 0, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
-    ellipse(baseRx + 2.4 + ring + 1, baseRy + 1.8 + ring * 0.4 + 0.8, INK.atlas.ink);
-    ellipse(baseRx + 2.4 + ring, baseRy + 1.8 + ring * 0.4, color);
-    ellipse(baseRx + 2.4, baseRy + 1.8, rgba(shadedStone, 0.82));
-    g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
-    if (notch) {
-      g.beginPath(); g.ellipse(cx, baseY, baseRx + 2.4 + ring / 2, baseRy + 1.8 + ring * 0.2, 0, Math.PI * 0.8, Math.PI * 1.12);
-      g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
-    }
-  } else {
-    // Base-free animated unit: subtle drawn umber contact ellipse + owner colour ground ring so ownership stays unmistakable.
-    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 1.5, baseRy + 1.2, 0, 0, Math.PI * 2);
-    g.fillStyle = rgba(INK.atlas.ink, 0.22); g.fill();
-    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, 0, Math.PI * 2);
-    g.strokeStyle = INK.atlas.ink; g.lineWidth = ring + 1.2; g.stroke();
-    g.strokeStyle = color; g.lineWidth = ring; g.stroke();
-    if (notch) {
-      g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, Math.PI * 0.8, Math.PI * 1.12);
-      g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
-    }
+  // Base-free animated unit: subtle drawn umber contact ellipse + owner colour ground ring so ownership stays unmistakable.
+  g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 1.5, baseRy + 1.2, 0, 0, Math.PI * 2);
+  g.fillStyle = rgba(INK.atlas.ink, 0.22); g.fill();
+  g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, 0, Math.PI * 2);
+  g.strokeStyle = INK.atlas.ink; g.lineWidth = ring + 1.2; g.stroke();
+  g.strokeStyle = color; g.lineWidth = ring; g.stroke();
+  if (notch) {
+    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, Math.PI * 0.8, Math.PI * 1.12);
+    g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
   }
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
@@ -586,9 +570,8 @@ const barb = () => ATLAS.barb;
 export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, animFrame?: UnitAnimFrame | null) {
   const q = Math.round(w * 2) / 2;
   if (animFrame) {
-    const stoneBase = !!animFrame.meta.stoneBase;
-    const base = cached(`barbanimbase|${look}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
-      animatedTokenBase(barb().ink, q, dpr, stoneBase, barb().blood),
+    const base = cached(`barbanimbase|${look}|${q}|${dpr}`, () =>
+      animatedTokenBase(barb().ink, q, dpr, barb().blood),
     );
     drawAnimatedFigure(ctx, base, animFrame, x, y, q, 1);
     return;

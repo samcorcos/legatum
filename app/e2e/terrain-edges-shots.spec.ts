@@ -1,7 +1,6 @@
 // Review shots only (EDGE_SHOTS=<dir>, EDGE_PREFIX=before|after, EDGE_SAVE=<path to a .legatum save>, EDGE_NAME=<label>):
 // edge hexes of every painted feature in a real save, read-only, at both window sizes with a 2x crop.
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,19 +13,6 @@ const prefix = process.env.EDGE_PREFIX ?? 'after';
 const name = process.env.EDGE_NAME ?? 'save';
 const raw = shots ? readFileSync(process.env.EDGE_SAVE!, 'utf8') : '';
 const turn = shots ? String(JSON.parse(raw).turn) : '';
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ cacheDir: 'test-results/terrain-edges/vite-cache', server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test.describe(`${width}x${height}`, () => {

@@ -1,5 +1,4 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
@@ -13,19 +12,6 @@ const wonder0 = (() => {
   const col = wonderIndex % setup.fixture.width;
   return { q: col - Math.floor((row - (row & 1)) / 2), r: row };
 })();
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ cacheDir: 'test-results/natural-wonder/vite-cache', server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }] as const;
 for (const size of SIZES) {

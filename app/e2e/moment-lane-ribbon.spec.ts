@@ -1,21 +1,8 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { openLateRace } from './lateRaceSave';
 
 // #2167: in an 8-empire game the leader ribbon reaches over the moment lane (at 1000 px it starts at x 487 and the
 // lane is x 352–648), so a card covered the first rival portraits until it was closed. The card now sits under it.
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('No Vite address');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test(`${width}: a card leaves every rival portrait in an 8-empire game uncovered`, async ({ page }) => {

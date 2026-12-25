@@ -2,8 +2,8 @@
 // Every empire sits in a different era with Walls on every city (one city still building them), a natural wonder and
 // resources beside the capital, the Yields overlay on, at several zooms, 1000x600 and 1440x900. Judge: walls ring the
 // town (far wall behind, near wall in front), and no yield, medallion, bonus pill or painting sits on a town.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -17,19 +17,6 @@ import { TECHS, TECH_ERA, moveCost } from '../src/data';
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
 const shots = process.env.MAP_LAYER_SHOTS ? path.resolve(process.env.MAP_LAYER_SHOTS) : null;
 const prefix = process.env.MAP_LAYER_PREFIX ?? 'after';
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 /** Seat -> era (0 Ancient .. 7 Modern): every wall family on one map. Seat 3 is Switzerland (the star fort). */
 const SEAT_ERA = [2, 0, 1, 3, 4, 5, 6, 7];

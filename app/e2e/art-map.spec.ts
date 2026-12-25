@@ -1,8 +1,8 @@
 // Map art review (art pass 3): the same busy map (src/test/mapArtFixture.ts) at normal and
 // zoomed-out zoom, 1000x600 and 1440x900, in the Default and Settle lenses and with Yields on.
 // ART_MAP_SHOTS=<dir> picks where the shots go. Shots only: the map tour asserts nothing about pixels.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -12,19 +12,6 @@ import { lensRadio, setOverlay, showMapOptions } from './overlayHelpers';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void } };
 const out = process.env.ART_MAP_SHOTS ? path.resolve(process.env.ART_MAP_SHOTS) : path.resolve('test-results/art-map');
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const setup = mapArtFixture();
 

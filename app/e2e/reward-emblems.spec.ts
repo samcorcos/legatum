@@ -1,7 +1,6 @@
 // Every reward kind wears its own engraved emblem, not the player's faction crest (art pass 2).
 // Also the tour that shoots each card at 1000x600 and 1440x900: REWARD_SHOTS=<dir> picks where.
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { auditLayout } from './layoutAudit';
@@ -9,25 +8,6 @@ import { auditLayout } from './layoutAudit';
 // REWARD_BEFORE=1 only shoots (the pre-change baseline): no emblem or layout assertions.
 const baseline = process.env.REWARD_BEFORE === '1';
 const shots = process.env.REWARD_SHOTS ? path.resolve(process.env.REWARD_SHOTS) : path.resolve('../.progress/art/rewards');
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      // A cold dev server transforms the app and optimises its dependencies on the first request; under a full suite on a
-      // busy machine that outlasted the first navigation's wait ("Single Player" not found: ruin-gold, title, captured
-      // cards failed in archived runs while the same cards passed alone). Do that work before any test navigates, and
-      // import the fixture module here too, so no test pays for it.
-      await server.warmupRequest('/src/main.tsx');
-      await server.warmupRequest('/src/test/celebrationFixture.ts');
-      await server.waitForRequestsIdle();
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('No Vite address');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 /** kind -> the emblem its card must wear (null: the faction crest stays). */
 const EXPECTED: Record<string, string | null> = {

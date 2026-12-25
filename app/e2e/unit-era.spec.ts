@@ -4,8 +4,8 @@
 // chips on the enemies it could attack this turn) and the attack forecast on the Phalangite beside it.
 // UNIT_ERA_SHOTS=<dir> picks where the shots go. It checks the forecast headline and that the chips stay
 // off units out of reach; the rest is shots for review.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -15,19 +15,6 @@ import { unitEraFixture } from '../src/test/unitEraFixture';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
 const out = process.env.UNIT_ERA_SHOTS ? path.resolve(process.env.UNIT_ERA_SHOTS) : path.resolve('test-results/unit-era');
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const setup = unitEraFixture();
 setup.fixture.players.forEach((p, i) => { p.isHuman = i === 0; setup.fixture.setup.players[i].is_human = i === 0; });

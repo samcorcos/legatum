@@ -11,7 +11,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - macOS /bin/bash is 3.2: no associative arrays, broken `source <(...)`; zsh doesn't word-split `$var`. Use `case` functions and `bash -c`.
 - A long-running bash reads its script incrementally: never edit a running script in place; write a new file and `mv` it over.
 - Remove worktrees with `git worktree remove --force`, not by deleting the directory.
-- The disk watcher (`tools/cleanup/disk-watch.sh`, run with AUTO_APPLY=1) removes merged, clean, idle, unlocked worktrees every 30 minutes. Since 2026-10-03 it does this regardless of free space, after 86 stale worktrees piled up and broke agent spawns. Keep it running, and remove an agent's worktree right after merging its branch.
+- Remove an agent's worktree right after merging its branch. 86 stale ones once piled up and broke agent spawns (2026-10-03). The disk watcher that removed them was deleted on 2026-12-25.
 - legatum-sim defaults to Normal difficulty; pass `--difficulty hard`. `start-settlers=N` means N extra.
 - Identical results across conditions mean a harness bug, not a finding.
 - Validity measured with a weak member (e.g. Tall) props up everyone else's "beats at least one".
@@ -23,7 +23,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - If isolated agent spawns fail ("git could not be run to resolve it", usually at high load), create and lock the worktree yourself, then spawn a non-isolated agent pointed at it.
 - Sanity-check every AI measurement position: the objective is achievable under good play, it is not decided on turn 1, and every named target exists in the start state. The old map-marker requirement belonged to the retired player Lab.
 - **Run at most about 5 Claude agents at once.** About 12 concurrent Opus agents exhausted the Claude Max session limit and all died (2026-10-03). Prefer lead-created worktrees (`git worktree add` plus `lock`, then a non-isolated agent pointed at it): unlike `isolation: worktree` agents, they can be resumed with SendMessage after a failure. Give simulation-heavy and mechanical work to Astra.
-- After a reboot or agent crash, `git worktree` locks naming a dead PID ("claude agent ... pid N") are stale and stop the cleanup script from reclaiming merged worktrees. `tools/cleanup/unlock-stale-locks.sh --apply` clears them; the disk watcher runs it every cycle (user-approved 2026-10-04).
+- After a reboot or agent crash, `git worktree` locks naming a dead PID ("claude agent ... pid N") are stale. Clear one with `git worktree unlock <path>` once you have checked that the process is gone (approved 2026-10-04).
 - **Budget pacing (user, 2026-10-04; updated 2026-10-18):** pace Claude usage to the weekly reset. Extra usage is now on with a hard cap that the user won't raise ("I don't want a bunch of partial tasks that die 80% of the way through"). Check `get_usage` (weekly % and `extraUsage.spent`) and Codex's `rate_limits` before starting any agent; on extra credits, finish in-flight work and start only what can finish. Near a limit, switch to token-free CPU/GPU work (sims, builds) and Codex tasks.
 - Every sim, Astra's included, uses the default `LEGATUM_RUNS=~/LegatumRuns`, so baseline builds and caches are shared. Don't put a custom runs root in task prompts.
 - Agents must keep scripts in their own scratchpad subfolder (scratchpad/<task>/), never shared names like scratchpad/nice.sh. One agent overwrote another's helper and ran tests in the wrong worktree.

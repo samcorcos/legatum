@@ -124,8 +124,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
     tiers.
   - **An idle unit fights `UNSUPPLIED_STRENGTH_PERCENT` = 25% weaker:** a breakdown line "No Iron supply"
     −25% of its base strength (of its ranged strength when it shoots) in every fight: attack, defence, a
-    meeting, a city's shot at it, and every forecast (`resources::add_unsupplied`, `rules/battle.rs`,
-    `forecast.rs`, `forecast/assault.rs`). Chosen as the simplest visible penalty (lead, 2026-10-20): one
+    meeting, a city's shot at it, and every forecast (`resources::add_unsupplied`, in `combat::Fighter` for the turn and every forecast). Chosen as the simplest visible penalty (lead, 2026-10-20): one
     strength line the forecast already shows, the same rule for any future unit that needs Oil, and the unit
     stays useful (a flat percent, not "can't attack"). The AI's own tactical estimates (attack,
     defence, ranged and `power` of a visible unit) subtract it for units the view shows as `unsupplied`

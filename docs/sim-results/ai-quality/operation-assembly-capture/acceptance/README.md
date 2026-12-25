@@ -1,5 +1,7 @@
 # Assembly capture: paired acceptance on rules 77 (#472)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Paired on/off measurement of the default-off `operation_assembly_capture` gene (#518): an
 assembling operation may send one adjacent melee unit into its own target when that target is a
 visible, empty, 0 HP enemy city. #531 measured its reach on rules 69. This run asks the

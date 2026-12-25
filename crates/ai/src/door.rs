@@ -396,9 +396,8 @@ impl Planner<'_> {
             }
             let producing_unit = matches!(d.producing, Some(ProductionItem::Unit { unit })
                 if composition::is_combat(unit));
-            let walls_under_way = self.decisions.keep_walls > 0
-                && matches!(d.producing, Some(ProductionItem::Building { building })
-                    if data::building_family(building) == BuildingKind::Walls);
+            let walls_under_way = matches!(d.producing, Some(ProductionItem::Building { building })
+                if data::building_family(building) == BuildingKind::Walls);
             if producing_unit || walls_under_way || self.keep_committed_settler(c) {
                 self.door_cities.push(c.id);
                 continue;

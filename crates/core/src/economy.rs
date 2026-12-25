@@ -3089,42 +3089,7 @@ mod tests {
     use crate::types::PlayerId;
 
     fn city(id: u32, owner: PlayerId, pos: Hex, capital: bool) -> City {
-        City {
-            last_attacked_turn: None,
-            id: CityId(id),
-            owner,
-            founder: owner,
-            name: format!("C{id}"),
-            pos,
-            population: 1,
-            food_stored: 0,
-            production_stored: 0,
-            producing: None,
-            bought: None,
-            production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
-            production_banked: Vec::new(),
-            production_queue_notified: Default::default(),
-            wonder_lost: None,
-            last_purchase_turn: None,
-            buildings: Default::default(),
-            walls_level: 0,
-            walls_upgrades: 0,
-            walls_damage: 0,
-            hp: CITY_HP,
-            grown_tiles: Vec::new(),
-            tiles_claimed: 0,
-            is_capital: capital,
-            original_capital: capital,
-            greece_captive_paid: Default::default(),
-            occupied_from: None,
-            walls_breached_by: None,
-            founded_turn: 1,
-            resistance: 0,
-            razing: false,
-        }
+        crate::rules::test_support::bare_city(CityId(id), owner, pos, capital)
     }
 
     #[test]

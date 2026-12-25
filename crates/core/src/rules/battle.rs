@@ -88,59 +88,33 @@ pub fn siege_cover(state: &GameState, u: &crate::state::Unit) -> u8 {
     data::siege_cover(u.kind, u.siege.then(|| &state.player(u.owner).techs))
 }
 
-fn unit_defense_on(
-    state: &GameState,
-    u: &crate::state::Unit,
-    terrain: Terrain,
-    in_city: bool,
-    fortify: i32,
-) -> Breakdown {
+/// `u` as it stands in the true state.
+fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<'a> {
     let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(u.owner).faction;
     let made_by = state.made_by(u);
-    let mut strength = combat::unit_defense_strength_for_rules(
+    combat::Fighter {
         off,
         faction,
         made_by,
-        u.kind,
-        u.hp,
-        terrain,
-        fortify,
-        promotion::level_for_rules(off, faction, u.xp),
-    );
-    combat::add_defense_perk_bonuses(
-        &mut strength,
-        off,
-        faction,
-        made_by,
-        u.kind,
-        &u.promotions,
-        terrain,
-        in_city,
-    );
-    combat::add_phalanx_rules(
-        &mut strength,
-        off,
-        made_by,
-        u.kind,
-        has_phalanx_neighbour(state, u),
-    );
-    combat::add_cossack_homeland_bonus_rules(
-        &mut strength,
-        off,
-        faction,
-        made_by,
-        u.kind,
-        combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
-    );
-    crate::resources::add_unsupplied(
-        &mut strength,
-        made_by,
-        u.kind,
-        false,
-        crate::resources::unit_unsupplied(state, u),
-    );
-    strength
+        kind: u.kind,
+        hp: u.hp,
+        level: promotion::level_for_rules(off, faction, u.xp),
+        promotions: &u.promotions,
+        phalanx: has_phalanx_neighbour(state, u),
+        homeland: data::is_cossack_rules(off, made_by, u.kind)
+            && combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
+        unsupplied: crate::resources::unit_unsupplied(state, u),
+        barbarian: u.owner.is_barbarian(),
+    }
+}
+
+/// The terrain at `pos` and whether a city stands there.
+fn ground(state: &GameState, pos: Hex) -> (Terrain, bool) {
+    (
+        state.map.get(pos).map_or(Terrain::Plains, |t| t.terrain),
+        state.city_at(pos).is_some(),
+    )
 }
 
 /// Plan a fight against the current (snapshot) state. Does not change anything.
@@ -178,208 +152,49 @@ fn plan_fight_inner(
     defender_leaving: bool,
     defend_on: Option<(Terrain, bool)>,
 ) -> Fight {
-    let level = |u: &crate::state::Unit| {
-        promotion::level_for_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(u.owner).faction,
-            u.xp,
-        )
-    };
     let a = &state.units[&attacker];
-    let target_wounded = match target {
-        Target::Unit(d) => state.units[&d].hp < data::UNIT_HP,
-        Target::City(_) => false,
-    };
-    let mut attacker_strength = combat::attack_strength_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(a.owner).faction,
-        state.made_by(a),
-        a.kind,
-        a.hp,
-        level(a),
-        kind == FightKind::Ranged,
-        kind == FightKind::Meeting,
-        has_phalanx_neighbour(state, a),
-        crate::resources::unit_unsupplied(state, a),
-        matches!(target, Target::City(_)),
-    );
-    combat::add_attack_perk_bonuses(
-        &mut attacker_strength,
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(a.owner).faction,
-        state.made_by(a),
-        a.kind,
-        &a.promotions,
-        kind == FightKind::Ranged,
-        matches!(target, Target::City(_)),
-        target_wounded,
-    );
-    let attacker_terrain = state.map.get(a.pos).map_or(Terrain::Plains, |t| t.terrain);
-    combat::add_warakaq_hills_bonus_rules(
-        &mut attacker_strength,
-        state.setup.rule_experiments.faction_rules_off,
-        state.made_by(a),
-        a.kind,
-        kind == FightKind::Ranged,
-        attacker_terrain,
-    );
-    let rules = state.setup.rule_experiments;
-    combat::add_cossack_homeland_bonus_rules(
-        &mut attacker_strength,
-        rules.faction_rules_off,
-        state.player(a.owner).faction,
-        state.made_by(a),
-        a.kind,
-        combat::in_or_adjacent_own_territory(state, a.owner, a.pos),
-    );
+    let shot = kind == FightKind::Ranged;
     let covered = siege_cover(state, a);
-    crate::campaigns::add_prepared_bonus(
-        &mut attacker_strength,
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(a.owner).faction,
-        state.made_by(a),
-        a.kind,
-        kind == FightKind::Ranged,
-        a.prepared,
-    );
-    if let Target::Unit(d) = target {
-        let d_unit = &state.units[&d];
-        combat::add_fight_class_bonus_rules(
-            &mut attacker_strength,
-            state.setup.rule_experiments.faction_rules_off,
-            state.made_by(a),
-            a.kind,
-            d_unit.kind,
-            true,
-            kind == FightKind::Ranged,
-        );
-        combat::add_rome_barbarian_bonus_rules(
-            &mut attacker_strength,
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(a.owner).faction,
-            state.made_by(a),
-            a.kind,
-            kind == FightKind::Ranged,
-            d_unit.owner.is_barbarian(),
-        );
-    }
-    let (at, mut defender_strength) = match target {
+    let us = fighter(state, a);
+    let (at, foe, defender_strength) = match target {
         Target::Unit(d) => {
             let d = &state.units[&d];
-            let strength = match kind {
-                FightKind::Meeting => combat::unit_meeting_strength_for_rules(
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.player(d.owner).faction,
-                    state.made_by(d),
-                    d.kind,
-                    d.hp,
-                    level(d),
-                ),
-                _ => {
-                    let (terrain, in_city) = defend_on.unwrap_or_else(|| {
-                        (
-                            state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain),
-                            state.city_at(d.pos).is_some(),
-                        )
-                    });
-                    unit_defense_on(
-                        state,
-                        d,
-                        terrain,
-                        in_city,
-                        if defender_leaving || defend_on.is_some() {
-                            0
-                        } else {
-                            d.fortify
-                        },
-                    )
-                }
+            let foe = fighter(state, d);
+            let strength = if kind == FightKind::Meeting {
+                foe.meet(&us)
+            } else {
+                let (terrain, in_city) = defend_on.unwrap_or_else(|| ground(state, d.pos));
+                let fortify = if defender_leaving || defend_on.is_some() {
+                    0
+                } else {
+                    d.fortify
+                };
+                foe.defend::<true>(terrain, in_city, fortify, Some((&us, shot)))
             };
-            let mut strength = strength;
-            if kind == FightKind::Meeting {
-                combat::add_attack_perk_bonuses(
-                    &mut strength,
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.player(d.owner).faction,
-                    state.made_by(d),
-                    d.kind,
-                    &d.promotions,
-                    false,
-                    false,
-                    a.hp < data::UNIT_HP,
-                );
-                combat::add_phalanx_rules(
-                    &mut strength,
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.made_by(d),
-                    d.kind,
-                    has_phalanx_neighbour(state, d),
-                );
-                combat::add_cossack_homeland_bonus_rules(
-                    &mut strength,
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.player(d.owner).faction,
-                    state.made_by(d),
-                    d.kind,
-                    combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
-                );
-                crate::resources::add_unsupplied(
-                    &mut strength,
-                    state.made_by(d),
-                    d.kind,
-                    false,
-                    crate::resources::unit_unsupplied(state, d),
-                );
-            }
-            (d.pos, strength)
+            (d.pos, Some(foe), strength)
         }
         Target::City(c) => {
             let c = &state.cities[&c];
-            (
-                c.pos,
-                combat::city_defense_vs(
-                    rules,
-                    state.player(c.owner).faction,
-                    c.population,
-                    c.wall_tier(),
-                    covered,
-                    c.hp,
-                    state.era_of(c.owner),
-                ),
-            )
+            let strength = combat::city_defense_vs(
+                state.setup.rule_experiments,
+                state.player(c.owner).faction,
+                c.population,
+                c.wall_tier(),
+                covered,
+                c.hp,
+                state.era_of(c.owner),
+            );
+            (c.pos, None, strength)
         }
     };
-    if kind == FightKind::Melee {
-        combat::add_river_crossing_penalty_rules(
-            &mut attacker_strength,
-            state.setup.rule_experiments.faction_rules_off,
-            state.made_by(a),
-            a.kind,
-            false,
-            state.map.has_river_between(a.pos, at),
-        );
-    }
-    if let Target::Unit(d) = target {
-        let d_unit = &state.units[&d];
-        combat::add_fight_class_bonus_rules(
-            &mut defender_strength,
-            state.setup.rule_experiments.faction_rules_off,
-            state.made_by(d_unit),
-            d_unit.kind,
-            a.kind,
-            false,
-            kind == FightKind::Ranged,
-        );
-        combat::add_rome_barbarian_bonus_rules(
-            &mut defender_strength,
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(d_unit.owner).faction,
-            state.made_by(d_unit),
-            d_unit.kind,
-            false,
-            a.owner.is_barbarian(),
-        );
-    }
+    let attacker_strength = us.attack::<true>(combat::Attack {
+        ranged: shot,
+        from: ground(state, a.pos).0,
+        across_river: kind == FightKind::Melee && state.map.has_river_between(a.pos, at),
+        prepared: a.prepared,
+        city: foe.is_none(),
+        foe: foe.as_ref(),
+    });
     let (attacker_roll, mut defender_roll) = rolls();
     let normal_damage = combat::damage(
         attacker_strength.total,
@@ -702,7 +517,10 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
             hp * 1000 / i64::from(hit.max(1))
         })
         .min()
-        .unwrap_or_else(|| hp * i64::from(unit_defense_on(state, u, terrain, true, 0).total))
+        .unwrap_or_else(|| {
+            let alone = fighter(state, u).defend::<false>(terrain, true, 0, None);
+            hp * i64::from(alone.total)
+        })
 }
 
 /// Take a city's Walls down: every building of the Walls line goes, the level is 0 and the bar's
@@ -1561,52 +1379,8 @@ pub fn resolve_ranged(
                 city.hp,
                 state.era_of(city.owner),
             );
-            let mut defense = combat::unit_defense_strength_for_rules(
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(u.owner).faction,
-                state.made_by(u),
-                u.kind,
-                u.hp,
-                state.map.get(u.pos).map_or(Terrain::Plains, |t| t.terrain),
-                u.fortify,
-                promotion::level_for_rules(
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.player(u.owner).faction,
-                    u.xp,
-                ),
-            );
-            combat::add_defense_perk_bonuses(
-                &mut defense,
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(u.owner).faction,
-                state.made_by(u),
-                u.kind,
-                &u.promotions,
-                state.map.get(u.pos).map_or(Terrain::Plains, |t| t.terrain),
-                state.city_at(u.pos).is_some(),
-            );
-            combat::add_phalanx_rules(
-                &mut defense,
-                state.setup.rule_experiments.faction_rules_off,
-                state.made_by(u),
-                u.kind,
-                has_phalanx_neighbour(state, u),
-            );
-            combat::add_cossack_homeland_bonus_rules(
-                &mut defense,
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(u.owner).faction,
-                state.made_by(u),
-                u.kind,
-                combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
-            );
-            crate::resources::add_unsupplied(
-                &mut defense,
-                state.made_by(u),
-                u.kind,
-                false,
-                crate::resources::unit_unsupplied(state, u),
-            );
+            let (terrain, in_city) = ground(state, u.pos);
+            let defense = fighter(state, u).defend::<true>(terrain, in_city, u.fortify, None);
             let roll = ROLL_MIN;
             let damage = combat::damage(attack.total, defense.total, roll);
             shots.push(CityShot {
