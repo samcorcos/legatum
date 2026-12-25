@@ -4,7 +4,7 @@
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
-import { bringsWar, callEnding, incomingCalls, joinedCall, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
+import { bringsWar, callEnding, incomingCalls, joinedCall, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
@@ -158,14 +158,16 @@ export function callOutlook(call: WarCall, view: PlayerView, forecastView: Playe
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
   if (ending) {
+    const mate = plannedByTeammate(forecastView, ending);
     const why = ending.type === 'DeclareWar' && ending.against !== call.ally
-      ? `Your declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
+      ? `${mate ? upperFirst(possessiveName(mate)) : 'Your'} declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
       : `Your Alliance with ${ally} ends before you can join.`;
     return { ended: true, lapses: true, why, line: `${why} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` };
   }
   const other = joinedCall(forecastView, call);
   const war = other && `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
-  const why = other ? other.target === call.target ? `You already plan to join ${war}.` : `Your plan to join ${war} also puts you at War with ${target}.` : null;
+  const mate = other && plannedByTeammate(forecastView, forecastView.diplomacy.queued.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === other.id)?.order);
+  const why = other ? other.target === call.target ? `${mate ? `${upperFirst(mate)} already ${verbFor(mate, 'plan')}` : 'You already plan'} to join ${war}.` : `${mate ? upperFirst(possessiveName(mate)) : 'Your'} plan to join ${war} also puts you at War with ${target}.` : null;
   return { ended: false, lapses: !!other && other.id < call.id, why, line: why };
 }
 /** "The Mongols call you to war with Athens". */

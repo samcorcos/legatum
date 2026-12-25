@@ -1,4 +1,6 @@
-import { empireTitle } from './empires';
+import { empireOfPlayer, empireTitle } from './empires';
+import { verbFor } from './plural';
+import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
@@ -267,10 +269,21 @@ export const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | u
   incomingCalls(forecastView).filter((c) => c.id !== call.id && willJoin(forecastView, c)
     && (c.target === call.target || bringsWar(forecastView, { type: 'RespondToProposal', proposal: c.id, accept: true }, call.target)))
     .sort((a, b) => a.id - b.id)[0];
-/** Whether a Join on `call` would do nothing: a plan ends the call first, or an earlier Join brings its war. */
-export function joinLapses(forecastView: PlayerView, call: WarCall): boolean {
+/** The teammate who queued `order`, as a sentence names them, or null when it is this seat's own. */
+export function plannedByTeammate(forecastView: PlayerView, order: Order | undefined): string | null {
+  const plan = forecastView.diplomacy.queued.find((q) => q.order === order);
+  return plan && plan.player !== forecastView.me ? withThe(empireOfPlayer(forecastView, plan.player)) : null;
+}
+/** Why a Join on `call` would do nothing, in a few words for a list's row, or null when it stands: a plan ends the call first, or an earlier Join brings its war. */
+export function joinLapse(forecastView: PlayerView, call: WarCall): string | null {
+  const ending = callEnding(forecastView, forecastView.diplomacy.queued, call);
+  if (ending) {
+    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
+    const mate = plannedByTeammate(forecastView, ending);
+    return mate ? `${mate} ${verbFor(mate, 'declare')} War first` : 'you declare War first';
+  }
   const other = joinedCall(forecastView, call);
-  return !!callEnding(forecastView, forecastView.diplomacy.queued, call) || (!!other && other.id < call.id);
+  return other && other.id < call.id ? 'another Join comes first' : null;
 }
 
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */

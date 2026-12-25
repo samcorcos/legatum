@@ -42,6 +42,7 @@ import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
 import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
+import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { useCityAlarms } from './useCityAlarms';
 
@@ -69,7 +70,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const err = errors.find((e) => e.index === i);
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
-        <span><Amounts text={description} /></span>
+        <span><OrderText order={o} view={view} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => removeOrderAt(ord, i))} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>

@@ -15,11 +15,12 @@ import { EmpirePage } from '../mobile/pages/race/EmpirePage';
 import { OfferSheet } from '../mobile/pages/race/OfferSheet';
 import { RacePage } from '../mobile/pages/race/RacePage';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
-import { incomingOffers, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
+import { incomingCalls, incomingOffers, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
+import { callOutlook } from '../diplomacyTerms';
 import { contextFromViews, formatEvent } from '../format';
 import { describeOrder } from '../orders';
-import { empireTitle } from '../empires';
-import { upperFirst } from '../plural';
+import { empireOfPlayer, empireTitle } from '../empires';
+import { possessiveName, upperFirst, verbFor } from '../plural';
 import { withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import type { Order, PlayerView } from '../types';
@@ -320,15 +321,17 @@ it('on the phone, a queued Join that your own plans already settle says so on ev
   // The turn's list of orders agrees with the pages.
   const later: Order = { ...join, proposal: 6 }, war: Order = { type: 'DeclareWar', against: 2, breach: false };
   const row = (o: Order, orders: Order[]) => describeOrder(o, withLocalDiplomacy(two, [0], [orders]), orders).split(' · ')[1];
-  const starts = `at War from turn ${two.turn + 1}`;
-  expect([row(join, [join, later]), row(later, [join, later]), row(later, [later]), row(join, [war, join])]).toEqual([starts, 'won’t happen', starts, 'won’t happen']);
+  const starts = `at War from turn ${two.turn + 1}`, leave: Order = { type: 'BreakTreaty', with: 1, agreement: 'Security' };
+  expect([row(join, [join, later]), row(later, [join, later]), row(later, [later]), row(join, [war, join]), row(join, [leave, join])])
+    .toEqual([starts, 'won’t happen, another Join comes first', starts, 'won’t happen, you declare War first', 'won’t happen, your Alliance ends first']);
 });
 
 it('weighs a queued Join against a teammate’s plans in every list, and skips a refused order', () => {
   callToArms();
   const join: Order = { type: 'RespondToProposal', proposal: 5, accept: true }, war: Order = { type: 'DeclareWar', against: 2, breach: false };
   const views = [client.view(0), client.view(1)], refused = [{ index: 0, message: 'Invalid' }];
-  const row = (selector: string) => [...container.querySelectorAll(selector)].find((el) => /Join .+ war on/.test(el.textContent!))!.textContent!;
+  // The row's words, after a "!" when it carries the alert mark.
+  const row = (selector: string) => { const el = [...container.querySelectorAll(selector)].find((x) => /Join .+ war on/.test(x.textContent!))!; return `${el.querySelector('.ui-mark') ? '!' : ''}${el.textContent}`; };
   const lists = (orders: Order[][], errors: { index: number; message: string }[][] = [[], []]) => {
     show(views[0], { views, humans: [0, 1], ready: [false, false], orders, errors });
     act(() => root.render(<><DiplomacyPanel /><SeatBar /></>));
@@ -337,12 +340,18 @@ it('weighs a queued Join against a teammate’s plans in every list, and skips a
     act(() => container.querySelector<HTMLButtonElement>('.m-orders > button')?.click());
     return orders[0].includes(join) ? [desktop, row('.m-order-list li')] : [desktop];
   };
-  const starts = expect.stringContaining(`at War from turn ${views[0].turn + 1}`), lapses = expect.stringContaining('won’t happen');
+  const starts = expect.stringMatching(new RegExp(`^[^!].*at War from turn ${views[0].turn + 1}`)), lapses = (why: string) => expect.stringMatching(new RegExp(`^!.*won’t happen, ${why}`));
+  const mate = withThe(empireOfPlayer(views[0], 1));
   expect(lists([[join], []])).toEqual([starts, starts]);
-  expect(lists([[join], [war]])).toEqual([lapses, lapses]);
+  const theirs = `${mate} ${verbFor(mate, 'declare')} War first`;
+  expect(lists([[join], [war]])).toEqual([lapses(theirs), lapses(theirs)]);
+  // The pages name whose plan it is too.
+  const page = (orders: Order[][]) => { const f = withLocalDiplomacy(views[0], [0, 1], orders); return callOutlook(incomingCalls(f)[0], views[0], f, false).why; };
+  expect(page([[join], [war]])).toContain(`${upperFirst(possessiveName(mate))} declaration`);
+  expect(page([[war, join], []])).toMatch(/^Your declaration/);
   expect(lists([[join], [war]], [[], refused])).toEqual([starts, starts]);
   expect(lists([[], [join]])).toEqual([starts]);
-  expect(lists([[war], [join]])).toEqual([lapses]);
+  expect(lists([[war], [join]])).toEqual([lapses('you declare War first')]);
 });
 
 it('promises no Peace with a target that would defend against a war you already plan', () => {
