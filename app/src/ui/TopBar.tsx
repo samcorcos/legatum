@@ -33,14 +33,17 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
  * Egypt's Royal Tomb readout goes to its short form ("6/15") early, before the brand or the Gold income go. The
  * resource names go late,
  * and the painted resource art keeps the strategic resources apart after them. The "Pop." word goes first, and shortage chips keep their names at every size. The
- * last step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
+ * 'words' step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
  * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
  * seat is taken or the game is reconnecting; its tooltip says every state).
+ * The steps after 'words' are for desktop windows of 700 to about 860 px (#2535): the connection mark closes up, the
+ * treasury warning drops its coin and an Age card you can't pay yet leaves the bar (the sidebar shows it); then
+ * "+1 VP available" keeps only its gilt "+1"; then the calendar year goes, and the turn number stays.
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'marks', 'point', 'year'] as const;
 
 const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
   key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
@@ -170,7 +173,7 @@ export function TopBar() {
         )}
         <TombReadout view={view} />
         {warning && e.bankruptcy && (
-          <Tip className="gold-warning" content={warning}>
+          <Tip className="gold-warning" content={warning} summary={bankruptcy}>
             <span className="gold-warning-text"><b><Icon name="ui-alert" size={13} className="ui-mark" /> <span className="gw-name">Treasury </span><Quantity value={e.bankruptcy.gold.total} unit="Gold" /><span className="gw-long"> next turn</span></b><span className="gw-long"> {e.bankruptcy.disband ? `${itemName({ kind: 'Unit', unit: e.bankruptcy.disband.kind }, view.players.find((p) => p.id === view.me)?.faction)} will be disbanded` : 'treasury resets to 0'}</span></span>
           </Tip>
         )}

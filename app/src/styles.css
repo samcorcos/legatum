@@ -1113,7 +1113,7 @@ dialog.settings-modal {
   .topbar[data-compact~='erachip'] .research-chip.needs { gap: 4px; padding-inline: 4px; }
   .topbar[data-compact~='erachip'] .research-chip.needs b { white-space: normal; font-size: 16px; line-height: 1.05; text-overflow: clip; }
   .topbar[data-compact~='label'] .research-label { display: none; }
-  /* Last step. The words shrink to nothing rather than go, so a screen reader still says them. */
+  /* The words shrink to nothing rather than go, so a screen reader still says them. */
   .topbar[data-compact~='words'] .tb-stats > :has(> .population-counter), .topbar[data-compact~='words'] :is(.turn-sep, .turn-of) { display: none; }
   /* The warning beside the Gold already says where the loss leads. */
   .topbar[data-compact~='words']:has(.gold-warning) .gold-stat > .neg { display: none; }
@@ -1126,12 +1126,14 @@ dialog.settings-modal {
   /* The prompt is already red: its "!" gives the words room. */
   .topbar[data-compact~='words'] .research-chip.needs::after { display: none; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
-  /* The narrowest desktop window: an online game with the treasury warning still shows the research prompt whole. The
-     connection mark closes up, and the warning drops its coin (it stands beside the Gold total). */
-  @media (max-width: 760px) {
-    .topbar[data-compact~='words'] .net { padding-inline: 4px; }
-    .topbar[data-compact~='words'] .gold-warning .amt-icon { display: none; }
-  }
+  /* The narrowest desktop windows. The connection mark closes up, the warning drops its coin (it stands beside the
+     Gold total) and an Age card you can't pay yet leaves the bar (the sidebar shows it). */
+  .topbar[data-compact~='marks'] .net { padding-inline: 4px; }
+  .topbar[data-compact~='marks'] :is(.gold-warning .amt-icon, .vp-ready-chip.quiet) { display: none; }
+  /* "+1 VP available" keeps its gilt "+1": still a button, with the words in its tooltip and label. */
+  .topbar[data-compact~='point'] .vp-ready-chip em { display: none; }
+  .topbar[data-compact~='point'] .vp-ready-chip { padding-inline: 4px; }
+  .topbar[data-compact~='year'] .turn-year { display: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }

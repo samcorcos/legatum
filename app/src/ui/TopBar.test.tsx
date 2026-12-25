@@ -145,6 +145,26 @@ it('names opted-in decadence in the Gold summary', () => {
   expect(document.querySelector('[data-testid="decadence-note"]')!.textContent).toContain(`are cut by ${decadencePercent(100, { decadenceSlope: 45 })}%`);
 });
 
+it('says where the treasury warning leads, with a true minus, on hover (#2535)', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.economy.gold_per_turn = { total: -57, parts: [['Upkeep', -57]] };
+  view.economy.bankruptcy = { gold: { total: -12, parts: [['Treasury', 45], ['Income', -57]] }, disband: null };
+  useGame.setState({ views: [view] });
+  vi.useFakeTimers();
+  act(() => root.render(<TopBar />));
+  const hoverText = (selector: string) => {
+    const el = container.querySelector(selector)!;
+    hoverIn(el);
+    act(() => { vi.advanceTimersByTime(SHOW_DELAY + 5); });
+    const text = document.getElementById(el.getAttribute('aria-describedby')!)?.textContent;
+    hoverOut(el);
+    return text;
+  };
+  expect(hoverText('.gold-warning')).toBe('Next turn −12 Gold: treasury will reset to 0 (no military unit to disband)');
+  expect(hoverText('.gold-stat')).toContain('Gold per turn: −57');
+  vi.useRealTimers();
+});
+
 it('counts the last turn before the limit in the singular', () => {
   const view = structuredClone(useGame.getState().views![0]);
   view.turn = 299; view.turn_limit = 300;
