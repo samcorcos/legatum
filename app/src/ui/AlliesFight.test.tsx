@@ -199,6 +199,49 @@ it('the card and the phone sheet say the same: the target\'s ally you would also
   expect(before[1]).toBe(`${upperFirst(withThe(empireTitle(v, 4)))}, an ally of ${target}, would be at War with you too`);
   expect(before[2]).toBe(`Declining keeps your Alliance with ${ally} and your Peace with ${target}`);
   expect(terms([{ type: 'RespondToProposal', proposal: 6, accept: true }])[2]).toBe(`Declining keeps your Alliance with ${ally}`);
+  // The sheet says why, as the card does.
+  expect(container.querySelector('[data-testid=offer-outlook]')!.textContent).toMatch(/^You already plan to join .+ war on .+\.$/);
+});
+
+it.each([
+  { type: 'BreakTreaty', with: 1, agreement: 'Security' },
+  { type: 'DeclareWar', against: 2, breach: false },
+] as Order[])('on the phone, a queued %j ends the call: no Join, and the same reason as the card', (order) => {
+  callToArms();
+  const v = client.view(0);
+  const sheet = (orders: Order[]) => {
+    show(v, { orders: [orders] });
+    const why = container.querySelector('.call-card .offer-meaning')!.textContent;
+    act(() => root.render(<OfferSheet view={v} id={5} onClose={() => {}} />));
+    expect(container.querySelector('[data-testid=offer-outlook]')!.textContent).toBe(why);
+    expect(container.querySelector('[data-testid=offer-accept]')).toBeNull();
+    expect(container.querySelector('.m-offer-terms')).toBeNull();
+    return why;
+  };
+  expect(sheet([order])).toContain('You don’t need to reply');
+  expect(container.querySelector('[data-testid=offer-decline]')).not.toBeNull();
+  expect(sheet([order, { type: 'RespondToProposal', proposal: 5, accept: false }])).toContain('Your decline takes effect first');
+  sheet([order, { type: 'RespondToProposal', proposal: 5, accept: true }]);
+  expect(container.querySelector('[data-testid=offer-queued]')!.textContent).toContain('this order will lapse');
+});
+
+it('promises no Peace with a target that would defend against a war you already plan', () => {
+  callToArms();
+  const d = client.debugState().diplomacy!;
+  Object.assign(relation(0, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 } });
+  Object.assign(relation(3, 4), { state: 'War', war_id: 2, declarers: [3] });
+  Object.assign(relation(2, 4), { state: 'Alliance', security: { id: 3, started_turn: 1, protected_until: 11 } });
+  d.next_treaty_id = 3; d.next_war_id = 2; d.next_proposal_id = 6;
+  d.calls!.push({ ...d.calls![0], id: 6, ally: 3, target: 4, alliance_version: relation(0, 3).version, war_version: relation(3, 4).version });
+  const v = client.view(0);
+  const keeps = (orders: Order[]) => {
+    show(v, { orders: [orders] });
+    return [...container.querySelectorAll('[aria-labelledby="offer-5"] .for-you-line')].at(-1)!.textContent;
+  };
+  expect(keeps([])).toContain('and your Peace with');
+  expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: false }])).toContain('and your Peace with');
+  expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: true }])).not.toContain('Peace');
+  expect(keeps([{ type: 'DeclareWar', against: 4, breach: false }])).not.toContain('Peace');
 });
 
 it('an incoming Peace ends one war and names the offerers allied war that continues', () => {

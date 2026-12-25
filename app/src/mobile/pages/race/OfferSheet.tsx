@@ -6,7 +6,7 @@
 // Cancel.
 import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
-import { callLines, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { callLines, callOutlook, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { upperFirst, verbFor } from '../../../plural';
 import { feel } from '../../../feel';
@@ -44,11 +44,14 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
   const ally = call && upperFirst(withThe(empireTitle(view, call.ally))), target = call && withThe(empireTitle(view, call.target));
   const headline = call ? `${ally} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${target}` : offerHeadline(p!, view);
+  // A plan of yours may already end the call: then there is nothing to join, and no terms to weigh.
+  const outlook = call ? callOutlook(call, view, forecast(), !!answered && answered === decline) : null;
+  const ended = !!outlook?.ended;
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${ally} declared this war. If you don’t answer, you decline.`
     // Open Borders: the terms below already say all of it, with what each side gains.
     : definition && kind !== 'OpenBorders' ? firstSentences(definition) : null;
-  const terms: ForYou[] = call ? callLines(call, view, forecast()) : offerForecast(p!, view, accept)
+  const terms: ForYou[] = ended ? [] : call ? callLines(call, view, forecast()) : offerForecast(p!, view, accept)
     // Trade: the definition above already says what its notes say.
     .filter((t) => !(t.tone === 'note' && kind === 'Trade' && t.text !== 'No terms specified'));
   const live = !view.finished && !readOnly;
@@ -70,22 +73,23 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
       <div className="m-sheet-body">
         <h2 className="m-offer-head">{headline}</h2>
         {scope && <p className="m-offer-def">{[`Ends your war with ${withThe(empireTitle(view, them))}.`, scope.reason].filter(Boolean).join(' ')} Both teams must agree.</p>}
-        {meaning && <p className="m-offer-def">{meaning}</p>}
-        <ul className="m-offer-terms">
+        {outlook?.line && <p className="m-offer-def" role="status" data-testid="offer-outlook">{outlook.line}</p>}
+        {meaning && !ended && <p className="m-offer-def">{meaning}</p>}
+        {!ended && <ul className="m-offer-terms">
           {terms.map((t) => <li key={t.text} className={t.tone}>
             <span aria-hidden="true">{t.tone === 'cost' ? '−' : t.tone === 'gain' ? '+' : '·'}</span>
             <span className="sr-only">{t.tone === 'cost' ? 'Cost: ' : t.tone === 'gain' ? 'Gain: ' : ''}</span>{t.text}
           </li>)}
-        </ul>
-        <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>
-        {accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
+        </ul>}
+        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+        {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <QueuedLine name={call ? queuedCallText(answered === accept, call, view) : `${answered === accept ? 'Accept' : 'Decline'} ${treatyName(p!)}`} testId="offer-queued" focus={just}
-          onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>when you end the turn</QueuedLine>
+          onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>{answered === accept && outlook?.lapses ? 'this order will lapse' : 'when you end the turn'}</QueuedLine>
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
-            {accept && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
+            {accept && !ended && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
           </>}
       </footer>}
     </section>
