@@ -1,53 +1,7 @@
-//! Opening-league configuration and omniscient report collection (never passed to brains).
-use legatum_ai::openings::{Opening, OpeningPolicy, PhaseSwitch};
+//! Per-seat observations for the report (never passed to brains).
 use legatum_core::{Event, GameState, PlayerId, UnitKind, data, events::Defender};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Config {
-    pub ai_primitives: bool,
-    pub seats: [Opening; 8],
-    pub policies: Option<&'static BTreeMap<Opening, OpeningPolicy>>,
-    /// Hard seats that play the scripted Hard even when Hard v2 is on (`--legacy-hard`).
-    pub legacy_hard: [bool; 8],
-    /// Hard seats that play Hard v2 (set per game by `--hard-v2-rotation`; `--hard-v2`
-    /// turns it on for every Hard seat through the `hard-v2-ai` setup switch instead).
-    pub hard_v2: [bool; 8],
-    /// One Hard v2 seat per game, seat `index % 8`; every other seat is scripted Hard.
-    pub hard_v2_rotation: bool,
-    /// All eligible Hard v2 seats hand off to scripted Hard after their opening.
-    pub hard_v2_handoff: bool,
-    /// One seat per game (`index % 8`) plays this opening with its Hard v2 tuned genome
-    /// (`--challenger`); the other seats keep the lobby brain (Hard v2, or legacy Hard
-    /// with `--legacy-hard`).
-    pub challenger: Option<Opening>,
-}
-impl Config {
-    pub fn policy(&self, seat: usize) -> OpeningPolicy {
-        self.policies
-            .and_then(|ps| ps.get(&self.seats[seat]))
-            .cloned()
-            .unwrap_or_else(|| match self.challenger {
-                Some(_) => legatum_ai::hard_v2::policy(self.seats[seat]),
-                None => OpeningPolicy::builtin(self.seats[seat]),
-            })
-    }
-    /// Any seat-policy option is set, so the runner builds brains itself.
-    pub fn enabled(&self) -> bool {
-        self.league()
-            || self.legacy_hard.contains(&true)
-            || self.hard_v2.contains(&true)
-            || self.hard_v2_handoff
-            || self.challenger.is_some()
-    }
-    /// An opening-league run (named seat openings or primitives on Default seats); its
-    /// Default seats are legacy Hard. A challenger run is not a league run.
-    pub fn league(&self) -> bool {
-        self.challenger.is_none()
-            && (self.ai_primitives || self.seats.iter().any(|o| *o != Opening::Default))
-    }
-}
 
 /// `--legacy-hard` values: `all` or zero-based seat numbers.
 pub fn legacy_seats(args: &[String]) -> Result<[bool; 8], String> {
@@ -65,51 +19,9 @@ pub fn legacy_seats(args: &[String]) -> Result<[bool; 8], String> {
     Ok(seats)
 }
 
-pub fn seats(args: &[String]) -> Result<[Opening; 8], String> {
-    let mut seats = [Opening::Default; 8];
-    // Process left to right, so `all=X` followed by a specific seat is an override.
-    for arg in args {
-        let (seat, opening) = arg
-            .split_once('=')
-            .ok_or_else(|| format!("expected <seat|all>=<Opening>: {arg}"))?;
-        let opening = opening.parse()?;
-        if seat == "all" {
-            seats.fill(opening);
-        } else {
-            let seat: usize = seat.parse().map_err(|_| format!("invalid seat: {seat}"))?;
-            *seats
-                .get_mut(seat)
-                .ok_or_else(|| format!("seat {seat} outside 0..7"))? = opening;
-        }
-    }
-    Ok(seats)
-}
-
-pub fn genomes(args: &[String]) -> Result<&'static BTreeMap<Opening, OpeningPolicy>, String> {
-    let mut policies = BTreeMap::new();
-    for arg in args {
-        let (name, path) = arg
-            .split_once('=')
-            .ok_or_else(|| format!("expected Opening=path.json: {arg}"))?;
-        let opening = name.parse()?;
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-        let genome: Vec<i32> = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
-        let policy =
-            OpeningPolicy::from_genome(opening, &genome).map_err(|e| format!("{path}: {e}"))?;
-        if policies.insert(opening, policy).is_some() {
-            return Err(format!("duplicate genome for {name}"));
-        }
-    }
-    Ok(Box::leak(Box::new(policies)))
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SeatRecord {
-    pub ai_primitives: bool,
-    #[serde(flatten)]
-    pub primitives: crate::primitive_telemetry::Counters,
-    pub opening: Opening,
     /// Competition rank by final individual VP; tied VP has tied rank.
     pub rank: u32,
     pub won: bool,
@@ -130,11 +42,9 @@ pub struct SeatRecord {
     pub cities_lost: u32,
     /// Cities lost within 30 turns of their founding (placement risk).
     pub young_cities_lost: u32,
-    pub phase_switches: Vec<PhaseSwitch>,
     pub strategy_switches: Vec<legatum_ai::opponents::StrategySwitch>,
     /// First resolved completion of Walls or their faction replacement.
     pub first_walls_turn: Option<u32>,
-    pub opening_handoff: Option<legatum_ai::openings::OpeningHandoff>,
     /// Duel-only first declaration by this seat against the other player's team.
     pub first_opponent_war_turn: Option<u32>,
     /// Duel-only first non-Scout military adjacency at war, attack, or occupation,
@@ -190,9 +100,6 @@ pub struct WarRecord {
 impl Default for SeatRecord {
     fn default() -> Self {
         Self {
-            ai_primitives: false,
-            primitives: Default::default(),
-            opening: Opening::Default,
             rank: 0,
             won: false,
             cities_at_turns: [25, 50, 75, 100]
@@ -208,10 +115,8 @@ impl Default for SeatRecord {
             cities_captured: 0,
             cities_lost: 0,
             young_cities_lost: 0,
-            phase_switches: Vec::new(),
             strategy_switches: Vec::new(),
             first_walls_turn: None,
-            opening_handoff: None,
             first_opponent_war_turn: None,
             first_opponent_city_pressure_turn: None,
             guarded_expansion_turns: Vec::new(),
@@ -414,7 +319,7 @@ impl SeatRecord {
             self.first_opponent_city_pressure_turn = Some(turn);
         }
     }
-    pub fn finish(&mut self, seat: PlayerId, state: &GameState, phases: &[PhaseSwitch]) {
+    pub fn finish(&mut self, seat: PlayerId, state: &GameState) {
         let vp = legatum_core::scoring::vp_total(state, seat);
         self.rank = 1 + state
             .players
@@ -422,7 +327,6 @@ impl SeatRecord {
             .filter(|p| legatum_core::scoring::vp_total(state, p.id) > vp)
             .count() as u32;
         self.won = state.winner == Some(state.team_of(seat));
-        self.phase_switches = phases.to_vec();
     }
 }
 
@@ -654,24 +558,7 @@ mod tests {
     }
 
     #[test]
-    fn seat_assignments_are_repeatable_and_left_to_right() {
-        assert_eq!(seats(&[]).unwrap(), [Opening::Default; 8]);
-        let s = seats(&[
-            "all=Rush".into(),
-            "3=Economic".into(),
-            "7=greedy-expand".into(),
-        ])
-        .unwrap();
-        assert_eq!(
-            (s[0], s[3], s[7]),
-            (Opening::Rush, Opening::Economic, Opening::GreedyExpand)
-        );
-        for arg in ["8=Economic", "-1=Rush", "Economic", "all=unknown"] {
-            assert!(seats(&[arg.into()]).is_err());
-        }
-    }
-    #[test]
-    fn opening_report_counts_actual_events_and_missing_checkpoints() {
+    fn seat_report_counts_actual_events_and_missing_checkpoints() {
         let setup = legatum_core::GameSetup::all_ai(4);
         let mut s = legatum_core::new_game(&setup);
         let mut r = SeatRecord::default();
@@ -705,16 +592,8 @@ mod tests {
             (0, 0, 1)
         );
         s.winner = Some(s.team_of(PlayerId(0)));
-        r.finish(
-            PlayerId(0),
-            &s,
-            &[PhaseSwitch {
-                turn: 3,
-                phase: legatum_ai::openings::Phase::Defend,
-            }],
-        );
+        r.finish(PlayerId(0), &s);
         assert_eq!(r.rank, 1);
         assert!(r.won);
-        assert_eq!(r.phase_switches.len(), 1);
     }
 }

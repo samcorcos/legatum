@@ -25,8 +25,6 @@ pub struct Config {
     pub difficulty: AiDifficulty,
     pub start: ProxyStart,
     pub version: u32,
-    /// Run a tuned opening through the identical seat/faction schedule and observer.
-    pub opening: Option<legatum_ai::openings::Opening>,
 }
 
 impl Config {
@@ -597,14 +595,8 @@ pub fn render(s: &Summary, config: Option<Config>) -> String {
         s.win_rate_wilson_95[0] * 100.0,
         s.win_rate_wilson_95[1] * 100.0
     );
-    if let Some(opening) = config.and_then(|c| c.opening) {
-        out += &format!(
-            "Benchmark seat uses tuned {} (no Proxy policy version).\n\n",
-            opening.name()
-        );
-    }
     out += &format!(
-        "Policy versions (version: games): `{:?}`; unversioned or named-opening games: {}.\n\n",
+        "Policy versions (version: games): `{:?}`; unversioned games: {}.\n\n",
         s.proxy_versions, s.unversioned_games
     );
     if let Some(c) = config {
@@ -712,26 +704,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_comparator_has_identical_rotation_and_a_turn_136_snapshot() {
-        let config = Config {
-            seat: 0,
-            rotate: true,
-            difficulty: AiDifficulty::Hard,
-            start: ProxyStart::Peace,
-            version: 5,
-            opening: None,
-        };
-        for index in 0..64 {
-            let mut proxy = GameSetup::all_ai(3600001 + index as u64);
-            let mut opening = proxy.clone();
-            config.configure(&mut proxy, index);
-            Config {
-                opening: Some(legatum_ai::openings::Opening::GreedyExpand),
-                ..config
-            }
-            .configure(&mut opening, index);
-            assert_eq!(proxy, opening);
-        }
+    fn records_a_turn_136_snapshot() {
         let state = legatum_core::new_game(&GameSetup::all_ai(3600001));
         let mut game = Game::new(0, &state, 5);
         game.observe(136, &state, &[]);
@@ -747,7 +720,6 @@ mod tests {
                 difficulty: AiDifficulty::Hard,
                 start,
                 version: legatum_ai::PROXY_V7_VERSION,
-                opening: None,
             };
             let mut setup = GameSetup::all_ai(700001);
             c.configure(&mut setup, 5);
@@ -776,7 +748,6 @@ mod tests {
             difficulty: AiDifficulty::Hard,
             start: ProxyStart::War,
             version: legatum_ai::PROXY_V7_VERSION,
-            opening: None,
         };
         let mut pairs = BTreeMap::new();
         let mut seats = BTreeMap::new();
