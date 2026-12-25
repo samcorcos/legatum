@@ -14,7 +14,7 @@ import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { seatRows } from '../onlineSeats';
 import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
-import { connectionWord } from '../connectionWords';
+import { connectionOver, connectionWord, turnHeld } from '../connectionWords';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
 import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
@@ -170,6 +170,8 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const myErrors = seatErrors.filter((e) => e.index >= 0);
 
+  const held = !!remote && !!net && turnHeld(net, !!next && !ready[seat]);
+
   let cta: { label: string; sub: string; onClick: () => void; kind: string; disabled?: boolean; act?: string };
   if (view.finished && view.history) {
     cta = { label: 'Game over', sub: 'Game report', onClick: () => useGame.getState().openGameReport(), kind: 'todo' };
@@ -190,10 +192,12 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       kind: 'waiting',
       disabled: true,
     };
+  } else if (held) {
+    cta = { label: connectionWord(net), sub: '', onClick: () => {}, kind: 'waiting', disabled: true };
   } else if (ready[seat]) {
     cta = {
-      label: disconnected && net ? connectionWord(net) : waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
-      sub: disconnected ? 'Keep planning' : coarsePointer() ? 'Tap to keep planning' : 'Click to keep planning',
+      label: waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
+      sub: coarsePointer() ? 'Tap to keep planning' : 'Click to keep planning',
       onClick: () => toggleReady(seat),
       kind: 'waiting',
     };
@@ -311,7 +315,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     </button>
   );
   const countdown = remote && !view.finished && net?.turnSecondsLeft != null && <div className="turn-countdown" role="timer">
-    {disconnected ? ready[seat] ? 'Timer unavailable' : `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
+    {disconnected ? held && !eliminated ? 'Timer unavailable' : `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
   </div>;
   const phoneEndAnyway = phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && (
     <div className="phone-turn-anyway-foot">
@@ -341,12 +345,12 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
-            <span className="cta-sub">
-              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !disconnected && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
-            </span>
-            {cta.act && <span className="cta-act">{cta.act} {!touch && !disconnected && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
+            {cta.sub && <span className="cta-sub">
+              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
+            </span>}
+            {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>
           {observerCanAdvance && (
             <button className="btn" onClick={resolvingToEnd ? stopResolving : resolveToEnd} disabled={!resolvingToEnd && (!!busy || disconnected)}>
@@ -360,7 +364,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           )}
           {!eliminated && (
             <div className="touch-turn-controls touch-only">
-              <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || disconnected}>Next decision</button>
+              <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || (disconnected && (!net || connectionOver(net)))}>Next decision</button>
               <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
                 {ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready'}
               </button>

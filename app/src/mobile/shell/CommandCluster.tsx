@@ -1,6 +1,6 @@
 // The thumb zone when nothing is selected: the turn medallion (what still needs you) and one plaque that walks to
 // the next decision and becomes End turn only when nothing is left (02-spec.md, section 5).
-import { connectionWord } from '../../connectionWords';
+import { connectionWord, turnHeld } from '../../connectionWords';
 import { goalShortName, nextWords } from '../../decisionWords';
 import { endTurn } from '../../gameOutcome';
 import { feel } from '../../feel';
@@ -50,21 +50,23 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     plaque = <button type="button" className="m-fl m-next plain" disabled={!canAdvance || busy || disconnected || ready || resolvingToEnd} onClick={readyAndPass}>
       <span><small>Observing</small><b>{canAdvance ? ready ? 'Waiting…' : 'End turn' : 'Watching'}</b></span>
     </button>;
+  } else if (net && turnHeld(net, !!next && !ready)) {
+    plaque = <button type="button" className="m-fl m-next plain quiet" disabled><span><b>{connectionWord(net)}</b></span></button>;
   } else if (ready) {
-    plaque = <button type="button" className="m-fl m-next plain quiet" disabled={busy || disconnected} onClick={() => requestReady(seat)}>
-      <span><small>{disconnected ? connectionWord(net) : waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? 'player' : 'players'}` : 'Resolving…'}</small><b>Keep planning</b></span>
+    plaque = <button type="button" className="m-fl m-next plain quiet" disabled={busy} onClick={() => requestReady(seat)}>
+      <span><small>{waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? 'player' : 'players'}` : 'Resolving…'}</small><b>Keep planning</b></span>
     </button>;
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     // A faction act by its name alone: "Enact Scorched Earth" was cut at 320 (#2131).
     if (next.kind === 'goal') w.what = goalShortName(next.action);
-    plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={busy || disconnected}
+    plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={busy}
       onClick={() => { useGame.getState().nextDecision(wrap); feel.select(); }}>
       {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Glyph name={w.icon ?? 'mark-move'} size={22} /></span>}
       <span><small>{w.kicker}</small><b>{w.what}</b></span>
     </button>;
   } else {
-    plaque = <button type="button" className="m-fl m-next plain" data-advisor-target="turn-end" disabled={busy || disconnected || resolvingToEnd} onClick={readyAndPass}>
+    plaque = <button type="button" className="m-fl m-next plain" data-advisor-target="turn-end" disabled={busy || resolvingToEnd} onClick={readyAndPass}>
       <span><small>{solo ? 'Nothing left to do' : 'End planning'}</small><b>{solo ? 'End turn' : 'Ready'}</b></span>
     </button>;
   }

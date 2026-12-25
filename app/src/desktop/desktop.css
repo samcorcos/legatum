@@ -84,6 +84,7 @@
 .d-turn-date { font: 400 10px/1.2 var(--sans); color: var(--primary-sub); font-variant-numeric: tabular-nums; }
 .d-turn-date .d-turn-last { font-weight: 700; color: color-mix(in srgb, var(--bad) 45%, var(--primary-ink)); } /* a score game's last turns */
 .d-anyway { flex: none; height: 22px; padding: 0; border: 0; border-top: 1px solid var(--primary-rule); background: none; font: 400 10.5px/1 var(--sans); white-space: nowrap; }
+.d-anyway:disabled { opacity: 0.6; }
 .d-turnbox .kbd { color: var(--primary-ink); background: none; border-color: var(--primary-rule); }
 
 /* ── Rail ── */

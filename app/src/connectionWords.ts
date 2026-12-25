@@ -23,6 +23,12 @@ export const retrying = (net: Connection): boolean => connectionWord(net) === 'R
 /** Whether the connection is over: down, with nothing retrying. The way on is the banner's buttons. */
 export const connectionOver = (net: Connection): boolean => net.conn !== 'open' && !retrying(net);
 
+/**
+ * Whether the turn button is off for the connection, and so names it. While the app is reconnecting, a decision that is
+ * left can still be opened: orders given meanwhile are kept (remote.ts, `unsentOrders`). Ready always needs the host.
+ */
+export const turnHeld = (net: Connection, decisionLeft: boolean): boolean => net.conn !== 'open' && (!decisionLeft || connectionOver(net));
+
 /** Why the turn can't be ended while the connection is down. */
 export function noConnectionReason(net: Connection | null): string {
   if (net?.credentialRejected) return 'You no longer hold your seat. Reclaim it to end the turn.';

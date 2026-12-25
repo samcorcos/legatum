@@ -56,6 +56,17 @@ it('waits for living online players and drops eliminated players from the waitin
   expect(label()).toBe('Reconnecting');
   act(() => useGame.setState({ net: { ...useGame.getState().net!, turnSecondsLeft: null } }));
   expect(container.querySelector('[role=timer]')).toBeNull();
+  // Still planning: the next decision can be opened while the app reconnects, and only then. Ready can't be given.
+  const button = () => container.querySelector<HTMLButtonElement>('.cta')!;
+  const anyway = () => container.querySelector<HTMLButtonElement>('.ready-anyway');
+  act(() => useGame.setState({ ready: [false] }));
+  expect(button().disabled).toBe(false);
+  expect(label()).not.toBe('Reconnecting');
+  expect(anyway()!.disabled).toBe(true);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
+  expect(button().disabled).toBe(true);
+  expect(button().textContent).toBe('Disconnected');
+  expect(anyway()).toBeNull();
 });
 
 it('puts the End turn question away once the connection is over, so the banner can be used, but not while it is retrying', async () => {
