@@ -109,13 +109,11 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     const attacker = spawnUnit(s, 0, kind, fromOffset(kind === 'Archer' ? 8 : 9, 8), false);
     for (const relation of s.diplomacy!.relations) relation.state = 'War';
     const core = load(s);
-    const mode = kind === 'Archer' ? 'Ranged' : 'Melee';
     const order: Order = kind === 'Archer'
       ? { type: 'RangedAttack', unit: attacker.id, target: target.pos }
       : { type: 'MoveUnit', unit: attacker.id, to: target.pos };
     const b = core.endTurn({ 0: [order] });
-    const hits = (events: typeof a.events) => events.filter((e) => e.type === 'Battle' && e.attacker === attacker.id);
-    const hit = hits(b.events)[0];
+    const hit = b.events.find((e) => e.type === 'Battle' && e.attacker === attacker.id);
     expect(hit?.type).toBe('Battle');
     if (hit?.type === 'Battle') {
       expect(hit.damage_to_defender).toBe(damage(hit.attacker_strength.total, hit.defender_strength.total, hit.attacker_roll));
@@ -135,8 +133,10 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       if (faction === 'Mongols') {
         expect(l.options.length).toBeGreaterThan(0);
         expect(errors).toEqual([]);
+        expect(core.validate(0, buy)).toEqual([]);
       } else {
         expect(l.options).toEqual([]);
+        expect(core.validate(0, buy)).not.toEqual([]);
         expect(errors.map((e) => e.message)).toEqual([`${a.name} cannot produce Yam Relay Station: Only Mongols can build the Yam Relay Station`]);
       }
     });
@@ -221,6 +221,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const buy: Order[] = [{ type: 'BuyItem', city: a.id, item: hallItem(a) }];
       expect(core.validate(0, buy)).toEqual([]);
       const y = core.endTurn({ 0: buy });
+      expect(y.events).toContainEqual(expect.objectContaining({ type: 'ProductionCompleted', city: a.id }));
       expect(cityOf(core.view(0), a.id).detail!.buildings).toContain('YamRelayStation');
       expect(core.view(1).courier_halls).toHaveLength(1);
     });
@@ -320,9 +321,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const core = load(s);
       const b = core.endTurn({});
       expect(goalEvents(b.events)).toEqual([completed(1), completed(1)]);
-      expect(core.view(1).courier_halls).toMatchObject([{ of: 0, holder: 1, city: h0.id }, { of: 1, holder: 1, city: h1.id }]);
-      for (const p of [0, 1]) {
-      }
+      for (const p of [0, 1]) expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 1, city: h0.id }, { of: 1, holder: 1, city: h1.id }]);
       expect(goalSources(core.view(1), 1)).toHaveLength(2);
     });
   });
@@ -347,7 +346,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const { s, unit, target } = crossing(holder, kind, hall);
       const core = load(s);
       const order: Order[] = [{ type: 'MoveUnit', unit: unit.id, to: target }];
-      const b = core.endTurn({ 1: order });
+      core.endTurn({ 1: order });
       const entered = hexEq(core.view(1).units.find((u) => u.id === unit.id)!.pos, target);
       // The view-side rule (diplomacy.canEnter) reads courier_halls and agrees with what the core did.
       // The core refuses a move order into closed land up front.

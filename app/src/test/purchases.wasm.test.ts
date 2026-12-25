@@ -149,7 +149,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       return { kind, strength, ranged, moves };
     }));
     expect(view.players[0].army).toBeGreaterThan(0);
-    expect(view.army_breakdown!.reduce((sum, c) => sum + c.contribution, 0)).toBe(view.players[0].army);
+    expect(view.army_breakdown!.reduce((sum, c) => sum + c.value, 0)).toBe(view.players[0].army);
   });
 
   it('Sparta healing forecasts resolve exactly on home, foreign and allied land', () => {
@@ -168,9 +168,9 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       const forecast = core.view(0).units.filter((u) => u.owner === 0);
       for (const unit of forecast) {
         // Spartan soldiers, Scouts and civilians all rest-heal at the normal rate.
-        const expected = home ? 20 : 10;
-        expect(unit.resting_heal!.total).toBe(expected);
-        expect(partsSum(unit.resting_heal!)).toBe(expected);
+        expect(unit.resting_heal).toEqual(home
+          ? { total: 20, parts: [['Home territory', 20]] }
+          : { total: 15, parts: [['Field', 10], ['Replaceable Parts', 5]] });
       }
       core.endTurn({});
       for (const before of forecast) {
@@ -394,7 +394,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(cityYields(state, replacement).sources.find((source) => source.label === 'Capital')!.yields.science).toBe(2);
   });
 
-  it('a research queue is validated, advances one technology a turn, survives save and load, and stays private', () => {
+  it('a research queue is validated, advances one technology a turn, survives save and load, and is hidden from rivals', () => {
     const { s, a, b } = fixture();
     s.players[0].techs = [];
     s.players[0].science = 1000;
@@ -409,7 +409,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       const result = core.endTurn(i === 0 ? { 0: [{ type: 'SetResearchQueue', techs: [...queue] }] } : {});
       const events = (ev: Event[]) => ev.filter((e) => e.type === 'TechResearched' || e.type === 'ResearchQueueAdvanced');
       for (const player of s.players) {
-        expect(events(result.events_by_player![player.id]), `player ${player.id}`).toEqual(player.id !== 0 ? [] : [
+        expect(events(result.events_by_player![player.id]), `player ${player.id}`).toEqual(player.team !== s.players[0].team ? [] : [
           { type: 'TechResearched', player: 0, tech: queue[i] },
           { type: 'ResearchQueueAdvanced', player: 0, next: queue[i + 1] ?? null },
         ]);
@@ -494,7 +494,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       for (const u of upgrades) adds(`${u.kind} upgrade`, u.upgrade_breakdown!, u.upgrade_cost!);
       return upgrades.length;
     };
-    check();
+    expect(check(), 'the Pikeman has an upgrade price').toBeGreaterThan(0);
     s.players[0].techs = [...TECHS];
     check();
   });
