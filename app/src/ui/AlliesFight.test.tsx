@@ -280,7 +280,7 @@ it('promises no Peace with a target that would defend against a war you already 
   expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: false }])).toContain('and your Peace with');
   expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: true }])).not.toContain('Peace');
   const card = () => container.querySelector('[aria-labelledby="offer-5"]')!;
-  expect(card().textContent).toMatch(/You already plan to join .+ That also puts you at War with .+\./);
+  expect(card().textContent).toMatch(/Your plan to join .+ war on .+ also puts you at War with .+\./);
   // So does accepting an Alliance with an empire the target attacked.
   d.proposals = [{ id: 7, kind: 'Alliance', from: 5, to: 0, proposer: 6, created_turn: 1, respond_by: 4, relation_version: relation(0, 5).version, consents: [5] }];
   Object.assign(relation(2, 5), { state: 'War', war_id: 3, declarers: [2] });

@@ -175,8 +175,8 @@ export function callOutlook(call: WarCall, view: PlayerView, forecastView: Playe
     return { ended: true, lapses: true, why, line: `${why} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` };
   }
   const other = joinedCall(forecastView, call);
-  const why = other ? `You already plan to join ${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}.${
-      other.target === call.target ? '' : ` That also puts you at War with ${target}.`}` : null;
+  const war = other && `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
+  const why = other ? other.target === call.target ? `You already plan to join ${war}.` : `Your plan to join ${war} also puts you at War with ${target}.` : null;
   return { ended: false, lapses: !!other && other.id < call.id, why, line: why };
 }
 /** What a call to arms means for you: the war joining starts, the target's allies it brings, and what declining keeps. */
