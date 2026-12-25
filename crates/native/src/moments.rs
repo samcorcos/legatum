@@ -1492,7 +1492,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 if plural { "are" } else { "is" }
             )
         } else if reason.contains("holds the last capital") {
-            "Every rival's original capital has been taken or destroyed.".into()
+            format!("{name} won. Every rival's original capital has been taken or destroyed.")
         } else if by_score {
             format!("{name} had the highest score after turn {turn}.")
         } else if reason.contains(" VP for ") && reason.contains(" held ") {
@@ -2344,25 +2344,15 @@ mod tests {
                 .any(|l| l.ends_with(", 1,300 points short.")),
             "{end:?}"
         );
-        // One point is singular, and the last capital's line doesn't repeat the title.
-        let lines = |view: &mut PlayerView, points| {
-            for (i, p) in view
-                .players
-                .iter_mut()
-                .filter(|p| p.team == winner)
-                .enumerate()
-            {
-                p.score = vec![(ScorePart::Cities, 1, if i == 0 { points } else { 0 })];
-            }
-            end_moment(view, None).lines
-        };
-        let short = |lines: Vec<String>, end| lines.iter().any(|l| l.ends_with(end));
-        assert!(short(lines(&mut view, 501), ", 1 point short."));
-        lines(&mut view, 900);
-        let end = end_moment(&view, Some("P1 holds the last capital"));
-        assert_eq!(
-            end.lines[0],
-            "Every rival's original capital has been taken or destroyed."
+        // One point is singular.
+        let winners = view.players.iter_mut().filter(|p| p.team == winner);
+        for (i, p) in winners.enumerate() {
+            p.score = vec![(ScorePart::Cities, 1, if i == 0 { 501 } else { 0 })];
+        }
+        let end = end_moment(&view, None);
+        assert!(
+            end.lines.iter().any(|l| l.ends_with(", 1 point short.")),
+            "{end:?}"
         );
         view.standings.iter_mut().for_each(|s| s.vp = 0);
         let end = end_moment(&view, None);

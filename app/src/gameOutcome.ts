@@ -34,7 +34,7 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
     return `${name} ${plural ? 'are' : 'is'} the last empire standing.`;
   }
   if (byLastCapital(gameWon)) {
-    return `Every rival's original capital has been taken or destroyed.`;
+    return `${name} won. Every rival's original capital has been taken or destroyed.`;
   }
   // A score game (Blitz) ends on the highest score, which the engine's reason names.
   if (gameWon === undefined ? scoreGame : byHighestScore(gameWon)) return `${name} had the highest score after turn ${turnLimit ?? scoreTurnLimit()}.`;
