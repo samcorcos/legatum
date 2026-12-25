@@ -2,7 +2,8 @@
 //! forecast (`forecast_attack_mode`) and, for a city, the combined assault
 //! (`forecast_city_assault`). All three add up a unit's strength in `combat::Fighter`, but each
 //! fills it in from what it knows. These tests hold them to the same strengths, lines and
-//! damage, one modifier at a time and together (#3164).
+//! damage, one modifier at a time and together (#3164). A city's own shot and the Air Defence duel
+//! have one forecast each, compared with the turn at the end of this file.
 //!
 //! What a forecast leaves out on purpose is not here: units and supply the viewer can't see, and
 //! fights only resolution has (two units meeting on a tile, a defender caught leaving). The
@@ -615,4 +616,147 @@ fn hold_the_line_counts_in_a_neutral_city() {
     assert_eq!(f.defender_strength, fight.defender_strength);
     let (label, _) = f.defender_strength.parts.last().unwrap();
     assert!(label.starts_with("Hold the Line"), "{label}");
+}
+
+/// A walled city shoots by itself. Its forecast has the shot's strengths, lines and damage, and
+/// the quiet one the same totals.
+#[test]
+fn a_citys_own_shot_has_the_turns_lines_and_damage() {
+    use AttackMode::Melee;
+    use Faction::*;
+    use VeteranPerk::*;
+
+    for (faction, kind, perks, expect) in [
+        (India, Spearman, vec![], "Fortified"),
+        (India, Pikeman, vec![], "supply"),
+        (Sparta, Spearman, vec![], "Phalanx"),
+        (Russia, Cavalry, vec![], "homeland"),
+        (Celts, Phalangite, vec![], "no shield wall"),
+        (India, Spearman, vec![Bulwark, HoldTheLine], "Bulwark"),
+        (India, Horseman, vec![Charge, HeavyArmour], "Heavy Armour"),
+    ] {
+        for (city_faction, walls, city_hp) in [(India, 1, 200), (Rome, 3, 90)] {
+            let (mut d, c) = Duel::new(faction, kind, Melee).at_city(city_hp, walls);
+            d.s.player_mut(P2).faction = city_faction;
+            spawn_unit(&mut d.s, P0, kind, at(4, 5));
+            d.s.map.get_mut(at(4, 5)).unwrap().owner = Some(P0);
+            d.terrain(FROM, Terrain::Hills);
+            d.unit(d.a).hp = 70;
+            d.unit(d.a).fortify = 3;
+            d.unit(d.a).xp = threshold(perks.len().max(1) as u8).unwrap();
+            d.unit(d.a).promotions = perks.clone();
+            update_supply(&mut d.s, &mut Vec::new());
+            let name = format!("{city_faction:?} Walls {walls} at {faction:?} {kind:?} {perks:?}");
+
+            let view = d.view();
+            let city = view.cities.iter().find(|x| x.id == c).unwrap();
+            let unit = view.units.iter().find(|u| u.id == d.a).unwrap();
+            let f = forecast_city_strike(&view, city, unit, FROM)
+                .unwrap_or_else(|| panic!("{name}: no forecast"));
+            let quiet = forecast_city_strike_quiet(&view, city, unit, FROM).unwrap();
+            let mut events = Vec::new();
+            crate::rules::battle::resolve_ranged(&mut d.s, &[], &mut events);
+            let Some(Event::Battle {
+                attacker_strength,
+                defender_strength,
+                damage_to_defender,
+                ..
+            }) = events.first()
+            else {
+                panic!("{name}: no shot in {events:?}")
+            };
+            assert_eq!(&f.city_strength, attacker_strength, "{name}: city");
+            assert_eq!(&f.attacker_defense, defender_strength, "{name}: unit");
+            assert_eq!(f.damage, *damage_to_defender, "{name}: damage");
+            assert_eq!(
+                (
+                    quiet.city_strength.total,
+                    quiet.attacker_defense.total,
+                    quiet.damage
+                ),
+                (attacker_strength.total, defender_strength.total, f.damage),
+                "{name}: quiet"
+            );
+            assert!(
+                defender_strength
+                    .parts
+                    .iter()
+                    .any(|(l, _)| l.contains(expect)),
+                "{name}: no line has {expect:?} in {defender_strength:?}"
+            );
+        }
+    }
+}
+
+/// A city's Air Defence meets a strike with a Jet Fighter of its own, which the turn makes for
+/// the duel and the forecast makes up.
+#[test]
+fn an_air_defence_duel_has_the_turns_lines_and_damage() {
+    use crate::orders::Order;
+    use VeteranPerk::*;
+
+    for (kind, perks) in [
+        (Bomber, vec![]),
+        (Bomber, vec![DiveBomber, PrecisionBombing]),
+        (Fighter, vec![Dogfighter, Ace]),
+        (Biplane, vec![]),
+    ] {
+        for (hp, terrain) in [(100, Terrain::Grassland), (60, Terrain::Hills)] {
+            let mut s = test_state(24, 16);
+            let home = add_city(&mut s, P0, at(4, 5), 3);
+            spawn_unit(&mut s, P0, Scout, FROM);
+            let c = add_city(&mut s, P2, TO, 3);
+            s.cities
+                .get_mut(&c)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::AirDefence);
+            s.map.get_mut(TO).unwrap().terrain = terrain;
+            crate::rules::air::base_new(&mut s, home, kind);
+            s.aircraft[0].hp = hp;
+            s.aircraft[0].xp = threshold(2).unwrap();
+            s.aircraft[0].promotions = perks.clone();
+            let plane = s.aircraft[0].id;
+            update_supply(&mut s, &mut Vec::new());
+            visibility::update_explored(&mut s);
+            let name = format!("{kind:?} {perks:?}, health {hp}, {terrain:?}");
+            let f = forecast_air_strike(&player_view(&s, P0), plane, TO)
+                .and_then(|f| f.air_defence)
+                .unwrap_or_else(|| panic!("{name}: no duel forecast"));
+            let orders = std::collections::BTreeMap::from([(
+                P0,
+                vec![Order::AirStrike { plane, target: TO }],
+            )]);
+            let (_, events) = crate::rules::resolve_tactical_turn(&s, &orders);
+            let (striker, interceptor, damage) = events
+                .iter()
+                .find_map(|e| match e {
+                    Event::Battle {
+                        ranged: false,
+                        attacker,
+                        attacker_strength,
+                        defender_strength,
+                        damage_to_attacker,
+                        ..
+                    } if attacker.unit() == Some(plane) => {
+                        Some((attacker_strength, defender_strength, *damage_to_attacker))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{name}: no duel in {events:?}"));
+            assert_eq!(f.striker_strength, striker.total, "{name}: striker");
+            assert_eq!(f.striker_parts, striker.parts, "{name}: striker lines");
+            assert_eq!(f.interceptor_strength, interceptor.total, "{name}: defence");
+            assert_eq!(
+                f.interceptor_parts, interceptor.parts,
+                "{name}: defence lines"
+            );
+            assert_eq!(
+                f.expected_damage_to_attacker,
+                damage.min(hp),
+                "{name}: damage"
+            );
+            assert_eq!(f.loss_chance, if damage >= hp { 100 } else { 0 }, "{name}");
+        }
+    }
 }
