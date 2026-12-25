@@ -1364,7 +1364,11 @@
     },
     {
      "k": "p",
-     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production (Food for Egypt) comes back as Gold (nothing for the Inca). Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends. Capturing a city clears its queue and all its banked Production."
+     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production (Food for Egypt) comes back as Gold (nothing for the Inca)."
+    },
+    {
+     "k": "p",
+     "t": "Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends. Capturing a city clears its queue and all its banked Production."
     },
     {
      "k": "h4",
