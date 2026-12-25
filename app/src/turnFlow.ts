@@ -4,7 +4,7 @@ import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefus
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
-import { callEnding, incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
+import { incomingCalls, incomingOffers, joinLapse, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
 import { disbandUnitLabel } from './ui/forecastWarnings';
@@ -137,14 +137,15 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid);
       return label ? [{ kind: 'city', id: c.id, label, ...(refused ? { refused } : {}) }] : [];
     });
-  const plans = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors).diplomacy.queued : [];
+  const planned = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors) : view;
+  const plans = view.diplomacy ? planned.diplomacy.queued : [];
   return [
     // Answered, or ended by a queued war or exit toward its sender: no longer a decision.
     ...incomingOffers(view).filter((p) => !offerSettledBy(view, plans, p))
       .sort((a, b) => a.id - b.id).map((p): PendingDecision => ({ kind: 'diplomacy', id: p.id, team: proposalCounterparty(view, p, view.team),
         label: offerDecisionLabel(view, p) })),
-    // No answer needed if a declaration or Alliance exit makes the call lapse before Join.
-    ...incomingCalls(view).filter((c) => !callEnding(view, plans, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
+    // No answer needed if a declaration, an Alliance exit or an earlier Join makes the call lapse before Join.
+    ...incomingCalls(view).filter((c) => !joinLapse(planned, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
       .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally, call: true,
         label: `Call to arms: ${withThe(teamName(view, c.ally))} ${verbFor(teamName(view, c.ally), 'ask')} you to join ${pluralName(teamName(view, c.ally)) ? 'their' : 'its'} war on ${withThe(teamName(view, c.target))} · answer by turn ${c.respond_by}` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.

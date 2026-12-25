@@ -184,6 +184,35 @@ it('keeps the other call on the same target answerable and previews the first jo
   expect(container.querySelector('[aria-labelledby="offer-6"] .diplomacy-queued')!.textContent).toContain('won’t happen');
 });
 
+it('a call that an earlier Join settles asks for no answer: it leaves the decisions, offers no Join, and the phone shows a note', () => {
+  callToArms();
+  const d = client.debugState().diplomacy!;
+  Object.assign(client.debugState().setup, { deals: true });
+  Object.assign(relation(0, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 } });
+  Object.assign(relation(2, 3), { state: 'War', war_id: 2, declarers: [3] });
+  d.next_treaty_id = 2; d.next_war_id = 2; d.next_proposal_id = 6;
+  d.calls!.push({ ...d.calls![0], id: 6, ally: 3, alliance_version: relation(0, 3).version, war_version: relation(2, 3).version });
+  const v = client.view(0);
+  const reply = (accept: boolean): Order => ({ type: 'RespondToProposal', proposal: 5, accept });
+  const section = (id: number) => container.querySelector(`[aria-labelledby="offer-${id}"]`)!.closest('.diplo-inbox-section')!.getAttribute('aria-label');
+  const asked = (orders: Order[]) => pendingDecisions(v, orders).filter((x) => x.kind === 'diplomacy').map((x) => x.id);
+  show(v, { orders: [[reply(true)]] });
+  expect(asked([reply(true)])).toEqual([]);
+  expect([section(5), section(6)]).toEqual(['Needs your decision', 'No reply needed']);
+  const later = container.querySelector('[aria-labelledby="offer-6"]')!;
+  expect(later.textContent).toMatch(/You already plan to join .+ war on .+\. You don’t need to reply\./);
+  expect([...later.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Decline']);
+  // The answered call no longer says what happens without an answer.
+  expect(container.querySelector('[aria-labelledby="offer-5"]')!.textContent).not.toContain('If you don’t answer');
+  act(() => root.render(<><OfferSheet view={v} id={6} onClose={() => {}} /><EmpirePage view={v} team={2} onBack={() => {}} onAnswer={() => {}} /></>));
+  expect(container.querySelector('[data-testid=offer-accept]')).toBeNull();
+  expect(container.querySelector('[data-testid=empire-call-ended]')!.textContent).toMatch(/You already plan to join .+\. You don’t need to reply\.$/);
+  // Declining the first asks about the second again.
+  show(v, { orders: [[reply(false)]] });
+  expect(asked([reply(false)])).toEqual([6]);
+  expect(section(6)).toBe('Needs your decision');
+});
+
 it('the card and the phone sheet say the same: the target\'s ally you would also fight, and no Peace kept once you join another call', () => {
   callToArms();
   const d = client.debugState().diplomacy!;
@@ -204,11 +233,13 @@ it('the card and the phone sheet say the same: the target\'s ally you would also
   };
   const before = terms([]);
   expect(before).toHaveLength(3);
+  expect(before[0]).toMatch(/^Joining puts you at War with /);
   const accept = () => container.querySelector('[data-testid=offer-accept]')!.classList.contains('pri'), when = () => container.querySelector('.m-offer-when')!.textContent;
   expect([accept(), when()]).toEqual([true, `Takes effect when you end the turn · answer by turn ${v.turn + 1}`]);
   expect(before[1]).toBe(`${upperFirst(withThe(empireTitle(v, 4)))}, an ally of ${target}, would be at War with you too`);
   expect(before[2]).toBe(`Declining keeps your Alliance with ${ally} and your Peace with ${target}`);
-  expect(terms([{ type: 'RespondToProposal', proposal: 6, accept: true }])[2]).toBe(`Declining keeps your Alliance with ${ally}`);
+  // The other Join brings that War, so it is no cost of this one.
+  expect(terms([{ type: 'RespondToProposal', proposal: 6, accept: true }])).toEqual([before[1], `Declining keeps your Alliance with ${ally}`]);
   // The sheet says why, as the card does.
   expect(container.querySelector('[data-testid=offer-outlook]')!.textContent).toMatch(/^You already plan to join .+ war on .+\.$/);
   expect([accept(), when()]).toEqual([false, `Answer by turn ${v.turn + 1}`]);
