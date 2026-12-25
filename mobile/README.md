@@ -47,7 +47,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
   - watching an online game once your empire is out of it (`NativeOnlineWatch.swift`, `RemoteTurn::watch_status` in `crates/native/src/online.rs`): leave, the turn and the leaders on top; at the foot who the turn waits for, Seen by once the whole team is out (the whole map or one empire's view, from the host), and Next turn with Play or Pause when every human has fallen and this phone is the first connected seat. Ready goes by itself otherwise, and for every seat after One more turn past a victory;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
-    after a game starts, after each turn, when the app goes to the background and on Back to title (this
+    after a game starts, after each turn, when Settings opens during a game, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
