@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentCampaign, hostedSaveText, isReadOnlyObserver, saveFile, useGame, type SaveFile } from '../store';
+import { factionName } from '../data';
+import { listAutosaves } from '../platform/autosaveStore';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
+import { ReplaceGameDialog } from './ReplaceGameDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
 import { accountRow, keptLine } from '../mobile/sheets/menuRows';
@@ -54,6 +57,28 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
   }
 }
 
+/**
+ * "Load from file" during a game: asks before the file replaces the game, as Load Game on the title does. Someone
+ * watching AI empires has no saved copy of that game, so the question is about the game saved here, if there is one.
+ */
+export function useLoadFromFile() {
+  const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; playing: boolean } | null>(null);
+  const load = (save: SaveFile) => useGame.getState().loadSave(save, true);
+  const pick = () => void pickSaveFile(async (save) => {
+    const { observer, views, seat } = useGame.getState();
+    const view = views?.[seat];
+    if (view && !observer.active) {
+      const me = view.players.find((p) => p.id === view.me)!;
+      return setChosen({ save, saved: { label: factionName(me.faction), turn: view.turn }, playing: true });
+    }
+    const [newest] = await listAutosaves();
+    if (!newest) return load(save);
+    setChosen({ save, saved: { label: newest.faction || newest.label, turn: newest.turn }, playing: false });
+  }, (m) => useGame.getState().set({ error: `${m} Your current game is unchanged.` }));
+  const question = chosen && <ReplaceGameDialog file saved={chosen.saved} playing={chosen.playing} onCancel={() => setChosen(null)}
+    onStart={() => { setChosen(null); void load(chosen.save); }} />;
+  return { pick, question };
+}
 
 /** The active-play clock feeds each turn's recorded play time (store.ts) and the post-game report; whichever menu the
  * game screen shows runs it (this one, or the phone shell's menu sheet), and shows none of it. */
@@ -91,7 +116,7 @@ export function GameMenu() {
   const account = accountRow(signedIn, owned, syncState);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const loadSave = useGame((s) => s.loadSave);
+  const loadFile = useLoadFromFile();
   const set = useGame((s) => s.set);
   const goto = useGame((s) => s.goto);
   const hash = useGame((s) => s.lastHash);
@@ -150,20 +175,14 @@ export function GameMenu() {
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
+      {loadFile.question}
       {earlier && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setEarlier(false)} />}
       {open && (
         <div className="menu-pop" id="game-menu">
           {kind !== 'remote' && (
             <>
               <button onClick={() => (saveGameToFile(), setOpen(false))}>Save to file…</button>
-              <button
-                onClick={() => {
-                  setOpen(false);
-                  pickSaveFile((save) => loadSave(save, true), (m) => set({ error: `${m} Your current game is unchanged.` }));
-                }}
-              >
-                Load from file…
-              </button>
+              <button onClick={openWindow(loadFile.pick)}>Load from file…</button>
               {/* Going back is for games on this screen only: an online game's host would rewind everyone. */}
               {kind === 'wasm' && turn !== undefined && turn > 1 &&
                 <button onClick={openWindow(setEarlier)}>Load an earlier turn…</button>}

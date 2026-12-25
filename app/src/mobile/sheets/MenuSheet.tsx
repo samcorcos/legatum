@@ -17,7 +17,7 @@ import { connectionWord } from '../../connectionWords';
 import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
-import { openGuide, pickSaveFile, saveGameToFile, saveHostedGameToFile } from '../shared';
+import { openGuide, saveGameToFile, saveHostedGameToFile } from '../shared';
 import { accountRow, keptLine, menuRows, onlineLine, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
 
 /** The menu medallion in the top row. */
@@ -48,7 +48,7 @@ function Row({ icon, label, sub, value, onTap, className, testid, expanded }: Ro
 
 const line = (name: LineIconName) => <LineIcon name={name} />;
 
-export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog: (which: MenuDialog) => void }) {
+export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => void; onDialog: (which: MenuDialog) => void; onLoadFile: () => void }) {
   const view = useGame((s) => s.views?.[s.seat]);
   const kind = useGame((s) => s.client?.kind);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
@@ -130,7 +130,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
           {moreOpen && more.map((m) => <Row key={m} icon={line(m)} label={moreLabel[m]} testid={`menu-${m}`}
             sub={m === 'load' ? 'Replaces this game' : 'A record for bug reports'}
             onTap={m === 'load'
-              ? go(() => pickSaveFile((save) => s().loadSave(save, true), (msg) => s().set({ error: `${msg} Your current game is unchanged.` })))
+              ? go(onLoadFile)
               : go(() => void exportRetainedHistories(s().client?.archive?.()).catch(fail))} />)}
         </ul>
         {moreOpen && (hash || kind === 'remote') && <p className="m-menu-state">{kind === 'remote' && 'Online game'}{kind === 'remote' && hash && ' · '}{hash && <span className="mono">Check code {hash.slice(0, 10)}…</span>}</p>}

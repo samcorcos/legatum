@@ -5,7 +5,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
-export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
+export { saveGameToFile, saveHostedGameToFile, useActivePlayClock, useLoadFromFile } from '../ui/GameMenu';
 export { openGuide } from '../ui/guideState';
 /** A turn that will not finish: the desktop dialog's save path (the game file and its history), shared, not copied. */
 export { saveAndReport } from '../ui/TurnFailureDialog';

@@ -16,9 +16,9 @@ it('distinguishes routine plans from situational advice', () => {
   expect(controls).toContain('If the problem is still there, the same advice can come back later, with a longer wait each time.');
 });
 
-it('says which ways of opening a file ask before replacing the saved game', () => {
+it('says that a new game or a saved file asks before replacing the saved game', () => {
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
-  expect(controls).toContain('opening a file with Load Game, asks first, and replaces the saved game. Load from file, in the game’s menu, replaces it without asking.');
+  expect(controls).toContain('Starting a new game or opening a saved file asks first, and replaces the saved game.');
 });
 
 it('explains Peace, Alliance and War with Gold costs from the core snapshot', () => {
