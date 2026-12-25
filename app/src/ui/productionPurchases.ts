@@ -45,13 +45,13 @@ function disbandFreesSpawn(city: CityView, view: PlayerView, item: ProductionIte
   });
 }
 
-/** How a purchase is priced: "The price is 300% of 54 Production. Listed cost 60, −6 (Military Science: land units −10%)." */
+/** How a purchase is priced: "The price is 200% of 54 Production: listed cost 60, −6 (Military Science: land units −10%)." */
 function priceSentence(rate: string, production: Breakdown, pendingSettlers: number): string {
-  const parts: [string, number][] = pendingSettlers ? [...production.parts, ['pending Settlers', pendingSettlers]] : production.parts;
-  const price = `The price is ${rate} of ${thousands(production.total + pendingSettlers)} Production.`;
-  if (parts.length < 2) return price;
-  // The first part is the listed cost; the rest add to it or take from it.
-  return `${price} ${parts.map(([why, n], i) => (i === 0 ? `${why} ${thousands(n)}` : `${signedAmount(n)}${thousands(Math.abs(n))} (${why})`)).join(', ')}.`;
+  const parts: [string, number][] = pendingSettlers ? [...production.parts, ['Settlers already queued to buy', pendingSettlers]] : production.parts;
+  const price = `The price is ${rate} of ${thousands(production.total + pendingSettlers)} Production`;
+  if (parts.length < 2) return `${price}.`;
+  // The first part is the listed cost; the rest add to it or take from it. "Repair (50%)" reads "Repair, 50%" inside the brackets.
+  return `${price}: ${parts.map(([why, n], i) => (i === 0 ? `${why.charAt(0).toLowerCase()}${why.slice(1)} ${thousands(n)}` : `${signedAmount(n)}${thousands(Math.abs(n))} (${why.replace(/ \((.+)\)$/, ', $1')})`)).join(', ')}.`;
 }
 
 const earlierSettlers = (orders: Order[], errors: OrderError[], before: number) => orders.slice(0, before)

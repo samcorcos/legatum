@@ -113,7 +113,7 @@ export function cardStatus(view: PlayerView, c: AgeCardState): string {
     if (c.ready) return 'Met: it scores when the turn ends';
     return p && p.target > 1 ? `${Math.min(p.current, p.target)} of ${p.target} captured` : 'Not captured yet';
   }
-  if (c.price?.price === 'Food' && c.progress && c.progress.current > 0) return `${c.progress.current} of ${c.price.amount} Food paid`;
+  if (c.price?.price === 'Food' && c.progress && c.progress.current > 0) return `${thousands(c.progress.current)} of ${thousands(c.price.amount)} Food paid`;
   if (c.ready) return 'Ready to pay';
   if (c.price?.price === 'Gold') return `You have ${thousands(Math.max(0, view.economy.gold))} of ${thousands(c.price.amount)} Gold`;
   if (c.blocker) return sentence(c.blocker).replace(/\.$/, '');

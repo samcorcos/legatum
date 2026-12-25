@@ -192,7 +192,7 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const inSpot = noGold ? inOwnCity : inTerritory;
   const cost = noGold
     ? (unit.upgrade_cost ?? unit.upgrade_breakdown?.total ?? null)
-    : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost);
+    : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost ?? null);
   const affordable = noGold ? true : (cost !== null && gold >= cost);
   // An upgrade into a unit of another era's resource also uses 1 of it while the unit exists: the core refuses them while none is spare, in its own words.
   const need = unit.upgrade_need ?? null;
