@@ -26,6 +26,12 @@ beforeEach(() => {
 });
 
 describe('the page of flat marks', () => {
+  it('gives its canvas back when 3D is left', () => {
+    const canvas = host.install_page.mock.lastCall![0] as HTMLCanvasElement;
+    expect(canvas.width * canvas.height).toBeGreaterThan(0);
+    page.dispose();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+  });
   it('covers the land in view with some to spare, flat and north up', () => {
     const [canvas, left, top, width, height] = host.install_page.mock.lastCall!, need = landInView(input());
     expect(left).toBeLessThan(need.left); expect(top).toBeLessThan(need.top);

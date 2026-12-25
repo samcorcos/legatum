@@ -139,6 +139,12 @@ it('adds nobody from a fight another seat saw', () => {
   expect(p.ids()).not.toContain(6);
 });
 
+it('adds nobody from a fight of another turn', () => {
+  const p = player();
+  p.show(frame({ ...plan(), turn: 3 }, 0).at(0));
+  expect(p.ids()).not.toContain(6);
+});
+
 it('lands every blow on the painted clock at the painted position', () => {
   const f = frame(plan(), 0), contact = Math.fround(0.35);
   for (const [id, t] of [[1, 1700], [3, 0], [5, 200]] as const) {

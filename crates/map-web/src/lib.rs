@@ -238,7 +238,7 @@ impl WebMap {
         self.board.update_units(json).map_err(JsValue::from)
     }
 
-    /// Place the named units, eleven numbers each, until the next call. Returns the ids that stand as solid pieces.
+    /// Place the named units, thirteen numbers each, until the next call. Returns the ids that stand as solid pieces.
     pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
         self.board.pose_units(rows)
     }

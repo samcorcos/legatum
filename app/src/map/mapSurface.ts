@@ -59,6 +59,8 @@ interface RendererModule {
   open_map(canvas: HTMLCanvasElement, lost: (reason: string) => void): Promise<WebMap>;
 }
 type PackFiles = Record<string, Uint8Array | ImageBitmap>;
+/** Gives back the pictures of files the renderer never took: it closes its own. */
+const letGo = (files: Iterable<PackFiles[string]>) => { for (const file of files) if (!(file instanceof Uint8Array)) file.close(); };
 
 /** A painting the 2D map has already loaded, on a square canvas. */
 function square(img: HTMLImageElement, side: number): HTMLCanvasElement {
@@ -126,8 +128,15 @@ async function fetchPack(name: string, signal: AbortSignal): Promise<PackFiles> 
     if (path.endsWith('.webp')) return createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     return new Uint8Array(await res.arrayBuffer());
   };
-  const manifest = await file('manifest.json');
-  return Object.fromEntries([['manifest.json', manifest], ...await Promise.all(filesOf(manifest as Uint8Array).map(async (path) => [path, await file(path)] as const))]);
+  const manifest = await file('manifest.json'), paths = filesOf(manifest as Uint8Array), coming = paths.map(file);
+  try {
+    const files = await Promise.all(coming);
+    return Object.fromEntries([['manifest.json', manifest], ...paths.map((path, i) => [path, files[i]!] as const)]);
+  } catch (why) {
+    // One file is missing, so nobody will use the others, nor those still to come.
+    for (const one of coming) one.then((file) => letGo([file]), () => {});
+    throw why;
+  }
 }
 
 /** Has the browser hold a pack's files for later, one after another. */
@@ -216,7 +225,9 @@ export async function createMapSurface(
       if (laid) continue;
       const image = openGround(kind);
       if (!image) continue;
-      map.install_ground(kind, square(image, 1024));
+      const canvas = square(image, 1024);
+      map.install_ground(kind, canvas);
+      canvas.width = canvas.height = 0;
       grounds.set(kind, true);
     }
   };
@@ -244,7 +255,7 @@ export async function createMapSurface(
     for (const name of map.packs_wanted()) {
       if (packs.has(name)) continue;
       packs.set(name, 'asked');
-      pack(name, owner).then((files) => { if (!disposed) { packs.set(name, files); redraw(); } }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
+      pack(name, owner).then((files) => { if (disposed) return letGo(Object.values(files)); packs.set(name, files); redraw(); }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
     }
   };
   /** Has the browser hold what this seat will probably need next, a pack at a time and only while no other is on its way. */
@@ -266,7 +277,7 @@ export async function createMapSurface(
     const [name, files] = come[0];
     if (come.length > 1) redraw();
     try { map.install_pack(name, files as PackFiles); packs.set(name, 'here'); return true; }
-    catch (why) { missing(name, why); return false; }
+    catch (why) { letGo(Object.values(files)); missing(name, why); return false; }
   };
   const back = () => { if (document.visibilityState !== 'hidden' && [...packs.values()].includes('failed')) again([...packs.keys()]); };
   window.addEventListener('online', back);
@@ -397,7 +408,9 @@ export async function createMapSurface(
       window.removeEventListener('online', back);
       document.removeEventListener('visibilitychange', back);
       waits.forEach(clearTimeout);
+      for (const files of packs.values()) if (typeof files !== 'string') letGo(Object.values(files));
       packs.clear();
+      marks.dispose();
       map.free();
       release();
     },
