@@ -3961,20 +3961,12 @@ impl Planner<'_> {
         }
         let count = attackers as i32;
         f.expected_damage_to_attacker /= count;
-        let losses = (legatum_core::combat::ROLL_MIN..=legatum_core::combat::ROLL_MAX)
-            .filter(|&roll| {
-                (legatum_core::combat::damage(
-                    f.defender_strength.total,
-                    f.attacker_strength.total,
-                    roll,
-                ) + count
-                    - 1)
-                    / count
-                    >= f.attacker_hp
-            })
-            .count() as u32;
-        f.loss_chance = losses * 100
-            / (legatum_core::combat::ROLL_MAX - legatum_core::combat::ROLL_MIN + 1) as u32;
+        f.loss_chance = legatum_core::forecast::split_counterattack_loss(
+            f.defender_strength.total,
+            f.attacker_strength.total,
+            f.attacker_hp,
+            count,
+        ) as u32;
         f
     }
 
