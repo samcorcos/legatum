@@ -93,6 +93,12 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
       if (!await card.isVisible()) continue;
       const [a, b] = [(await card.boundingBox())!, (await page.getByTestId('away-banner').boundingBox())!];
       expect.soft(apart(a, b), `${kind}: card ${JSON.stringify(a)} banner ${JSON.stringify(b)}`).toBe(true);
+      // With map free on either side, a card pushed off its usual place by the banner covers none of your units.
+      const units = await page.evaluate(() => {
+        const w = window as unknown as GameWindow, s = w.legatum.getState(), view = s.views![s.seat];
+        return view.units.filter((u) => u.owner === view.me).map((u) => w.legatumMap.toScreen(u.pos));
+      });
+      if (size.width >= 1440) for (const u of units) expect.soft(apart(a, { x: u.x - 12, y: u.y - 12, width: 24, height: 24 }), `${kind}: card ${JSON.stringify(a)} unit ${JSON.stringify(u)}`).toBe(true);
     }
   });
 });

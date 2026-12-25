@@ -751,7 +751,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         // The docked Settle legend floats above the bar and is outside the bar's measured box.
         const legendBox = document.querySelector('.map-lenses[data-docked="true"] .lens-legend')?.getBoundingClientRect();
         const legend = legendBox && legendBox.width > 0 && legendBox.height > 0 ? legendBox : null;
-        // What the connection banner says, and its Rejoin and Leave.
+        // What the connection banner says. (The advisor is hidden whenever its Rejoin and Leave show.)
         const connection = document.querySelector('.game .conn-banner')?.getBoundingClientRect() ?? null;
         const ownCities = (view?.cities ?? []).filter((c) => c.owner === view?.me).map((c) => tileOnScreen(c.pos))
           .filter((p): p is NonNullable<typeof p> => !!p).map((p) => new DOMRect(p.x - 1.3 * p.radius, p.y - 2.3 * p.radius, 2.6 * p.radius, 3.3 * p.radius));
@@ -796,6 +796,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const centreTop = topsFor(atCentre).find(clearOf(atCentre));
         const clipsDock = !!dock?.width && dock.left - 12 < centre + box.width && (centreTop === undefined || centreTop + box.height + 8 > dock.top);
         const slot = clipsDock ? dock.left - 12 - box.width : centre;
+        // The banner takes the usual place and a city is right under it: below the city the card could cover another unit.
+        const pastBanner = !!connection && inColumn([connection], slot).length > 0 && (centreTop ?? 0) > connection.bottom + 13;
         const slotFits = (rects: DOMRect[]) => {
           const atSlot = inColumn(rects, slot);
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
@@ -813,7 +815,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = cardTop;
           nextLeft = cardLeft;
-        } else if (!slotFits(every) || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
+        } else if (!slotFits(every) || pastBanner || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
           // The usual column can't even clear what the step is about: a city's banner gives way before that does.
