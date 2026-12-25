@@ -277,7 +277,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas .tree-node[data-density='tight'] { padding-block: 4px; gap: 1px; }
 .tree-canvas .tree-node[data-density='tight'] .tn-head b { font-size: 17px; }
 /* Short windows: the cards need the height more than the key line (the status line says what a click does). */
-@media (max-height: 700px) and (min-width: 701px) { .tree-note { display: none; } }
+@media (max-height: 700px) and (min-width: 700px) { .tree-note { display: none; } }
 /* The last step, for the densest cards on the smallest windows: text only, still every benefit. */
 .tree-canvas .tree-node[data-density='packed'] { padding-block: 3px; gap: 1px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-head b { font-size: 16px; }

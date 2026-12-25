@@ -89,12 +89,12 @@
 .vp-ready-chip.quiet { background: transparent; border-color: var(--rule-2); box-shadow: none; font-weight: 500; }
 .vp-ready-chip.quiet .agc-hex { background: var(--ink-2); }
 @media (hover: hover) { .vp-ready-chip:hover { background: color-mix(in srgb, var(--gilt) 24%, transparent); } }
-@media (min-width: 701px) {
+@media (min-width: 700px) {
   /* A crowded bar keeps the call ("+1 VP available"); the count is in the Victory race beside it. */
   .topbar[data-compact~='tight'] .vp-ready-chip .vp-ready-count { display: none; }
   .topbar[data-compact~='tight'] .vp-ready-chip { margin-right: 4px; padding-right: 8px; }
 }
-@media (min-width: 701px) and (max-width: 860px) {
+@media (min-width: 700px) and (max-width: 860px) {
   /* The chip stands clear of the research names beside it; in the most crowded bar an open card's words go to its tooltip, so research keeps its cell. */
   .topbar .vp-ready-chip { margin-left: 6px; }
   .topbar[data-compact~='erachip'] .vp-ready-chip.quiet > span:not(.agc-hex) { display: none; }

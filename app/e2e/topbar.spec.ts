@@ -136,6 +136,8 @@ const sizes = [
   { width: 1000, height: 600, touch: false },
   { width: 1280, height: 800, touch: false },
   { width: 1024, height: 768, touch: false },
+  // The narrowest desktop window: one px wider than a phone (`PHONE_LAYOUT_QUERY`), so the bar must already compact (#2535).
+  { width: 700, height: 600, touch: false },
   // Touch tablets, whose buttons are at least 44 px wide.
   { width: 768, height: 1024, touch: true },
   { width: 820, height: 1180, touch: true },

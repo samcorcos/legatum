@@ -37,7 +37,7 @@
 }
 .hold-pips i.on { background: var(--alarm-ink); border-color: var(--alarm-ink); }
 
-@media (max-height: 680px) and (min-width: 701px) {
+@media (max-height: 680px) and (min-width: 700px) {
   .alarm-hold-sub { font-size: 17px; margin-top: 4px; }
   .hold-count b { font-size: 32px; }
 }
