@@ -24,7 +24,7 @@ import { useUnitCard } from '../../ui/unitCardModel';
 import { CampaignSection } from '../campaigns/Campaigns';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
-import { improvementReason } from '../shared';
+import { improvementReason, openNameField } from '../shared';
 import { blockedImprovements, classWords, lowerFirst, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
@@ -35,7 +35,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const input = useRef<HTMLInputElement>(null);
   const disarm = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(disarm.current), []);
-  useEffect(() => { if (editing) { const i = input.current; if (i) { i.focus(); i.setSelectionRange(0, i.value.length, 'backward'); i.scrollLeft = 0; } } }, [editing]);
+  useEffect(() => { if (editing && input.current) openNameField(input.current); }, [editing]);
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;

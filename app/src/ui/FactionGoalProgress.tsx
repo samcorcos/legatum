@@ -75,7 +75,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
       <span className="goal-chip-meta">{badge} · <Amounts text={`+${vp} VP`} /></span>
     </summary>
     <div className="goal-chip-body">
-      <p>{factionGoalRule(me.faction)}. {cappedGoalLabel(p.label)}</p>
+      <p>{factionGoalRule(me.faction)}. {cappedGoalLabel(p.label)}.</p>
       {!p.done && p.target > 1 && (
         <span className="faction-goal-meter" role="progressbar" aria-label={`${goal.name}: ${cappedGoalLabel(p.label)}`} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}>
           <i style={{ width: `${Math.min(100, 100 * p.value / Math.max(1, p.target))}%` }} />

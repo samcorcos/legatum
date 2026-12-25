@@ -23,7 +23,7 @@ exports[`faction goal progress: core behavior > Athens: an empty empire and a pa
 exports[`faction goal progress: core behavior > Byzantium: an empty empire and a part-way one report the same progress 1`] = `
 {
   "done": false,
-  "label": "Not built yet",
+  "label": "Not built",
   "live": true,
   "target": 1,
   "value": 0,
@@ -33,7 +33,7 @@ exports[`faction goal progress: core behavior > Byzantium: an empty empire and a
 exports[`faction goal progress: core behavior > Byzantium: an empty empire and a part-way one report the same progress 2`] = `
 {
   "done": false,
-  "label": "Not built yet",
+  "label": "Not built",
   "live": true,
   "target": 1,
   "value": 0,
@@ -83,7 +83,7 @@ exports[`faction goal progress: core behavior > Germany: an empty empire and a p
 exports[`faction goal progress: core behavior > India: an empty empire and a part-way one report the same progress 1`] = `
 {
   "done": false,
-  "label": "Not built yet",
+  "label": "Not built",
   "live": false,
   "target": 1,
   "value": 0,
@@ -93,7 +93,7 @@ exports[`faction goal progress: core behavior > India: an empty empire and a par
 exports[`faction goal progress: core behavior > India: an empty empire and a part-way one report the same progress 2`] = `
 {
   "done": false,
-  "label": "Not built yet",
+  "label": "Not built",
   "live": false,
   "target": 1,
   "value": 0,
