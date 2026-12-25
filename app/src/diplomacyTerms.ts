@@ -4,7 +4,7 @@
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
-import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
+import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel, willJoin } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
@@ -156,20 +156,21 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
  */
 export function callOutlook(call: WarCall, view: PlayerView, forecastView: PlayerView, declining: boolean): { ended: boolean; why: string | null; line: string | null } {
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
-  const settled = (why: string) => ({ ended: true, why, line: `${why} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` });
+  const settled = (why: string, declined: string) => ({ ended: true, why, line: `${why}${declining ? declined : ' You don’t need to reply.'}` });
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
   if (ending) {
     const mate = plannedByTeammate(forecastView, ending);
     return settled(ending.type === 'DeclareWar' && ending.against !== call.ally
       ? `${mate ? upperFirst(possessiveName(mate)) : 'Your'} declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
-      : `Your Alliance with ${ally} ends before you can join.`);
+      : `Your Alliance with ${ally} ends before you can join.`, ' Your decline takes effect first.');
   }
   const other = joinedCall(forecastView, call);
-  if (!other) return { ended: false, why: null, line: null };
+  // A later Join adds nothing once this call's own Join is queued: this one brings the war.
+  if (!other || (other.id > call.id && willJoin(forecastView, call))) return { ended: false, why: null, line: null };
   const war = `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
   const mate = joinPlannedBy(forecastView, other);
   const why = other.target === call.target ? `${mate ? `${upperFirst(mate)} already ${verbFor(mate, 'plan')}` : 'You already plan'} to join ${war}.` : `${mate ? upperFirst(possessiveName(mate)) : 'Your'} plan to join ${war} also puts you at War with ${target}.`;
-  return other.id < call.id ? settled(why) : { ended: false, why, line: why };
+  return other.id < call.id ? settled(why, '') : { ended: false, why, line: why };
 }
 /** "The Mongols call you to war with Athens". */
 export function callHeadline(call: WarCall, view: PlayerView): string {
@@ -187,8 +188,8 @@ export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerV
   const defenders = (join?.new_wars ?? []).map((w) => w.team);
   const keeps: ForYou = { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` };
   return [
-    // Another Join already brings this War: it is no cost of this one.
-    ...(other ? [] : [{ tone: 'cost' as const, icon: 'unit-spearman' as const, text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` }]),
+    // Another Join already brings this War: it is no cost of this one, unless this one is queued too and comes first.
+    ...(other && !willJoin(forecastView, call) ? [] : [{ tone: 'cost' as const, icon: 'unit-spearman' as const, text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` }]),
     ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
     keeps,
   ];

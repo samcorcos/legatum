@@ -207,6 +207,14 @@ it('a call that an earlier Join settles asks for no answer: it leaves the decisi
   act(() => root.render(<><OfferSheet view={v} id={6} onClose={() => {}} /><EmpirePage view={v} team={3} onBack={() => {}} onAnswer={() => {}} /></>));
   expect(container.querySelector('[data-testid=offer-accept]')).toBeNull();
   expect(container.querySelector('[data-testid=empire-call-ended]')!.textContent).toMatch(/You already plan to join .+\. You don’t need to reply\.$/);
+  // With both Joins queued, the first still brings the war and says so; a decline of the settled call adds no promise.
+  const text = (id: number) => container.querySelector(`[aria-labelledby="offer-${id}"]`)!.textContent;
+  show(v, { orders: [[reply(true), { ...reply(true), proposal: 6 } as Order]] });
+  expect(text(5)).toContain('Joining puts you at War with');
+  expect(text(5)).not.toMatch(/already plan|your Peace with/);
+  show(v, { orders: [[reply(true), { ...reply(false), proposal: 6 } as Order]] });
+  expect(text(6)).toContain('You already plan to join');
+  expect(text(6)).not.toMatch(/takes effect first|need to reply/);
   // Declining the first asks about the second again.
   show(v, { orders: [[reply(false)]] });
   expect(asked([reply(false)])).toEqual([6]);
