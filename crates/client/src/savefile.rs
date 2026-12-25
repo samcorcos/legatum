@@ -14,7 +14,7 @@ pub const NEWER_FORMAT_MESSAGE: &str = "This save file was made by a different v
 /// A game with more than one human seat is not opened to play here: it is hosted online, from Multiplayer's Host a
 /// saved game (the web's words, `store.ts` `openSave`). The phone's title sends such a file there by itself.
 pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players. Open Multiplayer and choose Host a saved game, so they can rejoin.";
-/// The engine's reason when every empire in the game is AI: the phone plays saved games, and has no way to watch one.
+/// The engine's reason when every empire in the game is AI: the phone has no way to watch a saved one.
 pub const NO_HUMAN_SEAT: &str = "this game has no human seat to play";
 /// The file of a watched AI vs AI game, which the website opens to watch again (`store.ts` `openSave`).
 pub const WATCHED_GAME_MESSAGE: &str =

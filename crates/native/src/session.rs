@@ -939,7 +939,7 @@ impl ClientSession {
 
     /// Open a save file the player chose (the web's Save to file, from any device): a new game on this
     /// phone, under a new campaign id. Refused with the player's line (the web's words, `savefile.rs`)
-    /// when it is not a save, is broken, was saved under other rules, or has other human players.
+    /// when it is not a save, is broken, was saved under other rules, or has other human players or none.
     pub fn open_file(text: &str) -> Result<ClientSession, String> {
         use legatum_client::savefile;
         let envelope = savefile::parse_save_file(text)?;
