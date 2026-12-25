@@ -6,7 +6,7 @@ import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearch
 import { firstScienceForecast, researchTitle } from '../research';
 import { thousands } from '../score';
 import { Icon, YieldIcon } from './index';
-import { closeTips } from './Tip';
+import { closeTips, Tip } from './Tip';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
 import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, unpaidTreatise, researchFirst, withOrderedTreatise } from './eraResearch';
@@ -130,11 +130,13 @@ export function TechPanel() {
           <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
             {(['Gold', 'Food', 'Production'] as const).map((to) => {
               const chosen = conversion === to;
-              return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
+              const card = <button type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
                 <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
                 <span className="science-choice-gain">{conversionGain(to)} per turn</span>
-                <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
+                <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}.`}</small>
               </button>;
+              // The cities behind the total: one list for Food and Production, so the cards leave it to a tooltip.
+              return <Tip key={to} as="div" content={to === 'Gold' ? null : cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}>{card}</Tip>;
             })}
           </div>
         </>}
