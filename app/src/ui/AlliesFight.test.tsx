@@ -9,11 +9,13 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { SeatBar } from './SeatBar';
+import { ThisTurnSheet } from '../mobile/sheets/ThisTurnSheet';
 import { EmpirePage } from '../mobile/pages/race/EmpirePage';
 import { OfferSheet } from '../mobile/pages/race/OfferSheet';
 import { RacePage } from '../mobile/pages/race/RacePage';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
-import { incomingOffers, proposalCounterparty } from '../diplomacy';
+import { incomingOffers, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
 import { contextFromViews, formatEvent } from '../format';
 import { describeOrder } from '../orders';
 import { empireTitle } from '../empires';
@@ -317,9 +319,30 @@ it('on the phone, a queued Join that your own plans already settle says so on ev
     expect.stringContaining('when you end the turn'), expect.stringMatching(/won’t happen\. You already plan to join .+ war on .+\.Cancel$/)]);
   // The turn's list of orders agrees with the pages.
   const later: Order = { ...join, proposal: 6 }, war: Order = { type: 'DeclareWar', against: 2, breach: false };
-  const row = (o: Order, orders: Order[]) => describeOrder(o, two, orders).split(' · ')[1];
+  const row = (o: Order, orders: Order[]) => describeOrder(o, withLocalDiplomacy(two, [0], [orders]), orders).split(' · ')[1];
   const starts = `at War from turn ${two.turn + 1}`;
   expect([row(join, [join, later]), row(later, [join, later]), row(later, [later]), row(join, [war, join])]).toEqual([starts, 'won’t happen', starts, 'won’t happen']);
+});
+
+it('weighs a queued Join against a teammate’s plans in every list, and skips a refused order', () => {
+  callToArms();
+  const join: Order = { type: 'RespondToProposal', proposal: 5, accept: true }, war: Order = { type: 'DeclareWar', against: 2, breach: false };
+  const views = [client.view(0), client.view(1)], refused = [{ index: 0, message: 'Invalid' }];
+  const row = (selector: string) => [...container.querySelectorAll(selector)].find((el) => /Join .+ war on/.test(el.textContent!))!.textContent!;
+  const lists = (orders: Order[][], errors: { index: number; message: string }[][] = [[], []]) => {
+    show(views[0], { views, humans: [0, 1], ready: [false, false], orders, errors });
+    act(() => root.render(<><DiplomacyPanel /><SeatBar /></>));
+    const desktop = row(orders[0].includes(join) ? '.order-item' : '.diplo-stage p');
+    act(() => root.render(<ThisTurnSheet onClose={() => {}} />));
+    act(() => container.querySelector<HTMLButtonElement>('.m-orders > button')?.click());
+    return orders[0].includes(join) ? [desktop, row('.m-order-list li')] : [desktop];
+  };
+  const starts = expect.stringContaining(`at War from turn ${views[0].turn + 1}`), lapses = expect.stringContaining('won’t happen');
+  expect(lists([[join], []])).toEqual([starts, starts]);
+  expect(lists([[join], [war]])).toEqual([lapses, lapses]);
+  expect(lists([[join], [war]], [[], refused])).toEqual([starts, starts]);
+  expect(lists([[], [join]])).toEqual([starts]);
+  expect(lists([[war], [join]])).toEqual([lapses]);
 });
 
 it('promises no Peace with a target that would defend against a war you already plan', () => {

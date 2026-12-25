@@ -19,7 +19,7 @@ import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, u
 import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
-import { teamName } from '../diplomacy';
+import { teamName, withLocalDiplomacy } from '../diplomacy';
 import { describeOrder, removeOrderAt } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
@@ -291,7 +291,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
         </button>
         <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={view}
+          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
             busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
         </div>
       </div>}

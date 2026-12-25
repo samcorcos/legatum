@@ -7,6 +7,7 @@ import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { empireOfPlayer } from '../../empires';
+import { withLocalDiplomacy } from '../../diplomacy';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
@@ -147,6 +148,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const disconnected = remote && net.conn !== 'open';
   const eliminated = isSeatEliminated(view, spectator);
   const seatOrders = orders[seat] ?? [];
+  const planned = withLocalDiplomacy(view, humans, orders, errors);
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
   const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
@@ -294,7 +296,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
             {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
-            {seatOrders.map((o, i) => { const text = describeOrder(o, view, seatOrders); return <li key={i}><span><Amounts text={text} /></span>
+            {seatOrders.map((o, i) => { const text = describeOrder(o, planned, seatOrders); return <li key={i}><span><Amounts text={text} /></span>
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}
