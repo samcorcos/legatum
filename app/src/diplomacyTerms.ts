@@ -355,7 +355,9 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
 
 /** Why an offer needs no reply: the queued order toward its sender that ends it. `mate`: the teammate whose plan it is. */
 export function endingText(o: Order, empire: string, mate: string | null): string {
-  return o.type === 'DeclareWar' ? `Ended by ${mate ? possessiveName(mate) : 'your'} War on ${withThe(empire)}` : `Ended by leaving the Alliance with ${withThe(empire)}`;
+  const them = withThe(empire);
+  if (o.type !== 'DeclareWar') return `Ended by leaving the Alliance with ${them}`;
+  return mate ? `Ended by ${possessiveName(mate)} War on ${them}` : `Ended by your War on ${them}`;
 }
 
 
