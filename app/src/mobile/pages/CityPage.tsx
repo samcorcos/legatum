@@ -56,6 +56,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // Raze asks first, in place: what it destroys, then Keep or Raze.
   const [razeAsk, setRazeAsk] = useState(false);
+  // Online, the host's answer about aircraft arrives after the raze confirm opens.
+  useGame((s) => (razeAsk ? s.forecastTick : 0));
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
 
   const d = city.detail!;
@@ -129,7 +131,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const razeTurns = Math.max(1, razePop);
   const razeLeft = `${razeTurns} turn${razeTurns === 1 ? '' : 's'}`;
   const goldPerPop = RULES.razeGoldPerPopulation;
-  const razeLoss = razeAsk ? razeLossLines(razeLosses(view, city, orders)) : [];
+  const razeLoss = razeAsk ? razeLossLines(razeLosses(view, city, orders, client)) : [];
   const editOrders = useGame.getState().editOrders;
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
   const kicker = `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
