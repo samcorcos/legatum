@@ -260,6 +260,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const v = views?.[seat];
     return replayed && v ? { list: replayCues(replayed, v), start: performance.now() } : null;
   }, [replayed, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once a replay starts the turn's own figures are done: skipping it early never brings them back.
+  if (replayed && turnCues) turnCues.start = -Infinity;
   const cues = replayed ? ownCues : turnCues;
   // Preserve monotonic cue age if combat playback snaps off mid-turn (e.g. 4× → 8× while paused
   // or Map animations turned off), so already-faded battle cues never resurrect on the same report.
