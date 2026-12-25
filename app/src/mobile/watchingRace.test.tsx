@@ -79,6 +79,12 @@ it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s
   expect($('menu-cities')).toBeNull();
   act(() => [...menu.querySelectorAll('button')].find((b) => b.textContent === 'Research')!.click());
   expect(useGame.getState().techOpen).toBe(true);
+  // Through a rival's eyes the cities are that rival's, not "yours".
+  const out = structuredClone(view);
+  out.players[1]!.alive = false;
+  act(() => useGame.setState((s) => ({ views: [out], spectator: { ...s.spectator, perspective: 0, seatPlayer: 1 } })));
+  expect($('menu-cities')!.textContent).toMatch(/Cities and army/);
+  expect($('menu-cities')!.textContent).not.toMatch(/your/i);
 });
 
 it('a watched Blitz game: the pill is the best score and its empire, and the race never says "your score"', () => {
