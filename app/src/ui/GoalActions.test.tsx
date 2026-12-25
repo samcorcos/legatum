@@ -105,6 +105,14 @@ it('Rome: a Colonia veteran is offered only at full health, a healthy one before
   expect(readyGoalAction(rome([60, 100]), [], {})?.kind).toBe('Colonia');
   expect(coloniaFounder(rome([60, 100]), [])).toBe(901);
   expect(coloniaFounder(rome([60]), [])).toBe(900);
+  // The sidebar says why he waits, and that he is ready once healed.
+  const row = (hp: number) => {
+    const v = rome([hp]);
+    render(<SidebarFactionGoal view={{ ...v, players: v.players.map((p) => p.id === v.me ? { ...p, faction: 'Rome' as const } : p) }} />);
+    return host.querySelector('[data-testid="colonia-compact"]')?.textContent;
+  };
+  expect(row(60)).toMatch(/: your level 3 melee veteran must heal to full health first$/);
+  expect(row(100)).toMatch(/: a level 3 melee veteran is ready$/);
   // No healthy founder: the map is not blamed, so nothing says that no site is known.
   expect(coloniaSiteKnown(rome([60]))).toBeNull();
 });
