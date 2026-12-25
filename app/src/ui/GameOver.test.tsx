@@ -215,8 +215,8 @@ it('names how the game was won: VP target, last team standing, or turn limit', (
   expect(winReason(done, [done, track(1, 3, true)], 10)).toBe('You held the 10 VP target for 10 turns.');
   expect(winReason(done, [done, track(1, 3, true)], 5)).toBe('You held the 10 VP target for 5 turns.');
   const reason = "Ada holds the last capital: every rival's capital has fallen";
-  expect(winReason(done, [done, track(1, 3, true)], 10, reason)).toBe("You won. Every rival's original capital has been taken or destroyed.");
-  expect(winReason(rival, [rival, track(0, 2, true, true)], 10, reason)).toBe("P1 won. Every rival's original capital has been taken or destroyed.");
+  expect(winReason(done, [done, track(1, 3, true)], 10, reason)).toBe("Every rival's original capital has been taken or destroyed.");
+  expect(winReason(rival, [rival, track(0, 2, true, true)], 10, reason)).toBe("Every rival's original capital has been taken or destroyed.");
   // The GameWon reason decides: a team over its target at the turn limit had not finished holding.
   expect(winReason(done, [done, track(1, 3, true)], 10, 'Ada held 10 of 10 VP for 10 turns')).toBe('You held the 10 VP target for 10 turns.');
   expect(winReason(done, [done, track(1, 3, true)], 10, 'Ada has the most VP (11) at the turn limit')).toBe('You had the most VP at the turn limit.');

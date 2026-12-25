@@ -20,6 +20,7 @@ mod unlocks;
 pub use reveals::Seen;
 pub use strips::strips;
 
+use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{
     RaceTeam, empire_name, final_race, is_score_game, plural_name, verb_for,
 };
@@ -1491,7 +1492,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 if plural { "are" } else { "is" }
             )
         } else if reason.contains("holds the last capital") {
-            format!("{name} won. Every rival's original capital has been taken or destroyed.")
+            "Every rival's original capital has been taken or destroyed.".into()
         } else if by_score {
             format!("{name} had the highest score after turn {turn}.")
         } else if reason.contains(" VP for ") && reason.contains(" held ") {
@@ -1521,7 +1522,11 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 let short = if winner_vp > vp && counted {
                     let gap = winner_vp - vp;
                     if score_game {
-                        format!(", {gap} short of their score")
+                        format!(
+                            ", {} {} short",
+                            thousands(gap),
+                            if gap == 1 { "point" } else { "points" }
+                        )
                     } else {
                         format!(", {gap} VP short")
                     }
@@ -2332,6 +2337,25 @@ mod tests {
         assert!(
             end.lines.iter().any(|l| l.contains(" finished 3rd, ")),
             "{end:?}"
+        );
+        assert!(
+            end.lines.iter().any(|l| l.ends_with(", 400 points short.")),
+            "{end:?}"
+        );
+        // As on the web: a comma in thousands, one point alone, and the last capital without the title's words again.
+        let lines = |view: &mut PlayerView, points| {
+            let p = view.players.iter_mut().find(|p| p.team == winner).unwrap();
+            p.score = vec![(ScorePart::Cities, 1, points)];
+            end_moment(view, None).lines
+        };
+        let short = |lines: Vec<String>, end| lines.iter().any(|l| l.ends_with(end));
+        assert!(short(lines(&mut view, 1700), ", 1,200 points short."));
+        assert!(short(lines(&mut view, 501), ", 1 point short."));
+        lines(&mut view, 900);
+        let end = end_moment(&view, Some("P1 holds the last capital"));
+        assert_eq!(
+            end.lines[0],
+            "Every rival's original capital has been taken or destroyed."
         );
         view.standings.iter_mut().for_each(|s| s.vp = 0);
         let end = end_moment(&view, None);
