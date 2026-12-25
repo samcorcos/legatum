@@ -2421,6 +2421,9 @@ export const useGame = create<State>((set, get) => {
         // After afterLoad, which starts this game's perf summary from zero.
         if (tMap !== null && tMapDone !== null) recordNewGameMs(tMapDone - tMap);
         if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);
+        // A watched game is not saved, but it is a new game too: under the last game's id, the title would hide that game's
+        // Continue, and Load an earlier turn would list its turns.
+        campaign = newCampaignId();
         const isObserver = get().observer.active;
         if (isObserver) {
           set({ rewinds: [], introSeats: [] });
@@ -2434,7 +2437,6 @@ export const useGame = create<State>((set, get) => {
         }
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
         const views = get().views;
-        campaign = newCampaignId();
         claimNewCampaignIfSignedIn(campaign);
         if (views) writeAutosave(client, views);
       } catch (e) {
