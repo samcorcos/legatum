@@ -76,7 +76,10 @@
 @media (max-height: 640px), (min-width: 700px) and (max-height: 1199px) {
   .siege-alerts { gap: 4px; padding: 4px 8px 0; margin-bottom: 3px; }
   .siege-card { position: relative; gap: 2px; padding: 4px 7px; }
-  .siege-head { flex-wrap: wrap; gap: 0 8px; min-height: 18px; }
+  /* The title and the attacker read as one sentence beside the seal, however long the city's name. */
+  .siege-card .siege-head { display: block; position: relative; min-height: 18px; padding-left: 26px; line-height: 1.15; }
+  .siege-card .siege-head .siege-mark { position: absolute; left: 0; top: 0; }
+  .siege-card .siege-head :is(.siege-title, .siege-empire) { display: inline; white-space: normal; }
   .siege-mark { width: 18px; height: 18px; }
   .siege-title { font-size: 15px; line-height: 1.15; }
   .siege-empire { display: inline; flex: none; color: var(--ink-2); font-size: 12px; line-height: 1.1; white-space: nowrap; }
