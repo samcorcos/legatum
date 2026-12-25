@@ -384,6 +384,9 @@ export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: 
   return seen;
 }
 
+/** An aircraft's status without its "needs orders", for a card that can send none (an online connection that is over). */
+export const withoutAsk = (status: string): string => status.replace(/^Needs orders · (.)/, (_, c: string) => c.toUpperCase()).replace(/ · needs orders$/, '');
+
 /** What one hangar aircraft can be told this turn, and which answer leads: the same rules for the desktop air card
  * (ui/AirWing.tsx) and the phone's air tray (mobile/trays/AirTray.tsx). `shown`: the picker open on it now. */
 export function airChoices(view: PlayerView, city: CityView, plane: AircraftView, orders: Order[], errors: { index: number; message?: string }[], held: Hold | undefined, shown: AirPick | null = null, observer = false) {

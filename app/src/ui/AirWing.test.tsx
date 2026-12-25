@@ -8,7 +8,7 @@ import { RemoteClient } from '../remote';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
-import { settleHealing } from '../airWing';
+import { settleHealing, withoutAsk } from '../airWing';
 import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
@@ -331,6 +331,9 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     act(() => useGame.setState({ net: { ...net, conn: 'closed' } }));
     expect(card(900).querySelectorAll('button.primary')).toHaveLength(0);
     expect(button(/^Strike/, card(900))).toBeTruthy();
+    // Nothing can be sent, so nothing asks for orders; what else the status said stays.
+    expect(container.textContent).not.toMatch(/needs orders/i);
+    expect([withoutAsk('Needs orders · no targets within 8 tiles'), withoutAsk('Healed to full · needs orders')]).toEqual(['No targets within 8 tiles', 'Healed to full']);
   });
 
   it('marks each strike target with the real relation: War, Peace, Alliance, and a War declared this turn', () => {

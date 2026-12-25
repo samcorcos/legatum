@@ -12,6 +12,7 @@ import { revealBelowStickyHead } from './cityPanelScroll';
 import { BreakdownTable, Icon } from './bits';
 import { Amount, Amounts } from './Amounts';
 import { Tip } from './Tip';
+import { useConnectionOver } from './turnLead';
 import {
   PRIOR_PURCHASE_PERCENT, buyChoice, buyIsPrimary, myCityBuy, priceLines, publicCityBuy,
   renameSeats, withBuy, withoutBuy,
@@ -25,6 +26,8 @@ export { buyChoice, buyIsPrimary };
 
 export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  // Once an online connection is over, the banner's Rejoin is the primary.
+  const quiet = useConnectionOver();
   const button = useRef<HTMLDivElement>(null);
   const buyable = !!myCityBuy(view, city) && !city.is_capital && !city.original_capital;
   // Opening a rival's buyable city: the buy button is the panel's primary, so bring it whole into view, below the sticky head.
@@ -50,7 +53,7 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
       </Tip>
       {choice.reason && !choice.queued && <p className="city-buy-why" role="note" data-testid="buy-city-why">{choice.reason}.</p>}
       <div ref={button} className="foreign-city-buttons">
-        <button className={`btn${choice.reason || choice.queued ? '' : ' primary'}`} data-testid="buy-city-offer"
+        <button className={`btn${choice.reason || choice.queued || quiet ? '' : ' primary'}`} data-testid="buy-city-offer"
           aria-pressed={choice.queued} disabled={!!choice.reason && !choice.queued} onClick={choice.queued ? undo : buyNow}>
           {choice.queued ? <><Icon name="ui-check" size={13} className="ui-mark" label="Queued" /> {label}</> : label}
         </button>

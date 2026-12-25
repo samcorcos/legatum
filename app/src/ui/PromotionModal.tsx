@@ -13,6 +13,7 @@ import type { VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
 import { Kbd } from './bits';
 import { closeTips } from './Tip';
+import { useConnectionOver } from './turnLead';
 import { UnitBadge } from './UnitAction';
 import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
@@ -76,6 +77,8 @@ export function PromotionModal() {
   const dismissed = useGame((s) => s.promotionModalDismissed[s.views?.[s.seat]?.me ?? -1]);
   const alarms = useGame(pendingAlarms);
   const set = useGame((s) => s.set);
+  // Once an online connection is over, the banner's Rejoin leads: the popup closes and comes back with the connection. The unit's card still offers the perks.
+  const connectionOver = useConnectionOver();
   const touch = useCoarsePointer();
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
@@ -94,6 +97,7 @@ export function PromotionModal() {
   const freeTechsPromptUp = freeTechsPending && freeTechsPrompted !== view?.turn;
 
   const up = !observerActive
+    && !connectionOver
     && !!view
     && !view.finished
     && alarms.length === 0

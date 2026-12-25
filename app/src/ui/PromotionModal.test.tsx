@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Cinematic } from '../celebrate/Cinematic';
 import { PromotionModal } from './PromotionModal';
 import { FixtureClient } from '../test/fixtureEngine';
+import { RemoteClient } from '../remote';
 import { useGame } from '../store';
 import { pendingDecisions } from '../turnFlow';
 import { setUnitOrder } from '../orders';
@@ -367,4 +368,21 @@ it('leaves focus on the film that mounts in the same update as promotion activat
 
   await act(async () => { skip.click(); });
   expect(document.activeElement).toBe(perk);
+});
+
+it("closes once an online connection is over, so the banner's Rejoin leads, and comes back with the connection", async () => {
+  const { view } = await makeFixture();
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'reconnecting' as const };
+  useGame.setState({ client: new RemoteClient(0, 'Ada'), net, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  const modal = () => container.querySelector('[data-testid="promotion-modal"]');
+  expect(modal()).not.toBeNull();
+  for (const conn of ['closed', 'taken'] as const) {
+    act(() => useGame.setState({ net: { ...net, conn } }));
+    expect(modal()).toBeNull();
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })); });
+    expect(useGame.getState().orders[0]).toEqual([]);
+  }
+  act(() => useGame.setState({ net: { ...net, conn: 'open' } }));
+  expect(modal()).not.toBeNull();
 });

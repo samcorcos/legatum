@@ -134,6 +134,7 @@ it('a doomed unit with a legal shot still asks, and its card leads with Ranged A
   act(() => useGame.setState({ client: new RemoteClient(0, 'Ada'), net }));
   expect(container.querySelectorAll('button.primary')).toHaveLength(0);
   expect([...container.querySelectorAll('button')].some((b) => b.textContent?.includes('Ranged Attack'))).toBe(true);
+  expect(container.textContent).not.toMatch(/needs orders/i);
 });
 
 it('with no legal shot a doomed Archer is skipped like any other unit', async () => {
