@@ -163,16 +163,15 @@ struct Cli {
     /// Rotate the Proxy's seat and faction in a balanced 64-game cycle.
     #[arg(long, requires = "proxy")]
     rotate_proxy: bool,
-    /// Policy: 2 for legacy combat, 4 for alliances, 5/6/7 for versioned human playbooks (opt-in).
-    /// Legacy proxy protocol version retained for a clear compatibility error.
+    /// Policy: 6 or 7 for versioned human playbooks (default 7).
+    /// Retired proxy protocol versions (2-5) return a clear compatibility error.
     #[arg(long, default_value_t = legatum_ai::PROXY_V7_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
     proxy_version: u32,
     /// Run a tuned opening in the Proxy harness for matched seeds, factions and telemetry.
     #[arg(long, requires = "proxy", conflicts_with = "proxy_version")]
     proxy_opening: Option<legatum_ai::openings::Opening>,
-    /// How Proxy benchmark games start: `war` (legacy all-war, as Proxy v2 was calibrated)
-    /// or `peace` (current diplomacy). Recorded in every report.
-    /// Defaults to Peace for v3/v4/v5/v6/v7, legacy all-war for v2.
+    /// How Proxy benchmark games start: `war` (legacy all-war) or `peace` (current diplomacy).
+    /// Recorded in every report. Defaults to Peace.
     #[arg(long, value_enum, requires = "proxy")]
     proxy_start: Option<proxy_benchmark::ProxyStart>,
     /// Barbarian camps (true/false). Default: on, except Proxy benchmarks, which stay
