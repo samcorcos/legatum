@@ -805,7 +805,7 @@ fn tactical_phases(
         held,
         &BTreeMap::new(),
         remember,
-        false,
+        remember,
         events,
     );
     if !plan.pillage.is_empty() {

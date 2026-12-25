@@ -714,15 +714,23 @@ impl Planner<'_> {
             .max()
             .unwrap_or(0);
         let force_keep_radius = base_force_max_dist.max(3);
+        let max_enemy_reach = prospective
+            .units
+            .iter()
+            .filter(|u| u.owner != me)
+            .map(|u| {
+                u.max_moves
+                    .max(1)
+                    .max(if u.ranged > 0 { u.range } else { 0 })
+            })
+            .max()
+            .unwrap_or(1);
+        let enemy_keep_radius = (force_keep_radius + max_enemy_reach + 1).max(4);
         let mut sim = prospective.clone_for_combat_sim_filtered(|u| {
             if u.owner == me {
-                return ids.contains(&u.id);
+                return ids.contains(&u.id) || u.pos.distance(city.pos) <= force_keep_radius + 1;
             }
-            let reach = u
-                .max_moves
-                .max(1)
-                .max(if u.ranged > 0 { u.range } else { 0 });
-            u.pos.distance(city.pos) <= (force_keep_radius + reach + 1).max(4)
+            u.pos.distance(city.pos) <= enemy_keep_radius
         });
         for (plane, _) in planes {
             if !sim.aircraft.iter().any(|a| a.id == plane.id) {

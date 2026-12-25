@@ -2376,6 +2376,7 @@ impl Planner<'_> {
     pub(crate) fn remove_own_unit(&mut self, id: legatum_core::UnitId) {
         self.ctx.own_units.retain(|u| u.id != id);
         self.local_defense_cache.borrow_mut().clear();
+        self.modernization_cache.borrow_mut().clear();
     }
 
     /// Own military power standing within 2 of a city.

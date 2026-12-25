@@ -1226,6 +1226,7 @@ pub fn apply_unit_orders(
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
+        let mut checked_path = false;
         let mut vision = None;
         for order in os.iter() {
             let Some(id) = order_unit(order) else {
@@ -1253,6 +1254,9 @@ pub fn apply_unit_orders(
                 continue;
             }
             let Some(u) = unit else {
+                if checked_path && view.is_none() {
+                    view = Some(crate::view::order_check_view(state, player));
+                }
                 disband(state, player, id, events);
                 vision = None;
                 continue;
@@ -1297,7 +1301,10 @@ pub fn apply_unit_orders(
                     stop_on_block,
                     ..
                 } => {
-                    let check = if check_known_path_fast(state, player, kind, pos, *to, path) {
+                    checked_path = true;
+                    let check = if view.is_none()
+                        && check_known_path_fast(state, player, kind, pos, *to, path)
+                    {
                         Ok(())
                     } else {
                         check_known_path(
@@ -1432,6 +1439,9 @@ pub fn apply_unit_orders(
                     }
                 }
                 Order::DisbandUnit { .. } => {
+                    if checked_path && view.is_none() {
+                        view = Some(crate::view::order_check_view(state, player));
+                    }
                     disband(state, player, id, events);
                     vision = None;
                 }
@@ -1478,6 +1488,9 @@ pub fn apply_unit_orders(
                     plan.pillage.push((player, id));
                 }
                 Order::UpgradeUnit { .. } => {
+                    if checked_path && view.is_none() {
+                        view = Some(crate::view::order_check_view(state, player));
+                    }
                     vision = None;
                     let gold = state.player(player).gold;
                     match check_upgrade(state, player, id, gold) {

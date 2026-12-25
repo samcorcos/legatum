@@ -940,120 +940,207 @@ fn precompute_foes(
 
 /// Reset a tactical arena scratch `GameState` to match `src` (with `dice_seed` set)
 /// while reusing heap allocations for `map.tiles`, `players`, `units`, and `cities`.
+/// Exhaustively destructures `GameState`, `Map`, and `Player` so newly added fields
+/// fail to compile until handled here.
 fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
-    dst.dice_seed = src.dice_seed;
-    dst.turn = src.turn;
-    dst.map.tiles.clone_from(&src.map.tiles);
-    dst.map.roaded = src.map.roaded;
-    dst.units.clone_from(&src.units);
-    dst.cities.clone_from(&src.cities);
-    dst.next_unit_id = src.next_unit_id;
-    dst.next_city_id = src.next_city_id;
-    dst.winner = src.winner;
-    dst.finished = src.finished;
-    dst.continued_after_victory = src.continued_after_victory;
-    if dst.wonders_discovered != src.wonders_discovered {
-        dst.wonders_discovered.clone_from(&src.wonders_discovered);
+    let GameState {
+        dice_seed: src_dice_seed,
+        wonders_discovered,
+        barbarians,
+        diplomacy,
+        setup: _,
+        turn,
+        map,
+        players,
+        units,
+        cities,
+        next_unit_id,
+        next_city_id,
+        winner,
+        finished,
+        continued_after_victory,
+        vp_holds,
+        era_firsts,
+        aircraft,
+        air_recons,
+        air_contacts,
+        history,
+    } = src;
+    let legatum_core::state::Map {
+        width: _,
+        height: _,
+        tiles,
+        road_hub,
+        roaded,
+        .. // crate-private `sight` cache is shared across clones of the arena map
+    } = map;
+    dst.dice_seed = *src_dice_seed;
+    dst.turn = *turn;
+    dst.map.tiles.clone_from(tiles);
+    dst.map.road_hub = *road_hub;
+    dst.map.roaded = *roaded;
+    dst.units.clone_from(units);
+    dst.cities.clone_from(cities);
+    dst.next_unit_id = *next_unit_id;
+    dst.next_city_id = *next_city_id;
+    dst.winner = *winner;
+    dst.finished = *finished;
+    dst.continued_after_victory = *continued_after_victory;
+    if dst.wonders_discovered != *wonders_discovered {
+        dst.wonders_discovered.clone_from(wonders_discovered);
     }
-    if dst.vp_holds != src.vp_holds {
-        dst.vp_holds.clone_from(&src.vp_holds);
+    if dst.vp_holds != *vp_holds {
+        dst.vp_holds.clone_from(vp_holds);
     }
-    if dst.era_firsts != src.era_firsts {
-        dst.era_firsts.clone_from(&src.era_firsts);
+    if dst.era_firsts != *era_firsts {
+        dst.era_firsts.clone_from(era_firsts);
     }
-    if dst.aircraft != src.aircraft {
-        dst.aircraft.clone_from(&src.aircraft);
+    if dst.aircraft != *aircraft {
+        dst.aircraft.clone_from(aircraft);
     }
-    if dst.air_recons != src.air_recons {
-        dst.air_recons.clone_from(&src.air_recons);
+    if dst.air_recons != *air_recons {
+        dst.air_recons.clone_from(air_recons);
     }
-    if dst.air_contacts != src.air_contacts {
-        dst.air_contacts.clone_from(&src.air_contacts);
+    if dst.air_contacts != *air_contacts {
+        dst.air_contacts.clone_from(air_contacts);
     }
-    if dst.history != src.history {
-        dst.history.clone_from(&src.history);
+    if dst.history != *history {
+        dst.history.clone_from(history);
     }
-    if dst.barbarians != src.barbarians {
-        dst.barbarians.clone_from(&src.barbarians);
+    if dst.barbarians != *barbarians {
+        dst.barbarians.clone_from(barbarians);
     }
-    if dst.diplomacy != src.diplomacy {
-        dst.diplomacy.clone_from(&src.diplomacy);
+    if dst.diplomacy != *diplomacy {
+        dst.diplomacy.clone_from(diplomacy);
     }
-    for (dp, sp) in dst.players.iter_mut().zip(&src.players) {
+    for (dp, sp) in dst.players.iter_mut().zip(players) {
         if !sp.alive && !dp.alive {
             continue;
         }
-        dp.alive = sp.alive;
-        dp.gold = sp.gold;
-        dp.science_stored = sp.science_stored;
-        dp.science_conversion = sp.science_conversion;
-        dp.researching = sp.researching;
-        dp.research_goal = sp.research_goal;
-        dp.techs = sp.techs.clone();
-        dp.ruins_explored = sp.ruins_explored;
-        dp.settlers_trained = sp.settlers_trained;
-        dp.military_purchases = sp.military_purchases;
-        dp.decadence_percent = sp.decadence_percent;
-        dp.fight = sp.fight;
-        dp.great_work_completed = sp.great_work_completed;
-        dp.great_work_holder = sp.great_work_holder;
-        dp.faction_goal_done = sp.faction_goal_done;
-        dp.faction_goal_reached_before = sp.faction_goal_reached_before;
-        dp.goal_holder = sp.goal_holder;
-        dp.hall_city = sp.hall_city;
-        dp.diwan_city = sp.diwan_city;
-        dp.colonia_city = sp.colonia_city;
-        dp.tomb_work = sp.tomb_work;
-        dp.tomb_turns = sp.tomb_turns;
-        dp.tomb_city = sp.tomb_city;
-        dp.scorched_earth_used = sp.scorched_earth_used;
-        dp.free_techs_pending = sp.free_techs_pending;
-        dp.free_techs_from = sp.free_techs_from;
-        dp.free_techs_captured = sp.free_techs_captured;
-        dp.free_techs_pool = sp.free_techs_pool.clone();
-        dp.veterans_retired = sp.veterans_retired;
-        dp.sakoku_turns = sp.sakoku_turns;
-        dp.goal_rule = sp.goal_rule;
-        dp.cities_bought = sp.cities_bought;
-        dp.wild_called_turn = sp.wild_called_turn;
-        if dp.explored != sp.explored {
-            dp.explored.clone_from(&sp.explored);
+        let legatum_core::state::Player {
+            id: _,
+            name: _,
+            faction: _,
+            team: _,
+            is_human: _,
+            alive,
+            gold,
+            science_stored,
+            science_conversion,
+            researching,
+            research_queue,
+            research_goal,
+            techs,
+            explored,
+            tile_memory,
+            observed_threats,
+            failed_city_sites,
+            campaigns,
+            ruins_explored,
+            settlers_trained,
+            military_purchases,
+            science_history,
+            power_history,
+            decadence_percent,
+            fight,
+            eras,
+            great_work_completed,
+            great_work_holder,
+            faction_goal_done,
+            faction_goal_reached_before,
+            goal_holder,
+            hall_city,
+            diwan_city,
+            colonia_city,
+            tomb_work,
+            tomb_turns,
+            tomb_city,
+            scorched_earth_used,
+            free_techs_pending,
+            free_techs_from,
+            free_techs_captured,
+            free_techs_pool,
+            veterans_retired,
+            sakoku_turns,
+            goal_rule,
+            supply,
+            treatise,
+            food_tribute,
+            levy,
+            cities_bought,
+            wild_called_turn,
+        } = sp;
+        dp.alive = *alive;
+        dp.gold = *gold;
+        dp.science_stored = *science_stored;
+        dp.science_conversion = *science_conversion;
+        dp.researching = *researching;
+        dp.research_goal = *research_goal;
+        dp.techs = techs.clone();
+        dp.ruins_explored = *ruins_explored;
+        dp.settlers_trained = *settlers_trained;
+        dp.military_purchases = *military_purchases;
+        dp.decadence_percent = *decadence_percent;
+        dp.fight = *fight;
+        dp.great_work_completed = *great_work_completed;
+        dp.great_work_holder = *great_work_holder;
+        dp.faction_goal_done = *faction_goal_done;
+        dp.faction_goal_reached_before = *faction_goal_reached_before;
+        dp.goal_holder = *goal_holder;
+        dp.hall_city = *hall_city;
+        dp.diwan_city = *diwan_city;
+        dp.colonia_city = *colonia_city;
+        dp.tomb_work = *tomb_work;
+        dp.tomb_turns = *tomb_turns;
+        dp.tomb_city = *tomb_city;
+        dp.scorched_earth_used = *scorched_earth_used;
+        dp.free_techs_pending = *free_techs_pending;
+        dp.free_techs_from = *free_techs_from;
+        dp.free_techs_captured = *free_techs_captured;
+        dp.free_techs_pool = free_techs_pool.clone();
+        dp.veterans_retired = *veterans_retired;
+        dp.sakoku_turns = *sakoku_turns;
+        dp.goal_rule = *goal_rule;
+        dp.cities_bought = *cities_bought;
+        dp.wild_called_turn = *wild_called_turn;
+        if dp.explored != *explored {
+            dp.explored.clone_from(explored);
         }
-        if dp.tile_memory != sp.tile_memory {
-            dp.tile_memory.clone_from(&sp.tile_memory);
+        if dp.tile_memory != *tile_memory {
+            dp.tile_memory.clone_from(tile_memory);
         }
-        if !dp.research_queue.is_empty() || !sp.research_queue.is_empty() {
-            dp.research_queue.clone_from(&sp.research_queue);
+        if !dp.research_queue.is_empty() || !research_queue.is_empty() {
+            dp.research_queue.clone_from(research_queue);
         }
-        if !dp.observed_threats.is_empty() || !sp.observed_threats.is_empty() {
-            dp.observed_threats.clone_from(&sp.observed_threats);
+        if !dp.observed_threats.is_empty() || !observed_threats.is_empty() {
+            dp.observed_threats.clone_from(observed_threats);
         }
-        if !dp.failed_city_sites.is_empty() || !sp.failed_city_sites.is_empty() {
-            dp.failed_city_sites.clone_from(&sp.failed_city_sites);
+        if !dp.failed_city_sites.is_empty() || !failed_city_sites.is_empty() {
+            dp.failed_city_sites.clone_from(failed_city_sites);
         }
-        if !dp.campaigns.is_empty() || !sp.campaigns.is_empty() {
-            dp.campaigns.clone_from(&sp.campaigns);
+        if !dp.campaigns.is_empty() || !campaigns.is_empty() {
+            dp.campaigns.clone_from(campaigns);
         }
-        if !dp.science_history.is_empty() || !sp.science_history.is_empty() {
-            dp.science_history.clone_from(&sp.science_history);
+        if !dp.science_history.is_empty() || !science_history.is_empty() {
+            dp.science_history.clone_from(science_history);
         }
-        if !dp.power_history.is_empty() || !sp.power_history.is_empty() {
-            dp.power_history.clone_from(&sp.power_history);
+        if !dp.power_history.is_empty() || !power_history.is_empty() {
+            dp.power_history.clone_from(power_history);
         }
-        if !dp.eras.is_empty() || !sp.eras.is_empty() {
-            dp.eras.clone_from(&sp.eras);
+        if !dp.eras.is_empty() || !eras.is_empty() {
+            dp.eras.clone_from(eras);
         }
-        if !dp.supply.is_empty() || !sp.supply.is_empty() {
-            dp.supply.clone_from(&sp.supply);
+        if !dp.supply.is_empty() || !supply.is_empty() {
+            dp.supply.clone_from(supply);
         }
-        if dp.treatise != sp.treatise {
-            dp.treatise.clone_from(&sp.treatise);
+        if dp.treatise != *treatise {
+            dp.treatise.clone_from(treatise);
         }
-        if dp.food_tribute != sp.food_tribute {
-            dp.food_tribute.clone_from(&sp.food_tribute);
+        if dp.food_tribute != *food_tribute {
+            dp.food_tribute.clone_from(food_tribute);
         }
-        if dp.levy != sp.levy {
-            dp.levy.clone_from(&sp.levy);
+        if dp.levy != *levy {
+            dp.levy.clone_from(levy);
         }
     }
     debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");

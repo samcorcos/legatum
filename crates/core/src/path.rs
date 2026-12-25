@@ -310,24 +310,6 @@ fn build_terrain_regions(
     }
 }
 
-/// Standalone check whether `to` is reachable from `from` over passable terrain.
-pub fn terrain_connected(map: &Map, from: Hex, to: Hex, can_embark: bool) -> bool {
-    let (Some(start), Some(goal)) = (map.index(from), map.index(to)) else {
-        return false;
-    };
-    if start == goal {
-        return true;
-    }
-    let goal_cls = terrain_class(&map.tiles[goal]);
-    if goal_cls == 0 || (goal_cls == 2 && !can_embark) {
-        return false;
-    }
-    if from.distance(to) == 1 {
-        return true;
-    }
-    TerrainRegions::new(map).connected(map, from, to, can_embark)
-}
-
 #[inline]
 fn grid_index(width: i32, height: i32, hex: Hex) -> Option<usize> {
     let (c, r) = hex.to_offset();

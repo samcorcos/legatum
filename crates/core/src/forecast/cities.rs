@@ -46,84 +46,162 @@ pub(crate) struct CityForecasts {
 /// Slim `GameState` copy for `forecast_cities`: keeps every field read by `cities::grow`,
 /// `cities::spawn_tile`, `cities::produce`, `economy::upkeep*`, and `cities::bankruptcy_victim`,
 /// while leaving multi-megabyte fog/history buffers (`tile_memory`, `explored`, `observed_threats`,
-/// `campaigns`, `history`) empty.
+/// `campaigns`, `history`) empty. Exhaustively destructures `GameState` and `Player` so newly
+/// added fields must be classified at compile time.
 fn clone_for_city_forecast(state: &GameState) -> GameState {
-    let players = state
-        .players
+    let GameState {
+        dice_seed,
+        wonders_discovered,
+        barbarians,
+        diplomacy,
+        setup,
+        turn,
+        map,
+        players,
+        units,
+        cities,
+        next_unit_id,
+        next_city_id,
+        winner,
+        finished,
+        continued_after_victory,
+        vp_holds,
+        era_firsts,
+        aircraft,
+        air_recons: _,
+        air_contacts: _,
+        history: _,
+    } = state;
+    let players = players
         .iter()
-        .map(|p| crate::state::Player {
-            id: p.id,
-            name: String::new(),
-            faction: p.faction,
-            team: p.team,
-            is_human: p.is_human,
-            alive: p.alive,
-            gold: p.gold,
-            science_stored: p.science_stored,
-            science_conversion: p.science_conversion,
-            researching: p.researching,
-            research_queue: Vec::new(),
-            research_goal: p.research_goal,
-            techs: p.techs.clone(),
-            explored: crate::bitset::BitSet::new(0),
-            tile_memory: Vec::new(),
-            observed_threats: Vec::new(),
-            failed_city_sites: Default::default(),
-            campaigns: Default::default(),
-            ruins_explored: p.ruins_explored,
-            settlers_trained: p.settlers_trained,
-            military_purchases: p.military_purchases,
-            science_history: Vec::new(),
-            power_history: Vec::new(),
-            decadence_percent: p.decadence_percent,
-            fight: p.fight,
-            eras: p.eras.clone(),
-            great_work_completed: p.great_work_completed,
-            great_work_holder: p.great_work_holder,
-            faction_goal_done: p.faction_goal_done,
-            faction_goal_reached_before: p.faction_goal_reached_before,
-            goal_holder: p.goal_holder,
-            hall_city: p.hall_city,
-            diwan_city: p.diwan_city,
-            colonia_city: p.colonia_city,
-            tomb_work: p.tomb_work,
-            tomb_turns: p.tomb_turns,
-            tomb_city: p.tomb_city,
-            scorched_earth_used: p.scorched_earth_used,
-            free_techs_pending: p.free_techs_pending,
-            free_techs_from: p.free_techs_from,
-            free_techs_captured: p.free_techs_captured,
-            free_techs_pool: p.free_techs_pool.clone(),
-            veterans_retired: p.veterans_retired,
-            sakoku_turns: p.sakoku_turns,
-            goal_rule: p.goal_rule,
-            supply: p.supply.clone(),
-            treatise: p.treatise,
-            food_tribute: p.food_tribute,
-            levy: p.levy.clone(),
-            cities_bought: p.cities_bought,
-            wild_called_turn: p.wild_called_turn,
+        .map(|p| {
+            let crate::state::Player {
+                id,
+                name: _,
+                faction,
+                team,
+                is_human,
+                alive,
+                gold,
+                science_stored,
+                science_conversion,
+                researching,
+                research_queue: _,
+                research_goal,
+                techs,
+                explored: _,
+                tile_memory: _,
+                observed_threats: _,
+                failed_city_sites: _,
+                campaigns: _,
+                ruins_explored,
+                settlers_trained,
+                military_purchases,
+                science_history: _,
+                power_history: _,
+                decadence_percent,
+                fight,
+                eras,
+                great_work_completed,
+                great_work_holder,
+                faction_goal_done,
+                faction_goal_reached_before,
+                goal_holder,
+                hall_city,
+                diwan_city,
+                colonia_city,
+                tomb_work,
+                tomb_turns,
+                tomb_city,
+                scorched_earth_used,
+                free_techs_pending,
+                free_techs_from,
+                free_techs_captured,
+                free_techs_pool,
+                veterans_retired,
+                sakoku_turns,
+                goal_rule,
+                supply,
+                treatise,
+                food_tribute,
+                levy,
+                cities_bought,
+                wild_called_turn,
+            } = p;
+            crate::state::Player {
+                id: *id,
+                name: String::new(),
+                faction: *faction,
+                team: *team,
+                is_human: *is_human,
+                alive: *alive,
+                gold: *gold,
+                science_stored: *science_stored,
+                science_conversion: *science_conversion,
+                researching: *researching,
+                research_queue: Vec::new(),
+                research_goal: *research_goal,
+                techs: techs.clone(),
+                explored: crate::bitset::BitSet::new(0),
+                tile_memory: Vec::new(),
+                observed_threats: Vec::new(),
+                failed_city_sites: Default::default(),
+                campaigns: Default::default(),
+                ruins_explored: *ruins_explored,
+                settlers_trained: *settlers_trained,
+                military_purchases: *military_purchases,
+                science_history: Vec::new(),
+                power_history: Vec::new(),
+                decadence_percent: *decadence_percent,
+                fight: *fight,
+                eras: eras.clone(),
+                great_work_completed: *great_work_completed,
+                great_work_holder: *great_work_holder,
+                faction_goal_done: *faction_goal_done,
+                faction_goal_reached_before: *faction_goal_reached_before,
+                goal_holder: *goal_holder,
+                hall_city: *hall_city,
+                diwan_city: *diwan_city,
+                colonia_city: *colonia_city,
+                tomb_work: *tomb_work,
+                tomb_turns: *tomb_turns,
+                tomb_city: *tomb_city,
+                scorched_earth_used: *scorched_earth_used,
+                free_techs_pending: *free_techs_pending,
+                free_techs_from: *free_techs_from,
+                free_techs_captured: *free_techs_captured,
+                free_techs_pool: free_techs_pool.clone(),
+                veterans_retired: *veterans_retired,
+                sakoku_turns: *sakoku_turns,
+                goal_rule: *goal_rule,
+                supply: supply.clone(),
+                treatise: *treatise,
+                food_tribute: *food_tribute,
+                levy: levy.clone(),
+                cities_bought: *cities_bought,
+                wild_called_turn: *wild_called_turn,
+            }
         })
         .collect();
     GameState {
-        dice_seed: state.dice_seed,
-        wonders_discovered: state.wonders_discovered.clone(),
-        barbarians: state.barbarians.clone(),
-        diplomacy: state.diplomacy.clone(),
-        setup: state.setup.clone(),
-        turn: state.turn,
-        map: state.map.clone(),
+        dice_seed: *dice_seed,
+        wonders_discovered: wonders_discovered.clone(),
+        barbarians: barbarians.clone(),
+        diplomacy: diplomacy.clone(),
+        setup: setup.clone(),
+        turn: *turn,
+        map: map.clone(),
         players,
-        units: state.units.clone(),
-        cities: state.cities.clone(),
-        next_unit_id: state.next_unit_id,
-        next_city_id: state.next_city_id,
-        winner: state.winner,
-        finished: state.finished,
-        continued_after_victory: state.continued_after_victory,
-        vp_holds: Default::default(),
-        era_firsts: state.era_firsts.clone(),
-        aircraft: state.aircraft.clone(),
+        units: units.clone(),
+        cities: cities.clone(),
+        next_unit_id: *next_unit_id,
+        next_city_id: *next_city_id,
+        winner: *winner,
+        finished: *finished,
+        continued_after_victory: *continued_after_victory,
+        vp_holds: vp_holds.clone(),
+        era_firsts: era_firsts.clone(),
+        aircraft: aircraft.clone(),
         air_recons: Vec::new(),
         air_contacts: Default::default(),
         history: Default::default(),
@@ -136,6 +214,15 @@ pub(crate) fn forecast_cities(
     state: &GameState,
     me: PlayerId,
     income: &PlayerIncome,
+) -> CityForecasts {
+    forecast_cities_with_clone(state, me, income, clone_for_city_forecast)
+}
+
+fn forecast_cities_with_clone(
+    state: &GameState,
+    me: PlayerId,
+    income: &PlayerIncome,
+    clone_state: fn(&GameState) -> GameState,
 ) -> CityForecasts {
     // Most views need no copy. Reuse the actual growth/production rules on a slim private copy
     // only when a unit has enough production to complete during the next city phase.
@@ -161,7 +248,7 @@ pub(crate) fn forecast_cities(
         if city.production_stored + yields.production < cost {
             continue;
         }
-        let sim = owned_sim.get_or_insert_with(|| clone_for_city_forecast(state));
+        let sim = owned_sim.get_or_insert_with(|| clone_state(state));
         let mut events = Vec::new();
         cities::grow(sim, city.id, yields.food, &mut events);
         let grown = &sim.cities[&city.id];
@@ -217,7 +304,7 @@ pub(crate) fn forecast_cities(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{GameSetup, new_game};
+    use crate::{GameSetup, UnitKind, new_game};
 
     #[test]
     fn clone_for_city_forecast_preserves_city_and_bankruptcy_forecasts() {
@@ -225,25 +312,34 @@ mod tests {
         setup.players.truncate(4);
         let mut state = new_game(&setup);
         crate::visibility::update_explored(&mut state);
+        // Stage a completing unit and a VP hold so forecast_cities actually triggers the clone path.
+        state.vp_holds.insert(crate::TeamId(2), 1);
+        for city in state.cities.values_mut() {
+            city.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            });
+            city.production_stored = 500;
+        }
+        for p in &mut state.players {
+            p.gold = -1;
+        }
         for p in &state.players {
             let income = economy::player_income(&state, p.id);
-            let full = state.clone();
-            let slim = clone_for_city_forecast(&state);
-            let a = forecast_cities(&slim, p.id, &income);
-            let b = forecast_cities(&full, p.id, &income);
+            let slim = forecast_cities_with_clone(&state, p.id, &income, clone_for_city_forecast);
+            let full = forecast_cities_with_clone(&state, p.id, &income, GameState::clone);
             assert_eq!(
-                a.bankruptcy, b.bankruptcy,
+                slim.bankruptcy, full.bankruptcy,
                 "bankruptcy mismatch for {:?}",
                 p.id
             );
-            assert_eq!(a.stalls, b.stalls, "stalls mismatch for {:?}", p.id);
+            assert_eq!(slim.stalls, full.stalls, "stalls mismatch for {:?}", p.id);
             assert_eq!(
-                a.production_costs, b.production_costs,
+                slim.production_costs, full.production_costs,
                 "production_costs mismatch for {:?}",
                 p.id
             );
             assert_eq!(
-                a.military_units, b.military_units,
+                slim.military_units, full.military_units,
                 "military_units mismatch for {:?}",
                 p.id
             );

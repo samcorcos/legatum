@@ -898,14 +898,31 @@ pub(crate) fn update_explored_and_seen_incremental(
     public_map_dirty: bool,
     prev_seen: Option<&BTreeMap<TeamId, BitSet>>,
 ) -> Option<BTreeMap<TeamId, BitSet>> {
+    struct CityIdxScratch {
+        idx: Vec<u32>,
+        dirty: Vec<usize>,
+    }
     thread_local! {
-        static CITY_IDX: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
+        static CITY_IDX: std::cell::RefCell<CityIdxScratch> = const {
+            std::cell::RefCell::new(CityIdxScratch {
+                idx: Vec::new(),
+                dirty: Vec::new(),
+            })
+        };
     }
     let map_len = state.map.len();
     let mut city_ids: Vec<crate::types::CityId> = Vec::with_capacity(state.cities.len());
-    let mut city_tiles: Vec<usize> = Vec::with_capacity(state.cities.len());
     CITY_IDX.with(|cell| {
-        let mut city_idx = cell.borrow_mut();
+        let mut scratch = cell.borrow_mut();
+        let CityIdxScratch {
+            idx: city_idx,
+            dirty: city_tiles,
+        } = &mut *scratch;
+        for i in city_tiles.drain(..) {
+            if i < city_idx.len() {
+                city_idx[i] = u32::MAX;
+            }
+        }
         if city_idx.len() < map_len {
             city_idx.resize(map_len, u32::MAX);
         }
@@ -1051,7 +1068,7 @@ pub(crate) fn update_explored_and_seen_incremental(
                     for i in seen.iter_ones_not_in(prev) {
                         update_visible_tile(player, i);
                     }
-                    for &i in &city_tiles {
+                    for &i in city_tiles.iter() {
                         if seen.get(i) {
                             update_visible_tile(player, i);
                         }
@@ -1112,7 +1129,7 @@ pub(crate) fn update_explored_and_seen_incremental(
                 out.insert(team, seen.into_owned());
             }
         }
-        for &i in &city_tiles {
+        for i in city_tiles.drain(..) {
             city_idx[i] = u32::MAX;
         }
         // First contact is permanent: an Alliance needs it (`diplomacy::check_order`).
