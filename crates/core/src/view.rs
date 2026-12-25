@@ -3465,21 +3465,12 @@ fn build_player_view(
                 state.setup.rule_experiments,
                 state.era_of(c.owner),
             );
-            observed.great_works = c
-                .buildings
-                .iter()
-                .copied()
-                .filter(|building| data::is_great_work(*building))
-                .collect();
             observed.walls_breached = observation
                 .walls_breached_by
                 .is_some_and(|by| state.team_of(by) == team);
             observed.occupation_lock = (vis || c.owner == me)
                 .then(|| crate::rules::occupation::entering_lock(state, me, c))
                 .flatten();
-            observed.original_capital = c.original_capital;
-            observed.original_capital_of = observed.original_capital.then_some(c.founder);
-            observed.founder = Some(c.founder);
             observed.greece_captive_tech =
                 crate::rules::battle::greece_captive_available(state, c.id, me);
             observed.greece_captive_at_risk = c.owner == me
@@ -3490,42 +3481,7 @@ fn build_player_view(
             observed.revenue_office_upkeep_savings = (c.owner == me)
                 .then(|| economy::revenue_office_upkeep_savings(state, c))
                 .filter(|savings| *savings > 0);
-            observed.walls_building = matches!(
-                c.producing,
-                Some(ProductionItem::Building {
-                    building: BuildingKind::Walls | BuildingKind::UpgradeWalls
-                })
-            );
-            observed.constantinople_walls = c.has_constantinople_walls();
-            observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
-            if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
-                let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
-                let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
-                    .clamp(0, 1000) as u16;
-                observed.construction = Some(ConstructionView {
-                    building,
-                    tile,
-                    stage: if progress >= 750 {
-                        3
-                    } else if progress >= 400 {
-                        2
-                    } else if progress >= 100 {
-                        1
-                    } else {
-                        0
-                    },
-                    progress,
-                });
-            }
-            if vis
-                && state.player(c.owner).faction == Faction::Switzerland
-                && !data::no_gold_rules(
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.player(me).faction,
-                )
-            {
-                observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
-            }
+            add_city_facts(state, me, c, vis, &mut observed);
             observed
         })
         .collect();
@@ -3857,6 +3813,63 @@ fn build_player_view(
     }
 }
 
+/// The facts about a city that the player's view and the observer's both show, `visible` or
+/// remembered: its Great Works, who founded it, the Walls and wonder it is building, and what
+/// taking it from Switzerland pays `me`.
+fn add_city_facts(
+    state: &GameState,
+    me: PlayerId,
+    c: &City,
+    visible: bool,
+    observed: &mut CityView,
+) {
+    observed.great_works = c
+        .buildings
+        .iter()
+        .copied()
+        .filter(|building| data::is_great_work(*building))
+        .collect();
+    observed.original_capital = c.original_capital;
+    observed.original_capital_of = observed.original_capital.then_some(c.founder);
+    observed.founder = Some(c.founder);
+    observed.walls_building = matches!(
+        c.producing,
+        Some(ProductionItem::Building {
+            building: BuildingKind::Walls | BuildingKind::UpgradeWalls
+        })
+    );
+    observed.constantinople_walls = c.has_constantinople_walls();
+    observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
+    if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
+        let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
+        let progress =
+            ((c.production_stored.max(0) as i64 * 1000) / cost as i64).clamp(0, 1000) as u16;
+        observed.construction = Some(ConstructionView {
+            building,
+            tile,
+            stage: if progress >= 750 {
+                3
+            } else if progress >= 400 {
+                2
+            } else if progress >= 100 {
+                1
+            } else {
+                0
+            },
+            progress,
+        });
+    }
+    if visible
+        && state.player(c.owner).faction == Faction::Switzerland
+        && !data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(me).faction,
+        )
+    {
+        observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
+    }
+}
+
 /// Omniscient view for AI-vs-AI observer mode (anchored on seat 0).
 pub fn observer_view(state: &GameState) -> PlayerView {
     observer_view_for(state, PlayerId(0))
@@ -3962,51 +3975,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 state.setup.rule_experiments,
                 state.era_of(c.owner),
             );
-            observed.great_works = c
-                .buildings
-                .iter()
-                .copied()
-                .filter(|building| data::is_great_work(*building))
-                .collect();
             observed.walls_breached = c.walls_breached_by.is_some();
-            observed.original_capital = c.original_capital;
-            observed.original_capital_of = observed.original_capital.then_some(c.founder);
-            observed.founder = Some(c.founder);
-            observed.walls_building = matches!(
-                c.producing,
-                Some(ProductionItem::Building {
-                    building: BuildingKind::Walls | BuildingKind::UpgradeWalls
-                })
-            );
-            observed.constantinople_walls = c.has_constantinople_walls();
-            observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
-            if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
-                let cost = economy::city_production_cost(state, c, c.producing.unwrap()).max(1);
-                let progress = ((c.production_stored.max(0) as i64 * 1000) / cost as i64)
-                    .clamp(0, 1000) as u16;
-                observed.construction = Some(ConstructionView {
-                    building,
-                    tile,
-                    stage: if progress >= 750 {
-                        3
-                    } else if progress >= 400 {
-                        2
-                    } else if progress >= 100 {
-                        1
-                    } else {
-                        0
-                    },
-                    progress,
-                });
-            }
-            if state.player(c.owner).faction == Faction::Switzerland
-                && !data::no_gold_rules(
-                    state.setup.rule_experiments.faction_rules_off,
-                    state.player(perspective).faction,
-                )
-            {
-                observed.capture_bounty = Some(crate::economy::swiss_capture_bounty(state, c));
-            }
+            add_city_facts(state, perspective, c, true, &mut observed);
             observed
         })
         .collect();
