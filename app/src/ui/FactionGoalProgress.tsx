@@ -28,7 +28,7 @@ export function FactionGoalProgressLine({ view }: { view: PlayerView }) {
   const name = FACTION_GOAL[me.faction].name;
   const label = cappedGoalLabel(p.label);
   const progressLabel = me.faction === 'Byzantium'
-    ? label.replace(/^The Walls of Constantinople stand in .+$/, 'Standing').replace(/^The Walls of Constantinople are not built$/, 'Not built')
+    ? label.replace(/^The Walls of Constantinople stand in .+$/, 'Standing')
     : label;
   return <Tip className="faction-goal-progress" content={<><b>{name}</b><p>{factionGoalRule(me.faction)}.</p><p>{progressLabel} · {factionGoalTerms(me.faction)}</p></>}>
     <span><b>{name}</b> · {progressLabel}</span>

@@ -176,6 +176,22 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await expect(unitTray.locator('[data-advisor-action="promote"]')).toHaveCount(0);
   });
 
+  test('Rename opens on the start of a long name, all of it selected', async ({ page }) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    const [unit] = (await state(page)).promotable;
+    await page.evaluate((id) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, units: v.units.map((u) => (u.id === id ? { ...u, level: 3, name: 'Wardens of Constantinople', promotion_choices: null } : u)) } : v)) });
+      store.getState().select({ kind: 'unit', id: id! }, true);
+    }, unit);
+    await page.getByTestId('mobile-unit-tray').locator('[data-advisor-action="more"]').tap();
+    await page.getByTestId('unit-rename-btn').tap();
+    const field = page.getByTestId('unit-rename-input');
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((i: HTMLInputElement) => ({ left: i.scrollLeft, picked: i.value.slice(i.selectionStart!, i.selectionEnd!) }))).toEqual({ left: 0, picked: 'Wardens of Constantinople' });
+  });
+
   test('More opens the unit page: record, name, rules; nothing sideways and every control a 44 px target', async ({ page }) => {
     test.setTimeout(150_000);
     await openLate(page);

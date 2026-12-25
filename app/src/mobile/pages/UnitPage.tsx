@@ -63,7 +63,6 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
 
   // The rules text: what the unit is for, its class, then whatever is true of it where it stands now.
   const notes: string[] = [];
-  if (!m.mine && m.teammate) notes.push(`Commanded by ${m.owner?.name}.`);
   notes.push(m.stats.blurb);
   if (unit.siege || builtInSiege(unit.kind as UnitKind)) notes.push(siegeNote(view, unit));
   if (firesIndirect(unit.kind)) notes.push(ARTILLERY_HEADLINE);
@@ -94,7 +93,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-unit-page" role="dialog" aria-label={name} data-testid="unit-page" data-game-overlay="" data-dismissible="unit-page">
       <header className="m-unit-head">
-        {art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
+        {/* While you type a name, its field takes the picture's room. */}
+        {editing ? null : art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
         <span className="m-unit-who">
           {editing ? (
             <form className="m-rename" data-testid="unit-rename-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
