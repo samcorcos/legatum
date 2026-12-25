@@ -4,8 +4,10 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
+#[cfg(feature = "browser")]
 pub mod client;
 pub mod history;
+#[cfg(feature = "browser")]
 pub mod host;
 pub mod json;
 pub mod rusher;
@@ -1015,6 +1017,7 @@ impl Game {
 /// given the offer's `gold_per_turn` (positive: `from` pays it).
 /// Reads only `to`'s fogged `PlayerView`; a human `to` gives "not acceptable". Shared by the local
 /// engine and the online host (`deal_quote`), so both give the same answer.
+#[cfg(feature = "browser")]
 pub(crate) fn suggest_deal(
     session: &Session,
     from_id: PlayerId,
@@ -1525,23 +1528,6 @@ impl Game {
         }))
     }
 
-    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
-    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
-    /// as `{"m": "reach_all"}` and the like (`client.rs`).
-    pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| client::client_call(view_json, request_json)))
-    }
-
-    /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
-    pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::lobby::lobby_call(request_json)))
-    }
-
-    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
-    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::music::music_call(request_json)))
-    }
-
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
     pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
@@ -1883,6 +1869,27 @@ impl Game {
     /// Returns the per-turn hashes as a JSON array of decimal strings, or an error on mismatch.
     pub fn replay_tape(tape_json: &str) -> Result<String, BindErr> {
         js(guard(|| replay_tape_json(tape_json)))
+    }
+}
+
+#[cfg(feature = "browser")]
+#[wasm_bindgen]
+impl Game {
+    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
+    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
+    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| client::client_call(view_json, request_json)))
+    }
+
+    /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
+    pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::lobby::lobby_call(request_json)))
+    }
+
+    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
+    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::music::music_call(request_json)))
     }
 }
 

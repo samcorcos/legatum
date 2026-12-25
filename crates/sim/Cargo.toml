@@ -15,15 +15,20 @@ serde_json.workspace = true
 rayon.workspace = true
 clap.workspace = true
 # Shared game loop (Session), tape format and save JSON, so native and WASM run the same code.
-legatum-wasm = { path = "../wasm" }
+# Disable the `browser` feature so headless sim builds skip compiling `legatum-client`.
+legatum-wasm = { path = "../wasm", default-features = false }
 legatum-archive = { path = "../archive" }
 legatum-analysis = { path = "../analysis" }
-legatum-rl = { path = "../rl" }
 flate2 = "1"
 # Faster allocator for the native simulator only (the engine allocates heavily); WASM and the
 # app keep the system allocator. Allocation never affects results.
 mimalloc = { version = "0.1", default-features = false }
 libc = "0.2"
+
+[dev-dependencies]
+# Only used by `examples/export_bc_shards.rs`; keep out of `[dependencies]` so `legatum-sim`
+# builds do not compile and link the `legatum-rl` cdylib.
+legatum-rl = { path = "../rl" }
 
 # These examples contain unit tests; include them in `cargo test --workspace`.
 [[example]]
