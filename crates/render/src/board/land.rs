@@ -1,0 +1,1174 @@
+//! The lie of the land: a height, and a share of bare rock, for every map unit the seat knows. Everything that stands,
+//! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
+use super::packets::{Known, Sight};
+use super::peaks::Mountain;
+use super::relief::{Hill, REACH, smooth, swell};
+use super::wonders::{self, Shapes};
+use crate::{geom, noise};
+use legatum_core::{types::Terrain, wonders::Wonder};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Units of land kept beyond the outermost middles.
+pub const MARGIN: f32 = 48.;
+/// The sea lies this high.
+pub const SEA: f32 = -1.4;
+/// The banks of every river, and its water. The channel is shallow, or a low view would lose the water behind its bank.
+pub const BANK: f32 = 4.4;
+const WATER: f32 = BANK - 0.86;
+/// What a place far from any water has (`Shores::at`).
+const DRY: [f32; 3] = [16., 99., 0.];
+/// Heights are worked out in squares of this many samples.
+const CHUNK: usize = 16;
+/// The land is worked out this far round every known hex's middle: past its corners, and past what the paint looks at.
+const NEAR: f32 = 44.;
+/// A new hex moves land this far from its middle: a river asks for its source's neighbours (`springs`).
+const FAR: f32 = 54.;
+/// The height kept beyond that, and under a wonder. It is about that of open ground, so that no slope shows from far off
+/// where the known land ends.
+pub const OPEN: f32 = 4.3;
+
+/// A part of the map: left, top, right and bottom.
+pub type Rect = [f32; 4];
+
+pub fn around(tile: u32, width: i32, reach: f32) -> Rect {
+    let [x, y] = geom::center(tile as i32 % width, tile as i32 / width);
+    [x - reach, y - reach, x + reach, y + reach]
+}
+
+/// The painted map's shores and rivers, two units to a texel (app/src/map/shoreField.ts).
+#[derive(Default)]
+struct Shores {
+    size: [usize; 2],
+    /// Distance inland, distance inside a river's bank, and half the river's width.
+    texels: Vec<[u8; 3]>,
+}
+
+impl Shores {
+    /// How far inland a place lies, how far from the water of a river, less than 0 in it, and how near its source, where
+    /// it is thin, from 0 to 1.
+    fn at(&self, x: f32, y: f32) -> [f32; 3] {
+        if self.texels.is_empty() {
+            return DRY;
+        }
+        let w = self.size[0];
+        let [u, v] = self.texel(x, y);
+        let (i, j) = (u as usize, v as usize);
+        let at = |k: usize, i: usize, j: usize| f32::from(self.texels[j * w + i][k]);
+        let mix = |k| {
+            let row = |j| at(k, i, j) + (at(k, i + 1, j) - at(k, i, j)) * u.fract();
+            row(j) + (row(j + 1) - row(j)) * v.fract()
+        };
+        let inland = (mix(0) - 128.) / 8.;
+        let half = mix(2) / 32.;
+        if half == 0. {
+            return [inland, DRY[1], 0.];
+        }
+        // The board's rivers are a little wider than the painted map's (`from_river` in ground.wgsl).
+        let wide = (1.2 * half).max(0.75 + 1.41 * smooth(0.45, 1.25, half));
+        [
+            inland,
+            half - wide - (mix(1) - 128.) / 16.,
+            1. - smooth(0.6, 0.95, half),
+        ]
+    }
+
+    fn texel(&self, x: f32, y: f32) -> [f32; 2] {
+        let [w, h] = self.size.map(|n| n as f32 - 1.001);
+        [
+            ((x + geom::HEX_W / 2.) / 2. - 0.5).clamp(0., w),
+            ((y + geom::HEX_SIZE) / 2. - 0.5).clamp(0., h),
+        ]
+    }
+
+    /// Whether no water comes near enough to a part of the map to change its height.
+    fn dry(&self, [x0, y0, x1, y1]: Rect) -> bool {
+        if self.texels.is_empty() {
+            return true;
+        }
+        let ([i0, j0], [i1, j1]) = (self.texel(x0, y0), self.texel(x1, y1));
+        let dry = |t: &[u8; 3]| t[0] >= 128 + 8 * 7 && t[2] == 0;
+        (j0 as usize..=j1 as usize + 1).all(|j| {
+            let row = j * self.size[0];
+            self.texels[row + i0 as usize..=row + i1 as usize + 1]
+                .iter()
+                .all(dry)
+        })
+    }
+}
+
+/// Ground made level for a town or a land work.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Yard {
+    pub middles: Vec<[f32; 2]>,
+    /// Level this near to a middle, and as the land lies beyond the second.
+    pub reach: [f32; 2],
+    /// It lies at least this high.
+    pub least: f32,
+}
+
+impl Yard {
+    pub fn town(tile: u32, width: i32) -> Self {
+        Self {
+            middles: vec![geom::center(tile as i32 % width, tile as i32 / width)],
+            reach: [28., 40.],
+            least: 0.,
+        }
+    }
+
+    /// Under a wonder, wide enough for the road round it. On a hill or a mountain it is a terrace.
+    pub fn wonder(tile: u32, width: i32, terrain: Terrain) -> Self {
+        let raised = matches!(terrain, Terrain::Hills | Terrain::Mountains);
+        Self {
+            reach: [30.5, 40.],
+            least: if raised { OPEN + 7.2 } else { 0. },
+            ..Self::town(tile, width)
+        }
+    }
+
+    /// The middles that change anything in a part, from the top down.
+    fn near(&self, [x0, y0, x1, y1]: Rect) -> Vec<[f32; 2]> {
+        let far = self.reach[1];
+        let near =
+            |[x, y]: &[f32; 2]| *x > x0 - far && *x < x1 + far && *y > y0 - far && *y < y1 + far;
+        let mut middles: Vec<_> = self.middles.iter().copied().filter(near).collect();
+        middles.sort_by(|a, b| a[1].total_cmp(&b[1]));
+        middles
+    }
+
+    /// Those of `near` that change anything in a row. A work covers dozens of places, and only a few of them reach one.
+    fn reaching<'a>(&self, near: &'a [[f32; 2]], y: f32) -> &'a [[f32; 2]] {
+        let far = self.reach[1];
+        let first = near.partition_point(|m| m[1] <= y - far);
+        &near[first..first + near[first..].partition_point(|m| m[1] < y + far)]
+    }
+
+    /// How level the ground is at a place, from 0 to 1, by the middles that reach it.
+    fn at(&self, near: &[[f32; 2]], x: f32, y: f32) -> f32 {
+        let level = self.reach[0].powi(2);
+        let mut far = f32::MAX;
+        for [a, b] in near {
+            far = far.min((x - a).powi(2) + (y - b).powi(2));
+            // No nearer one could make it more level.
+            if far <= level {
+                return 1.;
+            }
+        }
+        1. - smooth(self.reach[0], self.reach[1], far.sqrt())
+    }
+
+    /// The rectangle outside which it changes nothing.
+    fn part(&self) -> Rect {
+        let far = self.reach[1];
+        self.middles
+            .iter()
+            .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |r, [x, y]| {
+                [
+                    r[0].min(x - far),
+                    r[1].min(y - far),
+                    r[2].max(x + far),
+                    r[3].max(y + far),
+                ]
+            })
+    }
+
+    /// How high it lies: lower than most of the land it takes, so that it is cut in more than built up.
+    fn high(&self, natural: impl Fn(f32, f32) -> f32) -> f32 {
+        let r = 0.96 * self.reach[0];
+        let spots = (0..49).map(|k| [(k % 7) as f32 / 3. - 1., (k / 7) as f32 / 3. - 1.]);
+        let spots: Vec<_> = spots
+            .filter(|p| self.middles.len() == 1 && p[0].hypot(p[1]) < 1.)
+            .collect();
+        let around = |m: &[f32; 2]| match spots.is_empty() {
+            true => vec![natural(m[0], m[1])],
+            false => spots
+                .iter()
+                .map(|p| natural(m[0] + r * p[0], m[1] + r * p[1]))
+                .collect(),
+        };
+        let mut under: Vec<f32> = self.middles.iter().flat_map(around).collect();
+        under.sort_by(f32::total_cmp);
+        under[under.len() * 3 / 10].max(self.least)
+    }
+}
+
+#[derive(Default)]
+pub struct Land {
+    pub sight: Option<Sight>,
+    pub wonders: Shapes,
+    shores: Shores,
+    hills: BTreeMap<u32, Hill>,
+    mountains: BTreeMap<u32, Mountain>,
+    /// A byte a hex, a bit for each side a road leaves by.
+    roads: Vec<u8>,
+    /// The hexes with level ground, and how high it lies. Not a number until it is worked out.
+    level: BTreeMap<u32, (Yard, f32)>,
+    /// Natural land has changed since those heights were worked out.
+    risen: bool,
+    /// Samples across and down, each in the middle of its own unit.
+    pub grid: [usize; 2],
+    /// The land before any shore, river or town: its height, and its bare rock.
+    natural: Vec<(f32, u8)>,
+    z: Vec<f32>,
+    /// Bare rock, up to half, then the snow on it.
+    rock: Vec<u8>,
+    /// Squares whose natural land has changed, and those where anything has.
+    stale: BTreeSet<usize>,
+    moved: BTreeSet<usize>,
+}
+
+impl Land {
+    pub fn width(&self) -> i32 {
+        self.sight.as_ref().map_or(1, |s| s.size[0])
+    }
+
+    /// Take a new view of the land. Returns the hexes that look different, each with whether its land is new and not only
+    /// in or out of sight, and whether it is another map.
+    pub fn see(&mut self, sight: Sight) -> (Vec<(u32, bool)>, bool) {
+        let [w, h] = sight.size;
+        let same = |old: &Sight| old.seat == sight.seat && old.size == sight.size;
+        let old = self.sight.take().filter(same);
+        let another = old.is_none();
+        if another {
+            let far = geom::center(w - 1, h.min(2) - 1)[0] + 2. * MARGIN;
+            let grid = [
+                far.ceil() as usize,
+                (geom::ROW_H * (h - 1) as f32 + 2. * MARGIN) as usize,
+            ];
+            let cells = grid[0] * grid[1];
+            *self = Self {
+                wonders: std::mem::take(&mut self.wonders),
+                grid,
+                natural: vec![(OPEN, 0); cells],
+                z: vec![OPEN; cells],
+                rock: vec![0; cells],
+                ..Self::default()
+            };
+        }
+        let mut changed = Vec::new();
+        let mut new_land = Vec::new();
+        for i in 0..sight.tiles.len() as u32 {
+            let (was, is) = (old.as_ref().and_then(|o| o.tile(i)), sight.tile(i));
+            let stood = old.as_ref().and_then(|o| self.wonders.on(o, i));
+            let another = stood != self.wonders.on(&sight, i);
+            if was == is && !another {
+                continue;
+            }
+            let land = |t: Option<Known>| t.map(|(terrain, _, river)| (terrain, river));
+            let new = land(was) != land(is) || another;
+            changed.push((i, new));
+            if !new {
+                continue;
+            }
+            new_land.push((
+                i,
+                [was, is]
+                    .iter()
+                    .flatten()
+                    .any(|t| t.0 == Terrain::Mountains),
+            ));
+        }
+        self.rise(&sight, &new_land);
+        self.sight = Some(sight);
+        (changed, another)
+    }
+
+    /// Raise what stands on these hexes again, each with whether it is or was a mountain.
+    fn rise(&mut self, sight: &Sight, tiles: &[(u32, bool)]) {
+        let [w, h] = sight.size;
+        let mut ranges = BTreeSet::new();
+        let plain = |i: u32| self.wonders.on(sight, i).is_none();
+        for &(i, mountain) in tiles {
+            self.hills.remove(&i);
+            if plain(i) && matches!(sight.tile(i), Some((Terrain::Hills, ..))) {
+                let roads = self.roads.get(i as usize).copied().unwrap_or(0);
+                let hill = Hill::new(i as i32 % w, i as i32 / w, roads);
+                self.hills.insert(i, hill);
+            }
+            if mountain {
+                // A mountain answers to its neighbours.
+                let near = (0..6).filter_map(|e| noise::neighbor_index(i as usize, e, w, h));
+                ranges.extend(near.chain([i as usize]));
+            }
+        }
+        let mountain = |i: usize| {
+            matches!(sight.tile(i as u32), Some((Terrain::Mountains, ..))) && plain(i as u32)
+        };
+        let river = |i: usize| sight.tile(i as u32).map_or(0, |t| t.2);
+        for &i in &ranges {
+            let tile = i as u32;
+            match Mountain::new(i, sight.size, &mountain, &river) {
+                Some(m) => drop(self.mountains.insert(tile, m)),
+                None => drop(self.mountains.remove(&tile)),
+            }
+        }
+        for tile in tiles
+            .iter()
+            .map(|t| t.0)
+            .chain(ranges.iter().map(|&i| i as u32))
+        {
+            self.mark(around(tile, w, NEAR), true);
+        }
+        for &(tile, _) in tiles {
+            self.mark(around(tile, w, FAR), false);
+        }
+    }
+
+    /// Take the shapes of the natural wonders. Returns the hexes that have one.
+    pub fn shape(&mut self, wonders: Shapes) -> Vec<u32> {
+        self.wonders = wonders;
+        let Some(sight) = self.sight.take() else {
+            return vec![];
+        };
+        let tiles: Vec<u32> = self.wonders.all(&sight).map(|w| w.0).collect();
+        self.rise(
+            &sight,
+            &tiles.iter().map(|&t| (t, true)).collect::<Vec<_>>(),
+        );
+        self.sight = Some(sight);
+        tiles
+    }
+
+    /// The natural wonder on a hex, if it has a shape.
+    pub fn wonder(&self, tile: u32) -> Option<Wonder> {
+        let mut all = self.sight.iter().flat_map(|s| self.wonders.all(s));
+        all.find(|w| w.0 == tile).map(|w| w.1)
+    }
+
+    /// Take a rectangle of the shores. A new map's first one has to cover all of it.
+    pub fn shores(
+        &mut self,
+        size: [u32; 2],
+        place: [u32; 4],
+        bytes: &[u8],
+    ) -> Result<Rect, &'static str> {
+        let [x, y, w, h] = place.map(|v| v as usize);
+        let size = size.map(|v| v as usize);
+        let fits = |at: usize, len: usize, all: usize| len > 0 && at + len <= all && all <= 8192;
+        if !fits(x, w, size[0]) || !fits(y, h, size[1]) || bytes.len() != w * h * 4 {
+            return Err("Invalid shore rectangle");
+        }
+        if self.shores.size != size {
+            if [x, y, w, h] != [0, 0, size[0], size[1]] {
+                return Err("A new map needs all its shores");
+            }
+            self.shores = Shores {
+                size,
+                texels: vec![[0; 3]; size[0] * size[1]],
+            };
+        }
+        for (k, row) in bytes.chunks_exact(w * 4).enumerate() {
+            let start = (y + k) * size[0] + x;
+            for (to, t) in self.shores.texels[start..start + w]
+                .iter_mut()
+                .zip(row.as_chunks::<4>().0)
+            {
+                *to = [t[0], t[1], t[3]];
+            }
+        }
+        let (left, top) = (-geom::HEX_W / 2., -geom::HEX_SIZE);
+        let far = |at: usize, len: usize| 2. * (at + len + 1) as f32;
+        let part = [
+            left + 2. * x as f32 - 2.,
+            top + 2. * y as f32 - 2.,
+            left + far(x, w),
+            top + far(y, h),
+        ];
+        self.mark(part, false);
+        Ok(part)
+    }
+
+    /// Take the roads: no hill keeps a rock in the way of one.
+    pub fn pave(&mut self, roads: &[u8]) {
+        let old = std::mem::replace(&mut self.roads, roads.to_vec());
+        let w = self.width();
+        let bits = |all: &[u8], tile: u32| all.get(tile as usize).copied().unwrap_or(0);
+        for tile in self.hills.keys().copied().collect::<Vec<_>>() {
+            if bits(&old, tile) != bits(roads, tile) {
+                let hill = Hill::new(tile as i32 % w, tile as i32 / w, bits(roads, tile));
+                self.hills.insert(tile, hill);
+                self.mark(around(tile, w, NEAR), true);
+            }
+        }
+        let sight = self.sight.take();
+        for (tile, _) in sight
+            .iter()
+            .flat_map(|s| self.wonders.all(s))
+            .collect::<Vec<_>>()
+        {
+            if bits(&old, tile) != bits(roads, tile) {
+                self.mark(around(tile, w, NEAR), true);
+            }
+        }
+        self.sight = sight;
+    }
+
+    /// Level the ground of these hexes, and give back what other ground was levelled before.
+    pub fn settle(&mut self, mut yards: BTreeMap<u32, Yard>) -> Vec<Rect> {
+        yards.retain(|t, _| self.sight.as_ref().is_some_and(|s| s.tile(*t).is_some()));
+        let mut moved: BTreeSet<u32> = self.level.keys().copied().collect();
+        moved.extend(yards.keys());
+        moved.retain(|t| self.level.get(t).map(|l| &l.0) != yards.get(t));
+        yards.retain(|t, _| moved.contains(t));
+        let old = moved.iter().filter_map(|t| self.level.remove(t));
+        let mut parts: Vec<Rect> = old.map(|(yard, _)| yard.part()).collect();
+        parts.extend(yards.values().map(Yard::part));
+        self.level
+            .extend(yards.into_iter().map(|(t, yard)| (t, (yard, f32::NAN))));
+        parts.iter().for_each(|&p| self.mark(p, false));
+        parts
+    }
+
+    fn chunks(&self) -> [usize; 2] {
+        self.grid.map(|n| n.div_ceil(CHUNK))
+    }
+
+    fn mark(&mut self, part: Rect, natural: bool) {
+        let [across, down] = self.chunks();
+        let cell = |v: f32| ((v + MARGIN).max(0.) as usize) / CHUNK;
+        for y in cell(part[1])..=cell(part[3]) {
+            for x in cell(part[0])..=cell(part[2]) {
+                if x < across && y < down {
+                    self.moved.insert(y * across + x);
+                    if natural {
+                        self.stale.insert(y * across + x);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The samples of one square: its left, top, right and bottom.
+    fn square(&self, chunk: usize) -> [usize; 4] {
+        let across = self.chunks()[0];
+        let [x, y] = [chunk % across * CHUNK, chunk / across * CHUNK];
+        [
+            x,
+            y,
+            (x + CHUNK).min(self.grid[0]),
+            (y + CHUNK).min(self.grid[1]),
+        ]
+    }
+
+    /// Whether [`Self::raise`] has nothing left to do.
+    pub fn raised(&self) -> bool {
+        self.stale.is_empty() && self.moved.is_empty()
+    }
+
+    /// Work out what has changed, at most so many squares of it. Returns the rectangles of samples that are new: left, top,
+    /// width and height. However many calls it takes, the land ends the same.
+    pub fn raise(&mut self, most: usize) -> Vec<[usize; 4]> {
+        let Some(sight) = self.sight.take() else {
+            return vec![];
+        };
+        let mut left = most;
+        while left > 0
+            && let Some(c) = self.stale.pop_first()
+        {
+            left -= 1;
+            self.risen = true;
+            let square @ [x0, y0, x1, y1] = self.square(c);
+            let near = self.nearby(&sight, square.map(|v| v as f32 - MARGIN));
+            // Beyond the known land there is nothing to tell.
+            let new = if near.known {
+                natural_square(&near, [x0, y0])
+            } else {
+                [(OPEN, 0); CHUNK * CHUNK]
+            };
+            for (j, row) in (y0..y1).zip(new.as_chunks::<CHUNK>().0) {
+                let at = j * self.grid[0];
+                self.natural[at + x0..at + x1].copy_from_slice(&row[..x1 - x0]);
+            }
+        }
+        // Whatever is level takes its height from the land round it, so that has to be there first.
+        if !self.stale.is_empty() {
+            self.sight = Some(sight);
+            return vec![];
+        }
+        let mut level = std::mem::take(&mut self.level);
+        let risen = std::mem::take(&mut self.risen);
+        for (yard, high) in level.values_mut().filter(|l| risen || l.1.is_nan()) {
+            let new = yard.high(|x, y| {
+                let [i, j] = [x, y].map(|v| (v + MARGIN).max(0.) as usize);
+                self.natural[j.min(self.grid[1] - 1) * self.grid[0] + i.min(self.grid[0] - 1)].0
+            });
+            if new != *high {
+                *high = new;
+                self.mark(yard.part(), false);
+            }
+        }
+        let mut fresh: Vec<[usize; 4]> = Vec::new();
+        let yards: Vec<_> = level
+            .values()
+            .map(|(y, high)| (y.part(), y, *high))
+            .collect();
+        while left > 0
+            && let Some(c) = self.moved.pop_first()
+        {
+            left -= 1;
+            let [x0, y0, x1, y1] = self.square(c);
+            let part = [x0, y0, x1, y1].map(|v| v as f32 - MARGIN);
+            let meets =
+                |r: &Rect| r[0] < part[2] && r[2] > part[0] && r[1] < part[3] && r[3] > part[1];
+            let yards: Vec<_> = (yards.iter().filter(|y| meets(&y.0)))
+                .map(|(_, yard, high)| (*yard, *high, yard.near(part)))
+                .collect();
+            // Most squares have no unknown land by them and no water, and need not ask at every sample.
+            let (known, unknown) = around_known(&sight, part);
+            let wet = known && !self.shores.dry(part);
+            self.lower(&sight, [x0, y0, x1, y1], &yards, unknown, wet);
+            self.reefs(&sight, [x0, y0, x1, y1]);
+            // Squares side by side go to the graphics card as one.
+            match fresh.last_mut() {
+                Some(r) if r[1] == y0 && r[0] + r[2] == x0 => r[2] += x1 - x0,
+                _ => fresh.push([x0, y0, x1 - x0, y1 - y0]),
+            }
+        }
+        (self.level, self.sight) = (level, Some(sight));
+        fresh
+    }
+
+    /// Bring one square down to the yards on it, and to its water. `unknown` says whether any land by it is unknown, and `wet`
+    /// whether water can come near it. On its own for the reason [`natural_square`] is.
+    #[inline(never)]
+    fn lower(
+        &mut self,
+        sight: &Sight,
+        [x0, y0, x1, y1]: [usize; 4],
+        yards: &[(&Yard, f32, Vec<[f32; 2]>)],
+        unknown: bool,
+        wet: bool,
+    ) {
+        let [w, h] = sight.size;
+        for j in y0..y1 {
+            let y = j as f32 + 0.5 - MARGIN;
+            let mut row = [(0., 0.); CHUNK];
+            let natural = &self.natural[j * self.grid[0] + x0..][..x1 - x0];
+            for (out, (z, rock)) in row.iter_mut().zip(natural) {
+                *out = (*z, f32::from(*rock));
+            }
+            for (yard, level, near) in yards {
+                let near = yard.reaching(near, y);
+                if near.is_empty() {
+                    continue;
+                }
+                for (i, (z, rock)) in (x0..x1).zip(&mut row) {
+                    let m = yard.at(near, i as f32 + 0.5 - MARGIN, y);
+                    *z += (level - *z) * m;
+                    *rock *= 1. - m;
+                }
+            }
+            for (i, (mut z, mut rock)) in (x0..x1).zip(row) {
+                let x = i as f32 + 0.5 - MARGIN;
+                let at = j * self.grid[0] + i;
+                if !wet {
+                    // Added up as below, or water under unknown land would show in the last bit.
+                    self.z[at] = SEA + (z - SEA);
+                    self.rock[at] = rock as u8;
+                    continue;
+                }
+                // The slopes seen from far off reach a little past the known land. What they find there is always the
+                // same, whatever lies under it.
+                let known = |(dx, dy): (f32, f32)| {
+                    let (col, row) = geom::tile_at(x + dx, y + dy);
+                    (0..w).contains(&col)
+                        && (0..h).contains(&row)
+                        && sight.tile((row * w + col) as u32).is_some()
+                };
+                let shore = !unknown
+                    || [(0., 0.), (1.5, 0.), (-1.5, 0.), (0., 1.5), (0., -1.5)]
+                        .into_iter()
+                        .any(known);
+                let [inland, river, source] = if shore { self.shores.at(x, y) } else { DRY };
+                // All land comes down to the banks of a river.
+                let bank = 1. - smooth(1.6, 7.2, river);
+                z += (BANK - z) * bank;
+                rock *= 1. - bank;
+                z += (WATER - z) * (1. - smooth(-0.4, 0.4, river));
+                // It comes out between rocks.
+                if source > 0. && (0.3..8.).contains(&river) && springs(sight, x, y) {
+                    let lump = swell(x / 4.2, y / 4.2, 77);
+                    let near = source * smooth(0.3, 1.1, river) * (1. - smooth(4., 8., river));
+                    let up = near * smooth(0., 0.14, lump);
+                    z += up * (1.6 + 9. * lump);
+                    rock = rock.max(255. * smooth(0.25, 0.5, up));
+                }
+                z = SEA + (z - SEA) * smooth(-1.5, 7., inland);
+                self.z[at] = z;
+                self.rock[at] = rock as u8;
+            }
+        }
+    }
+
+    /// Raise what stands out of the sea on the reefs of a square.
+    fn reefs(&mut self, sight: &Sight, [x0, y0, x1, y1]: [usize; 4]) {
+        for &(tile, _) in &sight.wonders {
+            let Some(wonder) = self
+                .wonders
+                .on(sight, tile)
+                .filter(|&k| self.wonders.reef(k))
+            else {
+                continue;
+            };
+            let [cx, cy] = geom::center(tile as i32 % sight.size[0], tile as i32 / sight.size[0]);
+            for j in y0..y1 {
+                for i in x0..x1 {
+                    let at = [i as f32 + 0.5 - MARGIN - cx, j as f32 + 0.5 - MARGIN - cy];
+                    let share = wonders::share(at);
+                    if share > 0. {
+                        let z = &mut self.z[j * self.grid[0] + i];
+                        *z = z.max(SEA + share * self.wonders.with(wonder, at, 0));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The land that shapes a part of the map.
+    fn nearby(&self, sight: &Sight, [x0, y0, x1, y1]: Rect) -> Near<'_> {
+        let [w, h] = sight.size;
+        let mut near = Near::default();
+        let row = |y: f32| (y / geom::ROW_H) as i32;
+        let col = |x: f32| (x / geom::HEX_W) as i32;
+        for r in row(y0 - NEAR).max(0)..=(row(y1 + NEAR) + 1).min(h - 1) {
+            for c in (col(x0 - NEAR) - 1).max(0)..=(col(x1 + NEAR) + 1).min(w - 1) {
+                let at = geom::center(c, r);
+                let across = (x0 - NEAR..x1 + NEAR).contains(&at[0]);
+                let down = (y0 - NEAR..y1 + NEAR).contains(&at[1]);
+                let tile = (r * w + c) as u32;
+                if !across || !down || sight.tile(tile).is_none() {
+                    continue;
+                }
+                near.known = true;
+                near.hills
+                    .extend(self.hills.get(&tile).map(|hill| (at, hill)));
+                let wonder = self.wonders.on(sight, tile);
+                let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
+                near.wonders
+                    .extend(wonder.map(|k| (at, k, roads, &self.wonders)));
+                let mountain = self.mountains.get(&tile);
+                near.mountains.extend(mountain.map(|m| ((c, r), m)));
+            }
+        }
+        near
+    }
+
+    pub fn sample(&self, i: usize, j: usize) -> f32 {
+        self.z[j.min(self.grid[1] - 1) * self.grid[0] + i.min(self.grid[0] - 1)]
+    }
+
+    /// The way the ground faces, then its rock, each from 0 to 255.
+    pub fn lay(&self, i: usize, j: usize) -> [u8; 4] {
+        let dx = (self.sample(i + 1, j) - self.sample(i.saturating_sub(1), j)) / 2.;
+        let dy = (self.sample(i, j + 1) - self.sample(i, j.saturating_sub(1))) / 2.;
+        let long = (1. + dx * dx + dy * dy).sqrt();
+        let byte = |v: f32| (127.5 + 127.5 * v / long).round() as u8;
+        [
+            byte(-dx),
+            byte(-dy),
+            byte(1.),
+            self.rock[j * self.grid[0] + i],
+        ]
+    }
+
+    /// How high a flat base so wide stands: on the highest ground under it, so that none hides its rim.
+    pub fn under(&self, x: f32, y: f32, wide: f32) -> f32 {
+        let turns = (0..16).map(|k| (k as f32 * std::f32::consts::FRAC_PI_8).sin_cos());
+        turns
+            .flat_map(|(s, c)| {
+                [0.25, 0.5, 0.75, 1.].map(|r| self.at(x + r * wide * c, y + r * wide * s))
+            })
+            .fold(self.at(x, y), f32::max)
+    }
+
+    /// The height of the drawn ground. Land the seat does not know is the bare table, at 0.
+    pub fn at(&self, x: f32, y: f32) -> f32 {
+        let (col, row) = geom::tile_at(x, y);
+        if self.known(col, row).is_none() {
+            return 0.;
+        }
+        let (u, v) = (x + MARGIN - 0.5, y + MARGIN - 0.5);
+        let (i, j) = (u as usize, v as usize);
+        let line = |j| self.sample(i, j) + (self.sample(i + 1, j) - self.sample(i, j)) * u.fract();
+        line(j) + (line(j + 1) - line(j)) * v.fract()
+    }
+
+    /// How far a place lies from the nearest river, less than 0 in the water.
+    pub fn river_from(&self, x: f32, y: f32) -> f32 {
+        self.shores.at(x, y)[1]
+    }
+
+    /// Whether grass grows here: dry land, clear of the water, and no bare rock.
+    pub fn grassy(&self, x: f32, y: f32) -> bool {
+        let [inland, river, _] = self.shores.at(x, y);
+        let (i, j) = ((x + MARGIN) as usize, (y + MARGIN) as usize);
+        let rock = self.rock.get(j * self.grid[0] + i);
+        inland > 4. && river > 2.8 && rock.is_some_and(|&r| r < 20)
+    }
+
+    pub fn known(&self, col: i32, row: i32) -> Option<super::packets::Known> {
+        let sight = self.sight.as_ref()?;
+        let [w, h] = sight.size;
+        let on = (0..w).contains(&col) && (0..h).contains(&row);
+        on.then(|| sight.tile((row * w + col) as u32)).flatten()
+    }
+}
+
+/// The hills, mountains and wonders near a part of the map, and whether the seat knows any land there.
+#[derive(Default)]
+struct Near<'a> {
+    known: bool,
+    hills: Vec<([f32; 2], &'a Hill)>,
+    mountains: Vec<((i32, i32), &'a Mountain)>,
+    /// Each with its middle and its roads.
+    wonders: Vec<([f32; 2], usize, u8, &'a Shapes)>,
+}
+
+/// The land of one square before any shore, river or town. A browser runs a function in slow code until it has been called
+/// a few times, so the work of a whole map must not be one call.
+#[inline(never)]
+fn natural_square(near: &Near, [x0, y0]: [usize; 2]) -> [(f32, u8); CHUNK * CHUNK] {
+    std::array::from_fn(|k| {
+        let at = [x0 + k % CHUNK, y0 + k / CHUNK].map(|v| v as f32 + 0.5 - MARGIN);
+        let [z, rock] = natural(near, at[0], at[1]);
+        (z, (rock * 255.) as u8)
+    })
+}
+
+/// The land before any shore, river or town.
+fn natural(near: &Near, x: f32, y: f32) -> [f32; 2] {
+    let [mut z, mut rock] = risen(near, x, y);
+    for ([cx, cy], wonder, roads, shapes) in near.wonders.iter().filter(|w| !w.3.reef(w.1)) {
+        let at = [x - cx, y - cy];
+        let share = wonders::share(at);
+        if share > 0. {
+            z += (OPEN + shapes.with(*wonder, at, *roads) - z) * share;
+            // Where its own paint covers all of the ground, no border tints it.
+            if wonders::painted(at) {
+                rock = 0.5;
+            }
+        }
+    }
+    [z, rock]
+}
+
+/// Open ground, and the hills and mountains on it.
+fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
+    let roll = 0.6 * swell(x * 0.021, y * 0.021, 5) + 0.3 * swell(x * 0.055, y * 0.055, 6);
+    let flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
+    let (mut z, mut rock) = (flat, 0f32);
+    for ([cx, cy], hill) in &near.hills {
+        let (dx, dy) = (x - cx, y - cy);
+        if dx.abs() < REACH && dy.abs() < REACH {
+            let [high, bare] = hill.at(dx, dy);
+            if high > 0. {
+                (z, rock) = (z.max(high + 2.8), rock.max(bare / 2.));
+            }
+        }
+    }
+    if near.mountains.is_empty() {
+        return [z, rock];
+    }
+    let here = geom::tile_at(x, y);
+    let Some((_, peak)) = near.mountains.iter().find(|(at, _)| *at == here) else {
+        return [z, rock];
+    };
+    let rise = peak.at([x, y]);
+    [z.max(flat + rise.high), (rise.rock + rise.snow) / 2.]
+}
+
+/// The painted ground a wood, a hill or a mountain stands on: what most of its explored neighbours lie on.
+pub fn open_ground(sight: &Sight, tile: u32) -> Option<usize> {
+    use Terrain::*;
+    let layer = |t| {
+        [Plains, Grassland, Desert, Tundra]
+            .iter()
+            .position(|l| *l == t)
+    };
+    let (terrain, ..) = sight.tile(tile)?;
+    if matches!(terrain, Ocean | Coast) {
+        return None;
+    }
+    layer(terrain).or_else(|| {
+        let [w, h] = sight.size;
+        let mut votes = [0; 4];
+        votes[1] = 1;
+        for e in 0..6 {
+            let next = noise::neighbor_index(tile as usize, e, w, h);
+            let ground = next.and_then(|n| layer(sight.tile(n as u32)?.0));
+            if let Some(k) = ground {
+                votes[k] += 2;
+            }
+        }
+        (0..4).max_by_key(|&k| (votes[k], k == 1))
+    })
+}
+
+/// Whether any land by a part of the map is known, and whether any is not.
+fn around_known(sight: &Sight, [x0, y0, x1, y1]: Rect) -> (bool, bool) {
+    let [w, h] = sight.size;
+    let (mut known, mut unknown) = (false, false);
+    // Every place in the part, and a little past it, lies in a hex whose middle is this near.
+    let near = geom::HEX_SIZE + 2.;
+    for row in ((y0 - near) / geom::ROW_H).floor() as i32..=((y1 + near) / geom::ROW_H) as i32 {
+        for col in
+            ((x0 - near) / geom::HEX_W).floor() as i32 - 1..=((x1 + near) / geom::HEX_W) as i32
+        {
+            let on = (0..w).contains(&col) && (0..h).contains(&row);
+            let tile = on.then(|| sight.tile((row * w + col) as u32)).flatten();
+            known |= tile.is_some();
+            unknown |= tile.is_none();
+        }
+    }
+    (known, unknown)
+}
+
+/// Whether a river that is thin here starts here: beside high ground, and with no unknown land for it to come from.
+fn springs(sight: &Sight, x: f32, y: f32) -> bool {
+    let [w, h] = sight.size;
+    let mut high = false;
+    for (dx, dy) in [(0., 0.), (16., 0.), (-16., 0.), (0., 16.), (0., -16.)] {
+        let (col, row) = geom::tile_at(x + dx, y + dy);
+        if !(0..w).contains(&col) || !(0..h).contains(&row) {
+            continue;
+        }
+        let Some((terrain, ..)) = sight.tile((row * w + col) as u32) else {
+            return false;
+        };
+        high |= matches!(terrain, Terrain::Hills | Terrain::Mountains);
+    }
+    high
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::types::PlayerId;
+
+    fn sight(size: [i32; 2], land: impl Fn(i32, i32) -> Option<Terrain>) -> Sight {
+        let tiles = (0..size[0] * size[1])
+            .map(|i| land(i % size[0], i / size[0]).map(|t| (t, true, 0)))
+            .collect();
+        Sight {
+            format: 1,
+            seat: PlayerId(0),
+            size,
+            tiles,
+            wonders: vec![],
+        }
+    }
+
+    fn raised(s: Sight) -> Land {
+        let mut land = Land::default();
+        land.see(s);
+        land.raise(usize::MAX);
+        land
+    }
+
+    #[test]
+    fn hills_and_mountains_stand_over_the_plain_and_unknown_land_is_the_table() {
+        let land = raised(sight([6, 5], |c, r| match (c, r) {
+            (1, 2) => Some(Terrain::Hills),
+            (3, 2) => Some(Terrain::Mountains),
+            (5, _) => None,
+            _ => Some(Terrain::Plains),
+        }));
+        let top = |c, r| {
+            let [x, y] = geom::center(c, r);
+            (0..900)
+                .map(|k| land.at(x + (k % 30) as f32 - 15., y + (k / 30) as f32 - 15.))
+                .fold(0., f32::max)
+        };
+        assert!((2.0..7.).contains(&top(0, 0)));
+        assert!((9. ..24.).contains(&top(1, 2)));
+        assert!((30. ..crate::view::HIGHEST).contains(&top(3, 2)));
+        let [x, y] = geom::center(5, 2);
+        assert_eq!(land.at(x, y), 0.);
+        assert_eq!(land.at(-400., 9000.), 0.);
+    }
+
+    #[test]
+    fn a_change_works_out_the_same_land_as_starting_afresh() {
+        let before = |c: i32, r: i32| {
+            (c < 4).then_some(if (c + r) % 3 == 0 {
+                Terrain::Hills
+            } else {
+                Terrain::Plains
+            })
+        };
+        let after = |c: i32, r: i32| {
+            let t = if (c, r) == (4, 2) {
+                Some(Terrain::Mountains)
+            } else {
+                before(c, r)
+            };
+            t.filter(|_| (c, r) != (0, 0))
+        };
+        let mut land = raised(sight([7, 6], before));
+        let pit = |at: [[f32; 2]; 1]| {
+            let [x, y] = geom::center(3, 2);
+            Yard {
+                middles: at.map(|[a, b]| [x + a, y + b]).to_vec(),
+                reach: [3., 11.],
+                least: 0.,
+            }
+        };
+        let yards = || BTreeMap::from([(9, Yard::town(9, 7)), (17, pit([[20., 8.]]))]);
+        let (changed, another) = land.see(sight([7, 6], after));
+        assert_eq!((changed.len(), another), (2, false));
+        land.settle(BTreeMap::from([
+            (9, Yard::town(9, 7)),
+            (17, pit([[0., -24.]])),
+        ]));
+        land.settle(yards());
+        land.raise(usize::MAX);
+        let mut fresh = Land::default();
+        fresh.see(sight([7, 6], after));
+        fresh.settle(yards());
+        fresh.raise(usize::MAX);
+        for r in 0..6 {
+            for c in 0..7 {
+                let [x, y] = geom::center(c, r);
+                for (dx, dy) in [(0., 0.), (20., 7.), (-25., 11.), (3., -30.)] {
+                    assert_eq!(land.at(x + dx, y + dy), fresh.at(x + dx, y + dy), "{c} {r}");
+                }
+            }
+        }
+        assert!(land.see(sight([7, 6], after)).0.is_empty());
+    }
+
+    /// What the graphics card holds once the land is raised, or after a few steps of so many squares: every height, and every
+    /// lie of the land.
+    fn sent(land: &mut Land, held: &mut Vec<(f32, [u8; 4])>, [most, steps]: [usize; 2]) {
+        let [w, h] = land.grid;
+        held.resize(w * h, (OPEN, [128, 128, 255, 0]));
+        for _ in 0..steps {
+            if land.raised() {
+                break;
+            }
+            for [x, y, wide, high] in land.raise(most) {
+                for (i, j) in (y..y + high).flat_map(|j| (x..x + wide).map(move |i| (i, j))) {
+                    held[j * w + i].0 = land.sample(i, j);
+                }
+                for j in y.saturating_sub(1)..(y + high + 1).min(h) {
+                    for i in x.saturating_sub(1)..(x + wide + 1).min(w) {
+                        held[j * w + i].1 = land.lay(i, j);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn any_changes_in_any_order_end_in_the_same_land_as_starting_afresh() {
+        use Terrain::*;
+        const LANDS: [Terrain; 6] = [Plains, Hills, Mountains, Coast, Forest, Mountains];
+        let size = [9, 7];
+        for game in 0..12i64 {
+            let toss = |step: i64, salt: i64, of: usize| {
+                (crate::noise::rnd(game * 1000 + step, salt, 7) * of as f64) as usize % of
+            };
+            let mut tiles: Vec<Option<Known>> = vec![None; 63];
+            let mut yards = BTreeMap::new();
+            let texels = [274 + 40, 206];
+            let mut shore = vec![[255u8, 0, 0, 0]; texels[0] * texels[1]];
+            let all = [0, 0, texels[0] as u32, texels[1] as u32];
+            let texels = texels.map(|v| v as u32);
+            let (mut land, mut held) = (Land::default(), vec![]);
+            let packet = |tiles: &[Option<Known>]| Sight {
+                format: 1,
+                seat: PlayerId(0),
+                size,
+                tiles: tiles.to_vec(),
+                wonders: vec![],
+            };
+            land.see(packet(&tiles));
+            land.shores(texels, all, shore.as_flattened()).unwrap();
+            for step in 0..60 {
+                let tile = toss(step, 1, 63);
+                match toss(step, 2, 8) {
+                    0..=3 => {
+                        let river = [0, 0, 5, 18][toss(step, 3, 4)];
+                        tiles[tile] = Some((LANDS[toss(step, 4, 6)], step % 2 == 0, river));
+                        land.see(packet(&tiles));
+                    }
+                    4 => {
+                        tiles[tile] = None;
+                        yards.remove(&(tile as u32));
+                        land.see(packet(&tiles));
+                        land.settle(yards.clone());
+                    }
+                    5 | 6 => {
+                        let [x, y] = geom::center(tile as i32 % 9, tile as i32 / 9);
+                        let work = Yard {
+                            middles: (0..5).map(|k| [x + 3. * k as f32, y - 20.]).collect(),
+                            reach: [3., 11.],
+                            least: 0.,
+                        };
+                        // One reaches into its neighbours, so that what they become moves all of it.
+                        let wide = Yard {
+                            middles: vec![[x, y]],
+                            reach: [50., 90.],
+                            least: 0.,
+                        };
+                        let town = Yard::town(tile as u32, 9);
+                        let kinds = [Some(town), Some(work), Some(wide), None];
+                        match kinds[toss(step, 5, 4)].clone() {
+                            Some(yard) if tiles[tile].is_some() => {
+                                yards.insert(tile as u32, yard);
+                            }
+                            _ => drop(yards.remove(&(tile as u32))),
+                        }
+                        land.settle(yards.clone());
+                    }
+                    _ => {
+                        let (x, y) = (toss(step, 6, 250), toss(step, 7, 150));
+                        let new = [toss(step, 8, 256) as u8, toss(step, 9, 256) as u8, 0, 0];
+                        for j in y..y + 40 {
+                            shore[j * texels[0] as usize + x..][..50].fill(new);
+                        }
+                        let place = [x as u32, y as u32, 50, 40];
+                        land.shores(texels, place, [new; 2000].as_flattened())
+                            .unwrap();
+                    }
+                }
+                // Several packets often come before a frame.
+                if toss(step, 10, 3) > 0 {
+                    sent(
+                        &mut land,
+                        &mut held,
+                        [[9, 2], [30, 9999]][step as usize % 2],
+                    );
+                }
+            }
+            sent(&mut land, &mut held, [usize::MAX; 2]);
+            let (mut fresh, mut other) = (Land::default(), vec![]);
+            fresh.see(packet(&tiles));
+            fresh.settle(yards.clone());
+            fresh.shores(texels, all, shore.as_flattened()).unwrap();
+            sent(&mut fresh, &mut other, [usize::MAX; 2]);
+            assert_eq!(land.grid, fresh.grid);
+            let wrong = held.iter().zip(&other).filter(|(a, b)| a != b).count();
+            assert_eq!(wrong, 0, "game {game}: {wrong} samples differ");
+            assert!(land.z == fresh.z && land.rock == fresh.rock);
+            assert!(land.raise(usize::MAX).is_empty());
+        }
+    }
+
+    #[test]
+    fn no_ground_rises_over_a_base() {
+        let land = raised(sight([12, 9], |_, _| Some(Terrain::Hills)));
+        for (col, row) in (0..108).map(|i| (i % 12, i / 12)) {
+            let [x, y] = geom::center(col, row);
+            // The narrowest base of a piece, the commonest two and the widest.
+            for wide in [10.8, 13., 18., 20.] {
+                let foot = land.under(x, y, wide);
+                for i in 0..41 * 41 {
+                    let (dx, dy) = ((i % 41 - 20) as f32, (i / 41 - 20) as f32);
+                    let over = land.at(x + dx, y + dy) - foot;
+                    // A base is 2.8 high, and most of its rim has to show.
+                    assert!(
+                        dx.hypot(dy) > wide || over < 1.,
+                        "{over} over a base {wide} wide on {col} {row}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_town_stands_level() {
+        let mut land = Land::default();
+        land.see(sight([5, 5], |_, _| Some(Terrain::Hills)));
+        land.settle(BTreeMap::from([(12, Yard::town(12, 5))]));
+        land.raise(usize::MAX);
+        let [x, y] = geom::center(2, 2);
+        let z = land.at(x, y);
+        for k in 0..12 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_6;
+            assert!((land.at(x + 23. * a.cos(), y + 23. * a.sin()) - z).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn a_work_levels_only_the_ground_it_covers() {
+        let mut land = raised(sight([5, 5], |_, _| Some(Terrain::Hills)));
+        let [x, y] = geom::center(2, 2);
+        let before: Vec<f32> = (0..70).map(|k| land.at(x, y + k as f32 - 35.)).collect();
+        let middles: Vec<_> = (0..7).map(|k| [x + 3. * k as f32 - 9., y - 22.]).collect();
+        land.settle(BTreeMap::from([(
+            12,
+            Yard {
+                middles: middles.clone(),
+                reach: [3., 11.],
+                least: 0.,
+            },
+        )]));
+        land.raise(usize::MAX);
+        let z = land.at(x, y - 22.);
+        assert!(
+            middles
+                .iter()
+                .all(|m| (land.at(m[0], m[1]) - z).abs() < 0.01)
+        );
+        let after = |k: usize| land.at(x, y + k as f32 - 35.);
+        assert!((26..70).all(|k| after(k) == before[k]));
+        assert!(
+            land.settle(BTreeMap::from([(
+                12,
+                Yard {
+                    middles,
+                    reach: [3., 11.],
+                    least: 0.,
+                }
+            )]))
+            .is_empty()
+        );
+        assert_eq!(land.settle(BTreeMap::new()).len(), 1);
+    }
+
+    #[test]
+    fn ground_is_as_level_as_all_the_middles_of_its_yard_make_it() {
+        let toss = |n: usize, salt| crate::noise::rnd(n as i64, salt, 17) as f32;
+        for (count, reach) in [(1, [28., 40.]), (1, [30.5, 40.]), (40, [3., 11.])] {
+            let middles = (0..count).map(|n| [64. * toss(n, 1), 64. * toss(n, 2)]);
+            let yard = Yard {
+                middles: middles.collect(),
+                reach,
+                least: 0.,
+            };
+            for (n, x0, y0) in (0..64).map(|n| (n, n % 8 * 16 - 32, n / 8 * 16 - 32)) {
+                let near = yard.near([x0, y0, x0 + 16, y0 + 16].map(|v| v as f32));
+                for k in 0..256 {
+                    let (x, y) = ((x0 + k % 16) as f32 + 0.5, (y0 + k / 16) as f32 + 0.5);
+                    let away = |[a, b]: &[f32; 2]| (x - a).powi(2) + (y - b).powi(2);
+                    let far = yard.middles.iter().map(away).fold(f32::MAX, f32::min);
+                    let level = 1. - smooth(reach[0], reach[1], far.sqrt());
+                    let found = yard.at(yard.reaching(&near, y), x, y);
+                    assert_eq!(found.to_bits(), level.to_bits(), "square {n}, {x} {y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_sea_lies_low_and_flat_and_a_shore_patch_changes_only_its_part() {
+        let mut land = Land::default();
+        land.see(sight([8, 6], |_, _| Some(Terrain::Plains)));
+        let size = [274, 172];
+        assert!(land.shores(size, [2, 2, 2, 2], &[0; 16]).is_err());
+        land.shores(size, [0, 0, 274, 172], &[255, 0, 0, 0].repeat(274 * 172))
+            .unwrap();
+        land.raise(usize::MAX);
+        let far = land.at(400., 200.);
+        land.shores(size, [0, 0, 60, 60], &[0; 60 * 60 * 4])
+            .unwrap();
+        let squares: usize = land
+            .raise(usize::MAX)
+            .iter()
+            .map(|[_, _, w, h]| w * h)
+            .sum();
+        assert_eq!(land.at(0., 0.), SEA);
+        assert_eq!(land.at(400., 200.), far);
+        assert!(squares < 180 * 180, "{squares}");
+    }
+}
