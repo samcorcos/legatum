@@ -2502,12 +2502,11 @@ mod tests {
             .faction(Faction::India)
             .city(1, ME, city, 3)
             .unit(1, ME, UnitKind::Spearman, city)
-            .unit(2, ME, UnitKind::Archer, Hex::new(5, 6))
-            .unit(3, ME, UnitKind::Pikeman, Hex::new(6, 7))
-            .unit(10, ENEMY, UnitKind::Spearman, foe_pos)
+            .unit(2, ME, UnitKind::Spearman, Hex::new(5, 6))
+            .unit(3, ME, UnitKind::Horseman, Hex::new(5, 7))
+            .unit(10, ENEMY, UnitKind::Archer, foe_pos)
             .build();
         v.diplomacy.legacy = true;
-        v.units[3].hp = 35;
         let brain = ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard);
         let cfg = SearchConfig::experimental_tactics();
         let scripted = vec![
@@ -2517,10 +2516,7 @@ mod tests {
         ];
         let (out, _) = choose(&brain, &cfg, &v, scripted);
         assert!(
-            out.contains(&Order::RangedAttack {
-                unit: UnitId(2),
-                target: foe_pos
-            }) || out.contains(&Order::MoveUnit {
+            out.contains(&Order::MoveUnit {
                 unit: UnitId(3),
                 to: foe_pos
             }),
