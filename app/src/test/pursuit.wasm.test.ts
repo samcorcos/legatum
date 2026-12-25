@@ -10,7 +10,6 @@ import { fromOffset, neighbors, within } from '../hex';
 import { PEACE_BLOCK_PREFIX } from '../format';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
@@ -35,25 +34,16 @@ function line(start: Hex) {
   const m = neighbors(start)[0];
   return { a: start, m, b: neighbors(m)[0] };
 }
-const relevant = (es: Event[]) => es.filter((e) => ['OrderFailed', 'UnitMoved', 'Battle', 'UnitDestroyed', 'MoveBlocked', 'Bounce', 'SettlerCaptured', 'AttackPursuit', 'WarDeclared'].includes(e.type));
 function play(s: MState, turns: Record<number, Order[]>[]) {
   refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
   const core = makeCore(); core.load(coreFixture(s));
   const reports: Event[][] = [];
   for (const orders of turns) {
-    for (const p of s.players) (expect(fixtureClient.validate(p.id, orders[p.id] ?? [])).toMatchSnapshot(), void (core.validate(p.id, orders[p.id] ?? [])));
-    const actual = fixtureClient.endTurn(orders).events, expected = core.endTurn(orders).events;
-    (expect(relevant(actual)).toMatchSnapshot(), void (relevant(expected))); reports.push(expected);
-    for (const p of s.players) {
-      const units = (c: FixtureClient | WasmClient) => c.view(p.id).units.filter((u) => u.owner === p.id)
-        .map((u) => ({ id: u.id, pos: u.pos, hp: u.hp, goto: u.goto, path: u.path ?? [], attack_target: u.attack_target ?? null, needs_orders: !!u.needs_orders }))
-        .sort((a, b) => a.id - b.id);
-      (expect(units(fixtureClient)).toMatchSnapshot(), void (units(core)));
-    }
-    fixtureClient.load(fixtureClient.save()); core.load(core.save());
+    for (const p of s.players) expect(core.validate(p.id, orders[p.id] ?? [])).toEqual([]);
+    reports.push(core.endTurn(orders).events);
+    core.load(core.save());
   }
-  return { fixtureClient, core, reports };
+  return { core, reports };
 }
 const move = (unit: number, to: Hex): Order => ({ type: 'MoveUnit', unit, to });
 const pursuit = (es: Event[], unit: number) => es.find((e) => e.type === 'AttackPursuit' && e.unit === unit);
@@ -172,9 +162,7 @@ describe.skipIf(!available)('G2 attack pursuit core behavior', () => {
     const spearman = spawnUnit(s, 0, 'Spearman', here, false), scout = spawnUnit(s, 1, 'Scout', there, false);
     const declare: Record<number, Order[]> = { 0: [{ type: 'DeclareWar', against: 1, breach: true }, move(spearman.id, there)], 1: [move(scout.id, step)] };
     const held = play(s, [declare]);
-    for (const c of [held.fixtureClient, held.core]) {
-      expect(c.view(0).units.find((u) => u.id === spearman.id)).toMatchObject({ pos: here, goto: step, attack_target: scout.id });
-    }
+    expect(held.core.view(0).units.find((u) => u.id === spearman.id)).toMatchObject({ pos: here, goto: step, attack_target: scout.id });
     const { reports } = play(s, [declare, {}]);
     expect(reports[0].some((e) => e.type === 'MoveBlocked' || e.type === 'OrderFailed')).toBe(false);
     expect(pursuit(reports[0], spearman.id)).toMatchObject({ outcome: 'AwaitingWar', target_at: step });

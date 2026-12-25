@@ -1,4 +1,4 @@
-// Plain sight, fixtureClient vs real WASM (user decision 2026-10-23): every unit on a visible tile is seen
+// Plain sight (user decision 2026-10-23): every unit on a visible tile is seen
 // by everyone, Celtic archers included. Unit movement, simultaneous meetings, ranged orders and city garrisons all treat them like any unit.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,9 +7,8 @@ import type { Event, Faction, Hex, Order, PlayerView, UnitKind } from '../types'
 import { fromOffset, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
-import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import type { MCity, MState, MUnit } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -39,32 +38,31 @@ function city(s: MState, owner: number, pos: Hex): MCity {
   for (const h of [pos, ...neighbors(pos)]) { const i = idxOf(s, h); if (i >= 0) { s.owner[i] = owner; s.tileCity[i] = c.id; } }
   return c;
 }
-const RELEVANT = ['OrderFailed', 'UnitMoved', 'Battle', 'UnitDestroyed', 'MoveBlocked', 'Bounce', 'SettlerCaptured'];
-const relevant = (es: Event[]) => es.filter((e) => RELEVANT.includes(e.type));
-/** What each player sees of every unit. */
-function seen(v: PlayerView) {
-  return v.units.map((u) => ({ id: u.id, owner: u.owner, pos: u.pos, hp: u.hp, goto: u.goto, needs: !!u.needs_orders }))
-    .sort((a, b) => a.id - b.id);
+/** Plain sight: each player sees exactly the units that stand on tiles they see. */
+function expectPlainSight(s: MState, core: WasmClient) {
+  const all = stateFromCore(core.save()).units;
+  for (const p of s.players) {
+    const v = core.view(p.id);
+    const visible = all.filter((u) => v.tiles[idxOf(s, u.pos)].visible).map((u) => u.id);
+    expect(v.units.map((u) => u.id).sort((a, b) => a - b)).toEqual(visible.sort((a, b) => a - b));
+  }
 }
 function play(s: MState, turns: Record<number, Order[]>[] = [{}]) {
   refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
   const core = makeCore(); core.load(coreFixture(s));
-  const ids = s.players.map((p) => p.id);
-  for (const p of ids) (expect(seen(fixtureClient.view(p))).toMatchSnapshot(), void (seen(core.view(p))));
+  expectPlainSight(s, core);
   const reports: Event[][] = [];
   for (const orders of turns) {
-    for (const p of ids) (expect(fixtureClient.validate(p, orders[p] ?? [])).toMatchSnapshot(), void (core.validate(p, orders[p] ?? [])));
-    const a = fixtureClient.endTurn(orders), b = core.endTurn(orders);
-    (expect(relevant(a.events)).toMatchSnapshot(), void (relevant(b.events)));
-    for (const p of ids) {
-      (expect(relevant(a.events_by_player?.[p] ?? [])).toMatchSnapshot(), void (relevant(b.events_by_player?.[p] ?? [])));
-      (expect(seen(fixtureClient.view(p))).toMatchSnapshot(), void (seen(core.view(p))));
-    }
-    reports.push(b.events);
-    fixtureClient.load(fixtureClient.save()); core.load(core.save());
+    for (const p of s.players) expect(core.validate(p.id, orders[p.id] ?? [])).toEqual([]);
+    const { events, events_by_player } = core.endTurn(orders);
+    // Both sides are told about every fight, whoever started it.
+    const fights = events.filter((e) => e.type === 'Battle');
+    for (const p of [0, 1]) expect(events_by_player![p].filter((e) => e.type === 'Battle')).toEqual(fights);
+    expectPlainSight(s, core);
+    reports.push(events);
+    core.load(core.save());
   }
-  return { fixtureClient, core, reports };
+  return { core, reports };
 }
 const sees = (v: PlayerView, id: number) => v.units.some((u) => u.id === id);
 
@@ -79,8 +77,8 @@ describe.skipIf(!available)('Celtic archers in plain sight, core behavior', () =
     const s = fixture();
     const h = unit(s, 0, 'Archer', at(5, 5));
     unit(s, 1, 'Spearman', at(4, 5));
-    const { fixtureClient, core } = play(s);
-    for (const c of [fixtureClient, core]) expect(sees(c.view(1), h.id)).toBe(true);
+    const { core } = play(s);
+    expect(sees(core.view(1), h.id)).toBe(true);
   });
 
   it('fights a unit that walks into a Celtic archer: a battle, no halt', () => {
@@ -107,14 +105,10 @@ describe.skipIf(!available)('Celtic archers in plain sight, core behavior', () =
     unit(s, 0, 'Archer', at(5, 5));
     const archer = unit(s, 1, 'Archer', at(7, 5));
     refreshVision(s);
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
     const core = makeCore(); core.load(coreFixture(s));
     const shot = (target: Hex): Order[] => [{ type: 'RangedAttack', unit: archer.id, target }];
-    for (const c of [fixtureClient, core]) {
-      expect(c.validate(1, shot(at(5, 5)))).toEqual([]);
-      expect(c.validate(1, shot(at(6, 4)))).toHaveLength(1);
-    }
-    (expect(fixtureClient.validate(1, shot(at(6, 4))).map((e) => e.index)).toMatchSnapshot(), void (core.validate(1, shot(at(6, 4))).map((e) => e.index)));
+    expect(core.validate(1, shot(at(5, 5)))).toEqual([]);
+    expect(core.validate(1, shot(at(6, 4))).map((e) => e.index)).toEqual([0]);
   });
 
   it('a melee attack on a city a Celtic archer garrisons hits the city while it has HP', () => {
