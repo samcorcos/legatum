@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { gameOverCoreSave, type GameOverKind } from '../src/test/gameOverFixture';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 
@@ -14,13 +15,7 @@ const tag = process.env.PREMIUM_TAG ?? 'shot';
 const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 
 async function loadSave(page: Page, game: string, turn: number) {
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  await seedGame(page, game, { turn });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn));

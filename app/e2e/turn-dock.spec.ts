@@ -1,4 +1,5 @@
 import { expectSidebarReachable } from './sidebarAssertions';
+import { seedGame } from './autosave';
 import { revealSidebar } from './sidebarAssertions';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
@@ -51,11 +52,7 @@ for (const teammates of [0, 1, 2]) {
         fixture.setup.players[i].team = fixture.setup.players[0].team;
       }
     });
-    await page.addInitScript((game) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, coreFixture(fixture));
+    await seedGame(page, coreFixture(fixture), { turn: 2 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('2');

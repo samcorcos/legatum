@@ -7,6 +7,7 @@ import type { Browser, Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
@@ -73,14 +74,7 @@ async function openIsolatedScene(
   await page.emulateMedia({ reducedMotion });
   // Keep external cinematics from covering the map during deterministic sprite playback QA.
   await page.route('https://cinematics.playlegatum.com/**', (route) => route.abort('failed'));
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 15,
-      names: ['Sam'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, fixture);
+  await seedGame(page, fixture, { turn: 15, names: ['Sam'] });
 
   const t0 = Date.now();
   await page.goto(`${serverURL}/?client=wasm${query}`);

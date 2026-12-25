@@ -3,6 +3,7 @@
 // Fighter and Bomber in a city's air wing. Run alone: `npx playwright test e2e/tour/future-unit-art`.
 // Shots land in test-results/screen-tour/<size>/future-unit-art/.
 import { test, expect } from '../fixtures';
+import { seedGame } from '../autosave';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
@@ -126,11 +127,7 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
     const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
     const game = save.replace(/^\{/, `{"aircraft":${JSON.stringify(planes.map((p) => ({ ...p, city: setup.own, hp: 100 })))},`);
-    await page.addInitScript((g) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game: g }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, game);
+    await seedGame(page, game, { turn: 2 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });

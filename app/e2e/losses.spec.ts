@@ -1,4 +1,5 @@
 import { expect, test } from './devServer';
+import { seedSave } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -244,11 +245,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   test.setTimeout(180_000);
   await page.setViewportSize({ width, height });
   const save = gunzipSync(readFileSync(path.resolve('e2e/saves/sidebar-mid-t117.current.legatum.gz'))).toString('utf8');
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save);
+  await seedSave(page, save);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 90_000 });

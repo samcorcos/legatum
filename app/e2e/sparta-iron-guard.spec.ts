@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { promotionFixture } from '../src/test/promotionFixture';
 import { thresholdsFor } from '../src/promotion';
@@ -9,13 +10,7 @@ setup.fixture.units.find((unit) => unit.id === setup.pikeman)!.xp =
   thresholdsFor('Sparta')[5];
 
 test('Spartan Veteran shows its crest, six-part insignia and rank at desktop sizes', async ({ page }, testInfo) => {
-  await page.addInitScript((game) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 2,
-      names: ['Explorer'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(setup.fixture));
+  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');

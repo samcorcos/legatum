@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { expectGameTurn } from './tour/helpers';
 import { coreFixture } from '../src/test/coreFixture';
 import { bombardFixture } from '../src/test/bombardFixture';
@@ -17,11 +18,7 @@ const shots = process.env.BOMBARD_SHOTS ? path.resolve(process.env.BOMBARD_SHOTS
 test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
 
 async function start(page: Page) {
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(fx.fixture));
+  await seedGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

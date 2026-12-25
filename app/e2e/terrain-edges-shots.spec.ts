@@ -1,6 +1,7 @@
 // Review shots only (EDGE_SHOTS=<dir>, EDGE_PREFIX=before|after, EDGE_SAVE=<path to a .legatum save>, EDGE_NAME=<label>):
 // edge hexes of every painted feature in a real save, read-only, at both window sizes with a 2x crop.
 import { expect, test } from './devServer';
+import { seedSave } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,10 +21,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     test('feature edges', async ({ page }) => {
       test.skip(!shots, 'shots only: set EDGE_SHOTS');
       test.setTimeout(240_000);
-      await page.addInitScript((save) => {
-        localStorage.setItem('legatum.autosave.v1', save);
-        localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      }, raw);
+      await seedSave(page, raw);
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText(turn, { timeout: 90_000 });

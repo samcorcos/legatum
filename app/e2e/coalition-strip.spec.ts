@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Event, Order, PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import { momentsForTurn } from '../src/celebrate/moments';
 import { expectGameTurn, showMoment } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
@@ -19,11 +20,7 @@ const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-a
 const SHOTS = process.env.COALITION_SHOTS;
 
 async function open(page: Page) {
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save());
+  await seedSave(page, save());
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expectGameTurn(page, 20, 90_000);

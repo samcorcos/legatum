@@ -2,6 +2,7 @@
 // and zoomed-out zoom. ROADS_SHOTS=<dir> picks where the shots go. Shots only.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -14,10 +15,7 @@ const out = process.env.ROADS_SHOTS ? path.resolve(process.env.ROADS_SHOTS) : pa
 const [W, H] = (process.env.ROADS_VIEWPORT ?? '390x760').split('x').map(Number);
 
 async function open(page: Page, f: ReturnType<typeof roadsFixture>) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 40, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(f.fixture) });
+  await seedGame(page, coreFixture(f.fixture), { turn: 40 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expectGameTurn(page, 40, 60_000);

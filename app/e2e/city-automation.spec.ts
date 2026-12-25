@@ -3,6 +3,7 @@ import { AUTOMATION_NO_CHOICE } from '../src/automation';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -27,11 +28,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
     const startingTurn = fixture.turn;
     await page.setViewportSize(size);
-    await page.addInitScript(({ game, turn }) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, { game: coreFixture(fixture), turn: startingTurn });
+    await seedGame(page, coreFixture(fixture), { turn: startingTurn });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText(String(startingTurn));
@@ -70,10 +67,7 @@ test('Ready returns an unchosen delegated city to Choose production', async ({ p
   for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
   for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.addInitScript(({ game, turn }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(fixture), turn: fixture.turn });
+  await seedGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
