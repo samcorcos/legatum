@@ -1018,7 +1018,10 @@ impl ClientSession {
             .find(|m| m.turn == turn && turn < self.view.turn)
             .ok_or_else(problem)?;
         let text = crate::saves::read(dir, &meta).map_err(|_| problem())?;
-        let mut session = Self::load(&text).map_err(|_| problem())?;
+        let mut envelope = parse_envelope(&text).map_err(|_| problem())?;
+        // The turn opens at its start: the orders kept with it are lost, as the page says and as the web does.
+        envelope.pending_orders = None;
+        let mut session = Self::from_envelope(&envelope).map_err(|_| problem())?;
         session.campaign = self.campaign.clone();
         session.cloud_note = crate::cloud::Note::Rewound;
         let mut rewinds = self.carried.rewinds.clone();
@@ -4645,6 +4648,32 @@ mod tests {
             saved.rewinds,
             Some(json!([{"at": "1970-01-01T00:00:05.000Z", "from_turn": 3, "to_turn": 1}]))
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Orders kept with the turn gone back to are lost, as the page says: it opens at its start. Continue keeps them.
+    #[test]
+    fn an_earlier_turn_opens_without_the_orders_kept_with_it() {
+        let dir =
+            std::env::temp_dir().join(format!("legatum-earlier-orders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = session();
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let unit = s.selected_unit().unwrap().id;
+        s.call(&json!({ "m": "skip", "unit": unit, "on": true }).to_string())
+            .unwrap();
+        s.autosave(&dir, 1_000).unwrap();
+        let kept = crate::saves::game_turns(&dir, s.campaign()).remove(0);
+        let text = crate::saves::read(&dir, &kept).unwrap();
+        assert_eq!(
+            ClientSession::load(&text).unwrap().plan.orders,
+            s.plan.orders
+        );
+        s.call(r#"{"m":"end_turn"}"#).unwrap();
+        s.autosave(&dir, 2_000).unwrap();
+        let back = s.load_earlier(&dir, 1, 3_000).unwrap();
+        assert_eq!(back.view.turn, 1);
+        assert!(back.plan.orders.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
