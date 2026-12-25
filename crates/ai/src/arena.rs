@@ -1,6 +1,7 @@
 //! A battle cut out of the map as a small game of its own, for the searches that play fights out
 //! many times. `training` cuts it from the true state, `search::joint_tactics` from a player's
-//! view; the window, the hex mapping and the order mapping are the same for both.
+//! view. The window, the hex mapping and the order mapping are shared, except that the tactical
+//! search leaves upgrades out.
 
 use legatum_core::rules::units::order_unit;
 use legatum_core::state::{City, Unit};
@@ -17,7 +18,8 @@ pub(crate) struct Window {
 }
 
 impl Window {
-    /// The tiles within `reach` columns and rows of `centre`, moved to fit inside the map.
+    /// The tiles within `reach` columns and rows of `centre` (plus one spare row, so the first
+    /// row can be even), moved to fit inside the map.
     pub(crate) fn around(centre: Hex, reach: i32, map_width: i32, map_height: i32) -> Self {
         let (cc, cr) = centre.to_offset();
         let span = 2 * reach + 1;
@@ -85,8 +87,9 @@ impl Arena {
         Hex::from_offset(c + self.window.c0, r + self.window.r0)
     }
 
-    /// A real order in arena hexes; None for orders the arena can't play (a target outside it,
-    /// automation, anything that is not a unit's move or fight).
+    /// A real order in arena hexes. A move out of the window is redirected (below). None for a
+    /// shot at a target outside it, a unit not in the arena, and any order other than a move,
+    /// shot, rest, skip or upgrade.
     pub(crate) fn order_in(&self, o: &Order) -> Option<Order> {
         Some(match o {
             // A move out of the window heads for the passable arena tile nearest its real
