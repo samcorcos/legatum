@@ -17,3 +17,6 @@ for entry in "$root"/app/public/*; do
   [ "${entry##*/}" = audio ] || cp -R "$entry" "$1/"
 done
 cp -R "$work/app/dist/." "$1/"
+# The one picture the native screens read from Vite's own output (NativePortraits.swift): Random's painting.
+mkdir -p "$1/assets"
+cp "$root/app/src/assets/art/random-choice-360.jpg" "$1/assets/random-choice-360-tour.jpg"

@@ -503,17 +503,21 @@ fn play_with_brains(
                     (Some(strategy), _) => Box::new(ScriptedBrain::with_strategy(
                         p.faction, seed, p.id, strategy,
                     )),
-                    (None, Some(params)) => Box::new(ScriptedBrain::with_params(
-                        p.faction,
-                        seed,
-                        p.id,
-                        setup
-                            .players
-                            .get(p.id.0 as usize)
-                            .map(|x| x.difficulty)
-                            .unwrap_or_default(),
-                        params,
-                    )),
+                    // As for seats without a file, these keep the scripted Hard as their base.
+                    (None, Some(params))
+                        if openings.legacy_hard[p.id.0 as usize] || openings.league() =>
+                    {
+                        Box::new(ScriptedBrain::with_params(
+                            p.faction,
+                            seed,
+                            p.id,
+                            setup.players[p.id.0 as usize].difficulty,
+                            params,
+                        ))
+                    }
+                    (None, Some(params)) => {
+                        legatum_wasm::session::make_tuned_brain(&s.state, p.id, params)
+                    }
                     (None, None)
                         if brain_kind(p.id) == BrainKind::Scripted
                             && (openings.hard_v2[p.id.0 as usize] || openings.hard_v2_handoff)
@@ -2293,7 +2297,14 @@ mod tests {
             serde_json::from_str::<legatum_ai::AiParams>(r#"{"schema":1,"name":"empty"}"#).unwrap(),
         ));
         let builtin = Box::leak(Box::new(legatum_ai::AiParams::builtin()));
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        // A params file never changes which AI a seat plays: the shipped Hard, or the plain
+        // scripted one with --legacy-hard.
+        for (difficulty, legacy) in [
+            (AiDifficulty::Easy, false),
+            (AiDifficulty::Normal, false),
+            (AiDifficulty::Hard, false),
+            (AiDifficulty::Hard, true),
+        ] {
             let mut opts = RunOpts {
                 lobby: Default::default(),
                 rule_experiments: Default::default(),
@@ -2312,14 +2323,22 @@ mod tests {
                     ..Tuning::default()
                 },
             };
-            // --ai-params tunes the scripted brain, so Hard compares with pre-v2 Hard.
-            opts.tuning.openings.legacy_hard = [true; 8];
+            opts.tuning.openings.legacy_hard = [legacy; 8];
             let (_, tape) = run_game(0, 720001, &opts);
             let stock = tape.unwrap().to_json();
-            for params in [&*empty, &*builtin] {
-                opts.tuning.params = Some(params);
+            // One file for every seat, a different file for each half, and a file for one half.
+            for (params, opponent) in [
+                (Some(&*empty), None),
+                (Some(&*builtin), Some(&*empty)),
+                (None, Some(&*empty)),
+            ] {
+                opts.tuning.params = params;
+                opts.tuning.opponent = opponent;
                 let (_, tape) = run_game(0, 720001, &opts);
-                assert_eq!(stock, tape.unwrap().to_json(), "{difficulty:?}");
+                assert!(
+                    stock == tape.unwrap().to_json(),
+                    "{difficulty:?}, legacy {legacy}"
+                );
             }
         }
     }

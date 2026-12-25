@@ -5,12 +5,11 @@
 use std::collections::HashMap;
 
 use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
+use legatum_client::diplomacy::people_hidden;
+use legatum_client::icons::item_icon;
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
-use legatum_core::types::{
-    BuildingKind, Faction, ImprovementKind, IndustryProject, PlayerId, ProductionItem,
-    StandingOrder, Terrain, UnitId,
-};
+use legatum_core::types::{BuildingKind, Faction, PlayerId, StandingOrder, Terrain, UnitId};
 use legatum_core::view::{CityView, PlayerView};
 
 use super::Seats;
@@ -142,46 +141,6 @@ fn rank(level: u8, faction: Option<Faction>) -> u8 {
         1..=5 => level,
         6 if faction == Some(Faction::Sparta) => 6,
         _ => 0,
-    }
-}
-
-fn building_icon(b: BuildingKind, faction: Option<Faction>) -> String {
-    use BuildingKind as B;
-    use Faction as F;
-    let b = if b == B::UpgradeWalls { B::Walls } else { b };
-    let special = match (faction, b) {
-        (Some(F::Switzerland), B::Walls) => Some("building-alpineredoubt"),
-        (Some(F::Germany), B::Forge) => Some("building-foundry"),
-        (Some(F::Athens), B::Library) => Some("building-lyceum"),
-        (Some(F::India), B::Market) => Some("building-market-india"),
-        (Some(F::Egypt), B::Granary) => Some("building-royalgranary"),
-        (Some(F::Rome), B::Walls) => Some("building-castrum"),
-        (Some(F::Inca), B::Roadworks) => Some("building-roadworks"),
-        _ => None,
-    };
-    special
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("building-{}", format!("{b:?}").to_lowercase()))
-}
-
-/// `itemIcon`.
-fn item_icon(item: &ProductionItem, faction: Option<Faction>) -> String {
-    match item {
-        ProductionItem::Improvement { improvement, .. } => {
-            let name = match improvement {
-                ImprovementKind::LumberMill => "lumbermill".to_string(),
-                other => format!("{other:?}").to_lowercase(),
-            };
-            format!("improvement-{name}")
-        }
-        ProductionItem::Wonder { building, .. } | ProductionItem::Building { building } => {
-            building_icon(*building, faction)
-        }
-        ProductionItem::Unit { unit } => unit_icon(*unit, faction),
-        ProductionItem::Project { project } => match project {
-            IndustryProject::Grow => "yield-food".to_string(),
-            p => format!("yield-{}", format!("{p:?}").to_lowercase()),
-        },
     }
 }
 
@@ -357,7 +316,10 @@ fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
         color: seats.color(c.owner).rgb,
         tint: seats.tint(c.owner, 0.3).rgb,
         capital: star,
-        glyph: faction.map(|f| format!("glyph-{}", faction_slug(f))),
+        // The "?" every screen shows for an empire not met yet.
+        glyph: Some(faction.map_or("mark-invalid".into(), |f| {
+            format!("glyph-{}", faction_slug(f))
+        })),
         wall_tier,
         wall_upgrades: if wall_tier > 0 {
             c.walls_upgrades.min(MAX_WALL_UPGRADES)
@@ -423,7 +385,7 @@ fn walls_name(view: &PlayerView, c: &CityView) -> String {
     let faction = view
         .players
         .iter()
-        .find(|p| p.id == c.owner)
+        .find(|p| p.id == c.owner && !people_hidden(view, p))
         .map_or(Faction::India, |p| p.faction);
     legatum_core::data::building_name_for(faction, BuildingKind::Walls).to_string()
 }

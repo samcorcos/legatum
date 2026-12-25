@@ -218,18 +218,11 @@ pub fn era_techs(era: u8) -> impl Iterator<Item = TechId> {
 
 /// The era an empire knowing exactly `techs` is in: the first with a technology still unknown;
 /// the last era once everything is known.
-#[inline(never)]
+#[inline]
 pub fn current_era(techs: &KindSet<TechId>) -> u8 {
     // TechId order matches TECHS, and the eras are contiguous in that order. The first gap
-    // in the known prefix is therefore the first era with an unknown technology. Walking the
-    // set once avoids scanning TECHS for every era and looking up each technology again.
-    let mut next = 0;
-    for tech in techs {
-        if *tech as usize != next {
-            break;
-        }
-        next += 1;
-    }
+    // in the known prefix is therefore the first era with an unknown technology.
+    let next = techs.trailing_ones();
     TECHS.get(next).map_or(LAST_ERA, |def| def.era)
 }
 
@@ -417,22 +410,26 @@ pub fn queue_blocker(
 pub fn research_path(known: &KindSet<TechId>, target: TechId) -> Vec<TechId> {
     let mut have = known.clone();
     let mut path = Vec::new();
-    fn visit(tech: TechId, have: &mut KindSet<TechId>, path: &mut Vec<TechId>) {
+    let mut done_era: i32 = -1;
+    fn visit(tech: TechId, have: &mut KindSet<TechId>, done_era: &mut i32, path: &mut Vec<TechId>) {
         if have.contains(&tech) {
             return;
         }
-        if let Some(max_era) = foundation_era(tech) {
+        if let Some(max_era) = foundation_era(tech)
+            && i32::from(max_era) > *done_era
+        {
             for def in TECHS.iter().take_while(|d| d.era <= max_era) {
-                visit(def.id, have, path);
+                visit(def.id, have, done_era, path);
             }
+            *done_era = (*done_era).max(i32::from(max_era));
         }
         for &prereq in prerequisites(tech) {
-            visit(prereq, have, path);
+            visit(prereq, have, done_era, path);
         }
         have.insert(tech);
         path.push(tech);
     }
-    visit(target, &mut have, &mut path);
+    visit(target, &mut have, &mut done_era, &mut path);
     path
 }
 
@@ -497,5 +494,53 @@ pub fn learn(
             era: era + 1,
             first,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn naive_research_path(known: &KindSet<TechId>, target: TechId) -> Vec<TechId> {
+        let mut have = known.clone();
+        let mut path = Vec::new();
+        fn visit(tech: TechId, have: &mut KindSet<TechId>, path: &mut Vec<TechId>) {
+            if have.contains(&tech) {
+                return;
+            }
+            if let Some(max_era) = foundation_era(tech) {
+                for def in TECHS.iter().take_while(|d| d.era <= max_era) {
+                    visit(def.id, have, path);
+                }
+            }
+            for &prereq in prerequisites(tech) {
+                visit(prereq, have, path);
+            }
+            have.insert(tech);
+            path.push(tech);
+        }
+        visit(target, &mut have, &mut path);
+        path
+    }
+
+    #[test]
+    fn research_path_matches_naive_foundation_walk_for_every_tech() {
+        let empty = KindSet::new();
+        let mut partial = KindSet::new();
+        for (i, def) in TECHS.iter().enumerate() {
+            if i % 3 == 0 {
+                partial.insert(def.id);
+            }
+        }
+        for known in [&empty, &partial] {
+            for def in TECHS.iter() {
+                assert_eq!(
+                    research_path(known, def.id),
+                    naive_research_path(known, def.id),
+                    "mismatch for {:?}",
+                    def.id
+                );
+            }
+        }
     }
 }

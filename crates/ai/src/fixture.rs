@@ -293,7 +293,7 @@ impl ViewBuilder {
                     bankruptcy: None,
                 }
                 .into(),
-                supply: Vec::new(),
+                supply: Default::default(),
                 research: ResearchView {
                     science_conversion: Default::default(),
                     era: 0,
@@ -743,6 +743,7 @@ impl ViewBuilder {
                         },
                         supply_need: None,
                         resource_blocker: None,
+                        no_room: false,
                         upkeep: None,
                         improvement: None,
                         consumes_population: false,

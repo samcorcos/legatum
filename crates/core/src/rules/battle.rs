@@ -433,18 +433,20 @@ pub fn apply_fights(
     events: &mut Vec<Event>,
 ) -> BTreeSet<UnitId> {
     let carry = carried_damage(state, fights, &BTreeSet::new(), &BTreeMap::new());
-    apply_stage(state, fights, &[], &carry, events)
+    let mut owned = fights.to_vec();
+    apply_stage(state, &mut owned, &mut [], &carry, events)
 }
 
 /// [`apply_fights`] for a movement round: `carry` is what [`carried_damage`] planned for the
-/// round (it already skips a garrison stepping off its tile).
-pub fn apply_movement_fights(
+/// round (it already skips a garrison stepping off its tile). Moves `Breakdown::parts` directly
+/// into events while preserving `Breakdown::total` and all other `Fight` fields for the caller.
+pub(crate) fn apply_movement_fights_mut(
     state: &mut GameState,
-    fights: &[Fight],
+    fights: &mut [Fight],
     carry: &Carry,
     events: &mut Vec<Event>,
 ) -> BTreeSet<UnitId> {
-    apply_stage(state, fights, &[], carry, events)
+    apply_stage(state, fights, &mut [], carry, events)
 }
 
 /// What the hits of a stage on a city tile do beyond the target they were aimed at.
@@ -849,18 +851,16 @@ fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event
 /// fires; multiple cities may choose the same lowest-HP target. Cities earn no XP.
 fn apply_stage(
     state: &mut GameState,
-    fights: &[Fight],
-    shots: &[CityShot],
+    fights: &mut [Fight],
+    shots: &mut [CityShot],
     carry: &Carry,
     events: &mut Vec<Event>,
 ) -> BTreeSet<UnitId> {
     let stage_start = events.len();
-    let mut fights = fights.to_vec();
-    split_counterattacks(state, &mut fights, events, carry);
+    split_counterattacks(state, fights, events, carry);
     for (index, share) in &carry.hit {
         fights[*index].damage_to_defender = *share;
     }
-    let fights = fights.as_slice();
     let extra: Vec<_> = shots.iter().map(|s| (s.unit, s.damage)).collect();
     let mut unit_damage: BTreeMap<UnitId, i32> = BTreeMap::new();
     // Per city: (Walls bar, HP) as the stage's hits land in order (`combat::city_hit`), the
@@ -873,7 +873,7 @@ fn apply_stage(
     // Fights that bombard earn no XP, even when an earlier shot of the same volley emptied the
     // city (the XP plan reads the stage-start HP).
     let mut bombarding: BTreeSet<usize> = BTreeSet::new();
-    for s in shots {
+    for s in shots.iter() {
         *unit_damage.entry(s.unit).or_default() += s.damage;
     }
     for (index, f) in fights.iter().enumerate() {
@@ -955,7 +955,7 @@ fn apply_stage(
     }
 
     // Snapshot identities for events before anything is removed.
-    for (index, f) in fights.iter().enumerate() {
+    for (index, f) in fights.iter_mut().enumerate() {
         let a = &state.units[&f.attacker];
         let (defender, defender_hp_after) = match f.target {
             Target::Unit(d) => {
@@ -986,8 +986,14 @@ fn apply_stage(
             defender,
             at: f.at,
             attacker_at: Some(a.pos),
-            attacker_strength: f.attacker_strength.clone(),
-            defender_strength: f.defender_strength.clone(),
+            attacker_strength: Breakdown {
+                total: f.attacker_strength.total,
+                parts: std::mem::take(&mut f.attacker_strength.parts),
+            },
+            defender_strength: Breakdown {
+                total: f.defender_strength.total,
+                parts: std::mem::take(&mut f.defender_strength.parts),
+            },
             damage_to_attacker: f.damage_to_attacker,
             // A city reports what the hit took off its Walls bar, plus the rest of the hit at
             // full rate (unchanged when no Walls stood).
@@ -1021,7 +1027,7 @@ fn apply_stage(
         });
     }
 
-    for s in shots {
+    for s in shots.iter_mut() {
         let city = &state.cities[&s.city];
         let unit = &state.units[&s.unit];
         events.push(Event::Battle {
@@ -1034,8 +1040,14 @@ fn apply_stage(
             },
             at: unit.pos,
             attacker_at: Some(city.pos),
-            attacker_strength: s.attack.clone(),
-            defender_strength: s.defense.clone(),
+            attacker_strength: Breakdown {
+                total: s.attack.total,
+                parts: std::mem::take(&mut s.attack.parts),
+            },
+            defender_strength: Breakdown {
+                total: s.defense.total,
+                parts: std::mem::take(&mut s.defense.parts),
+            },
             damage_to_attacker: 0,
             damage_to_defender: s.damage,
             attacker_roll: s.roll,
@@ -1295,7 +1307,7 @@ fn ranged_reach(
             stats.range
         ));
     }
-    check_visible(state, player, target, vision)?;
+    check_visible_from(state, player, Some(u.pos), target, vision)?;
     if !los::ranged_clear_with_tech(
         u.kind,
         if u.owner.is_barbarian() {
@@ -1351,12 +1363,25 @@ pub fn check_visible(
     target: Hex,
     vision: &mut Option<BitSet>,
 ) -> Result<(), String> {
+    check_visible_from(state, player, None, target, vision)
+}
+
+fn check_visible_from(
+    state: &GameState,
+    player: PlayerId,
+    unit_pos: Option<Hex>,
+    target: Hex,
+    vision: &mut Option<BitSet>,
+) -> Result<(), String> {
     let idx = state
         .map
         .index(target)
         .ok_or_else(|| "target is off the map".to_string())?;
-    let seen =
-        vision.get_or_insert_with(|| visibility::visible_tiles(state, state.team_of(player)));
+    let team = state.team_of(player);
+    if vision.is_none() && visibility::quick_unit_sees(state, unit_pos, team, target) {
+        return Ok(());
+    }
+    let seen = vision.get_or_insert_with(|| visibility::visible_tiles(state, team));
     if seen.get(idx) {
         Ok(())
     } else {
@@ -1428,7 +1453,7 @@ fn held_city(state: &GameState, unit: UnitId, target: Target) -> Option<CityId> 
 /// at, exactly as an unheld shot at an empty fallen city would have (no damage). A city that
 /// changed hands or is no longer hostile is left alone.
 pub fn release_held_shots(state: &mut GameState, held: &[HeldShot], events: &mut Vec<Event>) {
-    let fights: Vec<Fight> = held
+    let mut fights: Vec<Fight> = held
         .iter()
         .filter(|h| state.units.contains_key(&h.attacker))
         .filter(|h| {
@@ -1447,7 +1472,7 @@ pub fn release_held_shots(state: &mut GameState, held: &[HeldShot], events: &mut
         return;
     }
     let carry = carried_damage(state, &fights, &BTreeSet::new(), &BTreeMap::new());
-    apply_stage(state, &fights, &[], &carry, events);
+    apply_stage(state, &mut fights, &mut [], &carry, events);
 }
 
 /// Phase 2: every ranged attack is planned from the same snapshot, then all damage is applied
@@ -1503,20 +1528,29 @@ pub fn resolve_ranged(
             combat::city_can_fire(data::has_building(&c.buildings, BuildingKind::Walls), c.hp)
         };
         for city in state.cities.values().filter(fires) {
-            let v = vision
-                .entry(state.team_of(city.owner))
-                .or_default()
-                .get_or_insert_with(|| visibility::visible_tiles(state, state.team_of(city.owner)));
-            let target = state
+            let mut candidates: Vec<&crate::state::Unit> = state
                 .units
                 .values()
                 .filter(|u| {
                     is_military(u.kind)
-                        && is_threat(state, city.owner, u.owner)
                         && (1..=2).contains(&city.pos.distance(u.pos))
-                        && state.map.index(u.pos).is_some_and(|i| v.get(i))
+                        && is_threat(state, city.owner, u.owner)
                 })
-                .min_by_key(|u| (u.hp, u.id));
+                .collect();
+            if candidates.is_empty() {
+                continue;
+            }
+            candidates.sort_by_key(|u| (u.hp, u.id));
+            let team = state.team_of(city.owner);
+            let target = candidates.into_iter().find(|u| {
+                let slot = vision.entry(team).or_default();
+                if slot.is_none() && visibility::quick_unit_sees(state, Some(city.pos), team, u.pos)
+                {
+                    return true;
+                }
+                let v = slot.get_or_insert_with(|| visibility::visible_tiles(state, team));
+                state.map.index(u.pos).is_some_and(|i| v.get(i))
+            });
             let Some(u) = target else { continue };
             let attack = combat::city_defense_for_rules(
                 state.setup.rule_experiments,
@@ -1586,7 +1620,7 @@ pub fn resolve_ranged(
         }
     }
     let carry = carried_damage(state, &fights, &BTreeSet::new(), &BTreeMap::new());
-    apply_stage(state, &fights, &shots, &carry, events);
+    apply_stage(state, &mut fights, &mut shots, &carry, events);
     super::bombard::destroy_camps(state, &camps, events);
     let shooters = fights.iter().map(|f| f.attacker);
     for id in shooters

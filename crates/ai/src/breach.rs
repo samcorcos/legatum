@@ -203,7 +203,7 @@ impl Planner<'_> {
             if shooter
                 && u.pos.distance(city) <= u.range
                 && self.ranged_unit_clear(u, u.pos, city)
-                && forecast_attack_mode(&av, u.id, city, AttackMode::Ranged).is_some()
+                && forecast_attack_mode_quiet(&av, u.id, city, AttackMode::Ranged).is_some()
             {
                 self.mil_dest.insert(u.pos);
                 self.unit_order(
@@ -253,7 +253,7 @@ impl Planner<'_> {
         }
         let ground: i32 = ids
             .iter()
-            .filter_map(|id| forecast_attack_mode(&av, *id, city.pos, AttackMode::Ranged))
+            .filter_map(|id| forecast_attack_mode_quiet(&av, *id, city.pos, AttackMode::Ranged))
             .map(|f| f.expected_damage_to_defender)
             .sum();
         let air: i32 = v
@@ -267,7 +267,7 @@ impl Planner<'_> {
                     .find(|b| b.id == a.city)
                     .is_some_and(|b| b.pos.distance(city.pos) <= data::unit_stats(a.kind).range)
             })
-            .filter_map(|a| forecast_attack_mode(&av, a.id, city.pos, AttackMode::Ranged))
+            .filter_map(|a| forecast_attack_mode_quiet(&av, a.id, city.pos, AttackMode::Ranged))
             .map(|f| f.expected_damage_to_defender)
             .sum();
         ground + air

@@ -37,6 +37,8 @@ it('lists the earlier kept turns, newest first, and goes back to the one chosen'
   await act(async () => root.render(<EarlierTurnDialog campaign="g" current={5} onClose={onClose} />));
   await vi.waitFor(() => expect(host.querySelectorAll('.earlier-turn-row')).toHaveLength(4));
   expect([...host.querySelectorAll('.earlier-turn-name')].map((n) => n.textContent)).toEqual(['Turn 4', 'Turn 3', 'Turn 2', 'Turn 1']);
+  // The advisor's card hides while this is open (Advisor.tsx looks for this mark), so none of it shows behind the dialog.
+  expect(host.querySelector('dialog')!.matches('[data-game-overlay]:not([data-dismissible])')).toBe(true);
   const primary = () => host.querySelector<HTMLButtonElement>('.btn.primary')!;
   expect(primary().textContent).toBe('Go back to turn 4');
   const forecast = () => host.querySelector('.earlier-turn-forecast')!.textContent;

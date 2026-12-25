@@ -8,6 +8,8 @@ import { eraName } from './eraResearch';
 import { ageCards, cardAsk, nextPriceLine, payLabel, scoredCard, vpWords } from '../ageCards';
 import { VpHex, progressWords } from './ageCard/AgeCardFace';
 import { useAgePay } from './ageCard/payDialog';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
 import { useGame } from '../store';
 import { type EraObjective, type Progress, type Source, type VpEmpire, type VpModel } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
@@ -17,6 +19,9 @@ const css = (v: Record<string, string | number>) => v as CSSProperties;
 
 /** The empire's colours as CSS variables: `--oc` for fills and tints, `--oi` for outlines and bars on paper. */
 export const empireVars = (e?: Pick<VpEmpire, 'color' | 'ink'>): CSSProperties => css({ '--oc': e?.color ?? 'var(--ink-2)', '--oi': e?.ink ?? 'var(--ink-2)' });
+
+/** Who a tooltip's sentence is about: "You", "Rome", "The Mongols". */
+export const subjectOf = (e: Pick<VpEmpire, 'isMe' | 'name'>): string => (e.isMe ? 'You' : upperFirst(withThe(e.name)));
 
 /**
  * A small engraved pip track: `total` pips, the first `on` filled. `perRow` wraps it into rows.
@@ -102,7 +107,7 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
     {next && <span className="vh-obj-note cost">{next}</span>}
     {card?.status === 'ready' && view && !view.finished && !observing && <button type="button" className="agc-pay vh-obj-pay" onClick={() => openPay(era)}><VpHex vp={card.vp} /><span>{payLabel(card)}</span></button>}
     <span className="vh-obj-by">
-      {by.length ? by.map((e) => <Marker key={e.id} e={e} size={15} title={`${e.isMe ? 'You' : e.name} scored this Age with it`} />) : <Socket size={15} />}
+      {by.length ? by.map((e) => <Marker key={e.id} e={e} size={15} title={`${subjectOf(e)} scored this Age with it`} />) : <Socket size={15} />}
       <small>{mineDone && turn !== undefined ? `Scored on turn ${turn} with this` : by.length ? 'Scored with this' : 'Nobody yet'}</small>
     </span>
   </li>;

@@ -3,11 +3,11 @@
 // progress; the prices and the rule text come from the engine, and this file adds no rule.
 import { activeAgePayment } from '../ageCards';
 import { ageName } from '../data';
+import { upperFirst } from '../plural';
 import type { AgeCardKind, AgePrice, ObjectiveProgress, ObjectiveView, PlayerId, PlayerView } from '../types';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 /** A price in a few words, as a table cell or a button would say it: "450 Gold", "All your Iron for 30 turns". */

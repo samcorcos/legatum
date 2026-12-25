@@ -47,10 +47,9 @@
   flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; margin: 0; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 600 13px/1 var(--sans); letter-spacing: .02em; border: 1px solid var(--rule); border-radius: 0; white-space: nowrap; }
 :root:root .mobile-game .map-lenses .lens-options button + button { border-left: 0; }
+/* Yields is a checkbox over either lens, not a third lens: on, it is ticked and framed as on the desktop, never filled like the chosen lens. */
 :root:root .mobile-game .map-lenses .overlay-toggle { width: auto; border-left: 0; color: var(--ink); background: var(--field); }
-:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] { color: var(--primary-ink); background: var(--primary-bg); border-color: var(--primary-bg); }
-:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] .overlay-box { border-color: var(--primary-ink); background: transparent; }
-:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] .overlay-box path { stroke: var(--primary-ink); }
+:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] { font-weight: 700; box-shadow: inset 0 0 0 1px var(--ink); }
 :root:root .mobile-game .map-lenses .lens-note { margin: 8px 0 0; color: var(--ink-2); font: 500 12px/1.35 var(--sans); }
 :root:root .mobile-game .map-lenses :is(.lens-legend, .lens-legend p, .settle-scale em) { font-size: 12px; }
 /* One bottom surface: the Lens steps aside for a tray or a sheet unless its lesson names it (the other tools: kit/mobile.css). */
@@ -101,6 +100,28 @@
 
 /* Moments (increment 7): a notice (story lane, era news) waits while This turn is open; the sheet carries the report. */
 .mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice) { display: none; }
+/* The loss notice has no timer, so it shows only over the map and its trays: a sheet or a full page hides it, and it comes back. */
+.mobile-game:has(.m-sheet, .m-dim, .m-rpage, .m-rp, .m-plate, .m-page) .losses-toast { display: none; }
+/* A lost connection's banner (screens/GameScreen.tsx) stays up over a sheet or a page. It says only that, without the
+   reason, and a tall sheet stops below it, so the sheet's heading and × stay in reach. */
+.mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) .closed-why p { display: none; }
+.mobile-game > .conn-banner { box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); }
+:root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: min(72%, calc(100% - var(--conn-h) - 84px)); }
+/* A page over the map (the race, a deal, research) keeps its header row, then the banner, then its contents: the header makes
+   room for the banner's own height. The empire page and the war plate have no header row, so their body moves.
+   Settings, Account and Load an earlier turn are modal dialogs: they cover the banner. */
+.mobile-game:has(.m-rpage, .m-rp) > .conn-banner { top: calc(env(safe-area-inset-top, 0px) + 60px); }
+.mobile-game:has(> .conn-banner) :is(.m-vr-nav, .m-rp-nav) { margin-bottom: calc(var(--conn-h) + 16px); }
+.mobile-game:has(> .conn-banner) .m-ep-body { margin-top: calc(env(safe-area-inset-top, 0px) + var(--conn-h) + 68px); }
+/* A short window (a phone on its side): the banner is one line, and over a sheet it takes the top row, so the sheet
+   keeps room for its contents. */
+@media (max-height: 480px) {
+  .mobile-game:has(.m-sheet) > .conn-banner { top: 8px; }
+  .mobile-game:has(.m-sheet, .m-rpage, .m-rp) > .conn-banner { flex-wrap: nowrap; }
+  .mobile-game:has(.m-sheet, .m-rpage, .m-rp) > .conn-banner .closed-why { flex: 0 1 auto; }
+  .mobile-game:has(> .conn-banner) .m-ep-hero { height: 112px; }
+  :root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: calc(100% - 82px); }
+}
 
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */

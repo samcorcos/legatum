@@ -448,3 +448,14 @@ fn the_civ_being_eliminated_clears_the_record() {
     assert_eq!(s.cities[&c].occupied_from, None);
     assert!(validate_orders(&s, PlayerId(0), &step(u)).is_empty());
 }
+
+#[test]
+fn the_reasons_say_the_mongols() {
+    let (mut s, c, u) = occupied();
+    s.players[1].faction = crate::types::Faction::Mongols;
+    let end = "until Peace with the Mongols";
+    let (city, unit) = (&s.cities[&c], &s.units[&u]);
+    assert!(occupation::city_refusal(&s, city).unwrap().ends_with(end));
+    assert!(occupation::refusal(&s, unit).unwrap().ends_with(end));
+    assert!(occupation::ranged_refusal(&s, unit).unwrap().ends_with(end));
+}

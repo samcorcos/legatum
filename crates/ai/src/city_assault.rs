@@ -208,7 +208,12 @@ impl Planner<'_> {
                 .iter()
                 .filter(|(u, to)| self.fires_from(u, *to, target.pos))
                 .filter_map(|(u, _)| {
-                    forecast_attack_mode(&self.attack_view(), u.id, target.pos, AttackMode::Ranged)
+                    forecast_attack_mode_quiet(
+                        &self.attack_view(),
+                        u.id,
+                        target.pos,
+                        AttackMode::Ranged,
+                    )
                 })
                 .map(|f| {
                     legatum_core::combat::damage(
@@ -346,7 +351,7 @@ impl Planner<'_> {
                     .iter()
                     .filter(|u| ids.contains(&u.id) && (1..=2).contains(&u.pos.distance(city.pos)))
                     .filter_map(|u| {
-                        forecast_attack_mode(&projected, u.id, city.pos, AttackMode::Melee)
+                        forecast_attack_mode_quiet(&projected, u.id, city.pos, AttackMode::Melee)
                             .and_then(|f| f.city_strike)
                             .map(|shot| (u, shot))
                     })
@@ -375,7 +380,7 @@ impl Planner<'_> {
                     .iter()
                     .filter(|u| ids.contains(&u.id))
                     .filter_map(|u| {
-                        forecast_attack_mode(&projected, enemy.id, u.pos, AttackMode::Ranged)
+                        forecast_attack_mode_quiet(&projected, enemy.id, u.pos, AttackMode::Ranged)
                             .map(|f| (f.expected_damage_to_defender, std::cmp::Reverse(u.id)))
                     })
                     .max();
@@ -392,7 +397,9 @@ impl Planner<'_> {
                 .units
                 .iter()
                 .filter(|u| ids.contains(&u.id) && u.hp > 0 && shoots(u, turn, city_hp))
-                .filter_map(|u| forecast_attack_mode(&projected, u.id, target, AttackMode::Ranged))
+                .filter_map(|u| {
+                    forecast_attack_mode_quiet(&projected, u.id, target, AttackMode::Ranged)
+                })
                 .map(|f| f.expected_damage_to_defender)
                 .sum();
             crate::analysis::damage_tile_defender(&mut projected, target, volley);
@@ -448,8 +455,12 @@ impl Planner<'_> {
                     .filter(|u| ids.contains(&u.id))
                     .filter_map(|u| {
                         let round = response_round(&projected, enemy, u.pos)?;
-                        let f =
-                            forecast_attack_mode(&projected, enemy.id, u.pos, AttackMode::Melee)?;
+                        let f = forecast_attack_mode_quiet(
+                            &projected,
+                            enemy.id,
+                            u.pos,
+                            AttackMode::Melee,
+                        )?;
                         Some((
                             f.expected_damage_to_defender,
                             std::cmp::Reverse(u.id),
@@ -510,7 +521,8 @@ impl Planner<'_> {
                 let mut melee_damage = 0;
                 let mut counter_group = Vec::new();
                 for &(id, _) in attackers {
-                    if let Some(f) = forecast_attack_mode(&projected, id, target, AttackMode::Melee)
+                    if let Some(f) =
+                        forecast_attack_mode_quiet(&projected, id, target, AttackMode::Melee)
                     {
                         melee_damage += f.expected_damage_to_defender;
                         counter_group.push((
@@ -546,9 +558,12 @@ impl Planner<'_> {
                     };
                     projected.me = enemy.owner;
                     projected.team = projected.team_of(enemy.owner);
-                    if let Some(f) =
-                        forecast_attack_mode(&projected, enemy_id, victim.pos, AttackMode::Melee)
-                    {
+                    if let Some(f) = forecast_attack_mode_quiet(
+                        &projected,
+                        enemy_id,
+                        victim.pos,
+                        AttackMode::Melee,
+                    ) {
                         *unit_damage.entry(id).or_default() += f.expected_damage_to_defender;
                         *unit_damage.entry(enemy_id).or_default() += f.expected_damage_to_attacker;
                     }
@@ -767,7 +782,7 @@ mod tests {
         let army = p.ctx.own_units.clone();
         let arrivals: Vec<_> = army.iter().map(|&u| (u, CITY)).collect();
         for u in &army {
-            let f = forecast_attack_mode(&view, u.id, CITY, AttackMode::Melee).unwrap();
+            let f = forecast_attack_mode_quiet(&view, u.id, CITY, AttackMode::Melee).unwrap();
             assert_eq!(f.loss_chance, 100, "the garrison kills either Spearman");
         }
         assert!(p.city_assault_succeeds(&arrivals, CITY));

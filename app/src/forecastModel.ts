@@ -3,6 +3,7 @@
 // (map/targetTags.ts, mobile/trays/ForecastStrip.tsx), so they never disagree. Combat has no roll (rules 103): each
 // chance is 0 or 100.
 import { ownerName as ownerNameOf } from './barbarians';
+import { factionIfMet, unmetPlayer } from './empires';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
 import { capitalMark } from './capitalMark';
@@ -297,7 +298,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
     wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked: f.sack_gold != null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
-    wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : undefined,
+    wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : undefined,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
     ? 'bad'
@@ -377,10 +378,16 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
       : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack${sharedCounter === null
         ? '. Until your share is known, this card shows this attack alone.'
         : `: ${Math.min(sharedCounter, f.attacker_hp)} health${sharedCounter >= fullCounter ? '' : `, not ${fullCounter}`}.`}`;
+  // Core's table starts with the unit's name as its people call it: a stranger's says the plain kind, as `defName` does (#2805).
+  // A city's has its Walls under their own name too.
+  const plain = defUnit ? { kind: 'Unit' as const, unit: defUnit.kind } : { kind: 'Building' as const, building: 'Walls' as const };
+  const peoples = unmetPlayer(view, defOwner) ? itemName(plain, view.players.find((p) => p.id === defOwner)?.faction) : null;
+  const theirs = peoples === null ? f.defender_strength
+    : { ...f.defender_strength, parts: f.defender_strength.parts.map(([label, n]): [string, number] => [label.replace(peoples, itemName(plain)), n]) };
   // The two strengths that fight: a strike an Air Defence stops is its duel with the Air Defence, never with the target.
   const strengths = intercept
     ? { you: { total: intercept.striker_strength, parts: intercept.striker_parts ?? [] }, them: { total: intercept.interceptor_strength, parts: intercept.interceptor_parts ?? [] } }
-    : { you: f.attacker_strength, them: f.defender_strength };
+    : { you: f.attacker_strength, them: theirs };
   return {
     strengths, intercepted: !!intercept,
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
@@ -388,7 +395,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
-    ownerName: ownerNameOf(view, defOwner),
+    ownerName: unmetPlayer(view, defOwner) ? 'Unknown empire' : ownerNameOf(view, defOwner),
     defMax, defAfter, pooledCity, sharedCounter, combinedDefDelta, interceptedWithCombined, wallsLoss, wallsTakeAll, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
@@ -425,7 +432,7 @@ export function healthSplit(f: BattleForecast, m: ReturnType<typeof forecastMode
 export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerView, home = false) {
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
-  const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
+  const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, factionIfMet(view, g.owner)) : null;
   // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
   const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
   // A fallen city's garrison is that column itself, so it gets no second row (#2682).
@@ -567,14 +574,14 @@ export interface ForecastStrip {
   you: StripSide | null;
   them: StripSide | null;
   strength: [number, number] | null;
-  verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Confirm';
+  verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Move';
 }
 
 export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
   const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
   if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
-    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Confirm' };
+    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Move' };
   }
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).

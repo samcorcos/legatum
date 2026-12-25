@@ -23,19 +23,19 @@ struct EconomySnapshot: Decodable {
     let city: EconomyCity?
     /// Byzantium's open offer for a rival city.
     let cityBuy: EconomyCityBuy?
-    /// The rows over the turn button (at most two): a one-time action to take, and the orders queued for the turn's end.
-    let strip: [EconomyStripRow]
-    /// The open list of queued orders.
-    let queued: EconomyQueuedPage?
+    /// The row over the turn button: the faction goal's one-time action to take.
+    let strip: EconomyStripRow?
     /// The faction goal's standing switch (pause the Royal Tomb, reopen the country), from the game menu.
     let goalMenu: String?
 
     /// One of this module's pages covers the map.
-    var pageOpen: Bool { goalPlate != nil || freeTechs != nil || goalTechs != nil || cityBuy != nil || queued != nil }
+    var pageOpen: Bool { goalPlate != nil || freeTechs != nil || goalTechs != nil || cityBuy != nil }
 }
 
-/// A row over the turn button, or of the queued list. `open` and `cancel` are the requests a tap and its × send.
+/// The row over the turn button, or an order given in This turn (NativeTurnList.swift). `open`, `cancel` and `putBack`
+/// are the requests a tap, its × and Put back send.
 struct EconomyStripRow: Decodable {
+    let id: String
     let title: String
     let line: String?
     let vp: Int?
@@ -43,11 +43,9 @@ struct EconomyStripRow: Decodable {
     let open: JSONValue?
     let cancel: JSONValue?
     let cancelLabel: String?
-}
-
-struct EconomyQueuedPage: Decodable {
-    let title: String
-    let rows: [EconomyStripRow]
+    /// Cancelled in the open list: gives the order again.
+    let putBack: JSONValue?
+    let pos: HexPos?
 }
 
 struct GoalPlateInfo: Decodable {
@@ -73,6 +71,8 @@ struct GoalPlateRow: Decodable {
 struct TechArtInfo: Decodable {
     let picture: PictureInfo
     let line: String?
+    /// Everything it gives, for the free technologies page.
+    let gives: [TechGift]
 }
 
 struct GoalFreeTechs: Decodable {
@@ -169,7 +169,10 @@ struct EconomyPricePart: Decodable {
 }
 
 extension NativeGame {
-    func buyItem(_ city: UInt32, _ item: JSONValue) { send(["m": "buy_item", "city": Int(city), "item": item.any]) }
+    /// Buy the city's build at the turn's end, or cancel it (`on` false).
+    func buyItem(_ city: UInt32, _ item: JSONValue, on: Bool) {
+        send(["m": "buy_item", "city": Int(city), "item": item.any, "on": on])
+    }
     func automate(_ city: UInt32, on: Bool) { send(["m": "automate", "city": Int(city), "on": on]) }
     func openGoal(unit: UInt32? = nil) {
         var request: [String: Any] = ["m": "open_goal"]
@@ -195,7 +198,7 @@ extension NativeGame {
         let value: Any = tech.map { $0 as Any } ?? NSNull()
         send(["m": "research_goal", "tech": value])
     }
-    func buyCity(_ city: UInt32) { send(["m": "buy_city", "city": Int(city)]) }
+    func buyCity(_ city: UInt32, on: Bool) { send(["m": "buy_city", "city": Int(city), "on": on]) }
     func closeEconomy() { send(["m": "close_economy"]) }
 }
 
@@ -212,29 +215,21 @@ private struct EconomyNotice: View {
     }
 }
 
-// MARK: The strip over the turn button
+// MARK: The row over the turn button
 
-/// The rows over the turn button (at most two, from Rust): the faction goal's one-time action when it can be taken, and
-/// the orders queued for the turn's end, each with its ×. Never ink-filled (the turn button keeps that).
+/// The faction goal's one-time action, over the turn button while it can be taken. Never ink-filled (the turn button
+/// keeps that). Orders given are in This turn.
 struct GoalStrip: View {
-    let rows: [EconomyStripRow]
+    let row: EconomyStripRow
     @ObservedObject var game: NativeGame
 
-    /// Over the turn button only for a one-time action to take or a queued order.
-    static func shows(_ rows: [EconomyStripRow]) -> Bool { !rows.isEmpty }
-
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                if index > 0 { RowSeparator() }
-                EconomyStripRowView(row: row, game: game)
-            }
-        }
-        .plaque(corner: 14)
+        EconomyStripRowView(row: row, game: game).plaque(corner: 14)
     }
 }
 
-/// One strip or queued-list row: a tap opens its page; its × cancels the order.
+/// The strip's row, or an order given: a tap opens its page and moves the map there; its × cancels the order, whose row
+/// then keeps its place, struck through, with Put back.
 struct EconomyStripRowView: View {
     let row: EconomyStripRow
     @ObservedObject var game: NativeGame
@@ -243,14 +238,15 @@ struct EconomyStripRowView: View {
         HStack(spacing: 10) {
             Image(systemName: row.queued ? "checkmark.seal" : "rosette")
                 .font(.system(size: 18))
-                .foregroundColor(row.queued ? Atlas.good : Atlas.ink)
+                .foregroundColor(row.putBack != nil ? Atlas.muted : row.queued ? Atlas.good : Atlas.ink)
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(row.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
+                        .strikethrough(row.putBack != nil)
+                        .font(Atlas.number(15))
+                        .foregroundColor(row.putBack == nil ? Atlas.ink : Atlas.muted)
                     if let vp = row.vp {
                         Text("· +\(vp) VP")
                             .font(Atlas.number(13))
@@ -277,7 +273,7 @@ struct EconomyStripRowView: View {
         }
         .padding(.vertical, 8)
         .padding(.leading, 14)
-        .padding(.trailing, row.cancel == nil ? 14 : 0)
+        .padding(.trailing, row.cancel == nil && row.putBack == nil ? 14 : 0)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -288,6 +284,7 @@ struct EconomyStripRowView: View {
                 Button {
                     Feel.select()
                     game.economyRequest(open)
+                    if let pos = row.pos { game.focus(pos) }
                 } label: { rowContent }
                 .buttonStyle(RowStyle())
                 .disabled(game.busy)
@@ -297,33 +294,20 @@ struct EconomyStripRowView: View {
             if let cancel = row.cancel {
                 CloseButton(label: row.cancelLabel ?? "Cancel") { game.economyRequest(cancel) }
                     .disabled(game.busy)
-            }
-        }
-    }
-}
-
-/// The orders queued for the turn's end (or the veterans retiring), each with its ×.
-struct EconomyQueuedPageView: View {
-    let page: EconomyQueuedPage
-    @ObservedObject var game: NativeGame
-
-    var body: some View {
-        PageFrame(title: page.title, dismiss: .close, onBack: { game.closeEconomy() }) {
-            VStack(spacing: 0) {
-                ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { RowSeparator() }
-                    EconomyStripRowView(row: row, game: game)
+            } else if let putBack = row.putBack {
+                Button { game.economyRequest(putBack) } label: {
+                    Text("Put back")
+                        .font(Atlas.number(14))
+                        .foregroundColor(Atlas.accent)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(FloatingStyle())
+                .fixedSize()
+                .disabled(game.busy)
+                .accessibilityLabel("Put back: \(row.title)")
             }
-            .rowGroup()
-        } dock: {
-            Button {
-                Feel.select()
-                game.closeEconomy()
-            } label: {
-                Text("Back to the map").frame(minWidth: 132)
-            }
-            .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 }
@@ -408,21 +392,30 @@ struct GoalPlateView: View {
 
 // MARK: Free technologies
 
-/// A technology's name over its headline, in a list the player picks one from.
+/// A technology's name over its headline, or over everything it gives, in a list the player picks one from.
 private struct TechWords: View {
     let name: String
-    let line: String?
+    var line: String? = nil
+    var gifts: [TechGift] = []
+    /// It can't be picked now.
+    var off = false
+
+    private func words(_ text: String) -> some View {
+        Text(text)
+            .font(Atlas.body(12))
+            .foregroundColor(Atlas.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
                 .font(Atlas.body(16))
-                .foregroundColor(Atlas.ink)
-            if let line {
-                Text(line)
-                    .font(Atlas.body(12))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                .foregroundColor(off ? Atlas.muted : Atlas.ink)
+            if let line { words(line) }
+            ForEach(Array(gifts.enumerated()), id: \.offset) { _, gift in
+                words(gift.line)
+                if let note = gift.note { YieldFigures(words: note) }
             }
         }
     }
@@ -438,6 +431,9 @@ struct GoalFreeTechPage: View {
         free.target == 1 ? "Choose 1 free technology" : "Choose \(free.target) free technologies"
     }
 
+    /// As many as you get are chosen: the rest wait until one is put back.
+    private var full: Bool { free.chosen.count >= free.target }
+
     private func row(_ row: GoalFreeTechRow) -> some View {
         let chosen = row.state == "chosen"
         let art = snapshot.economy?.techArt?[row.tech]
@@ -446,16 +442,18 @@ struct GoalFreeTechPage: View {
             game.pickFreeTech(row.tech)
         } label: {
             HStack(spacing: 10) {
-                GamePicture(art?.picture, frame: .plain)
-                TechWords(name: row.name, line: art?.line)
-                Spacer(minLength: 8)
-                if chosen {
-                    // The selected trait says it to VoiceOver.
-                    Label("Chosen", systemImage: "checkmark")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.good)
-                        .accessibilityHidden(true)
+                GamePicture(art?.picture, frame: .plain, dimmed: full && !chosen)
+                VStack(alignment: .leading, spacing: 2) {
+                    TechWords(name: row.name, gifts: art?.gives ?? [], off: full && !chosen)
+                    if chosen {
+                        // Under the name, which needs the row's width. The selected trait says it to VoiceOver.
+                        Label("Chosen", systemImage: "checkmark")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.good)
+                            .accessibilityHidden(true)
+                    }
                 }
+                Spacer(minLength: 8)
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)
@@ -463,7 +461,7 @@ struct GoalFreeTechPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .disabled(!chosen && free.chosen.count >= free.target)
+        .disabled(full && !chosen)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
@@ -516,7 +514,7 @@ struct GoalFreeTechPage: View {
 
 // MARK: Research extras
 
-/// On the research picker once every technology is known, in place of the list: what half the Science becomes.
+/// On the Research page once every technology is known, in place of the list: what half the Science becomes.
 struct EconomyConversionPanel: View {
     let options: [EconomyConversion]
     @ObservedObject var game: NativeGame
@@ -551,7 +549,7 @@ struct EconomyConversionPanel: View {
     }
 }
 
-/// The research picker's last row: the research goal, a later technology research heads for. A tap pushes its page.
+/// The Research page's last row: the research goal, a later technology research heads for. A tap pushes its page.
 struct EconomyResearchGoalRow: View {
     let goal: Named?
     /// Its painting.
@@ -566,11 +564,15 @@ struct EconomyResearchGoalRow: View {
             HStack(spacing: 10) {
                 // The width of the rows' paintings above it, so its words line up with theirs.
                 GamePicture(goal == nil ? PictureInfo(art: nil, icon: "milestone-six-techs") : art, frame: .plain)
-                Text("Research goal · \(goal?.name ?? "Not set")")
-                    .font(Atlas.body(16))
-                    .foregroundColor(Atlas.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Research goal")
+                        .font(Atlas.body(12))
+                        .foregroundColor(Atlas.muted)
+                    Text(goal?.name ?? "Not set")
+                        .font(Atlas.body(16))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
@@ -661,7 +663,7 @@ struct EconomyResearchGoalPage: View {
                     Feel.select()
                     game.closeEconomy()
                 } label: {
-                    Text("Back to research").frame(minWidth: 132)
+                    Text("All technologies").frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }
@@ -689,7 +691,7 @@ struct EconomyCityRows: View {
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automate")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Atlas.strong(15))
                         .foregroundColor(Atlas.ink)
                     Text("Picks a build that grows your economy when the queue is empty")
                         .font(Atlas.body(12))
@@ -709,7 +711,7 @@ struct EconomyCityRows: View {
     private func buyRow(_ buy: EconomyBuyOffer) -> some View {
         let off = !buy.queued && buy.reason != nil
         return Button {
-            game.buyItem(city.city, buy.item)
+            game.buyItem(city.city, buy.item, on: !buy.queued)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -777,7 +779,7 @@ struct EconomyCityBuyPage: View {
                         RowSeparator()
                         HStack {
                             Text("Total")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(Atlas.strong(14))
                             Spacer()
                             Text("\(offer.price) Gold")
                                 .font(Atlas.number(15))
@@ -795,10 +797,10 @@ struct EconomyCityBuyPage: View {
                                 .foregroundColor(Atlas.good)
                                 .accessibilityHidden(true)
                             Text("Buying \(offer.name) at turn end")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(Atlas.strong(15))
                                 .foregroundColor(Atlas.good)
                             Spacer(minLength: 0)
-                            CloseButton(label: "Cancel buying \(offer.name)") { game.buyCity(offer.city) }
+                            CloseButton(label: "Cancel buying \(offer.name)") { game.buyCity(offer.city, on: false) }
                                 .disabled(game.busy)
                         }
                         .padding(.leading, 12)
@@ -823,7 +825,7 @@ struct EconomyCityBuyPage: View {
                         EconomyNotice(text: why)
                     }
                     Button {
-                        game.buyCity(offer.city)
+                        game.buyCity(offer.city, on: true)
                     } label: {
                         Text("Buy for \(offer.price) Gold").frame(minWidth: 132)
                     }

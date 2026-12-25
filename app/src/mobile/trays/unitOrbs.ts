@@ -13,7 +13,7 @@ import type { useUnitCard } from '../../ui/unitCardModel';
 export interface Orb {
   key: string; label: string; icon: string; onClick: () => void;
   primary?: boolean; on?: boolean; danger?: boolean; disabled?: boolean;
-  /** Under the label: the short reason a dashed orb is blocked (red), or what it pays (`sub`, quiet). */
+  /** Under the label: the short reason a dashed orb is blocked (muted), or what it pays (`sub`, quiet). */
   why?: string | null; sub?: string;
   /** The advisor's name for it, when it differs from `key` (ui/Advisor.tsx::targetElement). */
   target?: string;

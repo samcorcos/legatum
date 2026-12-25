@@ -10,10 +10,11 @@ use legatum_core::data::{
 use legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT;
 use legatum_core::research::TechUnlock;
 use legatum_core::resources::{self, Resource};
+use legatum_core::rules::barbarians::{MELEE_LINE, RANGED_LINE};
 use legatum_core::types::ImprovementKind;
 use legatum_core::view::PlayerView;
 use legatum_core::{BuildingKind, Faction, IndustryProject, ProductionItem, TechId, UnitKind};
-use legatum_render::pieces::art::{unit_art_slug, unit_icon};
+use legatum_render::pieces::art::{unit_art, unit_art_slug, unit_icon};
 use serde::Serialize;
 
 /// What a picture is drawn from.
@@ -32,14 +33,12 @@ pub struct Price {
     pub unit: &'static str,
 }
 
-/// What a picker row draws beside its name.
+/// What a build draws beside its name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RowArt {
     pub picture: Picture,
     /// None for a project, which runs until changed.
     pub price: Option<Price>,
-    /// A technology's headline: "Unlocks Granary", "Cities see 1 tile farther".
-    pub line: Option<String>,
 }
 
 fn lower(kind: impl std::fmt::Debug) -> String {
@@ -50,11 +49,31 @@ fn unlock(slug: impl std::fmt::Display) -> Option<String> {
     Some(format!("unlocks/{slug}-128.png"))
 }
 
-/// A unit's painted miniature as `faction` fields it, and the glyph behind it.
-pub fn unit_picture(kind: UnitKind, faction: Faction) -> Picture {
+/// A unit's painted miniature as `faction` fields it, and the glyph behind it. With no faction (an empire not met) it
+/// is the plain unit's, never a people's own. A barbarian's is `barbarian_picture`.
+pub fn unit_picture(kind: UnitKind, faction: impl Into<Option<Faction>>) -> Picture {
+    let faction = faction.into();
     Picture {
-        art: unit_art_slug(kind, Some(faction)).map(|slug| format!("units/{slug}-256.png")),
-        icon: unit_icon(kind, Some(faction)),
+        art: unit_art_slug(kind, faction).map(|slug| format!("units/{slug}-256.png")),
+        icon: unit_icon(kind, faction),
+    }
+}
+
+/// `barbarianArtSlug`: a barbarian's own raider painting, which every kind a camp fields has. Any other kind (a
+/// defeated empire's rebel Horsemen, say) keeps the plain unit's.
+pub fn barbarian_picture(kind: UnitKind) -> Picture {
+    let camps_field = matches!(
+        kind,
+        UnitKind::Scout | UnitKind::Spearman | UnitKind::Archer
+    ) || MELEE_LINE.contains(&kind)
+        || RANGED_LINE.contains(&kind);
+    let plain = unit_picture(kind, None);
+    match unit_art(kind) {
+        Some(slug) if camps_field => Picture {
+            art: Some(format!("units/barbarian-{slug}-256.png")),
+            ..plain
+        },
+        _ => plain,
     }
 }
 
@@ -164,7 +183,6 @@ pub fn production_art(item: &ProductionItem, cost: i32, faction: Faction) -> Row
         picture: item_picture(item, faction),
         price: (!matches!(item, ProductionItem::Project { .. }))
             .then(|| build_price(cost, faction)),
-        line: None,
     }
 }
 
@@ -269,10 +287,15 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
 }
 
 /// One benefit on a technology's card: its rank there, its words and its painting.
-struct Benefit {
+pub(crate) struct Benefit<'a> {
     rank: u8,
-    line: String,
-    art: Option<String>,
+    /// Its short headline: "Unlocks Library", "Reveals Iron".
+    pub(crate) line: String,
+    pub(crate) art: Option<String>,
+    /// Its full wording, where there is room (`moments/unlocks.rs`): "Library", "Reveals Iron on the map".
+    pub(crate) label: String,
+    /// The building or unit behind it; none for a rule.
+    pub(crate) unlock: Option<&'a TechUnlock>,
 }
 
 /// `factionEffectLabel`: a rule of core's in the words the game shows this people.
@@ -305,7 +328,6 @@ fn card_words(label: &str, faction: Faction) -> String {
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil" => {
             "Stealth aircraft use Silicon instead of Oil"
         }
-        "Upgrade Gold costs -50%" => "Upgrade Gold costs −50%",
         other => other,
     }
     .into()
@@ -358,7 +380,7 @@ fn short_line(label: &str) -> String {
 
 /// `techCardUnlocks`: what `tech` gives `faction`, the most worth wanting first. An upgrade to a unit the same card
 /// unlocks is part of that unit's line.
-fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit> {
+pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
     let items: Vec<&TechUnlock> = unlocks.iter().filter(|u| u.tech == tech).collect();
     let mut out: Vec<Benefit> = items
         .iter()
@@ -373,6 +395,8 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
             },
             line: format!("Unlocks {}", u.name),
             art: item_picture(&u.item, faction).art,
+            label: u.name.clone(),
+            unlock: Some(u),
         })
         .collect();
     for label in tech_card_effects_for(faction, tech) {
@@ -395,6 +419,8 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
             },
             line: short_line(label),
             art: effect_painting(tech, label, faction),
+            label: label.clone(),
+            unlock: None,
         });
     }
     for r in Resource::ALL {
@@ -403,11 +429,25 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
                 rank: 3,
                 line: format!("Reveals {}", resources::name(r)),
                 art: Some(format!("resources/{}-256.png", lower(r))),
+                label: if faction == Faction::Germany && r == Resource::Iron {
+                    "Reveals Iron on the map · your deposits supply twice as much".into()
+                } else {
+                    format!("Reveals {} on the map", resources::name(r))
+                },
+                unlock: None,
             });
         }
     }
     out.sort_by_key(|b| b.rank);
     out
+}
+
+/// A painting for a slot over 42 points: its 256 px file.
+pub fn large(picture: Picture) -> Picture {
+    Picture {
+        art: picture.art.map(|a| a.replace("-128.png", "-256.png")),
+        ..picture
+    }
 }
 
 /// A technology's picture (its first benefit with a painting, `lead` in `ResearchPage.tsx`) and its headline (its
@@ -422,23 +462,11 @@ pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
     (picture, list.into_iter().next().map(|b| b.line))
 }
 
-/// A research row's picture, headline and cost in Science.
-pub fn research_art(view: &PlayerView, tech: TechId, cost: i32) -> RowArt {
-    let (picture, line) = tech_art(view, tech);
-    RowArt {
-        picture,
-        price: Some(Price {
-            amount: cost,
-            unit: "science",
-        }),
-        line,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::{ClientSession, PickerSnapshot, solo_setup};
+    use crate::session::production_page::ProductionPage;
+    use crate::session::{ClientSession, solo_setup};
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
 
@@ -451,6 +479,29 @@ mod tests {
         let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
         s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
         s
+    }
+
+    #[test]
+    fn a_barbarian_picture_is_its_raider_wherever_one_is_painted() {
+        let units = repo().join("app/src/assets/units");
+        let mut raiders = 0;
+        for kind in UnitKind::ALL {
+            let art = barbarian_picture(kind).art;
+            let raider = unit_art(kind).map(|slug| format!("barbarian-{slug}-256.png"));
+            match raider.filter(|file| units.join(file).exists()) {
+                Some(file) => {
+                    raiders += 1;
+                    assert_eq!(art, Some(format!("units/{file}")), "{kind:?}");
+                }
+                None => assert_eq!(art, unit_picture(kind, None).art, "{kind:?}"),
+            }
+        }
+        let painted = std::fs::read_dir(&units)
+            .unwrap()
+            .filter_map(|f| f.unwrap().file_name().into_string().ok())
+            .filter(|f| f.starts_with("barbarian-") && f.ends_with("-256.png"))
+            .count();
+        assert_eq!(raiders, painted, "a raider painting no unit shows");
     }
 
     /// The same answer for several peoples is one row that names them all.
@@ -613,23 +664,28 @@ mod tests {
     }
 
     /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
-    /// technology's card shows, for any people, and only those.
+    /// technology's card shows, for any people, and the 256 px ones that lead no details page; only those.
     #[test]
     fn the_app_carries_no_painting_nothing_draws() {
         let mut drawn: std::collections::BTreeSet<String> = answers()["items"]
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(|row| row["is"]["art"].as_str().map(String::from))
+            .filter_map(|row| row["is"]["art"].as_str())
+            // Small in the list, large in a build's details.
+            .flat_map(|art| [art.to_string(), art.replace("-128.png", "-256.png")])
             .collect();
         for faction in Faction::ALL {
             let s = session(faction);
             for tech in TechId::ALL {
+                let view = s.player_view();
                 drawn.extend(
-                    benefits(&s.player_view().research.unlocks, tech, faction)
+                    benefits(&view.research.unlocks, tech, faction)
                         .into_iter()
                         .filter_map(|b| b.art),
                 );
+                // A technology's own picture is large in its details.
+                drawn.extend(large(tech_art(view, tech).0).art);
             }
         }
         let script = std::fs::read_to_string(repo().join("tools/release/app-dist.sh")).unwrap();
@@ -639,7 +695,8 @@ mod tests {
             let kind = ["improvement-", "project-", "effect-"]
                 .iter()
                 .any(|k| name.starts_with(k));
-            if kind && name.ends_with("-128.png") && !drawn.contains(&format!("unlocks/{name}")) {
+            let size = name.ends_with("-128.png") || name.ends_with("-256.png");
+            if kind && size && !drawn.contains(&format!("unlocks/{name}")) {
                 unused.push(name);
             }
         }
@@ -657,14 +714,8 @@ mod tests {
         for faction in [Faction::Switzerland, Faction::Egypt] {
             let mut s = session(faction);
             let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-            let Some(PickerSnapshot::Research { rows, art, .. }) = snap.picker else {
-                panic!("the research picker is open");
-            };
-            assert_eq!(rows.len(), art.len());
-            for (row, art) in rows.iter().zip(&art) {
-                assert_eq!(art.price.as_ref().unwrap().unit, "science");
-                assert_eq!(art.price.as_ref().unwrap().amount, row.cost);
-                assert!(art.line.is_some(), "{}", row.name);
+            for tech in snap.research_page.expect("the page is open").choices() {
+                assert!(tech.gives.is_some(), "{}", tech.name);
             }
             let city = snap.cities[0].id;
             s.call(&json!({ "m": "open_city", "city": city }).to_string())
@@ -672,15 +723,15 @@ mod tests {
             let snap = s
                 .call(&json!({ "m": "open_production", "city": city }).to_string())
                 .unwrap();
-            let Some(PickerSnapshot::Production { rows, art, .. }) = snap.picker else {
+            let Some(ProductionPage { rows, cards, .. }) = snap.production_page else {
                 panic!("the production picker is open");
             };
-            assert_eq!(rows.len(), art.len());
+            assert_eq!(rows.len(), cards.len());
             let unit = rows
                 .iter()
                 .position(|r| r.blocked.is_none() && matches!(r.item, ProductionItem::Unit { .. }))
                 .expect("a unit it can build");
-            let price = art[unit].price.as_ref().unwrap();
+            let price = cards[unit].art.price.as_ref().unwrap();
             if faction == Faction::Egypt {
                 assert_eq!(price.unit, "food");
                 assert!(price.amount >= rows[unit].cost);
@@ -691,7 +742,7 @@ mod tests {
                 .call(&json!({ "m": "build", "city": city, "item": rows[unit].item }).to_string())
                 .unwrap();
             let making = snap.city_page.unwrap().making.unwrap();
-            assert_eq!(making.picture, art[unit].picture);
+            assert_eq!(making.picture, cards[unit].art.picture);
             // "12 of 60 Food" on Egypt's city page: the picker's price, in the picker's yield.
             assert_eq!((making.unit, making.cost), (price.unit, Some(price.amount)));
             let snap = s.call(r#"{"m":"open_research_goal"}"#).unwrap();

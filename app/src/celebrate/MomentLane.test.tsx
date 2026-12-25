@@ -12,7 +12,11 @@ import { TurnReport } from '../ui/TurnReport';
 import { cancelFeedback } from '../feel';
 
 let root: Root, host: HTMLDivElement;
+/** Is the window up to 800 px tall, where the report waits for every card (#2535)? */
+let short = false;
 beforeEach(async () => {
+  short = false;
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: short && query === '(max-height: 800px)', addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
   host = document.body.appendChild(document.createElement('div'));
@@ -110,12 +114,73 @@ it('holds the report for only the first card, while the later cards and overflow
   expect(host.querySelector('.report')).not.toBeNull();
 });
 
+it('in a short window the report waits for every card, not only the first (#2535)', () => {
+  short = true;
+  useGame.setState({ reportOpen: true });
+  render();
+  for (let shown = 0; shown < 3; shown++) {
+    expect(card()).not.toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => vi.advanceTimersByTime(3500));
+  }
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+});
+
+it.each([['game mobile-game', false], ['game', true]])('a press on the map under "%s" ends the cards; the due report stays: %s (#2535)', (shell, stays) => {
+  useGame.setState({ reportOpen: true });
+  render();
+  const game = document.body.appendChild(document.createElement('div'));
+  game.className = shell;
+  const map = game.appendChild(document.createElement('div'));
+  map.setAttribute('data-game-map', '');
+  act(() => { map.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+  game.remove();
+  expect(card()).toBeNull();
+  expect(useGame.getState().reportOpen).toBe(stays);
+});
+
+it('Turn report pressed while a card holds the report back opens it and ends the cards (#2535)', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  expect(host.querySelector('.report')).toBeNull();
+  // Its name says what the press does: nothing is open yet.
+  expect(host.querySelector('.last-turn')!.getAttribute('title')).toBe('Open the turn report (L)');
+  click('.last-turn');
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+  click('.last-turn');
+  expect(host.querySelector('.report')).toBeNull();
+});
+
+it.each(['button', 'L'])('%s under a card that waits for the player keeps the card and the waiting report (#2535)', async (way) => {
+  await unlockCelebrationFixture();
+  useGame.setState({ reportOpen: true });
+  render();
+  expect(card()).not.toBeNull();
+  if (way === 'button') click('.last-turn');
+  else act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+  expect(card()).not.toBeNull();
+  expect(useGame.getState().reportOpen).toBe(true);
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+});
+
 it.each(['.moment-effect', '.moment-primary', '.moment-dismiss'])('a tap on %s releases the report immediately without discarding later cards', (selector) => {
   useGame.setState({ reportOpen: true }); render();
   expect(host.querySelector('.report')).toBeNull();
   click(selector);
   expect(host.querySelector('.report')).not.toBeNull();
   expect(card()).not.toBeNull();
+});
+
+it('a press on the card leaves the report held until the tap lands (#2535)', () => {
+  useGame.setState({ reportOpen: true }); render();
+  act(() => void host.querySelector('.moment-primary')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
+  expect(host.querySelector('.report')).toBeNull();
+  click('.moment-primary');
+  expect(host.querySelector('.report')).not.toBeNull();
 });
 
 it.each(['Escape', 'background'])('%s releases the report and interrupts the sequence', (gesture) => {
@@ -467,6 +532,19 @@ describe('the Losses card (#2097)', () => {
       act(() => vi.advanceTimersByTime(t - (t === 10 ? 0 : 10)));
       expect(card()).toBeNull();
     }
+    // Asking for the report while they play keeps it waiting; a second press never cancels it (#2535).
+    click('.last-turn');
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    // Nor when an alarm waits behind the fights as well.
+    const told = useGame.getState().report!;
+    act(() => useGame.setState({ report: { ...told, alarms: [[{ events: [] } as never]] } }));
+    click('.last-turn');
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ report: told, reportOpen: false }));
     act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();
@@ -594,7 +672,7 @@ describe('the Losses card (#2097)', () => {
     expect(card()?.textContent).toContain('The buried hoard');
   });
 
-  it('is a 40 px notice in the phone shell that opens the turn report on its losses', async () => {
+  it('is a short notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phone={{ draws: () => false, Plate: () => null }} /></CelebrationProvider></StrictMode>));
@@ -602,13 +680,13 @@ describe('the Losses card (#2097)', () => {
     expect(losses()).toBeNull();
     const toast = host.querySelector('[data-testid="losses-toast"]')!;
     expect(toast.textContent).toContain('Lost ');
-    // Its own classed element (not span:first-of-type), cut only after the two lines that fit the notice's 40 px (#2454).
+    // Its own classed element (not span:first-of-type), cut only after three lines (#2454).
     const title = toast.querySelector('.losses-toast-title')!;
     expect(title.textContent).toMatch(/^Lost /);
     const css = readFileSync(join(__dirname, 'celebrate.css'), 'utf8');
     const rule = css.match(/\.losses-toast-title \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toContain('white-space: normal'); expect(rule).toContain('-webkit-line-clamp: 2'); expect(rule).toContain('overflow: hidden');
-    expect(css).toMatch(/\.losses-toast \{[^}]*height: 40px/);
+    expect(rule).toContain('white-space: normal'); expect(rule).toContain('-webkit-line-clamp: 3'); expect(rule).toContain('overflow: hidden');
+    expect(css).toMatch(/\.losses-toast \{[^}]*min-height: 40px/);
     expect(css).not.toMatch(/losses-toast-open > span:first-of-type/);
     click('.losses-toast-open');
     expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });

@@ -8,7 +8,8 @@
 .m-pick.on .m-pick-mark { background: var(--ink); border-color: var(--ink); }
 .m-earlier .m-hint { margin: 2px 0 6px; }
 
-.m-account .m-account-empty { margin-bottom: 8px; }
+/* Balanced: at 320 pt the hint's last word is never alone on the second line. */
+.m-account .m-account-empty { margin-bottom: 8px; text-wrap: balance; }
 /* Account: a field's label over it, a small paper button inside a row, the danger row armed by a second tap. */
 .m-label { display: block; margin: 12px 2px 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 :root .m-input.m-code { letter-spacing: .2em; font-variant-numeric: lining-nums tabular-nums; }
@@ -16,6 +17,7 @@
 .m-row-btn::after { content: ''; position: absolute; inset: -4px 0; }
 .m-account-email { margin: 0 0 4px; font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
 :root .m-sec .m-sec-link { min-height: 44px; font: 600 13px var(--sans); color: var(--ink-2); }
+:root .m-sec .m-sec-link:is(:disabled, [aria-disabled='true']) { color: var(--muted); text-decoration: none; cursor: default; }
 .m-account-foot { margin-top: 16px; }
 .m-danger-row .m-row-line { color: var(--bad); }
 .m-danger-row .m-emblem { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
@@ -31,6 +33,12 @@
 .m-save .m-portrait { width: 40px; height: 40px; }
 :root .m-row.m-save .m-x { position: relative; width: 36px; height: 36px; min-width: 36px; min-height: 36px; margin: 0 0 0 4px; }
 .m-save .m-x::before { inset: -4px; }
+/* Off while a game loads, as faded as the rows that wait. */
+.m-save .m-x:disabled { opacity: .55; cursor: default; }
+/* The game being opened stays at full strength, so it stands out from the rows that wait for it. */
+.m-save .m-save-go.loading:disabled { opacity: 1; }
+/* Its chevron fades with the others: the row can't be tapped while it loads. */
+.m-save .m-save-go.loading:disabled .m-chev { opacity: .55; }
 .m-save .m-x.armed { background: var(--bad); color: var(--spend-ink); }
 .m-save.armed .m-row-text small { color: var(--bad); font-weight: 600; }
 .m-save-turn { white-space: nowrap; }

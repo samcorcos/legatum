@@ -9,11 +9,11 @@ let artPages: [TourPage] = [
     TourPage("production-egypt", save: nil, open: { game in
         await game.playAsEgypt()
         game.openProduction(game.firstCity)
-    }, shown: { $0.snapshot?.picker?.art?.contains { $0.price?.unit == "food" } == true }),
+    }, shown: { $0.snapshot?.productionPage?.cards.contains { $0.price?.unit == "food" } == true }),
     TourPage("city-buildings", save: "p892-sea-rect-t141.current.legatum", open: { game in
         game.openCity(game.firstCity)
         await game.wait { game.snapshot?.cityPage != nil }
-        await scrollToEnd()
+        await scrollPageToEnd()
     }, shown: { $0.snapshot?.cityPage?.buildings.isEmpty == false }),
     TourPage("free-techs", open: { await $0.showFreeTechs() }, shown: { $0.snapshot?.economy?.goalTechs != nil }),
 ]
@@ -27,11 +27,11 @@ private extension NativeGame {
         await wait { self.screen == .game && !self.busy }
         await wait { self.snapshot?.cities.isEmpty == false }
         openProduction(firstCity)
-        await wait { self.snapshot?.picker != nil }
-        guard let picker = snapshot?.picker,
-              let row = picker.rows.first(where: { $0.blocked == nil && !$0.isProject }) else { return }
-        choose(row, in: picker)
-        await wait { self.snapshot?.picker == nil }
+        await wait { self.snapshot?.productionPage != nil && !self.isSettling }
+        guard let page = snapshot?.productionPage,
+              let at = page.cards.firstIndex(where: { $0.state == .ready && $0.price != nil }) else { return }
+        build(page.rows[at].item, in: page.city)
+        await wait { self.snapshot?.productionPage == nil }
         await playTurn()
         openCity(firstCity)
         await wait { self.snapshot?.cityPage != nil }
@@ -46,18 +46,21 @@ private extension NativeGame {
             GoalFreeTechRow(tech: tech.tech, name: tech.name, era: tech.era, eraName: tech.eraName,
                             state: index == 1 ? "chosen" : "open")
         }
-        let free = GoalFreeTechs(from: "From Athens", target: 2, chosen: rows.filter { $0.state == "chosen" }.map(\.tech),
+        let free = GoalFreeTechs(from: "From Athens", target: 1, chosen: rows.filter { $0.state == "chosen" }.map(\.tech),
                                  rows: rows, later: 12)
         ScreenTourScene.show(GoalFreeTechPage(free: free, snapshot: snapshot, game: self))
     }
 }
 
 /// Down to the end of the page, once it has slid in.
-@MainActor private func scrollToEnd() async {
+@MainActor func scrollPageToEnd() async { await scrollPage(toEnd: true) }
+
+/// To the end of the page or back to its top, once it has slid in.
+@MainActor func scrollPage(toEnd: Bool) async {
     try? await Task.sleep(nanoseconds: 1_000_000_000)
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     guard let page = windows.compactMap({ longest(in: $0) }).first else { return }
-    page.setContentOffset(CGPoint(x: 0, y: max(0, page.contentSize.height - page.bounds.height)), animated: false)
+    page.setContentOffset(CGPoint(x: 0, y: toEnd ? max(0, page.contentSize.height - page.bounds.height) : 0), animated: false)
 }
 
 /// The scrolling view with the most below its fold.

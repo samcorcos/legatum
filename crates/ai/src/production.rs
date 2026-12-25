@@ -408,6 +408,7 @@ mod purchase_scorer_tests {
         );
         v.economy.gold_per_turn.total = 36;
         let mut old = planner(&v, 0);
+        old.decisions.no_obsolete_unit_buys = 0;
         old.plan_door_defense();
         let mut new = planner(&v, 1);
         new.plan_door_defense();
@@ -791,7 +792,7 @@ impl Planner<'_> {
                 .as_ref()
                 .filter(|_| enemy.pos.distance(pos) <= 3)
                 .and_then(|projected| {
-                    legatum_core::forecast_attack_mode(
+                    legatum_core::forecast_attack_mode_quiet(
                         projected,
                         legatum_core::UnitId(u32::MAX),
                         enemy.pos,
@@ -1331,7 +1332,7 @@ impl Planner<'_> {
             scouts: 0,
             settler_pipeline: 0,
             relay_started: false,
-            sites: self.count_good_sites(4),
+            sites: -1,
         };
         for u in &ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
@@ -2123,39 +2124,44 @@ impl Planner<'_> {
 
     /// Greedy count of good, non-overlapping settling sites near own cities, up to `cap`.
     pub fn count_good_sites(&self, cap: i32) -> i32 {
-        let ctx = &self.ctx;
-        let mut sites: Vec<(i32, Hex)> = ctx
-            .site_score
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| {
-                let s = (*s)?;
-                let h = ctx.hex_at(i);
-                let near = ctx.own_cities.iter().any(|c| {
-                    c.pos.distance(h) <= self.decisions.settler_max_site_distance
-                        && ctx.reachable(c.pos, h)
-                });
-                (s >= self.decisions.settler_min_site_score && near && !ctx.in_danger(h))
-                    .then_some((s, h))
-            })
-            .collect();
-        sites.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        let mut picked: Vec<Hex> = Vec::new();
-        for (_, h) in sites {
-            if picked.len() as i32 >= cap {
-                break;
-            }
-            if picked.iter().all(|p| {
-                p.distance(h)
-                    > ctx
-                        .view
-                        .rule_experiments
-                        .min_city_gap(ctx.view.faction_of(ctx.me))
-            }) {
-                picked.push(h);
-            }
+        if cap <= 0 {
+            return 0;
         }
-        picked.len() as i32
+        let picked = self.good_sites.get_or_init(|| {
+            let ctx = &self.ctx;
+            let max_dist = self.decisions.settler_max_site_distance;
+            let min_score = self.decisions.settler_min_site_score;
+            let min_gap = ctx
+                .view
+                .rule_experiments
+                .min_city_gap(ctx.view.faction_of(ctx.me));
+            let mut sites: Vec<(i32, Hex)> = ctx
+                .site_score
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| {
+                    let s = (*s)?;
+                    if s < min_score || ctx.danger[i] {
+                        return None;
+                    }
+                    let h = ctx.hex_at(i);
+                    let near = ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos.distance(h) <= max_dist && ctx.reachable(c.pos, h));
+                    near.then_some((s, h))
+                })
+                .collect();
+            sites.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            let mut picked: Vec<Hex> = Vec::new();
+            for (_, h) in sites {
+                if picked.iter().all(|p| p.distance(h) > min_gap) {
+                    picked.push(h);
+                }
+            }
+            picked
+        });
+        (picked.len() as i32).min(cap)
     }
 
     /// Armed units this seat wants.
@@ -4058,42 +4064,74 @@ impl Planner<'_> {
             scouts: 0,
             settler_pipeline: 0,
             relay_started: false,
-            sites: self.count_good_sites(4),
+            sites: -1,
         };
         for u in &self.ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
         }
-        self.ctx
-            .own_cities
-            .iter()
-            .enumerate()
-            .flat_map(|(ci, c)| {
-                c.detail
-                    .as_ref()
-                    .into_iter()
-                    .flat_map(|d| &d.options)
-                    .filter_map(|o| {
-                        let cost = o.buy_cost.filter(|cost| *cost > 0)?;
-                        if o.buy_block.is_some() || o.resource_blocker.is_some() {
-                            return None;
-                        }
-                        let value = match o.item {
-                            ProductionItem::Unit { unit } if composition::is_combat(unit) => self
-                                .modernization_power(
-                                    unit,
-                                    u8::from(self.faction == Faction::Sparta),
-                                    data::UNIT_HP,
-                                    false,
-                                    c.pos,
-                                ),
-                            _ => self.item_value(ci, c, o, &tally).max(0) / 120,
-                        };
-                        Some(i64::from(value) * 1000 / i64::from(cost))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .max()
-            .unwrap_or(0)
+        let sparta_level = u8::from(self.faction == Faction::Sparta);
+        let mut best = 0_i64;
+        for (ci, c) in self.ctx.own_cities.iter().enumerate() {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            let mut city_foes: Option<Vec<&legatum_core::view::UnitView>> = None;
+            for o in &d.options {
+                let Some(cost) = o.buy_cost.filter(|cost| *cost > 0) else {
+                    continue;
+                };
+                if o.buy_block.is_some() || o.resource_blocker.is_some() {
+                    continue;
+                }
+                let value = match o.item {
+                    ProductionItem::Unit { unit } if composition::is_combat(unit) => {
+                        let foes = city_foes.get_or_insert_with(|| self.modernization_foes(c.pos));
+                        self.modernization_power_with_foes(
+                            unit,
+                            sparta_level,
+                            data::UNIT_HP,
+                            false,
+                            c.pos,
+                            foes,
+                        )
+                    }
+                    _ => self.item_value(ci, c, o, &tally).max(0) / 120,
+                };
+                let ratio = i64::from(value) * 1000 / i64::from(cost);
+                if ratio > best {
+                    best = ratio;
+                }
+            }
+        }
+        best
+    }
+
+    fn modernization_tally_delta(&self, pos: Hex) -> (i32, i32) {
+        if let Some(&delta) = self.modernization_tally_deltas.borrow().get(&pos) {
+            return delta;
+        }
+        let mut army_delta = 0;
+        let mut rangers_delta = 0;
+        let mut army_hundredths = 0;
+        let mut ranged_hundredths = 0;
+        for u in &self.ctx.own_units {
+            if composition::is_combat(u.kind) {
+                let percent = self.modernization_percent(u.kind, pos).min(100);
+                army_hundredths += percent;
+                army_delta -= 1;
+                if composition::is_ranged_line(u.kind) {
+                    rangers_delta -= 1;
+                    ranged_hundredths += percent;
+                }
+            }
+        }
+        army_delta += (army_hundredths + 99) / 100;
+        rangers_delta += (ranged_hundredths + 99) / 100;
+        let delta = (army_delta, rangers_delta);
+        self.modernization_tally_deltas
+            .borrow_mut()
+            .insert(pos, delta);
+        delta
     }
 
     fn item_value(&self, ci: usize, c: &CityView, opt: &ProductionOption, t: &Tally) -> i32 {
@@ -4164,21 +4202,9 @@ impl Planner<'_> {
         if self.decisions.modernization_value > 0 {
             // A full head-count of obsolete troops must not close the replacement budget.
             // Keep queued units in the tally; only discount the existing field army.
-            let mut army_hundredths = 0;
-            let mut ranged_hundredths = 0;
-            for u in &self.ctx.own_units {
-                if composition::is_combat(u.kind) {
-                    let percent = self.modernization_percent(u.kind, c.pos).min(100);
-                    army_hundredths += percent;
-                    modern_tally.army -= 1;
-                    if composition::is_ranged_line(u.kind) {
-                        modern_tally.rangers -= 1;
-                        ranged_hundredths += percent;
-                    }
-                }
-            }
-            modern_tally.army += (army_hundredths + 99) / 100;
-            modern_tally.rangers += (ranged_hundredths + 99) / 100;
+            let (army_delta, rangers_delta) = self.modernization_tally_delta(c.pos);
+            modern_tally.army += army_delta;
+            modern_tally.rangers += rangers_delta;
         }
         let value = self.item_base_value(ci, c, opt, &modern_tally) * combat_percent / 100 * weight
             / 100
@@ -4436,28 +4462,6 @@ impl Planner<'_> {
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
                     let time = opt.turns >= 0 && opt.turns + 24 < self.turns_remaining();
-                    // Any good site in the empire's reach counts, not only this city's
-                    // surroundings: the core city trains the Settler for the frontier.
-                    let best_site = self
-                        .ctx
-                        .site_score
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, score)| {
-                            let h = self.ctx.hex_at(i);
-                            score
-                                .map(|s| self.india_site_value(h, s))
-                                .filter(|s| *s >= self.decisions.settler_min_site_score)
-                                .filter(|_| {
-                                    self.ctx.own_cities.iter().any(|home| {
-                                        home.pos.distance(h)
-                                            <= self.decisions.settler_max_site_distance
-                                    }) && self.ctx.reachable(c.pos, h)
-                                        && !self.ctx.in_danger(h)
-                                })
-                        })
-                        .max();
-                    let room = best_site.is_some();
                     // Grow, invest, then export one citizen. The first colony is urgent;
                     // later settlers come from developed cities instead of resetting every
                     // new settlement to population one. Count the full pipeline.
@@ -4531,6 +4535,48 @@ impl Planner<'_> {
                     };
                     let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
                         && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
+                    let pipeline_ok = t.settler_pipeline < pipeline_limit;
+                    // When production tracing is off, skip expensive full-map settlement scoring
+                    // (`LazySites` + `count_good_sites`) if any cheap Settler gate already fails.
+                    if self.production_trace.is_none()
+                        && (threatened
+                            || local_siege
+                            || !pop_ok
+                            || !want
+                            || !time
+                            || !developed
+                            || !army_ok
+                            || !pipeline_ok)
+                    {
+                        return 0;
+                    }
+                    // Any good site in the empire's reach counts, not only this city's
+                    // surroundings: the core city trains the Settler for the frontier.
+                    let best_site = self
+                        .ctx
+                        .site_score
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, score)| {
+                            let h = self.ctx.hex_at(i);
+                            score
+                                .map(|s| self.india_site_value(h, s))
+                                .filter(|s| *s >= self.decisions.settler_min_site_score)
+                                .filter(|_| {
+                                    self.ctx.own_cities.iter().any(|home| {
+                                        home.pos.distance(h)
+                                            <= self.decisions.settler_max_site_distance
+                                    }) && self.ctx.reachable(c.pos, h)
+                                        && !self.ctx.in_danger(h)
+                                })
+                        })
+                        .max();
+                    let room = best_site.is_some();
+                    let sites = if t.sites < 0 {
+                        self.count_good_sites(4)
+                    } else {
+                        t.sites
+                    };
                     let mut gates = SettlerGates {
                         threatened,
                         pop_ok,
@@ -4539,8 +4585,8 @@ impl Planner<'_> {
                         room,
                         developed,
                         army_ok,
-                        sites_ok: t.sites > t.settler_pipeline,
-                        pipeline_ok: t.settler_pipeline < pipeline_limit,
+                        sites_ok: sites > t.settler_pipeline,
+                        pipeline_ok,
                         value: 0,
                     };
                     let value = if !threatened
@@ -5700,8 +5746,9 @@ impl Planner<'_> {
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r));
         let supply = if let Some(resource) = strategic {
-            3 * crate::supply_value::own_gain(
+            3 * crate::supply_value::own_gain_cached(
                 self.view(),
+                &self.supply_demand,
                 resource,
                 legatum_core::resources::mine_supply_gain(
                     self.faction,
@@ -5729,8 +5776,9 @@ impl Planner<'_> {
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
         let unlock = if let Some(resource) = strategic {
             self.decisions.industry_priority
-                * crate::supply_value::own_gain(
+                * crate::supply_value::own_gain_cached(
                     self.view(),
+                    &self.supply_demand,
                     resource,
                     legatum_core::resources::mine_supply_gain(
                         self.faction,
@@ -7159,8 +7207,10 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
-                        || (self.faction == Faction::Switzerland
-                            && self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Hard
+                            && ((self.decisions.no_obsolete_unit_buys > 0
+                                && self.faction != Faction::Byzantium)
+                                || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
                             && self.difficulty == AiDifficulty::Hard
@@ -7289,8 +7339,10 @@ impl Planner<'_> {
                         return None;
                     };
                     if !is_military_unit(o.item)
-                        || (self.faction == Faction::Switzerland
-                            && self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Hard
+                            && ((self.decisions.no_obsolete_unit_buys > 0
+                                && self.faction != Faction::Byzantium)
+                                || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
                             !matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold)
@@ -11642,6 +11694,76 @@ mod coastal_fish_tests {
             1,
         );
         assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
+    }
+
+    #[test]
+    fn hard_no_obsolete_unit_buys_skips_ancient_spearman_in_medieval_era() {
+        use super::Tally;
+        use legatum_core::UnitKind;
+        let mut v = crate::fixture::ViewBuilder::new(16, 16)
+            .faction(Faction::Germany)
+            .city(0, crate::fixture::ME, crate::fixture::off(4, 4), 4)
+            .gold(800)
+            .build();
+        v.players[crate::fixture::ME.0 as usize].era = 3; // era 3 (Spearman tier <= 1, tier + 1 < 3)
+        if let Some(d) = v.cities[0].detail.as_mut() {
+            d.options.retain(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    }
+                )
+            });
+            for o in &mut d.options {
+                o.buy_cost = Some(100);
+                o.buy_block = None;
+            }
+        }
+        let run = |difficulty: AiDifficulty, gene: i32| {
+            let mut p = crate::scripted::Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                1,
+            );
+            p.difficulty = difficulty;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Germany, difficulty);
+            p.decisions.no_obsolete_unit_buys = gene;
+            let mut tally = Tally {
+                army: 1,
+                rangers: 0,
+                scouts: 0,
+                settler_pipeline: 0,
+                relay_started: false,
+                sites: 0,
+            };
+            p.buy_surplus_army(&mut tally, 0);
+            p.orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::BuyItem {
+                        item: ProductionItem::Unit {
+                            unit: UnitKind::Spearman
+                        },
+                        ..
+                    }
+                )
+            })
+        };
+        assert!(
+            !run(AiDifficulty::Hard, 1),
+            "Hard Germany with no_obsolete_unit_buys=1 must not buy Ancient Spearman in Medieval era"
+        );
+        assert!(
+            run(AiDifficulty::Hard, 0),
+            "Control (no_obsolete_unit_buys=0) preserves legacy surplus Spearman buy"
+        );
+        assert!(
+            run(AiDifficulty::Normal, 1),
+            "Normal difficulty remains unchanged"
+        );
     }
 }
 

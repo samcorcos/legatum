@@ -77,7 +77,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
           {b.result && <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>}
         </section>)}
         <Notes label="What changes the decision" notes={why.notes.filter((n) => n.tone !== 'vp')} />
-        {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r.key}>{r.lead ? `${r.lead}: ` : ''}{r.text}</p>)}</div>}
+        {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r.key}>{r.text}</p>)}</div>}
       </div>
     </section>
   </div>;

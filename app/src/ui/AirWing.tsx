@@ -6,8 +6,9 @@ import { RULES, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
+import { factionIfMet } from '../empires';
 import { healthColor, playerInk } from '../theme';
-import { airChoices, airRestingHeal, airUpgrades, noTargetReason, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
+import { airChoices, airRestingHeal, airUpgrades, noTargetReason, peaceStrikeText, spotTitle, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
 
@@ -101,7 +102,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         ? (asleep ? `Waiting on guard: it intercepts enemy air strikes and wakes when an enemy is within ${range} tiles.`
           : heldNow ? `On guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city${plane.kind === 'StealthFighter' ? ', Stealth Bombers included' : ', except a Stealth Bomber’s strike'}.`
             : `${noTarget} Stay on guard to intercept enemy air strikes${canRebase ? ', or rebase it' : ''}.`)
-        : (asleep ? (unlimited ? 'Waiting: it wakes when an enemy is visible.' : `Waiting: it wakes when an enemy is within ${range} tiles.`) : heldNow ? 'Waiting this turn.' : `${noTarget} Wait for a target, ${canRebase ? 'rebase it, ' : ''}or skip this turn.`);
+        : (asleep ? (unlimited ? 'Waiting: it wakes when an enemy is visible.' : `Waiting: it wakes when an enemy is within ${range} tiles.`) : heldNow ? 'Waiting this turn.' : noTarget);
   const togglePick = (what: AirPick) => shown === what ? setAir(null, null) : setAir(plane.id, what);
   const toggleHold = () => holdSleeps ? sleepAir(plane.id) : holdAir(plane.id);
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
@@ -222,18 +223,18 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>
               <button className={`air-target ${t.peace ? 'at-peace' : 'at-war'}${air.hover && hexEq(air.hover, t.at) ? ' lit' : ''}`} data-relation={t.relation} onPointerEnter={() => ring(t.at)} onPointerLeave={() => ring(null)} onFocus={() => ring(t.at)} onBlur={() => ring(null)}
                 onClick={() => (t.peace ? promptWar(t.spot.team, plane.id, t.at, true, true) : order({ type: 'AirStrike', plane: plane.id, target: t.at }))}>
-                <b>{t.name}</b>
+                <b>{spotTitle(t.name)}</b>
                 <span className="muted air-where">{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)}</span>
                 <span className="air-forecast">{t.peace ? <RelationBadge kind={t.relation === 'Alliance' ? 'Alliance' : 'Peace'} quiet />
                   : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}
                   <span className="air-sep" aria-hidden="true">·</span>
-                  {t.peace ? 'Declare War and strike'
+                  {t.peace ? peaceStrikeText(view, t.spot.team, orders)
                   : !t.forecast ? 'The strike happens once the War starts'
                   : t.forecast.air_defence ? <>{t.forecast.air_defence_teammate ? 'Air Defence may stop it: your' : 'Air Defence stops it: your'} {name} {t.forecast.air_defence.loss_chance >= 100 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>}{t.forecast.air_defence_teammate
                     // Both outcomes, as on the card (#2539): what this strike alone does if the Air Defence meets another first.
-                    ? <> (your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}). If not: <Amounts text={strikeOutcome({ ...t.forecast, ...t.forecast.landed }, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction))} /></>
+                    ? <> (your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}). If not: <Amounts text={strikeOutcome({ ...t.forecast, ...t.forecast.landed }, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} /></>
                     : <> · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>}</>
-                  : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
+                  : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>
             </li>);
         })()}

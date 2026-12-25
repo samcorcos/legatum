@@ -454,24 +454,26 @@ pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -
 pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
     let techs = &state.player(city.owner).techs;
     let knows = |t: TechId| techs.contains(&t);
-    let mut hexes: Vec<Hex> = city.pos.within(data::CITY_WORK_RADIUS);
-    hexes.sort_by_key(|h| (h.distance(city.pos), *h));
-    let mut out = Vec::new();
-    for h in hexes {
+    let mut hexes: Vec<(i32, Hex, ImprovementKind)> = Vec::new();
+    for h in city.pos.within_iter(data::CITY_WORK_RADIUS) {
         let Some(tile) = state.map.get(h) else {
             continue;
         };
+        if tile.owner != Some(city.owner) {
+            continue;
+        }
         let Some(kind) = kind_for_tile(tile, knows) else {
             continue;
         };
         if check::<economy::Blocked>(state, city, kind, h).is_none() {
-            out.push(ProductionItem::Improvement {
-                improvement: kind,
-                tile: h,
-            });
+            hexes.push((h.distance(city.pos), h, kind));
         }
     }
-    out
+    hexes.sort_unstable_by_key(|&(d, h, _)| (d, h));
+    hexes
+        .into_iter()
+        .map(|(_, tile, improvement)| ProductionItem::Improvement { improvement, tile })
+        .collect()
 }
 
 /// Mark `tile` improved with `kind` and clear any pillaged state (the completed item).

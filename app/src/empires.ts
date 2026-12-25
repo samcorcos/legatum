@@ -53,6 +53,7 @@ export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'>, team: Te
   if (team === view.team) return false;
   const met = view.diplomacy?.met;
   if (!met || met.includes(team)) return false;
+  if (view.diplomacy!.strangers?.includes(team)) return true;
   return !view.diplomacy.relations.some(
     (r) =>
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) &&
@@ -68,6 +69,22 @@ export const UNKNOWN_EMPIRE = 'an unknown empire';
 export function unmetPlayer(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): boolean {
   const p = view.players.find((x) => x.id === id);
   return !!p && unmetTeam(view, p.team);
+}
+
+/** True while the seat has met no empire of this people, though one plays. */
+export function unmetFaction(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, faction: Faction): boolean {
+  const theirs = view.players.filter((p) => p.faction === faction);
+  return theirs.length > 0 && theirs.every((p) => unmetTeam(view, p.team));
+}
+
+/** The players whose people and colours the map hides: not met yet, while the game goes on. */
+export function unmetSeats(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players' | 'finished'>): ReadonlySet<number> {
+  return new Set(view.finished ? [] : view.players.filter((p) => unmetTeam(view, p.team)).map((p) => p.id));
+}
+
+/** A player's people, or undefined when this seat has not met it: for names only one people uses ("Legionary" gives Rome away). */
+export function factionIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): Faction | undefined {
+  return unmetPlayer(view, id) ? undefined : view.players.find((p) => p.id === id)?.faction;
 }
 
 /** `empireOfPlayer` in a sentence, or "an unknown empire" when this seat has not met it. */
@@ -88,6 +105,13 @@ export function nameIfMet(view: PlayerView, team: TeamId): string {
 /** What a screen calls an empire it may not have met: "the Swiss", or "an unknown empire". */
 export function headNameIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireHeadName(view, team);
+}
+
+/** `headNameIfMet` for a list: the empires not met go last and are counted once, "the Swiss, 2 unknown empires". `you` is what
+ * the viewer's own team is called. */
+export function headNamesIfMet(view: PlayerView, teams: readonly TeamId[], you?: string): string[] {
+  const met = teams.filter((t) => !unmetTeam(view, t)), hidden = teams.length - met.length;
+  return [...met.map((t) => (you && t === view.team ? you : empireHeadName(view, t))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
 /** "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or null. */

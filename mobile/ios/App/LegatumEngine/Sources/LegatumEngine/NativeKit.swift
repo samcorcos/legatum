@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The native page kit (legatum-ui, "Native page kit"): one frame for every page over the map or the title, its
-// section heading, the outlined group tappable rows sit in, and a meter. The picker's rows are PickerList.swift.
+// section heading, the outlined group tappable rows sit in, and a meter.
 
 /// How a page is left: back to the page under it (a chevron), or closed back to the map (×).
 enum PageDismiss {
@@ -16,27 +16,38 @@ enum PageDismiss {
 struct PageFrame<Content: View, Dock: View>: View {
     let title: String
     let kicker: String?
+    /// The painting of the one thing the page is about, beside its name (`GamePicture`'s path).
+    let art: String?
     let dismiss: PageDismiss
     let showsDock: Bool
     /// Controls under the title that stay put while the body scrolls.
     let pinned: AnyView?
     /// Which part of the page shows: a new one starts at its top.
     let part: String
+    /// What the dock's buttons do now: when it changes, they ignore a second tap meant for the ones before.
+    let answers: String
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
     /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
     @Environment(\.advisorPageTip) private var tip
+    /// The page has just appeared, another took its place, or its dock changed (`answers`): its Back and dock ignore the
+    /// second half of a double tap meant for the button that was there (TapGuard.swift). Its body always works.
+    @State private var fresh = true
+    /// Which appearance the pending end of `fresh` belongs to.
+    @State private var appearance = 0
 
-    init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
-         pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
+    init(title: String, kicker: String? = nil, art: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
+         pinned: AnyView? = nil, part: String = "", answers: String = "", onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
+        self.art = art
         self.dismiss = dismiss
         self.showsDock = showsDock
         self.pinned = pinned
         self.part = part
+        self.answers = answers
         self.onBack = onBack
         self.content = content
         self.dock = dock
@@ -55,10 +66,15 @@ struct PageFrame<Content: View, Dock: View>: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundColor(Atlas.ink)
+                .allowsHitTesting(!fresh)
                 .accessibilityLabel(dismiss == .back ? "Back" : "Close")
+                if let art {
+                    GamePicture(art: art, size: 60, frame: .plain)
+                        .padding(.trailing, 6)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(Atlas.title(22))
+                        .font(Atlas.title(26))
                         .foregroundColor(Atlas.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
@@ -66,7 +82,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                     if let kicker {
                         Text(kicker)
                             .font(Atlas.body(14))
-                            .foregroundColor(Atlas.muted)
+                            .foregroundColor(Atlas.ink2)
                     }
                 }
                 .padding(.vertical, 4)
@@ -85,8 +101,10 @@ struct PageFrame<Content: View, Dock: View>: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .scrolledContent()
             }
             .id(part)
+            .showsMoreBelow()
             let docked = dock()
             let hasDock = showsDock && !(docked is EmptyView)
             if hasDock || tip != nil {
@@ -102,11 +120,65 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .padding(16)
                 .background(Atlas.paper)
                 .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+                .allowsHitTesting(!fresh)
             }
         }
+        .font(Atlas.body(17))
         .background(Atlas.paper.ignoresSafeArea())
+        .onAppear(perform: appeared)
+        .onChange(of: [title, part, answers]) { _ in appeared() }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+
+    private func appeared() {
+        fresh = true
+        appearance += 1
+        let mine = appearance
+        DispatchQueue.main.asyncAfter(deadline: .now() + TapGuard.seconds) {
+            if appearance == mine { fresh = false }
+        }
+    }
+}
+
+/// Where a scrolling body's content ends on the screen.
+private struct ContentBottom: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+extension View {
+    /// The whole content of a scroll view that `showsMoreBelow`.
+    func scrolledContent() -> some View {
+        background(GeometryReader { geo in
+            Color.clear.preference(key: ContentBottom.self, value: geo.frame(in: .global).maxY)
+        })
+    }
+
+    /// A short fade with a chevron at a scroll view's foot while its content (`scrolledContent`) goes on below: rows can
+    /// end exactly at the dock, and then nothing else says there are more. It goes away at the end, whose last 16 points
+    /// are the content's own margin.
+    func showsMoreBelow() -> some View {
+        overlayPreferenceValue(ContentBottom.self) { bottom in
+            GeometryReader { geo in
+                if bottom > geo.frame(in: .global).maxY + 17 {
+                    LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .top, endPoint: .bottom)
+                        .overlay(
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(Atlas.ink2)
+                                .padding(.bottom, 4),
+                            alignment: .bottom
+                        )
+                        .frame(height: 36)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            // With no dock the content runs on to the screen's edge, and so does the fade.
+            .ignoresSafeArea(.container, edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -160,30 +232,23 @@ struct Meter: View {
 }
 
 extension NativeGame {
-    /// The picker row the advisor points at (its step's "build" or "tech").
+    /// The Production page's row the advisor points at (its step's "build").
     var advisedRow: Int? {
-        guard let card = snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
+        guard let card = snapshot?.advisor, card.ringed == "build" else { return nil }
         return card.row
     }
 }
 
-/// Scrolls a `PickerList`'s advised row into view, when the list opens and when the advice comes later. It goes around
-/// the scroll view that holds the list: a reader inside it finds no scroll view to move.
-struct AdvisedRowReveal<Content: View>: View {
-    let game: NativeGame
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            content()
-                .onAppear { reveal(proxy) }
-                .onChange(of: game.advisedRow) { _ in reveal(proxy) }
+/// The house star (the web's `Star`, app/src/brand/ornaments.tsx), four points in the colour around it: a capital, a
+/// treaty. Never Apple's five-pointed star.
+struct HouseStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 10
+        let points: [(CGFloat, CGFloat)] = [(0, -5), (0.95, -0.95), (5, 0), (0.95, 0.95), (0, 5), (-0.95, 0.95),
+                                            (-5, 0), (-0.95, -0.95)]
+        return Path { path in
+            path.addLines(points.map { CGPoint(x: rect.midX + $0.0 * unit, y: rect.midY + $0.1 * unit) })
+            path.closeSubpath()
         }
-    }
-
-    private func reveal(_ proxy: ScrollViewProxy) {
-        guard let row = game.advisedRow else { return }
-        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
-        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
     }
 }

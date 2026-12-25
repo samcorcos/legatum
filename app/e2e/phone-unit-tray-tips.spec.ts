@@ -163,7 +163,10 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     await page.locator('.m-treasury').tap();
     await expect(slip).toHaveCount(1);
     await page.screenshot({ path: info.outputPath(`sheet-treasury-${size.width}.png`) });
-    const over = (await slip.boundingBox())!;
-    expect(over.y + over.height, "the slip ends above the sheet's button").toBeLessThanOrEqual((await foot.boundingBox())!.y);
+    // The sheet slides in for 200 ms, and the slip is placed again where it stops.
+    await expect.poll(async () => {
+      const over = (await slip.boundingBox())!;
+      return (await foot.boundingBox())!.y - over.y - over.height;
+    }, "the slip ends above the sheet's button").toBeGreaterThanOrEqual(0);
   });
 });

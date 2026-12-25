@@ -43,10 +43,15 @@ final class NativeGame: ObservableObject {
     }
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [SummaryLine] = []
+    /// The turn whose pictured news is playing, and how far it is (NativeStrips.swift).
+    @Published var stripsAt: StripPlace?
     /// Why starting a game failed, on the title.
     @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
     @Published private(set) var saved: SaveRecord?
+    /// The saved game Start game asks about before a new one takes its place (`mayReplaceSave`).
+    @Published private(set) var replacing: SaveRecord?
+    private var askedToReplaceAt = Date.distantPast
     /// Continue was pressed and the game is opening.
     @Published private(set) var continuing = false
     /// The last Continue failed: starting a new game is the way forward.
@@ -66,6 +71,8 @@ final class NativeGame: ObservableObject {
     private var settingsQueue: [[String: Any]] = []
     /// Settings' advisor changes the session has not answered yet: snapshots until then carry an older memory.
     private(set) var settingsOpen = 0
+    /// The orders given are unfolded in This turn (NativeTurnList.swift).
+    @Published var turnOrdersOpen = false
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
     @Published var sidePage: NativeSidePage?
     /// Why the side page's action failed, said on that page.
@@ -103,6 +110,10 @@ final class NativeGame: ObservableObject {
     private var fightsEnd: DispatchWorkItem?
     /// Reduce Motion is on: the map shows the turn's end at once, so nothing waits for its fights.
     private var still = false
+    /// When order taps count again (TapGuard.swift).
+    var settledAt: CFTimeInterval = 0
+    /// Taps the session has not answered yet: what a map tap would order may not be on screen.
+    private var unanswered = 0
     /// What the panels cover of the map, last measured.
     private var cover = MapCover()
 
@@ -218,11 +229,51 @@ final class NativeGame: ObservableObject {
 
     func closeSetup() {
         guard !busy else { return }
+        replacing = nil
         problem = nil
         screen = .title
     }
 
-    /// Start the game the New game page describes: played, or watched when every empire is AI.
+    /// The saved game a new one would leave with nothing on the title to open it, as the title opens only the newest: an
+    /// unfinished one the Account page can't open again either (`strands`).
+    private var lostToNewGame: SaveRecord? {
+        guard let saved, saved.finished != true else { return nil }
+        if !saved.hasOtherPlayers, let account = NativeAccount.shared.state, account.strands == nil { return nil }
+        return saved
+    }
+
+    /// Ask for a second tap within 5 seconds, as the web's phone setup does; one within a double tap's reach does nothing.
+    /// True once the player may start.
+    private func mayReplaceSave() -> Bool {
+        if replacing != nil {
+            guard Date().timeIntervalSince(askedToReplaceAt) > TapGuard.seconds else { return false }
+            replacing = nil
+            return true
+        }
+        guard let save = lostToNewGame else { return true }
+        Feel.select()
+        let now = Date()
+        (replacing, askedToReplaceAt) = (save, now)
+        UIAccessibility.post(notification: .announcement,
+                             argument: "Tap again to replace the saved game: \(describe(save))")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if self?.askedToReplaceAt == now { self?.replacing = nil }
+        }
+        return false
+    }
+
+    /// A saved game's peoples (or its players' names) and turn: "Switzerland, turn 40".
+    func describe(_ save: SaveRecord) -> String {
+        "\(who(save)), turn \(save.turn)"
+    }
+
+    func who(_ save: SaveRecord) -> String {
+        let peoples = save.faction?.components(separatedBy: " & ").map(name(of:)).joined(separator: " & ")
+        return (peoples?.isEmpty == false ? peoples : nil) ?? save.label
+    }
+
+    /// Start the game the New game page describes: played, or watched when every empire is AI. A watched game is not
+    /// saved, so it replaces nothing.
     func newGame() {
         guard !busy else { return }
         switch setup.setupJSON() {
@@ -231,6 +282,7 @@ final class NativeGame: ObservableObject {
                 startWatching(setup: json)
                 return
             }
+            guard mayReplaceSave() else { return }
             launch { $0.startGame(setup: json) }
         case .failure(let error):
             // The page already says what blocks Start game; anything else is the rules' own reason.
@@ -518,9 +570,10 @@ final class NativeGame: ObservableObject {
     }
 
     /// The host: take a player out of an online game, or open a seat whose player left for someone else.
-    func onlineSeat(_ seat: Int, remove: Bool) {
+    /// `name` is the player the host saw there: if someone else has the seat by now, nothing happens.
+    func onlineSeat(_ seat: Int, name: String, remove: Bool) {
         Feel.commit()
-        online.send(["m": remove ? "remove" : "open_seat", "seat": seat])
+        online.send(["m": remove ? "remove" : "open_seat", "seat": seat, "name": name])
     }
 
     /// The online game started (its session, which the online object keeps) or ended for this phone (nil).
@@ -650,24 +703,35 @@ final class NativeGame: ObservableObject {
     }
 
     /// A tap on the map at pixel (x, y): select, preview, or confirm on a second tap on the same target.
-    func tap(x: Float, y: Float) {
+    func tap(x: Float, y: Float) { touch("tap", x: x, y: y) }
+
+    /// A long press on the map at pixel (x, y): that tile's card (NativeLook.swift).
+    func hold(x: Float, y: Float) { touch("look", x: x, y: y) }
+
+    private func touch(_ request: String, x: Float, y: Float) {
         guard !busy, snapshot != nil else { return }
         fightsOver()
         let engine = self.engine
+        // It may still select or preview; it gives no order.
+        let settling = isSettling || unanswered > 0
+        unanswered += 1
         EngineThread.shared.async {
-            guard let result = engine.tap(x: x, y: y) else { return }
-            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: true) }
+            let result = engine.touch(request, x: x, y: y, settling: settling)
+            DispatchQueue.main.async { [weak self] in
+                self?.unanswered -= 1
+                if let result { self?.apply(result, haptic: true) }
+            }
         }
     }
 
     // MARK: Orders
 
-    func found() { send(["m": "found"]) }
-    func skip() { send(["m": "skip"]) }
-    func sleep() { send(["m": "sleep"]) }
-    func cancelOrder() { send(["m": "cancel_order"]) }
     func nextUnit() { send(["m": "next_unit"]) }
-    func confirm() { send(["m": "confirm"]) }
+    /// Give the previewed order: the one on screen, or nothing happens.
+    func confirm(_ preview: Preview) {
+        send(["m": "confirm", "unit": Int(preview.unit), "target": ["q": Int(preview.to.q), "r": Int(preview.to.r)],
+              "ranged": preview.ranged == true])
+    }
     func deselect() { send(["m": "deselect"]) }
     func selectUnit(_ id: UInt32) { send(["m": "select_unit", "unit": Int(id)]) }
     func openProduction(_ city: UInt32) { send(["m": "open_production", "city": Int(city)]) }
@@ -681,27 +745,18 @@ final class NativeGame: ObservableObject {
         focus(pos)
     }
 
-    /// Choose a picker row: build it first in the picker's city, or research it next.
-    func choose(_ row: PickerRow, in picker: PickerSnapshot) { choose(row.item, in: picker) }
-
-    /// Choose a row's item, or the same build on another of its tiles.
-    func choose(_ item: JSONValue, in picker: PickerSnapshot) {
-        if picker.isResearch {
-            send(["m": "research", "tech": item.any])
-        } else if let city = picker.city {
-            send(["m": "build", "city": Int(city), "item": item.any])
-        }
-    }
-
     /// The turn button: the first decision left (as the web's Next; the session chooses, so that Next reaches every
     /// waiting unit), or End turn. With the only waiting unit already in hand, the map glides back to it.
     func next() {
+        guard !isSettling else { return }
         guard let snapshot, let first = snapshot.decisions.first else {
             endTurn()
             return
         }
         let units = snapshot.decisions.filter { $0.kind == "unit" }
         if first.kind == "unit", units.count == 1, snapshot.selected?.isUnit == true, snapshot.selected?.id == first.id {
+            // From This turn, the list goes first: the unit is on the map under it.
+            if snapshot.turnList?.page != nil { send(["m": "next_decision"]) }
             recentre()
         } else {
             send(["m": "next_decision"])
@@ -710,11 +765,13 @@ final class NativeGame: ObservableObject {
 
     func endTurn() {
         // No turn ends under a moment the player has not seen.
-        guard !busy, snapshot != nil, !showWaitingMoment() else { return }
+        guard !busy, !isSettling, snapshot != nil, !showWaitingMoment() else { return }
         if isOnline {
             // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
-            if snapshot?.online?.ready == true { Feel.unready() } else { Feel.ready() }
-            send(["m": "end_turn"])
+            // The state wanted is sent, so a second tap changes nothing.
+            let ready = snapshot?.online?.ready != true
+            if ready { Feel.ready() } else { Feel.unready() }
+            send(["m": "end_turn", "ready": ready])
             return
         }
         busy = true
@@ -768,13 +825,24 @@ final class NativeGame: ObservableObject {
     }
 
     /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
+    /// A tap that gives an order is ignored while the buttons under it have just changed (TapGuard.swift).
     func send(_ request: [String: Any]) {
+        if isSettling, TapGuard.givesOrder(request) { return }
+        post(request)
+    }
+
+    /// A request no tap asked for, or one that may always go.
+    private func post(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         _ = showWaitingMoment()
         let engine = self.engine
+        unanswered += 1
         EngineThread.shared.async {
             let result = engine.call(request)
-            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: true) }
+            DispatchQueue.main.async { [weak self] in
+                self?.unanswered -= 1
+                self?.apply(result, haptic: true)
+            }
         }
     }
 
@@ -827,6 +895,7 @@ final class NativeGame: ObservableObject {
             if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
+            if let before = snapshot, before.place != next.place { settle() }
             snapshot = next
             showSummary(of: next)
             adviseAfter(next)
@@ -854,7 +923,7 @@ final class NativeGame: ObservableObject {
         let turn = next.turn
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.snapshot?.turn == turn, self.snapshot?.online?.watch?.nextInMs != nil else { return }
-            self.send(["m": "end_turn"])
+            self.post(["m": "end_turn", "ready": true])
         }
         onlineWatchStep = (turn, work)
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000, execute: work)
@@ -866,6 +935,7 @@ final class NativeGame: ObservableObject {
         if let last = snapshot.lastTurn, last.turn != summaryTurn {
             summaryTurn = last.turn
             summary = last.lines ?? []
+            stripsAt = last.turn.map { StripPlace(turn: $0, next: 0) }
             summaryHide?.cancel()
             summaryHide = nil
         }
@@ -927,8 +997,8 @@ final class EngineSide: NSObject {
     private var still = false
     /// The unit the last snapshot had selected, to tell when the session selects another.
     private var selectedUnit: UInt32?
-    /// The city whose production picker was open, to glide to a city when its picker opens.
-    private var pickerCity: UInt32?
+    /// The city whose Production page was open, to glide to a city when its page opens.
+    private var productionCity: UInt32?
     /// A unit to centre the map on once the map exists (a game starts before its screen is laid out).
     private var pendingFocus: HexPos?
     var onMapFailure: ((String) -> Void)?
@@ -1077,7 +1147,7 @@ final class EngineSide: NSObject {
             }
         }
         if made != nil { _ = autosave() }
-        return replace(with: made, error: error, fallback: "Your synced game could not be read.")
+        return replace(with: made, error: error, fallback: "Your synced game could not be read. Try the device you last played it on.")
     }
 
     /// What to tell the synced games now that this game is kept (`NativeAccount.kept`).
@@ -1174,7 +1244,7 @@ final class EngineSide: NSObject {
         lent = nil
         afterCall = nil
         selectedUnit = nil
-        pickerCity = nil
+        productionCity = nil
         pendingFocus = nil
         onGameEnded?()
     }
@@ -1211,15 +1281,16 @@ final class EngineSide: NSObject {
         return ended
     }
 
-    /// A tap at pixel (x, y): nil if it missed the map.
-    func tap(x: Float, y: Float) -> Result<Snapshot, EngineError>? {
+    /// A tap ("tap") or a long press ("look") at pixel (x, y): nil if it missed the map.
+    func touch(_ request: String, x: Float, y: Float, settling: Bool) -> Result<Snapshot, EngineError>? {
         guard let map, client != nil else { return nil }
         legatum_map_touch(map)
         var q: Int32 = 0
         var r: Int32 = 0
-        guard legatum_map_pick(map, x, y, &q, &r) != 0 else { return nil }
+        let found = request == "tap" ? legatum_map_tap(map, x, y, &q, &r) : legatum_map_pick(map, x, y, &q, &r)
+        guard found != 0 else { return nil }
         let hex = HexPos(q: q, r: r)
-        return call(["m": "tap", "hex": ["q": Int(q), "r": Int(r)]], tapped: hex)
+        return call(["m": request, "hex": ["q": Int(q), "r": Int(r)], "settling": settling], tapped: hex)
     }
 
     /// Centre the map on a unit the session selected by itself (Next unit, the next unit after an order, a new
@@ -1230,12 +1301,12 @@ final class EngineSide: NSObject {
             if let before = onlineWatchMap, before != shown { showGame() }
             onlineWatchMap = shown
         }
-        // A city's production picker opened (from the turn button, say): show the city it is for.
-        let city = snapshot.picker.flatMap { $0.isResearch ? nil : $0.city }
-        if let id = city, id != pickerCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {
+        // A city's Production page opened (from the turn button, say): the map behind it shows that city.
+        let city = snapshot.productionPage?.city
+        if let id = city, id != productionCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {
             focus(pos)
         }
-        pickerCity = city
+        productionCity = city
         let selected = snapshot.selected.flatMap { $0.isUnit ? $0 : nil }
         defer { selectedUnit = selected?.id }
         guard let unit = selected, unit.id != selectedUnit, unit.pos != tapped else { return }

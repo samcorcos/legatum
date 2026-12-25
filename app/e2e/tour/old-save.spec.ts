@@ -55,6 +55,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: /^Load from file/ }).click();
     (await chooser).setFiles({ name: 'old.legatum', mimeType: 'application/json', buffer: Buffer.from(oldSave('Playtest 8.9.19')) });
+    await page.getByTestId('replace-game').getByRole('button', { name: 'Load the file' }).click();
     await expect(page.getByText(/older rules/)).toBeVisible();
     await expect(page.getByText(/Your current game is unchanged/)).toBeVisible();
     await page.mouse.move(5, size.height / 2);
@@ -106,6 +107,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: /^Load from file/ }).click();
     (await chooser).setFiles({ name: 'damaged.legatum', mimeType: 'application/json', buffer: Buffer.from(damagedFile(0)) });
+    await page.getByTestId('replace-game').getByRole('button', { name: 'Load the file' }).click();
     await expect(page.locator('.game-error-toast')).toContainText("This save file is damaged and can't be loaded. Your save file is kept; choose another file or start a new game. Your current game is unchanged.");
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '08-load-damaged-in-game');

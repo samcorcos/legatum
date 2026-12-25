@@ -48,6 +48,18 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
+it("a rival city's header says 'the' before a people", async () => {
+  const { city, view } = await renderCity();
+  const header = (faction: Faction) => {
+    const players = view.players.map((p) => (p.id === 1 ? { ...p, faction } : p));
+    const seen = { ...view, players, diplomacy: { ...view.diplomacy, met: [0, 1] } };
+    act(() => root.render(<CityPanel city={{ ...city, owner: 1, detail: null } as typeof city} view={seen} />));
+    return container.textContent!.replace(/\s+/g, ' ');
+  };
+  expect(header('Celts')).toMatch(/(Capital|City) of the .{0,4}Celts/);
+  expect(header('Rome')).toMatch(/(Capital|City) of (?!the).{0,4}Rome/);
+});
+
 it('hides the Raze section on a captured original capital', async () => {
   const { city, view } = await renderCity('Switzerland', undefined, 2);
   city.detail!.captured = true;
@@ -788,7 +800,7 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
   const cost = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.cost;
   // A queued unit with no free spawn tile: the only waiting state besides a resource shortage.
-  city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.buy_block = 'no_spawn_tile';
+  city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.no_room = true;
   Object.assign(city.detail!, { producing: null, production_queue: [spearman], production_stored: 28, idle_production_cap: cost, idle_production_waste: 0 });
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
@@ -806,6 +818,19 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
     { kind: 'Unit', unit: 'Archer' }, spearman,
   ] }]);
   expect(container.querySelector('.production-warning')).toBeNull();
+});
+
+it('a queued aircraft with a full hangar waits for a hangar slot, not for a tile (#2838)', async () => {
+  // A fresh view, as a new turn brings: the panel's purchases are worked out once per view.
+  const view = structuredClone((await renderCity()).view);
+  const city = view.cities.find((c) => c.owner === view.me && c.detail)!;
+  const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
+  city.detail!.options.push({ ...city.detail!.options[0], item: bomber, resource_blocker: null, no_room: true });
+  Object.assign(city.detail!, { producing: null, production_queue: [bomber], production_stored: 28, idle_production_cap: 300, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for a hangar slot');
+  expect(container.querySelector('.production-warning')!.textContent).toContain(
+    `Bomber is waiting: the hangar in ${city.name} is full. Move or disband an aircraft and it starts once there is room. 28 Production is saved for it.`);
 });
 
 it('a waiting item short of a strategic resource says how long, and that it starts by itself', async () => {
@@ -836,9 +861,9 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   expect(container.querySelector('.production-switch')!.textContent).toBe('Spearman starts by itself when the turn ends.');
   expect(listed()).toBe('Next: Spearman');
   // The other three states keep their own words in the list.
-  spearman.buy_block = 'no_spawn_tile';
+  spearman.no_room = true;
   expect(listed()).toBe('Waiting: Spearman');
-  spearman.buy_block = undefined;
+  spearman.no_room = undefined;
   spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use.';
   expect(listed()).toBe('Waiting: Spearman');
   city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];
@@ -1278,10 +1303,11 @@ it.each([
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
-  expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
-  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(greatWorkRules(faction)).toContain(`half the ${buildYield} you put in becomes Gold`);
   expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
+  // The hint says "once in the world" for every card, and its mark shows it has a tooltip.
+  expect(section.querySelector('.hint .hint-tip-mark')).not.toBeNull();
+  for (const card of section.querySelectorAll('.production-choice')) expect(card.textContent).not.toContain('one in the world');
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
@@ -1293,8 +1319,8 @@ it.each([
 });
 
 it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
-  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
-  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
+  expect(greatWorkRules('Inca')).toContain('you lose the Production you put in');
+  expect(greatWorkRules('Inca')).not.toContain('Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {
@@ -1465,6 +1491,39 @@ it('leads the unit list with the best unit the city can build, the one short of 
   expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe('needs Iron');
 });
 
+it('a build that cannot start shows its reason and no turns; an idle lower building is not called a missing resource (#2650)', async () => {
+  const { city, view } = await renderCity();
+  const base = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const factory = { ...base, item: { kind: 'Building' as const, building: 'Factory' as const }, cost: 400, turns: 36, supply_need: 'Oil' as const, resource_blocker: 'Needs 1 Oil: you have none yet.' };
+  city.detail!.options.push(factory);
+  const show = () => act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view }} />));
+  const card = () => container.querySelector('.production-choice[data-item="b:Factory"]')!;
+  show();
+  expect(card().querySelector('.prod-turns')).toBeNull();
+  expect(card().querySelector('.prod-blocked')!.textContent).toBe('Needs 1 Oil: you have none yet.');
+  expect(container.querySelector('.production-choice[data-item="u:Spearman"] .prod-turns')!.textContent).toMatch(/turn/);
+  factory.resource_blocker = "This city's Forge is idle (no Iron). A Factory needs a working Forge";
+  Object.assign(city.detail!, { producing: base.item, production_queue: [factory.item] });
+  show();
+  expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe('its Forge is idle (no Iron)');
+});
+
+it('while the Royal Tomb stops the city, build cards do not say "No output" (#2650)', async () => {
+  const { client, city: c } = await renderCity('Egypt', undefined, 2);
+  const show = () => {
+    const view = client.view(0), city = view.cities.find((x) => x.id === c.id)!;
+    for (const o of city.detail!.options) o.turns = 0;
+    act(() => root.render(<CityPanel city={city} view={view} />));
+  };
+  const turns = () => [...container.querySelectorAll('.production-choice .prod-turns')].map((x) => x.textContent);
+  show();
+  expect(turns()).toContain('No output');
+  client.debugState().players[0].tombWork = true;
+  show();
+  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the tomb');
+  expect(turns()).not.toContain('No output');
+});
+
 it('labels each military unit in the production list with its class, and Scouts and Settlers with none', async () => {
   await renderCity();
   const label = (unit: string) => container.querySelector(`[aria-label="Build ${unit}"] [data-testid="class-label"]`)?.textContent ?? null;
@@ -1532,6 +1591,24 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(false);
     expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
   }
+});
+
+it('a queued Walls row says under attack, not turns, until the attack ends (#2650)', async () => {
+  const { client, city } = await renderCity('Switzerland');
+  const state = client.debugState();
+  if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+  const view = client.view(0);
+  const besieged = view.cities.find((x) => x.id === city.id)!;
+  const spear = { kind: 'Unit' as const, unit: 'Spearman' as const };
+  const queue = [spear, { kind: 'Building' as const, building: 'Walls' as const }, { kind: 'Building' as const, building: 'UpgradeWalls' as const }, spear];
+  useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue }]] });
+  const rows = () => [...container.querySelectorAll('[aria-label="Production queue"] .queue-turns')].map((el) => el.textContent);
+  besieged.detail!.walls_blocked = true;
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  expect(rows()).toEqual(['under attack', 'under attack', expect.stringMatching(/^\d+ turns?$/)]);
+  besieged.detail!.walls_blocked = false;
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  expect(rows()).toEqual([1, 2, 3].map(() => expect.stringMatching(/^\d+ turns?$/)));
 });
 
 it('also blocks pending Walls picks while under attack, without blocking non-Walls builds', async () => {

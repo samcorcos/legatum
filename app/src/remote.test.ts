@@ -232,8 +232,9 @@ describe('RemoteClient', () => {
     expect(new RemoteClient(3, 'Ben', 'ws://host/ws').token).toBeNull();
   });
 
-  it('only reassigns a rejected credential on an explicit reclaim, never during reconnect', () => {
+  it('the host\'s tab only reassigns a rejected credential on an explicit reclaim, never during reconnect', () => {
     const { client, sockets } = setup();
+    Object.assign(client, { room: '' }); // The in-tab host's own seat.
     client.connect(); sockets[0].open();
     sockets[0].push({ type: 'error', code: 'invalid_seat_credential', message: 'Invalid seat credential.' });
     sockets[0].drop(); vi.advanceTimersByTime(500); sockets[1].open();
@@ -250,6 +251,56 @@ describe('RemoteClient', () => {
     sockets[4].drop(); vi.advanceTimersByTime(500); sockets[5].open();
     expect(sockets[5].sent).toEqual([{ type: 'join', seat: 1, name: 'Ben', token: 'fresh-token' }]);
     client.disconnect();
+  });
+
+  describe('a seat the host has taken back', () => {
+    const room = 'https://relay.test/rooms/a';
+    const seat = { seat: 1, name: 'Ben', gameId: 'g1', token: 'dead-token', room };
+    beforeEach(() => {
+      const values = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      });
+      rememberSeat(seat);
+    });
+    const rejoin = () => {
+      const sockets: FakeSocket[] = [];
+      const client = new RemoteClient(1, 'Ben', 'wss://relay.test/rooms/a/ws', (url) => (sockets.push(new FakeSocket(url)), sockets.at(-1)!));
+      client.connect(); sockets[0].open();
+      expect(sockets[0].sent).toEqual([{ type: 'join', seat: 1, name: 'Ben', token: 'dead-token' }]);
+      return { client, sockets };
+    };
+
+    it.each(['removed', 'invalid_seat_credential'])('is forgotten by the tab and the device on "%s", and never retried', (code) => {
+      const { client, sockets } = rejoin();
+      sockets[0].push({ type: 'error', code, message: 'No.' });
+      expect(rememberedSeat()).toBeNull();
+      expect(keptSeat(room)).toBeNull();
+      expect(client.state).toBe('closed');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(1);
+      // Once the host opens the seat, the player claims it like anyone else.
+      client.rejoin(); sockets[1].open();
+      expect(sockets[1].sent).toEqual([{ type: 'game_take', seat: 1 }]);
+      client.disconnect();
+    });
+
+    it('leaves a newer seat another tab has kept', () => {
+      const { sockets } = rejoin();
+      const newer = { room, seat: 2, name: 'Ben', token: 'newer-token' };
+      localStorage.setItem('legatum.online.kept-seat', JSON.stringify(newer));
+      sockets[0].push({ type: 'error', code: 'invalid_seat_credential', message: 'No.' });
+      expect(keptSeat(room)).toEqual(newer);
+    });
+
+    it('stays kept after an ordinary refusal', () => {
+      const { client, sockets } = rejoin();
+      sockets[0].push({ type: 'error', code: 'bad_request', message: 'No.' });
+      expect(keptSeat(room)).toMatchObject({ token: 'dead-token' });
+      client.disconnect();
+    });
   });
 
   it('does not repeat an initial claim automatically when its credential acknowledgment is lost', () => {

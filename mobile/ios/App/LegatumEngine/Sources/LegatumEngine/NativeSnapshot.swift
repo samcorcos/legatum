@@ -11,6 +11,8 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
+    /// Names the page, the foot and the selected unit: a new one means other buttons stand under the finger.
+    let place: String?
     /// Your people's id ("Switzerland"), for the advisor's seal.
     let faction: String?
     /// The turn the map names: a finished game's is the one it ended on.
@@ -32,14 +34,19 @@ struct Snapshot: Decodable {
     /// What still needs a decision this turn, in the web's order: the turn button leads to the first.
     let decisions: [Decision]
     let canEndTurn: Bool
-    /// The production or research picker, when one is open.
-    let picker: PickerSnapshot?
+    /// The Production page, when it is open (NativeProduction.swift).
+    let productionPage: ProductionPageInfo?
+    /// The Research page, when it is open (NativeResearch.swift).
+    let researchPage: ResearchPageInfo?
     let cities: [CitySummary]
     let orders: [OrderTag]
     let notice: String?
     let lastTurn: LastTurn?
-    /// The victory race in one line, the Rivals page and a rival's page when open (NativeRivals.swift).
-    let race: RaceStrip?
+    /// The top bar's figures and what the turn button is about (TopBar.swift).
+    let top: TopSnapshot?
+    /// This turn's list, and the last order while it can be undone (NativeTurnList.swift).
+    let turnList: TurnListSnapshot?
+    /// The Rivals page and a rival's page when open (NativeRivals.swift).
     let rivals: RivalsPage?
     let empire: EmpirePage?
     /// The deal table and the Score ledger when open (NativeDeals.swift).
@@ -84,6 +91,8 @@ struct Snapshot: Decodable {
     let economy: EconomySnapshot?
     /// A teammate's page and an Age card's Pay page (NativeTeam.swift).
     let team: TeamSnapshot?
+    /// The open tile card, or the city or unit of another player's being looked at (NativeLook.swift).
+    let look: LookSnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
@@ -103,21 +112,15 @@ struct CitySummary: Decodable {
     let pos: HexPos
 }
 
-/// A row of a picker (`PickerRow`): `item` goes back to the session unchanged when chosen.
+/// A row of the Production page (`PickerRow`): `item` goes back to the session unchanged when chosen.
 struct PickerRow: Decodable {
     let item: JSONValue
     let name: String
     let turns: Int?
     let cost: Int
     let blocked: String?
-    /// The tiles it can stand on, the one `item` names first; empty for a build that takes no tile.
+    /// The tiles it can stand on, best first, the one `item` names among them; empty for a build that takes no tile.
     let sites: [BuildSite]
-
-    /// A project (Grow, Gold, Science...) runs until changed: it has no turns to finish.
-    var isProject: Bool {
-        if case .object(let o) = item, case .string("Project")? = o["kind"] { return true }
-        return false
-    }
 }
 
 /// One tile a wonder or an improvement can stand on (`Site`); its `item` builds it there.
@@ -128,19 +131,6 @@ struct BuildSite: Decodable {
     /// "Gives up 2 Food", "Adds 1 Production".
     let note: String
     let turns: Int?
-}
-
-/// The open picker (`PickerSnapshot`, tagged by `kind`): a city's production, or research.
-struct PickerSnapshot: Decodable {
-    let kind: String
-    let city: UInt32?
-    let rows: [PickerRow]
-    /// The row chosen now (the city's build or the research), if listed.
-    let current: Int?
-    /// Each row's painting and cost, in the rows' order (PickerList.swift).
-    let art: [PickerRowArt]?
-
-    var isResearch: Bool { kind == "research" }
 }
 
 /// Any JSON value, kept to send back as it came (a production item or a technology). Its keys are single words,
@@ -227,6 +217,8 @@ struct Selected: Decodable {
     let name: String
     let pos: HexPos
     // A unit.
+    /// Its painting, for `GamePicture`.
+    let art: String?
     let hp: Int?
     let movesLeft: Int?
     let maxMoves: Int?
@@ -247,21 +239,6 @@ struct Selected: Decodable {
     var isUnit: Bool { kind == "unit" }
 }
 
-/// The fight as the web's card counts it, a walled city's shot included (`ForecastSummary`).
-struct Forecast: Decodable, Equatable {
-    let winChance: Int
-    let lossChance: Int
-    let expectedDamageToAttacker: Int
-    let expectedDamageToDefender: Int
-    let attackerHp: Int
-    let attackerHpAfter: Int
-    let defenderHp: Int
-    let defenderHpAfter: Int
-    let cityFire: Int
-    let risk: String?
-    let strike: String?
-}
-
 /// The move or attack waiting for a second tap (`Preview`, with the route flattened in).
 struct Preview: Decodable {
     let unit: UInt32
@@ -274,6 +251,8 @@ struct Preview: Decodable {
     let riskCalm: Bool?
     /// A ranged shot: the unit stays and fires.
     let ranged: Bool?
+    /// Online, the host is still working out the fight: the attack waits for its forecast.
+    let working: Bool?
 }
 
 struct LastTurn: Decodable {
@@ -282,6 +261,9 @@ struct LastTurn: Decodable {
     let finished: Bool?
     /// A few lines about what happened to the player.
     let lines: [SummaryLine]?
+    /// Its small news with a picture, and how much more of it the turn report has (NativeStrips.swift).
+    let strips: [StripInfo]?
+    let stripsMore: Int?
     /// What the turn sounds and feels like, in order.
     let feel: [TurnSound]?
     /// Where the engine's End turn time went (milliseconds).

@@ -1516,9 +1516,8 @@ impl Planner<'_> {
         let c_common = common.chance();
         let land = city
             .pos
-            .within(1)
-            .iter()
-            .filter(|h| v.tile(**h).is_some_and(|t| t.owner == Some(city.owner)))
+            .within_iter(1)
+            .filter(|h| v.tile(*h).is_some_and(|t| t.owner == Some(city.owner)))
             .count() as i32;
         // Rival city yields are private. The public Largest Economy metric is Gold plus
         // Production; allocate its owner's total across cities by population plus a
@@ -1547,13 +1546,14 @@ impl Planner<'_> {
             / 100;
         // The city's strategic deposits: the Forges and Factories their supply would put to
         // work for us, and what their owner loses (`supply_value.rs`).
-        let (supply_gain, supply_loss) = crate::supply_value::capture_value(v, city);
+        let (supply_gain, supply_loss) =
+            crate::supply_value::capture_value_cached(v, &self.supply_demand, city);
         // A seat short of supply (idle users, or cities ready for a Forge or Factory with no
         // Iron or Coal to spare) counts a deposit city's supply for more: the shortage is the
         // reason. The Production is also a term of its own (`supply_term` win-chance points per
         // Production per turn): its share of the public economy metric is too small to move a
         // target choice, though supply is what Forges, Factories and Pikemen run on.
-        let shortage = if crate::supply_value::short(v) {
+        let shortage = if crate::supply_value::short_cached(v, &self.supply_demand) {
             self.decisions.supply_shortage_percent
         } else {
             100

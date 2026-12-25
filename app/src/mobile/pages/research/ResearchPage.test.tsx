@@ -76,3 +76,20 @@ it('with a goal and nothing queued, names the goal and fills Done instead of ask
   expect(now()).toMatch(/^Heading forGunpowderStarts when the turn ends/);
   expect(done()).toBe(true);
 });
+
+it('Clear goal drops the goal and asks for a technology again; a spectator has no button (#2807)', () => {
+  const button = () => document.querySelector<HTMLButtonElement>('[data-testid="clear-goal"]');
+  // A goal saved on an earlier turn, so clearing it needs an order.
+  act(() => { useGame.setState({ orders: [[]], views: [{ ...view, research: { ...view.research, queue: [], current: null, goal: 'Gunpowder' } }] }); });
+  render(<ResearchPage />);
+  fireEvent.click(button()!);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetResearchGoal', tech: null }]);
+  expect(button()).toBeNull();
+  expect(document.querySelector('.m-rp-now-card')!.textContent).toContain('Tap a technology to choose');
+  expect(document.activeElement).toBe(document.querySelector('[data-testid="research-page"]'));
+  cleanup();
+  act(() => { useGame.setState({ orders: [[]], views: [{ ...view, finished: true, research: { ...view.research, queue: [], current: null, goal: 'Gunpowder' } }] }); });
+  render(<ResearchPage />);
+  expect(document.querySelector('.m-rp-now-card')!.textContent).toContain('Gunpowder');
+  expect(button()).toBeNull();
+});

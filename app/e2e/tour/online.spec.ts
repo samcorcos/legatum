@@ -194,9 +194,9 @@ for (const size of SIZES) testWithFailingRequests.describe(`online screens ${siz
     await page.mouse.move(5, 5);
     await shot(page, size, '30-list-loading');
 
+    // Back leads to the Multiplayer menu.
     mode = 'ok';
     await page.getByRole('button', { name: /Back/ }).click();
-    await page.getByRole('button', { name: /^Multiplayer/ }).click();
     await page.getByRole('button', { name: /^Join Game/ }).click();
     await expect(page.getByText('No games are being hosted right now.')).toBeVisible();
     await page.mouse.move(5, 5);
@@ -204,7 +204,6 @@ for (const size of SIZES) testWithFailingRequests.describe(`online screens ${siz
 
     mode = 'fail';
     await page.getByRole('button', { name: /Back/ }).click();
-    await page.getByRole('button', { name: /^Multiplayer/ }).click();
     await page.getByRole('button', { name: /^Join Game/ }).click();
     await expect(page.getByText('The list of games could not be loaded.')).toBeVisible();
     await page.mouse.move(5, 5);
@@ -220,7 +219,6 @@ for (const size of SIZES) testWithFailingRequests.describe(`online screens ${siz
       room({ room: 'room-dddddddd', name: 'Scarlet Meadow 28', rules_version: mine.rules_version - 1 }),
     ];
     await page.getByRole('button', { name: /Back/ }).click();
-    await page.getByRole('button', { name: /^Multiplayer/ }).click();
     await page.getByRole('button', { name: /^Join Game/ }).click();
     await expect(page.locator('.online-room')).toHaveCount(6, { timeout: 8000 });
     await page.mouse.move(5, 5);
@@ -477,7 +475,7 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     await guest2.mouse.move(5, 5);
     await shot(guest2, size, '63-guest-list-resumed');
     await row2.getByRole('button', { name: /^Join/ }).click();
-    const rejoin = guest2.getByRole('button', { name: /Rejoin as Alice/ });
+    const rejoin = guest2.getByRole('button', { name: /Play as Alice/ });
     await expect(rejoin).toBeEnabled();
     await guest2.mouse.move(5, 5);
     await shot(guest2, size, '64-guest-resumed-arrived');

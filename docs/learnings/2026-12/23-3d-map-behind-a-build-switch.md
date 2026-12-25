@@ -1,0 +1,5 @@
+## 2026-12-23: The 3D map is behind a build switch, so ordinary checks skip it
+
+- `crates/render` keeps the 3D map (`landscape`) behind a Cargo feature that only `crates/map-web` turns on. `cargo clippy --workspace` and `cargo test --workspace` on a Mac or Linux don't build that crate's browser half, so the feature stays off and nothing in `landscape` is linted or tested. Run `cargo clippy -p legatum-render --features landscape --all-targets` and `cargo test -p legatum-render --features landscape` after changing it.
+- Hiding the setting was not enough to keep 3D out of a site: `?map3d=1` still loaded `mapSurface`. The bundler drops that import only when the build variable is tested in the same function as the import (`MapCanvas.tsx`), not through a constant from another file. `scripts/build-web.sh` counts the 3D files and stops when the number is wrong.
+- `third-party-licenses.mjs` runs before the site is bundled, so it goes by the staged renderer (`app/src/map-gpu-pkg`), not by what is in `dist`.

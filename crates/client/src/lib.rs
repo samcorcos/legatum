@@ -21,12 +21,15 @@ pub mod doomed;
 pub mod empire_lists;
 pub mod enemy_reach;
 pub mod envelope;
+pub mod fight;
 pub mod founding;
 pub mod goals;
+pub mod icons;
 pub mod intent;
 pub mod ledger;
 pub mod lens;
 pub mod lobby;
+pub mod look;
 pub mod map_tap;
 pub mod marks;
 pub mod music;
@@ -53,6 +56,8 @@ pub use route::{RouteOptions, RoutePreview, player_route, preview_route, preview
 
 #[cfg(test)]
 mod deal_tests;
+#[cfg(test)]
+mod fight_tests;
 #[cfg(test)]
 mod map_tests;
 #[cfg(test)]

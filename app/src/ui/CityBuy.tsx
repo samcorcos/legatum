@@ -26,7 +26,7 @@ export { buyChoice, buyIsPrimary };
 export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
   const button = useRef<HTMLDivElement>(null);
-  const buyable = !!myCityBuy(view, city.id) && !city.is_capital && !city.original_capital;
+  const buyable = !!myCityBuy(view, city) && !city.is_capital && !city.original_capital;
   // Opening a rival's buyable city: the buy button is the panel's primary, so bring it whole into view, below the sticky head.
   useLayoutEffect(() => {
     const el = button.current, scroller = el?.closest<HTMLElement>('.city-panel');
@@ -35,7 +35,7 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
     if (over > 0) scroller.scrollTop += over + 8;
     revealBelowStickyHead(scroller, el);
   }, [city.id, buyable]);
-  const buy = myCityBuy(view, city.id);
+  const buy = myCityBuy(view, city);
   const choice = buyChoice(view, city, orders);
   if (choice && buy) {
     if (choice.never) return <section className="city-buy" data-testid="city-buy"><p className="muted city-buy-never">Not for sale: {renameSeats(view, buy.blocker ?? `${city.name} is a capital`)}.</p></section>;

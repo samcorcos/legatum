@@ -1,27 +1,12 @@
 import SwiftUI
 
-// The victory race and diplomacy (plans/native-client.md, Phase 2b): the race strip always on the top bar, the
-// Rivals page it opens (living teams ranked, Peace or War in words, empires not met yet "Unknown"), and a met rival's
+// The victory race and diplomacy (plans/native-client.md, Phase 2b): the Rivals page, which the top bar's race plaque
+// opens (TopBar.swift; living teams ranked, Peace or War in words, empires not met yet "Unknown"), and a met rival's
 // page (where you stand, offers to answer, what it would agree to now with its price, Give Gold, a treaty's ending,
 // and Declare War last, armed by a first tap). The session works everything out (crates/native/src/rivals.rs); these
 // views draw its snapshot and send its requests. The page's one filled button is bottom right.
 
 // MARK: Snapshot
-
-/// The race in one line (`RaceStrip`).
-struct RaceStrip: Decodable {
-    let scoreGame: Bool
-    let you: RaceFigure
-    let rival: RaceFigure?
-    let leading: Bool
-}
-
-struct RaceFigure: Decodable {
-    let name: String
-    let vp: Int
-    let target: Int
-    let score: Int?
-}
 
 /// The Rivals page (`RivalsPage`).
 struct RivalsPage: Decodable {
@@ -199,82 +184,6 @@ private func relationColour(_ relation: String) -> Color {
 /// "12/40 VP", or the score in a score game: one format everywhere.
 private func standing(vp: Int, target: Int, score: Int?, scoreGame: Bool) -> String {
     scoreGame ? "Score \(thousands(score ?? 0))" : "\(vp)/\(target) VP"
-}
-
-// MARK: Race strip
-
-/// The race on the top bar's research line, one short line: your VP of your target and the leader's ("12/40 VP ·
-/// Byzantium 14", or "You lead"). The spoken label carries the full words.
-/// A tap opens the Rivals page.
-struct RaceChip: View {
-    let race: RaceStrip
-    @ObservedObject var game: NativeGame
-
-    private func figure(_ f: RaceFigure) -> String {
-        race.scoreGame ? thousands(f.score ?? 0) : "\(f.vp)"
-    }
-
-    /// Your own figure: never shortened, so the race stays visible however long the technology name beside it.
-    private var you: String {
-        standing(vp: race.you.vp, target: race.you.target, score: race.you.score, scoreGame: race.scoreGame)
-    }
-
-    /// The leader's part, the only part that may truncate.
-    private var lead: String? {
-        guard let rival = race.rival else { return nil }
-        return race.leading ? "· You lead" : "· \(rival.name) \(figure(rival))"
-    }
-
-    /// What VoiceOver reads: the numbers, not just the chip's name.
-    private var spoken: String {
-        let unit = race.scoreGame ? "" : " of \(race.you.target) VP"
-        let you = "Victory race: you \(race.scoreGame ? thousands(race.you.score ?? 0) : "\(race.you.vp)")\(unit)"
-        guard let rival = race.rival else { return you }
-        if race.leading { return "\(you); you lead" }
-        return "\(you); \(rival.name) leads with \(race.scoreGame ? thousands(rival.score ?? 0) : "\(rival.vp)")"
-    }
-
-    var body: some View {
-        Button { game.openRivals() } label: {
-            HStack(spacing: 4) {
-                Text(you)
-                    .lineLimit(1)
-                    .fixedSize()
-                if let lead {
-                    Text(lead)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                Image(systemName: "chevron.right")
-                    .font(Atlas.body(12))
-            }
-            .font(Atlas.body(12))
-            .foregroundColor(Atlas.ink)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(RowStyle())
-        .accessibilityLabel(spoken)
-        .accessibilityHint("Open the race and diplomacy")
-    }
-}
-
-/// Puts the race chip at the right of the line it modifies (the top bar's research line), so the turn, Gold and
-/// Science line above keeps its width.
-struct RaceBeside: ViewModifier {
-    let race: RaceStrip?
-    @ObservedObject var game: NativeGame
-
-    func body(content: Content) -> some View {
-        HStack(spacing: 8) {
-            content
-                .layoutPriority(1)
-            Spacer(minLength: 4)
-            if let race {
-                RaceChip(race: race, game: game)
-            }
-        }
-    }
 }
 
 // MARK: Page parts (the frame, headings and row groups are the shared kit, NativeKit.swift)

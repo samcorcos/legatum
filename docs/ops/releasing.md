@@ -111,6 +111,8 @@ as before.
 
 Every web build, and CI's app build, also runs `tools/release/check-dist-refs.mjs`: it fails if the JS, CSS or HTML
 points to a file the build does not contain (a link to a folder, such as `/`, counts when the folder has an `index.html`).
+A file that only a kept older build's scripts or styles name, and that the live site had already lost, is listed as
+a warning (`unavailable` in `asset-history.json`) and does not stop the build.
 
 ## The iPhone test build (TestFlight)
 

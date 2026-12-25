@@ -10,10 +10,12 @@
 //! with a bonus for a kill and for chipping a city whose capture is in play; the forecast supplies
 //! the numbers, so a Bomber prefers soft or dear targets over a wall of armour.
 
+#[cfg(test)]
+use legatum_core::forecast_attack_mode;
 use legatum_core::objectives::Price;
 use legatum_core::orders::Action;
 use legatum_core::{
-    AttackMode, Order, PlayerView, TechId, UnitKind, VeteranPerk, data, forecast_attack_mode,
+    AttackMode, Order, PlayerView, TechId, UnitKind, VeteranPerk, data, forecast_attack_mode_quiet,
 };
 use std::collections::BTreeMap;
 
@@ -398,7 +400,8 @@ pub(crate) fn air_orders_with_offense(
     if marginal_strikes {
         for order in ground_orders {
             if let Order::RangedAttack { unit, target } = order
-                && let Some(f) = forecast_attack_mode(view, *unit, *target, AttackMode::Ranged)
+                && let Some(f) =
+                    forecast_attack_mode_quiet(view, *unit, *target, AttackMode::Ranged)
             {
                 *committed.entry(*target).or_default() += f.expected_damage_to_defender;
             }
@@ -529,7 +532,7 @@ pub(crate) fn air_orders_with_offense(
             if covered(&policy.avoid, pos) {
                 return;
             }
-            if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
+            if let Some(f) = forecast_attack_mode_quiet(view, plane.id, pos, AttackMode::Ranged) {
                 let duel = f.air_defence.as_ref().filter(|_| !drawn.contains(&pos));
                 // Never give an aircraft away to draw the defence.
                 if duel.is_some_and(|d| d.loss_chance >= 100) {
@@ -1635,7 +1638,8 @@ mod tests {
             idle: vec!["Research Lab".into(), "Tank".into()],
             held: vec![],
             spare: 1,
-        }];
+        }]
+        .into();
         assert!(crate::supply_value::unmet(&view, Resource::Oil) > 0);
         let city = view
             .cities
@@ -1968,7 +1972,7 @@ mod tests {
         for plane in &mut view.aircraft {
             upgradable(plane, UnitKind::StealthFighter, 100);
         }
-        view.supply = vec![spare_of(Resource::Silicon, 1)];
+        view.supply = vec![spare_of(Resource::Silicon, 1)].into();
         let upgrades = |view: &PlayerView| -> Vec<UnitId> {
             air_orders(view, true)
                 .into_iter()

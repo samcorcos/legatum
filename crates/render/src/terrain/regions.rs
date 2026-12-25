@@ -1,6 +1,6 @@
 //! Connected regions of forest, hills and mountains (`computeRegions` in `app/src/map/organicTerrain.ts`): what the
-//! land painter needs of them (ids, edge distance, kind, size, tiles). The spines and sprite plans the web builds on
-//! top are for the feature sprites, which this painter does not draw.
+//! land painter needs of them (ids, edge distance, kind, size, tiles). The web also marks a spine through each
+//! range, which this painter does not need.
 
 use legatum_core::types::Terrain;
 

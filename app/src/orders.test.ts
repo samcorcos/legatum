@@ -285,6 +285,11 @@ describe('queueAfterBuild with Upgrade Walls copies', () => {
     const granary = { kind: 'Building', building: 'Granary' } as const;
     expect(queueAfterBuild([spear, granary], spear, granary)).toEqual([granary]);
   });
+  it('drops a queued wonder built now, on that tile or another', () => {
+    const dam = (q: number) => ({ kind: 'Wonder', building: 'MaribDam', tile: { q, r: 0 } }) as const;
+    expect(queueAfterBuild([spear, dam(1), spear], spear, dam(1))).toEqual([dam(1), spear]);
+    expect(queueAfterBuild([spear, dam(1), spear], spear, dam(2))).toEqual([dam(2), spear]);
+  });
 });
 
 describe('pending orders date a declaration of war (#1644)', () => {
@@ -309,5 +314,12 @@ describe('pending orders date a declaration of war (#1644)', () => {
   it('breaking an Alliance still waits a turn and is a betrayal', () => {
     const text = describeOrder({ type: 'DeclareWar', against: 2 }, v);
     expect(text).toMatch(/^Declare War on your ally .+ · betrayal · begins turn 43$/);
+  });
+
+  it('a people takes "the", and an empire you have not met keeps its name hidden', () => {
+    const celts = { ...v, players: v.players.map((p) => (p.id === 1 ? { ...p, faction: 'Celts' as const } : p)) };
+    expect(describeOrder({ type: 'DeclareWar', against: 1 }, celts)).toBe('Declare War on the Celts · begins this turn');
+    const unmet = { ...celts, team: 0, diplomacy: { ...v.diplomacy, met: [] } } as unknown as PlayerView;
+    expect(describeOrder({ type: 'DeclareWar', against: 1 }, unmet)).toBe('Declare War on an unknown empire · begins this turn');
   });
 });

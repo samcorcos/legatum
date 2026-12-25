@@ -11,6 +11,7 @@ import { coreFixture } from './coreFixture';
 import { buyCityState } from './buyCityState';
 import { useGame } from '../store';
 import { CityBuy, buyIsPrimary } from '../ui/CityBuy';
+import { cityBuyTileLines } from '../buyCity';
 import { contextFromViews, formatEvents } from '../format';
 import type { PlayerView } from '../types';
 
@@ -80,5 +81,18 @@ describe.skipIf(!available)('Buy a city', () => {
     act(() => root.render(<CityBuy view={v} city={pylos} />));
     expect(container.querySelector('[data-testid=city-buy-owner]')!.textContent).toContain('Byzantium can buy this city for');
     expect(container.querySelector('[data-testid=buy-city-offer]')).toBeNull();
+  });
+
+  it('a city of an empire Byzantium has not met names nobody, though the engine still lists it', () => {
+    const fx = buyCityState('buyer');
+    fx.state.diplomacy!.contacts = [];
+    const core = makeCore(); core.load(coreFixture(fx.state));
+    const v = core.view(0);
+    seat(v);
+    const pylos = v.cities.find((c) => c.id === fx.pylos)!;
+    expect(v.city_buys!.find((b) => b.city === fx.pylos)!.blocker).toMatch(/^You have not met /);
+    expect(cityBuyTileLines(v, pylos)).toEqual([]);
+    act(() => root.render(<CityBuy view={v} city={pylos} />));
+    expect(container.textContent).toBe('');
   });
 });

@@ -7,11 +7,13 @@
 // the painting is Decide later.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
+import { keepWhole } from '../../../celebrate/alarms';
 import { queueDiplomacy, relationWith, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle, UNKNOWN_EMPIRE, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
+import { withThe } from '../../../resources';
 import { useGame } from '../../../store';
 import type { Order, PeaceProposal, PlayerView, TeamId } from '../../../types';
 import { armyRows, warFacts, warPlateTerms } from '../../../warPlate';
@@ -33,9 +35,6 @@ const extraFacts = (view: PlayerView, team: TeamId) => warFacts(view, team).filt
 export function Row({ icon, bad, children, testId }: { icon: string; bad?: boolean; children: ReactNode; testId?: string }) {
   return <li data-testid={testId}><span className={`m-row-art m-emblem${bad ? ' bad' : ''}`}><Icon name={icon} size={18} /></span><span>{children}</span></li>;
 }
-
-/** A headline's "10 VP" and "· AI 2" never break across lines. */
-const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
 
 /** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
  *  other alarms). */
@@ -78,7 +77,7 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
       {children}
       {rows && <dl className="m-war-army" aria-label="Army points">
         <dt><Icon name="title-strongest-army" size={16} /> Army points</dt>
-        {rows.map((r) => <dd key={r.team} className={r.you ? 'you' : undefined}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
+        {rows.map((r) => <dd key={r.team} className={r.you ? 'you' : undefined}><span>{keepWhole(r.name)}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
       </dl>}
     </div>
     <footer className="m-vr-dock"><div className="m-vr-dock-row">{dock}</div></footer>
@@ -92,7 +91,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => { keep.current?.focus({ preventScroll: true }); feel.sheet(); }, [team]);
   const t = warPlateTerms(view, team, { attackText, allies, orders });
-  const name = unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireTitle(view, team);
+  const name = unmetTeam(view, team) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team));
   const atWar = relationWith(view, team)?.state === 'War';
   const ok = !!t.action && !t.action.blocked_reason;
   const unavailable = atWar ? `You are already at War with ${name}.` : t.action?.blocked_reason ?? 'War is unavailable now.';
@@ -133,13 +132,13 @@ export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView;
     feel.commit();
     onClose();
   };
-  return <Plate view={view} team={team} label={`Peace talks with ${name}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
+  return <Plate view={view} team={team} label={`Peace talks with ${withThe(name)}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
     dock={<>
       {decline && <button type="button" className="m-btn grow" data-testid="peace-refuse" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Refuse, fight on</button>}
       {accept && <button type="button" className="m-btn pri grow" data-testid="peace-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>Accept Peace</button>}
     </>}>
     <ul className="m-war-rows" aria-label="What Peace means for you">
-      <Row icon="fortify">Ends only your war with {name}.{others ? ' Your other wars continue.' : ''}</Row>
+      <Row icon="fortify">Ends only your war with {withThe(name)}.{others ? ' Your other wars continue.' : ''}</Row>
       {offerForecast(proposal, view, accept).map((l) => <Row key={l.text} icon={l.icon ?? TONE_ICON[l.tone]} bad={l.tone === 'cost'}>{l.text}{/[.!?]$/.test(l.text) ? '' : '.'}</Row>)}
     </ul>
     {accept?.blocked_reason && <p className="m-vr-why" data-testid="peace-blocked">Can’t accept now: {accept.blocked_reason}</p>}

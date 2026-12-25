@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
-import { headNameIfMet } from './empires';
+import { empireTitle, headNameIfMet } from './empires';
+import { upperFirst } from './plural';
+import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -40,7 +42,19 @@ describe('rivalWin', () => {
     expect(joinButtonLabel(v, 1, [], [])).not.toContain('·');
     expect(joinButtonLabel(twins, 1, [], [])).toBe(`${joinButtonLabel(v, 1, [], [])} · ${rival.name}`);
     expect(rivalLine(twins, rivalWin(twins, 1)!)).toContain(` · ${rival.name} have 10 VP and are holding it.`);
-    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toContain(` · ${rival.name} are 2 VP from victory`);
+    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toMatch(new RegExp(`^${upperFirst(withThe(empireTitle(twins, 1)))} (is|are) 2 VP from victory`));
+  });
+
+  it('says "the" before a people, and keeps the plural verb for a team of two', () => {
+    const v = structuredClone(at(1, 8));
+    const [lead, mate, ...rest] = v.players.filter((p) => p.team !== v.team);
+    v.players.forEach((p) => { p.faction = 'Athens'; });
+    lead.faction = 'Mongols'; lead.team = 1;
+    for (const p of [mate, ...rest]) p.team = 99;
+    const near = { team: 1, vp: 8, target: 10 } as HoldCard;
+    expect(victoryNearLine(near, contextFromViews(null, v)).text).toBe('The Mongols are 2 VP from victory: 8 of 10');
+    mate.faction = 'Rome'; mate.team = 1;
+    expect(victoryNearLine(near, contextFromViews(null, v)).text).toMatch(/^(The Mongols and Rome|Rome and the Mongols) are 2 VP from victory: 8 of 10$/);
   });
 
   it('names who is at war with them, you first, and omits the line when nobody is', () => {
@@ -89,6 +103,12 @@ describe('rivalWin', () => {
     expect(andList(['the Celts', 'the Mongols', 'the Swiss'])).toBe('the Celts, the Mongols and the Swiss');
     expect(andList(['the Swiss and the Indians', 'the Celts'])).toBe('the Swiss and the Indians, and the Celts');
     expect(andList(['the Celts', 'the Swiss and the Indians', 'the Mongols'])).toBe('the Celts, the Swiss and the Indians, and the Mongols');
+  });
+
+  it("says what the strip's Declare War button does in short sentences, never a chain of ands (#2131)", () => {
+    expect(declareWithAlliesHint('the Romans', ['the Celts'], false)).toBe('Declare War on the Romans and offer an Alliance to the Celts.');
+    expect(declareWithAlliesHint('the Romans', ['the Swiss and the Indians', 'the Celts'], true))
+      .toBe('Declare War on the Romans and offer Alliances to the Swiss and the Indians, and the Celts. You also join the coalition.');
   });
 
   it('picks the leading rival within two VP of its target', () => {
@@ -158,6 +178,11 @@ describe('rivalWin', () => {
     const launched = { ...joined, launched: 30 };
     expect(pactLine(fighting([v.team, 1], [2, 1]), launched)).toMatch(/^The coalition is at War with them: you, .+\.$/);
     expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War next turn\.$/);
+    // Two members not met are counted once, after those the viewer knows.
+    const strangers = { ...v, diplomacy: { ...v.diplomacy, met: [], relations: [] } };
+    expect(pactLine(strangers, { ...joined, members: [2, 3, v.team] })).toMatch(/^Coalition: you, 2 unknown empires\. /);
+    expect(pactLine(strangers, joined)).toMatch(/^Coalition: you, an unknown empire\. /);
+    expect(pactAgainstYouLine(strangers, { ...pact, target: v.team, members: [2, 3], launched: 30 })!.head).toBe('The coalition declares War on you next turn: 2 unknown empires.');
     // The leader sees the coalition against it; nobody else gets that line.
     expect(pactAgainstYouLine(v, joined)).toBeNull();
     const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };

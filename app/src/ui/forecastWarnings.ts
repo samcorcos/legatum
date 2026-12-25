@@ -1,5 +1,6 @@
 import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { verbFor } from '../plural';
+import { isAircraft } from '../airText';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -9,6 +10,8 @@ import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
+import { withThe } from '../resources';
+import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { tombOnAfterOrders } from '../goalCities';
@@ -31,7 +34,7 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
   };
   const rivals = view.units.filter((u) => u.military && u.id !== mover.id && canCapture(u.owner) && distance(u.pos, target) === 1);
   if (!rivals.length) return null;
-  const labels = rivals.map((u) => `${u.owner === 255 ? 'barbarian ' : ''}${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)}`);
+  const labels = rivals.map((u) => `${u.owner === 255 ? 'barbarian ' : ''}${itemName({ kind: 'Unit', unit: u.kind }, factionIfMet(view, u.owner))}`);
   return `Reaches the ${civilian.kind} in ${steps} steps: ${labels.join(' and ')} ${rivals.length === 1 ? 'is' : 'are'} already next to it and may capture it first.`;
 }
 
@@ -49,7 +52,7 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
 /** The occupation lock in one line, for the phone's forecast strip (its full rule is behind Why?). */
 export function occupationLockShort(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
   if (!occupationLockWarning(view, mover, city)) return null;
-  return `Your unit stays in ${city!.name} as its garrison until Peace with ${ownerName(view, city!.occupation_lock!)}.`;
+  return `Your unit stays in ${city!.name} as its garrison until Peace with ${withThe(empireIfMet(view, city!.occupation_lock!))}.`;
 }
 
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
@@ -58,13 +61,13 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
   const owner = view.players.find((p) => p.id === city.owner);
   if (!owner || owner.cities !== 1) return null;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
-  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army ${fate}.`;
+  return `Taking ${city.name} eliminates ${unmetPlayer(view, owner.id) ? UNKNOWN_EMPIRE : withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
 export function cityOccupiedLine(view: PlayerView, city: CityView): string | null {
   if (city.owner !== view.me || city.occupation_lock == null) return null;
-  return `Occupied: ${city.name} builds and buys nothing until Peace with ${ownerName(view, city.occupation_lock)}`;
+  return `Occupied: ${city.name} builds and buys nothing until Peace with ${withThe(ownerName(view, city.occupation_lock))}`;
 }
 
 /** Occupation lock: the name of the city a locked unit holds. */
@@ -76,40 +79,42 @@ export function occupiedCityName(view: PlayerView, unit: UnitView): string {
 export function occupationRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${ownerName(view, unit.occupation_lock)}`;
+  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
 export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no shooting until Peace with ${ownerName(view, unit.occupation_lock)}`;
+  return `${name} is holding ${occupiedCityName(view, unit)} down: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no orders until Peace with ${ownerName(view, unit.occupation_lock)}.`;
+  return `${name} is holding ${occupiedCityName(view, unit)} down: no orders until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `Garrisoning ${occupiedCityName(view, unit)}: holding the city down until Peace with ${ownerName(view, unit.occupation_lock)}.`;
+  return `Garrisoning ${occupiedCityName(view, unit)}: holding the city down until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${by} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
 export function occupationTileLine(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  const people = unit.occupation_lock === view.me ? 'you' : ownerName(view, unit.occupation_lock);
+  // The city may be taken from an empire you haven't met.
+  const by = unit.occupation_lock;
+  const people = by === view.me ? 'you' : withThe(empireIfMet(view, by));
   return `Garrison of ${occupiedCityName(view, unit)} · held here until Peace with ${people}`;
 }
 
@@ -134,7 +139,7 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
   const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
     text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the unit with the least health in range.`,
-    details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
+    details: `The city fires with ${formatBreakdown(cs.city_strength)} against your ${formatBreakdown(cs.attacker_defense)}. It fires before anyone moves.`,
     deadly,
   };
 }
@@ -197,7 +202,7 @@ export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'o
 export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false): string | null {
   const g = f.garrison;
   if (!g) return null;
-  const name = itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction);
+  const name = itemName({ kind: 'Unit', unit: g.kind }, factionIfMet(view, g.owner));
   if (g.shielded) {
     // The short rule only: how a hit carries over is in the Guide, and the longer form pushed the card's foot off a 1000x600 window (#2539).
     return `${cityName} takes damage first, then its ${name} garrison.`
@@ -231,10 +236,10 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     // A number beside "before → after" reads as the whole loss, so a part of it says it is one.
     const lost = g.hp - g.hp_after;
     const notes = [
-      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost}, ${g.carried} of it carried over` : `−${g.carried} carried over` : null,
+      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost} health, ${g.carried} of it from the hit that emptied the city` : `−${g.carried} health, from the hit that emptied the city` : null,
       g.destroyed_chance >= 100 ? 'destroyed' : g.destroyed_chance > 0 ? `${g.destroyed_chance}% destroyed` : null,
     ].filter((n) => n !== null);
-    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join(', ') } : {}) });
+    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join('; ') } : {}) });
   }
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';
@@ -408,13 +413,13 @@ export function idleProductionWarning(detail: CityDetail | null): string | null 
 /**
  * What keeps a waiting queue's first item from starting, read from the view: the city can no longer
  * build it (core drops it when the turn ends), it is short of a strategic resource, or it is a unit
- * with no free tile. Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
+ * with no free tile (an aircraft: no hangar slot). Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
  */
 export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind: 'gone' | 'room' } | { kind: 'resource'; why: string } | null {
   const option = detail.options.find((o) => sameItem(o.item, head));
   if (!option) return { kind: 'gone' };
   if (option.resource_blocker) return { kind: 'resource', why: option.resource_blocker };
-  return option.buy_block === 'no_spawn_tile' ? { kind: 'room' } : null;
+  return option.no_room ? { kind: 'room' } : null;
 }
 
 /**
@@ -431,6 +436,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
   const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
   if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
+  if (head.kind === 'Unit' && isAircraft(head.unit)) return `${name} is waiting: the hangar in ${cityName} is full. Move or disband an aircraft and it starts once there is room. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
 }
 
@@ -440,7 +446,8 @@ export function waitingTag(detail: CityDetail): string | null {
   if (!head) return null;
   const block = queueHeadBlock(detail, head);
   if (!block) return 'starts when the turn ends';
-  if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built" : 'waiting for room to appear';
+  if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
+    : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
   const match = /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(block.why);
   const resource = match?.[1] ?? match?.[2];
   return resource ? `waiting for ${resource}` : 'waiting';

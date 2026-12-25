@@ -44,7 +44,7 @@ use crate::scripted::Planner;
 use legatum_core::path::find_path;
 use legatum_core::rules::movement::can_step;
 use legatum_core::view::UnitView;
-use legatum_core::{AttackMode, BattleForecast, Hex, Order, combat, forecast_attack_mode};
+use legatum_core::{AttackMode, BattleForecast, Hex, Order, combat, forecast_attack_mode_quiet};
 use std::collections::BTreeMap;
 
 /// Most attackers priced in one plan (the distribution has 41^k outcomes; six fit in a u64).
@@ -196,7 +196,7 @@ impl Planner<'_> {
                     && self.ranged_unit_clear(u, u.pos, e.pos)
             })
             .filter_map(|u| {
-                let f = forecast_attack_mode(&view, u.id, e.pos, AttackMode::Ranged)?;
+                let f = forecast_attack_mode_quiet(&view, u.id, e.pos, AttackMode::Ranged)?;
                 (f.expected_damage_to_defender > 0).then(|| Attack {
                     unit: u,
                     rolls: rolls(&f),

@@ -11,6 +11,7 @@ pub mod forest;
 pub mod geom;
 pub mod gpu;
 pub mod headless;
+#[cfg(feature = "landscape")]
 pub mod landscape;
 pub mod minimap;
 pub mod noise;
@@ -28,7 +29,11 @@ pub use chunks::Chunks;
 pub use effects::Effects;
 pub use gpu::MapRenderer;
 pub use headless::Headless;
+#[cfg(feature = "landscape")]
 pub use landscape::Landscape;
 pub use overlay::{Marks, Overlay};
 pub use pieces::Pieces;
 pub use scene::{Mesh, Vertex, build, build_with};
+
+/// Whether this build holds the optional 3D map (the `landscape` feature).
+pub const LANDSCAPE: bool = cfg!(feature = "landscape");

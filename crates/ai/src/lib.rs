@@ -456,7 +456,7 @@ fn path_avoiding(
                 .iter()
                 .any(|c| c.pos == h && view.at_war(view.me, c.owner))
     };
-    let path = legatum_core::path::find_path_by_index(map, from, to, |ai, bi| {
+    let path = legatum_core::path::find_path_by_index_dir(map, from, to, |ai, bi, dir| {
         let b = map.hex_at(bi);
         if bi != to_idx && (avoid.contains(&b) || enemy_at(b)) {
             return None;
@@ -471,7 +471,7 @@ fn path_avoiding(
         if (can_embark && coast(bi)) || coast(ai) {
             return Some(1);
         }
-        map.step_cost_at(ai, bi)
+        map.step_cost_dir(ai, bi, dir)
     })?;
     (!path.is_empty()).then_some(path)
 }

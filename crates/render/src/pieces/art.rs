@@ -236,29 +236,7 @@ pub fn unit_art_slug(kind: UnitKind, faction: Option<Faction>) -> Option<&'stati
     special.or_else(|| unit_art(kind))
 }
 
-/// `unitIconName`: the engraved glyph of a unit (`FACTION_UNIT_ICON` for faction pieces).
-pub fn unit_icon(kind: UnitKind, faction: Option<Faction>) -> String {
-    use Faction as F;
-    use UnitKind as K;
-    let special = match (faction, kind) {
-        (Some(F::Byzantium), K::Pikeman) => Some("unit-tagmatic"),
-        (Some(F::Rome), K::Phalangite) => Some("unit-legionary"),
-        (Some(F::Mongols), K::Cataphract) => Some("unit-keshig"),
-        (Some(F::Sparta), K::Spearman) => Some("unit-spartanhoplite"),
-        (Some(F::Aztecs), K::Spearman) => Some("unit-eaglewarrior"),
-        (Some(F::Egypt), K::Archer) => Some("unit-chariot-archer"),
-        (Some(F::Celts), K::Phalangite) => Some("unit-gaesatae"),
-        (Some(F::Athens), K::CompositeArcher) => Some("unit-peltast"),
-        (Some(F::India), K::Knight) => Some("unit-warelephant"),
-        (Some(F::Switzerland), K::Pikeman) => Some("unit-reislaufer"),
-        (Some(F::Germany), K::Tank) => Some("unit-panzer"),
-        (Some(F::Inca), K::Archer) => Some("unit-archer"),
-        _ => None,
-    };
-    special
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("unit-{}", format!("{kind:?}").to_lowercase()))
-}
+pub use legatum_client::icons::unit_icon;
 
 /// A faction's name as the art files spell it (`athens`, `switzerland`).
 pub fn faction_slug(f: Faction) -> String {
@@ -292,7 +270,10 @@ pub fn icon_rgba(terrain: &Path, name: &str, px: u32) -> Option<Vec<u8>> {
         .and_then(|f| files::read(&base.join(format!("heraldry/glyph-{f}.svg"))).ok());
     let svg = match glyph {
         Some(svg) => svg,
-        None => files::read(&base.join(format!("icons/{name}.svg"))).ok()?,
+        // The reward emblems stand in a folder of their own in the checkout; the app has them among its icons.
+        None => files::read(&base.join(format!("icons/{name}.svg")))
+            .or_else(|_| files::read(&base.join(format!("rewards/{name}.svg"))))
+            .ok()?,
     };
     let pm = rasterise(&svg, px.clamp(1, 1024))?;
     Some(

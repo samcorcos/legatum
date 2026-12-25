@@ -95,6 +95,7 @@
 :root.m-phone .join-seats { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 :root.m-phone .join-seat { padding: 14px 16px; }
 :root.m-phone .join-cta { font-size: 12px; }
+:root.m-phone .join-seat:disabled:not(.mine) .join-cta { line-height: 16px; }
 :root.m-phone .online-room { padding: 12px 14px; }
 :root.m-phone .online-room-name { font-size: 22px; }
 :root.m-phone .online-join { min-height: 44px; }
@@ -250,6 +251,14 @@
   text-transform: none;
   opacity: 0.82;
 }
+/* Off while a synced game loads. An empty button lets the painting through, so the muted label gets a paper wash under
+   the hatch, and the sub-line its full strength. */
+:root.m-phone .title-main .title-actions .btn.big.primary:disabled {
+  background:
+    repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--rule) 22%, transparent) 5px 6px),
+    color-mix(in srgb, var(--panel) 80%, transparent);
+}
+:root.m-phone .title-main .title-actions .btn.big.primary:disabled .btn-sub { opacity: 1; }
 /* The other items: quiet rows, name over its line, a chevron, hairlines between. */
 :root.m-phone .title-main .title-actions .btn.big:not(.primary) {
   display: grid;

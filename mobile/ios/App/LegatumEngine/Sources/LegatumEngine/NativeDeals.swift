@@ -51,6 +51,7 @@ struct DealKindChip: Decodable {
 
 struct DealSide: Decodable {
     let title: String
+    let factions: [String]
     let terms: [DealTerm]
     let note: String?
     let add: [DealAddChip]
@@ -241,7 +242,7 @@ struct DealNote: View {
     }
 }
 
-/// A filled dock button's label: the same minimum width on every page.
+/// A filled dock button's label: the same minimum width on every page where it stands alone.
 private struct DealDockLabel: View {
     let text: String
 
@@ -331,7 +332,11 @@ struct DealPageView: View {
 
     private func sideView(_ side: DealSide, mine: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: side.title)
+            HStack(spacing: 8) {
+                // By place: two empires of a team can be the same people.
+                ForEach(Array(side.factions.enumerated()), id: \.offset) { PeoplePortrait(faction: $0.element, size: 28) }
+                SectionHeading(title: side.title)
+            }
             VStack(spacing: 0) {
                 if side.terms.isEmpty {
                     Text("Nothing yet.")
@@ -434,7 +439,7 @@ struct DealPageView: View {
                 DealNote(text: notice, colour: Atlas.bad)
             }
             if let verdict = page.verdict {
-                (Text(verdict.strong.map { "\($0) " } ?? "").bold() + Text(verdict.text))
+                (Text(verdict.strong.map { "\($0) " } ?? "").font(Atlas.strong(14)) + Text(verdict.text))
                     .font(Atlas.body(14))
                     .foregroundColor(toneColour(verdict.tone))
                     .lineLimit(3)
@@ -477,7 +482,8 @@ struct DealPageView: View {
             guard Date().timeIntervalSince(takenAt) > 0.4 else { return }
             game.offerDeal()
         } label: {
-            if filled { DealDockLabel(text: "Offer deal") } else { Text("Offer deal") }
+            // Beside Use their price the minimum width would not fit a 320 pt screen.
+            if filled && !page.usePrice { DealDockLabel(text: "Offer deal") } else { Text("Offer deal") }
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
         .disabled(!page.offerEnabled)
@@ -617,15 +623,21 @@ struct LedgerPageView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 0) {
                 if count > 1 { pager("chevron.left", label: "Previous empire", by: -1) }
-                Text(page.name)
-                    .font(Atlas.title(19))
-                    .foregroundColor(Atlas.ink)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
+                PeoplePortrait(faction: page.faction)
+                    .padding(.trailing, 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(page.name)
+                        .font(Atlas.title(19))
+                        .foregroundColor(Atlas.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                    // Under the name, which needs the row's width beside the portrait at 320 pt.
+                    Text("\(page.vp)/\(page.target) VP")
+                        .font(Atlas.number(16))
+                        .foregroundColor(Atlas.ink)
+                }
                 Spacer(minLength: 8)
-                Text("\(page.vp)/\(page.target) VP")
-                    .font(Atlas.number(16))
-                    .foregroundColor(Atlas.ink)
                 if count > 1 { pager("chevron.right", label: "Next empire", by: 1) }
             }
             Meter(value: page.vp, max: page.target, colour: Atlas.ink)

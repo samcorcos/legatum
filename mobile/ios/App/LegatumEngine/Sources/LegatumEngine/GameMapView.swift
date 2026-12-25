@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// The game's map on the native screens: a Metal layer the Rust renderer draws into on the engine thread, with
-/// drag to pan, pinch to zoom and tap to select, aim and confirm. There is no double-tap zoom here: waiting to tell
-/// a single tap from a double one would delay every tap (the hidden test screen keeps it).
+/// drag to pan, pinch to zoom, tap to select, aim and confirm, and hold for a tile's card. There is no double-tap
+/// zoom here: waiting to tell a single tap from a double one would delay every tap (the hidden test screen keeps it).
 final class GameMapView: MetalLayerView, UIGestureRecognizerDelegate {
     weak var game: NativeGame?
     private var laidOut: CGSize = .zero
@@ -20,7 +20,12 @@ final class GameMapView: MetalLayerView, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
         pinch.delegate = self
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        [pan, pinch, tap].forEach(addGestureRecognizer)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+        // The web's LONG_PRESS_MS. The hold fails as the finger lifts, so a tap waits for nothing.
+        hold.minimumPressDuration = 0.55
+        hold.delegate = self
+        tap.require(toFail: hold)
+        [pan, pinch, tap, hold].forEach(addGestureRecognizer)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -59,6 +64,13 @@ final class GameMapView: MetalLayerView, UIGestureRecognizerDelegate {
         guard g.state == .ended else { return }
         let p = g.location(in: self)
         game?.tap(x: Float(p.x * pixelScale), y: Float(p.y * pixelScale))
+    }
+
+    /// The tile card opens while the finger is still down.
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began else { return }
+        let p = g.location(in: self)
+        game?.hold(x: Float(p.x * pixelScale), y: Float(p.y * pixelScale))
     }
 
     func gestureRecognizer(

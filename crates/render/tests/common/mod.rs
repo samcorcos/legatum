@@ -22,6 +22,13 @@ pub fn view(save: &str) -> PlayerView {
 /// and unexplored land on the right. The golden harness feeds the same view (`composite_json`) to the web map.
 pub fn composite_json() -> String {
     let mut v: serde_json::Value = serde_json::to_value(view("p892-sea-rect-t141")).unwrap();
+    // Every empire has met this seat: the web's pictures were taken with all their colours on.
+    v["diplomacy"]["met"] = v["players"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["team"].clone())
+        .collect();
     let text = include_str!("../fixtures/terrain-rivers-towns.txt");
     let template = v["cities"][0].clone();
     let mut cities = Vec::new();

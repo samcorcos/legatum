@@ -267,9 +267,9 @@ impl RemoteTurn {
     }
 
     /// Ready, or back to planning (the turn button).
-    pub fn toggle_ready(&mut self) {
-        self.ready = !self.ready;
-        self.want_ready = Some(self.ready);
+    pub fn set_ready(&mut self, ready: bool) {
+        self.ready = ready;
+        self.want_ready = Some(ready);
     }
 
     /// The seats and Ready as the game screen shows them.
@@ -280,19 +280,35 @@ impl RemoteTurn {
                 .find(|p| p.id.0 == player)
                 .is_none_or(|p| p.alive)
         };
+        let player_of = |s: &SeatStatus| view.players.iter().find(|p| p.id.0 == s.player);
+        let unmet = |s: &SeatStatus| {
+            player_of(s).is_some_and(|p| legatum_client::diplomacy::unmet_team(view, p.team))
+        };
         let people = |s: &SeatStatus| {
-            view.players
-                .iter()
-                .find(|p| p.id.0 == s.player)
+            if unmet(s) {
+                return "Not met yet".into();
+            }
+            player_of(s)
                 .map(|p| legatum_core::data::faction_name(p.faction).to_string())
                 .unwrap_or_else(|| people_name(&s.faction))
         };
         let adjective = |s: &SeatStatus| {
-            view.players
-                .iter()
-                .find(|p| p.id.0 == s.player)
-                .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
-                .unwrap_or_else(|| people_adjective(&s.faction))
+            if unmet(s) {
+                return None;
+            }
+            Some(
+                player_of(s)
+                    .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
+                    .unwrap_or_else(|| people_adjective(&s.faction)),
+            )
+        };
+        let face = |s: &SeatStatus| {
+            if unmet(s) {
+                return None;
+            }
+            player_of(s)
+                .map(|p| format!("{:?}", p.faction))
+                .or_else(|| portrait_of(&s.faction))
         };
         let others = || self.others_alive(view);
         let away: Vec<&SeatStatus> = if self.conn == Conn::Open {
@@ -325,6 +341,7 @@ impl RemoteTurn {
                     name: shown_name(s),
                     people: people(s),
                     people_adjective: adjective(s),
+                    faction: face(s),
                     me,
                     ready,
                     connected,
@@ -482,8 +499,12 @@ fn shown_name(s: &SeatStatus) -> String {
 /// One line on who is away and what that means for their empires this turn (`awayLine(…, 'turn')`).
 fn away_line(view: &PlayerView, away: &[&SeatStatus]) -> Option<String> {
     let empire = |s: &SeatStatus| {
-        if view.players.iter().any(|p| p.id.0 == s.player) {
-            legatum_client::founding::empire_of_player(view, legatum_core::PlayerId(s.player))
+        if let Some(p) = view.players.iter().find(|p| p.id.0 == s.player) {
+            if legatum_client::diplomacy::unmet_team(view, p.team) {
+                format!("{}'s empire", shown_name(s))
+            } else {
+                legatum_client::founding::empire_of_player(view, p.id)
+            }
         } else {
             s.faction.clone()
         }
@@ -546,8 +567,13 @@ pub struct SeatLine {
     pub seat: usize,
     pub name: String,
     pub people: String,
-    /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural.
-    pub people_adjective: String,
+    /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural. None while unmet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people_adjective: Option<String>,
+    /// Whose portrait the row shows: the people it plays in this game. None for an empire not met, and for a seat this
+    /// view doesn't list whose choice is Random.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub faction: Option<String>,
     pub me: bool,
     pub ready: bool,
     pub connected: bool,
@@ -654,7 +680,7 @@ pub struct Online {
     kept: Option<KeptSeat>,
     /// Bumped whenever the game screen has something new to draw.
     game_version: u64,
-    /// Why the online game is over for this phone (removed, the room closed), until the player goes back.
+    /// Why the online game is over for this phone (its seat lost, the room closed), until the player goes back.
     ended: Option<String>,
     problem: Option<String>,
     joining: Option<String>,
@@ -777,12 +803,15 @@ pub enum OnlineRequest {
     RoomChange {
         change: Value,
     },
-    /// Host: take a player out of a seat, or open a disconnected seat (room or game).
+    /// Host: take a player out of a seat, or open a disconnected seat (room or game). `name` is the player the host
+    /// saw there: refused when someone else has the seat by now.
     Remove {
         seat: usize,
+        name: String,
     },
     OpenSeat {
         seat: usize,
+        name: String,
     },
     /// Host: start the game.
     Start,
@@ -903,6 +932,7 @@ pub struct RoomSeat {
     pub team_id: i64,
     /// "you", "human", "ai" or "closed".
     pub kind: &'static str,
+    /// Whose portrait the row shows; none for a random people, or an open or closed seat.
     pub faction: Option<String>,
     pub ready: bool,
     pub mine: bool,
@@ -920,6 +950,13 @@ pub struct GameSeat {
     pub people: String,
     /// "Mongol", "Swiss": for "Take the Mongol seat".
     pub people_adjective: String,
+    /// Whose portrait the row shows; none for a random people.
+    pub faction: Option<String>,
+}
+
+/// The people whose portrait a seat shows: a random one has none yet.
+fn portrait_of(faction: &str) -> Option<String> {
+    (faction != "Random").then(|| faction.to_string())
 }
 
 fn people_name(faction: &str) -> String {
@@ -1177,8 +1214,8 @@ impl Online {
                     }
                 }
             }
-            OnlineRequest::Remove { seat } => self.admin(seat, true),
-            OnlineRequest::OpenSeat { seat } => self.admin(seat, false),
+            OnlineRequest::Remove { seat, name } => self.admin(seat, &name, true),
+            OnlineRequest::OpenSeat { seat, name } => self.admin(seat, &name, false),
             OnlineRequest::Start => {
                 if let Some(Role::Host(host)) = &mut self.role {
                     match host.start(now) {
@@ -1264,8 +1301,29 @@ impl Online {
         }
     }
 
-    fn admin(&mut self, seat: usize, remove: bool) {
+    /// The player in `seat` now, as the host's screen names it (OnlineScreens.swift).
+    fn player_in(&mut self, seat: usize) -> Option<String> {
+        if let Some(session) = &mut self.session {
+            let seats = &session.remote_mut()?.seats;
+            return seats.iter().find(|s| s.seat == seat).map(shown_name);
+        }
+        let room = self.room_view()?;
+        room.seats
+            .into_iter()
+            .find(|s| s.index == seat)
+            .map(|s| s.occupant.unwrap_or_else(|| "this player".into()))
+    }
+
+    fn admin(&mut self, seat: usize, name: &str, remove: bool) {
         let in_game = self.session.is_some();
+        if self.player_in(seat).as_deref() != Some(name) {
+            // In a game the players page already shows who has the seat.
+            if !in_game {
+                self.problem = Some("That player is no longer in that seat.".into());
+            }
+            return;
+        }
+        self.problem = None;
         if let Some(link) = &mut self.link
             && matches!(self.role, Some(Role::Host(_)))
         {
@@ -1842,20 +1900,17 @@ impl Online {
         }
     }
 
-    /// The host removed us, or closed its room: the online game is over for this phone.
+    /// The seat is no longer ours, or the host closed its room: the online game is over for this phone.
     fn check_ended(&mut self) {
         let Some(link) = &self.link else {
             return;
         };
-        let why = if link.removed {
-            Some("The host removed you from this game.")
-        } else if link.room_closed && !link.local {
-            Some("The host closed the game room.")
-        } else {
-            None
-        };
+        let closed = link.room_closed && !link.local;
+        let why = link
+            .seat_lost
+            .or(closed.then_some("The host closed the game room."));
         if let Some(why) = why {
-            if link.removed
+            if link.seat_lost.is_some()
                 && let Some(Role::Guest { room, .. }) = &self.role
                 && self.kept.as_ref().is_some_and(|k| &k.room == room)
             {
@@ -2003,6 +2058,7 @@ impl Online {
                     name: s.name.clone(),
                     people: people_name(&s.faction),
                     people_adjective: people_adjective(&s.faction),
+                    faction: portrait_of(&s.faction),
                 })
                 .collect();
             return Some(RoomView {
@@ -2150,7 +2206,7 @@ impl Online {
                 team: format!("Team {label}"),
                 team_id: team,
                 kind: slot_kind,
-                faction: (kind != "closed").then_some(faction),
+                faction: portrait_of(&faction).filter(|_| kind != "closed" && !open),
                 ready: ready || (i == 0 && connected),
                 mine,
                 open,
@@ -2584,6 +2640,79 @@ mod tests {
         assert_eq!(
             names_list(vec!["Ada".into(), shown_name(&seat("")), "Cy".into()]),
             "Ada, A player and Cy"
+        );
+    }
+
+    #[test]
+    fn online_players_status_hides_unmet_and_random_seats() {
+        let mut view = legatum_core::player_view(
+            &legatum_core::new_game(&crate::session::solo_setup(7, Faction::Switzerland)),
+            PlayerId(0),
+        );
+        // Only seat 0 (self) and seat 1 are met; seats 2 and 3 are unmet (seat 3 picked Random in lobby).
+        view.diplomacy.met = vec![view.players[0].team, view.players[1].team];
+        let mut r = RemoteTurn::new("g".into(), 0, true);
+        let mk = |seat: usize, name: &str, faction: &str| SeatStatus {
+            seat,
+            player: seat as u8,
+            name: name.into(),
+            faction: faction.into(),
+            connected: true,
+            reserved: true,
+            ready: false,
+            orders: 0,
+            stand_in: false,
+        };
+        r.seats = vec![
+            mk(0, "Host", "Switzerland"),
+            mk(
+                1,
+                "Met",
+                legatum_core::data::faction_name(view.players[1].faction),
+            ),
+            mk(
+                2,
+                "Unmet",
+                legatum_core::data::faction_name(view.players[2].faction),
+            ),
+            mk(3, "Mystery", "Random"),
+        ];
+        let status = r.status(&view);
+        assert_eq!(status.seats[0].people, "Switzerland");
+        assert_eq!(status.seats[0].people_adjective.as_deref(), Some("Swiss"));
+        assert_eq!(
+            status.seats[1].people,
+            legatum_core::data::faction_name(view.players[1].faction)
+        );
+        assert_eq!(
+            status.seats[1].people_adjective.as_deref(),
+            Some(legatum_core::data::faction_adjective(
+                view.players[1].faction
+            ))
+        );
+        let face = |i: usize| Some(format!("{:?}", view.players[i].faction));
+        assert_eq!(status.seats[0].faction, face(0));
+        assert_eq!(status.seats[1].faction, face(1));
+        for idx in [2, 3] {
+            assert_eq!(status.seats[idx].people, "Not met yet");
+            assert_eq!(status.seats[idx].faction, None);
+            assert_eq!(status.seats[idx].people_adjective, None);
+            let encoded = serde_json::to_value(&status.seats[idx]).unwrap();
+            assert!(encoded.get("people_adjective").is_none());
+            assert!(encoded.get("faction").is_none());
+        }
+        // An unmet disconnected seat's away line never names its empire, with or without AI stand-in.
+        r.conn = Conn::Open;
+        r.seats[2].connected = false;
+        r.seats[2].stand_in = false;
+        assert_eq!(
+            r.status(&view).away.as_deref(),
+            Some("Unmet is not connected, so Unmet's empire gets no orders this turn.")
+        );
+        r.seats[2].stand_in = true;
+        assert_eq!(
+            r.status(&view).away.as_deref(),
+            Some("Unmet is not connected, so a Hard AI plays Unmet's empire this turn.")
         );
     }
 }

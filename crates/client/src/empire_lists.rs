@@ -7,13 +7,13 @@ use crate::city::{bearing, planned_yields, yield_lines};
 use crate::pickers::{item_name, unit_name};
 use crate::plan::{Decision, Plan, pending_unit_order};
 use crate::purchase::city_automated;
-use legatum_core::data::{FOOD_PER_POP, building_family};
+use legatum_core::data::{FOOD_PER_POP, building_family, is_aircraft};
 use legatum_core::economy::CityYields;
 use legatum_core::orders::Action;
 use legatum_core::view::{CityDetail, CityView, PlayerView, UnitView};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, IndustryProject, Order, ProductionItem, StandingOrder,
-    UnitId,
+    UnitId, UnitKind,
 };
 use serde::Serialize;
 
@@ -25,6 +25,8 @@ pub struct CityRow {
     pub capital: bool,
     /// What it is doing: "Granary", "Granary · No output", "Idle", "Automated".
     pub doing: String,
+    /// The build it names, for its picture; None when it makes nothing.
+    pub item: Option<ProductionItem>,
     /// Turns until the build is done, when it has a count.
     pub turns: Option<i32>,
     /// It needs you: idle, stalled, with no output, or waiting on something only you can fix.
@@ -39,6 +41,8 @@ pub struct CityRow {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ArmyRow {
     pub id: UnitId,
+    /// For its picture: a veteran's own name says nothing of its kind.
+    pub kind: UnitKind,
     pub name: String,
     /// A veteran's own name.
     pub named: Option<String>,
@@ -57,7 +61,7 @@ fn turns_words(n: i32) -> String {
 }
 
 /// TS `tombOnAfterOrders`: whether Egypt's Royal Tomb work stops every city at this turn's end.
-fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
+pub fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
     orders
         .iter()
         .rev()
@@ -179,12 +183,20 @@ fn wait_reason(d: &CityDetail, item: ProductionItem) -> Option<String> {
     }
     match (option, item) {
         (None, _) => Some("can't be built here".into()),
-        (_, ProductionItem::Unit { .. }) => Some("needs room nearby".into()),
+        (Some(o), ProductionItem::Unit { unit }) if o.no_room => Some(
+            if is_aircraft(unit) {
+                "hangar full"
+            } else {
+                "needs room nearby"
+            }
+            .into(),
+        ),
         _ => None,
     }
 }
 
 struct Doing {
+    item: Option<ProductionItem>,
     text: String,
     turns: Option<i32>,
     bad: bool,
@@ -199,6 +211,7 @@ fn doing(
     faction: Faction,
 ) -> Doing {
     let simple = |text: &str, bad| Doing {
+        item: None,
         text: text.into(),
         turns: None,
         bad,
@@ -215,6 +228,7 @@ fn doing(
     };
     let name = item_name(&item, Some(faction));
     let with = |status: &str, bad| Doing {
+        item: Some(item),
         text: format!("{name} · {status}"),
         turns: None,
         bad,
@@ -255,6 +269,7 @@ fn doing(
     };
     match turns.filter(|n| *n > 0) {
         Some(n) => Doing {
+            item: Some(item),
             text: name,
             turns: Some(n),
             bad: false,
@@ -299,6 +314,7 @@ pub fn city_list(view: &PlayerView, plan: &Plan, decisions: &[Decision]) -> Vec<
                 name: c.name.clone(),
                 capital: c.is_capital,
                 doing: now.text,
+                item: now.item,
                 turns: now.turns,
                 bad: now.bad,
                 production: yield_lines(view, c, yields, head)
@@ -362,6 +378,7 @@ pub fn army_list(view: &PlayerView, orders: &[Order], decisions: &[Decision]) ->
         .filter(|u| u.owner == view.me)
         .map(|u| ArmyRow {
             id: u.id,
+            kind: u.kind,
             name: unit_name(view, u.owner, u.kind).into(),
             named: u.name.clone(),
             hp: u.hp,

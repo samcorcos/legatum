@@ -11,6 +11,7 @@ import { isNoGoldPlayer } from '../../../data';
 import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
+import { callHeadline, queuedCallText } from '../../../diplomacyTerms';
 import { TRADE_TREATIES, type TradeRow } from '../../../quickTrade';
 import { holdHeadline, holdWhen, holdWords, rowIsPlural, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
@@ -25,8 +26,10 @@ import { Icon } from '../../../ui/index';
 import { ScoreParts } from '../../../ui/ScoreParts';
 import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
 import { RULES } from '../../../data';
+import { AnsweredLine, EndedCall, useCallEnded } from './OfferSheet';
 import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { possessiveName, verbFor } from '../../../plural';
+import { possessiveName, upperFirst, verbFor } from '../../../plural';
+import { withThe } from '../../../resources';
 import { ledgerEmpires, ledgerRows, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
 export type RaceTab = 'race' | 'ledger' | 'deals';
@@ -215,15 +218,15 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const rows = useTradeRows(view, orders);
   const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
   const sections = quickDealSections(rows, kinds);
-  const editOrders = useGame((s) => s.editOrders);
-  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${empireTitle(view, c.ally)} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, what: 'the call to arms', yes: 'Join' })),
-    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${empireTitle(view, p.from)} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, what: `${possessiveName(empireTitle(view, p.from))} ${treatyLabel(p.kind)} offer`, yes: 'Accept' }))];
+  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: callHeadline(c, view), answer: (yes: boolean) => queuedCallText(yes, c, view), call: c })),
+    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, answer: (yes: boolean) => `${yes ? 'Accept' : 'Decline'} ${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, call: undefined }))];
+  const callEnded = useCallEnded(view);
   // Your queued answer to one: its line with Cancel in the place of the Answer row.
   const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   return <div className="m-vr-deals" data-testid="race-deals">
-    {offers.map((o) => { const a = answered(o.id);
-      return a ? <QueuedLine key={o.id} name={`${a.order.type === 'RespondToProposal' && a.order.accept ? o.yes : 'Decline'} ${o.what}`} testId="deals-answered"
-        onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, a.order)))}>when you end the turn</QueuedLine>
+    {offers.map((o) => { const a = answered(o.id), ended = o.call && callEnded(o.call);
+      return a ? <AnsweredLine key={o.id} view={view} action={a} name={o.answer} testId="deals-answered" />
+        : ended ? <EndedCall key={o.id} view={view} call={o.call!} line={ended} testId="deals-call-ended" />
         : <button key={o.id} type="button" className="m-vr-offer" data-testid="deals-offer" onClick={() => { onAnswer(o.id); feel.select(); }}>
           <Portrait faction={view.players.find((p) => p.team === o.team)?.faction} size={36} />
           <span className="m-row-text"><b>{o.text}</b><small>Waits for your answer</small></span>
@@ -252,7 +255,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
         onClick={() => { if (s.folded.length === 1) openDeal(s.folded[0].team, s.kind, null); else { setOpen((o) => !o); feel.select(); } }}>
         <span className="m-row-art m-emblem"><TreatyMark kind={s.kind} size={22} /></span>
         <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(s.kind)}</b></span>
-          <small>{s.folded.length === 1 ? `${name(s.folded[0].team)} would refuse` : `${s.folded.length} empires would refuse`}</small></span>
+          <small>{s.folded.length === 1 ? `${upperFirst(withThe(name(s.folded[0].team)))} would refuse` : `${s.folded.length} empires would refuse`}</small></span>
         {s.folded.length === 1 ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : <Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
       </button></li>
       {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
@@ -262,7 +265,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
     <h3 className="m-vr-sec"><TreatyMark kind={s.kind} size={18} />{treatyLabel(s.kind)}</h3>
     <ul className="m-rows">
       {s.rows.map((r) => <li key={r.team}>
-        {r.status === 'queued' && r.action ? <QueuedLine name={`${treatyLabel(s.kind)} offer to ${name(r.team)}`} testId="deals-queued"
+        {r.status === 'queued' && r.action ? <QueuedLine name={`${treatyLabel(s.kind)} offer to ${withThe(name(r.team))}`} testId="deals-queued"
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, r.action!.order)))}>sent when you end the turn</QueuedLine>
           : <button type="button" className="m-row" data-testid={`deal-row-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, r.status === 'willing' ? r.gold : null)}>
             <Portrait faction={face(r.team)} size={36} />

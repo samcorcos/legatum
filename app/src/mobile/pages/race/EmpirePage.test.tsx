@@ -124,7 +124,11 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   const sheet = $('offer-sheet')!;
   expect(sheet.querySelector('h2')!.textContent).toMatch(/Open Borders/);
   expect(sheet.querySelectorAll('.m-btn.pri')).toHaveLength(1);
-  expect($('offer-counter')).toBeTruthy();
+  // Each side's right to enter is said once, in the terms.
+  expect([...sheet.querySelectorAll('.m-offer-terms li')].map((li) => li.textContent)).toEqual(['+Gain: Your units may enter their land', '·Their units may enter yours. Either side can close the borders for free']);
+  expect(sheet.querySelector('.m-offer-def')).toBeNull();
+  // No counter-offer: core refuses a new offer while theirs is open.
+  expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Accept']);
   act(() => $('offer-accept')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
   // Answered quietly: no notice over the page, and the offer's row becomes the queued answer with its own Cancel.
@@ -286,6 +290,9 @@ it('keeps an empire you have not met unnamed on the war plate (#2805)', async ()
   const met = await start();
   const view = { ...met, diplomacy: { ...met.diplomacy, met: [] } };
   act(() => useGame.setState({ views: [view], diplomacyOpen: false, diplomacyTeam: null, vpExpanded: false, diplomacyTakeover: { mode: 'war', team: 1 } }));
+  // Mid-sentence, a people takes "the" (#2883).
+  act(() => root.render(<RaceLayer view={{ ...met, players: met.players.map((p) => (p.team === 1 ? { ...p, faction: 'Inca' as const } : p)) }} />));
+  expect($('war-plate')!.querySelector('h1')!.textContent).toBe('Declare War on the Inca?');
   act(() => root.render(<RaceLayer view={view} />));
   const plate = $('war-plate')!;
   expect(plate.querySelector('h1')!.textContent).toBe('Declare War on an unknown empire?');

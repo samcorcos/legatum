@@ -3,8 +3,10 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
 import { FACTIONS } from '../data';
-import { NEAR_RULE } from '../format';
+import { nearRule, victoryNearLine } from '../format';
 import { empireTitle } from '../empires';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
 import { holdFacts, nearFacts } from './HoldDetail';
 import { formatEvent, contextFromViews } from '../format';
 import { feedbackForTurn } from '../feel/turnFeedback';
@@ -108,7 +110,7 @@ describe('alarmsForTurn', () => {
     expect(alarmHeadline(view, [against[1]])).toMatch(/ join the war against you$/);
     const newlyAllied: Event = { type: 'TreatyActivated', relation: relation(1, 3, [], view.turn - 1, 'Alliance') };
     const alliedWar = alarmsForTurn([newlyAllied, joined(3, 0, 1, [1])], prev, view);
-    expect(alliedWar[0].line.text).toMatch(/allied with .* and joined its war against you/);
+    expect(alliedWar[0].line.text).toMatch(/allied with .* and joined (its|their) war against you/);
     expect(alarmHeadline(view, alliedWar)).toBe(alliedWar[0].line.text.replace(/ · started turn \d+$/, ''));
     const city = structuredClone(view);
     city.cities.push({ ...structuredClone(city.cities[0] ?? { id: 0, owner: 1, name: 'Home', pos: { q: 3, r: 3 } } as never), id: 77, owner: 1, name: 'Brasslock', pos: { q: 3, r: 3 } });
@@ -219,8 +221,17 @@ describe('victory hold alarm', () => {
     const live = holdAlarm(withHold(1, 4), line.reopenHold!, line);
     expect(live.hold).toMatchObject({ stance: 'rival', held: 4 });
     const ended = holdAlarm(view, line.reopenHold!, line);
-    expect(ended.hold!.held).toBe(0);
-    expect(holdFacts(ended)[0].text).toBe('This hold has ended: their VP fell below 10.');
+    expect(ended.hold).toMatchObject({ held: 0, vp: view.standings.find((s) => s.team === 1)!.vp });
+    expect(holdFacts(ended).map((f) => f.text)).toEqual(['Their VP fell below 10.']);
+    expect([live, ended].map(alarmKicker)).toEqual(['A rival reached the VP target', 'Hold ended']);
+    // A holder eliminated at the target never fell below it.
+    expect(holdFacts({ ...ended, hold: { ...ended.hold!, vp: 10 } }).map((f) => f.text)).toEqual(['This hold has ended.']);
+    // The headline and the line under it no longer speak of a hold that is still running.
+    expect(alarmHeadline(view, [live])).toMatch(/ (has|have) 10 VP$/);
+    expect(alarmHeadline(view, [ended])).toMatch(/ reached 10 VP$/);
+    expect(alarmHeadline(view, [ended], RACE_LABELS)).toBe(`${upperFirst(withThe(empireTitle(view, 1)))} reached 10 VP`);
+    expect(holdSubline(ended)).toBeNull();
+    expect(alarmHeadline(view, [holdAlarm(view, { ...line.reopenHold!, team: view.team }, line)])).toMatch(/^You(r team)? reached 10 VP$/);
   });
 
   it('facts state the rule, never a route: who wins at what count, what adds, what resets', () => {
@@ -265,6 +276,13 @@ describe('near-victory alarm', () => {
     const allied = at(2, 8);
     allied.diplomacy!.relations = allied.diplomacy!.relations.map((r) => (r.a === 0 && r.b === 2) || (r.a === 2 && r.b === 0) ? { ...r, state: 'Alliance' } : r);
     expect(near(at(2, 7), allied)[0].near!.stance).toBe('ally');
+    // Only a rival's VP are yours to take: the card and the report's details say so for a rival alone.
+    const advice = (after: PlayerView, alarm: Alarm) => [nearFacts(alarm, after).at(-1)!.text, ...alarm.line.details];
+    const own = 'If you lose a city that holds VP, you lose that VP.';
+    const ally = 'If they lose a city that holds VP, they lose that VP.';
+    expect(advice(at(0, 9), near(at(0, 6), at(0, 9))[0])).toEqual([own, own]);
+    expect(advice(allied, near(at(2, 7), allied)[0])).toEqual([ally, ally]);
+    expect(advice(at(1, 8), rival[0])).toEqual([nearRule('rival'), nearRule('rival')]);
   });
 
   it('does not repeat while it stays at 8 or 9, and fires again after dropping below and coming back', () => {
@@ -291,6 +309,15 @@ describe('near-victory alarm', () => {
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
     expect(facts.some((t) => /Gain 4 cities/.test(t))).toBe(true);
     expect(facts.at(-1)).toBe('Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.');
+  });
+
+  it('lists VP as yours on your own alarm and as theirs on a rival\'s, when nothing scored this turn', () => {
+    for (const [team, whose] of [[0, 'Your'], [1, 'Their']] as const) {
+      const after = at(team, 8);
+      after.players = after.players.map((p) => (p.team === team ? { ...p, vp_sources: [[{ kind: 'EraObjective' }, 5]] as unknown as typeof p.vp_sources } : p));
+      const own = nearFacts(near(at(team, 7), after)[0], after).map((f) => f.text).find((t) => t.includes(' VP: '));
+      expect(own).toMatch(new RegExp(`^${whose} VP: \\d+ from Age cards\\.$`));
+    }
   });
 
   it('Peace signed after War with an unmet enemy treats them as met and names them instead of an unknown empire (#521)', () => {
@@ -472,7 +499,7 @@ describe('phoneAlarmFacts', () => {
   it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {
     const v = allied(view, [[1, 3]]);
     const [surprise] = alarmsForTurn([war(0, 1, [1])], allied(prev, [[1, 3]]), v);
-    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${empireTitle(v, 3)}, who may be called to join their war.`]);
+    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${withThe(empireTitle(v, 3))}, who may be called to join their war.`]);
     // Declared for a later turn: "War: X and Y · begins turn N" and "played out at Peace" stay in the report.
     const [later] = alarmsForTurn([war(0, 1, [1], v.turn)], allied(prev, [[1, 3]]), v);
     const shown = texts(v, later);
@@ -485,7 +512,7 @@ describe('phoneAlarmFacts', () => {
       near: { stance: 'rival', vp: 8, target: 10, scored: [{ text: 'Gain 4 cities: scored.' }, { text: 'Library of Alexandria built.' }] as never } };
     const shown = texts(view, near);
     expect(shown).toHaveLength(3);
-    expect(shown).toContain(NEAR_RULE);
+    expect(shown).toContain(nearRule('rival'));
     expect(shown[1]).toBe('Gain 4 cities: scored.');
   });
 
@@ -495,7 +522,7 @@ describe('phoneAlarmFacts', () => {
     const [lead] = alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), launch], allied(prev, [[1, 4], [2, 5]]), v);
     expect(lead.coalition).toHaveLength(1);
     const shown = texts(v, lead);
-    expect(shown).toContain(`Allied with ${empireTitle(v, 5)}, who may be called to join their war.`);
+    expect(shown).toContain(`Allied with ${withThe(empireTitle(v, 5))}, who may be called to join their war.`);
     expect(shown[0]).toBe('War is in effect now.');
   });
 
@@ -516,11 +543,14 @@ describe('phoneAlarmFacts', () => {
       const [lead, ...rest] = v.players.filter((p) => p.team === 1);
       lead.faction = f;
       for (const p of rest) p.team = 99;
+      const who = plural.includes(f) ? `The ${empireTitle(v, 1)}` : empireTitle(v, 1);
       const [declare, have] = plural.includes(f) ? ['declare', 'have'] : ['declares', 'has'];
-      expect(alarmHeadline(v, war1, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${declare} war on you`);
-      expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${have} 10 VP`);
-      expect(alarmHeadline(v, near, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${plural.includes(f) ? 'are' : 'is'} 2 VP from victory: 8 of 10`);
+      expect(alarmHeadline(v, war1, RACE_LABELS)).toBe(`${who} ${declare} war on you`);
+      expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${who} ${have} 10 VP`);
+      expect(alarmHeadline(v, near, RACE_LABELS)).toBe(`${who} ${plural.includes(f) ? 'are' : 'is'} 2 VP from victory: 8 of 10`);
       expect(alarmHeadline(v, near)).toMatch(/^The .+ are 2 VP from victory: 8 of 10$/);
+      // The report's line, and so the phone's "Next:" line, uses the same label as its headline.
+      expect(victoryNearLine({ team: 1, vp: 8, target: 10, turnsNeeded: 10 }, contextFromViews(null, v)).text).toBe(alarmHeadline(v, near, RACE_LABELS));
     }
     // An empire you haven't met stays unnamed, and the kickers say which race alarm it is.
     const hidden = { ...view, diplomacy: { ...view.diplomacy!, met: [], relations: [] } };

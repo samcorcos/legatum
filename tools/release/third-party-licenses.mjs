@@ -3,8 +3,8 @@
 //
 //   node tools/release/third-party-licenses.mjs [--out FILE]
 //
-// Covers what the browser build ships: the crates compiled into the WebAssembly engine, the production
-// npm packages and the two bundled fonts.
+// Covers what the browser build ships: the crates compiled into the WebAssembly engine (and the 3D map, in a
+// build with it), the production npm packages and the two bundled fonts.
 // --append-native DIST  instead of the above, adds the crates only the iPhone app's native engine
 //        (crates/native on aarch64-apple-ios) links, and the web build does not, to DIST/THIRD_PARTY_LICENSES.txt.
 //        mobile/scripts/add-licenses.mjs runs it. Running it twice changes nothing.
@@ -130,7 +130,9 @@ function main() {
   if (opt.appendNative) return appendNative(opt.appendNative);
   const components = new Map(); // "kind name version" -> component
   const add = (kind, name, version, licence, dir, file, authors) => components.set(`${kind} ${name} ${version}`, { kind, name, version, licence, dir, file, authors });
-  for (const p of crates('Cargo.toml', 'legatum-wasm', 'wasm32-unknown-unknown')) add('crate', p.name, p.version, p.license, path.dirname(p.manifest_path), p.license_file, p.authors);
+  // scripts/build-web.sh stages the optional 3D map before this runs, and only in a build that ships it.
+  const roots = ['legatum-wasm', ...(fs.existsSync(path.join(ROOT, 'app/src/map-gpu-pkg')) ? ['legatum-map-web'] : [])];
+  for (const root of roots) for (const p of crates('Cargo.toml', root, 'wasm32-unknown-unknown')) add('crate', p.name, p.version, p.license, path.dirname(p.manifest_path), p.license_file, p.authors);
   for (const p of npmPackages()) add('npm', p.name, p.version, p.licence, p.dir, null);
 
   const list = [...components.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) || a.version.localeCompare(b.version));

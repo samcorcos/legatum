@@ -36,6 +36,14 @@ impl BrainKind {
     }
 }
 
+/// The Hard AI that players face: a scripted Hard with the look-ahead search on top.
+fn shipped_hard(base: ScriptedBrain) -> Box<dyn Brain> {
+    Box::new(legatum_ai::search::SearchBrain::new(
+        base,
+        legatum_ai::search::SearchConfig::experimental_full(),
+    ))
+}
+
 /// Scripted seats play the scripted brain at their difficulty. Hard v2 (league-tuned openings,
 /// `legatum_ai::hard_v2`) replaces Hard only when the setup opts in (`hard_v2_ai`), which the
 /// app never does: it made Hard easier for a strong player (2026-09-30 validation).
@@ -52,9 +60,11 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
                     legatum_ai::hard_v2::brain(faction, seed, player)
                 }
                 // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
-                AiDifficulty::Hard if !training => Box::new(legatum_ai::search::SearchBrain::new(
-                    ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
-                    legatum_ai::search::SearchConfig::experimental_full(),
+                AiDifficulty::Hard if !training => shipped_hard(ScriptedBrain::with_difficulty(
+                    faction,
+                    seed,
+                    player,
+                    AiDifficulty::Hard,
                 )),
                 difficulty => Box::new(ScriptedBrain::with_difficulty(
                     faction, seed, player, difficulty,
@@ -71,6 +81,29 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
         BrainKind::Random | BrainKind::Proxy | BrainKind::ProxyV2 => {
             unreachable!("non-scripted AI brains are native-only")
         }
+    }
+}
+
+/// The brain `make_brain` gives a scripted seat, with tuned parameters (`--ai-params`) as its
+/// base: an empty file changes nothing (Hard v2 setups aside: a params seat never plays it).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn make_tuned_brain(
+    state: &GameState,
+    player: PlayerId,
+    params: &legatum_ai::AiParams,
+) -> Box<dyn Brain> {
+    let setup = &state.setup.players[player.0 as usize];
+    let base = ScriptedBrain::with_params(
+        state.player(player).faction,
+        brain_seed(state.setup.seed, player),
+        player,
+        setup.difficulty,
+        params,
+    );
+    if setup.difficulty == AiDifficulty::Hard && !setup.search {
+        shipped_hard(base)
+    } else {
+        Box::new(base)
     }
 }
 

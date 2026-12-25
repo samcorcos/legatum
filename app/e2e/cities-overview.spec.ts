@@ -193,7 +193,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     const sites = page.locator('.cp-great-works .production-choice[data-item^="w:GreatLibrary:"]');
     await expect(sites).toHaveCount(1);
     const chosen = sites.first();
-    await expect(chosen).toContainText('one in the world');
+    await expect(chosen).toContainText('Library of Alexandria');
     await chosen.scrollIntoViewIfNeeded();
     await chosen.locator('button.prod').click();
     await expect(page.getByTestId('city-placement')).toBeVisible();
@@ -260,6 +260,72 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await cities.scrollIntoViewIfNeeded();
     await expect(d.locator('.research-detail')).not.toContainText('—');
     await shot(page, size, '11-tomb-technology-detail');
+  });
+
+  test('the technology detail says what its city figures mean once, and words a missing building as Where to build does', async ({ page }) => {
+    // Bern and Zurich stand at 8 population with a Market and a Bank. Only Basel has the Granary a Mill replaces.
+    await load(page, (f) => { bankCities(f); for (const c of f.cities) if (c.name === 'Basel') { c.buildings.push('Granary'); c.population = 5; } });
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    for (const tech of ['Feudalism', 'Banking', 'Guilds']) {
+      await d.locator(`.tree-node[data-tech="${tech}"]`).click();
+      const forecasts = d.locator('.research-detail');
+      if (await forecasts.getAttribute('open') === null) await forecasts.locator('summary').first().click();
+      const cities = d.locator('.research-unlock details:not(.wtb)').filter({ hasText: 'City forecasts' }).first();
+      await cities.locator('summary').click();
+      await expect(cities).not.toContainText(/Requires|already stands|\b1 turns|\b0 turns/);
+      if (tech === 'Banking') await expect(cities.getByText('Already built')).toHaveCount(2);
+      // The Grand Canal has a Where to build list, which gives each city's turns: its forecasts are only what the cities make.
+      if (tech === 'Guilds') await expect(cities).not.toContainText(/to build|Waits|Needs|Already/);
+      expect((await cities.innerText()).split('once this is built').length).toBeLessThanOrEqual(2);
+      // Said by Where to build (the Grand Canal has it) or by the forecast, never both.
+      expect((await forecasts.innerText()).split(/No city can build it|can't build it (?:now|yet)/).length).toBeLessThanOrEqual(2);
+      await cities.locator('li').last().scrollIntoViewIfNeeded();
+      await shot(page, size, `13-forecasts-${tech}`);
+    }
+  });
+
+  test('the technology detail lists its city figures in the order of Compare all cities, and only where they change', async ({ page }) => {
+    await load(page, (f) => { bankCities(f); f.cities.find((c) => c.name === 'Bern')!.buildings.push('Workshop'); f.cities.find((c) => c.name === 'Zurich')!.buildings.push('Workshop'); f.cities.find((c) => c.name === 'Basel')!.producing = { kind: 'Project', project: 'Gold' }; });
+    expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); const d = s.views![s.seat]!.cities.find((c) => c.name === 'Basel')!.detail!; return d.yields.total.gold - d.idle_yields!.total.gold; })).toBeGreaterThan(0);
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    const detailOf = async (item: string) => {
+      const tech = await page.evaluate((item) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === item)!.tech; }, item);
+      await d.locator(`.tree-node[data-tech="${tech}"]`).click();
+      const all = d.locator('.research-detail');
+      if (await all.getAttribute('open') === null) await all.locator('summary').first().click();
+      return d.locator('.research-unlock').filter({ has: page.locator(`[data-item="b:${item}"]`) });
+    };
+    const forge = await detailOf('Forge');
+    const needs = forge.getByText('Needs a Workshop first.', { exact: true });
+    await expect(needs).toBeVisible();
+    await expect(forge.locator('.wtb-toggle')).toHaveText('Compare all 5 cities');
+    await forge.locator('.wtb > summary').click();
+    await expect(forge.locator('.wtb-toggle')).toHaveText('Hide the list');
+    await expect(needs).toBeHidden();
+    const figures = forge.locator('details:not(.wtb)');
+    await figures.locator('summary').click();
+    const listed = await forge.locator('.wtb-row[data-state="later"] .wtb-city, .wtb-row[data-state="ready"] .wtb-city').allTextContents();
+    expect(listed.length).toBeGreaterThan(1);
+    expect(await figures.locator('li > b').allTextContents()).toEqual(listed);
+    await expect(figures.locator('li').first()).toContainText('(+3)');
+    await figures.scrollIntoViewIfNeeded();
+    await shot(page, size, '14-forge-figures-in-order');
+    // The core's figures with an Air Defence are the city's own with nothing in production, so there is nothing to list.
+    // Basel is on a Gold project, which moves its yields of today.
+    const air = await detailOf('AirDefence');
+    await expect(air.locator('.wtb')).toBeVisible();
+    await expect(air).toContainText('Stops one enemy air strike on this city each turn.');
+    await expect(air.getByText('City forecasts')).toHaveCount(0);
+    await air.scrollIntoViewIfNeeded();
+    await shot(page, size, '15-air-defence-no-figures');
+    // Egypt's build takes surplus Food, so today's yields differ from the forecast of every city that is building.
+    await load(page, (f) => { f.players[0].faction = 'Egypt'; bankCities(f); });
+    await page.keyboard.press('t');
+    const egypt = await detailOf('AirDefence');
+    await expect(egypt.locator('.wtb')).toBeVisible();
+    await expect(egypt.getByText('City forecasts')).toHaveCount(0);
   });
 
   test('short of Oil, no city is named the best, and the city already building it is the answer', async ({ page }) => {

@@ -1041,7 +1041,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Knights can upgrade to Cuirassiers", HorseUpgrade),
             ("Siege: full damage to Walls up to level III", Siege),
         ],
-        MilitaryEngineering => &[("Upgrade Gold costs -50%", Gold)],
+        MilitaryEngineering => &[("Upgrade Gold costs −50%", Gold)],
         PrintingPress => &[
             ("+1 Science per Library family", CityScience),
             ("+1 Gold per Market family", Gold),
@@ -1888,7 +1888,47 @@ pub fn unit_stats_for_rules(off: FactionRuleSet, faction: Faction, kind: UnitKin
 /// `unit_stats_for_rules` for a unit whose owner is of `faction` but which `made_by` made. The
 /// unit's own stat line follows `made_by`; faction-wide rules (the Mongol move) follow the owner
 /// `faction`.
+#[inline]
 pub fn unit_stats_made_by_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+) -> UnitStats {
+    if off == FactionRuleSet::EMPTY {
+        static TABLE: std::sync::LazyLock<[[UnitStats; UnitKind::ALL.len()]; Faction::ALL.len()]> =
+            std::sync::LazyLock::new(|| {
+                Faction::ALL.map(|made| {
+                    UnitKind::ALL.map(|k| {
+                        compute_unit_stats_made_by(
+                            FactionRuleSet::EMPTY,
+                            Faction::Switzerland,
+                            made,
+                            k,
+                        )
+                    })
+                })
+            });
+        debug_assert_eq!(
+            Faction::ALL[made_by as usize],
+            made_by,
+            "ALL must follow Faction order"
+        );
+        debug_assert_eq!(
+            UnitKind::ALL[kind as usize],
+            kind,
+            "ALL must follow UnitKind order"
+        );
+        let mut s = TABLE[made_by as usize][kind as usize];
+        if faction == Faction::Mongols && s.military {
+            s.moves += 1;
+        }
+        return s;
+    }
+    compute_unit_stats_made_by(off, faction, made_by, kind)
+}
+
+fn compute_unit_stats_made_by(
     off: FactionRuleSet,
     faction: Faction,
     made_by: Faction,

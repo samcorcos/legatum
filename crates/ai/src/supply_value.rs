@@ -71,6 +71,7 @@ impl Demand {
     }
 
     /// What `extra` more supply puts to work: the next users in line after the spare.
+    #[cfg(test)]
     fn gain(&self, extra: i32) -> i32 {
         let mut all: Vec<i32> = self
             .buildings
@@ -240,24 +241,108 @@ pub(crate) fn aircraft_oil_opportunity(view: &PlayerView, war_percent: i32) -> i
     alternatives.get(d.spare as usize - 1).copied().unwrap_or(0)
 }
 
+/// Cached sorted demand for one strategic resource on a fixed `PlayerView`.
+struct CachedDemand {
+    sorted_all: Vec<i32>,
+    spare: i32,
+    wanted: i32,
+}
+
+impl CachedDemand {
+    fn from_demand(d: Demand) -> Self {
+        let wanted = d.wanted();
+        let spare = d.spare;
+        let mut sorted_all: Vec<i32> = d
+            .buildings
+            .into_iter()
+            .chain(d.units)
+            .chain(d.aircraft)
+            .collect();
+        sorted_all.sort_unstable_by(|a, b| b.cmp(a));
+        Self {
+            sorted_all,
+            spare,
+            wanted,
+        }
+    }
+
+    fn gain(&self, extra: i32) -> i32 {
+        self.sorted_all
+            .iter()
+            .skip(self.spare.max(0) as usize)
+            .take(extra.max(0) as usize)
+            .sum()
+    }
+}
+
+#[inline]
+fn strategic_slot(resource: Resource) -> Option<usize> {
+    match resource {
+        Resource::Iron => Some(0),
+        Resource::Niter => Some(1),
+        Resource::Coal => Some(2),
+        Resource::Oil => Some(3),
+        Resource::Silicon => Some(4),
+        _ => None,
+    }
+}
+
+/// Per-`Planner` lazy memo for `demand(view, resource)` across the 5 strategic resources.
+/// `PlayerView` is fixed for the life of a `Planner`, so each resource's demand is invariant.
+#[derive(Default)]
+pub(crate) struct SupplyDemandCache {
+    slots: std::cell::RefCell<[Option<Option<CachedDemand>>; 5]>,
+}
+
+impl SupplyDemandCache {
+    fn with_demand<R>(
+        &self,
+        view: &PlayerView,
+        resource: Resource,
+        f: impl FnOnce(Option<&CachedDemand>) -> R,
+    ) -> R {
+        let Some(idx) = strategic_slot(resource) else {
+            let computed = demand(view, resource).map(CachedDemand::from_demand);
+            return f(computed.as_ref());
+        };
+        let mut slots = self.slots.borrow_mut();
+        if slots[idx].is_none() {
+            slots[idx] = Some(demand(view, resource).map(CachedDemand::from_demand));
+        }
+        f(slots[idx].as_ref().and_then(|o| o.as_ref()))
+    }
+}
+
 /// Users of `resource` this seat would put to work with more supply: idle ones, cities ready for
 /// its key building and units waiting to upgrade, minus supply already spare.
+#[cfg(test)]
 pub(crate) fn unmet(view: &PlayerView, resource: Resource) -> i32 {
     demand(view, resource).map_or(0, |d| (d.wanted() - d.spare).max(0))
 }
 
+pub(crate) fn unmet_cached(
+    view: &PlayerView,
+    cache: &SupplyDemandCache,
+    resource: Resource,
+) -> i32 {
+    cache.with_demand(view, resource, |d| {
+        d.map_or(0, |d| (d.wanted - d.spare).max(0))
+    })
+}
+
 /// This seat is short where it counts: some user is idle, or its era's resource has users
 /// waiting with nothing spare.
-pub(crate) fn short(view: &PlayerView) -> bool {
+pub(crate) fn short_cached(view: &PlayerView, cache: &SupplyDemandCache) -> bool {
     view.supply.iter().any(|s| !s.idle.is_empty())
         || resources::era_resource(view.era_of(view.me))
-            .is_some_and(|resource| unmet(view, resource) > 0)
+            .is_some_and(|resource| unmet_cached(view, cache, resource) > 0)
 }
 
 /// Every spare unit of `resource` is already wanted by an idle user or a city ready for its key
 /// building: any other use (a unit) takes a building's place.
 pub(crate) fn contested(view: &PlayerView, resource: Resource) -> bool {
-    demand(view, resource).is_some_and(|d| {
+    // Only buildings and spare supply enter `contested`; never price prospective aircraft here.
+    demand_with(view, resource, false).is_some_and(|d| {
         let wanted = d.buildings.len() as i32;
         wanted > 0 && wanted >= d.spare
     })
@@ -310,13 +395,33 @@ pub(crate) fn unit_outbids_industry(
 }
 
 /// Production per turn `extra` more supply of `resource` would put to work for this seat.
+#[cfg(test)]
 pub(crate) fn own_gain(view: &PlayerView, resource: Resource, extra: i32) -> i32 {
     demand(view, resource).map_or(0, |d| d.gain(extra))
 }
 
+pub(crate) fn own_gain_cached(
+    view: &PlayerView,
+    cache: &SupplyDemandCache,
+    resource: Resource,
+    extra: i32,
+) -> i32 {
+    cache.with_demand(view, resource, |d| d.map_or(0, |d| d.gain(extra)))
+}
+
 /// Production-equivalent value exposed if a deposit is lost. Spare supply protects current
 /// users, though the lost capacity can still have value for the waiting users in `own_gain`.
+#[cfg(test)]
 pub(crate) fn own_loss(view: &PlayerView, resource: Resource, lost: i32) -> i32 {
+    own_loss_cached(view, &SupplyDemandCache::default(), resource, lost)
+}
+
+pub(crate) fn own_loss_cached(
+    view: &PlayerView,
+    cache: &SupplyDemandCache,
+    resource: Resource,
+    lost: i32,
+) -> i32 {
     let Some(supply) = view
         .supply
         .iter()
@@ -327,7 +432,7 @@ pub(crate) fn own_loss(view: &PlayerView, resource: Resource, lost: i32) -> i32 
     let exposed = (lost - supply.spare.max(0)).max(0);
     let current = exposed
         * per_user_production(view.rule_experiments, view.faction_of(view.me), resource).max(1);
-    current.max(own_gain(view, resource, lost))
+    current.max(own_gain_cached(view, cache, resource, lost))
 }
 
 /// Production per turn a rival loses with `lost` supply of `resource`: its public cities big
@@ -418,7 +523,16 @@ pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<(Resource
 
 /// A capture's supply in the economy currency: what the city's deposits would put to work for
 /// us, and what their owner loses.
+#[cfg(test)]
 pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
+    capture_value_cached(view, &SupplyDemandCache::default(), city)
+}
+
+pub(crate) fn capture_value_cached(
+    view: &PlayerView,
+    cache: &SupplyDemandCache,
+    city: &CityView,
+) -> (i32, i32) {
     let mut supply: BTreeMap<Resource, i32> = BTreeMap::new();
     for (r, n) in city_deposits(view, city) {
         *supply.entry(r).or_default() += n;
@@ -434,7 +548,7 @@ pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
     let former_factor = multiplier(view.faction_of(city.owner));
     supply.into_iter().fold((0, 0), |(gain, loss), (r, n)| {
         (
-            gain + own_gain(view, r, n / former_factor * own_factor),
+            gain + own_gain_cached(view, cache, r, n / former_factor * own_factor),
             loss + rival_loss(view, city.owner, r, n),
         )
     })
@@ -442,23 +556,36 @@ pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
 
 /// Supply a new city at `pos` would claim from the known strategic deposits in its work
 /// radius, owned ones included, as Production per turn put to work for us.
+#[cfg(test)]
 pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
-    let mut supply: BTreeMap<Resource, i32> = BTreeMap::new();
+    site_gain_cached(view, &SupplyDemandCache::default(), pos)
+}
+
+pub(crate) fn site_gain_cached(view: &PlayerView, cache: &SupplyDemandCache, pos: Hex) -> i32 {
+    let mut amounts = [0_i32; 5];
+    let mut any = false;
+    let per_deposit = resources::deposit_supply(
+        view.faction_of(view.me),
+        view.rule_experiments.faction_rules_off,
+        false,
+    );
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
         let Some(t) = view.tile(h) else { continue };
-        if let Some(r) = t.resource.filter(|r| resources::is_strategic(*r)) {
-            *supply.entry(r).or_default() += resources::deposit_supply(
-                view.players
-                    .iter()
-                    .find(|p| p.id == view.me)
-                    .expect("own player")
-                    .faction,
-                view.rule_experiments.faction_rules_off,
-                false,
-            );
+        if let Some(idx) = t.resource.and_then(strategic_slot) {
+            amounts[idx] += per_deposit;
+            any = true;
         }
     }
-    supply.into_iter().map(|(r, n)| own_gain(view, r, n)).sum()
+    if !any {
+        return 0;
+    }
+    let mut total = 0;
+    for (idx, n) in amounts.into_iter().enumerate() {
+        if n > 0 {
+            total += own_gain_cached(view, cache, Resource::STRATEGIC[idx], n);
+        }
+    }
+    total
 }
 
 #[cfg(test)]
@@ -504,7 +631,7 @@ mod tests {
     #[test]
     fn a_settlement_gains_the_deposits_in_its_work_radius() {
         let mut v = ready_view(1);
-        v.supply = vec![supply(Resource::Iron, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0)].into();
         let site = Hex::new(14, 10);
         let owned = Hex::new(15, 10);
         let i = v.index(owned).unwrap();
@@ -516,7 +643,7 @@ mod tests {
     #[test]
     fn iron_is_worth_the_forges_it_would_put_to_work() {
         let mut v = ready_view(3);
-        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)].into();
         let forge = building_worth(v.rule_experiments, v.faction_of(ME), BuildingKind::Forge);
         assert_eq!(unmet(&v, Resource::Iron), 3);
         assert_eq!(own_gain(&v, Resource::Iron, 2), 2 * forge);
@@ -539,7 +666,7 @@ mod tests {
         let faction = v.faction_of(ME);
         // No war: the fixture's default is the legacy all-war rule.
         v.diplomacy.legacy = false;
-        v.supply = vec![supply(Resource::Iron, 2, 0), supply(Resource::Coal, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 2, 0), supply(Resource::Coal, 0, 0)].into();
         let outbids = |v: &PlayerView, pct| {
             unit_outbids_industry(
                 v,
@@ -571,7 +698,7 @@ mod tests {
     #[test]
     fn a_hidden_resource_is_worth_nothing() {
         let mut v = ready_view(2);
-        v.supply = vec![supply(Resource::Iron, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0)].into();
         v.supply[0].revealed = false;
         assert_eq!(own_gain(&v, Resource::Iron, 2), 0);
     }
@@ -583,7 +710,7 @@ mod tests {
             .city(2, ENEMY, Hex::new(12, 8), 5)
             .build();
         v.research.known.push(TechId::Flight);
-        v.supply = vec![supply(Resource::Oil, 0, 0)];
+        v.supply = vec![supply(Resource::Oil, 0, 0)].into();
         assert_eq!(unmet(&v, Resource::Oil), 1);
         assert!(own_gain(&v, Resource::Oil, 1) > 0);
         // A second Oil source has no further air use in this one-city empire.
@@ -599,7 +726,7 @@ mod tests {
         v.cities[0].population = 8;
         v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::University];
         v.research.known.push(TechId::Electronics);
-        v.supply = vec![supply(Resource::Oil, 1, 0)];
+        v.supply = vec![supply(Resource::Oil, 1, 0)].into();
         assert_eq!(
             aircraft_oil_opportunity(&v, 800),
             building_worth(
@@ -615,7 +742,7 @@ mod tests {
     #[test]
     fn spare_oil_absorbs_a_lost_deposit_before_users_are_exposed() {
         let mut v = ready_view(1);
-        v.supply = vec![supply(Resource::Oil, 3, 0)];
+        v.supply = vec![supply(Resource::Oil, 3, 0)].into();
         assert_eq!(own_loss(&v, Resource::Oil, 2), 0);
         v.supply[0] = supply(Resource::Oil, 1, 1);
         assert!(own_loss(&v, Resource::Oil, 2) > 0);
@@ -624,7 +751,7 @@ mod tests {
     #[test]
     fn a_city_holding_iron_is_a_prize_and_its_owner_loses_by_its_size() {
         let mut v = ready_view(4);
-        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)].into();
         let enemy = ViewBuilder::new(30, 20)
             .city(9, ENEMY, Hex::new(20, 12), 6)
             .build()
@@ -647,5 +774,31 @@ mod tests {
             german_gain,
             4 * building_worth(v.rule_experiments, Faction::Germany, BuildingKind::Forge)
         );
+    }
+
+    #[test]
+    fn supply_demand_cache_matches_uncached_queries() {
+        let mut v = ready_view(3);
+        v.supply = vec![
+            supply(Resource::Iron, 2, 1),
+            supply(Resource::Coal, 0, 0),
+            supply(Resource::Oil, 1, 0),
+        ]
+        .into();
+        v.research.known.push(TechId::Flight);
+        let site = Hex::new(14, 10);
+        let i = v.index(Hex::new(15, 10)).unwrap();
+        v.tiles[i].resource = Some(Resource::Iron);
+        let cache = SupplyDemandCache::default();
+        for r in Resource::STRATEGIC {
+            assert_eq!(unmet_cached(&v, &cache, r), unmet(&v, r));
+            for n in 0..=4 {
+                assert_eq!(own_gain_cached(&v, &cache, r, n), own_gain(&v, r, n));
+                assert_eq!(own_loss_cached(&v, &cache, r, n), own_loss(&v, r, n));
+            }
+        }
+        assert_eq!(site_gain_cached(&v, &cache, site), site_gain(&v, site));
+        // Second pass exercises the warm cache slots.
+        assert_eq!(site_gain_cached(&v, &cache, site), site_gain(&v, site));
     }
 }

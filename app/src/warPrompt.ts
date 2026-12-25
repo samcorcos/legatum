@@ -5,6 +5,7 @@ import { empireTitle, headNameIfMet } from './empires';
 import { joinButtonLabel, pactAgainst, type CoalitionTarget } from './rivalWin';
 import { useGame } from './store';
 import type { Order, PlayerView, TeamId } from './types';
+import { withThe } from './resources';
 
 /** Opens the Declare War dialog for `team` (the same confirmation as an attack on its city), with no attack attached. */
 export function openDeclareWar(view: PlayerView, team: number) {
@@ -47,7 +48,7 @@ export function coalitionMove(view: PlayerView, rival: CoalitionTarget, allies: 
   if (declared || pledge) {
     const warTurn = rival.declare && 'action' in rival.declare ? rival.declare.action.effective_turn : null;
     const lines: { name: string; when: string; cancel: (orders: Order[]) => Order[] }[] = [];
-    if (declared) lines.push({ name: `War on ${empireTitle(view, rival.team)}`, when: warTurn === null || warTurn === view.turn ? 'starts this turn' : `starts turn ${warTurn}`,
+    if (declared) lines.push({ name: `War on ${withThe(empireTitle(view, rival.team))}`, when: warTurn === null || warTurn === view.turn ? 'starts this turn' : `starts turn ${warTurn}`,
       cancel: (list) => list.filter((o) => !(o.type === 'DeclareWar' && o.against === rival.team)) });
     for (const o of orders) if (o.type === 'ProposeTreaty' && o.kind === 'Alliance' && rival.offers.some((x) => x.team === o.to)) {
       const to = o.to;

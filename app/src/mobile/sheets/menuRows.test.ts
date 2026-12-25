@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountRow, keptLine, menuRows, type MenuContext } from './menuRows';
+import { accountRow, keptLine, menuRows, onlineLine, type MenuContext } from './menuRows';
 
 const local: MenuContext = { kind: 'wasm', hostHere: false, turn: 12, godView: false, accounts: false, listed: false, hash: true };
 
@@ -32,6 +32,10 @@ describe('menuRows', () => {
     expect(rows).not.toContain('cities');
   });
 
+  it('a watched game keeps no earlier turns', () => {
+    expect(menuRows({ ...local, watching: true }).rows).toEqual(['settings', 'guide', 'cities', 'save', 'more', 'exit']);
+  });
+
   it('liveFeedback adds a row directly under Settings when enabled', () => {
     expect(menuRows({ ...local, liveFeedback: true }).rows.slice(0, 3)).toEqual(['settings', 'liveFeedback', 'guide']);
     expect(menuRows({ ...local, liveFeedback: false }).rows).not.toContain('liveFeedback');
@@ -40,13 +44,13 @@ describe('menuRows', () => {
 
 describe('head and account lines', () => {
   it('say how the game is kept', () => {
-    expect(keptLine('wasm', false, false, false, 'idle')).toBe('Saved each turn');
-    expect(keptLine('wasm', false, true, true, 'synced')).toBe('Saved and synced each turn');
-    expect(keptLine('wasm', false, true, true, 'offline')).toBe('Saved each turn · offline');
-    expect(keptLine('wasm', false, true, true, 'idle')).toBe('Saved each turn');
-    expect(keptLine('wasm', false, true, false, 'synced')).toBe('Saved each turn · not synced');
-    expect(keptLine('remote', true, false, false, 'idle')).toMatch(/you host it/);
-    expect(keptLine('remote', false, true, false, 'synced')).toBe('Online · the host keeps the game');
+    expect(keptLine(false, false, 'idle')).toBe('Saved each turn');
+    expect(keptLine(true, true, 'synced')).toBe('Saved and synced each turn');
+    expect(keptLine(true, true, 'offline')).toBe('Saved each turn · offline');
+    expect(keptLine(true, true, 'idle')).toBe('Saved each turn');
+    expect(keptLine(true, false, 'synced')).toBe('Saved each turn · not synced');
+    expect(onlineLine('Online', true)).toBe('Online · you host it: keep the game open');
+    expect(onlineLine('Disconnected', false)).toBe('Disconnected · the host keeps the game');
   });
 
   it('the account row is Sign in until signed in', () => {
@@ -55,5 +59,12 @@ describe('head and account lines', () => {
     expect(accountRow(true, true, 'synced').sub).toBe('Synced');
     expect(accountRow(true, false, 'synced').sub).toBeNull();
     expect(accountRow(true, true, 'idle').sub).toBeNull();
+    // The server answered with an error: not "Offline", and the game's own line claims nothing about syncing.
+    expect(accountRow(true, true, 'offline').sub).toBe('Offline');
+    expect(accountRow(true, true, 'refused').sub).toBe('Could not refresh');
+    expect(accountRow(true, true, 'unsent').sub).toBe('Could not sync');
+    expect(keptLine(true, true, 'offline')).toBe('Saved each turn · offline');
+    expect(keptLine(true, true, 'refused')).toBe('Saved each turn');
+    expect(keptLine(true, true, 'unsent')).toBe('Saved each turn');
   });
 });

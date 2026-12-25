@@ -6,6 +6,9 @@
 use legatum_core::{Faction, Hex};
 use legatum_native::session::{ClientSession, solo_setup};
 use serde_json::{Value, json};
+
+mod press;
+use press::press;
 use std::time::Instant;
 
 fn call(s: &mut ClientSession, request: Value) -> Value {
@@ -27,10 +30,10 @@ fn follow(s: &mut ClientSession, snap: &Value) {
             // The map's overlay rings the same tile.
             let (_, marks) = legatum_native::session::marks(s.handle()).expect("marks");
             assert_eq!(marks.advisor, Some(at), "{card}");
-            // "Tap Bern twice.", "Tap Bern 3 times.": as many taps as the step counts.
+            // "Tap Bern twice.", "Tap twice on ...", "Tap Bern 3 times.": as many taps as the step counts.
             let words: Vec<&str> = step["instruction"].as_str().unwrap().split(' ').collect();
             let taps = match words.as_slice() {
-                [.., "twice."] => 2,
+                [.., "twice."] | ["Tap", "twice", ..] => 2,
                 [.., n, "more", "times."] | [.., n, "times."] => n.parse().unwrap(),
                 _ => 1,
             };
@@ -53,17 +56,30 @@ fn follow(s: &mut ClientSession, snap: &Value) {
             assert!(!city.is_null(), "the city page is open: {card}");
             call(s, json!({"m": "open_production", "city": city}));
         }
-        (Some("control"), Some(name @ ("build" | "tech"))) => {
+        (Some("control"), Some("tech")) => {
+            // The ring is on that technology's card.
+            assert_eq!(snap["research_page"]["advised"], target["value"], "{card}");
+            call(s, json!({"m": "open_tech", "tech": target["value"]}));
+        }
+        (Some("control"), Some("startResearch")) => {
+            let open = &snap["research_page"]["open"];
+            assert_eq!(open["can_research"], true, "{card}");
+            let after = call(s, json!({"m": "research", "tech": open["tech"]}));
+            assert_eq!(after["advisor"], Value::Null, "the page is settled: {card}");
+            call(s, json!({"m": "close_picker"}));
+        }
+        (Some("control"), Some("build")) => {
             // The ring is on the open picker's row for that item.
             let row = card["row"].as_u64().expect("the ringed row") as usize;
-            let item = &snap["picker"]["rows"][row]["item"];
+            let item = &snap["production_page"]["rows"][row]["item"];
             assert_eq!(item, &target["value"], "{card}");
-            if name == "build" {
-                let city = snap["picker"]["city"].clone();
-                call(s, json!({"m": "build", "city": city, "item": item}));
-            } else {
-                call(s, json!({"m": "research", "tech": item}));
-            }
+            call(s, json!({"m": "open_build", "item": item}));
+        }
+        (Some("control"), Some("startBuild")) => {
+            let page = &snap["production_page"];
+            assert_eq!(page["open"]["build"], "Build", "{card}");
+            let item = &page["open"]["item"];
+            call(s, json!({"m": "build", "city": page["city"], "item": item}));
         }
         (
             Some("control"),
@@ -87,16 +103,17 @@ fn follow(s: &mut ClientSession, snap: &Value) {
                 instruction.starts_with(&said[..said.len() - 1]),
                 "{instruction} / {said}"
             );
-            match key {
-                "found" | "sleep" | "skip" => call(s, json!({"m": key})),
-                _ => call(s, json!({"m": "unit_order", "do": key})),
-            };
+            let snap = call(s, json!({"m": "snapshot"}));
+            call(s, press(&snap, key));
         }
         (Some("control"), Some("confirm")) => {
-            call(s, json!({"m": "confirm"}));
+            let snap = call(s, json!({"m": "snapshot"}));
+            call(s, press(&snap, "confirm"));
         }
-        (Some("control"), Some("menu")) => {
-            // Tap the menu, then Turn report; then put the report away.
+        (Some("control"), Some("thisTurn")) => {
+            // Tap the turn number, then Turn report; then put the report away.
+            let list = call(s, json!({"m": "open_this_turn"}));
+            assert!(list["turn_list"]["page"].is_object(), "{list}");
             call(s, json!({"m": "open_report"}));
             call(s, json!({"m": "close_page"}));
         }
@@ -128,8 +145,18 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
             if snap["turn"].as_u64() != Some(turn as u64) {
                 break;
             }
+            // Nothing answers a tap under a game moment: it is put away first.
+            if !snap["moment"].is_null() {
+                call(&mut s, json!({"m": "dismiss_moment"}));
+                continue;
+            }
             assert_eq!(snap["advisor_pending"], false);
             let card = snap["advisor"].clone();
+            if card.is_null() && !snap["city_page"].is_null() {
+                // A city's page covers the rest: put it away to go on.
+                call(&mut s, json!({"m": "close_page"}));
+                continue;
+            }
             if card.is_null() {
                 // Quiet: what is left is a routine the player has practised (a unit to move), or nothing.
                 let first = &snap["decisions"][0];
@@ -140,8 +167,8 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
                     }
                     Some("unit") => {
                         quiet += 1;
-                        call(&mut s, json!({"m": "select_unit", "unit": first["id"]}));
-                        call(&mut s, json!({"m": "skip"}));
+                        let snap = call(&mut s, json!({"m": "select_unit", "unit": first["id"]}));
+                        call(&mut s, press(&snap, "skip"));
                     }
                     Some(kind) => panic!("a {kind} decision left with no advice"),
                 }
@@ -162,17 +189,23 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
             if step["target"].is_null() && card["acknowledge"] != true {
                 if let Some(unit) = id.strip_prefix("unit:") {
                     let unit: u64 = unit.parse().unwrap();
-                    call(&mut s, json!({"m": "select_unit", "unit": unit}));
-                    call(&mut s, json!({"m": "skip"}));
+                    let snap = call(&mut s, json!({"m": "select_unit", "unit": unit}));
+                    call(&mut s, press(&snap, "skip"));
                 } else if let Some(city) = id.strip_prefix("city:") {
                     let city: u64 = city.parse().unwrap();
                     let open = call(&mut s, json!({"m": "open_production", "city": city}));
-                    let item = open["picker"]["rows"][0]["item"].clone();
+                    let item = open["production_page"]["rows"][0]["item"].clone();
                     call(&mut s, json!({"m": "build", "city": city, "item": item}));
                 } else {
                     let open = call(&mut s, json!({"m": "open_research"}));
-                    let tech = open["picker"]["rows"][0]["item"].clone();
+                    let techs = open["research_page"]["eras"].as_array().unwrap().iter();
+                    let tech = techs
+                        .flat_map(|e| e["techs"].as_array().unwrap())
+                        .find(|t| t["state"] == "open")
+                        .unwrap()["tech"]
+                        .clone();
                     call(&mut s, json!({"m": "research", "tech": tech}));
+                    call(&mut s, json!({"m": "close_picker"}));
                 }
             } else {
                 follow(&mut s, &snap);

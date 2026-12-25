@@ -1,7 +1,7 @@
 //! Battles as report lines: who hit what, where, from where and what it cost (the battle half of
 //! `app/src/format.ts`, with `siege.ts::allocateCityDamage` and `cityHits`).
 
-use super::names::{cap, count, list, lower, plural_unit, possessive_of, unit_item, with_article};
+use super::names::{cap, count, list, lower, plural_unit, unit_item, with_article, with_the};
 use super::{Category, Ctx, ReportLine, Tone, line};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Attacker, Defender};
@@ -994,6 +994,11 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     .at(b.at)
     .players([b.attacker_owner, owner])
     .weight(2)
+    .icon(match b.defender_unit() {
+        None if hp_after <= 0 => "emblem-captured",
+        None => "fortify",
+        Some(_) => "unit-spearman",
+    })
     .tone(group_tone(ctx, ours, !ours, owner))
     .whole(
         b.defender_unit()
@@ -1090,7 +1095,7 @@ fn siege_line(ctx: &Ctx, city: CityId, owner: PlayerId, hits: &[&Battle]) -> Rep
             if p.is_barbarian() {
                 "the barbarians".into()
             } else {
-                ctx.empire_of(p)
+                with_the(&ctx.empire_of(p))
             }
         })
         .collect();
@@ -1129,7 +1134,7 @@ pub fn killer(ctx: &Ctx, b: &Battle) -> String {
             let whose = if b.attacker_owner == ctx.me() {
                 String::new()
             } else {
-                format!("{} city ", possessive_of(&ctx.empire_of(b.attacker_owner)))
+                format!("{} city ", ctx.whose(b.attacker_owner))
             };
             format!(" by {whose}{}", ctx.city(city))
         }

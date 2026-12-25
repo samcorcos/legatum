@@ -492,8 +492,13 @@ impl Host {
             Some(game) => Summary {
                 players: game.session.state.players.len(),
                 humans: game.seats.len(),
-                // Unassigned seats a guest can claim with `game_take`.
-                open_seats: game.seats.iter().filter(|s| s.token.is_none()).count(),
+                // Unassigned seats a guest can claim with `game_take`: never the host's own seat 0.
+                open_seats: game
+                    .seats
+                    .iter()
+                    .skip(1)
+                    .filter(|s| s.token.is_none())
+                    .count(),
                 phase: "playing",
                 turn: game.session.state.turn,
             },
@@ -3037,6 +3042,17 @@ mod tests {
         host.new_game(setup).unwrap();
         host.game.as_mut().unwrap().seats[0].token = Some(credentials::token().unwrap());
         host
+    }
+
+    #[test]
+    fn the_game_list_never_counts_the_hosts_own_seat_as_open() {
+        let mut host = open_game(2);
+        host.game.as_mut().unwrap().seats[0].token = None;
+        let (g, _) = guest(&mut host);
+        assert!(host.message(g, take(0, None)).is_err());
+        assert_eq!(host.summary().open_seats, 1);
+        host.message(g, take(1, None)).unwrap();
+        assert_eq!(host.summary().open_seats, 0);
     }
 
     fn take(seat: usize, code: Option<&str>) -> ClientMessage {

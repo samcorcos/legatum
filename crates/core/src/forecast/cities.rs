@@ -57,6 +57,7 @@ pub(crate) fn forecast_cities(
     let mut stalls = BTreeMap::new();
     let mut production_costs = BTreeMap::new();
     let mut completions = BTreeMap::new();
+    let wonders = economy::map_wonders(state);
     for city in state.cities_of(me) {
         let Some(item) = city.producing else {
             continue;
@@ -69,7 +70,7 @@ pub(crate) fn forecast_cities(
         if city.resistance > 0 || !economy::can_produce(&projected, city, item) {
             continue;
         }
-        let yields = economy::city_totals(state, city);
+        let yields = economy::city_totals_with_wonders(state, city, &wonders);
         if city.production_stored + yields.production < cost {
             continue;
         }

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Cinematic } from '../celebrate/Cinematic';
 import { PromotionModal } from './PromotionModal';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -22,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -331,4 +333,38 @@ it('with a land veteran and an aircraft both ready, shows the one This Turn name
   expect(container.querySelector('[data-testid="promo-modal-choice-Bulwark"]')).not.toBeNull();
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true })); });
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: 40, perk: 'Shock' });
+});
+
+it('leaves focus on the film that mounts in the same update as promotion activation', async () => {
+  const { client, view } = await makeFixture();
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+
+  // Like the celebration provider, publish the card after the initial commit.
+  function Report() {
+    const [playing, setPlaying] = useState(false);
+    useEffect(() => { setPlaying(true); }, []);
+    return <>
+      {playing && <section data-game-overlay data-testid="unit-intro">
+        <Cinematic src="unit.mp4" title="Unit" done={() => setPlaying(false)} />
+      </section>}
+      <PromotionModal />
+    </>;
+  }
+
+  const focused: EventTarget[] = [];
+  container.addEventListener('focusin', (event) => { if (event.target) focused.push(event.target); });
+  await act(async () => root.render(<Report />));
+  const skip = container.querySelector<HTMLButtonElement>('[data-testid="unit-intro"] button')!;
+  const perk = container.querySelector<HTMLButtonElement>('[data-testid="promo-modal-choice-Bulwark"]')!;
+  expect(document.activeElement).toBe(skip);
+  expect(focused).not.toContain(perk);
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); });
+  expect(document.activeElement).toBe(skip);
+  expect(useGame.getState().orders[0]).toEqual([]);
+
+  await act(async () => { skip.click(); });
+  expect(document.activeElement).toBe(perk);
 });

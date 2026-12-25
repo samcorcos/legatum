@@ -100,7 +100,7 @@ const seatArmedLine = (row: SeatRow) => row.canOpen ? `Tap Open seat again: anot
 function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; disabled: boolean; onDo: () => void }) {
   const two = useTwoTap();
   const armed = two.armed !== null;
-  const away = row.status.startsWith('Away');
+  const away = !!row.status?.startsWith('Away');
   const free = !row.me && !row.connected && row.conn === 'open';
   const status = free ? 'Free seat' : row.status;
   const open = row.canOpen;
@@ -108,7 +108,7 @@ function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; d
     <div className={`m-row m-seat${row.me ? ' me' : ''}${armed ? ' armed' : ''}`}>
       <Portrait url={row.faction ? leaderPortraitUrl(row.faction) : null} size={40} className="m-row-art" />
       <span className="m-row-text">
-        <span className="m-row-line"><b>{row.name}</b> <span className={`m-seat-status${row.ready ? ' ready' : ''}${away && !free ? ' away' : ''}`}>{row.ready && <Icon name="ui-check" size={12} />}{status}</span></span>
+        <span className="m-row-line"><b>{row.name}</b> {status && <span className={`m-seat-status${row.ready ? ' ready' : ''}${away && !free ? ' away' : ''}`}>{row.ready && <Icon name="ui-check" size={12} />}{status}</span>}</span>
         <small>{armed ? seatArmedLine(row) : seatLine(row, view)}</small>
       </span>
       {(row.canOpen || row.canRemove) && <button type="button" className={`m-link m-seat-act${open ? '' : ' m-danger'}${armed ? ' armed' : ''}`} disabled={disabled}

@@ -331,7 +331,7 @@ class DeferredWorkerStubClient extends StubGameClient {
     });
   }
 
-  deliverWorkerResponse(): void {
+  deliverWorkerResponse(search?: boolean): void {
     const d = this.deferred;
     if (!d) return;
     this.deferred = null;
@@ -340,11 +340,28 @@ class DeferredWorkerStubClient extends StubGameClient {
     const views = d.opts?.observerView
       ? [makeView(d.nextTurn, { me: 0, observer: this.isObserverMode, god: true })]
       : (d.opts?.viewsFor ?? [0]).map((p) => makeView(d.nextTurn, { me: p, observer: this.isObserverMode }));
+    if (search !== undefined) for (const view of views) view.players[1].search = search;
     const save = super.save();
     this.cached = save;
     d.resolve({ result, views, save });
   }
 }
+
+it.each([undefined, false, true])('checks Training only for worker seats requesting search (%s)', async (search) => {
+  const client = Object.assign(new DeferredWorkerStubClient('web-1795310626069-0000000000000001-0000000000000001'), {
+    trainingBegin: vi.fn(() => null),
+  });
+  nextClient = client;
+  await useGame.getState().startGame(coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]));
+  client.trainingBegin.mockClear();
+
+  await useGame.getState().toggleReady();
+  client.deliverWorkerResponse(search);
+  await vi.waitFor(() => expect(useGame.getState().views?.[0].turn).toBe(2));
+  expect(client.trainingBegin).toHaveBeenCalledTimes(search ? 1 : 0);
+  expect(useGame.getState().training).toBeNull();
+  expect(JSON.parse(client.cachedSave()!).turn).toBe(2);
+});
 
 it('worker-resolved turn records perfTelemetry for the current game, and cancelled worker response from replaced game does not leak', async () => {
   const game1Id = 'web-1795310626069-0000000000000001-0000000000000001';

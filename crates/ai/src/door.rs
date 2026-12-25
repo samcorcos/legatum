@@ -32,7 +32,7 @@ use crate::tactics::CityShield;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
     AttackMode, BuildingKind, CityId, Hex, Order, ProductionItem, UnitKind, army, data,
-    forecast_attack_mode,
+    forecast_attack_mode_quiet,
 };
 
 /// Turns of march within which a visible enemy unit threatens a city.
@@ -316,11 +316,13 @@ impl Planner<'_> {
                         };
                         if !composition::is_combat(unit)
                             || o.buy_block.is_some()
-                            || (matches!(
-                                self.faction,
-                                legatum_core::Faction::Byzantium
-                                    | legatum_core::Faction::Switzerland
-                            ) && self.difficulty == legatum_core::AiDifficulty::Hard
+                            || (self.difficulty == legatum_core::AiDifficulty::Hard
+                                && (self.decisions.no_obsolete_unit_buys > 0
+                                    || matches!(
+                                        self.faction,
+                                        legatum_core::Faction::Byzantium
+                                            | legatum_core::Faction::Switzerland
+                                    ))
                                 && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         {
                             continue;
@@ -667,7 +669,7 @@ impl Planner<'_> {
                     && self.view().tile(e.pos).is_some_and(|t| t.visible)
             })
             .collect();
-        targets.sort_by_key(|e| {
+        targets.sort_by_cached_key(|e| {
             (
                 std::cmp::Reverse(self.enemy_threat(e, e.hp)),
                 e.hp,
@@ -699,7 +701,12 @@ impl Planner<'_> {
                     && self.ranged_unit_clear(u, u.pos, e.pos)
             })
             .filter_map(|u| {
-                let f = forecast_attack_mode(&self.attack_view(), u.id, e.pos, AttackMode::Ranged)?;
+                let f = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    u.id,
+                    e.pos,
+                    AttackMode::Ranged,
+                )?;
                 (f.expected_damage_to_defender > 0).then_some((f.expected_damage_to_defender, u))
             })
             .collect();

@@ -72,6 +72,8 @@ for (const size of SIZES) {
       await expect(screen.locator('.hold-pips i')).toHaveCount(10);
       await expect(screen.locator('.hold-pips i.on')).toHaveCount(1);
       await expect(screen.getByTestId('hold-count')).toContainText('9 to go');
+      // The sentence under the headline and the win line say the hold's length; nothing beside the meter repeats it.
+      expect((await screen.innerText()).match(/\b10 turns\b/g)).toHaveLength(2);
       await expect(screen).toContainText('Below 10 VP at any turn end, the count goes back to zero.');
       await expect(screen).not.toContainText(/fastest|best way|should (attack|declare)/i);
       // Against a rival the one primary is Declare war while it is legal (rules 27, 2026-11-11); Return opens its confirmation.
@@ -109,6 +111,28 @@ for (const size of SIZES) {
       await expect(alarm(page)).toHaveCount(0);
     });
 
+    test('a hold that has ended, reopened from the report: what happened, in plain ink, and no count or rules', async ({ page }) => {
+      await load(page);
+      await stageHoldReport(page, []);
+      for (const [team, headline, fact, name] of [[3, 'The Swiss reached 10 VP', 'Their VP fell below 10.', 'rival'], [0, 'You reached 10 VP', 'Your VP fell below 10.', 'self']] as const) {
+        await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 10, target: 10, turnsNeeded: 10 } }), team);
+        const screen = page.getByRole('alertdialog', { name: headline });
+        await expect(screen).toBeVisible();
+        await expect(alarm(page)).toHaveAttribute('data-armed', '');
+        await expect(alarm(page)).toHaveClass(/hold-ended/);
+        await expect(screen.locator('.alarm-ribbon')).toHaveText('Hold ended');
+        await expect(screen).toContainText(fact);
+        await expect(screen).not.toContainText(/hold (it )?for|turn end|goes back to zero|turns held/i);
+        await expect(screen.getByRole('meter')).toHaveCount(0);
+        await expect(screen.getByRole('button', { name: 'Continue' })).toBeVisible();
+        await expect(screen.getByRole('button', { name: /^(Declare War|Join the coalition)/ })).toHaveCount(0);
+        await expectFits(page, /^See the race/);
+        await shot(page, `hold-ended-${name}`);
+        await page.keyboard.press('Escape');
+        await expect(alarm(page)).toHaveCount(0);
+      }
+    });
+
     test('an ally reaches its target: the ally variant says an Alliance does not share victory', async ({ page }) => {
       await load(page);
       await stageHoldReport(page, [holdStarted(1)], { holding: { team: 1, held: 1, needed: 10 } });
@@ -123,12 +147,12 @@ for (const size of SIZES) {
       await load(page);
       await stageHoldReport(page, [holdBroken(3)], { reportOpen: true });
       await expect(alarm(page)).toHaveCount(0);
-      const rivalLine = report(page).locator('.rline', { hasText: /hold on 10 VP was broken after 6 of 10 turns/ });
+      const rivalLine = report(page).locator('.rline', { hasText: /hold on 10 VP was broken after 6\sof\s10 turns/ });
       await expect(rivalLine).toHaveAttribute('data-tone', 'good');
       await expect(rivalLine.locator('.rm.good .rm-sign')).toHaveCount(1);
       await shot(page, 'hold-broken-rival');
       await stageHoldReport(page, [holdBroken(0)], { reportOpen: true });
-      const mine = report(page).locator('.rline', { hasText: /Your hold on 10 VP was broken after 6 of 10 turns/ });
+      const mine = report(page).locator('.rline', { hasText: /Your hold on 10 VP was broken after 6\sof\s10 turns/ });
       await expect(mine).toHaveAttribute('data-tone', 'bad');
       await expect(mine.locator('.rm.bad .rm-sign')).toHaveCount(1);
     });

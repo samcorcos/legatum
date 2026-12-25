@@ -67,24 +67,30 @@ const sameBuild = (choice: ProductionItem | null, item: ProductionItem): boolean
   || ((item.kind === 'Wonder' || item.kind === 'Building') && oncePerEmpire(item)
     && (choice.kind === 'Wonder' || choice.kind === 'Building') && choice.building === item.building));
 
-const a = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
+export const withArticle = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
+
+/** A city's reason when the building, or its upgrade, stands there. */
+export const ALREADY_BUILT = 'Already built';
+/** The one line for all of them. */
+export const ALL_HAVE_IT = 'Every city already has it';
 
 /** The core's reason, in the words the build list uses ("Needs a Library first"). */
 export function plainReason(reason: string): string {
   let m = /^Build in a city with (.+)$/.exec(reason);
-  if (m) return `Needs ${a(m[1])} first`;
+  if (m) return `Needs ${withArticle(m[1])} first`;
   m = /^Requires population (\d+) \(currently (\d+)\)$/.exec(reason);
   if (m) return `Needs population ${m[1]} (has ${m[2]})`;
   m = /^Requires (\d+) owned (.+) buildings \(currently (\d+)\)$/.exec(reason);
-  if (m) return `Needs ${m[1]} ${m[2]} buildings (you have ${m[3]})`;
+  if (m) return `Needs ${m[1]} ${m[2]}s (you have ${m[3]})`;
   m = /^Requires (.+)$/.exec(reason);
-  if (m) return `Needs ${a(m[1])} first`;
+  if (m) return `Needs ${withArticle(m[1])} first`;
+  if (/^The .+ already stands in this city$/.test(reason)) return ALREADY_BUILT;
   if (/already completed its world wonder/.test(reason)) return 'Your empire has already finished its world wonder';
   return reason;
 }
 
 /** What a listed build lacks: its own resource, or a working lower building in the city, which may lack a different one. */
-function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
+export function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
   const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
   if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
   return need ? `Needs ${need}` : 'Waits for supply';
@@ -185,13 +191,34 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
   return isGreatWork(w.item.building) || w.listedCost >= COSTLY_LISTED_COST;
 }
 
+/**
+ * A city's reason, said for every city, for those without the building when some city has it (`some`), or for the
+ * only one without it (`one`). A row's reason has no subject ("Needs a Bank first"); after "No city can build it now:"
+ * it gets one.
+ */
+function sharedReason(reason: string, some: boolean, one: boolean, supply: boolean): string {
+  // Supply and the count of a building are the empire's, not a city's.
+  if (/\(you have \d+\)$/.test(reason) || (supply && reason.startsWith('Needs '))) return reason.replace(/^Needs /, 'you need ');
+  if (one) return reason.replace(/^Needs /, 'it needs ').replace(/^[A-Z]/, (c) => c.toLowerCase());
+  // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
+  if (reason.startsWith('Its ')) return reason.replace(/^Its /, some ? 'their ' : 'every ');
+  if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
+  return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
+}
+
 export const turnsWord = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
 export interface WhereSummary {
   /** "Best city for this: Bern, done in 22 turns", or why this city cannot build it yet. */
   text: string;
   kind: 'fastest' | 'building' | 'none';
+  /** The reason the line gives, in a row's words ("Needs a Bank first"), when all that lack it share one; "Already built" when none lacks it. */
+  reason?: string;
 }
+
+/** The line gives every city's reason, or names the only city without the building and says why: a read-only list under it would only repeat it. */
+export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!line.reason
+  && (w.sites.every((s) => s.reason === line.reason) || w.sites.filter((s) => s.reason !== ALREADY_BUILT).length === 1);
 
 /**
  * The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. `why` false leaves
@@ -211,9 +238,18 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
   const best = tied ?? w.fastest;
   if (!best) {
     if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
-    // One city's reason is the answer only when every city shares it.
-    const reasons = [...new Set(w.sites.map((s) => s.reason))];
-    return { kind: 'none', text: `No city can build it now${reasons.length === 1 && reasons[0] ? `: ${reasons[0].charAt(0).toLowerCase()}${reasons[0].slice(1)}` : ''}` };
+    const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
+    if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT, reason: ALREADY_BUILT };
+    const some = without.length < w.sites.length;
+    // When only one city lacks it, the line is about that city.
+    const only = some && without.length === 1 ? without[0] : null;
+    const none = only ? `${only.cityId === here ? 'This city' : only.name} can't build it now`
+      : some ? "The cities without it can't build it now" : 'No city can build it now';
+    // One city's reason is the answer only when every city without the building shares it.
+    const reasons = [...new Set(without.map((s) => s.reason))];
+    const shared = reasons.length === 1 ? reasons[0] : null;
+    if (!shared) return { kind: 'none', text: none };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, some, !!only, without.every((s) => s.short))}`, reason: shared };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

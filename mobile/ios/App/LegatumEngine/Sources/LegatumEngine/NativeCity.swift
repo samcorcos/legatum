@@ -6,6 +6,8 @@ import SwiftUI
 
 struct CityPage: Decodable {
     let id: UInt32
+    /// Opened from the list of cities: closing the page goes back to it.
+    let fromList: Bool
     let name: String
     let capital: Bool
     let population: Int
@@ -92,8 +94,8 @@ struct TileRow: Decodable {
 extension NativeGame {
     func openCity(_ city: UInt32) { send(["m": "open_city", "city": Int(city)]) }
     func closePage() { send(["m": "close_page"]) }
-    func buyTile(_ city: UInt32, _ tile: HexPos) {
-        send(["m": "buy_tile", "city": Int(city), "tile": ["q": Int(tile.q), "r": Int(tile.r)]])
+    func buyTile(_ city: UInt32, _ tile: HexPos, on: Bool) {
+        send(["m": "buy_tile", "city": Int(city), "tile": ["q": Int(tile.q), "r": Int(tile.r)], "on": on])
     }
 }
 
@@ -112,40 +114,20 @@ struct CityPageView: View {
         _game = ObservedObject(wrappedValue: game)
     }
 
-    /// The production picker for this city, open: a page pushed over the city's.
-    private var picker: PickerSnapshot? {
-        guard let picker = snapshot.picker, !picker.isResearch, picker.city == page.id else { return nil }
-        return picker
-    }
-
     private var notice: String? { snapshot.notice ?? game.problem }
-
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-
-    var body: some View {
-        ZStack {
-            if let picker {
-                choose(picker)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-            } else {
-                city
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.22), value: picker != nil)
-    }
 
     /// The raze control, when this page's city is one you captured.
     private var raze: UnitOrderRaze? {
         snapshot.raze.flatMap { $0.city == page.id ? $0 : nil }
     }
 
-    private var city: some View {
+    var body: some View {
         PageFrame(
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
-            dismiss: .close,
-            onBack: { game.closePage() }
+            dismiss: page.fromList ? .back : .close,
+            // Names its city, so a double tap can't close the list behind it too.
+            onBack: { game.send(["m": "close_page", "city": Int(page.id)]) }
         ) {
             yields
             growth
@@ -179,24 +161,6 @@ struct CityPageView: View {
                 .buttonStyle(AtlasButtonStyle(filled: true))
                 .advisorRing(game.ringed == "changeProduction")
                 .disabled(game.busy || snapshot.finished)
-            }
-        }
-    }
-
-    /// The production picker as a page of its own: back returns to the city, a choice builds and returns.
-    private func choose(_ picker: PickerSnapshot) -> some View {
-        AdvisedRowReveal(game: game) {
-            PageFrame(title: "Choose what \(page.name) builds", onBack: { game.closePicker() }) {
-                if let notice {
-                    Text(notice)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                PickerList(picker: picker, game: game)
-                    .rowGroup()
-            } dock: {
-                EmptyView()
             }
         }
     }
@@ -374,7 +338,7 @@ struct CityPageView: View {
     private func tileRow(_ row: TileRow) -> some View {
         let short = row.short != nil && !row.queued
         return Button {
-            game.buyTile(page.id, row.tile)
+            game.buyTile(page.id, row.tile, on: !row.queued)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {

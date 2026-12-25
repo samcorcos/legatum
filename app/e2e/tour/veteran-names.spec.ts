@@ -58,7 +58,7 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
     await shot(page, size, '02-named-on-map');
     // The upper ribbon would cover its neighbour, so it waits; selecting that veteran shows its name.
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), named.id);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(900);
     await page.mouse.move(20, 25);
     await shot(page, size, '02b-named-selected');
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));

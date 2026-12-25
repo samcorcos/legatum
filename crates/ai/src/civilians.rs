@@ -69,9 +69,26 @@ pub(crate) fn trace_settler<R>(
 /// empty land, impassable known terrain and spacing from known cities still rule centers out.
 pub(crate) fn unexplained_border_risks(view: &legatum_core::PlayerView) -> Vec<bool> {
     use legatum_core::data::CITY_WORK_RADIUS;
+    let n = view.tiles.len();
+    let has_foreign = view
+        .tiles
+        .iter()
+        .any(|t| t.visible && t.owner.is_some_and(|o| o != view.me));
+    if !has_foreign {
+        return vec![false; n];
+    }
     let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
     let hex_at = |i: usize| Hex::from_offset(i as i32 % view.width, i as i32 / view.width);
-    let mut centers = vec![false; view.tiles.len()];
+    let mut near_city = vec![false; n];
+    for c in &view.cities {
+        for h in c.pos.within_iter(gap) {
+            if let Some(j) = view.index(h) {
+                near_city[j] = true;
+            }
+        }
+    }
+    let mut centers = vec![false; n];
+    let mut any_center = false;
     for (i, tile) in view.tiles.iter().enumerate() {
         let Some(owner) = tile.owner.filter(|&o| tile.visible && o != view.me) else {
             continue;
@@ -84,25 +101,31 @@ pub(crate) fn unexplained_border_risks(view: &legatum_core::PlayerView) -> Vec<b
         {
             continue;
         }
-        for center in pos.within(CITY_WORK_RADIUS) {
+        for center in pos.within_iter(CITY_WORK_RADIUS) {
             let Some(j) = view.index(center) else {
                 continue;
             };
+            if centers[j] || near_city[j] {
+                continue;
+            }
             let possible = &view.tiles[j];
             if !possible.visible
                 && possible
                     .terrain
                     .is_none_or(|t| t.is_land() && t.move_cost().is_some())
-                && view.cities.iter().all(|c| c.pos.distance(center) > gap)
             {
                 centers[j] = true;
+                any_center = true;
             }
         }
     }
-    let mut risks = vec![false; view.tiles.len()];
+    let mut risks = vec![false; n];
+    if !any_center {
+        return risks;
+    }
     for (i, possible) in centers.into_iter().enumerate() {
         if possible {
-            for site in hex_at(i).within(gap) {
+            for site in hex_at(i).within_iter(gap) {
                 if let Some(j) = view.index(site) {
                     risks[j] = true;
                 }
@@ -250,8 +273,7 @@ impl Planner<'_> {
 
     fn wartime_border_near_route(&self, path: &[Hex]) -> bool {
         path.iter().any(|step| {
-            step.within(THREAT_RADIUS)
-                .into_iter()
+            step.within_iter(THREAT_RADIUS)
                 .any(|near| self.enemy_war_tile(near))
         })
     }
@@ -893,8 +915,13 @@ impl Planner<'_> {
             settler_note(s.id, || "found here: failed last turn".into());
             return None;
         }
-        let Some(site) = legatum_core::settlement::settlement_site(v, s, &self.settle_targets, h)
-        else {
+        let Some(site) = legatum_core::settlement::settlement_site_with_basics(
+            v,
+            self.ctx.site_score.basics(),
+            s,
+            h,
+            false,
+        ) else {
             settler_note(s.id, || "found here: not a known legal site".into());
             return None;
         };
@@ -924,7 +951,9 @@ impl Planner<'_> {
         }
         // As in `choose_site`: the Iron and Coal the site claims, and its first ring.
         let score = self.india_site_value(h, site.score)
-            + 3 * crate::supply_value::site_gain(v, h) * self.decisions.supply_value_percent / 100;
+            + 3 * crate::supply_value::site_gain_cached(v, &self.supply_demand, h)
+                * self.decisions.supply_value_percent
+                / 100;
         let score = self.peace_army_site_score(h, score);
         let value = score * self.settlement_productivity(h) / 100;
         let loss = self.fresh_city_loss(h);
@@ -1183,15 +1212,14 @@ impl Planner<'_> {
         let v = self.view();
         let gap = v.rule_experiments.min_city_gap(v.faction_of(self.ctx.me));
         path.iter().any(|step| {
-            step.within(legatum_core::data::UNIT_SIGHT)
-                .into_iter()
+            step.within_iter(legatum_core::data::UNIT_SIGHT)
                 .filter(|border| {
                     v.tile(*border).is_some_and(|tile| {
                         tile.explored && tile.owner.is_some_and(|owner| owner != self.ctx.me)
                     })
                 })
                 .any(|border| {
-                    border.within(BORDER_RADIUS).into_iter().any(|center| {
+                    border.within_iter(BORDER_RADIUS).any(|center| {
                         center.distance(site) <= gap
                             && v.tile(center).is_some_and(|tile| {
                                 !tile.visible
@@ -1235,9 +1263,9 @@ impl Planner<'_> {
                 })
             })
         });
-        let danger_nearby = s.pos.within(s.max_moves).iter().any(|h| {
+        let danger_nearby = s.pos.within_iter(s.max_moves).any(|h| {
             self.view()
-                .index(*h)
+                .index(h)
                 .is_some_and(|i| self.ctx.settler_danger[i])
         });
         if !danger_nearby && let Some(path) = ordinary.filter(|path| path.iter().all(|h| safe(*h)))
@@ -1386,8 +1414,7 @@ impl Planner<'_> {
         }
         let borders: Vec<_> = s
             .pos
-            .within(2)
-            .into_iter()
+            .within_iter(2)
             .filter(|h| {
                 self.view()
                     .tile(*h)
@@ -1634,7 +1661,7 @@ impl Planner<'_> {
             )
         };
         for mut site in candidates {
-            let site_option = format!("unit={:?} site={:?}", s.id, site.pos);
+            let site_option = || format!("unit={:?} site={:?}", s.id, site.pos);
             if site.border_risk
                 && self
                     .view()
@@ -1643,7 +1670,7 @@ impl Planner<'_> {
             {
                 if self.decision_trace.is_some() {
                     let mut row =
-                        crate::DecisionOption::new("settler_site", site_option, "gated_out");
+                        crate::DecisionOption::new("settler_site", site_option(), "gated_out");
                     row.gate = Some("unexplained border risk".into());
                     self.note_option(row);
                 }
@@ -1652,7 +1679,7 @@ impl Planner<'_> {
             let Some(turns) = site.travel_turns else {
                 if self.decision_trace.is_some() {
                     let mut row =
-                        crate::DecisionOption::new("settler_site", site_option, "gated_out");
+                        crate::DecisionOption::new("settler_site", site_option(), "gated_out");
                     row.gate = Some("no route".into());
                     self.note_option(row);
                 }
@@ -1665,7 +1692,7 @@ impl Planner<'_> {
             // Iron and Coal this site would claim are worth the Forges and Factories their
             // supply would put to work, at the site score's 3 points per Production.
             site.score += 3
-                * crate::supply_value::site_gain(self.view(), site.pos)
+                * crate::supply_value::site_gain_cached(self.view(), &self.supply_demand, site.pos)
                 * self.decisions.supply_value_percent
                 / 100;
             let h = site.pos;
@@ -1714,7 +1741,7 @@ impl Planner<'_> {
             if let Some(why) = blocked {
                 if self.decision_trace.is_some() {
                     let mut row =
-                        crate::DecisionOption::new("settler_site", site_option, "gated_out");
+                        crate::DecisionOption::new("settler_site", site_option(), "gated_out");
                     row.gate = Some(why.into());
                     self.note_option(row);
                 }
@@ -1739,7 +1766,7 @@ impl Planner<'_> {
             if s.goto == Some(h) && Self::stuck(s) {
                 if self.decision_trace.is_some() {
                     let mut row =
-                        crate::DecisionOption::new("settler_site", site_option, "gated_out");
+                        crate::DecisionOption::new("settler_site", site_option(), "gated_out");
                     row.gate = Some("stuck on current route".into());
                     self.note_option(row);
                 }
@@ -1774,7 +1801,7 @@ impl Planner<'_> {
             if !preferred {
                 if self.decision_trace.is_some() {
                     let mut row =
-                        crate::DecisionOption::new("settler_site", site_option, "gated_out");
+                        crate::DecisionOption::new("settler_site", site_option(), "gated_out");
                     row.gate = Some(format!(
                         "site score below {} or nearest city beyond {} (fallback considered separately)",
                         self.decisions.settler_min_site_score,
@@ -1856,8 +1883,11 @@ impl Planner<'_> {
                 *candidate = Some((value, h));
             }
             if self.decision_trace.is_some() {
-                let mut row =
-                    crate::DecisionOption::new("settler_site", site_option, "considered_rejected");
+                let mut row = crate::DecisionOption::new(
+                    "settler_site",
+                    site_option(),
+                    "considered_rejected",
+                );
                 row.score = Some(value);
                 self.note_option(row);
             }
@@ -2012,45 +2042,78 @@ impl Planner<'_> {
     /// A settler walking away from such a border forgets it, the site looks legal again and
     /// it turns back; near the site it sees the border and turns away. Apply the same
     /// inference to remembered foreign borders that no known city explains.
-    pub(crate) fn remembered_border_risks(&self) -> Vec<bool> {
-        use legatum_core::data::CITY_WORK_RADIUS as BORDER_RADIUS;
-        let v = self.view();
-        let mut risks = vec![false; v.tiles.len()];
-        for (i, tile) in v.tiles.iter().enumerate() {
-            if tile.visible || !tile.explored || !tile.owner.is_some_and(|o| o != self.ctx.me) {
-                continue;
-            }
-            let pos = self.ctx.hex_at(i);
-            if v.cities
+    pub(crate) fn remembered_border_risks(&self) -> &[bool] {
+        self.remembered_border_risks_memo.get_or_init(|| {
+            use legatum_core::data::CITY_WORK_RADIUS as BORDER_RADIUS;
+            let v = self.view();
+            let n = v.tiles.len();
+            let has_remembered = v
+                .tiles
                 .iter()
-                .any(|c| c.pos.distance(pos) <= BORDER_RADIUS)
-            {
-                continue;
+                .any(|t| !t.visible && t.explored && t.owner.is_some_and(|o| o != self.ctx.me));
+            if !has_remembered {
+                return vec![false; n];
             }
-            for center in pos.within(BORDER_RADIUS) {
-                let Some(j) = v.index(center) else { continue };
-                let t = &v.tiles[j];
-                // Cities are remembered once seen: an explored tile without one is no
-                // center. Only never-explored land can hide the city behind a border.
-                if t.explored
-                    || !t
-                        .terrain
-                        .is_none_or(|t| t.is_land() && t.move_cost().is_some())
-                    || v.cities.iter().any(|c| {
-                        c.pos.distance(center)
-                            <= v.rule_experiments.min_city_gap(v.faction_of(v.me))
-                    })
-                {
-                    continue;
-                }
-                for site in center.within(v.rule_experiments.min_city_gap(v.faction_of(v.me))) {
-                    if let Some(k) = v.index(site) {
-                        risks[k] = true;
+            let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
+            let mut near_border = vec![false; n];
+            let mut near_gap = vec![false; n];
+            for c in &v.cities {
+                for h in c.pos.within_iter(BORDER_RADIUS.max(gap)) {
+                    let Some(idx) = v.index(h) else { continue };
+                    let d = c.pos.distance(h);
+                    if d <= BORDER_RADIUS {
+                        near_border[idx] = true;
+                    }
+                    if d <= gap {
+                        near_gap[idx] = true;
                     }
                 }
             }
-        }
-        risks
+            let mut centers = vec![false; n];
+            let mut any_center = false;
+            for (i, tile) in v.tiles.iter().enumerate() {
+                if tile.visible
+                    || !tile.explored
+                    || near_border[i]
+                    || !tile.owner.is_some_and(|o| o != self.ctx.me)
+                {
+                    continue;
+                }
+                let pos = self.ctx.hex_at(i);
+                for center in pos.within_iter(BORDER_RADIUS) {
+                    let Some(j) = v.index(center) else { continue };
+                    if centers[j] || near_gap[j] {
+                        continue;
+                    }
+                    let t = &v.tiles[j];
+                    // Cities are remembered once seen: an explored tile without one is no
+                    // center. Only never-explored land can hide the city behind a border.
+                    if t.explored
+                        || !t
+                            .terrain
+                            .is_none_or(|t| t.is_land() && t.move_cost().is_some())
+                    {
+                        continue;
+                    }
+                    centers[j] = true;
+                    any_center = true;
+                }
+            }
+            let mut risks = vec![false; n];
+            if !any_center {
+                return risks;
+            }
+            for (j, possible) in centers.into_iter().enumerate() {
+                if possible {
+                    for site in self.ctx.hex_at(j).within_iter(gap) {
+                        if let Some(k) = v.index(site) {
+                            risks[k] = true;
+                        }
+                    }
+                }
+            }
+            risks
+        })
     }
 
     pub fn plan_scouts(&mut self) {
@@ -2196,23 +2259,26 @@ impl Planner<'_> {
         };
         if let Some(target) = border
             .iter()
-            .flat_map(|b| b.within(2).into_iter().map(move |h| (*b, h)))
-            .filter(|(b, h)| h.distance(*b) >= 1 && *h != scout.pos && safe_spot(*h))
+            .flat_map(|b| b.within_iter(2).map(move |h| (*b, h)))
             .filter_map(|(b, h)| {
+                if h.distance(b) < 1 || h == scout.pos {
+                    return None;
+                }
                 let unseen = h
-                    .within(2)
-                    .into_iter()
+                    .within_iter(2)
                     .filter(|near| v.tile(*near).is_some_and(|t| !t.explored))
                     .count() as i32;
-                (unseen > 0).then_some((h, unseen * 20 - h.distance(b) * 5 - scout.pos.distance(h)))
+                if unseen <= 0 || !safe_spot(h) {
+                    return None;
+                }
+                Some((h, unseen * 20 - h.distance(b) * 5 - scout.pos.distance(h)))
             })
             .max_by_key(|(h, score)| (*score, *h))
             .map(|(h, _)| h)
         {
             return Some(target);
         }
-        at.within(5)
-            .into_iter()
+        at.within_iter(5)
             .filter(|h| {
                 v.tile(*h).is_some_and(|t| {
                     t.terrain.and_then(|t| t.move_cost()).is_some()
@@ -2222,8 +2288,7 @@ impl Planner<'_> {
             })
             .filter_map(|h| {
                 let unexplored = h
-                    .within(2)
-                    .into_iter()
+                    .within_iter(2)
                     .filter(|near| v.tile(*near).is_some_and(|t| !t.explored))
                     .count() as i32;
                 (unexplored > 0).then_some((h, unexplored))
@@ -2306,8 +2371,7 @@ impl Planner<'_> {
     fn post_sentry_at(&mut self, s: &UnitView, target: Hex, home: Hex) {
         let v = self.view();
         let post = target
-            .within(SENTRY_RADIUS)
-            .into_iter()
+            .within_iter(SENTRY_RADIUS)
             .filter(|h| {
                 v.tile(*h).is_some_and(|t| {
                     t.explored
@@ -2515,8 +2579,7 @@ impl ValueFrontier {
                 .unwrap_or(self.reach)
         };
         let info: i32 = h
-            .within(legatum_core::data::UNIT_SIGHT)
-            .into_iter()
+            .within_iter(legatum_core::data::UNIT_SIGHT)
             .filter(|n| p.view().tile(*n).is_some_and(|t| !t.explored))
             .map(|n| {
                 3 + if self.near {

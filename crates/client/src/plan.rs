@@ -109,12 +109,19 @@ pub fn queue_after_build(
             )
             .collect();
     }
-    let unique = matches!(
-        item,
-        ProductionItem::Building { .. } | ProductionItem::Improvement { .. }
-    );
+    // A wonder is one build on any of its tiles.
+    let copy = |q: &ProductionItem| match (item, *q) {
+        (ProductionItem::Building { .. } | ProductionItem::Improvement { .. }, _) => *q == item,
+        (
+            ProductionItem::Wonder { building, .. },
+            ProductionItem::Wonder {
+                building: queued, ..
+            },
+        ) => building == queued,
+        _ => false,
+    };
     std::iter::once(item)
-        .chain(rest.iter().copied().filter(|q| !unique || *q != item))
+        .chain(rest.iter().copied().filter(|q| !copy(q)))
         .collect()
 }
 
@@ -235,12 +242,14 @@ impl Plan {
         })
     }
 
-    /// TS `toggleBuyTile`: buy `tile` this turn, or cancel it when it is the one queued. The city's
-    /// one purchase a turn: any other purchase there is dropped.
-    pub fn toggle_buy_tile(&mut self, city: CityId, tile: Hex) {
-        let same = self.buy_tile(city) == Some(tile);
+    /// Buy `tile` this turn (`on`), or cancel it (TS `toggleBuyTile`). The city's one purchase a turn: buying drops
+    /// any other purchase there. Nothing when it already is so.
+    pub fn set_buy_tile(&mut self, city: CityId, tile: Hex, on: bool) {
+        if on == (self.buy_tile(city) == Some(tile)) {
+            return;
+        }
         self.orders.retain(|o| !is_purchase(o, city));
-        if !same {
+        if on {
             self.orders.push(Order::BuyTile { city, tile });
         }
     }
@@ -428,6 +437,19 @@ fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
     }
 }
 
+/// Whether another of your cities makes or queues a world wonder: the core takes one in an empire at a time.
+pub fn wonder_elsewhere(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
+    view.cities
+        .iter()
+        .filter(|c| c.owner == view.me && c.id != city)
+        .filter_map(|c| Some((c.id, c.detail.as_ref()?)))
+        .any(|(id, d)| {
+            production_queue(orders, id, d.producing, &d.production_queue)
+                .iter()
+                .any(|q| legatum_core::data::is_great_work_item(*q))
+        })
+}
+
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
 /// choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, promotions, the treasury,
@@ -442,11 +464,14 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     if view.finished || !alive {
         return Vec::new();
     }
+    // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
+    let tomb = crate::empire_lists::tomb_on(view, orders);
     let mut cities: Vec<&legatum_core::view::CityView> = view
         .cities
         .iter()
         .filter(|c| {
-            c.owner == view.me
+            !tomb
+                && c.owner == view.me
                 && c.occupation_lock.is_none()
                 && c.detail.as_ref().is_some_and(|d| {
                     !automated(view, c.id, orders)

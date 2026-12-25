@@ -13,7 +13,7 @@ use legatum_core::diplomacy::{
 };
 use legatum_core::resources::Resource;
 use legatum_core::view::PlayerView;
-use legatum_core::{Order, PlayerId, TeamId};
+use legatum_core::{Faction, Order, PlayerId, TeamId};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -127,6 +127,8 @@ pub struct AddChip {
 #[derive(Debug, Serialize)]
 pub struct Side {
     pub title: String,
+    /// Whose portraits stand beside the title: you, or each empire of their team.
+    pub factions: Vec<Faction>,
     pub terms: Vec<Term>,
     pub note: Option<String>,
     pub add: Vec<AddChip>,
@@ -578,6 +580,18 @@ fn sides(
             } else {
                 format!("{they} give")
             },
+            factions: view
+                .players
+                .iter()
+                .filter(|p| {
+                    if mine {
+                        p.id == view.me
+                    } else {
+                        p.team == d.team && p.alive
+                    }
+                })
+                .map(|p| p.faction)
+                .collect(),
             terms,
             note: (mine && gold_both).then(|| {
                 format!(

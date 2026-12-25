@@ -207,8 +207,7 @@ impl Planner<'_> {
                     continue;
                 }
                 let post = target
-                    .within(WATCH_POST_MAX)
-                    .into_iter()
+                    .within_iter(WATCH_POST_MAX)
                     .filter(|h| h.distance(target) >= WATCH_POST_MIN)
                     .filter(|h| self.ctx.move_cost(*h).is_some() && self.free_tile_for(u, *h))
                     .filter(|h| self.ctx.reachable(u.pos, *h))

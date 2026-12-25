@@ -274,7 +274,8 @@ struct TeammatePageView: View {
     private var canGive: Bool { page.queued == 0 && page.free >= 1 }
 
     var body: some View {
-        PageFrame(title: page.name, kicker: "Your teammate", dismiss: .back, onBack: { game.openRivals() }) {
+        PageFrame(title: page.name, kicker: "Your teammate", dismiss: .back, answers: canGive ? "give" : "back",
+                  onBack: { game.openRivals() }) {
             PeopleBanner(faction: page.faction, fades: true)
                 .padding([.horizontal, .top], -16)
                 .padding(.bottom, -24)
@@ -360,7 +361,7 @@ struct TeammatePageView: View {
 
 /// An Age card's Pay page (the web phone's Pay plate): what you pay with your own numbers, what you get, a Triumph's
 /// veterans to choose (a checkmark on each one chosen), the exposure in one line, and Pay with the price on it.
-/// Paid when the turn ends: its row in the queued strip has the ×.
+/// Paid when the turn ends: its row in This turn has the ×.
 struct AgePayPageView: View {
     let page: AgePayInfo
     let snapshot: Snapshot

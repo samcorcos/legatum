@@ -8,7 +8,7 @@ export type MenuRowId =
 export type MoreRowId = 'load' | 'history';
 /** The older dialogs a row opens (increment 8 rebuilds them as pages). */
 export type MenuDialog = 'settings' | 'account' | 'earlier';
-export type SyncState = 'syncing' | 'offline' | string;
+export type SyncState = 'syncing' | 'offline' | 'refused' | string;
 
 export interface MenuContext {
   /** The game's client: on this device (`wasm`) or online (`remote`). */
@@ -18,6 +18,8 @@ export interface MenuContext {
   turn: number | undefined;
   /** Watching every empire at once: no Cities of your own, and Research is reached from here. */
   godView: boolean;
+  /** Watching an AI vs AI game: it is not saved, so it has no earlier turns. */
+  watching?: boolean;
   /** Accounts exist in this build (sign in to sync saves). */
   accounts: boolean;
   /** A hosted game listed under a public name. */
@@ -39,7 +41,7 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   rows.push('guide');
   rows.push(c.godView ? 'research' : 'cities');
   // Going back is for games on this screen only: an online game's host would rewind everyone.
-  if (c.kind === 'wasm' && c.turn !== undefined && c.turn > 1) rows.push('earlier');
+  if (c.kind === 'wasm' && !c.watching && c.turn !== undefined && c.turn > 1) rows.push('earlier');
   if (local) rows.push('save');
   if (!local && c.hostHere) rows.push('saveHosted');
   if (!local && c.hostHere && c.listed) rows.push('listed');
@@ -48,11 +50,18 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   return { rows, more };
 }
 
-/** The head's last line: how the game is kept. `owned`: the open game is one the signed-in account syncs. */
-export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn: boolean, owned: boolean, sync: SyncState): string {
-  if (kind === 'remote') return hostHere ? 'Online · you host it: keep the game open' : 'Online · the host keeps the game';
+/** The head's last line for an online game. `connection`: how it stands, from `connectionWord`. */
+export const onlineLine = (connection: string, hostHere: boolean): string =>
+  `${connection} · ${hostHere ? 'you host it: keep the game open' : 'the host keeps the game'}`;
+
+/** The head's last line for a watched AI vs AI game, in the Guide's words. */
+export const WATCHED_LINE = 'Not saved automatically';
+
+/** The head's last line for a game on this device: how it is kept. `owned`: the open game is one the signed-in account syncs. */
+export function keptLine(signedIn: boolean, owned: boolean, sync: SyncState): string {
   if (!signedIn) return 'Saved each turn';
   if (!owned) return 'Saved each turn · not synced';
+  // 'refused' and 'unsent' (the server answered) are not offline, and may be about another game: the plain line.
   if (sync === 'offline') return 'Saved each turn · offline';
   // "Synced" only once a sync has worked: signed in but idle has synced nothing yet.
   return sync === 'synced' ? 'Saved and synced each turn' : 'Saved each turn';
@@ -61,5 +70,5 @@ export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn:
 /** The account row: Sign in, or Account with how syncing is going. Not "Synced" while the open game is in no account (`owned`, as in `keptLine`). */
 export function accountRow(signedIn: boolean, owned: boolean, sync: SyncState): { label: string; sub: string | null } {
   if (!signedIn) return { label: 'Sign in', sub: null };
-  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : owned && sync === 'synced' ? 'Synced' : null };
+  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : sync === 'refused' ? 'Could not refresh' : sync === 'unsent' ? 'Could not sync' : owned && sync === 'synced' ? 'Synced' : null };
 }

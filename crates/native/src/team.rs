@@ -32,7 +32,7 @@ pub(super) enum TeamRequest {
     /// Give Gold to a teammate, or to a rival empire's member a gift can reach; a second gift to them adds to the
     /// first, so one order (and one row with its ×) stands for both.
     GiveGoldTo { to: PlayerId, amount: i32 },
-    /// Drop this turn's gifts to `to` (its row in the queued strip).
+    /// Drop this turn's gifts to `to` (its row in This turn).
     CancelGiftTo { to: PlayerId },
     /// The Pay page of the Age `era`'s card (from the Rivals page, or a Triumph's score check).
     OpenAgePay { era: u8 },
@@ -276,7 +276,7 @@ fn gift_words(view: &PlayerView, orders: &[Order], to: PlayerId) -> String {
 }
 
 /// A queued gift in words, in the present tense until the turn ends: "Giving 50 Gold to the Mongols" (the Gold that
-/// arrives; "Giving 0 of 120 Gold …" when none does), the title of its row in the queued strip and of its ×.
+/// arrives; "Giving 0 of 120 Gold …" when none does), the title of its row in This turn and of its ×.
 pub(super) fn gift_title(view: &PlayerView, orders: &[Order], to: PlayerId) -> String {
     format!(
         "Giving {} Gold to {}",
@@ -546,7 +546,6 @@ impl ClientSession {
                 self.plan
                     .orders
                     .retain(|o| !matches!(o, Order::GiveGold { to: t, .. } if *t == to));
-                self.close_empty_queue();
             }
             TeamRequest::OpenAgePay { era } => {
                 let cards = age_cards(&self.view, &self.plan.orders);
@@ -591,7 +590,7 @@ impl ClientSession {
                 let era = card.era;
                 self.edit_plan(|plan, _| plan.orders = pay_age_card(&plan.orders, era, units))?;
                 if self.notice.is_none() {
-                    // Paid when the turn ends: its row in the queued strip has the ×.
+                    // Paid when the turn ends: its row in This turn has the ×.
                     self.page = self.team.pay_from_race.then_some(Page::Rivals);
                     self.team.picked.clear();
                 }
@@ -678,7 +677,8 @@ mod tests {
             .unwrap()
             .id;
         let snap = call(&mut s, json!({ "m": "open_production", "city": city }));
-        let Some(super::super::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+        let Some(super::super::production_page::ProductionPage { rows, .. }) = snap.production_page
+        else {
             panic!("the production picker");
         };
         let item = rows
@@ -693,9 +693,23 @@ mod tests {
         (s, city, item)
     }
 
+    /// A queued gift changes `place`, so taps that give or take back an order wait: a quick second tap on Give must not
+    /// take the Gold back (`TapGuard.swift`).
+    #[test]
+    fn a_queued_gift_changes_the_place() {
+        let (mut s, _, _) = team_game(500);
+        let open = call(&mut s, json!({ "m": "open_teammate", "player": 1 })).place;
+        let give = json!({ "m": "give_gold_to", "to": 1, "amount": 10 });
+        let given = call(&mut s, give);
+        assert_eq!(super::gift_queued(&given.orders, PlayerId(1)), 10);
+        assert_ne!(given.place, open);
+        let back = call(&mut s, json!({ "m": "cancel_gift_to", "to": 1 })).place;
+        assert_eq!(back, open);
+    }
+
     /// Purchases are paid before gifts (`gifts::apply_gifts`): with a purchase queued, the teammate's page offers
     /// only the Gold left after it and refuses more, and a gift queued first says how much of it arrives, on the page
-    /// and in the queued strip.
+    /// and in This turn.
     #[test]
     fn a_teammates_page_counts_the_purchases_paid_first() {
         let mate = PlayerId(1);
@@ -703,7 +717,7 @@ mod tests {
         let (mut rich, city, item) = team_game(5_000);
         let snap = call(
             &mut rich,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         let price = legatum_client::purchase::spent_elsewhere(&rich.view, &snap.orders, None);
         assert!(price > 10, "a unit costs Gold: {price}");
@@ -716,7 +730,7 @@ mod tests {
         );
         let snap = call(
             &mut s,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         assert!(
             snap.orders
@@ -735,12 +749,11 @@ mod tests {
             Some("Giving 4 of 10 Gold to Egypt: your purchases are paid first.")
         );
         assert!(
-            snap.economy
-                .strip
+            s.queued_traces()
                 .iter()
                 .any(|r| r.title == "Giving 4 Gold to Egypt"),
             "the strip shows what arrives: {:?}",
-            snap.economy.strip
+            s.queued_traces()
         );
         let refused = call(
             &mut s,
@@ -858,12 +871,11 @@ mod tests {
         // Opened from the score check, it goes back to the map; the strip holds the payment with its ×.
         assert!(paid.team.age_pay.is_none() && paid.rivals.is_none());
         assert!(
-            paid.economy
-                .strip
+            s.queued_traces()
                 .iter()
                 .any(|r| r.title == "Paying Triumph at turn end"),
             "{:?}",
-            paid.economy.strip
+            s.queued_traces()
         );
     }
 
@@ -961,12 +973,11 @@ mod tests {
             page.queued_line.as_deref(),
             Some("Giving 4 of 10 Gold to Egypt: your Age card is paid first.")
         );
-        let row = snap
-            .economy
-            .strip
-            .iter()
+        let row = s
+            .queued_traces()
+            .into_iter()
             .find(|r| r.title == "Giving 4 Gold to Egypt")
-            .unwrap_or_else(|| panic!("the strip shows what arrives: {:?}", snap.economy.strip));
+            .unwrap_or_else(|| panic!("the strip shows what arrives: {:?}", s.queued_traces()));
         assert_eq!(row.line.as_deref(), Some("\u{2212}4 Gold"));
         let refused = call(
             &mut s,
@@ -991,12 +1002,11 @@ mod tests {
             snap.team.teammate.unwrap().queued_line.as_deref(),
             Some("Giving 0 of 10 Gold to Egypt: your purchases and Age card are paid first.")
         );
-        let row = snap
-            .economy
-            .strip
-            .iter()
+        let row = s
+            .queued_traces()
+            .into_iter()
             .find(|r| r.title == "Giving 0 of 10 Gold to Egypt")
-            .unwrap_or_else(|| panic!("{:?}", snap.economy.strip));
+            .unwrap_or_else(|| panic!("{:?}", s.queued_traces()));
         assert_eq!(
             row.line.as_deref(),
             Some("Purchases and Age card are paid first")

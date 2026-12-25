@@ -20,7 +20,7 @@ import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { DecadenceNote } from './DecadenceNote';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
-import { connectionTip, connectionWord } from '../connectionWords';
+import { connectionTip, connectionWord, retrying } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
@@ -42,30 +42,48 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
  */
 const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
 
-function fitsTopBar(bar: HTMLElement) {
+const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
+  key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
+}));
+
+function fitTopBar(bar: HTMLElement) {
+  // Labels can expand on a shorter queue even if the header never resized.
+  if (bar.dataset.compact !== '') bar.dataset.compact = '';
   const stats = bar.querySelector<HTMLElement>('.tb-stats');
-  if (stats && stats.scrollWidth > stats.clientWidth + 1) return false;
-  return [...bar.querySelectorAll<HTMLElement>('.research-chip b, .research-chip-plan > span')].every((e) => e.scrollWidth <= e.clientWidth);
+  const research = [...bar.querySelectorAll<HTMLElement>('.research-chip b, .research-chip-plan > span')];
+  const fits = () => (!stats || stats.scrollWidth <= stats.clientWidth + 1)
+    && research.every((e) => e.scrollWidth <= e.clientWidth);
+  for (const { key, value } of compactSteps) {
+    // These three CSS steps affect only optional readouts. Keep their
+    // tokens in the next prefix, without invalidating style for absent text.
+    if ((key === 'tomb' && !bar.querySelector('.tomb-readout')) ||
+        (key === 'warning' && !bar.querySelector('.gold-warning')) ||
+        (key === 'hoard' && !bar.querySelector('.gold-hoard-readout'))) continue;
+    if (fits()) return;
+    bar.dataset.compact = value;
+  }
 }
 
-function useTopBarCompaction(ref: RefObject<HTMLElement | null>) {
-  // After every render: the content decides how much room is needed.
+function useTopBarCompaction(ref: RefObject<HTMLElement | null>, visible: boolean) {
+  // Fit every content change before paint. Resize and font notifications
+  // stay attached to the same header until it disappears.
+  useLayoutEffect(() => {
+    if (ref.current) fitTopBar(ref.current);
+  });
+
   useLayoutEffect(() => {
     const bar = ref.current;
-    if (!bar) return;
-    const fit = () => {
-      let steps = 0;
-      bar.dataset.compact = '';
-      while (!fitsTopBar(bar) && steps < TOP_BAR_COMPACTION.length) bar.dataset.compact = TOP_BAR_COMPACTION.slice(0, ++steps).join(' ');
+    if (!visible || !bar) return;
+    const fit = () => { if (ref.current === bar) fitTopBar(bar); };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(bar);
+    const fonts = document.fonts;
+    fonts?.addEventListener('loadingdone', fit);
+    return () => {
+      observer?.disconnect();
+      fonts?.removeEventListener('loadingdone', fit);
     };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(bar);
-    let live = true;
-    document.fonts?.ready.then(() => { if (live) fit(); });
-    return () => { live = false; observer.disconnect(); };
-  });
+  }, [ref, visible]);
 }
 
 export function TopBar() {
@@ -78,7 +96,7 @@ export function TopBar() {
   const set = useGame((s) => s.set);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const bar = useRef<HTMLElement>(null);
-  useTopBarCompaction(bar);
+  useTopBarCompaction(bar, !!view);
   if (!view) return null;
   const spectatorFullMap = !observer.active && spectator.unlocked && spectator.perspective === 'god';
   const spectatorEmpire = !observer.active && spectator.unlocked && spectator.perspective !== 'god';
@@ -204,8 +222,8 @@ export function TopBar() {
       <div className="tb-right">
         {net && (
           <Tip content={connectionTip(net)} className={`net ${net.conn}`}>
-            <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            <span className="net-word">{connectionWord(net.conn)}</span>
+            <span className={`conn-dot ${net.conn === 'open' ? 'on' : retrying(net) ? 'warn retrying' : 'warn'}`} />
+            <span className="net-word">{connectionWord(net)}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}

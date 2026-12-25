@@ -10,9 +10,10 @@ import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/m
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
 import { canKeepPlaying, endTurn, gameWonReason, outcomeFor } from '../../gameOutcome';
-import { pluralPeople } from '../../plural';
+import { pluralName, upperFirst } from '../../plural';
 import { postGame } from '../../postgame';
 import { hostingHere } from '../../remote';
+import { withThe } from '../../resources';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
 import { HOLD_TURNS } from '../../victoryHold';
 import { buildTracks } from '../../vp';
@@ -76,8 +77,9 @@ export default function EndGamePlate() {
   const canContinue = canKeepPlaying(view, client, { observer: watching, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
   // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
   const winnerName = o.winner?.label ?? null;
+  // "The Mongols & Rome win": the " & " stays, since the title breaks between its empires there.
   // The winner is the title of a loss (spec section 15) and of a watched game; a fallen empire's plate says Defeat.
-  const title = (watching || o.tone === 'lost') && winnerName ? `${winnerName} ${o.winner!.members.length > 1 || pluralPeople(winnerName) ? 'win' : 'wins'}` : o.title;
+  const title = (watching || o.tone === 'lost') && winnerName ? `${upperFirst(winnerName.split(' & ').map(withThe).join(' & '))} ${pluralName(winnerName) ? 'win' : 'wins'}` : o.title;
   // The world's era, as every phone plate paints it (the core's own era lags: `worldEra`).
   const art = eraArt(worldEra(view, Math.max(1, ...o.hero.map((m) => m.era ?? 1))));
   // The winner stands first even on a tie (the race sorts you first among equals), then the rest by the race.

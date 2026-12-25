@@ -1,0 +1,132 @@
+{
+ "every": {
+  "Unit:Scout": "Explores quickly and finds ruins and rivals",
+  "Unit:Settler": "Founds a city. Costs 1 population.",
+  "Unit:Spearman": "Holds ground and takes cities; beats mounted units",
+  "Unit:Archer": "Strikes from 2 tiles away, and the target can't hit back",
+  "Unit:Pikeman": "Holds ground and takes cities; beats mounted units",
+  "Unit:Crossbowman": "Strikes from 2 tiles away, and the target can't hit back",
+  "Unit:Musketman": "Holds ground and takes cities; beats mounted units",
+  "Unit:Horseman": "Fast riders; beats ranged units",
+  "Unit:Knight": "Armoured riders; beats ranged units",
+  "Unit:Cavalry": "Fast riders; beats ranged units",
+  "Unit:Tank": "Heavy armour with 5 moves",
+  "Unit:AutonomousArmour": "Unmanned armour with 6 moves",
+  "Unit:Rifleman": "Holds ground and takes cities; beats mounted units",
+  "Unit:Infantry": "World War infantry; takes cities",
+  "Unit:HunterKiller": "Armed autonomous ground robot; takes cities",
+  "Unit:FieldCannon": "Strikes from 2 tiles away, and the target can't hit back",
+  "Unit:Artillery": "Indirect fire and built-in Siege",
+  "Unit:CombatDrone": "Quick indirect fire and built-in Siege",
+  "Unit:Fighter": "Guards 5 tiles against air strikes, or strikes as far",
+  "Unit:Bomber": "Strikes units or cities within 8 tiles. +28 against city health",
+  "Unit:StealthFighter": "Guards 7 tiles against air strikes, or strikes as far",
+  "Unit:StealthBomber": "Strikes and scouts anywhere on the map; only Stealth Fighters intercept. +34 against city health",
+  "Unit:Phalangite": "Holds ground and takes cities; beats mounted units",
+  "Unit:CompositeArcher": "Strikes from 2 tiles away, and the target can't hit back",
+  "Unit:Cataphract": "Armoured riders; beats ranged units",
+  "Unit:Arquebusier": "Strikes from 2 tiles away, and the target can't hit back",
+  "Unit:Cuirassier": "Armoured riders; beats ranged units",
+  "Unit:TrenchInfantry": "Holds ground and takes cities; beats mounted units",
+  "Unit:Howitzer": "Indirect fire and built-in Siege",
+  "Unit:EarlyTank": "Slow first armour, 3 moves; beats ranged units",
+  "Unit:Biplane": "Sees 4 tiles around its city, strikes 3 tiles away and guards as far",
+  "Unit:MechanisedInfantry": "Infantry with 3 moves, keeping pace with armour; takes cities",
+  "Unit:MainBattleTank": "Modern armour with 5 moves",
+  "Unit:RocketArtillery": "Indirect fire from 3 tiles away; built-in Siege",
+  "Unit:JetFighter": "Guards 6 tiles against air strikes, or strikes as far",
+  "Unit:JetBomber": "Strikes units or cities within 16 tiles. +39 against city health",
+  "Building:RiceStorehouse": "+2 Food",
+  "Building:Granary": "+2 Food",
+  "Building:Workshop": "+2 Production",
+  "Building:Market": "+3 Gold",
+  "Building:Library": "+3 Science",
+  "Building:Walls": "+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies",
+  "Building:GreatLibrary": "World wonder: +1 Science and +1 VP (builder only)",
+  "Building:MaribDam": "World wonder: +1 Food and +1 VP (builder only)",
+  "Building:GrandCanal": "World wonder: +2 Gold and +1 VP (builder only)",
+  "Building:HighlandParkFordPlant": "World wonder: +3 Production and +1 VP (builder only)",
+  "Building:Fab18": "World wonder: +4 Production and +1 VP (builder only)",
+  "Building:Mill": "+3 Food; upgrades your Granary",
+  "Building:Forge": "+3 Production; upgrades your Workshop",
+  "Building:Agoge": "Units trained here start one level higher",
+  "Building:University": "+4 Science; upgrades your Library",
+  "Building:Bank": "+4 Gold; upgrades your Market",
+  "Building:Factory": "+5 Production; upgrades your Forge",
+  "Building:UpgradeWalls": "+10% Walls health (up to +50%); repairs the Walls",
+  "Building:SuezCanal": "World wonder: +2 Gold and +1 VP (builder only)",
+  "Building:VenetianArsenal": "World wonder: +2 Production and +1 VP (builder only)",
+  "Building:ResearchLab": "+6 Science; upgrades your University",
+  "Building:YamRelayStation": "Links cities by road; whoever holds its tile scores 2 VP",
+  "Building:ImperialDiwan": "Build after every city has a Revenue Office; whoever holds its city scores 2 VP",
+  "Building:Roadworks": "+1 Gold; links cities within 8 tiles (12 with Railways)",
+  "Building:StockExchange": "+6 Gold; upgrades your Bank",
+  "Building:Supermarket": "+4 Food; upgrades your Mill",
+  "Building:AirDefence": "Meets enemy air strikes on this city",
+  "Building:WallsOfConstantinople": "First capital only: Walls that grow and mend; 2 VP while they stand",
+  "Building:BletchleyPark": "World wonder: +3 Science and +1 VP (builder only)",
+  "Building:KennedySpaceCenter": "World wonder: +3 Science and +1 VP (builder only)",
+  "Improvement:Aquaculture": "Adds Food to a worked Coast tile; cannot be pillaged",
+  "Improvement:Farm": "Adds Food to a worked tile; improves automatically later",
+  "Improvement:FishingBoats": "Adds Food on Fish and upgrades later. Cannot be pillaged.",
+  "Improvement:LumberMill": "Adds Production to a worked Forest tile; improves automatically later",
+  "Improvement:Mine": "Adds Production to a worked tile, plus supply on Iron or Coal",
+  "Improvement:OilWell": "Adds tile yields and Oil supply",
+  "Improvement:Pasture": "Adds Food to a worked tile; improves automatically later",
+  "Improvement:Quarry": "Adds Production to a worked tile",
+  "Improvement:QuartzMine": "Adds tile yields and Silicon supply",
+  "Improvement:SaltpetreWorks": "Adds tile yields and Niter supply",
+  "Project:Grow": "Grows the city with its surplus Food instead of building",
+  "Project:Gold": "Turns 25% of city Production into Gold",
+  "Project:Science": "Turns 10% of city Production into Science",
+  "Project:Food": "Turns 25% of city Production into Food"
+ },
+ "own": {
+  "Switzerland": {
+   "Building:Walls": "+15 city strength and a Walls bar that takes hits first. Fires at enemies"
+  },
+  "India": {},
+  "Byzantium": {
+   "Unit:Pikeman": "Stronger Pikeman; holds ground and takes cities"
+  },
+  "Germany": {
+   "Building:Forge": "+6 Production",
+   "Building:Factory": "+5 Production; upgrades your Ruhr Foundry",
+   "Project:Gold": "Turns 50% of city Production into Gold",
+   "Project:Science": "Turns 25% of city Production into Science"
+  },
+  "Celts": {
+   "Unit:Phalangite": "+7 strength attacking, −5 defending; takes cities"
+  },
+  "Mongols": {
+   "Unit:Cataphract": "Rides or shoots at range 2; a shot cannot take a city"
+  },
+  "Sparta": {},
+  "Athens": {
+   "Building:Market": "+1 Gold",
+   "Building:Library": "+5 Science"
+  },
+  "Aztecs": {},
+  "Egypt": {
+   "Unit:Archer": "3 moves, +40% shooting melee units; Forest or Hills take its whole turn",
+   "Building:Granary": "+3 Food",
+   "Building:HighlandParkFordPlant": "World wonder: 0 Production in Egypt and +1 VP (builder only)",
+   "Building:Fab18": "World wonder: 0 Production in Egypt and +1 VP (builder only)",
+   "Building:VenetianArsenal": "World wonder: 0 Production in Egypt and +1 VP (builder only)",
+   "Improvement:Mine": "Gives Gold on Copper, and supply on Iron or Coal",
+   "Project:Gold": "Turns 25% of the city’s Food-made build progress into Gold",
+   "Project:Science": "Turns 10% of the city’s Food-made build progress into Science",
+   "Project:Food": "Turns 25% of the city’s Food-made build progress into Food"
+  },
+  "Rome": {},
+  "Russia": {
+   "Unit:Cavalry": "+20% combat strength in or next to own territory",
+   "Building:Mill": "+4 Food, +1 Production; upgrades your Granary"
+  },
+  "Inca": {
+   "Unit:Archer": "Hills & Forest cost 1 move; +20% ranged strength from Hills",
+   "Building:GrandCanal": "World wonder: +2 Food and +1 VP (builder only)",
+   "Building:Roadworks": "+1 Food; links cities within 10 tiles (14 with Railways)"
+  }
+ }
+}

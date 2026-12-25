@@ -6,11 +6,21 @@
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks every line of every page against the TS.
 
-use crate::diplomacy::{empire_name, plural_people, race, unmet_team};
+use crate::diplomacy::{empire_name, race, unmet_team, verb_for};
+use crate::report::{UNKNOWN_EMPIRE, cap, with_the};
 use legatum_core::goals::GoalKind;
 use legatum_core::view::{PlayerPublic, PlayerView};
 use legatum_core::{Faction, PlayerId, VpSource};
 use serde::Serialize;
+
+/// When a hold wins, in words (TS `holdWhen`): "in 7 turns", "in 1 turn", "this turn".
+pub fn hold_when(left: u32) -> String {
+    match left {
+        0 => "this turn".into(),
+        1 => "in 1 turn".into(),
+        n => format!("in {n} turns"),
+    }
+}
 
 /// A faction goal's name (TS `FACTION_GOAL[f].name`).
 pub fn goal_name(faction: Faction) -> &'static str {
@@ -269,6 +279,16 @@ pub fn ledger(view: &PlayerView) -> Ledger {
                 .unwrap_or_else(|| format!("Empire {}", id.0 + 1))
         }
     };
+    // Who holds a goal, after "held by": "you", "Rome", "the Mongols".
+    let holder_words = |id: PlayerId| -> String {
+        if id == view.me {
+            "you".into()
+        } else if hidden(id) {
+            UNKNOWN_EMPIRE.into()
+        } else {
+            with_the(&name_of(id))
+        }
+    };
     let works = works(view, &alive);
     let goals = goals(view, &alive);
     let eras: Vec<(String, u32, Vec<PlayerId>)> = view
@@ -329,7 +349,7 @@ pub fn ledger(view: &PlayerView) -> Ledger {
                     alive
                         .iter()
                         .find(|x| x.id == g.owners[0])
-                        .map_or_else(|| "another empire".into(), |x| name_of(x.id))
+                        .map_or_else(|| "another empire".into(), |x| holder_words(x.id))
                 )
             } else {
                 "not yet".into()
@@ -441,11 +461,7 @@ pub fn ledger(view: &PlayerView) -> Ledger {
             .filter(|h| h.turns_held >= 1 && h.turns_needed >= 1)
             .map(|h| {
                 let left = h.turns_needed.saturating_sub(h.turns_held);
-                let when = match left {
-                    0 => "this turn".to_string(),
-                    1 => "in 1 turn".to_string(),
-                    n => format!("in {n} turns"),
-                };
+                let when = hold_when(left);
                 let who = if row.you {
                     if members.len() > 1 {
                         "Your team wins".to_string()
@@ -453,11 +469,11 @@ pub fn ledger(view: &PlayerView) -> Ledger {
                         "You win".to_string()
                     }
                 } else if row.unmet {
-                    format!("{UNMET_NAME} wins")
+                    format!("{} wins", cap(UNKNOWN_EMPIRE))
                 } else {
                     let name = empire_name(view, row.team);
-                    let plural = members.len() > 1 || plural_people(&name);
-                    format!("{name} {}", if plural { "win" } else { "wins" })
+                    // From the name, which still lists a fallen team-mate; `members` doesn't.
+                    format!("{} {}", cap(&with_the(&name)), verb_for(&name, "win"))
                 };
                 format!("{who} {when}")
             });

@@ -80,6 +80,23 @@ gh workflow run ai-bench.yml \
 
 To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
+### 5. Head-to-head for one AI gene
+
+A paired run changes the gene in every seat at once, so it shows balance, not strength. To test strength, some seats of each game play the gene and the others don't.
+
+**On Actions (the result to quote).** `ai-bench.yml` takes no params files, so set the gene by people on a scratch branch, in `DecisionParams::builtin_for_difficulty` (`crates/ai/src/params.rs`), Hard only. One commit has it on for half the peoples and off for the rest; the next commit swaps the halves. Run the census command above with the first as `baseline_ref` and the second as `candidate_ref`. From the per-people table, wins with the gene are the first half's baseline wins plus the second half's candidate wins; the rest are wins without it. Halves of 7 and 6 peoples even out over the two arms. Never merge the branch.
+
+**With params files (a quick local check).** Seat `s` of game `i` plays the opponent file when `s + i` is odd, so use an even number of games:
+
+```sh
+echo '{"schema":1,"name":"on","decisions":{"<gene>":1}}' > on.json
+echo '{"schema":1,"name":"off","decisions":{"<gene>":0}}' > off.json
+cargo run --release -p legatum-sim -- --players 6 --random-all-factions --difficulty hard \
+  --games 2 --seed <first-seed> --ai-params on.json --opponent-params off.json --out-dir <dir>
+```
+
+Each seat's `brain` in the output JSON says which file it played (`scripted@on`, `scripted@off`). Since #2969 these seats play the shipped Hard, search included; head-to-heads from before that used the plain scripted Hard for any seat with a file.
+
 ## Reading Results
 
 ```sh

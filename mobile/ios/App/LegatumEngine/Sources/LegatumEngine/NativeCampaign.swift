@@ -72,7 +72,7 @@ private struct CampaignTrack: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 VStack(spacing: 3) {
                     Text(step)
-                        .font(.system(size: 12, weight: index == now ? .semibold : .regular))
+                        .font(index == now ? Atlas.strong(12) : Atlas.body(12))
                         .foregroundColor(index <= now ? Atlas.ink : Atlas.muted)
                     Circle()
                         .fill(index == now ? Atlas.ink : Color.clear)

@@ -18142,7 +18142,7 @@ exports[`WASM purchase behavior > India distant-city yields and their quoted bou
       },
     },
     {
-      "label": "Corruption: 6 tiles from the capital (-20%)",
+      "label": "Corruption: 6 tiles from the capital (−20%)",
       "yields": {
         "food": -3,
         "gold": -1,
@@ -18256,7 +18256,7 @@ exports[`WASM purchase behavior > India distant-city yields and their quoted bou
       },
     },
     {
-      "label": "Corruption: 7 tiles from the capital (-30%)",
+      "label": "Corruption: 7 tiles from the capital (−30%)",
       "yields": {
         "food": -6,
         "gold": -1,
@@ -18382,7 +18382,7 @@ exports[`WASM purchase behavior > India distant-city yields and their quoted bou
       },
     },
     {
-      "label": "Corruption: 8 tiles from the capital (-40%)",
+      "label": "Corruption: 8 tiles from the capital (−40%)",
       "yields": {
         "food": -8,
         "gold": -1,
@@ -18495,7 +18495,7 @@ exports[`WASM purchase behavior > India distant-city yields and their quoted bou
       },
     },
     {
-      "label": "Corruption: 9 tiles from the capital (-50%)",
+      "label": "Corruption: 9 tiles from the capital (−50%)",
       "yields": {
         "food": -9,
         "gold": -1,

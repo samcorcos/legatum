@@ -192,6 +192,12 @@ for (const size of SIZES) {
       const bomber = plane(page, 900);
       await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toBeVisible();
+      if (size.height === 600) {
+        // Skip sits as close under Heal as the other rows do.
+        const heal = (await bomber.getByRole('button', { name: /^Heal/ }).boundingBox())!, skip = (await bomber.getByRole('button', { name: 'Skip this turn' }).boundingBox())!;
+        expect(skip.y - heal.y - heal.height).toBeGreaterThan(0);
+        expect(skip.y - heal.y - heal.height).toBeLessThanOrEqual(4);
+      }
       await shot(page, size.name, 'heal-damaged-bomber');
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('h');
@@ -393,16 +399,39 @@ for (const size of SIZES) {
         const s = g.getState();
         const view = structuredClone(s.views![s.seat]);
         const enemy = view.players.find((p) => p.id !== view.me)!;
-        view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: enemy.team, state: 'Peace' }] } as typeof view.diplomacy;
+        view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: enemy.team, state: 'Peace' }],
+          actions: [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn, cost: 0, betrayal: false }] } as unknown as typeof view.diplomacy;
         g.setState({ views: s.views!.map((v, i) => (i === s.seat ? view : v)) });
       });
       await openPlane(page, 901);
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter.getByRole('button', { name: /^Strike/ })).toHaveClass(/primary/);
-      await expect(fighter).toContainText('within reach, but at Peace: declare War to strike');
+      // gate-allow: the card still says this; airWing.ts now builds it from parts (peaceWord).
+      await expect(fighter).toContainText('within reach: declare War to strike');
       await expect(fighter).not.toContainText('Nothing to strike');
       await shot(page, size.name, 'fighter-peace-target');
+      // Under a Peace guarantee nothing in the list can be struck: Stay on guard stays filled with it open, as tall as Skip beside it.
+      const guarantee = (reason: string | null) => page.evaluate((reason) => {
+        const g = (window as unknown as GameWindow).legatum;
+        const s = g.getState();
+        const view = structuredClone(s.views![s.seat]);
+        view.diplomacy!.actions.forEach((a) => { a.blocked_reason = reason; });
+        view.diplomacy!.relations.forEach((r) => { r.guarantee_until = reason ? view.turn + 6 : 0; });
+        g.setState({ views: s.views!.map((v, i) => (i === s.seat ? view : v)) });
+      }, reason);
+      await guarantee('Peace is guaranteed');
+      // Turn 2, guaranteed for the next six turns.
+      await expect(fighter).toContainText("within reach, but at Peace: you can't declare War before turn 8.");
+      await shot(page, size.name, 'fighter-peace-guarantee');
+      await fighter.getByRole('button', { name: /^Strike/ }).click();
+      await expect(fighter.locator('.air-target').first()).toContainText('No War before turn 8');
+      await expect(fighter.locator('.act.primary')).toHaveText(/^Stay on guard/);
+      const heights = await fighter.locator('.act-pair .act').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.6);
+      await shot(page, size.name, 'fighter-peace-guarantee-list');
+      await fighter.getByRole('button', { name: /^Strike/ }).click();
+      await guarantee(null);
       await fighter.getByRole('button', { name: 'Skip this turn' }).click();
       await movedOn(page, 901);
       await openPlane(page, 901);

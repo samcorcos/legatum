@@ -298,10 +298,16 @@ export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; na
     setEditing(true);
   };
 
+  // The field goes as the edit ends: hand its focus to the map, not the page.
+  const finish = () => {
+    setEditing(false);
+    document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true });
+  };
+
   const commit = () => {
     const cleaned = cleanUnitName(draft);
     if (unitNameFits(cleaned)) renameUnit(unitId, cleaned);
-    setEditing(false);
+    finish();
   };
 
   if (editing && canRename) {
@@ -326,8 +332,8 @@ export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; na
             e.stopPropagation();
             if (e.key === 'Escape') {
               e.preventDefault();
-              setEditing(false);
               setDraft(name ?? '');
+              finish();
             }
           }}
         />

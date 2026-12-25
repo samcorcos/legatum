@@ -1,6 +1,7 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useFightsPlaying } from '../celebrate/FightStrip';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
@@ -40,7 +41,8 @@ export function chipCounts(lines: ReportLine[]): { text: string; tone: Tone }[] 
  */
 export function LastTurnButton({ className = '' }: { className?: string }) {
   const report = useGame((s) => s.report);
-  const open = useGame((s) => s.reportOpen);
+  const requested = useGame((s) => s.reportOpen);
+  const open = !useReportHeldBack() && requested;
   const seat = useGame((s) => s.seat);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
@@ -67,14 +69,27 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
 
 /** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
 const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
-const reportTakesColumn = () => !!globalThis.matchMedia?.(COLUMN_QUERY).matches;
-const onColumnChange = (changed: () => void) => {
-  const media = globalThis.matchMedia?.(COLUMN_QUERY);
+const matches = (query: string) => !!globalThis.matchMedia?.(query).matches;
+const reportTakesColumn = () => matches(COLUMN_QUERY);
+/** A media query, followed while the window is resized. */
+const useWindowIs = (query: string) => useSyncExternalStore(useCallback((changed: () => void) => {
+  const media = globalThis.matchMedia?.(query);
   media?.addEventListener?.('change', changed);
   return () => media?.removeEventListener?.('change', changed);
-};
-/** The same, followed while the window is resized. */
-export const useReportTakesColumn = () => useSyncExternalStore(onColumnChange, reportTakesColumn, () => false);
+}, [query]), () => matches(query), () => false);
+export const useReportTakesColumn = () => useWindowIs(COLUMN_QUERY);
+/** Up to this height a story card leaves the report under it a heading and no whole line to read (#2535). */
+const SHORT_QUERY = '(max-height: 800px)';
+/**
+ * Is a requested report waiting for the turn's story cards? The first card always holds it; a tall window then shows it
+ * under the later ones, a short one shows it once they end. A card reopened from the report's own line leaves it up.
+ */
+function useReportHeldBack(embedded = false): boolean {
+  const { active, holding } = useCelebration();
+  const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
+  const short = useWindowIs(SHORT_QUERY);
+  return holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
+}
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
@@ -88,8 +103,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const observing = useGame(isReadOnlyObserver);
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
   const watching = useGame((s) => s.observer.active);
-  const { holding } = useCelebration();
-  const open = requested && !holding;
+  const heldBack = useReportHeldBack(embedded);
+  const open = requested && !heldBack;
   const seat = useGame((s) => s.seat);
   const views = useGame((s) => s.views);
   const set = useGame((s) => s.set);
@@ -104,7 +119,9 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167).
+  const storyCard = useCelebration().active, fighting = useFightsPlaying();
+  // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167). Measured again
+  // as a story card or the fight strip above it leaves, before the camera reads where the report stands (#2535).
   useLayoutEffect(() => {
     if (!open || !report || embedded) return;
     const el = panelRef.current, game = el?.closest<HTMLElement>('.game');
@@ -120,13 +137,16 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(ribbon);
+    // The fight strip comes and goes in the lane above, and moves the report without resizing it.
+    const lane = game.querySelector('.moment-lane');
+    if (lane) observer.observe(lane);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
       game.style.removeProperty('--report-drop');
     };
-  }, [open, report, embedded]);
+  }, [open, report, embedded, storyCard, fighting]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
@@ -194,7 +214,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <aside ref={panelRef} className="report" data-dismissible="report" data-overlay-slot={embedded ? undefined : 'story-report'} aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Escape' && !e.repeat) { e.preventDefault(); e.stopPropagation(); close(); }
     }}>
       <div className={`report-head${embedded ? ' compact' : ''}`}>
         <div className="report-head-main">
