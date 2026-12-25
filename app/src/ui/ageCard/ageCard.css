@@ -35,6 +35,8 @@
 }
 .agc-pay { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 34px; padding: 5px 10px; font: 700 13.5px/1.15 var(--sans); letter-spacing: .01em; text-align: center; cursor: pointer; }
 .agc:focus-visible, .agc-fold:focus-visible, .agc-pay:focus-visible, .agc-tab:focus-visible, .vp-ready-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Inside the card: the race column scrolls and would cut a ring around it. */
+.agc:focus-visible, .agc-fold:focus-visible { outline-offset: -2px; }
 @media (hover: hover) { .agc-pay:hover, .agp-confirm.btn.primary:hover:not(:disabled) { filter: brightness(1.07); } }
 .agc-pay:active { transform: translateY(1px); }
 .agc-hex { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--hex, 20px); height: var(--hex, 20px); clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); background: #fffaf0; color: #6a500f; font: 800 calc(var(--hex, 20px) * .5)/1 var(--sans); font-variant-numeric: lining-nums; }
