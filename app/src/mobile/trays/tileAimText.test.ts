@@ -44,9 +44,9 @@ describe('the phone aim tray', () => {
   });
   it('says which tile holds a wonder\'s progress before one is tapped', () => {
     const c = city();
-    Object.assign(c.detail!.options[1]!, { production_stored: 60, production_banked: 60 });
+    Object.assign(c.detail!.options[1]!, { production_stored: 80, production_banked: 60 });
     const open = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: null }, [], []);
-    expect(open.sub).toMatch(/^60 of 200 kept on Grassland, 1 tile [NESW]+$/);
+    expect(open.sub).toMatch(/^80 of 200 kept on Grassland, 1 tile [NESW]+$/);
   });
   it('marks the free tiles of a terrain improvement, then names the tapped one and what it adds', () => {
     const farm = (q: number) => ({ item: { kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }, cost: 30, turns: 5,

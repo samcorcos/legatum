@@ -1247,16 +1247,17 @@ it('shows a world wonder on the tile that holds its progress, and names that til
   const sites = city.detail!.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === first.building);
   const kept = sites.at(-1)!;
   expect(sites.length).toBeGreaterThan(1);
-  Object.assign(kept, { production_banked: 60, production_stored: 60 });
+  // 20 unassigned Production joins the 60 banked: the card and the prompt give the same total.
+  Object.assign(kept, { production_banked: 60, production_stored: 80 });
   const cards = () => [...container.querySelectorAll<HTMLElement>(`.cp-great-works .production-choice[data-item^="w:${first.building}:"]`)];
   act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(cards()).toHaveLength(1);
-  expect(cards()[0]!.querySelector('.prod-progress')!.textContent).toBe(`60/${kept.cost} banked`);
+  expect(cards()[0]!.querySelector('.prod-progress')!.textContent).toBe(`80/${kept.cost} banked`);
   expect(cards()[0]!.querySelector('.prod-where')!.textContent).toMatch(/^Banked on .*\d tiles? [NESW]+$/);
   // The card steps aside while the tile is chosen, so the prompt names the tile.
   act(() => cards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
-  expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^60/${kept.cost} is banked on .*\\d tiles? [NESW]+\\.$`));
+  expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^80/${kept.cost} is banked on .*\\d tiles? [NESW]+\\.$`));
   act(() => useGame.getState().set({ place: null }));
   // Choosing another tile shows that one, without the progress it would not get.
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [first] }]] }));

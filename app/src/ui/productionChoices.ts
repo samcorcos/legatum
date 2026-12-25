@@ -172,9 +172,10 @@ export function progressText(stored: number, banked: number, cost: number, activ
   return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'banked' : 'carried over'}`;
 }
 
-/** Progress an option holds from earlier work: the build the turn began on, or one an earlier switch banked. */
+/** What an option with progress of its own (the build the turn began on, or one an earlier switch banked) would resume at, as its card
+ * shows it: unassigned Production in the city joins the banked part. 0 without any. */
 export const heldProgress = (o: ProductionOption, active: ProductionItem | null | undefined): number =>
-  sameItem(o.item, active) ? o.production_stored : o.production_banked ?? 0;
+  sameItem(o.item, active) || (o.production_banked ?? 0) > 0 ? o.production_stored : 0;
 
 /**
  * A tile-placed build (a world wonder) is one card per building, and progress belongs to one tile. The option the card
