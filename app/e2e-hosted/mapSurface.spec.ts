@@ -1,6 +1,7 @@
 // Run against dist under the hosted headers. Set LEGATUM_WEB_MAP=1 for the build and for this run to test 3D; an
 // ordinary build must hold none of it.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { skipPeopleIntro } from '../e2e/fixtures';
 import { openLateRace } from '../e2e/lateRaceSave';
@@ -10,6 +11,7 @@ import { assaultFixture } from '../src/test/assaultFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
+import { refsIn, resolveRef } from '../../tools/release/check-dist-refs-lib.mjs';
 import { clearOverlays } from './clearOverlays';
 
 type Host = Window & {
@@ -26,8 +28,17 @@ test.use({
       : launchOptions);
   },
 });
-const assets = new URL('../dist/assets/', import.meta.url);
-const parts = (existsSync(assets) ? readdirSync(assets) : []).filter(f => /^(mapSurface|legatum_map)/.test(f));
+// Only what this build's own page leads to: a deploy's assets folder also holds files kept for older builds.
+const dist = new URL('../dist/', import.meta.url);
+const own = new Set(['index.html']);
+for (const file of own) {
+  const path = new URL(file, dist);
+  if (!/\.(html|m?js|css)$/.test(file) || !existsSync(path)) continue;
+  for (const ref of refsIn(readFileSync(path, 'utf8'), extname(file)) as string[]) {
+    if (!/^([a-z][a-z0-9+.-]*:|\/\/|#|%)/i.test(ref)) own.add(resolveRef(ref, file.startsWith('assets/') ? 'assets/' : ''));
+  }
+}
+const parts = [...own].map(f => f.slice('assets/'.length)).filter(f => /^(mapSurface|legatum_map)/.test(f));
 const built = process.env.LEGATUM_WEB_MAP === '1';
 const part = (name: RegExp) => '/assets/' + parts.find(f => name.test(f));
 const modulePath = part(/^legatum_map-.*\.js$/), binaryPath = part(/^legatum_map_bg-.*\.wasm$/);
