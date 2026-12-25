@@ -90,7 +90,7 @@ impl Duel {
             AttackMode::Melee => FightKind::Melee,
             AttackMode::Ranged => FightKind::Ranged,
         };
-        plan_fight(&self.s, 1, self.a, target, kind)
+        plan_fight(&self.s, self.a, target, kind)
     }
 
     /// Where the turn's hit on the city lands.
@@ -316,7 +316,7 @@ fn rome_has_the_turns_lines_against_barbarians() {
             AttackMode::Melee => FightKind::Melee,
             AttackMode::Ranged => FightKind::Ranged,
         };
-        let fight = plan_fight(&d.s, 1, d.a, Target::Unit(b), fight_kind);
+        let fight = plan_fight(&d.s, d.a, Target::Unit(b), fight_kind);
         assert_eq!(f.attacker_strength, fight.attacker_strength);
         assert_eq!(f.defender_strength, fight.defender_strength);
         assert!(
@@ -611,7 +611,7 @@ fn hold_the_line_counts_in_a_neutral_city() {
         }
     }
     let f = forecast_attack_mode(&d.view(), d.a, TO, d.mode).unwrap();
-    let fight = plan_fight(&d.s, 1, d.a, Target::Unit(u), FightKind::Melee);
+    let fight = plan_fight(&d.s, d.a, Target::Unit(u), FightKind::Melee);
     assert_eq!(f.attacker_strength, fight.attacker_strength);
     assert_eq!(f.defender_strength, fight.defender_strength);
     let (label, _) = f.defender_strength.parts.last().unwrap();

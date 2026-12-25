@@ -6,7 +6,7 @@
 //! once, so kill order never matters and mutual kills are possible.
 //!
 //! Combat is deterministic (rules 103): no dice, every hit deals its base damage (`combat::ROLL_MIN`,
-//! 100%). Stage 0 is the ranged phase; movement round `r` is stage `1 + r`.
+//! 100%).
 
 use super::{hostile, is_military, is_threat, promotion};
 use crate::bitset::BitSet;
@@ -20,8 +20,6 @@ use crate::state::GameState;
 use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
-
-pub const STAGE_RANGED: u64 = 0;
 
 /// What a fight is aimed at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -118,34 +116,26 @@ fn ground(state: &GameState, pos: Hex) -> (Terrain, bool) {
 }
 
 /// Plan a fight against the current (snapshot) state. Does not change anything.
-pub fn plan_fight(
-    state: &GameState,
-    stage: u64,
-    attacker: UnitId,
-    target: Target,
-    kind: FightKind,
-) -> Fight {
-    plan_fight_on(state, stage, attacker, target, kind, false)
+pub fn plan_fight(state: &GameState, attacker: UnitId, target: Target, kind: FightKind) -> Fight {
+    plan_fight_on(state, attacker, target, kind, false)
 }
 
 /// `plan_fight`, where `defender_leaving` marks a melee hit on a unit that is moving away this
 /// round (G21): caught leaving, it gets its terrain but no fortification.
 pub fn plan_fight_on(
     state: &GameState,
-    stage: u64,
     attacker: UnitId,
     target: Target,
     kind: FightKind,
     defender_leaving: bool,
 ) -> Fight {
-    plan_fight_inner(state, stage, attacker, target, kind, defender_leaving, None)
+    plan_fight_inner(state, attacker, target, kind, defender_leaving, None)
 }
 
 /// `plan_fight_on`, where `defend_on` makes a unit target defend on that terrain with no
 /// fortification: a relief unit not yet in the city it is about to hold.
 fn plan_fight_inner(
     state: &GameState,
-    _stage: u64, // unused since combat lost its dice (rules 103); removed in the roll cleanup
     attacker: UnitId,
     target: Target,
     kind: FightKind,
@@ -473,7 +463,6 @@ fn direct_damage(
 ) -> i32 {
     let planned = plan_fight_inner(
         state,
-        STAGE_RANGED,
         f.attacker,
         Target::Unit(unit),
         if f.kind == FightKind::Ranged {
@@ -506,7 +495,6 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
         .map(|a| {
             let f = plan_fight_inner(
                 state,
-                STAGE_RANGED,
                 *a,
                 Target::Unit(unit),
                 FightKind::Melee,
@@ -544,7 +532,7 @@ pub fn city_force(state: &GameState, unit: UnitId, city: CityId, ranged: bool) -
     } else {
         FightKind::Melee
     };
-    let f = plan_fight(state, STAGE_RANGED, unit, Target::City(city), kind);
+    let f = plan_fight(state, unit, Target::City(city), kind);
     let u = &state.units[&unit];
     let hit = combat::damage_to_city_hp(
         combat::city_damage_percent(u.kind),
@@ -644,7 +632,6 @@ fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event
                 }
                 let reply = plan_fight_inner(
                     state,
-                    STAGE_RANGED,
                     fights[strongest].attacker,
                     Target::Unit(*s),
                     FightKind::Melee,
@@ -1283,7 +1270,7 @@ pub fn release_held_shots(state: &mut GameState, held: &[HeldShot], events: &mut
         .map(|h| {
             let pos = state.cities[&h.city].pos;
             let target = target_at(state, h.owner, pos).unwrap_or(Target::City(h.city));
-            plan_fight(state, STAGE_RANGED, h.attacker, target, FightKind::Ranged)
+            plan_fight(state, h.attacker, target, FightKind::Ranged)
         })
         .collect();
     if fights.is_empty() {
@@ -1330,7 +1317,7 @@ pub fn resolve_ranged(
                     owner: *player,
                     city,
                 }),
-                None => fights.push(plan_fight(state, STAGE_RANGED, *unit, t, FightKind::Ranged)),
+                None => fights.push(plan_fight(state, *unit, t, FightKind::Ranged)),
             },
             Err(reason) => events.push(Event::OrderFailed {
                 player: *player,
@@ -1860,7 +1847,7 @@ mod tests {
         let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 3));
         s.units.get_mut(&g).unwrap().hp = 1;
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-        let mut fight = plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+        let mut fight = plan_fight(&s, a, Target::City(c), FightKind::Melee);
         fight.damage_to_defender = 100;
         fight.damage_to_attacker = 0;
         apply_fights(&mut s, &[fight], &mut vec![]);
@@ -1885,7 +1872,7 @@ mod tests {
     }
 
     fn melee_fight(s: &GameState, attacker: UnitId, city: CityId) -> Fight {
-        plan_fight(s, 1, attacker, Target::City(city), FightKind::Melee)
+        plan_fight(s, attacker, Target::City(city), FightKind::Melee)
     }
 
     /// Damage the same fight deals with no Walls, for comparison.
@@ -1914,7 +1901,7 @@ mod tests {
         );
         assert_eq!(walled.damage_to_defender, normal);
         assert_eq!(walled.wall_percent, 50);
-        let shot = plan_fight(&s, 1, shooter, Target::City(city), FightKind::Ranged);
+        let shot = plan_fight(&s, shooter, Target::City(city), FightKind::Ranged);
         let normal = combat::damage(
             shot.attacker_strength.total,
             shot.defender_strength.total,
@@ -1925,7 +1912,7 @@ mod tests {
 
         s.cities.get_mut(&city).unwrap().hp = 0;
         let garrison = unit(&mut s, 1, UnitKind::Spearman, hex(5, 3));
-        let direct = plan_fight(&s, 1, attacker, Target::Unit(garrison), FightKind::Melee);
+        let direct = plan_fight(&s, attacker, Target::Unit(garrison), FightKind::Melee);
         assert_eq!(
             direct.damage_to_defender,
             combat::damage(
@@ -1953,10 +1940,10 @@ mod tests {
                 idle: true,
             });
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-        let direct = plan_fight(&s, 1, a, Target::Unit(g), FightKind::Melee);
+        let direct = plan_fight(&s, a, Target::Unit(g), FightKind::Melee);
         assert_eq!(direct.defender_strength.total, 22);
 
-        let mut fight = plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+        let mut fight = plan_fight(&s, a, Target::City(c), FightKind::Melee);
         fight.damage_to_defender = 216;
         let carry = carried_damage(
             &s,
@@ -2184,7 +2171,7 @@ mod tests {
         dealt: i32,
         taken: i32,
     ) -> Fight {
-        let mut fight = plan_fight(state, 1, attacker, Target::Unit(victim), FightKind::Melee);
+        let mut fight = plan_fight(state, attacker, Target::Unit(victim), FightKind::Melee);
         fight.damage_to_defender = dealt;
         fight.damage_to_attacker = taken;
         fight
@@ -2594,7 +2581,7 @@ mod tests {
         let (next, events) = shoot(&s, &[a], hex(5, 3));
         assert_eq!(next.units[&g].hp, 100);
         assert!(next.cities[&c].hp < data::CITY_HP);
-        let fight = plan_fight(&s, STAGE_RANGED, a, Target::City(c), FightKind::Ranged);
+        let fight = plan_fight(&s, a, Target::City(c), FightKind::Ranged);
         assert_eq!(
             next.cities[&c].hp,
             data::CITY_HP - fight.damage_to_defender,
@@ -2673,7 +2660,7 @@ mod tests {
             .collect();
         let mut fights: Vec<_> = attackers
             .iter()
-            .map(|&a| plan_fight(&s, 1, a, Target::Unit(defender), FightKind::Melee))
+            .map(|&a| plan_fight(&s, a, Target::Unit(defender), FightKind::Melee))
             .collect();
         for f in &mut fights {
             f.damage_to_attacker = 21;
@@ -2696,7 +2683,7 @@ mod tests {
             .collect();
         let mut fights: Vec<_> = attackers
             .iter()
-            .map(|&a| plan_fight(&s, 1, a, Target::Unit(defender), FightKind::Melee))
+            .map(|&a| plan_fight(&s, a, Target::Unit(defender), FightKind::Melee))
             .collect();
         for f in &mut fights {
             f.damage_to_attacker = 22;
@@ -2709,13 +2696,7 @@ mod tests {
             attackers.iter().map(|a| s.units[a].hp).collect::<Vec<_>>(),
             vec![93, 92, 93]
         );
-        let later = plan_fight(
-            &s,
-            2,
-            attackers[0],
-            Target::Unit(defender),
-            FightKind::Melee,
-        );
+        let later = plan_fight(&s, attackers[0], Target::Unit(defender), FightKind::Melee);
         apply_fights(&mut s, &[later], &mut events);
         assert_eq!(
             s.units[&attackers[0]].hp, 93,
@@ -2730,8 +2711,8 @@ mod tests {
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
         let b = unit(&mut s, 0, UnitKind::Spearman, hex(5, 4));
         let mut fights = vec![
-            plan_fight(&s, 1, a, Target::City(city), FightKind::Melee),
-            plan_fight(&s, 1, b, Target::City(city), FightKind::Melee),
+            plan_fight(&s, a, Target::City(city), FightKind::Melee),
+            plan_fight(&s, b, Target::City(city), FightKind::Melee),
         ];
         for f in &mut fights {
             f.damage_to_attacker = 21;
@@ -2744,7 +2725,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         let d = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
-        let mut fight = plan_fight(&s, 1, a, Target::Unit(d), FightKind::Melee);
+        let mut fight = plan_fight(&s, a, Target::Unit(d), FightKind::Melee);
         fight.damage_to_attacker = 21;
         apply_fights(&mut s, &[fight], &mut Vec::new());
         assert_eq!(s.units[&a].hp, 79);
@@ -2761,13 +2742,13 @@ mod tests {
         let archer = unit(&mut s, 0, UnitKind::Archer, hex(3, 5));
         let mut fights: Vec<_> = melee
             .iter()
-            .map(|&a| plan_fight(&s, 1, a, Target::Unit(d), FightKind::Melee))
+            .map(|&a| plan_fight(&s, a, Target::Unit(d), FightKind::Melee))
             .collect();
         for f in &mut fights {
             f.damage_to_attacker = 21;
             f.damage_to_defender = 1;
         }
-        let shot = plan_fight(&s, 1, archer, Target::Unit(d), FightKind::Ranged);
+        let shot = plan_fight(&s, archer, Target::Unit(d), FightKind::Ranged);
         assert_eq!(shot.damage_to_attacker, 0);
         fights.push(shot);
         apply_fights(&mut s, &fights, &mut Vec::new());
@@ -2794,7 +2775,7 @@ mod tests {
             .collect();
         let planned: Vec<_> = attackers
             .iter()
-            .map(|&a| plan_fight(&s, 1, a, Target::Unit(d), FightKind::Melee))
+            .map(|&a| plan_fight(&s, a, Target::Unit(d), FightKind::Melee))
             .collect();
         let strongest = planned
             .iter()

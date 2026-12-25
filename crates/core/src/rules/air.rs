@@ -49,9 +49,6 @@ pub const AIR_DEFENCE_INTERCEPTOR: UnitKind = UnitKind::JetFighter;
 
 const NO_SUCH_AIRCRAFT: &str = "No such aircraft of yours";
 
-/// Roll stream of the aircraft duel stage (the ranged stage is 0, movement rounds count up).
-pub const STAGE_AIR: u64 = 900;
-
 /// The aircraft in `city`'s hangar.
 pub fn hangar(state: &GameState, city: CityId) -> impl Iterator<Item = &Aircraft> {
     state.aircraft.iter().filter(move |a| a.city == city)
@@ -659,7 +656,6 @@ fn resolve_air_actions(
             .map(|(bomber, fighter)| {
                 let mut fight = battle::plan_fight(
                     state,
-                    STAGE_AIR,
                     *bomber,
                     battle::Target::Unit(*fighter),
                     battle::FightKind::Melee,

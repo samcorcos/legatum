@@ -1556,7 +1556,6 @@ mod tests {
         // The same lines resolution uses.
         let fight = crate::rules::battle::plan_fight(
             &s,
-            1,
             a,
             crate::rules::battle::Target::Unit(d),
             crate::rules::battle::FightKind::Melee,

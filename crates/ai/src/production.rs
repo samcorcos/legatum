@@ -744,7 +744,7 @@ impl Planner<'_> {
                 / i64::from(price))
             .min(i64::from(i32::MAX)) as i32;
         }
-        // Reuse the engine's exact roll forecast for a visible enemy this unit can
+        // Reuse the engine's exact damage forecast for a visible enemy this unit can
         // attack from its purchase tile. More distant and peaceful rivals are valued
         // with the same combat strength and damage functions until a legal fight exists.
         let projected = foes

@@ -520,13 +520,7 @@ fn shared_damage_splits_each_hit_evenly_with_the_remainder_to_the_garrison() {
         supporters,
         attackers,
     } = supported(100, &[100, 100], 1);
-    let f = battle::plan_fight(
-        &s,
-        1,
-        attackers[0],
-        Target::Unit(garrison),
-        FightKind::Melee,
-    );
+    let f = battle::plan_fight(&s, attackers[0], Target::Unit(garrison), FightKind::Melee);
     let b = f.damage_to_defender;
     let leaving: BTreeSet<UnitId> = supporters.iter().copied().collect();
     let reserves = BTreeMap::from([(city, supporters.clone())]);
