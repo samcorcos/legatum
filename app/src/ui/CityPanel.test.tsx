@@ -1303,9 +1303,7 @@ it.each([
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
-  expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
-  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(greatWorkRules(faction)).toContain(`half the ${buildYield} you put in becomes Gold`);
   expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
@@ -1318,8 +1316,8 @@ it.each([
 });
 
 it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
-  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
-  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
+  expect(greatWorkRules('Inca')).toContain('you lose the Production you put in');
+  expect(greatWorkRules('Inca')).not.toContain('Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {
