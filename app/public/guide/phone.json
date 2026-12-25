@@ -2252,11 +2252,11 @@
     },
     {
      "k": "p",
-     "t": "Menu → Save to file keeps a copy as a file; Open a saved file on the title opens one, and replaces your last game."
+     "t": "Menu → Save to file keeps a copy of your game as a file. Open a saved file on the title opens one and replaces your last game."
     },
     {
      "k": "p",
-     "t": "A saved game with other players is hosted online, not opened. Tap Host online on the title, Open a saved file, or Host turn N on Account. Multiplayer opens with that game ready; then tap Host this save."
+     "t": "You can't open a saved game with other players on your own; you host it online. Tap Host online on the title or Host turn N on Account, or pick the file with Open a saved file. When Multiplayer opens, tap Host this save."
     },
     {
      "k": "p",
