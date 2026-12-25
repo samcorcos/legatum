@@ -101,8 +101,7 @@ describe('the banner', () => {
     expect(host.querySelector('[data-testid="era-notice"]')!.textContent).toContain('entered the Renaissance era');
   });
 
-  it('waits for a report in the same column to close, then runs its full time (#2504)', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  it('waits for the report to close at any width, then runs its full time (#2504)', () => {
     show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     act(() => useGame.setState({ reportOpen: true }));
     act(() => { vi.advanceTimersByTime(60_000); });
@@ -117,7 +116,6 @@ describe('the banner', () => {
   });
 
   it('steps aside while a fight replays, then runs its full time (#2428)', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     expect(banner()).not.toBeNull();
     const beat = { start: 0, lead: 0, gap: 2000 };
@@ -136,23 +134,6 @@ describe('the banner', () => {
     expect(banner()).toBeNull();
     act(() => useGame.getState().skipFights());
     expect(banner()).not.toBeNull();
-  });
-
-  it('follows a resize while the report stays open (#2504)', () => {
-    let narrow = false;
-    const changed = new Set<() => void>();
-    vi.stubGlobal('matchMedia', () => ({ get matches() { return narrow; }, addEventListener: (_: string, f: () => void) => changed.add(f), removeEventListener: (_: string, f: () => void) => changed.delete(f) }));
-    const resize = (to: boolean) => act(() => { narrow = to; changed.forEach((f) => f()); });
-    show([levy]);
-    act(() => useGame.setState({ reportOpen: true }));
-    expect(banner()).not.toBeNull();
-    resize(true);
-    expect(banner()).toBeNull();
-    act(() => { vi.advanceTimersByTime(60_000); });
-    resize(false);
-    expect(banner()).not.toBeNull();
-    act(() => root.render(null));
-    expect(changed.size).toBe(0);
   });
 
   it('a click or its close button moves on at once', () => {

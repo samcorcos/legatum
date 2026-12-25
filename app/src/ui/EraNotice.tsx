@@ -8,7 +8,6 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
 import { eraNumeral } from './eraResearch';
-import { useReportTakesColumn } from './TurnReport';
 import './EraNotice.css';
 
 /** How long a rival's era banner stays over the map. */
@@ -64,12 +63,9 @@ export function EraNotice() {
   const batch = points.map((p) => p.key).join(',');
   const pointsUp = points.length > 0 && pointsDone !== batch;
   const done = useCallback(() => setPointsDone(batch), [batch]);
-  // A notice would cover the title and close button of a report in the same column, so it waits for the report to close.
-  const inColumn = useReportTakesColumn();
-  const reportOver = useGame((s) => s.reportOpen) && inColumn;
-  // A fight you asked to see again has the map to itself: a notice would cover its strip and Skip (#2428).
-  const replaying = useReplayPlaying();
-  const covered = reportOver || replaying;
+  // A notice would cover an open report's title and close button, or a replayed fight's strip and Skip: it waits for both (#2428).
+  const reportOpen = useGame((s) => s.reportOpen);
+  const covered = useReplayPlaying() || reportOpen;
   return <>
     {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
     <EraBanner waiting={pointsUp || covered} />
