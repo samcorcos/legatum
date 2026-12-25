@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { currentCampaign, hostedSaveText, isReadOnlyObserver, saveFile, useGame, type SaveFile } from '../store';
+import { currentCampaign, hostedSaveText, isReadOnlyObserver, needsOnlineHost, saveFile, useGame, type SaveFile } from '../store';
 import { factionName } from '../data';
 import { listAutosaves } from '../platform/autosaveStore';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
@@ -62,20 +62,22 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
  * watching AI empires has no saved copy of that game, so the question is about the game saved here, if there is one.
  */
 export function useLoadFromFile() {
-  const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; playing: boolean } | null>(null);
+  const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; during: 'play' | 'watch' } | null>(null);
   const load = (save: SaveFile) => useGame.getState().loadSave(save, true);
   const pick = () => void pickSaveFile(async (save) => {
+    // It has other players, so it can't open here: loading only says so, and there is nothing to ask.
+    if (needsOnlineHost(save)) return load(save);
     const { observer, views, seat } = useGame.getState();
     const view = views?.[seat];
     if (view && !observer.active) {
       const me = view.players.find((p) => p.id === view.me)!;
-      return setChosen({ save, saved: { label: factionName(me.faction), turn: view.turn }, playing: true });
+      return setChosen({ save, saved: { label: factionName(me.faction), turn: view.turn }, during: 'play' });
     }
     const [newest] = await listAutosaves();
     if (!newest) return load(save);
-    setChosen({ save, saved: { label: newest.faction || newest.label, turn: newest.turn }, playing: false });
+    setChosen({ save, saved: { label: newest.faction || newest.label, turn: newest.turn }, during: 'watch' });
   }, (m) => useGame.getState().set({ error: `${m} Your current game is unchanged.` }));
-  const question = chosen && <ReplaceGameDialog file saved={chosen.saved} playing={chosen.playing} onCancel={() => setChosen(null)}
+  const question = chosen && <ReplaceGameDialog file saved={chosen.saved} during={chosen.during} onCancel={() => setChosen(null)}
     onStart={() => { setChosen(null); void load(chosen.save); }} />;
   return { pick, question };
 }

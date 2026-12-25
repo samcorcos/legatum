@@ -18,7 +18,7 @@ it('distinguishes routine plans from situational advice', () => {
 
 it('says that a new game or a saved file asks before replacing the saved game', () => {
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
-  expect(controls).toContain('Starting a new game or opening a saved file asks first, and replaces the saved game.');
+  expect(controls).toContain('Starting a new game or opening a saved file asks before replacing your saved game.');
 });
 
 it('explains Peace, Alliance and War with Gold costs from the core snapshot', () => {

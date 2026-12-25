@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { loadFromFile } from '../platform/files';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { useGame } from '../store';
+import { needsOnlineHost, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { GameMenu } from './GameMenu';
 
@@ -36,8 +36,8 @@ it('asks before a file replaces the game being played, and Go back keeps it', as
   pickFile();
   const dialog = await screen.findByTestId('replace-game');
   expect(dialog.textContent).toContain('Replace this game?');
-  expect(dialog.textContent).toContain('Loading this file replaces your game: Rome, turn 9.');
-  expect(dialog.textContent).toContain('To keep it, choose Go back, then Menu → Save to file.');
+  expect(dialog.textContent).toContain('Loading this file replaces this game: Rome, turn 9.');
+  expect(dialog.textContent).toContain('To keep it, choose Go back, then Menu →\u00a0Save to file.');
   expect(document.activeElement?.textContent).toBe('Go back');
   fireEvent.click(screen.getByText('Go back'));
   expect(screen.queryByTestId('replace-game')).toBeNull();
@@ -55,12 +55,24 @@ it('watching AI empires, asks about the game saved here, not the one on screen',
   const { unmount } = render(<GameMenu />);
   pickFile();
   expect((await screen.findByTestId('replace-game')).textContent).toContain('You have a saved game: Egypt, turn 41. Loading this file replaces it.');
+  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title, then Menu →\u00a0Save to file.');
   expect(loadSave).not.toHaveBeenCalled();
   unmount();
 });
 
 it('watching AI empires with nothing saved, loads at once', async () => {
   watch();
+  const { unmount } = render(<GameMenu />);
+  pickFile();
+  await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
+  expect(screen.queryByTestId('replace-game')).toBeNull();
+  unmount();
+});
+
+it('a file with other players goes straight to its refusal', async () => {
+  const game = JSON.stringify({ players: [{ is_human: true }, { is_human: true }] });
+  expect(needsOnlineHost({ game })).toBe(true);
+  vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify({ ...file, game }));
   const { unmount } = render(<GameMenu />);
   pickFile();
   await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
