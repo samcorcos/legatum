@@ -8,21 +8,22 @@ import { diplomacyState } from '../../src/test/diplomacyFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { momentsForTurn } from '../../src/celebrate/moments';
 import type { Event } from '../../src/types';
+import { MSG_TOO_MANY_WINDOWS } from '../../src/remote';
 import { SIZES, loadFixture, shot, showMoment, type GameWindow } from './helpers';
 
 type Net = NonNullable<ReturnType<GameWindow['legatum']['getState']>['net']>;
 
-/** Ben is away and a Hard AI plays for them. */
-const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open') => page.evaluate((conn) => {
+/** Ben is away and a Hard AI plays for them. A closed connection gives its longest reason. */
+const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open', { name = 'Ben', host = false, here = false } = {}) => page.evaluate(({ conn, name, host, here, closedReason }) => {
   const store = (window as unknown as GameWindow).legatum, s = store.getState();
   const client = s.client!.kind === 'remote' ? s.client : Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
   const view = s.views![s.seat], others = view.players.filter((p) => p.id !== view.me);
   const seats = [
     { seat: s.seat, player: view.me, name: 'Ana', connected: true, ready: false, orders: 0 },
-    { seat: 1, player: others[0].id, name: 'Ben', faction: others[0].faction, connected: false, reserved: true, stand_in: true, ready: false, orders: 0 },
+    { seat: 1, player: others[0].id, name, faction: others[0].faction, connected: here, reserved: true, stand_in: !here, ready: false, orders: 0 },
   ];
-  store.setState({ client, error: null, net: { status: { is_local: false, seats: [] }, mySeat: s.seat, seats, conn, closedReason: null, credentialRejected: false } as unknown as Net });
-}, conn);
+  store.setState({ client, error: null, net: { status: { is_local: host, seats: [] }, mySeat: s.seat, seats, conn, closedReason, credentialRejected: false } as unknown as Net });
+}, { conn, name, host, here, closedReason: conn === 'closed' ? MSG_TOO_MANY_WINDOWS : null });
 const select = (page: Page, kind: 'unit' | 'city' | null) => page.evaluate((kind) => {
   const s = (window as unknown as GameWindow).legatum.getState(), view = s.views![s.seat];
   if (!kind) return s.select(null);
@@ -65,6 +66,23 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
     await expect(mine).toContainText('reconnecting');
     await shot(page, size, `a05-own-seat${desk ? '-desk' : ''}`);
     expect((await mine.boundingBox())!.height, 'your line does not wrap').toBeLessThan(22);
+  });
+
+  test('the host: Open seat is outlined like Remove, and a long name ends in an ellipsis', async ({ page }) => {
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    await select(page, null);
+    const more = page.locator('details.sidebar-turn-more').first(), row = page.getByTestId('online-seat-1');
+    for (const here of [false, true]) {
+      await stage(page, 'open', { name: 'Bartholomew of the Northern Hills', host: true, here });
+      if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator(':scope > summary').click();
+      const button = row.getByRole('button', { name: here ? /^Remove/ : 'Open seat' });
+      await button.scrollIntoViewIfNeeded();
+      await shot(page, size, `a07-host-${here ? 'remove' : 'open-seat'}`);
+      expect(await button.evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe('rgba(0, 0, 0, 0)');
+      const name = row.locator('.seat-name');
+      expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth), 'the name is too long for its line').toBe(true);
+      expect(await name.evaluate((el) => { const c = getComputedStyle(el); return [c.textOverflow, c.overflowX, c.display]; })).toEqual(['ellipsis', 'hidden', 'block']);
+    }
   });
 
   test('desktop frame: the banner is centred on the open map, beside an open panel', async ({ page }) => {
@@ -154,6 +172,11 @@ for (const size of WINDOWS) test(`the turn report and a story card start below t
     await select(page, kind);
     await stage(page, conn);
     await clear(`${conn}-card-${kind ?? 'none'}`, ['.conn-banner', '.moment-card', ...(kind ? ['.unit-panel'] : [])]);
+    // The panel has room to be read, or waits for the card to close: never an empty strip.
+    if (kind) {
+      const panel = page.locator('.unit-panel');
+      expect.soft((await box('.unit-panel')).height > 80 || await panel.evaluate((el) => getComputedStyle(el).visibility) === 'hidden', `${conn}: no empty strip of a panel`).toBe(true);
+    }
   }
   await select(page, null);
   await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report: { ...report, moments: [[]] }, reportOpen: true } as never), report);
