@@ -1620,7 +1620,7 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
     act(() => root.render(<CityPanel city={active} view={view} />));
     expect(container.querySelector('.cp-now-name')!.textContent).toBe(c.label);
     const turns = container.querySelector('.cp-now-turns')!.textContent!;
-    expect(turns).toContain(`${c.stored}/${c.cost} stored`);
+    expect(turns).toContain(`${c.stored}/${c.cost} so far`);
     expect(turns).toContain('Blocked');
     expect(turns).not.toContain('1 turn');
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(true);
@@ -1630,7 +1630,7 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
     active.detail!.walls_blocked = false;
     act(() => root.render(<CityPanel city={active} view={view} />));
     const cleared = container.querySelector('.cp-now-turns')!.textContent!;
-    expect(cleared).toContain(`${c.stored}/${c.cost} stored`);
+    expect(cleared).toContain(`${c.stored}/${c.cost} so far`);
     expect(cleared).toContain('1 turn');
     expect(cleared).not.toContain('Blocked');
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(false);
