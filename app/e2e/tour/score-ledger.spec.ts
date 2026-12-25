@@ -260,6 +260,46 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
   });
 
+  // On a short window no face-up Age card fits beside the city alert: open cards are tabs, and one you can pay keeps its Pay button in view (#2462).
+  if (size.height === 600) test('a city under attack at 1000x600: open Age cards fold to tabs, and Pay stays in view', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
+    const show = (v: typeof base) => page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) }); }, v);
+    // The save's newest Age drew a capture card; the one before it a card that is paid.
+    const [capture, paid] = base.eras.filter((e) => e.scored_by.some((x) => x.player === base.me)).map((e) => e.era).sort((a, b) => b - a);
+    const race = page.locator('.right-sidebar .sidebar-scroll');
+    for (const kind of ['ready', 'open'] as const) for (const holders of [0, 2, 1]) {
+      const view = structuredClone(base);
+      view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
+      const era = kind === 'ready' ? paid : capture;
+      for (const e of view.eras) if (e.era === era) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
+      view.objective_progress = [...view.objective_progress.filter((x) => x.era !== era), { era, slot: 0, current: Number(kind === 'ready'), target: 1, entered: true, era_scored: false, ready: kind === 'ready' }];
+      await show(view);
+      await expect(page.getByTestId('siege-alerts')).toBeVisible();
+      await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(holders);
+      await page.mouse.move(4, 300);
+      if (holders === 1) await shot(page, size, `80k-age-card-${kind}-folded`);
+      await expect.poll(() => race.evaluate((el) => el.scrollHeight - el.clientHeight), { message: `${kind}, ${holders} holding` }).toBeLessThanOrEqual(1);
+      if (kind === 'ready') await expect(page.getByTestId('age-card-pay')).toBeInViewport({ ratio: 1 });
+      else {
+        await expect(page.locator('.right-sidebar .agc')).toHaveCount(0);
+        if (holders !== 1) continue;
+        await page.getByTestId('age-card-tab').click();
+        await expect(page.locator('.right-sidebar .agc-rule')).toBeVisible();
+        await shot(page, size, '80l-age-card-opened');
+        // With the attack over there is room again, and the card is up without a click.
+        const calm = structuredClone(view);
+        calm.units = calm.units.filter((u) => u.owner === calm.me);
+        for (const c of calm.cities) if (c.detail) c.detail.attacked_last_turn = false;
+        await show(calm);
+        await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
+        await expect(page.locator('.right-sidebar .agc')).toHaveCount(1);
+      }
+    }
+  });
+
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {
     await loadFixture(page, coreFixture(progressFixture().fixture), 2);
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });

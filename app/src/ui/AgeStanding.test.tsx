@@ -64,6 +64,9 @@ describe('the Age cards in the sidebar', () => {
     act(() => tabs()[0].click());
     expect(text('.agc-rule', face())).not.toBe('');
     expect(tabs()).toHaveLength(1);
+    // It folds again with the next turn.
+    draw({ ...broke, turn: broke.turn + 1 }, true);
+    expect(tabs()).toHaveLength(2);
     act(() => root.unmount());
     root = createRoot(host);
     draw(twoAges(), true);
