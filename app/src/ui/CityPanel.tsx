@@ -148,6 +148,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const autoPick = plannedPick?.type === 'SetCityAutomation' ? plannedPick.picked : null;
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const client = useGame((s) => s.client);
+  // Online, the host's answer about aircraft arrives after the raze confirm opens.
+  useGame((s) => (razeConfirm ? s.forecastTick : 0));
   const editOrders = useGame((s) => s.editOrders);
   // Hovering the territory bar highlights the tile its next growth claims.
   const territory = useGame((s) => s.territory);
@@ -372,7 +374,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
   const razeGold = projectedRazePop * 10;
-  const losses = razeLosses(view, city, orders);
+  const losses = razeLosses(view, city, orders, razeConfirm ? client : null);
   const lossLines = razeLossLines(losses);
   const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
   const turnLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;

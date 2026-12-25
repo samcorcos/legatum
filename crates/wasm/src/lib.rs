@@ -1561,27 +1561,7 @@ impl Game {
         js(guard(|| self.player_city_fire_on_unit_json(player, unit)))
     }
 
-    /// Aircraft based in `city` that would be lost if razed with `orders_json` (view-only fallback).
-    pub fn raze_lost_aircraft(
-        view_json: &str,
-        city: u32,
-        orders_json: &str,
-    ) -> Result<String, BindErr> {
-        js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
-            let orders: Vec<Order> =
-                serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
-            let lost = legatum_core::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                CityId(city),
-                &orders,
-            );
-            to_json(&lost)
-        }))
-    }
-
-    /// Live-game counterpart to `raze_lost_aircraft` running directly on the core `GameState`.
+    /// Aircraft `player` would lose this turn by razing `city` with `orders_json`.
     pub fn player_raze_lost_aircraft(
         &self,
         player: u8,

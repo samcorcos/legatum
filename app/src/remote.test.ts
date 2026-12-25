@@ -832,6 +832,36 @@ describe('online game status', () => {
       expect(sockets[0].sent.filter((m) => m.type === 'combined_forecast')).toHaveLength(0);
     });
 
+    it('asks the host which aircraft a raze destroys, and says "not known" until it answers', () => {
+      const { client, sockets, log } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], raze_aircraft: true });
+      sockets[0].push({ type: 'view', view: view(1) });
+      const asked = () => sockets[0].sent.filter((m) => m.type === 'raze_aircraft') as { req_id: number; city: number; orders: unknown }[];
+      const rebase = [{ type: 'Rebase' as const, plane: 5, to: 3 }];
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(client.razeLostAircraft(1, 7, rebase)).toBeNull();
+      expect(asked()).toMatchObject([{ city: 7, orders: [] }, { city: 7, orders: rebase }]);
+      sockets[0].push({ type: 'raze_aircraft', req_id: asked()[1].req_id, lost: [] });
+      expect(client.razeLostAircraft(1, 7, rebase)).toEqual([]);
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      sockets[0].push({ type: 'raze_aircraft', req_id: asked()[0].req_id, lost: [5] });
+      expect(client.razeLostAircraft(1, 7, [])).toEqual([5]);
+      expect(asked()).toHaveLength(2);
+      // A new view drops every answer.
+      sockets[0].push({ type: 'view', view: view(2) });
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(log).not.toContain('error');
+    });
+
+    it('never asks a host that does not answer raze_aircraft', () => {
+      const { client, sockets } = joined();
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(sockets[0].sent.filter((m) => m.type === 'raze_aircraft')).toHaveLength(0);
+    });
+
     it('keys combined_forecast replies to (turn, queue_revision) and ignores stale replies', () => {
       const { client, sockets } = setup();
       client.connect();

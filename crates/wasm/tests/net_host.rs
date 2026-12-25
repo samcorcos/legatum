@@ -755,6 +755,52 @@ fn archer_forecasts_use_the_requested_attack_mode() {
 }
 
 #[test]
+fn raze_aircraft_answers_for_the_senders_own_city_only() {
+    let root = Disk::new();
+    let server = Running::start(&root);
+    let mut state = legatum_core::new_game(&setup());
+    let capital = |state: &legatum_core::GameState, player: u8| {
+        let c = state.cities.values().find(|c| c.owner == PlayerId(player));
+        c.unwrap().id
+    };
+    let (mine, rival) = (capital(&state, 0), capital(&state, 2));
+    let mut plane = |city| {
+        state.next_unit_id += 1;
+        let id = legatum_core::UnitId(state.next_unit_id);
+        state.aircraft.push(
+            serde_json::from_value(json!({"id": id, "kind": "Bomber", "city": city, "hp": 100}))
+                .unwrap(),
+        );
+        id
+    };
+    let (lost, hidden) = (plane(mine), plane(rival));
+    for (city, founder) in [(mine, 2), (rival, 0)] {
+        let c = state.cities.get_mut(&city).unwrap();
+        c.founder = PlayerId(founder);
+        c.original_capital = false;
+        c.population = 1;
+    }
+    state.cities.get_mut(&rival).unwrap().razing = true;
+    // The rival's bomber really is about to burn, so an empty answer below is a kept secret.
+    let projected = legatum_core::rules::cities::projected_raze_lost_aircraft;
+    assert_eq!(projected(&state, PlayerId(2), rival, &[]), [hidden]);
+    assert_eq!(server.load(&game_json::state_to_json(&state)).status(), 200);
+    let (mut peer, _) = server.join(0);
+    let mut ask = |city, orders: Value| {
+        peer.send(json!({"type": "raze_aircraft", "req_id": 9, "city": city, "orders": orders}));
+        let reply = peer.until("raze_aircraft");
+        assert_eq!(reply["req_id"], 9);
+        reply["lost"].clone()
+    };
+    assert_eq!(ask(mine, json!([])), json!([lost]));
+    assert_eq!(
+        ask(mine, json!([{"type": "DisbandUnit", "unit": lost}])),
+        json!([])
+    );
+    assert_eq!(ask(rival, json!([])), json!([]));
+}
+
+#[test]
 fn bad_messages_validation_forecasts_and_host_load_preserve_protocol() {
     let root = Disk::new();
     let server = Running::start(&root);
