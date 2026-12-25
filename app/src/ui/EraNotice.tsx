@@ -5,6 +5,7 @@ import { rivalEraNotices, rivalPointNotices, type EraNoticeLine, type PointNotic
 import { heldMoment } from '../celebrate/moments';
 import { useReplayPlaying } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useLossesShown } from '../celebrate/LossesCard';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
 import { eraNumeral } from './eraResearch';
@@ -63,9 +64,11 @@ export function EraNotice() {
   const batch = points.map((p) => p.key).join(',');
   const pointsUp = points.length > 0 && pointsDone !== batch;
   const done = useCallback(() => setPointsDone(batch), [batch]);
-  // A notice would cover an open report's title and close button, or a replayed fight's strip and Skip: it waits for both (#2428).
+  // A notice would cover an open report's title and close button, a replayed fight's strip and Skip, or the Losses
+  // card's headline and close button: it waits for all three (#2428).
   const reportOpen = useGame((s) => s.reportOpen);
-  const covered = useReplayPlaying() || reportOpen;
+  const losses = useLossesShown((s) => s.shown);
+  const covered = useReplayPlaying() || reportOpen || losses;
   return <>
     {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
     <EraBanner waiting={pointsUp || covered} />

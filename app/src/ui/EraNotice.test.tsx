@@ -7,6 +7,7 @@ import type { Event, PlayerView } from '../types';
 import { useGame } from '../store';
 import { ageView } from '../celebrate/ageCardFixture';
 import { rivalEraNotices } from '../rivalNotices';
+import { useLossesShown } from '../celebrate/LossesCard';
 import { EraNotice, rivalPointNotices } from './EraNotice';
 
 const levy: Event = { type: 'EraObjectiveScored', player: 1, era: 3, slot: 0, objective: 'Levy: give up all your Iron for 30 turns', vp: 1, how: 'Gave up all its Iron for 30 turns' };
@@ -76,6 +77,7 @@ describe('the banner', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.useFakeTimers();
     useGame.setState(useGame.getInitialState(), true);
+    useLossesShown.setState({ shown: false });
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
   });
@@ -134,6 +136,20 @@ describe('the banner', () => {
     expect(banner()).toBeNull();
     act(() => useGame.getState().skipFights());
     expect(banner()).not.toBeNull();
+  });
+
+  it('waits for the Losses card to close, then runs its full time (#2428)', () => {
+    useLossesShown.setState({ shown: true });
+    show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(banner()).toBeNull();
+    expect(host.querySelector('[data-testid="era-notice"]')).toBeNull();
+    act(() => useLossesShown.setState({ shown: false }));
+    expect(banner()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(8_900); });
+    expect(banner()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(host.querySelector('[data-testid="era-notice"]')).not.toBeNull();
   });
 
   it('a click or its close button moves on at once', () => {
