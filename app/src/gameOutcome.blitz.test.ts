@@ -30,6 +30,13 @@ describe('a score game ends on the highest score', () => {
     expect(o.finish).toBe('You finished 2nd, 200 points short.');
   });
 
+  it('gives no gap in points when the score did not decide it', () => {
+    const v = view(1);
+    const finish = (gameWon: string) => outcomeFor(v, tracks, { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon, scores: teamScores(v, { tracks }) }).finish;
+    expect(finish('P1 held 10 of 10 VP for 10 turns')).toBe('You finished 2nd.');
+    expect(finish('P1 holds the last capital')).toBe('You finished 2nd.');
+  });
+
   it('says tied when two teams share a score and every tie-break', () => {
     const tied = [player(0, 500), player(1, 900), player(2, 500)];
     const v = { ...view(1), players: tied } as PlayerView;

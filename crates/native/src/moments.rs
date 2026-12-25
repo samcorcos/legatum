@@ -1478,6 +1478,10 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
             .iter()
             .find(|s| s.team == team)
             .map_or(10, |s| s.target);
+        // Without the core's words (an old save), a score game is taken to have gone to the highest score, as on the web.
+        let by_score = reason_text
+            .as_deref()
+            .map_or(score_game, |r| r.contains("has the highest score ("));
         let reason = reason_text.unwrap_or_default();
         let last_standing = rows.iter().all(|r| r.0 == team || !r.3);
         let by_capital = !last_standing && reason.contains("holds the last capital");
@@ -1488,10 +1492,10 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
             )
         } else if reason.contains("holds the last capital") {
             format!(
-                "{name} {} the last original capital: every rival's has been taken or destroyed.",
+                "{name} {} the last original capital. Every other one has been taken or destroyed.",
                 if plural { "hold" } else { "holds" }
             )
-        } else if reason.contains("has the highest score (") {
+        } else if by_score {
             format!("{name} had the highest score after turn {turn}.")
         } else if reason.contains(" VP for ") && reason.contains(" held ") {
             format!("{name} held the {target} VP target for {VP_HOLD_TURNS} turns.")
@@ -1504,14 +1508,19 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 let tied = rows
                     .iter()
                     .any(|r| r.0 != view.team && Some(r.0) != winner && r.2 == rank);
-                // The gap only means something when the count decided it (VP held, VP or score at the limit),
-                // and VP only toward the same target.
+                // The gap only means something when the count decided it: points when the highest score won,
+                // VP only toward the same target.
                 let my_target = view
                     .standings
                     .iter()
                     .find(|s| s.team == view.team)
                     .map_or(10, |s| s.target);
-                let counted = !last_standing && !by_capital && (score_game || my_target == target);
+                let decided = if score_game {
+                    by_score
+                } else {
+                    my_target == target
+                };
+                let counted = !last_standing && !by_capital && decided;
                 let short = if winner_vp > vp && counted {
                     let gap = winner_vp - vp;
                     if score_game {
@@ -2333,6 +2342,14 @@ mod tests {
             end.lines
                 .iter()
                 .any(|l| l.contains(" finished tied for 2nd, ")),
+            "{end:?}"
+        );
+        // Won early on a VP hold, the score decided nothing, so no gap in points.
+        let end = end_moment(&view, Some("P1 held 10 of 10 VP for 10 turns"));
+        assert!(
+            end.lines
+                .iter()
+                .any(|l| l.ends_with(" finished tied for 2nd.")),
             "{end:?}"
         );
     }

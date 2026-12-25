@@ -74,7 +74,7 @@ dialog.gameover.go-reveal {
 .gameover.go-end .gr-row:last-child { border-bottom: 0; }
 .gameover.go-end .gr-row b { font: 600 14px/1 var(--num-font); text-align: right; font-variant-numeric: tabular-nums; }
 .gameover.go-end .gr-row.mine { background: var(--panel-2); font-weight: 700; }
-.gameover.go-end .gr-row.win { border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+.gameover.go-end .gr-row.win { padding-left: 3px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
 .gameover.go-end .gr-row.out { color: var(--muted); }
 
 /* Blitz: under the standings, the parts of the winner's score and of yours. */
