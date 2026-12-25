@@ -1,7 +1,7 @@
 // A proposal or a call to arms awaiting your answer (docs/design/phone-native/02-spec.md, section 11; prototype screen
 // `offer`): a sheet over the dimmed map, the two peoples' portraits on its top edge with the treaty's mark between, the
 // offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline and
-// Accept, Accept the one filled button. No counter-offer: core allows one open offer between two empires. Answering
+// Accept, Accept the one filled button unless a plan already brings the war. No counter-offer: core allows one open offer between two empires. Answering
 // queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
 // Cancel.
 import { useEffect, useRef } from 'react';
