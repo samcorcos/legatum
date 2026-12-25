@@ -5,19 +5,6 @@
 .tech-modal .modal-head { gap: 20px; }
 .research-head-main { flex: 1 1 auto; min-width: 0; }
 
-/* ---------- Body ---------- */
-.research-scroll {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  padding: 0 24px 6px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: var(--rule-2) var(--panel-2);
-}
-
 /* Each benefit owns one illustrated, labelled ledger row. The detail card holds its full text. */
 .era-unlocks { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .era-unlocks:empty::after { content: 'No unlocks'; font: italic 12px var(--display); color: var(--ink-2); }
@@ -74,8 +61,6 @@
 
   .tech-modal .research-head-actions { grid-column: 3; grid-row: 1 / 3; }
 
-  .research-scroll { gap: 6px; padding-bottom: 4px; scroll-padding-block: 6px; }
-
   .era-unlocks { gap: 3px; }
   .era-unlock { grid-template-columns: 34px minmax(0, 1fr); gap: 1px 5px; padding-bottom: 3px; }
   .era-unlock-art { width: 34px; height: 36px; }
@@ -97,15 +82,18 @@
 /* An unlock the faction lists but cannot build yet says so in place of its name and gain (core `locked_note`). */
 .era-unlock.locked .era-unlock-label { font: 500 13px/1.25 var(--sans); }
 .research-locked { color: var(--ink); }
-/* The post-tree Science choice: three equal cards, one selected. */
+/* The post-tree Science choice, above the finished tree: three equal cards, one selected. Many cities scroll inside it. */
+.science-conversion { flex: none; max-height: 45%; padding: 12px 24px; overflow-y: auto; }
+.science-conversion h3 { margin: 0 0 4px; }
+.science-conversion p { margin: 0 0 8px; }
 .science-conversion-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .science-choice { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid var(--rule-2); background: var(--panel-2); color: var(--ink); text-align: left; white-space: normal; cursor: pointer; font: 500 12px/1.3 var(--sans); }
 .science-choice-name { display: flex; align-items: center; gap: 6px; font: 600 15px/1.2 var(--display); }
 .science-choice-gain { display: inline-flex; align-items: center; gap: 4px; font: 700 17px/1.2 var(--sans); font-variant-numeric: tabular-nums; }
 .science-choice small { color: var(--ink-2); font: 400 12px/1.3 var(--sans); }
-.science-choice.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); box-shadow: inset 0 0 0 1px var(--accent); }
-.science-choice-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; color: var(--accent); font: 700 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.05em; }
-@media (hover: hover) { .science-choice:hover { border-color: var(--accent); } }
+.science-choice.chosen { border-color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 1px var(--ink); }
+.science-choice-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font: 700 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.05em; }
+@media (hover: hover) { .science-choice:hover { border-color: var(--ink-2); } }
 .science-choice:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* A laptop-height window keeps every benefit row of a card in view even when a rule wraps to two lines. */

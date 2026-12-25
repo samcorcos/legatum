@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -302,8 +302,6 @@ export function formatBreakdown(b: Breakdown): string {
   return `${total} (${parts.join(', ')})`;
 }
 
-/** "Sparta's" and "Mongols'". */
-const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 /** "Rome is", "Mongols are": the verb after an empire's name. */
 const isOrAre = (name: string) => (pluralName(name) ? 'are' : 'is');
 /** A player as a sentence names them: "You", or their empire ("the Celts", "Sparta"), never a raw seat name. */

@@ -3,7 +3,8 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
 import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../orders';
-import { firstScienceForecast } from '../research';
+import { firstScienceForecast, researchTitle } from '../research';
+import { thousands } from '../score';
 import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
@@ -61,11 +62,12 @@ export function TechPanel() {
   const conversion = conversionOrder?.type === 'SetScienceConversion' ? conversionOrder.to : r.science_conversion ?? 'Gold';
   const cityScience = view.economy.science_per_turn.parts.filter(([label]) => view.cities.some((c) => c.owner === view.me && c.name === label));
   const localForecast = cityScience.reduce((sum, [, amount]) => sum + Math.floor(amount / 2), 0);
+  const conversionGain = (to: 'Gold' | 'Food' | 'Production', sign: '+' | '' = '+') => <Amount sign={sign} n={thousands(to === 'Gold' ? Math.floor(science / 2) : localForecast)} unit={to} />;
   const chooseConversion = (to: 'Gold' | 'Food' | 'Production') => editOrders((current) => [
     ...current.filter((o) => o.type !== 'SetScienceConversion'),
     { type: 'SetScienceConversion', to },
   ], 'queue');
-  const noScience = firstScienceForecast(view);
+  const noScience = firstScienceForecast(view, observerActive);
   // The techs this faction researches: a skipped one (it gives the faction nothing) is not counted.
   const catalog = researchCatalog(r);
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
@@ -117,28 +119,27 @@ export function TechPanel() {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     }}>
       <div className="modal-head">
-        <div className="research-head-main"><h2 id={titleId}>Research</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? ', going to your Treatise' : ''} · {knownCount} of {catalog.length} technologies known</div>
+        <div className="research-head-main"><h2 id={titleId}>{researchTitle(view, observerActive)}</h2><div className="muted"><Amount n={thousands(science)} unit="Science" /> per turn · <Amount n={thousands(r.progress)} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? `, going to ${observerActive ? 'the' : 'your'} Treatise` : ''} · {knownCount} of {catalog.length} technologies known</div>
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      {!complete ? <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
-      <div className="research-scroll">
-        {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
-          <h3>After the last technology</h3>
+      {complete && <section className="science-conversion" aria-label="Science after research">
+        <h3>After the last technology</h3>
+        {locked ? <p>Every technology is known. Half {observerActive ? 'the' : 'your'} Science becomes {conversionGain(conversion, '')} per turn.</p> : <>
           <p>Every technology is known. Half your Science now becomes Gold, Food or Production: choose which. You can change it every turn.</p>
           <div className="science-conversion-options" role="group" aria-label="What half your Science becomes">
             {(['Gold', 'Food', 'Production'] as const).map((to) => {
-              const gain = to === 'Gold' ? Math.floor(science / 2) : localForecast;
               const chosen = conversion === to;
-              return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} disabled={locked} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
+              return <button key={to} type="button" className={`science-choice${chosen ? ' chosen' : ''}`} data-conversion={to} aria-pressed={chosen} onClick={() => chooseConversion(to)}>
                 <span className="science-choice-name"><YieldIcon k={to.toLowerCase() as 'gold' | 'food' | 'production'} size={20} /><b>{to}</b>{chosen && <span className="science-choice-mark"><Icon name="ui-check" size={12} /> Chosen</span>}</span>
-                <span className="science-choice-gain"><Amount sign="+" n={gain} unit={to} /> per turn</span>
+                <span className="science-choice-gain">{conversionGain(to)} per turn</span>
                 <small>{to === 'Gold' ? 'Half of your empire’s Science goes to the treasury.' : `Each city turns half its own Science into ${to}: ${cityScience.map(([name, amount]) => `${name} +${Math.floor(amount / 2)}`).join(', ')}.`}</small>
               </button>;
             })}
           </div>
-        </section>}
-      </div>}
+        </>}
+      </section>}
+      <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} complete={complete} watching={observerActive} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} />
       <div className="modal-foot muted">Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn.</div>
   </dialog>;
 }

@@ -1059,7 +1059,11 @@ fn a_teammates_queued_war_ends_the_offer_a_guest_was_asked_about() {
     let card = &snap["empire"]["answers"][0];
     assert_eq!(card["ended"], true, "{card}");
     let line = card["lines"][0].as_str().unwrap();
-    assert!(line.starts_with("Ended by your War on "), "{line}");
+    // It is the host's War, not the guest's own.
+    assert_eq!(
+        line,
+        "Ended by Switzerland's War on Germany. You don't need to reply."
+    );
 
     let host = w.play(0, json!({ "m": "cancel_diplomacy", "team": foe }));
     assert!(!host["orders"].to_string().contains("DeclareWar"));

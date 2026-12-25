@@ -328,7 +328,7 @@ the email, then the 6-digit code, then the synced games, Sync for a game only th
 out, and Delete account and each game's × on a second tap. A game started, or opened from a saved file, while signed in goes up after it starts,
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
-turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
+turns are played again, and whether orders kept on this phone for this turn are lost (opening Settings during a game autosaves first, so this turn's count), before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
 turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
 with that cost. Nor does it offer
 another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
@@ -547,9 +547,10 @@ phone's. It replaces the research picker wherever that opened. The technology in
 queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
 technologies, the goal's row, the finished eras folded under Finished eras, and Science per turn, which unfolds to where
 it comes from. A tap opens a technology over the list: its price, its date, what it needs and everything it gives, with
-Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. The advisor
-rings the technology, then Research. Not yet, against the web phone: a unit's class and an improvement's own rule under
-its line, an upgrade named on the unit's line, and a free technology chosen on this page.
+Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. Under a
+unit are its strength, its class, the unit it upgrades from and its own notes; under a shortened rule, the whole rule
+(`Benefit::notes` in `art.rs`, held to the web's words by `native-art.json`). The advisor rings the technology, then
+Research. Not yet, against the web phone: a free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its
@@ -581,7 +582,7 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn opens a kept turn at its start, without the orders kept with it, and lists this game's kept turns (radio rows, the forecast, with a line when orders given this turn would be lost, and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,

@@ -18,11 +18,17 @@ export const leavingTurn = (view: PlayerView | undefined, current: number): stri
   view?.finished && !view.continued_after_victory ? `This game ended on turn ${endTurn(view)}. It opens at the start of the turn you choose.`
     : `You are on turn ${current}. The game opens at the start of the turn you choose.`;
 
-/** Which turns are played again, and that what was done in them is lost. */
-export function earlierTurnForecast(pick: number, current: number): string {
+/** Orders are given for the turn being left: going back loses them (every seat's, on a shared screen). */
+export const ordersGiven = (s: { orders: readonly (readonly unknown[])[] }): boolean => s.orders.some((list) => list.length > 0);
+
+/** Which turns are played again, and that what was done in them, and any orders given this turn (`orders`), is lost. */
+export function earlierTurnForecast(pick: number, current: number, orders: boolean): string {
   const last = current - 1;
-  return pick === last ? `Turn ${pick} is played again. What you did in it is lost.`
-    : `Turns ${pick} ${last - pick === 1 ? 'and' : 'to'} ${last} are played again. What you did in them is lost.`;
+  if (pick === last) return orders ? `Turn ${pick} is played again. What you did in it, and your orders this turn, are lost.`
+    : `Turn ${pick} is played again. What you did in it is lost.`;
+  const turns = `Turns ${pick} ${last - pick === 1 ? 'and' : 'to'} ${last}`;
+  return orders ? `${turns} are played again. What you did in them, and your orders this turn, are lost.`
+    : `${turns} are played again. What you did in them is lost.`;
 }
 
 /** How long ago a turn was saved: "just now", "12 min ago", "3 hours ago", then the day ("16 Dec"). */

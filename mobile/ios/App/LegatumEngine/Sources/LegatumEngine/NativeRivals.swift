@@ -99,6 +99,8 @@ struct AnswerCard: Decodable {
     let answered: Bool?
     /// The queued answer in words ("Peace accepted when you end the turn").
     let answeredLine: String?
+    /// The queued Join will do nothing: its line says why, with an alert mark.
+    let lapses: Bool?
     /// Accepting replaces the order queued toward them ("Replaces your declaration of War.").
     let replaces: String?
     /// Your queued War or exit already ends it: its line says so, and there is nothing to answer.
@@ -525,7 +527,7 @@ struct EmpirePageView: View {
                         Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
                     }
                     if let line = card.answeredLine {
-                        QueuedLine(text: line) {
+                        QueuedLine(text: line, lapses: card.lapses ?? false) {
                             if card.call { game.cancelAnswer(card.id) } else { game.cancelDiplomacy(team: page.team) }
                         }
                     } else if let replaces = card.replaces {
@@ -672,13 +674,14 @@ struct EmpirePageView: View {
     }
 }
 
-/// A queued order's line: a check, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
+/// A queued order's line: a check or an alert mark, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
 private struct QueuedLine: View {
     let text: String
+    var lapses = false
     let cancel: () -> Void
 
     var body: some View {
-        QueuedTrace(text: text, cancel: cancel)
+        QueuedTrace(text: text, lapses: lapses, cancel: cancel)
     }
 }
 

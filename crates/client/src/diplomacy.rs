@@ -391,6 +391,36 @@ pub fn call_ending<'o>(
         .find(|o| ends_call(view, o, call))
 }
 
+/// Another call the team plans to join that brings War with this call's target first, so joining this one too would do
+/// nothing (the `lapses` case of TS `joinedCall`): calls resolve by id, and an ended call is never joined.
+pub fn joined_first<'v>(
+    view: &'v PlayerView,
+    team_orders: &[&Order],
+    call: &WarCall,
+) -> Option<&'v WarCall> {
+    let will_join = |c: &WarCall| {
+        let reply = team_orders.iter().find_map(|o| match o {
+            Order::RespondToProposal {
+                proposal, accept, ..
+            } if *proposal == c.id => Some(*accept),
+            _ => None,
+        });
+        reply == Some(true) && call_ending(view, team_orders, c).is_none()
+    };
+    let brings_target = |c: &WarCall| {
+        let join = Order::RespondToProposal {
+            proposal: c.id,
+            accept: true,
+            explanation: None,
+        };
+        c.target == call.target || brings_war(view, &join, call.target)
+    };
+    let calls = view.diplomacy.calls.iter();
+    calls
+        .filter(|c| c.id < call.id && will_join(c) && brings_target(c))
+        .min_by_key(|c| c.id)
+}
+
 fn ends_call(view: &PlayerView, order: &Order, call: &WarCall) -> bool {
     match order {
         Order::DeclareWar { against, .. } => {

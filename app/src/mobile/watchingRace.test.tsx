@@ -61,6 +61,19 @@ it('the race pill is the leader alone', () => {
   expect(pill.querySelector('.m-sep')).toBeNull();
 });
 
+it('an eliminated player watching on sees the leader\'s score, not their own fallen empire\'s', () => {
+  const led = structuredClone(view);
+  led.players[0]!.alive = false;
+  led.standings.forEach((s) => { s.vp = s.team === led.team ? 0 : 4; });
+  act(() => {
+    useGame.setState((s) => ({ views: [led], observer: { ...s.observer, active: false }, spectator: { unlocked: true, watching: true, perspective: 'god', seatPlayer: 0 } }));
+    root.render(<Hud menu={null} />);
+  });
+  const pill = host.querySelector('.m-race')!;
+  expect(pill.textContent).toBe('4');
+  expect(pill.getAttribute('aria-label')).toMatch(/^Victory race: leader .+, 4 of \d+ VP$/);
+});
+
 it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s view does', () => {
   const supplied = structuredClone(view);
   supplied.supply!.find((s) => s.resource === STRATEGIC_RESOURCES[0])!.revealed = true;
@@ -77,7 +90,7 @@ it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s
   const menu = $('menu-sheet')!;
   expect(menu.querySelector('h2')!.textContent).toBe('God view');
   expect($('menu-cities')).toBeNull();
-  act(() => [...menu.querySelectorAll('button')].find((b) => b.textContent === 'Research')!.click());
+  act(() => [...menu.querySelectorAll('button')].find((b) => b.textContent === 'ResearchIndia\'s technologies')!.click());
   expect(useGame.getState().techOpen).toBe(true);
   // Through a rival's eyes the cities are that rival's, not "yours".
   const out = structuredClone(view);

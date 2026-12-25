@@ -600,6 +600,15 @@ fn a_synced_game_opens_on_another_phone_and_two_lines_of_play_never_overwrite() 
         page["games"][0]["forecast"],
         "Turn 2 is played again. What you did in it is lost."
     );
+    // Orders given in the turn left are lost as well.
+    let unit = s.call(r#"{"m":"next_unit"}"#).unwrap().units_needing_orders[0];
+    s.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    s.autosave(&one.saves(), 5_500).unwrap();
+    assert_eq!(
+        one.page()["games"][0]["forecast"],
+        "Turn 2 is played again. What you did in it, and your orders this turn, are lost."
+    );
     // Opening the synced copy settles it.
     let mut u = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
     one.opened(&campaign, true);

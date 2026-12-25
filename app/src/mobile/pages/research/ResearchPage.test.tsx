@@ -96,3 +96,51 @@ it('Clear goal drops the goal and asks for a technology again; a spectator has n
   act(() => { useGame.setState({ views: [{ ...view, finished: true, research: { ...view.research, queue: [], current: null, goal: null } }] }); });
   expect(document.querySelector('.m-rp-now-card')!.textContent).toMatch(/NothingViewing only$/);
 });
+
+it('someone only watching is told whose research it is, and the page never says "your" (#2459)', () => {
+  const page = () => document.querySelector('[data-testid="research-page"]')!;
+  render(<ResearchPage />);
+  expect(page().getAttribute('aria-label')).toBe('Research');
+  const none = structuredClone(view);
+  none.economy.science_per_turn.total = 0;
+  act(() => { useGame.setState((s) => ({ orders: [[]], views: [none], observer: { ...s.observer, active: true, perspective: 'god' } })); });
+  expect(page().getAttribute('aria-label')).toBe("Athens' research");
+  expect(page().querySelector('h1')!.textContent).toBe("Athens' research");
+  expect(page().querySelector('[aria-current="true"]')!.getAttribute('aria-label')).toMatch(/, current era$/);
+  expect(page().textContent).toContain('No Science income.');
+  // The page's own words; a technology's rule keeps its wording ("to your team").
+  for (const part of ['.m-rp-nav', '.m-rp-now', '.m-rp-dock']) expect(page().querySelector(part)!.textContent).not.toMatch(/\byour?\b/i);
+  // With every technology known, neither do the choices for half the Science.
+  const all = structuredClone(none);
+  all.research.known = all.research.catalog.map((o) => o.tech);
+  act(() => { useGame.setState({ views: [all] }); });
+  expect(page().querySelector('[aria-label="After the last technology"]')!.outerHTML).not.toMatch(/\byour?\b/i);
+});
+
+it('a seat number stays with its name when the title wraps (#2459)', () => {
+  const twins = structuredClone(view);
+  twins.players.forEach((p, i) => { p.faction = 'India'; p.name = `AI ${i + 1}`; });
+  act(() => { useGame.setState((s) => ({ views: [twins], observer: { ...s.observer, active: true, perspective: 'god' } })); });
+  render(<ResearchPage />);
+  expect(document.querySelector('.m-rp h1')!.textContent).toBe("India · AI\u00a01's research");
+});
+
+it("with every technology known, only someone who can choose gets the choices, and Science has its separator (#2459)", () => {
+  const all = structuredClone(view);
+  all.research.known = all.research.catalog.map((o) => o.tech);
+  all.economy.science_per_turn.total = 2468;
+  const part = () => document.querySelector('[aria-label="After the last technology"]')!;
+  act(() => { useGame.setState({ orders: [[]], views: [all] }); });
+  render(<ResearchPage />);
+  expect(document.querySelector('.m-rp-side b')!.textContent).toBe('2,468');
+  expect(part().querySelectorAll('button')).toHaveLength(3);
+  // Said once, in the dock that stays in view.
+  expect(document.querySelector('.m-rp')!.textContent!.match(/Every technology is known/g)).toHaveLength(1);
+  expect(part().textContent).toContain('You can change it every turn.');
+  act(() => { useGame.setState({ views: [{ ...all, finished: true }] }); });
+  expect(part().querySelector('button')).toBeNull();
+  expect(part().querySelector('p')!.textContent).toBe('Half your Science becomes 1,234 Gold a turn.');
+  act(() => { useGame.setState((s) => ({ views: [all], observer: { ...s.observer, active: true, perspective: 'god' } })); });
+  expect(part().querySelector('button')).toBeNull();
+  expect(part().querySelector('p')!.textContent).toBe('Half the Science becomes 1,234 Gold a turn.');
+});

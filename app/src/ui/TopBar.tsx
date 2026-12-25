@@ -5,7 +5,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
-import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
+import { allResearched, eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
 import { GameMenu } from './GameMenu';
@@ -25,7 +25,7 @@ import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
-import { isScoreGame, LAST_TURNS_WARNING } from '../score';
+import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
@@ -115,6 +115,7 @@ export function TopBar() {
   const researching = queue[0];
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
   const goal = researchGoal(orders ?? [], r);
+  const complete = allResearched(r);
   // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
   const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
   const notice = treatiseNotice(forecastView);
@@ -125,12 +126,12 @@ export function TopBar() {
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
   const goldNotes = <>
-    {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
+    {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
     {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
   </>;
   const goldSummary = [
-    queued > 0 ? `Treasury ${e.gold}, ${queued} queued this turn` : '',
+    queued > 0 ? `Treasury ${thousands(e.gold)}, ${thousands(queued)} queued this turn` : '',
     decadence > 0 ? `Decadence −${decadence}% of growth, Production, Gold and Science` : '',
   ].filter(Boolean).join(' · ');
   const warning = bankruptcy && e.bankruptcy ? <>
@@ -166,7 +167,7 @@ export function TopBar() {
         {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
           <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
             <YieldIcon k="gold" size={16} />
-            <b data-celebration-counter="gold">{gold}<CounterDelta counter="gold" /></b>
+            <b data-celebration-counter="gold">{thousands(gold)}<CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
             <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
           </Tip>
@@ -206,13 +207,13 @@ export function TopBar() {
           </span>
         </Tip>
         <div className="research-slot">
-          <button className={`research-chip ${researching || goal ? '' : 'needs'}`}
+          <button className={`research-chip ${researching || goal || complete ? '' : 'needs'}`}
             title={notice ?? (!researching && goal ? `Heading for ${TECH_NAME[goal]}` : undefined)} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
               {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
-            </span> : <b>{goal ? `Heading for ${TECH_NAME[goal]}` : readOnly ? 'Idle' : 'Choose a technology'}</b>}
+            </span> : <b>{goal ? `Heading for ${TECH_NAME[goal]}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">

@@ -6,13 +6,14 @@
 
 use legatum_client::diplomacy::{
     Slot, ai_deal_target, borders_open, call_ending, can_gift_to, diplomacy_slot, empire_name,
-    free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game, offer_ending, race,
-    relation_misfit, relation_with, team_orders, treaty_name, unmet_team, uses_gold, verb_for,
-    war_declaration,
+    free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game, joined_first,
+    offer_ending, player_name, race, relation_misfit, relation_with, team_orders, treaty_name,
+    unmet_team, uses_gold, verb_for, war_declaration,
 };
 use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::{
-    Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
+    Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind, WarCall,
+    possessive_of,
 };
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, Order, PlayerId, TeamId};
@@ -301,6 +302,8 @@ pub struct AnswerCard {
     pub answered: Option<bool>,
     /// The queued answer in words ("Peace accepted when you end the turn").
     pub answered_line: Option<String>,
+    /// The queued Join will do nothing: its line says why, with an alert mark instead of the check.
+    pub lapses: bool,
     /// Accepting replaces the order queued toward them.
     pub replaces: Option<String>,
     /// Your team's queued War or exit already ends it: there is nothing to answer (the web's `EndedNote`).
@@ -401,6 +404,98 @@ fn names(view: &PlayerView, teams: &[TeamId]) -> String {
         }
     }
     crate::moments::the_teams_named(view, &seen)
+}
+
+/// The teammate who queued `order` (one of `team_orders`), as a sentence names them, or none when it is this seat's
+/// own (TS `plannedByTeammate`).
+fn planned_by_teammate(view: &PlayerView, order: &Order) -> Option<String> {
+    let mut queued = view.diplomacy.queued.iter();
+    let plan = queued.find(|q| std::ptr::eq(&q.order, order))?;
+    let p = view.players.iter().find(|p| p.id == plan.player)?;
+    Some(with_the(&player_name(view, p)))
+}
+
+/// Whose plan it is, at the start of a sentence: "Byzantium's", or "Your".
+fn whose(mate: Option<&str>) -> String {
+    mate.map_or("Your".into(), |m| cap(&possessive_of(m)))
+}
+
+/// The plan that ends a call to arms before you can join it (the `ended` case of TS `callOutlook`): a few words for a
+/// list's row (TS `joinLapse`), and a sentence.
+fn call_ended(view: &PlayerView, team_plan: &[&Order], call: &WarCall) -> Option<(String, String)> {
+    let target = names(view, &[call.target]);
+    let ending = call_ending(view, team_plan, call)?;
+    Some(match ending {
+        Order::DeclareWar { against, .. } if *against != call.ally => {
+            let mate = planned_by_teammate(view, ending);
+            let does = if *against == call.target {
+                "starts the war"
+            } else {
+                "puts you at War"
+            };
+            (
+                match &mate {
+                    Some(m) => format!("{m} {} War first", verb_for(m, "declare")),
+                    None => "you declare War first".into(),
+                },
+                format!(
+                    "{} declaration {does} with {target} before you can join.",
+                    whose(mate.as_deref())
+                ),
+            )
+        }
+        _ => (
+            "your Alliance ends first".into(),
+            format!(
+                "Your Alliance with {} ends before you can join.",
+                names(view, &[call.ally])
+            ),
+        ),
+    })
+}
+
+/// Why a Join queued on `call` would do nothing (the `lapses` case of TS `callOutlook`), in a few words and in a
+/// sentence as `call_ended`: a plan ends the call, or another call your team plans to join brings that War first.
+pub(crate) fn join_lapse(
+    view: &PlayerView,
+    orders: &[Order],
+    call: &WarCall,
+) -> Option<(String, String)> {
+    let team_plan = team_orders(view, orders);
+    call_ended(view, &team_plan, call).or_else(|| {
+        let first = joined_first(view, &team_plan, call)?;
+        let war = format!(
+            "{} war on {}",
+            possessive_of(&names(view, &[first.ally])),
+            names(view, &[first.target])
+        );
+        let reply = team_plan.iter().find(
+            |o| matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == first.id),
+        );
+        let mate = reply.and_then(|o| planned_by_teammate(view, o));
+        let why = if first.target != call.target {
+            format!(
+                "{} plan to join {war} also puts you at War with {}.",
+                whose(mate.as_deref()),
+                names(view, &[call.target])
+            )
+        } else if let Some(m) = &mate {
+            format!("{} already {} to join {war}.", cap(m), verb_for(m, "plan"))
+        } else {
+            format!("You already plan to join {war}.")
+        };
+        // One ally can call you to two wars: then the war it is on tells them apart.
+        let on = if first.ally == call.ally {
+            format!(" on {}", names(view, &[first.target]))
+        } else {
+            String::new()
+        };
+        let who = mate.as_deref().map_or("you join".into(), |m| {
+            format!("{m} {}", verb_for(m, "join"))
+        });
+        let ally = possessive_of(&names(view, &[first.ally]));
+        Some((format!("{who} {ally} war{on} first"), why))
+    })
 }
 
 fn gold_text(n: i32) -> String {
@@ -826,6 +921,7 @@ pub fn empire_page(
                     explanation: None,
                 },
             ),
+            lapses: false,
             ended: false,
         })
         .collect();
@@ -854,41 +950,41 @@ pub fn empire_page(
                     }
                 }),
                 replaces: None,
+                lapses: false,
                 ended: false,
             }),
     );
     let team_plan = team_orders(view, orders);
-    // An offer or call that a queued War or exit ends needs no answer, and a Join queued before it won't happen.
+    // An offer or call that a queued War or exit ends needs no answer. A Join it ends, or that another Join settles,
+    // won't happen.
     for card in answers
         .iter_mut()
         .filter(|c| c.answered.is_none() || (c.call && c.answered == Some(true)))
     {
         let why = if card.call {
             let call = view.diplomacy.calls.iter().find(|c| c.id == card.id);
-            call.and_then(|c| Some((c, call_ending(view, &team_plan, c)?)))
-                .map(|(c, order)| match order {
-                    Order::DeclareWar { against, .. } if *against == c.target => format!(
-                        "Your declaration starts the war with {} before you can join.",
-                        names(view, &[c.target])
-                    ),
-                    Order::DeclareWar { against, .. } if *against != c.ally => format!(
-                        "Your declaration puts you at War with {} before you can join.",
-                        names(view, &[c.target])
-                    ),
-                    _ => format!("Your Alliance with {them} ends before you can join."),
-                })
+            call.and_then(|c| match card.answered {
+                Some(_) => join_lapse(view, orders, c),
+                None => call_ended(view, &team_plan, c),
+            })
+            .map(|(_, why)| why)
         } else {
             let offer = view.diplomacy.proposals.iter().find(|p| p.id == card.id);
             offer
                 .and_then(|p| offer_ending(view, &team_plan, p))
                 .map(|order| match order {
-                    Order::DeclareWar { .. } => format!("Ended by your War on {them}."),
+                    Order::DeclareWar { .. } => {
+                        let mate = planned_by_teammate(view, order);
+                        let whose = mate.map_or("your".into(), |m| possessive_of(&m));
+                        format!("Ended by {whose} War on {them}.")
+                    }
                     _ => format!("Ended by leaving the Alliance with {them}."),
                 })
         };
         let Some(why) = why else { continue };
         if card.answered.is_some() {
             card.answered_line = Some(format!("Joining the war won't happen. {why}"));
+            card.lapses = true;
         } else {
             card.lines = vec![format!("{why} You don't need to reply.")];
             card.replaces = None;

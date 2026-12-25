@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
-import { earlierTurnForecast, earlierTurns, leavingTurn, NO_EARLIER_TURN, openEarlierTurn, type AutosaveTurn } from '../earlierTurns';
+import { earlierTurnForecast, earlierTurns, leavingTurn, NO_EARLIER_TURN, openEarlierTurn, ordersGiven, type AutosaveTurn } from '../earlierTurns';
 import { useGame } from '../store';
 import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
@@ -12,6 +12,7 @@ import './EarlierTurnDialog.css';
  */
 export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: string; /** The turn being left: shown turns are earlier. */ current: number; onClose: () => void }) {
   const leaving = useGame((s) => leavingTurn(s.views?.[s.seat], current));
+  const orders = useGame(ordersGiven);
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -64,7 +65,7 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
           ))}
         </div>
       </>}
-    {pick && <p className="earlier-turn-forecast">{earlierTurnForecast(pick.turn, current)}</p>}
+    {pick && <p className="earlier-turn-forecast">{earlierTurnForecast(pick.turn, current, orders)}</p>}
     {problem && <p className="earlier-turn-problem" role="alert">{problem}</p>}
     <div className="end-turn-actions">
       {pick && <button className="btn primary" disabled={opening} onClick={() => void goBack()}>{opening ? 'Opening…' : `Go back to turn ${pick.turn}`}</button>}

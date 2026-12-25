@@ -123,9 +123,10 @@ export function EraObjectives({ model, s }: { model: VpModel; s: Source }) {
   </ul>;
 }
 
+/** A goal of one step has nothing to measure: its words stand alone. */
 export function Meter({ p, color }: { p: Progress; color?: string }) {
   return <div className="vh-meter" style={css({ '--oi': color ?? 'var(--ink-2)' })}>
-    <span className="vh-meter-bar" role="progressbar" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}><i style={{ width: `${Math.min(100, (p.value / Math.max(1, p.target)) * 100)}%` }} /></span>
+    {p.target > 1 && <span className="vh-meter-bar" role="progressbar" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}><i style={{ width: `${Math.min(100, (p.value / Math.max(1, p.target)) * 100)}%` }} /></span>}
     <span className="vh-meter-label">{p.label}</span>
   </div>;
 }

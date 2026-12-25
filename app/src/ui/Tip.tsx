@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useCoarsePointer } from './useCoarsePointer';
 import { BreakdownTable, Icon, signed, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
 import { Amounts } from './Amounts';
+import { thousands } from '../score';
 
 type Placement = 'bottom' | 'top' | 'left' | 'right';
 type Mode = 'hover' | 'pinned' | null;
@@ -76,7 +77,7 @@ function summarize(table: ReactElement | null): string | null {
   if (!table) return null;
   if (table.type === BreakdownTable) {
     const { b, title, unit } = table.props as Parameters<typeof BreakdownTable>[0];
-    return `${title ?? 'Total'}: ${b.total < 0 ? signed(b.total) : b.total}${unit ? ` ${unit}` : ''}`;
+    return `${title ?? 'Total'}: ${b.total < 0 ? signed(b.total) : thousands(b.total)}${unit ? ` ${unit}` : ''}`;
   }
   if (table.type === YieldSourceTable) {
     const { yields, k } = table.props as Parameters<typeof YieldSourceTable>[0];

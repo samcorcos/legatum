@@ -6,7 +6,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { TECH_NAME, effectiveTurnLimit } from '../../../data';
 import { feel } from '../../../feel';
 import { effectiveResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../../../orders';
-import { firstScienceForecast } from '../../../research';
+import { firstScienceForecast, researchTitle } from '../../../research';
+import { thousands } from '../../../score';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { Faction, PlayerView, TechId } from '../../../types';
 import { unlockEntryArt } from '../../../unlockArt';
@@ -78,6 +79,7 @@ function Page({ view }: { view: PlayerView }) {
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
   const complete = knownCount === catalog.length;
   const locked = view.finished || readOnly;
+  const title = researchTitle(view, readOnly);
   const pause = treatisePause(forecastView);
   const close = () => useGame.getState().set({ techOpen: false });
   const editQueue = (techs: TechId[]) => { if (!locked) editOrders((o) => setResearchQueue(o, techs, r), 'queue'); };
@@ -125,7 +127,7 @@ function Page({ view }: { view: PlayerView }) {
   const nowEntries = now ? techCardUnlocks(r, now, faction) : [];
   const nowCost = nowCard?.cost ?? 0;
   const banked = Math.min(researchProgress(forecastView), nowCost);
-  const noScience = firstScienceForecast(view);
+  const noScience = firstScienceForecast(view, readOnly);
   // The now card sits above the era of what is being researched (your era with nothing queued): the page opens there.
   const nowEra = nowCard?.era ?? sections.find((sec) => sec.era >= r.era)?.era ?? r.era;
 
@@ -145,7 +147,7 @@ function Page({ view }: { view: PlayerView }) {
         {/* Researched is one line; an open card's benefits and forecast say the rest, so its header is the name. */}
         <span className="m-tc-text">
           <b>{c.name}</b>
-          {!known && !isOpen && <small><YieldIcon k="science" size={12} /> <span className="m-num">{c.cost}</span>{line ? ' · ' : ''}<Amounts text={line} /></small>}
+          {!known && !isOpen && <small><YieldIcon k="science" size={12} /> <span className="m-num">{thousands(c.cost)}</span>{line ? ' · ' : ''}<Amounts text={line} /></small>}
         </span>
         {c.order !== null ? badge(c.order)
           : known ? <span className="m-tc-mark m-pos"><Icon name="ui-check" size={16} /></span>
@@ -170,7 +172,7 @@ function Page({ view }: { view: PlayerView }) {
     const arrival = slot?.arrivalTurn ?? solo?.arrival ?? null;
     const facts = c.state === 'known' ? null : <p className="m-tc-facts">
       {c.order !== null && <><b>{queuedWords(c.order)}</b> · </>}
-      <YieldIcon k="science" size={13} /> <b className="m-num">{c.cost}</b>
+      <YieldIcon k="science" size={13} /> <b className="m-num">{thousands(c.cost)}</b>
       {' · '}{turns === null || arrival === null ? 'No Science yet'
         : arrival > lastTurn ? arrivalText(arrival, lastTurn)
         : c.order === 1 ? `${turnsText(turns)} · ${arrivalText(arrival, lastTurn)}`
@@ -202,37 +204,37 @@ function Page({ view }: { view: PlayerView }) {
         <small>{pause ? 'Paused' : 'Researching now'}</small>
         <b>{nowCard.name}</b>
         <span className="m-rp-meter" role="progressbar" aria-label={`${nowCard.name} research progress`} aria-valuemin={0} aria-valuemax={nowCost} aria-valuenow={banked}><i style={{ width: `${nowCost ? (banked / nowCost) * 100 : 0}%` }} /></span>
-        <small>{pause ? (pause.resumes ? `Resumes turn ${pause.resumes}` : 'Waits for your Treatise')
+        <small>{pause ? (pause.resumes ? `Resumes turn ${pause.resumes}` : `Waits for ${readOnly ? 'the' : 'your'} Treatise`)
           : schedule[0]?.turns == null || schedule[0].arrivalTurn == null ? 'No Science yet' : schedule[0].arrivalTurn > lastTurn ? <b>{arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true })}</b>
           : <><b>{turnsText(schedule[0].turns)}</b> · {arrivalText(schedule[0].arrivalTurn, lastTurn)}</>}</small>
       </span>
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
-      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? 'Waits for your Treatise' : 'Starts when the turn ends' : locked ? 'Viewing only' : 'Tap a technology to choose'}</small></span>
+      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? `Waits for ${readOnly ? 'the' : 'your'} Treatise` : 'Starts when the turn ends' : locked ? 'Viewing only' : 'Tap a technology to choose'}</small></span>
       {goal && !locked && <button type="button" className="m-btn m-rp-clear" data-testid="clear-goal" onClick={() => {
         editOrders((o) => setResearchGoal(o, null, r), 'queue');
         page.current?.focus({ preventScroll: true });
       }}>Clear goal</button>}
     </div>}
-    {pause && <p className="m-rp-note">{treatiseNotice(forecastView)}</p>}
+    {pause && <p className="m-rp-note">{treatiseNotice(forecastView, readOnly)}</p>}
     {noScience && <p className="m-rp-note"><Amounts text={noScience} /></p>}
   </div>;
 
   return (
-    <section ref={page} tabIndex={-1} data-keys-pass="" className="m-rp" role="dialog" aria-modal="true" aria-label="Research" data-testid="research-page" data-game-overlay="" data-dismissible="research">
+    <section ref={page} tabIndex={-1} data-keys-pass="" className="m-rp" role="dialog" aria-modal="true" aria-label={title} data-testid="research-page" data-game-overlay="" data-dismissible="research">
       <header className="m-rp-nav">
         <button type="button" className="m-rp-back" aria-label="Close research" onClick={close}>{BACK}</button>
-        <h1>Research</h1>
-        <Tip className="m-rp-side" content={<BreakdownTable b={view.economy.science_per_turn} title="Science per turn" />} summary={`Science ${science} a turn; ${knownCount} of ${catalog.length} technologies known`}>
-          <YieldIcon k="science" size={14} /><b className={pause ? 'm-rp-struck' : undefined}>{science}</b><span className="m-rp-wide"> a turn</span> · {knownCount} of {catalog.length}
+        <h1 className={readOnly ? 'whose' : undefined}>{title}</h1>
+        <Tip className="m-rp-side" content={<BreakdownTable b={view.economy.science_per_turn} title="Science per turn" />} summary={`Science ${thousands(science)} a turn; ${knownCount} of ${catalog.length} technologies known`}>
+          <YieldIcon k="science" size={14} /><b className={pause ? 'm-rp-struck' : undefined}>{thousands(science)}</b><span className="m-rp-wide"> a turn</span> · {knownCount} of {catalog.length}
         </Tip>
       </header>
       <nav className="m-rp-eras" aria-label="Eras">
         {sections.map((s) => <button key={s.era} type="button" className={`${s.known > 0 ? 'k' : ''}${s.era === r.era ? ' on' : ''}${s.era === inView ? ' seen' : ''}`}
-          aria-label={`${eraName(s.era)}${s.era === r.era ? ', your era' : ''}`} aria-current={s.era === r.era ? 'true' : undefined} onClick={() => jump(s.era)}>{eraNumeral(s.era)}</button>)}
+          aria-label={`${eraName(s.era)}${s.era === r.era ? readOnly ? ', current era' : ', your era' : ''}`} aria-current={s.era === r.era ? 'true' : undefined} onClick={() => jump(s.era)}>{eraNumeral(s.era)}</button>)}
       </nav>
       <div className="m-rp-body" ref={body} onScroll={onScroll}>
-        {complete && <Conversion view={view} locked={locked} />}
+        {complete && <Conversion view={view} locked={locked} watching={readOnly} />}
         {sections.map((s) => <Fragment key={s.era}>
           {s.era === nowEra && !complete && nowBlock}
           <section className="m-rp-era" data-era-section={s.era} data-era-at={s.era} aria-label={`${eraName(s.era)} technologies`}>
@@ -249,8 +251,9 @@ function Page({ view }: { view: PlayerView }) {
   );
 }
 
-/** Every technology known: half of Science becomes Gold, Food or Production, chosen each turn. */
-function Conversion({ view, locked }: { view: PlayerView; locked: boolean }) {
+/** Every technology known: half of Science becomes Gold, Food or Production, chosen each turn. Someone who can't
+ *  choose reads what it becomes. */
+function Conversion({ view, locked, watching }: { view: PlayerView; locked: boolean; watching: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const editOrders = useGame((s) => s.editOrders);
   const science = view.economy.science_per_turn.total;
@@ -258,16 +261,17 @@ function Conversion({ view, locked }: { view: PlayerView; locked: boolean }) {
   const conversion = last?.type === 'SetScienceConversion' ? last.to : view.research.science_conversion ?? 'Gold';
   const local = view.economy.science_per_turn.parts.filter(([label]) => view.cities.some((c) => c.owner === view.me && c.name === label))
     .reduce((sum, [, amount]) => sum + Math.floor(amount / 2), 0);
+  const gain = (to: 'Gold' | 'Food' | 'Production', sign: '+' | '' = '+') => <Amount sign={sign} n={thousands(to === 'Gold' ? Math.floor(science / 2) : local)} unit={to} />;
   const choose = (to: 'Gold' | 'Food' | 'Production') => {
     editOrders((current) => [...current.filter((o) => o.type !== 'SetScienceConversion'), { type: 'SetScienceConversion', to }], 'queue');
   };
   return <section className="m-rp-era" aria-label="After the last technology">
-    <h2>Every technology is known</h2>
-    <p className="m-rp-note">Half your Science now becomes Gold, Food or Production. You can change it every turn.</p>
-    <div className="m-seg" role="group" aria-label="What half your Science becomes">
-      {(['Gold', 'Food', 'Production'] as const).map((to) => <button key={to} type="button" className={conversion === to ? 'on' : ''} aria-pressed={conversion === to} disabled={locked} onClick={() => choose(to)}>
-        <Amount sign="+" n={to === 'Gold' ? Math.floor(science / 2) : local} unit={to} />
-      </button>)}
-    </div>
+    <h2>After the last technology</h2>
+    {locked ? <p className="m-rp-note">Half {watching ? 'the' : 'your'} Science becomes {gain(conversion, '')} a turn.</p> : <>
+      <p className="m-rp-note">Half your Science now becomes Gold, Food or Production. You can change it every turn.</p>
+      <div className="m-seg" role="group" aria-label="What half your Science becomes">
+        {(['Gold', 'Food', 'Production'] as const).map((to) => <button key={to} type="button" className={conversion === to ? 'on' : ''} aria-pressed={conversion === to} onClick={() => choose(to)}>{gain(to)}</button>)}
+      </div>
+    </>}
   </section>;
 }

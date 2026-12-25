@@ -978,6 +978,7 @@ impl ClientSession {
     ) -> EarlierTurns {
         use legatum_client::savefile::{NO_EARLIER_TURN, earlier_turn_forecast, saved_ago};
         let current = self.view.turn;
+        let orders = !self.plan.orders.is_empty();
         let turns = crate::saves::game_turns(dir, &self.campaign)
             .into_iter()
             .filter(|m| m.turn < current)
@@ -991,7 +992,7 @@ impl ClientSession {
                     } else {
                         format!("{year} · {ago}")
                     },
-                    forecast: earlier_turn_forecast(m.turn, current),
+                    forecast: earlier_turn_forecast(m.turn, current, orders),
                 }
             })
             .collect();
@@ -1017,7 +1018,10 @@ impl ClientSession {
             .find(|m| m.turn == turn && turn < self.view.turn)
             .ok_or_else(problem)?;
         let text = crate::saves::read(dir, &meta).map_err(|_| problem())?;
-        let mut session = Self::load(&text).map_err(|_| problem())?;
+        let mut envelope = parse_envelope(&text).map_err(|_| problem())?;
+        // The turn opens at its start: the orders kept with it are lost, as the page says and as the web does.
+        envelope.pending_orders = None;
+        let mut session = Self::from_envelope(&envelope).map_err(|_| problem())?;
         session.campaign = self.campaign.clone();
         session.cloud_note = crate::cloud::Note::Rewound;
         let mut rewinds = self.carried.rewinds.clone();
@@ -4612,6 +4616,17 @@ mod tests {
             "{}",
             page.turns[1].detail
         );
+        // Orders given this turn are lost as well, and the page says so.
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let unit = s.selected_unit().unwrap().id;
+        s.call(&json!({ "m": "skip", "unit": unit, "on": true }).to_string())
+            .unwrap();
+        assert!(!s.plan.orders.is_empty());
+        assert!(
+            s.earlier_turns(&dir, 3_000, 0).turns[0]
+                .forecast
+                .ends_with(", and your orders this turn, are lost.")
+        );
         // Only a kept, earlier turn opens; the session it came from is untouched by a refusal.
         assert_eq!(
             s.load_earlier(&dir, 3, 4_000).err().as_deref(),
@@ -4633,6 +4648,32 @@ mod tests {
             saved.rewinds,
             Some(json!([{"at": "1970-01-01T00:00:05.000Z", "from_turn": 3, "to_turn": 1}]))
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Orders kept with the turn gone back to are lost, as the page says: it opens at its start. Continue keeps them.
+    #[test]
+    fn an_earlier_turn_opens_without_the_orders_kept_with_it() {
+        let dir =
+            std::env::temp_dir().join(format!("legatum-earlier-orders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = session();
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let unit = s.selected_unit().unwrap().id;
+        s.call(&json!({ "m": "skip", "unit": unit, "on": true }).to_string())
+            .unwrap();
+        s.autosave(&dir, 1_000).unwrap();
+        let kept = crate::saves::game_turns(&dir, s.campaign()).remove(0);
+        let text = crate::saves::read(&dir, &kept).unwrap();
+        assert_eq!(
+            ClientSession::load(&text).unwrap().plan.orders,
+            s.plan.orders
+        );
+        s.call(r#"{"m":"end_turn"}"#).unwrap();
+        s.autosave(&dir, 2_000).unwrap();
+        let back = s.load_earlier(&dir, 1, 3_000).unwrap();
+        assert_eq!(back.view.turn, 1);
+        assert!(back.plan.orders.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5386,6 +5427,62 @@ mod tests {
         );
         let line = answered(&mut s, false, Some(war(third)));
         assert_eq!(line, "Declined when you end the turn");
+        // Two Joins that bring the same War: the first by id stands, and the later one says it won't happen, and why.
+        let mut second = s.view.diplomacy.calls[0].clone();
+        second.id = ProposalId(902);
+        s.view.diplomacy.calls.push(second);
+        let both = |s: &mut ClientSession, first, war: Option<Order>| {
+            let reply = |id, accept| Order::RespondToProposal {
+                proposal: ProposalId(id),
+                accept,
+                explanation: None,
+            };
+            s.plan.orders = vec![reply(902, true), reply(901, first)];
+            s.plan.orders.extend(war);
+            let page = s.call(r#"{"m":"snapshot"}"#).unwrap().empire.unwrap();
+            let calls = page.answers.into_iter().filter(|a| a.call);
+            let lines: Vec<_> = calls
+                .map(|a| (a.lapses, a.answered_line.unwrap()))
+                .collect();
+            (lines[0].clone(), lines[1].clone())
+        };
+        let (first, later) = both(&mut s, true, None);
+        assert_eq!(first, (false, joining.to_string()));
+        assert!(later.0);
+        let said = &later.1;
+        assert!(
+            said.starts_with("Joining the war won't happen. You already plan to join "),
+            "{said}"
+        );
+        // This turn's row names the Join that comes first (here the same ally's, so the war it is on too).
+        let call = &s.view.diplomacy.calls[1];
+        let (short, _) = crate::rivals::join_lapse(&s.view, &s.plan.orders, call).unwrap();
+        assert!(
+            short.starts_with("you join ")
+                && short.contains(" war on ")
+                && short.ends_with(" first"),
+            "{short}"
+        );
+        // Declining the first leaves the later one standing.
+        let (_, later) = both(&mut s, false, None);
+        assert_eq!(later, (false, joining.to_string()));
+        // On another target, it lapses only when the first Join brings that target in too.
+        s.view.diplomacy.calls[1].target = third;
+        let (_, later) = both(&mut s, true, None);
+        assert_eq!(later, (false, joining.to_string()));
+        let joins_first = Order::RespondToProposal {
+            proposal: ProposalId(901),
+            accept: true,
+            explanation: None,
+        };
+        let mut brings = s.view.diplomacy.actions.last().unwrap().clone();
+        brings.order = joins_first.clone();
+        brings.new_wars[0].team = third;
+        let actions = &mut s.view.diplomacy.actions;
+        actions.retain(|a| a.order != joins_first);
+        actions.push(brings);
+        let (_, later) = both(&mut s, true, None);
+        assert!(later.0 && later.1.contains(" also puts you at War with "));
     }
 
     /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.

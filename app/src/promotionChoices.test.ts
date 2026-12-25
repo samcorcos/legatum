@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanUnitName, promotionNamesUnit, promotionNote, promotionOffered, promotionTier, readyPromotions, unitNameDraftOk, unitNameFits } from './promotionChoices';
+import { cleanUnitName, longestWord, promotionNamesUnit, promotionNote, promotionOffered, promotionTier, readyPromotions, unitNameDraftOk, unitNameFits } from './promotionChoices';
 import { MAX_UNIT_NAME_CHARS, MAX_VETERAN_TIERS } from './promotion';
 import type { Order, PlayerView } from './types';
 
@@ -57,4 +57,10 @@ describe('veteran names', () => {
     // Trailing spaces do not count against the length while typing.
     expect(unitNameDraftOk(full, `${full}  `)).toBe(true);
   });
+});
+
+it("a name's longest word is counted as the player sees it", () => {
+  expect(longestWord('Young Constantinopolitan')).toBe(18);
+  expect(longestWord('Étoile 🦅🦅')).toBe(6);
+  expect(longestWord('')).toBe(1);
 });

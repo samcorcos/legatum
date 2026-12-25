@@ -32,6 +32,18 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
+it('asks for no technology once every one is known, and groups the Gold total (#2459)', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.research.known = view.research.catalog.map((t) => t.tech); view.research.queue = []; view.research.current = null;
+  view.economy.gold = 12345;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<TopBar />));
+  const chip = container.querySelector('.research-chip')!;
+  expect(chip.textContent).toContain('Every technology is known');
+  expect(chip.classList.contains('needs')).toBe(false);
+  expect(container.querySelector('[data-celebration-counter="gold"]')!.textContent).toContain('12,345');
+});
+
 it('shows Gold and Science totals', () => {
   act(() => root.render(<TopBar />));
   const stats = [...container.querySelectorAll('.tb-stats > .stat')].map((s) => s.className);

@@ -11,14 +11,14 @@ import { distance } from '../../hex';
 import { feel } from '../../feel';
 import { airOrderPlane, clearAirOrder, pendingRenameOrder, setAirOrder } from '../../orders';
 import { perkName, perkSummary } from '../../promotion';
-import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
+import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT, unitNeed } from '../../resources';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { AircraftView, CityView, Order, PlayerView } from '../../types';
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
 import { Icon, Tip } from '../../ui/index';
 import { RecordTally } from '../../ui/TallyMarks';
-import { useConnectionOver } from '../shared';
+import { openNameField, useConnectionOver } from '../shared';
 import { OrbButton } from '../trays/UnitTray';
 import type { Orb } from '../trays/unitOrbs';
 import '../trays/combat.css';
@@ -41,7 +41,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   const input = useRef<HTMLInputElement>(null);
   const disarm = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(disarm.current), []);
-  useEffect(() => { if (editing) { input.current?.focus(); input.current?.select(); } }, [editing]);
+  useEffect(() => { if (editing && input.current) openNameField(input.current); }, [editing]);
 
   const faction = view.players.find((p) => p.id === plane.owner)?.faction;
   const kindName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
@@ -110,7 +110,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-unit-page m-air-page" role="dialog" aria-label={name} data-testid="air-wing-page" data-game-overlay="" data-dismissible="unit-page" data-plane={plane.id}>
       <header className="m-unit-head">
-        {art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
+        {editing ? null : art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
         <span className="m-unit-who">
           {editing ? (
             <form className="m-rename" data-testid="air-rename-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -120,7 +120,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
               <button type="submit" className="m-btn" data-testid="air-rename-save">Save</button>
             </form>
           ) : (
-            <span className="m-unit-name">
+            <span className="m-unit-name" style={{ ['--word' as string]: longestWord(name) }}>
               <h2>{name}</h2>
               {canRename && <button type="button" className="m-link m-rename-btn" data-testid="air-rename-btn" data-advisor-target="renameVeteran"
                 onClick={() => { setDraft(planeName ?? ''); setEditing(true); feel.select(); }}>{planeName ? 'Rename' : 'Name it'}</button>}

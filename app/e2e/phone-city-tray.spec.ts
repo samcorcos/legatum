@@ -236,7 +236,8 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     expect(await sideways(page, '[data-testid="city-page"]')).toEqual([]);
     // No boxed tables: rows, not grids of cells.
     await expect(sheet.locator('table')).toHaveCount(0);
-    // Every row and row button is a 44 px target or taller.
+    // Every row and row button is a 44 px target or taller, measured once the page has risen into place.
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const short = await sheet.locator('.m-row, .m-qx').evaluateAll((els) => els.filter((e) => (e as HTMLElement).getBoundingClientRect().height > 0 && (e as HTMLElement).getBoundingClientRect().height < 44).map((e) => e.textContent?.slice(0, 30)));
     expect(short).toEqual([]);
     // Each queue button takes taps only where it is drawn, also once the page has scrolled (its tap area moves with it).

@@ -1023,7 +1023,7 @@ fn large_art(art: RowArt) -> RowArt {
     }
 }
 
-fn class_line(item: &ProductionItem) -> String {
+pub(super) fn class_line(item: &ProductionItem) -> String {
     match *item {
         ProductionItem::Unit { unit } => match unit_class(unit) {
             Some(UnitClass::Melee) => "Melee line",

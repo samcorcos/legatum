@@ -1,11 +1,11 @@
 // A proposal or a call to arms awaiting your answer (docs/design/phone-native/02-spec.md, section 11; prototype screen
 // `offer`): a sheet over the dimmed map, the two peoples' portraits on its top edge with the treaty's mark between, the
 // offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline and
-// Accept, Accept the one filled button. No counter-offer: core allows one open offer between two empires. Answering
+// Accept, Accept the one filled button unless a plan already brings the war. No counter-offer: core allows one open offer between two empires. Answering
 // queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
 // Cancel.
 import { useEffect, useRef } from 'react';
-import { incomingCalls, offerEnding, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
+import { incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
 import { callHeadline, callLines, callOutlook, endingText, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { upperFirst } from '../../../plural';
@@ -40,7 +40,7 @@ export function AnsweredLine({ view, action, name, testId, focus, explained = fa
 /** An offer that a queued war or exit already ends, in one line. */
 const endedOfferLine = (view: PlayerView, forecastView: PlayerView, p: PeaceProposal): string | null => {
   const ending = offerEnding(view, forecastView.diplomacy.queued, p);
-  return ending ? `${endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)))}. You don’t need to reply.` : null;
+  return ending ? `${endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : null;
 };
 
 /** For each call to arms or offer: the line that says one of your plans already ends it, or null while it still waits for you. */
@@ -89,6 +89,8 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const outlook = call ? callOutlook(call, view, forecast(), !!answered && answered === decline) : null;
   const offerEnded = p ? endedOfferLine(view, forecast(), p) : null;
   const ended = !!outlook?.ended || !!offerEnded;
+  // Another plan already brings this call's war: joining changes little, so it is no longer the filled button.
+  const planned = !ended && !!outlook?.line;
   const status = outlook?.line ?? offerEnded;
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${ally} declared this war. If you don’t answer, you decline.`
@@ -124,14 +126,14 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
             <span className="sr-only">{t.tone === 'cost' ? 'Cost: ' : t.tone === 'gain' ? 'Gain: ' : ''}</span>{t.text}
           </li>)}
         </ul>}
-        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `${planned ? 'Answer' : 'Takes effect when you end the turn · answer'} by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
         {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && !(offerEnded && !answered) && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} explained />
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
-            {accept && !ended && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
+            {accept && !ended && <button type="button" className={`m-btn${planned ? '' : ' pri'} grow`} data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
           </>}
       </footer>}
     </section>

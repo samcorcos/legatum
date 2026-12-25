@@ -71,8 +71,8 @@ function Treasury({ view }: { view: PlayerView }) {
 }
 
 function Race({ view }: { view: PlayerView }) {
-  // Someone watching AI empires has no side: the pill is the leader's alone.
-  const watching = useGame((s) => s.observer.active);
+  // Someone watching AI empires, or on after their own fell, has no side: the pill is the leader's alone.
+  const watching = useGame((s) => s.observer.active || s.spectator.unlocked);
   const model = useMemo(() => buildVpModel(view, { neutral: watching }), [view, watching]);
   const mine = model.rows.find((row) => row.isMine);
   const leader = model.rows[0];
