@@ -147,6 +147,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
     });
     const strips = page.locator('.race-headline .vhc-hold');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(strips).toHaveCount(2);
     const panel = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!;
     for (const strip of await strips.all()) {
@@ -156,7 +157,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
     if (size.height === 600) for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line').toBeLessThan(36);
     await shot(page, size, '80f-race-two-holds');
-    // The longest one-empire line, "An unknown empire wins in 7 turns", keeps to one line too.
+    // A long one-empire line, "An unknown empire wins in 7 turns", keeps to one line too.
     const setUnmet = (unmet: boolean) => page.evaluate((unmet) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
       const rivals = v.standings.filter((r) => r.team !== v.team).map((r) => r.team);
