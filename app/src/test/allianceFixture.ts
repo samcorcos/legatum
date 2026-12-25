@@ -85,8 +85,9 @@ export function leaderAllianceOfferCoreSave() {
   return coreFixture(s);
 }
 
-/** Turn 16: team 1 is our ally and went to war with team 2 (the Byzantium), so team 0 (human) is called to arms. */
-export function callToArmsCoreSave(secondWar = false) {
+/** Turn 16: team 1 is our ally and went to war with team 2 (the Byzantium), so team 0 (human) is called to arms. `secondWar`: the
+ * same ally calls against team 3 too; `secondAlly`: team 3 is also an ally, and calls against team 2. */
+export function callToArmsCoreSave(secondWar = false, secondAlly = false) {
   const s = createAllianceState(16);
   s.players[0].gold = 300;
   const d = s.diplomacy;
@@ -107,6 +108,18 @@ export function callToArmsCoreSave(secondWar = false) {
     d.next_war_id = 2;
     d.next_proposal_id = 4;
     d.calls.push({ ...d.calls[0], id: 4, target: 3 });
+  }
+  if (secondAlly) {
+    Object.assign(d.relations.find((r) => r.a === 0 && r.b === 3)!, {
+      state: 'Alliance', effective_turn: 12, version: 1, security: { id: 2, started_turn: 12, protected_until: 22 },
+    });
+    Object.assign(d.relations.find((r) => r.a === 2 && r.b === 3)!, {
+      state: 'War', war_id: 2, effective_turn: 15, version: 1, declarers: [3],
+    });
+    d.next_treaty_id = 2;
+    d.next_war_id = 2;
+    d.next_proposal_id = 4;
+    d.calls.push({ ...d.calls[0], id: 4, ally: 3 });
   }
   refreshVision(s);
   return coreFixture(s);

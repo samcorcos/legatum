@@ -392,7 +392,7 @@ pub fn call_ending<'o>(
 }
 
 /// Another call the team plans to join that brings War with this call's target first, so joining this one too would do
-/// nothing (the `lapses` case of TS `joinedCall`): calls resolve by id, and an ended call is never joined.
+/// nothing (the earlier-Join case of TS `joinLapse`): calls resolve by id, and an ended call is never joined.
 pub fn joined_first<'v>(
     view: &'v PlayerView,
     team_orders: &[&Order],
@@ -466,7 +466,11 @@ pub fn waiting_answers(view: &PlayerView, orders: &[Order]) -> Vec<Waiting> {
         .diplomacy
         .calls
         .iter()
-        .filter(|c| !replied(c.id) && call_ending(view, &team_orders, c).is_none())
+        .filter(|c| {
+            !replied(c.id)
+                && call_ending(view, &team_orders, c).is_none()
+                && joined_first(view, &team_orders, c).is_none()
+        })
         .collect();
     calls.sort_by_key(|c| c.id);
     offers
