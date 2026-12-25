@@ -1,4 +1,5 @@
 import { BUILDING_STATS, hasBuilding } from './data';
+import { empireOfPlayer, possessiveOf } from './empires';
 import type { PlayerView, TechUnlock } from './types';
 
 /** Conditional construction estimate: start after research, from zero stored Production. */
@@ -23,8 +24,9 @@ export function firstBuildForecast(view: PlayerView, unlock: TechUnlock, researc
  * Explain zero income after losing a capital or during resistance.
  * Null once Science is flowing.
  */
-export function firstScienceForecast(view: PlayerView): string | null {
+export function firstScienceForecast(view: PlayerView, watching = false): string | null {
   if (view.economy.science_per_turn.total > 0) return null;
+  if (watching) return 'No Science income.';
   const rule = 'Your capital makes +2 Science a turn from the day it is founded. Every city adds 1 Science for every 2 population, and Libraries and their upgrades add more.';
   const mine = view.cities.filter((c) => c.owner === view.me && c.detail);
   if (!mine.length) return `No Science income. ${rule}`;
@@ -39,3 +41,7 @@ export function firstScienceForecast(view: PlayerView): string | null {
   const n = growing.detail!.turns_to_grow!;
   return `No Science income. ${rule}${capital}${recovery} ${growing.name} is forecast to reach population 2 in about ${n} turn${n === 1 ? '' : 's'}, adding 1 Science per turn afterward.`;
 }
+
+/** The Research page's title: someone only watching (`isReadOnlyObserver`) is told whose research it is. */
+export const researchTitle = (view: PlayerView, watching: boolean): string =>
+  watching ? `${possessiveOf(empireOfPlayer(view, view.me))} research` : 'Research';

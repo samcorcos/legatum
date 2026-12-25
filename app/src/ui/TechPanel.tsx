@@ -3,7 +3,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
 import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../orders';
-import { firstScienceForecast } from '../research';
+import { firstScienceForecast, researchTitle } from '../research';
 import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
@@ -65,7 +65,7 @@ export function TechPanel() {
     ...current.filter((o) => o.type !== 'SetScienceConversion'),
     { type: 'SetScienceConversion', to },
   ], 'queue');
-  const noScience = firstScienceForecast(view);
+  const noScience = firstScienceForecast(view, observerActive);
   // The techs this faction researches: a skipped one (it gives the faction nothing) is not counted.
   const catalog = researchCatalog(r);
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
@@ -117,11 +117,11 @@ export function TechPanel() {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     }}>
       <div className="modal-head">
-        <div className="research-head-main"><h2 id={titleId}>Research</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? ', going to your Treatise' : ''} · {knownCount} of {catalog.length} technologies known</div>
+        <div className="research-head-main"><h2 id={titleId}>{researchTitle(view, observerActive)}</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? `, going to ${observerActive ? 'the' : 'your'} Treatise` : ''} · {knownCount} of {catalog.length} technologies known</div>
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
         <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
       </div>
-      {!complete ? <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
+      {!complete ? <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} watching={observerActive} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>

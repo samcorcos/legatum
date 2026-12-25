@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel, factionName } from '../../data';
+import { empireOfPlayer, possessiveOf } from '../../empires';
 import { feel } from '../../feel';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { hostedRoomId } from '../../net/hosting';
@@ -116,7 +117,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
         onTap={go(() => setLiveFeedbackEnabled(!liveFeedbackEnabled))} />;
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
       case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
-      case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" onTap={go(() => s().set({ techOpen: true }))} />;
+      case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" sub={`${possessiveOf(empireOfPlayer(view, view.me))} technologies`} onTap={go(() => s().set({ techOpen: true }))} />;
       case 'cities': return <Row key={id} testid="menu-cities" icon={<Icon name="city" size={20} />} label="Cities" sub={readOnly ? 'Cities and army' : 'Your cities and army'} value={cities} onTap={go(() => s().set({ citiesOpen: true }))} />;
       case 'earlier': return <Row key={id} testid="menu-earlier" icon={line('earlier')} label="Load an earlier turn" sub={earliest === undefined ? null : earliest === null ? 'None saved yet' : `Back as far as turn ${earliest}`} onTap={dialog('earlier')} />;
       case 'save': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" onTap={go(saveGameToFile)} />;
