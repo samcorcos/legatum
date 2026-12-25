@@ -943,7 +943,7 @@ it('shows banked progress on cards and in the city, and what is kept when switch
   expect(cost('u:Spearman')).toBe(`12/${spearman.cost} so far`);
   expect(cost('b:Granary')).toBe(`20/${granary.cost} kept`);
   expect(cost('u:Archer')).toContain(String(archer.cost));
-  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept Granary 20/${granary.cost}`);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept Granary\u00a020/${granary.cost}`);
   expect(container.querySelector('[data-testid="production-switch"]')).toBeNull();
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
@@ -1279,9 +1279,9 @@ it('shows a world wonder on the tile that holds its progress, and names that til
   // One line: the progress and its tile.
   expect(cards()[0]!.querySelector('.prod-cost')!.textContent).toMatch(new RegExp(`^80/${kept.cost} kept on .*\\d\u00a0tiles?\u00a0[NESW]+$`));
   // The city's Kept line sets the tile in brackets, so its dots only part one item from the next.
-  Object.assign(city.detail!, { production_banked: [{ item: kept.item, progress: 60 }, { item: { kind: 'Building', building: 'Granary' }, progress: 20 }] });
+  Object.assign(city.detail!, { production_banked: [{ item: kept.item, progress: 60 }, { item: { kind: 'Improvement', improvement: 'Farm', tile: neighbors(city.pos)[0]! }, progress: 9 }] });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
-  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toMatch(/^Kept [^·(]+ \(\d\u00a0tiles?\u00a0[NESW]+\) 60\/\d+ · Granary 20\//);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toMatch(/^Kept [^·(]+ \(\d\u00a0tiles?\u00a0[NESW]+\)\u00a060\/\d+ · Farm[^·(]* \(1\u00a0tile\u00a0[NESW]+\)\u00a09\//);
   // The card steps aside while the tile is chosen, so the prompt names the tile.
   act(() => cards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
   expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^80/${kept.cost} is kept on .*\\d\u00a0tiles?\u00a0[NESW]+\\.$`));

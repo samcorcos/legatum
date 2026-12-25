@@ -256,7 +256,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         const rate = ongoing && next ? growThenText(ongoing, itemName(next, faction)) : ongoing;
         const text = cityOccupiedLine(view, city) ?? chosenText ?? (p.state === 'idle' ? 'No production chosen'
           : p.state === 'stalled' ? p.stallText
-          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} stored`}`
+          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} kept`}`
           : rate ? `Producing ${name}: ${rate}`
           : `Producing ${name}: ${p.stored}/${p.needed}${p.turns !== null ? `, ${p.turns} turn${p.turns === 1 ? '' : 's'}` : ''}`);
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;

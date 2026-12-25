@@ -104,6 +104,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : item.kind === 'Wonder'
       ? `${baseItemName(item, faction)} · ${wonderWhere(item.tile)}`
     : baseItemName(item, faction);
+  /** A tile-placed item's place in brackets, "Farm, Wheat (1 tile W)", for a line whose dots part one item from the next. */
+  const keptName = (item: ProductionItem): string => item.kind === 'Wonder' ? `${baseItemName(item, faction)} (${wonderWhere(item.tile)})`
+    : item.kind === 'Improvement' ? `${improvementName(item.improvement, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)} (${improvementWhere(item, city.pos)})`
+    : baseItemName(item, faction);
   /** Upgrade Walls adds +10% to the era-scaled Walls bar (up to +50%), or repairs at the cap. */
   const repairing = wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1);
   const isUpgradeWalls = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';
@@ -1164,7 +1168,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city keeps this progress for later. Switch an active unit to a newer form to carry its progress over.">
-          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${b.item.kind === 'Wonder' ? `${baseItemName(b.item, faction)} (${wonderWhere(b.item.tile)})` : itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
+          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${keptName(b.item)}\u00a0${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>
   </>;
