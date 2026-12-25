@@ -3,6 +3,8 @@
 mod assault;
 mod cities;
 mod combined;
+#[cfg(test)]
+mod parity_tests;
 
 pub use assault::{
     AlongsideAttack, AssaultGarrison, AssaultShare, AssaultSupporter, CityAssaultForecast,
