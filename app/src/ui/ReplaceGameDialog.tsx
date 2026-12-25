@@ -25,7 +25,7 @@ export function ReplaceGameDialog({ saved, file = false, during, onStart, onCanc
     <h2 id={title}>{during === 'play' ? 'Replace this game?' : 'Replace your saved game?'}</h2>
     <p id={description}>{during === 'play' ? `Loading this file replaces this game: ${saved.label}, turn ${saved.turn}.`
       : `You have a saved game${saved.label ? `: ${saved.label}` : ''}, turn ${saved.turn}. ${file ? 'Loading this file replaces it.' : 'Starting a new game replaces it.'}`}</p>
-    <p>To keep it, choose Go back, {during === 'play' ? '' : during === 'watch' ? 'open it from the title screen, ' : 'then Continue, '}then Menu →{'\u00a0'}Save to file.</p>
+    <p>To keep it, choose Go back, {during === 'play' ? '' : during === 'watch' ? 'open it from the title screen, ' : 'then Continue, '}then {'Menu\u00a0→\u00a0Save'} to file.</p>
     <div className="end-turn-actions">
       <button className="btn primary" onClick={onStart}>{file ? 'Load the file' : 'Start new game'}</button>
       <button ref={back} className="btn" onClick={onCancel}>Go back</button>
