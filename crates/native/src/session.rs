@@ -5309,15 +5309,59 @@ mod tests {
         let (after, second) = shown(&mut s, answer);
         assert!(second.is_some_and(|w| w != first), "{second:?}");
         assert_ne!(after, place);
-        // Your own War on the call's target comes first: nothing is left to answer.
-        s.plan.orders.push(Order::DeclareWar {
-            against: s.view.diplomacy.calls[0].target,
+        // A War on the call's target comes first: nothing is left to answer.
+        let target = s.view.diplomacy.calls[0].target;
+        let war = |against| Order::DeclareWar {
+            against,
             breach: false,
-        });
-        let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
-        let cards = snap.empire.unwrap().answers;
-        let call = cards.iter().find(|a| a.call).unwrap();
-        assert!(call.ended && call.lines[0].starts_with("Your declaration starts the war with "));
+        };
+        let ended = |s: &mut ClientSession| {
+            let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+            let asked = snap.decisions.iter().any(|d| match d {
+                Decision::Diplomacy { id, .. } => *id == ProposalId(901),
+                _ => false,
+            });
+            let cards = snap.empire.unwrap().answers;
+            let call = cards.into_iter().find(|a| a.call).unwrap();
+            assert_eq!(
+                call.ended, !asked,
+                "the page and the turn's decisions agree"
+            );
+            call.ended.then(|| call.lines[0].clone())
+        };
+        assert_eq!(ended(&mut s), None);
+        s.plan.orders.push(war(target));
+        let line = ended(&mut s).unwrap();
+        assert!(line.starts_with("Your declaration starts the war with "));
+        // So does a War on another empire that the target defends, and only that one.
+        s.plan.orders.pop();
+        let me = s.view.team;
+        let mut others = s.view.players.iter().map(|p| p.team);
+        let third = others
+            .find(|t| ![me, ally, target].contains(t))
+            .expect("a third empire");
+        s.plan.orders.push(war(third));
+        s.view.diplomacy.actions.retain(|a| a.order != war(third));
+        assert_eq!(ended(&mut s), None);
+        s.view
+            .diplomacy
+            .actions
+            .push(legatum_core::diplomacy::DiplomaticAction {
+                order: war(third),
+                effective_turn: s.view.turn,
+                cost: 0,
+                upkeep: 0,
+                betrayal: false,
+                new_wars: vec![legatum_core::diplomacy::NewWar {
+                    team: target,
+                    enemy: me,
+                }],
+                calls: vec![],
+                also_agree: vec![],
+                blocked_reason: None,
+            });
+        let line = ended(&mut s).unwrap();
+        assert!(line.starts_with("Your declaration puts you at War with "));
     }
 
     /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.

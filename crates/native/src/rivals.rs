@@ -6,9 +6,9 @@
 
 use legatum_client::diplomacy::{
     Slot, ai_deal_target, borders_open, call_ending, can_gift_to, diplomacy_slot, empire_name,
-    ends_offers, free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game,
-    offer_settled_by, race, relation_misfit, relation_with, treaty_name, unmet_team, uses_gold,
-    verb_for, war_declaration,
+    free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game, offer_ending, race,
+    relation_misfit, relation_with, team_orders, treaty_name, unmet_team, uses_gold, verb_for,
+    war_declaration,
 };
 use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::{
@@ -303,7 +303,7 @@ pub struct AnswerCard {
     pub answered_line: Option<String>,
     /// Accepting replaces the order queued toward them.
     pub replaces: Option<String>,
-    /// Your queued War or exit already ends it: there is nothing to answer (the web's `EndedNote`).
+    /// Your team's queued War or exit already ends it: there is nothing to answer (the web's `EndedNote`).
     pub ended: bool,
 }
 
@@ -857,13 +857,18 @@ pub fn empire_page(
                 ended: false,
             }),
     );
+    let team_plan = team_orders(view, orders);
     for card in answers.iter_mut().filter(|c| c.answered.is_none()) {
         let why = if card.call {
             let call = view.diplomacy.calls.iter().find(|c| c.id == card.id);
-            call.and_then(|c| Some((c, call_ending(view, orders, c)?)))
+            call.and_then(|c| Some((c, call_ending(view, &team_plan, c)?)))
                 .map(|(c, order)| match order {
                     Order::DeclareWar { against, .. } if *against == c.target => format!(
                         "Your declaration starts the war with {} before you can join.",
+                        names(view, &[c.target])
+                    ),
+                    Order::DeclareWar { against, .. } if *against != c.ally => format!(
+                        "Your declaration puts you at War with {} before you can join.",
                         names(view, &[c.target])
                     ),
                     _ => format!("Your Alliance with {them} ends before you can join."),
@@ -871,8 +876,7 @@ pub fn empire_page(
         } else {
             let offer = view.diplomacy.proposals.iter().find(|p| p.id == card.id);
             offer
-                .and_then(|p| offer_settled_by(view, orders, p))
-                .filter(|o| ends_offers(o))
+                .and_then(|p| offer_ending(view, &team_plan, p))
                 .map(|order| match order {
                     Order::DeclareWar { .. } => format!("Ended by your War on {them}."),
                     _ => format!("Ended by leaving the Alliance with {them}."),
