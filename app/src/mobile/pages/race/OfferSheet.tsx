@@ -89,6 +89,8 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const outlook = call ? callOutlook(call, view, forecast(), !!answered && answered === decline) : null;
   const offerEnded = p ? endedOfferLine(view, forecast(), p) : null;
   const ended = !!outlook?.ended || !!offerEnded;
+  // Another plan already brings this call's war: joining changes little, so it is no longer the filled button.
+  const planned = !ended && !!outlook?.line;
   const status = outlook?.line ?? offerEnded;
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${ally} declared this war. If you don’t answer, you decline.`
@@ -124,14 +126,14 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
             <span className="sr-only">{t.tone === 'cost' ? 'Cost: ' : t.tone === 'gain' ? 'Gain: ' : ''}</span>{t.text}
           </li>)}
         </ul>}
-        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `${planned ? 'Answer' : 'Takes effect when you end the turn · answer'} by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
         {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && !(offerEnded && !answered) && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} explained />
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
-            {accept && !ended && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
+            {accept && !ended && <button type="button" className={`m-btn${planned ? '' : ' pri'} grow`} data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
           </>}
       </footer>}
     </section>

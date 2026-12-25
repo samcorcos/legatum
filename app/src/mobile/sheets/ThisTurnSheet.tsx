@@ -292,7 +292,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
             <span className="m-row-art m-emblem"><Icon name={lapsed ? 'ui-alert' : 'ui-check'} size={18} /></span>
             <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
-              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === seatOrders.length + automated.length ? 'Won’t happen' : `${lapsed} won’t happen`}</small></span>
+              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === seatOrders.length + automated.length ? (lapsed > 1 ? 'None will happen' : 'Won’t happen') : `${lapsed} won’t happen`}</small></span>
             <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
           </button>
           {ordersOpen && <ul className="m-order-list">
