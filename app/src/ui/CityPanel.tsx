@@ -735,9 +735,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const headOnly = queue.length === 0;
     // The card shows the item's own progress: "so far" on the active or chosen build, as the meter above says, "kept" on the rest.
     const wasActive = sameItem(o.item, d.producing);
-    const progress = wasActive && !buildChanged ? progressText(d.production_stored, 0, o.cost, true)
+    // By item, not `active`: a Farm card stands for one tile while the city may be building another.
+    const progress = sameItem(o.item, producing) ? progressText(buildChanged ? o.production_stored : d.production_stored, 0, o.cost, true)
       : wasActive ? pendingCarry > 0 ? null : progressText(d.production_stored, d.production_stored, o.cost, false)
-        : (o.production_banked ?? 0) > 0 ? progressText(o.production_stored, o.production_banked, o.cost, active) : null;
+        : (o.production_banked ?? 0) > 0 ? progressText(o.production_stored, o.production_banked, o.cost, false) : null;
     const key = itemKey(o.item);
     // G53: every build card shows its ongoing cost. Gold/turn after sits in the tooltip, not the
     // card, to keep the card's fixed set of rows from growing per item (legatum-ui: must fit at
@@ -1147,8 +1148,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
               : d.producing?.kind === 'Project' ? projectRate(d.producing, yields)
               : d.producing
                 ? <>{d.production_stored}/{d.production_cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</>
-                : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} Production held for the next build` : 'Stopped · choose a new build')
-                : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
+                : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} Production stored for the next build` : 'Stopped · choose a new build')
+                : waitingCap !== null ? `${d.production_stored}/${waitingCap} kept` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />

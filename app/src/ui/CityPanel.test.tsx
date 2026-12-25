@@ -806,7 +806,7 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for room to appear');
   // Production is held up to the waiting item's cost, and the panel shows that cap.
-  expect(container.querySelector('.cp-now-turns')!.textContent).toBe(`28/${cost} held`);
+  expect(container.querySelector('.cp-now-turns')!.textContent).toBe(`28/${cost} kept`);
   // The waiting item is shown once, in Now producing: the queue below lists only what follows it.
   expect(container.querySelector('.queue-name')).toBeNull();
   const warning = container.querySelector('.production-warning')!.textContent!;
@@ -1212,6 +1212,14 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
     city: city.id,
     queue: [{ kind: 'Improvement', improvement: 'Farm', tile: nearGrass }],
   });
+
+  // With the first Farm being made, the card stands for the next tile: that tile's progress is kept, not the running build's.
+  const far = c.detail!.options.find((o) => o.item.kind === 'Improvement' && o.item.improvement === 'Farm' && o.item.tile.q === farGrass.q && o.item.tile.r === farGrass.r)!;
+  const own = { banked: far.production_banked, stored: far.production_stored };
+  Object.assign(far, { production_banked: 12, production_stored: 12 });
+  act(() => root.render(<CityPanel city={{ ...c }} view={view} />));
+  expect(container.querySelector('[data-terrain-place="Farm"] .prod-progress')!.textContent).toBe(`12/${far.cost} kept`);
+  Object.assign(far, { production_banked: own.banked, production_stored: own.stored });
 
   // Re-rendering with the first Farm queued lets + Queue pick the next unclaimed eligible tile.
   act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
