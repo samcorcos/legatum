@@ -1422,6 +1422,10 @@ impl<'a> Planner<'a> {
                     if assigned.contains(&c.id) {
                         continue;
                     }
+                    if self.defend_controls_production(c.id) {
+                        assigned.insert(c.id);
+                        continue;
+                    }
                     let Some(d) = c.detail.as_ref().filter(|d| d.resistance == 0) else {
                         continue;
                     };
@@ -1536,7 +1540,11 @@ impl<'a> Planner<'a> {
                 Order::SetProduction { city, .. } | Order::BuyItem { city, .. } => *city == c.id,
                 _ => false,
             });
-            if busy || d.resistance > 0 || self.keep_committed_settler(c) {
+            if busy
+                || d.resistance > 0
+                || self.defend_controls_production(c.id)
+                || self.keep_committed_settler(c)
+            {
                 continue;
             }
             let defending = matches!(

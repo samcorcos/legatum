@@ -514,6 +514,7 @@ impl Planner<'_> {
         for (ci, c) in self.ctx.own_cities.iter().enumerate() {
             let d = c.detail.as_ref().expect("own city");
             if d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || self.orders.iter().any(|o| {
                     matches!(o,
                     Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == c.id)

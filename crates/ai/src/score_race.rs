@@ -31,7 +31,7 @@ impl Planner<'_> {
             .ctx
             .own_cities
             .iter()
-            .filter(|c| !self.enemy_within_three(c))
+            .filter(|c| !self.enemy_within_three(c) && !self.defend_controls_production(c.id))
             .filter_map(|c| {
                 let under_way = c.detail.as_ref()?.producing;
                 Some((c.id, under_way, self.scoring_build(c, left)?))

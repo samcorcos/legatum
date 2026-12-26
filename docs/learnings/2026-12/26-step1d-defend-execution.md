@@ -13,12 +13,12 @@ Auditing `crates/ai/src/operation.rs`, `plan.rs`, `door.rs`, `hard_defense.rs`, 
 ## Implementation
 
 - **New modular executor (`crates/ai/src/defend_op.rs`):**
-  - Added `OperationKind::Defend { city, reserve }` (and `Operation::auto` for live Hard auto-activation) with thin dispatch hooks in `operation.rs`, `scripted.rs`, `production.rs`, and `hard_defense.rs` (zero `crates/core` changes; Easy and Normal 100% untouched).
+  - Added `OperationKind::Defend { city, reserve }` (and `Operation::auto` for live Hard auto-activation) with thin dispatch hooks in `operation.rs`, `scripted.rs`, `production.rs`, `threat.rs`, `door.rs`, `victory.rs`, `victory/goals.rs`, `score_race.rs`, `runaway.rs`, `campaign.rs`, `tactics.rs`, and `hard_defense.rs` (zero `crates/core` changes; Easy and Normal 100% untouched).
   - Added `DecisionParams::defend_operation` (default `1`, Hard-only via `hard_defense()`, ablatable via `--ai-params`). Explicit `OperationKind::Defend` works whenever `operations > 0` or on Hard.
-  - **Auto-trigger & clean release (`start_defend_operation`, `defend_city_review`):** Triggers only on real committed non-barbarian at-war rushes (forecast fall, garrison loss, heavy city damage, multi-unit force outweighing local defense, or unwalled city rushed by 2+ units with <2 local defenders) without overwriting an existing running operation or interrupting an imminent enemy capture unless our city is falling/capital; releases (`PlanEnded`) once the rush clears or another city is falling.
+  - **Auto-trigger, siege exclusion, cooldown & clean release (`start_defend_operation`, `defend_city_review`):** Triggers only on real committed non-barbarian at-war rushes (excluding enemies garrisoned inside their own team's cities, counting our non-garrison field army screening/besieging those foes in `defend_auto_own_units`, and weighting close foes within 2 tiles higher for target urgency) without overwriting an existing running operation or interrupting an imminent enemy capture unless our city is falling/capital. Records a per-city 6-turn restart cooldown (`CampaignMemory::defend_cooldowns`) on expiry unless the city is forecast to fall within 2 turns. Isolates second-front `Strike` cooldowns in `CampaignMemory::last_strike_end_turn` so `Defend` neither erases a finished `Strike`'s 5-turn cooldown nor blocks new second-front strikes. Releases (`PlanEnded`) once the rush clears or when `defend_auto_target` would actually pivot to another falling major-civ city (consistent major-civ filter).
   - **Bounded emergency Gold & buys (`defend_city_reserve`, `defend_city_buys`):** Reserves at most one current-generation defender cost (or explicit `reserve`), respects `saving_for_goal()` unless the city is forecast to fall, respects `purchase_generation` / `purchase_rescue` and strategic supply budgets, buys emergency defenders even in occupied outnumbered cities, buys `UpgradeWalls` / `WallsOfConstantinople` while `!walls_blocked`, and falls back to 1 nearby support-city buy if the defended city cannot buy.
-  - **Urgent Walls & defender production (`defend_city_production`):** Switches unwalled defended cities onto `Walls` while `!walls_blocked` and viable before arrival; switches off blocked `Walls` or non-combat builds onto the fastest effective defender unit.
-  - **Garrisoning, capturer/siege focus-fire, ring rally & supported defense (`defend_city_execute`, `defend_city_support_orders`):** Holds/swaps/fills the garrison, concentrates ranged fire and safe ring counter-charges onto melee capturers and wall-breaking siege units, rallies distant reserves onto ring 1–2 cover, and runs post-dedupe `forecast_city_assault_supported` for 1+ melee attackers.
+  - **Urgent Walls & defender production (`defend_city_production`, `defend_controls_production`):** Switches unwalled defended cities onto `Walls` while `!walls_blocked` and viable before arrival; preserves committed Settlers via `keep_committed_settler` unless `risk.falls`; switches off blocked `Walls` or non-combat builds onto the fastest effective defender unit. Downstream production passes (`door_production`, `plan_emergency_production`, `plan_threat_defense`, routine/goal/victory/score passes) respect `defend_controls_production` and never overwrite `Walls` or emit duplicate `SetProduction` orders.
+  - **Garrisoning, shielded-safe focus-fire, cover ring rally & post-swap supported defense (`defend_city_execute`, `defend_city_support_orders`):** Holds/swaps/fills the garrison, skips shielded garrisons (`garrison.shielded == true` / enemy cities with `hp > 0`) in both ranged focus-fire and melee counter-charges, concentrates fire on exposed melee capturers and wall-breaking siege units, rallies reserves onto zero-exposure or defensible cover ring tiles (`defend_ring_tile_safe`), and passes post-swap garrison state (`swap`) into `forecast_city_assault_supported` for 1+ melee attackers.
 
 ## Verification
 
@@ -26,23 +26,24 @@ Auditing `crates/ai/src/operation.rs`, `plan.rs`, `door.rs`, `hard_defense.rs`, 
 
 | Scenario | Baseline Goal | Candidate Goal | Baseline Cities Lost | Candidate Cities Lost |
 |---|---:|---:|---:|---:|
-| `germany-defend-essen` | 0% | **100%** (+100 pp) | 1.00 | **0.00** |
+| `germany-defend-essen` | 0% | **93%** (+93 pp) | 1.00 | **0.06** |
 | `swiss-hold-biel` (lab) | 25% | **100%** (+75 pp) | 0.75 | **0.00** |
 | `swiss-hold-the-south` | 43% | **100%** (+57 pp) | 0.56 | **0.00** |
-| `aztecs-hold-chalco-texcoco` | 87% | 87% | 0.37 | **0.12** (-68%) |
+| `aztecs-hold-chalco-texcoco` | 87% | **93%** (+6 pp) | 0.37 | 0.43 |
 | `aztecs-hold-three` | 100% | 100% | 0.00 | 0.00 |
 | `hold-athens` | 100% | 100% | 0.00 | 0.00 |
 | `supported-defence-hold` | 100% | 100% | 0.00 | 0.00 |
-| **Lab defense suite (7 scenarios)** | **65% (4/7 parity)** | **98% (7/7 parity)** | **2.68 total** | **0.12 total (-95.5%)** |
-| `war-india-sparta-t142` | 100% | 100% | 0.43 (17.18 units lost) | **0.00 (6.62 units lost)** |
+| **Lab defense suite (7 scenarios)** | **65% (4/7 parity)** | **98% (7/7 parity)** | **2.68 total** | **0.49 total (-81.7%)** |
+| `war-india-sparta-t142` | 100% | 100% | 0.43 (17.50 units lost) | 0.56 (16.62 units lost) |
 | `war-swiss-hold-biel` | 100% | 100% | 0.00 | 0.00 |
 | `war-german-air-early` | 100% | 100% | 0.87 | 0.87 |
 
-- `--brain hard+search` lab defense suite (7 scenarios × 16 runs): `58%` (4/7 parity) → **`96%`** (7/7 parity; `aztecs-hold-chalco-texcoco` `56% -> 75%`, `germany-defend-essen` `0% -> 100%`, `swiss-hold-biel` `25% -> 100%`, `swiss-hold-the-south` `25% -> 100%`).
+- `--brain hard+search` lab defense suite (7 scenarios × 16 runs): `58%` (4/7 parity) → **`99%`** (7/7 parity; `aztecs-hold-chalco-texcoco` `56% -> 100%`, `germany-defend-essen` `0% -> 93%`, `swiss-hold-biel` `25% -> 100%`, `swiss-hold-the-south` `25% -> 100%`).
 - Offense checks (`war-golden-horde-thin`, `war-hollow-swiss-t76`, `war-mongol-rush`): zero regression (`0% / 25% / 0%` unchanged).
 - Throughput: `1s` on both baseline and candidate (`100%` baseline throughput).
-- Unit, integration, determinism, WASM, and pin checks:
-  - `cargo test -p legatum-ai --release`: all 1,122 lib tests (including 7 new `defend_op::tests`) + all 31 integration test binaries passed (`0` failed; `ranged_garrison` 5/5 passed after gating the melee-capturer priority bonus on `capture_at_stake`).
-  - `cargo test -p legatum-wasm --release`: all 149 lib + 55 integration tests passed (`0` failed).
+- Unit, integration, determinism, WASM, `hard_vs_human`, and pin checks:
+  - `cargo test -p legatum-ai --release`: all 1,134 lib tests (including 15 `defend_op::tests`, covering full-pipeline `Brain::orders` Walls emission, siege non-trigger + expiry cooldown, barbarian-attack resilience, isolated `Strike`/`Defend` cooldowns, shielded-garrison focus-fire skip, committed Settler preservation, post-swap supported defence, and exposed-cover ring screening) + all integration test binaries passed (`0` failed).
+  - `cargo test -p legatum-wasm --release`: all 153 lib + integration tests passed (`0` failed).
   - `cargo test -p legatum-sim --release --test determinism`: 12/12 passed.
-  - `cargo test -p legatum-sim --release --bin legatum-sim pinned`: 2/2 passed; Easy/Normal `default_ai_tapes` byte-identical (`16639271000105285493`, `6600005418703886323`, `3440990279385391656`); Hard-only `scripted_hard_city_fire_tape` repinned (`6627864493421328703 -> 11415153253159066953`).
+  - `cargo test -p legatum-sim --release --example hard_vs_human`: 4/4 passed (`first_map_game` updated for Hard `Defend`).
+  - `cargo test -p legatum-sim --release --bin legatum-sim pinned`: 2/2 passed; Easy/Normal `default_ai_tapes` byte-identical (`16639271000105285493`, `6600005418703886323`, `3440990279385391656`); Hard-only `scripted_hard_city_fire_tape` repinned (`6627864493421328703 -> 10818542398797846612`).

@@ -241,9 +241,24 @@ impl Planner<'_> {
 
     pub(crate) fn end_operation(&mut self, outcome: OperationOutcome) {
         let turn = self.view().turn;
-        if let Some(op) = self.campaigns.operation.as_mut() {
+        let ended_kind = if let Some(op) = self.campaigns.operation.as_mut() {
             op.outcome = outcome;
             op.log.end_turn = Some(turn);
+            Some(op.kind.clone())
+        } else {
+            None
+        };
+        match ended_kind {
+            Some(OperationKind::Strike { .. }) => {
+                self.campaigns.last_strike_end_turn = Some(turn);
+            }
+            Some(OperationKind::Defend { city, .. }) if outcome == OperationOutcome::Expired => {
+                self.campaigns.defend_cooldowns.insert(
+                    city,
+                    turn.saturating_add(crate::defend_op::DEFEND_RESTART_COOLDOWN),
+                );
+            }
+            _ => {}
         }
     }
 
