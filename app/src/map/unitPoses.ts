@@ -106,13 +106,14 @@ function shareOf(s: FxStep, wait: Wait | undefined, t: number): number {
   return t < wait.until ? Math.min(eased(s, t), edge) : edge + (1 - edge) * smooth((t - wait.until) / (wait.end - wait.until));
 }
 
-/** Everyone this view, or the fight on screen, may show. */
-function members(view: PlayerView, plan: CombatPlan | undefined): Member[] {
+/** Everyone this view, or the fight on screen, may show, and the selected aircraft over its city. */
+function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView | null): Member[] {
   const out: Member[] = [];
   const add = (unit: UnitView, death?: number) => {
     if (footing(view, unit.pos) >= 0) out.push({ unit, death });
   };
   for (const u of view.units) add(u);
+  if (plane) add(plane);
   const living = new Set(view.units.map(u => u.id));
   // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
   if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d.t);
@@ -157,16 +158,16 @@ export interface Poses {
 
 /** One map's units, with what each body was doing on the last frame. */
 export function unitPoser() {
-  let shown: { view: PlayerView; plan?: CombatPlan; members: Member[] } | undefined;
+  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[] } | undefined;
   let memory = new Map<number, Memory>();
   let last = 0;
   return {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
-      const { view } = input, plan = input.fx?.plan;
-      if (shown?.view === view && shown.plan === plan) return;
+      const { view } = input, plan = input.fx?.plan, plane = shownPlane(input);
+      if (shown?.view === view && shown.plan === plan && shown.plane === plane?.id) return;
       if (shown?.view.me !== view.me) memory.clear();
-      shown = { view, plan, members: members(view, plan) };
+      shown = { view, plan, plane: plane?.id, members: members(view, plan, plane) };
       return shown.members.map(m => unitPiece(view, m.unit));
     },
     pose(input: RenderInput, now: number): Poses {

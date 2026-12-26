@@ -139,6 +139,29 @@ it('adds nobody from a fight another seat saw', () => {
   expect(p.ids()).not.toContain(6);
 });
 
+it('stands the selected aircraft at its city, and takes it away when it flies its strike or another is picked', () => {
+  const based = (view: RenderInput['view']) => {
+    Object.assign(view, { units: [unit(1, 'Spearman', 0, 33)], cities: [{ id: 70, pos: hex(50), owner: 0 }],
+      aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }, { id: 8, kind: 'Fighter', owner: 0, city: 70, hp: 100 }] });
+  };
+  const { view, cam } = frame(plan(), 0, based);
+  const input = (selectedAir: number | null, fx?: RenderInput['fx']) => ({ view, cam, fx, selectedAir, unitPos: new Map() }) as unknown as RenderInput;
+  const p = player();
+  p.show(input(null));
+  expect(p.ids()).toEqual([1]);
+  const stood = p.show(input(7)).get(7)!;
+  expect(p.ids()).toEqual([1, 7]);
+  expect([stood.home, stood.clip]).toEqual([50, REST]);
+  p.show(input(8));
+  expect(p.ids()).toEqual([1, 8]);
+  p.show(input(7));
+  const strike = plan();
+  strike.shots = [{ ...strike.shots[0]!, kind: 'bombs', craft: 'Bomber', shooter: 7 }];
+  const flying = { plan: strike, t: strike.shots[0]!.launch } as RenderInput['fx'];
+  p.show(input(7, flying));
+  expect(p.ids()).not.toContain(7);
+});
+
 it('adds nobody from a fight of another turn', () => {
   const p = player();
   p.show(frame({ ...plan(), turn: 3 }, 0).at(0));

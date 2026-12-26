@@ -289,7 +289,7 @@ test.describe('optional Rust map surface', () => {
 
   test('the side panels say the same and keep their size in 2D and 3D', async ({ page, baseURL }) => {
     const { errors } = await watch(page, baseURL!);
-    const panels = () => page.evaluate(() => ['.age-cards', '.turn-details', '.turn-action-dock'].map(s => {
+    const panels = () => page.evaluate(() => ['.sidebar-scroll', '.turn-details', '.turn-action-dock'].map(s => {
       const el = document.querySelector<HTMLElement>('.right-sidebar ' + s)!, { x, y, width, height } = el.getBoundingClientRect();
       return { s, x, y, width, height, text: el.innerText };
     }));
