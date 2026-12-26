@@ -99,7 +99,7 @@ for (const size of SIZES) test.describe(`painted map pieces ${size.name}`, () =>
   });
 });
 
-test('animated unit sprites: painterly idle, off/reduced-motion fallbacks, live move/attack playback, and ranged-only Keshig', async ({ browser, serverURL }) => {
+test('animated unit sprites: painterly idle, off/reduced-motion fallbacks, live move/attack playback, and ranged Keshig/Field Cannon', async ({ browser, serverURL }) => {
   test.setTimeout(180_000);
   const openScene = async (
     fixture: ReturnType<typeof coreFixture>,
@@ -193,7 +193,63 @@ test('animated unit sprites: painterly idle, off/reduced-motion fallbacks, live 
     } finally { await context.close(); }
   }
 
-  // Keshig ranged bow sheet plays on ranged attacks and stays unloaded on melee-only charges.
+  // Ranged attacks + moves for both Keshig and Field Cannon load attack/move sheets, draw attacks, and reach contact frames.
+  {
+    const { fixture: s } = siegeFixture();
+    s.players[0].faction = 'Mongols';
+    const c = s.cities[0]?.pos ?? { q: 6, r: 6 };
+    const kShooter = spawnUnit(s, 0, 'Cataphract', { q: c.q + 1, r: c.r }, false);
+    const kMover = spawnUnit(s, 0, 'Cataphract', { q: c.q, r: c.r + 1 }, false);
+    const fcShooter = spawnUnit(s, 0, 'FieldCannon', { q: c.q - 1, r: c.r + 1 }, false);
+    const fcMover = spawnUnit(s, 0, 'FieldCannon', { q: c.q + 1, r: c.r + 1 }, false);
+    const targetEast = { q: c.q + 3, r: c.r };
+    const targetSouth = { q: c.q - 1, r: c.r + 3 };
+    spawnUnit(s, 1, 'Spearman', targetEast, false);
+    spawnUnit(s, 1, 'Spearman', targetSouth, false);
+    kMover.goto = { q: c.q, r: c.r + 2 };
+    fcMover.goto = { q: c.q + 2, r: c.r + 1 };
+    refreshVision(s);
+    const { context, page } = await openScene(coreFixture(s), '&sprites=painterly&spritesIdle=0', 'no-preference', 0);
+    try {
+      await page.evaluate(({ kId, fcId, tEast, tSouth, focusHex }) => {
+        const w = window as unknown as MapWindow;
+        w.legatumMap?.centerOn?.(focusHex);
+        w.legatum.getState().editOrders((o) => [
+          ...o,
+          { type: 'RangedAttack', unit: kId, target: tEast },
+          { type: 'RangedAttack', unit: fcId, target: tSouth },
+        ]);
+      }, { kId: kShooter.id, fcId: fcShooter.id, tEast: targetEast, tSouth: targetSouth, focusHex: c });
+      await endPlanning(page);
+      await page.waitForFunction(() => {
+        const st = (window as unknown as MapWindow).__legatumUnitAnimStats?.();
+        return !!st
+          && st.loadedSheets.includes('painterly|keshig-move-sheet.webp')
+          && st.loadedSheets.includes('painterly|keshig-attack-sheet.webp')
+          && st.loadedSheets.includes('painterly|field-cannon-move-sheet.webp')
+          && st.loadedSheets.includes('painterly|field-cannon-attack-sheet.webp')
+          && (st.drawnBySlug?.['keshig']?.move ?? 0) > 0
+          && (st.drawnBySlug?.['keshig']?.attack ?? 0) > 0
+          && (st.drawnBySlug?.['field-cannon']?.move ?? 0) > 0
+          && (st.drawnBySlug?.['field-cannon']?.attack ?? 0) > 0
+          && (st.contactFrameSlugs?.includes('keshig') ?? false)
+          && (st.contactFrameSlugs?.includes('field-cannon') ?? false);
+      }, null, { timeout: 15_000 });
+      const stats = await readStats(page);
+      expect(stats.loadedSheets).toContain('painterly|keshig-move-sheet.webp');
+      expect(stats.loadedSheets).toContain('painterly|keshig-attack-sheet.webp');
+      expect(stats.loadedSheets).toContain('painterly|field-cannon-move-sheet.webp');
+      expect(stats.loadedSheets).toContain('painterly|field-cannon-attack-sheet.webp');
+      expect(stats.drawnBySlug?.['keshig']?.move ?? 0).toBeGreaterThan(0);
+      expect(stats.drawnBySlug?.['keshig']?.attack ?? 0).toBeGreaterThan(0);
+      expect(stats.drawnBySlug?.['field-cannon']?.move ?? 0).toBeGreaterThan(0);
+      expect(stats.drawnBySlug?.['field-cannon']?.attack ?? 0).toBeGreaterThan(0);
+      expect(stats.contactFrameSlugs).toContain('keshig');
+      expect(stats.contactFrameSlugs).toContain('field-cannon');
+    } finally { await context.close(); }
+  }
+
+  // Melee-only Keshig charge completes playback without loading or drawing its ranged-only bow sheet.
   {
     const { fixture: s } = siegeFixture();
     s.players[0].faction = 'Mongols';
@@ -204,11 +260,28 @@ test('animated unit sprites: painterly idle, off/reduced-motion fallbacks, live 
     refreshVision(s);
     const { context, page } = await openScene(coreFixture(s), '&sprites=painterly&spritesIdle=0', 'no-preference', 0);
     try {
+      const turnBefore = await page.evaluate((focusHex) => {
+        const w = window as unknown as MapWindow;
+        w.legatumMap?.centerOn?.(focusHex);
+        const g = w.legatum.getState();
+        return g.views![g.seat].turn;
+      }, c);
       await endPlanning(page);
-      await page.waitForTimeout(950);
+      await page.waitForFunction(({ unitId, prevTurn }) => {
+        const g = (window as unknown as MapWindow).legatum.getState();
+        const turn = g.views?.[g.seat]?.turn ?? prevTurn;
+        const anim = g.anim;
+        const plan = anim?.plan;
+        if (turn <= prevTurn || !anim || anim.hold || !plan) return false;
+        const hasCharge = plan.clashes.some((cl) => cl.attacker === unitId);
+        if (!hasCharge) return false;
+        const elapsed = (anim.offset ?? 0) + Math.max(0, (performance.now() - anim.start) * Math.max(0.25, anim.rate ?? 1));
+        return elapsed >= plan.total;
+      }, { unitId: kMelee.id, prevTurn: turnBefore }, { timeout: 15_000 });
       const stats = await readStats(page);
       expect(stats.loadedSheets).not.toContain('painterly|keshig-attack-sheet.webp');
       expect(stats.drawnBySlug?.['keshig']?.attack ?? 0).toBe(0);
+      expect(stats.contactFrameSlugs ?? []).not.toContain('keshig');
     } finally { await context.close(); }
   }
 });
