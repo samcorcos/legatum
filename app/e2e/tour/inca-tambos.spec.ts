@@ -3,10 +3,11 @@
 // Shots land in test-results/screen-tour/<size>/inca-tambos/.
 import { devices } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { endPlanning } from '../turnActions';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
-import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
-import { SIZES, loadFixture, parkMouse, selectThing, shot } from './helpers';
+import { FixtureClient, createState, makeStandardSetup, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
+import { SIZES, dismissCelebrations, loadFixture, openReport, parkMouse, scrollWithinReport, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -104,5 +105,65 @@ test.describe('inca tambos iPhone 13', () => {
   test('Grand Canal build detail says Food', async ({ page }) => {
     test.setTimeout(120_000);
     await phoneCard(page, ['w:GrandCanal*', 'b:GrandCanal'], 'Grand Canal', '+2 Food', '03-grand-canal-detail');
+  });
+});
+
+function incaCampFixture(war: boolean) {
+  const { fixture: f, city } = incaCity();
+  const camp = fromOffset(9, 5);
+  f.barbarians = f.barbarians ?? newBarbarians();
+  f.barbarians.camps.push({ id: 0, pos: camp, founded_turn: 1, guard: null, scout: null, next_spawn_turn: 99 } as never);
+  f.barbarians.next_camp_id = 1;
+  const warrior = spawnUnit(f, 0, 'Spearman', fromOffset(8, 5), false);
+  const tile = fromOffset(18, 5);
+  const ti = 5 * f.width + 18;
+  f.terrain[ti] = 'Hills';
+  f.improved![ti] = 1;
+  const horseman = war ? spawnUnit(f, 0, 'Horseman', tile, false) : undefined;
+  if (war) for (const r of f.diplomacy!.relations) r.state = 'War';
+  refreshVision(f);
+  return { fixture: f, warrior: warrior.id, camp, horseman: horseman?.id, city };
+}
+
+for (const size of SIZES) test.describe(`inca camp food ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
+  });
+
+  test('clearing a camp: the card and the report say +50 Food in the city', async ({ page }) => {
+    test.setTimeout(120_000);
+    const setup = incaCampFixture(false);
+    await loadFixture(page, coreFixture(setup.fixture), 2);
+    await page.evaluate(({ unit, to }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, { type: 'MoveUnit', unit, to }]);
+    }, { unit: setup.warrior, to: setup.camp });
+    await endPlanning(page);
+    const card = page.locator('.moment-card', { hasText: 'The raiders’ camp falls' });
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toContainText(/\+50 Food in \w+/);
+    await expect(card).not.toContainText('Gold');
+    await parkMouse(page);
+    await shot(page, size, '01-camp-card');
+    await dismissCelebrations(page);
+    const report = await openReport(page);
+    const line = report.getByText(/cleared a barbarian camp/).first();
+    await scrollWithinReport(line);
+    await expect(line).toContainText(/\+50 Food in \w+/);
+    await shot(page, size, '02-camp-report');
+  });
+
+  test('pillaging a Mine: the button says +25 Food and the tip names the city', async ({ page }) => {
+    test.setTimeout(120_000);
+    const setup = incaCampFixture(true);
+    await loadFixture(page, coreFixture(setup.fixture), 2);
+    await selectThing(page, 'unit', setup.horseman!);
+    const button = page.getByRole('button', { name: /^Pillage Mine/ });
+    await expect(button).toContainText('+25 Food');
+    await button.hover();
+    await page.waitForTimeout(600);
+    await shot(page, size, '03-pillage-button');
   });
 });
