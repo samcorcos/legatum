@@ -2,7 +2,7 @@
 //! `app/src/format.ts`, with `siege.ts::allocateCityDamage` and `cityHits`).
 
 use super::names::{cap, count, list, lower, plural_unit, unit_item, with_article, with_the};
-use super::{Category, Ctx, ReportLine, Tone, line};
+use super::{Category, Ctx, ReportLine, Tone, line, literal_line};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Attacker, Defender};
 use legatum_core::{CityId, Event, Hex, PlayerId, UnitId, UnitKind};
@@ -983,27 +983,29 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     let theirs = group.iter().any(|b| !ctx.mine(b.attacker_owner));
     let loss = b.defender_unit().is_some() && hp_after <= 0 && ctx.mine(owner) && theirs;
     let ours = ctx.mine(b.attacker_owner);
-    line(
-        if loss {
-            Category::Losses
-        } else {
-            Category::Combat
-        },
-        text,
-    )
-    .at(b.at)
-    .players([b.attacker_owner, owner])
-    .weight(2)
-    .icon(match b.defender_unit() {
-        None if hp_after <= 0 => "emblem-captured",
-        None => "fortify",
-        Some(_) => "unit-spearman",
-    })
-    .tone(group_tone(ctx, ours, !ours, owner))
-    .whole(
-        b.defender_unit()
-            .is_some_and(|(u, _)| hp_after <= 0 && fallen_name(ctx, u).is_some()),
-    )
+    let literal = b
+        .defender_unit()
+        .is_some_and(|(u, _)| hp_after <= 0 && fallen_name(ctx, u).is_some());
+    let category = if loss {
+        Category::Losses
+    } else {
+        Category::Combat
+    };
+    let row = if literal {
+        literal_line(category, text)
+    } else {
+        line(category, text)
+    };
+    row.at(b.at)
+        .players([b.attacker_owner, owner])
+        .weight(2)
+        .icon(match b.defender_unit() {
+            None if hp_after <= 0 => "emblem-captured",
+            None => "fortify",
+            Some(_) => "unit-spearman",
+        })
+        .tone(group_tone(ctx, ours, !ours, owner))
+        .whole(literal)
 }
 
 /// TS `siegeLines`: "Bern was attacked: 200 → 120 health by 3 Spearmen from Sparta", one line per own city hurt.

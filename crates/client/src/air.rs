@@ -710,7 +710,7 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
                 .filter(|a| a.city == c.id && !disbanded.contains(&a.id))
                 .count()
                 + queued;
-            let razed = c.razing && c.population <= 1;
+            let razed = crate::plan::is_razing_final_turn(view, c, orders);
             let blocker = if razed {
                 Some(format!("{} is razed this turn", c.name))
             } else if count >= cap {
@@ -1241,5 +1241,90 @@ mod tests {
             );
         }
         assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
+    }
+
+    /// `rebase_options` excludes final-turn razing destinations, respecting queued `Order::Raze`
+    /// start/stop orders and queued Settler purchases (TS `airWing.ts::rebaseOptions`, `airWing.test.ts`).
+    #[test]
+    fn rebase_options_respects_queued_raze_and_settler_buys() {
+        use crate::tests::{city, game_with, hex, view_of};
+        use legatum_core::Faction;
+        use legatum_core::diplomacy::RelationState;
+
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let home = city(&mut state, 0, hex(1, 2));
+        let dest = city(&mut state, 0, hex(6, 2));
+        let mut view = view_of(state, 0);
+        let d = view.cities.iter_mut().find(|c| c.id == dest).unwrap();
+        d.name = "Emain Macha".into();
+        d.population = 1;
+        d.razing = false;
+
+        let opt = |v: &PlayerView, orders: &[Order]| {
+            rebase_options(v, home, orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap()
+        };
+
+        // Free hangar normally available.
+        assert!(opt(&view, &[]).available);
+        // Queued Raze start at pop 1 makes it unavailable.
+        let started = opt(
+            &view,
+            &[Order::Raze {
+                city: dest,
+                razing: true,
+            }],
+        );
+        assert!(!started.available);
+        assert_eq!(
+            started.blocker.as_deref(),
+            Some("Emain Macha is razed this turn")
+        );
+
+        // Ongoing raze at pop 1 is unavailable unless a Stop raze order is queued.
+        view.cities
+            .iter_mut()
+            .find(|c| c.id == dest)
+            .unwrap()
+            .razing = true;
+        assert!(!opt(&view, &[]).available);
+        assert!(
+            opt(
+                &view,
+                &[Order::Raze {
+                    city: dest,
+                    razing: false,
+                }]
+            )
+            .available
+        );
+
+        // Multi-turn raze (pop 2) stays available unless a queued Settler buy drops pop to 1.
+        view.cities
+            .iter_mut()
+            .find(|c| c.id == dest)
+            .unwrap()
+            .population = 2;
+        assert!(opt(&view, &[]).available);
+        let bought = opt(
+            &view,
+            &[Order::BuyItem {
+                city: dest,
+                item: legatum_core::ProductionItem::Unit {
+                    unit: UnitKind::Settler,
+                },
+            }],
+        );
+        assert!(!bought.available);
+        assert_eq!(
+            bought.blocker.as_deref(),
+            Some("Emain Macha is razed this turn")
+        );
     }
 }

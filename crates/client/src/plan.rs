@@ -12,8 +12,10 @@
 use crate::diplomacy::verb_for;
 use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
 use crate::pickers::unit_name;
-use legatum_core::view::{PlayerView, ResearchView, UnitView};
-use legatum_core::{CityId, Hex, Order, ProductionItem, StandingOrder, TechId, UnitId};
+use legatum_core::view::{CityView, PlayerView, ProductionOption, ResearchView, UnitView};
+use legatum_core::{
+    CityId, Faction, Hex, Order, ProductionItem, StandingOrder, TechId, UnitId, UnitKind,
+};
 use serde::{Deserialize, Serialize};
 
 /// The unit of a unit action (TS `UNIT_ACTIONS` with `orderUnit`): None for every other order.
@@ -456,11 +458,224 @@ pub fn wonder_elsewhere(view: &PlayerView, orders: &[Order], city: CityId) -> bo
         })
 }
 
+/// TS `effectiveRazing` (`app/src/razeLosses.ts`): whether `city` will actively raze this turn
+/// after applying queued `Order::Raze` start/stop orders.
+pub(crate) fn effective_razing(city: &CityView, orders: &[Order]) -> bool {
+    let mut active = city.razing;
+    for o in orders {
+        if let Order::Raze { city: c, razing } = o
+            && *c == city.id
+        {
+            active = *razing;
+        }
+    }
+    active
+}
+
+/// Production rate and turns-to-complete for `option` after a queued Royal Tomb Build/Pause order
+/// (mirrors `app/src/tombForecast.ts::cityAfterTombOrder` and `app/src/razeLosses.ts`).
+fn option_production_and_turns(
+    option: &ProductionOption,
+    resistance: i32,
+    tomb_stopped: bool,
+    tomb_toggled: bool,
+) -> (i32, i32) {
+    if tomb_stopped {
+        let turns = if option.production_stored >= option.cost {
+            1
+        } else {
+            -1
+        };
+        return (0, turns);
+    }
+    if !tomb_toggled {
+        return (option.yields.total.production, option.turns);
+    }
+    const TOMB_LABEL: &str = "The Royal Tomb: this city works on it";
+    let taken = option
+        .yields
+        .sources
+        .iter()
+        .find(|s| s.label == TOMB_LABEL)
+        .map_or(0, |s| s.yields.production);
+    let prod = option.yields.total.production - taken;
+    let turns = if matches!(option.item, ProductionItem::Project { .. }) || resistance > 0 {
+        option.turns
+    } else {
+        let rem = option.cost - option.production_stored;
+        if rem <= 0 {
+            1
+        } else if prod <= 0 {
+            -1
+        } else {
+            (rem + prod - 1) / prod
+        }
+    };
+    (prod, turns)
+}
+
+/// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`): projected population entering this
+/// turn's raze tick, accounting for queued population-consuming purchases (e.g. Settler) and
+/// completing population-consuming production.
+fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[Order]) -> i32 {
+    let mut pop = city.population;
+    let mut extra_settlers: i32 = 0;
+    for o in orders {
+        let Order::BuyItem { city: c, item } = o else {
+            continue;
+        };
+        let is_settler = matches!(
+            item,
+            ProductionItem::Unit {
+                unit: UnitKind::Settler
+            }
+        );
+        if is_settler {
+            extra_settlers += 1;
+        }
+        if *c != city.id {
+            continue;
+        }
+        let opt = city
+            .detail
+            .as_ref()
+            .and_then(|d| d.options.iter().find(|x| x.item == *item));
+        let consumes_pop = opt.map_or(is_settler, |x| x.consumes_population);
+        if consumes_pop && pop >= 2 {
+            pop -= 1;
+        }
+    }
+    let tomb_stopped = crate::empire_lists::tomb_on(view, orders);
+    let tomb_working = view.actions.tomb.as_ref().is_some_and(|t| t.working);
+    let tomb_toggled = city.owner == view.me && tomb_stopped != tomb_working;
+    let Some(d) = city.detail.as_ref() else {
+        return pop;
+    };
+    if d.resistance > 0 || city.occupation_lock.is_some() || pop < 2 {
+        return pop;
+    }
+    let Some(producing) = effective_production(orders, city.id, d.producing) else {
+        return pop;
+    };
+    let Some(opt) = d.options.iter().find(|x| x.item == producing) else {
+        return pop;
+    };
+    if !opt.consumes_population {
+        return pop;
+    }
+    let is_settler = matches!(
+        producing,
+        ProductionItem::Unit {
+            unit: UnitKind::Settler
+        }
+    );
+    if is_settler {
+        let mut own_cities: Vec<&CityView> =
+            view.cities.iter().filter(|c| c.owner == view.me).collect();
+        own_cities.sort_by_key(|c| c.id);
+        let live_settlers = view
+            .units
+            .iter()
+            .filter(|u| u.owner == view.me && u.kind == UnitKind::Settler)
+            .count() as i32;
+        let faction = view
+            .players
+            .iter()
+            .find(|p| p.id == view.me)
+            .map(|p| p.faction);
+        let has_military_science = view.research.known.contains(&TechId::MilitaryScience);
+        let settler_cost = |extra: i32| {
+            let scale = (own_cities.len() as i32 + live_settlers + extra - 1).max(0);
+            let base = legatum_core::data::unit_stats(UnitKind::Settler).cost
+                + legatum_core::data::SETTLER_COST_STEP * scale;
+            let full = if faction == Some(Faction::Sparta) {
+                (base * 3 + 1) / 2
+            } else {
+                base
+            };
+            let discounted = if has_military_science {
+                (full * 90) / 100
+            } else {
+                full
+            };
+            if scale == 0 {
+                (discounted * legatum_core::data::FIRST_SETTLER_PERCENT) / 100
+            } else {
+                discounted
+            }
+        };
+        let settler_completes =
+            |o: &ProductionOption, resistance: i32, toggled: bool, extra: i32| {
+                let (prod, turns) =
+                    option_production_and_turns(o, resistance, tomb_stopped, toggled);
+                if extra > 0 {
+                    o.production_stored + prod >= settler_cost(extra) && turns > 0
+                } else if tomb_stopped {
+                    o.production_stored >= o.cost
+                } else {
+                    turns == 1
+                }
+            };
+        for other in &own_cities {
+            if other.id >= city.id {
+                break;
+            }
+            let Some(od) = other.detail.as_ref() else {
+                continue;
+            };
+            if od.resistance > 0 || other.occupation_lock.is_some() || other.population < 2 {
+                continue;
+            }
+            let Some(other_prod) = effective_production(orders, other.id, od.producing) else {
+                continue;
+            };
+            if !matches!(
+                other_prod,
+                ProductionItem::Unit {
+                    unit: UnitKind::Settler
+                }
+            ) {
+                continue;
+            }
+            let Some(other_opt) = od.options.iter().find(|x| x.item == other_prod) else {
+                continue;
+            };
+            let other_toggled = other.owner == view.me && tomb_stopped != tomb_working;
+            if settler_completes(other_opt, od.resistance, other_toggled, extra_settlers) {
+                extra_settlers += 1;
+            }
+        }
+        if settler_completes(opt, d.resistance, tomb_toggled, extra_settlers) {
+            pop -= 1;
+        }
+    } else {
+        let (_, turns) = option_production_and_turns(opt, d.resistance, tomb_stopped, tomb_toggled);
+        let completes = if tomb_stopped {
+            opt.production_stored >= opt.cost
+        } else {
+            turns == 1
+        };
+        if completes {
+            pop -= 1;
+        }
+    }
+    pop
+}
+
+/// TS `isRazingFinalTurn` (`app/src/razeLosses.ts`): whether `city` is projected to be destroyed
+/// by razing at the end of this turn, respecting queued `Order::Raze` start/stop orders,
+/// population-consuming purchases, and completing Settler production.
+pub(crate) fn is_razing_final_turn(view: &PlayerView, city: &CityView, orders: &[Order]) -> bool {
+    if !effective_razing(city, orders) {
+        return false;
+    }
+    projected_population_for_raze(view, city, orders) <= 1
+}
+
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
 /// choose, units' promotions to choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
-/// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
-/// final-turn razes, and automation previews.
+/// aircraft, released garrisons, refused builds and blocked queue heads, and automation previews.
 pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     let alive = view
         .players
@@ -479,6 +694,7 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             !tomb
                 && c.owner == view.me
                 && c.occupation_lock.is_none()
+                && !is_razing_final_turn(view, c, orders)
                 && c.detail.as_ref().is_some_and(|d| {
                     !automated(view, c.id, orders)
                         && effective_production(orders, c.id, d.producing).is_none()
@@ -574,4 +790,75 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{city, game_with, hex, view_of};
+    use legatum_core::diplomacy::RelationState;
+
+    /// A city on its final raze turn burns at turn end and must not ask for production
+    /// (TS `idleCitiesNeedingProduction` + `isRazingFinalTurn`), while multi-turn razes and
+    /// cities with a queued Stop raze still ask.
+    #[test]
+    fn pending_decisions_skips_final_turn_raze_cities() {
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let c = city(&mut state, 0, hex(2, 2));
+        let mut view = view_of(state, 0);
+        let has_city = |v: &PlayerView, orders: &[Order]| {
+            pending_decisions(v, orders)
+                .iter()
+                .any(|d| matches!(d, Decision::City { id, .. } if *id == c))
+        };
+
+        let entry = view.cities.iter_mut().find(|x| x.id == c).unwrap();
+        entry.population = 1;
+        entry.razing = false;
+        entry.detail.as_mut().unwrap().producing = None;
+        entry.detail.as_mut().unwrap().production_queue.clear();
+
+        // Idle pop-1 city not razing asks for production.
+        assert!(has_city(&view, &[]));
+        // Queued Raze start at pop 1 skips it.
+        assert!(!has_city(
+            &view,
+            &[Order::Raze {
+                city: c,
+                razing: true,
+            }]
+        ));
+
+        // Ongoing raze at pop 1 skips it unless Stop raze is queued.
+        view.cities.iter_mut().find(|x| x.id == c).unwrap().razing = true;
+        assert!(!has_city(&view, &[]));
+        assert!(has_city(
+            &view,
+            &[Order::Raze {
+                city: c,
+                razing: false,
+            }]
+        ));
+
+        // Multi-turn raze (pop 2) still asks unless a queued Settler purchase drops pop to 1.
+        view.cities
+            .iter_mut()
+            .find(|x| x.id == c)
+            .unwrap()
+            .population = 2;
+        assert!(has_city(&view, &[]));
+        assert!(!has_city(
+            &view,
+            &[Order::BuyItem {
+                city: c,
+                item: ProductionItem::Unit {
+                    unit: UnitKind::Settler,
+                },
+            }]
+        ));
+    }
 }

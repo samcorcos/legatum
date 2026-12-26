@@ -6,7 +6,7 @@ use super::names::{
     thousands, turns, unit_item, with_article,
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
-use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
+use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line, literal_line};
 use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
 use crate::supply::fix_clause;
 use legatum_core::campaigns::STALL_TURNS;
@@ -807,15 +807,18 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             } else {
                 Tone::Neutral
             };
-            line(
-                if mine(*owner) { Losses } else { Combat },
-                format!("{subject} was destroyed {}{by}", ctx.at(at)),
-            )
-            .at(at)
-            .players([*owner])
-            .weight(ctx.news_weight(*owner))
-            .tone(tone)
-            .whole(unit_name.is_some())
+            let category = if mine(*owner) { Losses } else { Combat };
+            let text = format!("{subject} was destroyed {}{by}", ctx.at(at));
+            let row = if unit_name.is_some() {
+                literal_line(category, text)
+            } else {
+                line(category, text)
+            };
+            row.at(at)
+                .players([*owner])
+                .weight(ctx.news_weight(*owner))
+                .tone(tone)
+                .whole(unit_name.is_some())
         }
         Event::UnitAwakened {
             unit,
@@ -1289,9 +1292,17 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             } else {
                 format!("{first}, so it was taken out of {name}'s queue.")
             };
-            if let Some(refund) =
-                super::wonder_lost_refund(*production, *gold, &name, ctx.faction(*owner))
-            {
+            // In TS `format.ts`, seated views keep `wonderLostLine`'s "You got ..." wording
+            // (checked by `app/src/report.wasm.test.ts`), while unseated spectator views
+            // (`watcherLine`) name the losing empire (e.g. "The Mongols got ...").
+            let recipient = (!ctx.seated() && *owner != me).then(|| who(*owner));
+            if let Some(refund) = super::wonder_lost_refund_for(
+                *production,
+                *gold,
+                &name,
+                ctx.faction(*owner),
+                recipient.as_deref(),
+            ) {
                 text += &format!(" {refund}");
             }
             line(Cities, text)
@@ -3488,6 +3499,155 @@ mod tests {
         assert_eq!(
             line(lost),
             "The Mongols no longer hold the original capital Karakorum: −1 VP"
+        );
+    }
+
+    /// Spectator/unseated views name the losing empire in a `WonderRaceLost` refund line
+    /// (TS `format.ts::watcherLine`, `format.test.ts`), while seated views keep "You got ...".
+    #[test]
+    fn wonder_race_lost_spectator_names_losing_empire_in_refund() {
+        let mut state = game_with(
+            &[0, 1, 2, 3],
+            &[
+                Faction::Switzerland,
+                Faction::Mongols,
+                Faction::Inca,
+                Faction::Rome,
+            ],
+            RelationState::Peace,
+        );
+        let city = crate::tests::city(&mut state, 1, crate::tests::hex(2, 2));
+        state.cities.get_mut(&city).unwrap().name = "Tithe Station".into();
+        // Place a viewer unit nearby so Tithe Station is visible in `player_view`.
+        crate::tests::unit(
+            &mut state,
+            0,
+            legatum_core::UnitKind::Scout,
+            crate::tests::hex(2, 3),
+        );
+        let mut view = player_view(&state, PlayerId(0));
+        view.diplomacy.met = vec![TeamId(0), TeamId(1), TeamId(2), TeamId(3)];
+
+        let lost_event = |owner: u32, production: i32, gold: i32| {
+            serde_json::from_value::<Vec<_>>(serde_json::json!([{
+                "type": "WonderRaceLost",
+                "city": city.0,
+                "owner": owner,
+                "winner": 3,
+                "building": "GreatLibrary",
+                "production": production,
+                "gold": gold,
+                "active": true
+            }]))
+            .unwrap()
+        };
+
+        // Seated player's own loss says "You got ...".
+        let own = format_events(None, &view, &lost_event(0, 30, 15));
+        assert!(
+            own[0].text.contains(
+                ". You got 15 Gold back, half the 30 Production Tithe Station had put into it."
+            ),
+            "{}",
+            own[0].text
+        );
+
+        // Unseated spectator (`me` not in `players`) names the losing empire with proper capitalization.
+        let mut spectator = view.clone();
+        spectator.me = PlayerId(9);
+        spectator.team = TeamId(9);
+        let watched = format_events(None, &spectator, &lost_event(1, 30, 15));
+        assert!(
+            watched[0]
+                .text
+                .contains(". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."),
+            "{}",
+            watched[0].text
+        );
+        // Zero-gold refund (Inca) stays third-person for spectator too.
+        let inca_lost = format_events(None, &spectator, &lost_event(2, 30, 0));
+        assert!(
+            inca_lost[0]
+                .text
+                .ends_with(". The 30 Production Tithe Station had put into it is lost."),
+            "{}",
+            inca_lost[0].text
+        );
+    }
+
+    /// A player-authored veteran name starting with "an unknown empire" or "the Mongols" must not
+    /// be capitalized by `line()` (TS `format.ts` `opts.literalPrefix`, `format.test.ts`).
+    #[test]
+    fn veteran_literal_prefix_is_not_capitalized() {
+        let state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Mongols],
+            RelationState::War,
+        );
+        let mut view = player_view(&state, PlayerId(0));
+        view.diplomacy.met = vec![TeamId(0)];
+        view.diplomacy.relations.clear();
+
+        let destroyed = |owner: u32, unit_name: Option<&str>| {
+            let mut ev = serde_json::json!({
+                "type": "UnitDestroyed",
+                "unit": 8,
+                "owner": owner,
+                "unit_kind": "Spearman",
+                "at": { "q": 1, "r": 1 }
+            });
+            if let Some(name) = unit_name {
+                ev["unit_name"] = serde_json::Value::String(name.into());
+            }
+            let events = serde_json::from_value::<Vec<_>>(serde_json::json!([ev])).unwrap();
+            format_events(None, &view, &events).remove(0).text
+        };
+
+        // Player-authored lowercase prefixes stay exactly as written.
+        let literal_unknown = destroyed(0, Some("an unknown empire guard"));
+        assert!(
+            literal_unknown.starts_with("an unknown empire guard (your Spearman)"),
+            "{literal_unknown}"
+        );
+        let literal_plural = destroyed(0, Some("the Mongols' bane"));
+        assert!(
+            literal_plural.starts_with("the Mongols' bane (your Spearman)"),
+            "{literal_plural}"
+        );
+
+        // An unnamed unmet rival's unit STILL capitalizes "An unknown empire".
+        let unmet = destroyed(1, None);
+        assert!(unmet.starts_with("An unknown empire's Spearman"), "{unmet}");
+
+        // Combined assault killing a named veteran also preserves literal prefix (TS `format.ts:2497`).
+        let b = serde_json::json!({ "total": 20, "parts": [] });
+        let assault = serde_json::from_value::<Vec<_>>(serde_json::json!([
+            {
+                "type": "Battle", "attacker": 10, "attacker_owner": 1,
+                "defender": { "kind": "Unit", "unit": 8, "owner": 0, "unit_kind": "Spearman" },
+                "at": { "q": 1, "r": 1 }, "attacker_strength": b, "defender_strength": b,
+                "damage_to_attacker": 5, "damage_to_defender": 50,
+                "attacker_roll": 100, "defender_roll": 100,
+                "attacker_hp_after": 95, "defender_hp_after": 50, "ranged": false, "meeting": false
+            },
+            {
+                "type": "Battle", "attacker": 11, "attacker_owner": 1,
+                "defender": { "kind": "Unit", "unit": 8, "owner": 0, "unit_kind": "Spearman" },
+                "at": { "q": 1, "r": 1 }, "attacker_strength": b, "defender_strength": b,
+                "damage_to_attacker": 5, "damage_to_defender": 50,
+                "attacker_roll": 100, "defender_roll": 100,
+                "attacker_hp_after": 95, "defender_hp_after": 0, "ranged": false, "meeting": false
+            },
+            {
+                "type": "UnitDestroyed", "unit": 8, "owner": 0, "unit_kind": "Spearman",
+                "at": { "q": 1, "r": 1 }, "unit_name": "an unknown empire guard"
+            }
+        ]))
+        .unwrap();
+        let combined = format_events(None, &view, &assault).remove(0).text;
+        assert!(
+            combined.starts_with("an unknown empire guard (your Spearman) was destroyed"),
+            "{combined}"
         );
     }
 }

@@ -70,14 +70,7 @@ pub struct ReportLine {
     whole: bool,
 }
 
-fn line(category: Category, text: impl Into<String>) -> ReportLine {
-    let mut text = text.into();
-    // A line that opens with an empire's name starts with a capital: "The Celts", "An unknown empire".
-    if text.starts_with(names::UNKNOWN_EMPIRE)
-        || text.strip_prefix("the ").is_some_and(plural_people)
-    {
-        text = names::cap(&text);
-    }
+fn raw_line(category: Category, text: String) -> ReportLine {
     ReportLine {
         category,
         text,
@@ -89,6 +82,23 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
         event: None,
         whole: false,
     }
+}
+
+fn line(category: Category, text: impl Into<String>) -> ReportLine {
+    let mut text = text.into();
+    // A line that opens with an empire's name starts with a capital: "The Celts", "An unknown empire".
+    if text.starts_with(names::UNKNOWN_EMPIRE)
+        || text.strip_prefix("the ").is_some_and(plural_people)
+    {
+        text = names::cap(&text);
+    }
+    raw_line(category, text)
+}
+
+/// Same as `line`, but preserves a player-authored literal prefix (e.g. a veteran unit name) as
+/// written without applying empire capitalization (TS `format.ts` `opts.literalPrefix`).
+fn literal_line(category: Category, text: impl Into<String>) -> ReportLine {
+    raw_line(category, text.into())
 }
 
 impl ReportLine {
@@ -235,6 +245,11 @@ impl<'a> Ctx<'a> {
 
     fn me(&self) -> PlayerId {
         self.after.me
+    }
+
+    /// Whether the viewer is an active seat in `players` (false for a spectator / unseated view).
+    fn seated(&self) -> bool {
+        self.after.players.iter().any(|p| p.id == self.me())
     }
 
     fn own_team(&self) -> TeamId {
@@ -553,6 +568,18 @@ pub fn wonder_lost_refund(
     city: &str,
     faction: Option<Faction>,
 ) -> Option<String> {
+    wonder_lost_refund_for(production, gold, city, faction, None)
+}
+
+/// Same as `wonder_lost_refund`, naming `recipient` (capitalized, e.g. `"The Mongols"`) instead of
+/// `"You"` for spectator / unseated views (TS `format.ts::watcherLine`).
+pub(crate) fn wonder_lost_refund_for(
+    production: i32,
+    gold: i32,
+    city: &str,
+    faction: Option<Faction>,
+    recipient: Option<&str>,
+) -> Option<String> {
     if production <= 0 {
         return None;
     }
@@ -562,7 +589,8 @@ pub fn wonder_lost_refund(
         crate::city::cost_yield(faction)
     );
     Some(if gold > 0 {
-        format!("You got {} Gold back, half the {spent}.", thousands(gold))
+        let who = recipient.map_or_else(|| "You".into(), names::cap);
+        format!("{who} got {} Gold back, half the {spent}.", thousands(gold))
     } else {
         format!("The {spent} is lost.")
     })
