@@ -366,12 +366,17 @@ pub struct Overlay {
     /// The marks over the units and banners from the last build, until [`Overlay::top`] takes them.
     top: Option<(Mesh, Vec<SpriteQuad>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
-    /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
-    badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
+    /// The Settle badges by (rank, Colonia, compact, where the badge sits and its leader in CSS px).
+    badges: HashMap<BadgeKey, Arc<Painted>>,
+    /// Painted campaign arrows for the zoom in `labels_zoom`.
+    campaign_arrows: Vec<CachedCampaignArrow>,
     /// The Yields overlay's clusters by (yields, Settle's heavier rim), for the zoom in `yields_zoom`.
     yield_clusters: HashMap<([i32; 4], bool), Option<Arc<Painted>>>,
     yields_zoom: u32,
 }
+
+type BadgeKey = (u8, bool, bool, i32, i32, Option<(i32, i32)>);
+type CachedCampaignArrow = (CampaignArrow, Option<(Arc<[Painted]>, [f32; 2])>);
 
 struct Painted {
     pixels: Arc<Pixmap>,
@@ -397,6 +402,7 @@ impl Overlay {
             top: None,
             roundels: HashMap::new(),
             badges: HashMap::new(),
+            campaign_arrows: Vec::new(),
             yield_clusters: HashMap::new(),
             yields_zoom: 0,
         }
@@ -407,6 +413,8 @@ impl Overlay {
         if *self.marks == marks {
             return false;
         }
+        self.campaign_arrows
+            .retain(|(k, _)| marks.campaign_arrows.contains(k));
         self.marks = Arc::new(marks);
         self.version += 1;
         true
@@ -437,10 +445,22 @@ impl Overlay {
     /// Build the overlay for a camera zoom of `zoom` device px per world px: the marks under the pieces. Those over
     /// them wait in [`Overlay::top`].
     pub fn build(&mut self, zoom: f32) -> (Mesh, Vec<SpriteQuad>) {
+        if !zoom.is_finite() || zoom <= 0.0 || !self.dpr.is_finite() || self.dpr <= 0.0 {
+            self.top = Some((Mesh::default(), Vec::new()));
+            return (Mesh::default(), Vec::new());
+        }
         let marks = self.marks.clone();
         // World px per CSS px.
         let k = (self.dpr / zoom as f64) as f32;
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
+        let zoom_key = zoom.to_bits();
+        if self.labels_zoom != zoom_key {
+            self.labels_zoom = zoom_key;
+            self.confirm.clear();
+            self.chips.clear();
+            self.badges.clear();
+            self.campaign_arrows.clear();
+        }
         let mut m = Mesh::default();
         let mut quads = Vec::new();
         // Over the units and banners.
@@ -607,20 +627,39 @@ impl Overlay {
             );
         }
 
-        // The web's campaign arrows, under the order lines (`drawCampaignArrow`).
-        if !marks.campaign_arrows.is_empty() {
+        // The web's campaign arrows, under the order lines (`drawCampaignArrow`), cached per zoom
+        // and bounded to the arrows active in the current marks.
+        if marks.campaign_arrows.is_empty() {
+            self.campaign_arrows.clear();
+        } else {
             let art = self.art.clone();
             let face = art
                 .as_ref()
                 .and_then(|a| a.pieces.faces.as_ref())
                 .map(|f| &f.sans);
+            let mut prev = std::mem::take(&mut self.campaign_arrows);
+            let mut next: Vec<CachedCampaignArrow> =
+                Vec::with_capacity(marks.campaign_arrows.len());
             for c in &marks.campaign_arrows {
-                if let Some((p, at)) =
-                    paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
-                {
-                    quads.push(quad(&p, at, zoom));
+                let painted = if let Some((_, cached)) = next.iter().find(|(k, _)| k == c) {
+                    cached.clone()
+                } else {
+                    let painted = if let Some(pos) = prev.iter().position(|(k, _)| k == c) {
+                        prev.swap_remove(pos).1
+                    } else {
+                        paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
+                            .map(|(parts, at)| (Arc::<[Painted]>::from(parts), at))
+                    };
+                    next.push((c.clone(), painted.clone()));
+                    painted
+                };
+                if let Some((parts, at)) = painted {
+                    for p in parts.iter() {
+                        quads.push(quad(p, at, zoom));
+                    }
                 }
             }
+            self.campaign_arrows = next;
         }
 
         // Pending moves of other units: a dashed line and a dot. The reach left the round cap set (render.ts).
@@ -727,18 +766,12 @@ impl Overlay {
 
         // The selection mark, over the route.
         if let Some(at) = marks.selected {
-            let p = self.selection(hex_px);
+            let p = self.selection(hex_px, zoom_key);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
 
         // The phone's tile waiting for its second tap and the Gold prices (zoomed in far enough to read), over the
         // pieces.
-        let zoom_key = (hex_px as f32).to_bits();
-        if self.labels_zoom != zoom_key {
-            self.labels_zoom = zoom_key;
-            self.confirm.clear();
-            self.chips.clear();
-        }
         if let Some(p) = &marks.pickers {
             if let Some(mark) = p.place.as_ref().and_then(|pl| pl.mark) {
                 let dpr = self.dpr;
@@ -790,6 +823,7 @@ impl Overlay {
                 compact,
                 (x * 4.0).round() as i32,
                 (y * 4.0).round() as i32,
+                leader.map(|(lx, ly)| ((lx * 4.0).round() as i32, (ly * 4.0).round() as i32)),
             );
             let (art, dpr) = (self.art.clone(), self.dpr);
             let p = self
@@ -812,7 +846,7 @@ impl Overlay {
 
         // The advisor's ring, over everything it points at.
         if let Some(at) = marks.advisor {
-            let p = self.advisor_ring(hex_px);
+            let p = self.advisor_ring(hex_px, zoom_key);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
         self.top = Some((t, tq));
@@ -825,7 +859,7 @@ impl Overlay {
         if marks.yields.is_empty() || crate::yields::detail(hex_px) == crate::yields::Detail::None {
             return;
         }
-        let key = (hex_px as f32).to_bits();
+        let key = zoom.to_bits();
         if self.yields_zoom != key {
             self.yields_zoom = key;
             self.yield_clusters.clear();
@@ -864,6 +898,19 @@ impl Overlay {
         h: f32,
         avoid: &[(f64, f64, f64, f64)],
     ) -> Vec<SpriteQuad> {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Vec::new();
+        }
         let marks = self.marks.clone();
         let Some(air) = &marks.air else {
             return Vec::new();
@@ -925,8 +972,7 @@ impl Overlay {
             .clone()
     }
 
-    fn advisor_ring(&mut self, hex_px: f64) -> Arc<Painted> {
-        let key = (hex_px as f32).to_bits();
+    fn advisor_ring(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.advisor {
             Some((k, p)) if *k == key => p.clone(),
             _ => {
@@ -937,8 +983,7 @@ impl Overlay {
         }
     }
 
-    fn selection(&mut self, hex_px: f64) -> Arc<Painted> {
-        let key = (hex_px as f32).to_bits();
+    fn selection(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.selection {
             Some((k, p)) if *k == key => p.clone(),
             _ => {
@@ -978,11 +1023,12 @@ const LABEL_ANGLES: [f32; 12] = [
     -60.0, -120.0, 0.0, 180.0, 60.0, 120.0, -30.0, -90.0, -150.0, 150.0, 90.0, 30.0,
 ];
 
-/// A closed hex ring of radius `r` about `c`, as a polyline.
-fn hex_ring(c: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    let mut ring = hex_corners(c, r).to_vec();
-    ring.push(ring[0]);
-    ring
+/// A closed hex ring of radius `r` about `c`, as a 7-point polyline on the stack.
+fn hex_ring(c: [f32; 2], r: f32) -> [[f32; 2]; 7] {
+    let corners = hex_corners(c, r);
+    [
+        corners[0], corners[1], corners[2], corners[3], corners[4], corners[5], corners[0],
+    ]
 }
 
 /// `drawTileCandidates`: dashed rings, the `hot` one heavy and washed. `wash` tints every tile and `ring` thickens the
@@ -1063,12 +1109,13 @@ fn place_tiles(m: &mut Mesh, pl: &PlaceMarks, (w, h): (i32, i32), k: f32) {
         let dim = rgba(picks::INK.alpha(0.22));
         // The web fills the world less a hex of 0.9 on each priced tile; here each other tile is filled whole, and a
         // priced tile only outside its 0.9 hex.
+        let priced: std::collections::HashSet<Hex> = prices.iter().map(|p| p.tile).collect();
         let band = HEX_SIZE * 0.1 * 30f32.to_radians().cos();
         for row in 0..h {
             for col in 0..w {
                 let tile = Hex::from_offset(col, row);
                 let c = geom::hex_center(tile);
-                if prices.iter().any(|p| p.tile == tile) {
+                if priced.contains(&tile) {
                     hex_outline(m, c, HEX_SIZE * 0.95, band, dim);
                 } else {
                     m.polygon(&hex_corners(c, HEX_SIZE), dim);
@@ -1324,16 +1371,34 @@ mod campaign {
     pub const MARKER: Ink = Ink::hex(0x9a3322);
 }
 
+/// Tile size (device px) used when an oversized campaign arrow exceeds `Pen`'s single-canvas
+/// budget. Keeps each scratch canvas <= 16 MiB and each emitted texture <= 2050 px per side.
+const CAMPAIGN_TILE_DIM: u32 = 2048;
+/// Maximum virtual canvas span (device px per axis) tiled for one campaign arrow; covers large
+/// maps well beyond supported zooms while still bounding pathological stress zooms via `Pen::new`.
+const MAX_CAMPAIGN_SPAN: u64 = 65_536;
+
 /// `drawCampaignArrow`: a broad hatched arrow from the army's centre to its city, stopping short of the city, the
 /// campaign's name along it and its stage on a paper tag by its middle. Painted in CSS px about the army's centre
-/// for `css` CSS px per world px; returns the painting and the world point its origin goes on. None at the walls
-/// (the army within 1.6 tiles of the city) or with no army.
+/// for `css` CSS px per world px; returns one or more bounded paintings (tiled when the padded canvas would exceed
+/// `Pen`'s single-canvas limit, preserving exact scale, origin, and pattern phase) and the world point their origin
+/// goes on. None at the walls (the army within 1.6 tiles of the city) or with no army.
 fn paint_campaign_arrow(
     c: &CampaignArrow,
     face: Option<&ink::Face>,
     css: f64,
     dpr: f64,
-) -> Option<(Painted, [f32; 2])> {
+) -> Option<(Vec<Painted>, [f32; 2])> {
+    paint_campaign_arrow_with_tile_dim(c, face, css, dpr, None)
+}
+
+fn paint_campaign_arrow_with_tile_dim(
+    c: &CampaignArrow,
+    face: Option<&ink::Face>,
+    css: f64,
+    dpr: f64,
+    force_tile_dim: Option<u32>,
+) -> Option<(Vec<Painted>, [f32; 2])> {
     use tiny_skia::{Paint, PathBuilder, Pattern, PixmapPaint, SpreadMode, Stroke, Transform};
     if c.from.is_empty() {
         return None;
@@ -1387,46 +1452,35 @@ fn paint_campaign_arrow(
     let ys = [a.1, b.1, ctl.1, tag_c.1 - 12.0, tag_c.1 + 12.0];
     let lo = |v: &[f64]| v.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let mut pen = Pen::new(
-        lo(&xs) - pad,
-        lo(&ys) - pad,
-        hi(&xs) + pad,
-        hi(&ys) + pad,
-        dpr,
-    );
-    let ts = pen.ts();
-    let body = || {
+    let (x0, y0, x1, y1) = (lo(&xs) - pad, lo(&ys) - pad, hi(&xs) + pad, hi(&ys) + pad);
+    let (ox, oy, full_w, full_h, safe_dpr) = Pen::canvas_layout(x0, y0, x1, y1, dpr);
+
+    let body_path = {
         let mut pb = PathBuilder::new();
         pb.move_to(a.0 as f32, a.1 as f32);
         pb.quad_to(ctl.0 as f32, ctl.1 as f32, neck.0 as f32, neck.1 as f32);
         pb.finish()
     };
-    let tip = |grow: f64| {
+    let tip_verts = |grow: f64| {
         let w = head * 0.62 + grow;
-        ink::polygon(&[
+        [
             (b.0 + hx * grow, b.1 + hy * grow),
             (neck.0 - hx * grow - hy * w, neck.1 - hy * grow + hx * w),
             (neck.0 - hx * grow + hy * w, neck.1 - hy * grow - hx * w),
-        ])
+        ]
     };
+    let paper_tip_verts = tip_verts(3.0);
+    let tip_paper = ink::polygon(&paper_tip_verts);
+    let tip_ink = ink::polygon(&tip_verts(0.0));
     let stroke = |width: f64| Stroke {
         width: width as f32,
         line_cap: tiny_skia::LineCap::Butt,
         ..Default::default()
     };
-    // The paper under-stroke and head.
-    if let Some(path) = body() {
-        let mut paint = Paint::default();
-        paint.set_color(campaign::PAPER.alpha(0.88).color());
-        paint.anti_alias = true;
-        pen.pm
-            .stroke_path(&path, &paint, &stroke(band + 6.0), ts, None);
-    }
-    pen.fill(tip(3.0), campaign::PAPER.alpha(0.88));
-    // The hatched band: the ink crossed with darker diagonal strokes (`hatchPattern`).
+    // The hatched band tile: the ink crossed with darker diagonal strokes (`hatchPattern`).
     let size = (band * 0.42).round().max(5.0);
-    let cell = ((size * dpr).round() as u32).max(2);
-    if let (Some(mut tile), Some(path)) = (tiny_skia::Pixmap::new(cell, cell), body()) {
+    let cell = ((size * safe_dpr).round() as u32).max(2);
+    let hatch_tile = tiny_skia::Pixmap::new(cell, cell).map(|mut tile| {
         tile.fill(campaign::INK.color());
         let s = cell as f32;
         let mut pb = PathBuilder::new();
@@ -1444,21 +1498,10 @@ fn paint_campaign_arrow(
             };
             tile.stroke_path(&lines, &paint, &st, Transform::identity(), None);
         }
-        let paint = Paint {
-            anti_alias: true,
-            shader: Pattern::new(
-                tile.as_ref(),
-                SpreadMode::Repeat,
-                tiny_skia::FilterQuality::Nearest,
-                0.92,
-                Transform::from_scale(1.0 / dpr as f32, 1.0 / dpr as f32),
-            ),
-            ..Paint::default()
-        };
-        pen.pm.stroke_path(&path, &paint, &stroke(band), ts, None);
-    }
-    pen.fill(tip(0.0), campaign::INK);
-    if let Some(face) = face.filter(|_| !far) {
+        tile
+    });
+    let label_face = face.filter(|_| !far);
+    let label_line = label_face.and_then(|face| {
         // The name rides the middle of the band, kept upright, letter-spaced.
         let mut angle = (neck.1 - a.1).atan2(neck.0 - a.0);
         if !(-std::f64::consts::FRAC_PI_2..=std::f64::consts::FRAC_PI_2).contains(&angle) {
@@ -1470,54 +1513,201 @@ fn paint_campaign_arrow(
         let chars: Vec<String> = text.chars().map(String::from).collect();
         // A canvas's letterSpacing follows every letter, the last included.
         let width: f64 = chars.iter().map(|ch| face.width(ch, px) + spacing).sum();
-        if width + band * 2.0 < (neck.0 - a.0).hypot(neck.1 - a.1) {
-            let mut line = Pen::new(-width / 2.0 - 2.0, -px, width / 2.0 + 2.0, px, dpr);
-            let mut x = -width / 2.0;
-            for ch in &chars {
-                line.text(
-                    face,
-                    ch,
-                    x,
-                    1.0,
-                    px,
-                    Align::Left,
-                    Baseline::Middle,
-                    campaign::LETTER,
-                    None,
-                );
-                x += face.width(ch, px) + spacing;
-            }
-            let (lx, ly) = (line.origin.0 as f32, line.origin.1 as f32);
-            let place = ts
-                .pre_translate(m.0 as f32, m.1 as f32)
-                .pre_concat(Transform::from_rotate(angle.to_degrees() as f32))
-                .pre_scale(1.0 / dpr as f32, 1.0 / dpr as f32)
-                .pre_translate(-lx, -ly);
-            pen.pm
-                .draw_pixmap(0, 0, line.pm.as_ref(), &PixmapPaint::default(), place, None);
+        if width + band * 2.0 >= (neck.0 - a.0).hypot(neck.1 - a.1) {
+            return None;
         }
-        // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
-        let (x0, y0) = (tag_c.0 - tag_w / 2.0, tag_c.1 - 11.0);
-        pen.fill(ink::rect(x0, y0, tag_w, 22.0), campaign::LETTER);
-        pen.stroke(
-            ink::rect(x0 + 0.5, y0 + 0.5, tag_w - 1.0, 21.0),
-            campaign::MARKER,
-            1.0,
-        );
-        pen.text(
-            face,
-            &c.tag,
-            tag_c.0,
-            tag_c.1 + 0.5,
-            11.0,
-            Align::Center,
-            Baseline::Middle,
-            campaign::MARKER,
-            None,
-        );
+        let mut line = Pen::new(-width / 2.0 - 2.0, -px, width / 2.0 + 2.0, px, safe_dpr);
+        let mut x = -width / 2.0;
+        for ch in &chars {
+            line.text(
+                face,
+                ch,
+                x,
+                1.0,
+                px,
+                Align::Left,
+                Baseline::Middle,
+                campaign::LETTER,
+                None,
+            );
+            x += face.width(ch, px) + spacing;
+        }
+        let radius = (width * 0.5 + 4.0).hypot(px + 2.0) + 2.0;
+        Some((line, angle.to_degrees() as f32, radius))
+    });
+
+    let paint_into = |pen: &mut Pen| {
+        let ts = pen.ts();
+        // The paper under-stroke and head.
+        if let Some(path) = &body_path {
+            let mut paint = Paint::default();
+            paint.set_color(campaign::PAPER.alpha(0.88).color());
+            paint.anti_alias = true;
+            pen.pm
+                .stroke_path(path, &paint, &stroke(band + 6.0), ts, None);
+        }
+        pen.fill(tip_paper.clone(), campaign::PAPER.alpha(0.88));
+        if let (Some(tile), Some(path)) = (&hatch_tile, &body_path) {
+            let paint = Paint {
+                anti_alias: true,
+                shader: Pattern::new(
+                    tile.as_ref(),
+                    SpreadMode::Repeat,
+                    tiny_skia::FilterQuality::Nearest,
+                    0.92,
+                    Transform::from_scale(1.0 / safe_dpr as f32, 1.0 / safe_dpr as f32),
+                ),
+                ..Paint::default()
+            };
+            pen.pm.stroke_path(path, &paint, &stroke(band), ts, None);
+        }
+        pen.fill(tip_ink.clone(), campaign::INK);
+        if let Some(face) = label_face {
+            if let Some((line, deg, _)) = &label_line {
+                let (lx, ly) = (line.origin.0 as f32, line.origin.1 as f32);
+                let place = ts
+                    .pre_translate(m.0 as f32, m.1 as f32)
+                    .pre_concat(Transform::from_rotate(*deg))
+                    .pre_scale(1.0 / safe_dpr as f32, 1.0 / safe_dpr as f32)
+                    .pre_translate(-lx, -ly);
+                pen.pm
+                    .draw_pixmap(0, 0, line.pm.as_ref(), &PixmapPaint::default(), place, None);
+            }
+            // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
+            let (tx0, ty0) = (tag_c.0 - tag_w / 2.0, tag_c.1 - 11.0);
+            pen.fill(ink::rect(tx0, ty0, tag_w, 22.0), campaign::LETTER);
+            pen.stroke(
+                ink::rect(tx0 + 0.5, ty0 + 0.5, tag_w - 1.0, 21.0),
+                campaign::MARKER,
+                1.0,
+            );
+            pen.text(
+                face,
+                &c.tag,
+                tag_c.0,
+                tag_c.1 + 0.5,
+                11.0,
+                Align::Center,
+                Baseline::Middle,
+                campaign::MARKER,
+                None,
+            );
+        }
+    };
+
+    let fits_single = force_tile_dim.is_none()
+        && full_w <= u64::from(ink::MAX_PEN_DIM)
+        && full_h <= u64::from(ink::MAX_PEN_DIM)
+        && full_w.saturating_mul(full_h) <= ink::MAX_PEN_PIXELS;
+    if fits_single || full_w > MAX_CAMPAIGN_SPAN || full_h > MAX_CAMPAIGN_SPAN {
+        let mut pen = Pen::new(x0, y0, x1, y1, dpr);
+        paint_into(&mut pen);
+        let (pixels, origin) = pen.finish();
+        return Some((vec![Painted { pixels, origin }], army));
     }
-    let (pixels, origin) = pen.finish();
-    Some((Painted { pixels, origin }, army))
+
+    // Oversized arrow: partition the exact virtual canvas `[0, full_w) x [0, full_h)` into
+    // bounded tiles with identical origin/scale/pattern alignment, skipping tiles that cannot
+    // intersect any primitive's conservative CSS bounding box.
+    let tile_dim = force_tile_dim
+        .unwrap_or(CAMPAIGN_TILE_DIM)
+        .clamp(1, ink::MAX_PEN_DIM);
+    let mut boxes: Vec<[f64; 4]> = Vec::with_capacity(35);
+    let stroke_pad = (band + 6.0) * 0.5 + 2.0;
+    let blossom = |u: f64, v: f64| -> (f64, f64) {
+        let ou = 1.0 - u;
+        let ov = 1.0 - v;
+        let w0 = ou * ov;
+        let w1 = ou * v + u * ov;
+        let w2 = u * v;
+        (
+            w0 * a.0 + w1 * ctl.0 + w2 * neck.0,
+            w0 * a.1 + w1 * ctl.1 + w2 * neck.1,
+        )
+    };
+    const SUBDIVISIONS: usize = 32;
+    for i in 0..SUBDIVISIONS {
+        let t0 = i as f64 / SUBDIVISIONS as f64;
+        let t1 = (i + 1) as f64 / SUBDIVISIONS as f64;
+        let p0 = blossom(t0, t0);
+        let p1 = blossom(t0, t1);
+        let p2 = blossom(t1, t1);
+        boxes.push([
+            p0.0.min(p1.0).min(p2.0) - stroke_pad,
+            p0.1.min(p1.1).min(p2.1) - stroke_pad,
+            p0.0.max(p1.0).max(p2.0) + stroke_pad,
+            p0.1.max(p1.1).max(p2.1) + stroke_pad,
+        ]);
+    }
+    let tip_x0 = paper_tip_verts
+        .iter()
+        .map(|p| p.0)
+        .fold(f64::INFINITY, f64::min);
+    let tip_y0 = paper_tip_verts
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::INFINITY, f64::min);
+    let tip_x1 = paper_tip_verts
+        .iter()
+        .map(|p| p.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let tip_y1 = paper_tip_verts
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    boxes.push([tip_x0 - 2.0, tip_y0 - 2.0, tip_x1 + 2.0, tip_y1 + 2.0]);
+    if let Some((_, _, r)) = &label_line {
+        boxes.push([m.0 - r, m.1 - r, m.0 + r, m.1 + r]);
+    }
+    if label_face.is_some() {
+        boxes.push([
+            tag_c.0 - tag_w / 2.0 - 4.0,
+            tag_c.1 - 15.0,
+            tag_c.0 + tag_w / 2.0 + 4.0,
+            tag_c.1 + 15.0,
+        ]);
+    }
+
+    let step = u64::from(tile_dim);
+    let mut parts = Vec::new();
+    let mut scratch: Option<Pixmap> = None;
+    let mut ty0 = 0u64;
+    while ty0 < full_h {
+        let th = (full_h - ty0).min(step) as u32;
+        let cy0 = (ty0 as f64 - oy) / safe_dpr;
+        let cy1 = ((ty0 + u64::from(th)) as f64 - oy) / safe_dpr;
+        let mut tx0 = 0u64;
+        while tx0 < full_w {
+            let tw = (full_w - tx0).min(step) as u32;
+            let cx0 = (tx0 as f64 - ox) / safe_dpr;
+            let cx1 = ((tx0 + u64::from(tw)) as f64 - ox) / safe_dpr;
+            let hits = boxes
+                .iter()
+                .any(|b| cx0 <= b[2] && cx1 >= b[0] && cy0 <= b[3] && cy1 >= b[1]);
+            if hits {
+                let pm = match scratch.take() {
+                    Some(mut pm) if pm.width() == tw && pm.height() == th => {
+                        pm.data_mut().fill(0);
+                        pm
+                    }
+                    _ => Pixmap::new(tw, th).expect("campaign tile"),
+                };
+                let mut pen = Pen {
+                    pm,
+                    origin: (ox - tx0 as f64, oy - ty0 as f64),
+                    dpr: safe_dpr,
+                };
+                paint_into(&mut pen);
+                if let Some((pixels, origin)) = pen.finish_tile() {
+                    parts.push(Painted { pixels, origin });
+                }
+                scratch = Some(pen.pm);
+            }
+            tx0 += step;
+        }
+        ty0 += step;
+    }
+    (!parts.is_empty()).then_some((parts, army))
 }
 
 /// `drawAirLabels`' plate, centred on the origin: ink text on vellum with a rim in the ring's colour.
@@ -1867,7 +2057,11 @@ fn stroke(
 /// The "on" pieces of a dashed polyline.
 fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
     let mut out = Vec::new();
-    if pattern.iter().sum::<f32>() <= 0.0 {
+    if pts.is_empty() || pattern.is_empty() || !pattern.iter().all(|v| v.is_finite() && *v > 0.0) {
+        return out;
+    }
+    let period: f32 = pattern.iter().sum();
+    if !period.is_finite() || period <= 0.0 {
         return out;
     }
     let (mut k, mut left, mut on) = (0usize, pattern[0], true);
@@ -1875,9 +2069,21 @@ fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
         let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if !len.is_finite() || len <= 0.0 {
+            continue;
+        }
+        // Guard against pathological dash counts at extreme zooms (period << segment length).
+        if len / period > 4096.0 {
+            out.push(vec![a, b]);
+            continue;
+        }
         let mut t = 0.0;
         while len - t > left {
-            t += left;
+            let next_t = t + left;
+            if left > 0.0 && next_t <= t {
+                break;
+            }
+            t = next_t;
             let p = [
                 a[0] + (b[0] - a[0]) * t / len,
                 a[1] + (b[1] - a[1]) * t / len,
@@ -1975,12 +2181,13 @@ fn stroke_open(m: &mut Mesh, pts: &[[f32; 2]], width: f32, color: Rgba, round: b
 
 /// A half disc of radius `r` at `c` bulging toward `d`.
 fn cap(m: &mut Mesh, c: [f32; 2], d: [f32; 2], r: f32, color: Rgba) {
-    let steps = 6;
+    const STEPS: usize = 6;
     let a0 = d[1].atan2(d[0]) - std::f32::consts::FRAC_PI_2;
-    let mut pts = vec![c];
-    for i in 0..=steps {
-        let a = a0 + std::f32::consts::PI * i as f32 / steps as f32;
-        pts.push([c[0] + r * a.cos(), c[1] + r * a.sin()]);
+    let mut pts = [c; STEPS + 2];
+    for i in 0..=STEPS {
+        let a = a0 + std::f32::consts::PI * i as f32 / STEPS as f32;
+        let (s, co) = a.sin_cos();
+        pts[i + 1] = [c[0] + r * co, c[1] + r * s];
     }
     m.polygon(&pts, color);
 }
@@ -2529,9 +2736,11 @@ mod tests {
         };
         let art = test_art();
         let face = art.pieces.faces.as_ref().map(|f| &f.sans);
-        let (p, at) =
+        let (parts, at) =
             paint_campaign_arrow(&arrow(Hex::from_offset(8, 8)), face, 1.0, 1.0).expect("an arrow");
         assert_eq!(at, geom::hex_center(Hex::from_offset(8, 8)));
+        assert_eq!(parts.len(), 1);
+        let p = &parts[0];
         // It reaches east, toward the city, well past the army.
         let w = p.pixels.width() as f64;
         assert!(
@@ -2540,6 +2749,150 @@ mod tests {
             w - p.origin.0
         );
         assert!(paint_campaign_arrow(&arrow(Hex::from_offset(14, 8)), face, 1.0, 1.0).is_none());
+    }
+
+    /// Tiled campaign arrow painting preserves exact hatch pattern phase, arrowhead, label, tag,
+    /// and non-overlapping interior pixel coverage against single-canvas painting in both
+    /// directions.
+    #[test]
+    fn tiled_campaign_arrow_matches_single_canvas_pattern_and_coverage() {
+        let art = test_art();
+        let face = art.pieces.faces.as_ref().map(|f| &f.sans);
+        for (from, to) in [
+            (Hex::from_offset(2, 2), Hex::from_offset(14, 9)),
+            (Hex::from_offset(14, 9), Hex::from_offset(2, 2)),
+        ] {
+            let arrow = CampaignArrow {
+                from: vec![from],
+                to,
+                label: "Campaign against Surat".into(),
+                tag: "Marching".into(),
+            };
+            let (single, at_s) =
+                paint_campaign_arrow_with_tile_dim(&arrow, face, 1.8, 2.0, None).unwrap();
+            let (tiled, at_t) =
+                paint_campaign_arrow_with_tile_dim(&arrow, face, 1.8, 2.0, Some(256)).unwrap();
+            assert_eq!(at_s, at_t);
+            assert_eq!(single.len(), 1);
+            assert!(
+                tiled.len() > 2,
+                "expected multiple tiles, got {}",
+                tiled.len()
+            );
+
+            let ref_p = &single[0];
+            let rw = ref_p.pixels.width() as i64;
+            let rh = ref_p.pixels.height() as i64;
+            let mut stitched = vec![0u8; (rw * rh * 4) as usize];
+            let mut written = vec![false; (rw * rh) as usize];
+            for part in &tiled {
+                let pw = part.pixels.width() as i64;
+                let ph = part.pixels.height() as i64;
+                // Every tile must carry a 1 px transparent rim on all four sides.
+                let data = part.pixels.data();
+                for x in 0..pw as usize {
+                    assert_eq!(data[4 * x + 3], 0, "top rim not transparent");
+                    assert_eq!(
+                        data[4 * ((ph as usize - 1) * pw as usize + x) + 3],
+                        0,
+                        "bottom rim not transparent"
+                    );
+                }
+                for y in 0..ph as usize {
+                    assert_eq!(
+                        data[4 * (y * pw as usize) + 3],
+                        0,
+                        "left rim not transparent"
+                    );
+                    assert_eq!(
+                        data[4 * (y * pw as usize + (pw as usize - 1)) + 3],
+                        0,
+                        "right rim not transparent"
+                    );
+                }
+                let dx = (ref_p.origin.0 - part.origin.0).round() as i64;
+                let dy = (ref_p.origin.1 - part.origin.1).round() as i64;
+                for y in 1..ph - 1 {
+                    for x in 1..pw - 1 {
+                        let px = &data[4 * (y * pw + x) as usize..4 * (y * pw + x) as usize + 4];
+                        if px[3] == 0 {
+                            continue;
+                        }
+                        let rx = x + dx;
+                        let ry = y + dy;
+                        assert!(
+                            (0..rw).contains(&rx) && (0..rh).contains(&ry),
+                            "tile pixel ({rx},{ry}) outside single canvas ({rw}x{rh})"
+                        );
+                        let idx = (ry * rw + rx) as usize;
+                        assert!(!written[idx], "duplicate painted pixel at ({rx},{ry})");
+                        written[idx] = true;
+                        stitched[4 * idx..4 * idx + 4].copy_from_slice(px);
+                    }
+                }
+            }
+            // Every pixel strictly inside the hatched band (all 3x3 neighbors at alpha == 253) must
+            // match bit-for-bit across all tile seams (zero pattern phase drift, zero seams).
+            // Silhouette/overlap edge pixels may differ by <= 1/16 px AA coverage where tiny-skia's
+            // EdgeClipper chops a quadratic Bézier at a tile boundary; verify every diff lies on an
+            // anti-aliased edge (has a different pixel in its 3x3 neighborhood).
+            let ref_data = ref_p.pixels.data();
+            let rw_u = rw as usize;
+            let rh_u = rh as usize;
+            let mut hatch_interior_diffs = 0usize;
+            let mut non_edge_diffs = 0usize;
+            let mut edge_diffs = 0usize;
+            for y in 0..rh_u {
+                for x in 0..rw_u {
+                    let i = 4 * (y * rw_u + x);
+                    let a = &stitched[i..i + 4];
+                    let b = &ref_data[i..i + 4];
+                    if a == b {
+                        continue;
+                    }
+                    let mut all_hatch_alpha = b[3] == 253;
+                    let mut on_edge = false;
+                    for dy in -1isize..=1 {
+                        for dx in -1isize..=1 {
+                            let nx = x as isize + dx;
+                            let ny = y as isize + dy;
+                            if nx >= 0 && nx < rw_u as isize && ny >= 0 && ny < rh_u as isize {
+                                let ni = 4 * (ny as usize * rw_u + nx as usize);
+                                if ref_data[ni + 3] != 253 {
+                                    all_hatch_alpha = false;
+                                }
+                                if &ref_data[ni..ni + 4] != b {
+                                    on_edge = true;
+                                }
+                            } else {
+                                all_hatch_alpha = false;
+                            }
+                        }
+                    }
+                    if all_hatch_alpha {
+                        hatch_interior_diffs += 1;
+                    }
+                    if on_edge {
+                        edge_diffs += 1;
+                    } else {
+                        non_edge_diffs += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                hatch_interior_diffs, 0,
+                "tiled arrow hatch pattern interior differed on {hatch_interior_diffs} pixels"
+            );
+            assert_eq!(
+                non_edge_diffs, 0,
+                "tiled arrow had {non_edge_diffs} non-edge pixel diffs"
+            );
+            assert!(
+                edge_diffs * 100 < rw_u * rh_u,
+                "too many AA edge diffs: {edge_diffs} / {}",
+                rw_u * rh_u
+            );
+        }
     }
 
     /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no

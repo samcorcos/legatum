@@ -431,6 +431,19 @@ impl Effects {
         h: f32,
     ) -> FxFrame {
         self.collect(false);
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.art.dpr.is_finite()
+            || self.art.dpr <= 0.0
+        {
+            return FxFrame::default();
+        }
         let cam = CssCamera::of(camera, self.art.dpr, w, h);
         let hex_px = HEX_SIZE * cam.zoom;
         let mut brush = Brush::new(cam, self.art.sheet.clone());

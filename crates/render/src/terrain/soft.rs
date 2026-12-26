@@ -3,6 +3,8 @@
 //! land's sharp outline and the organic underlay. Low resolution (half or a quarter of a world px); chunks
 //! sample them bilinearly.
 
+use std::collections::HashMap;
+
 use tiny_skia::{FillRule, Mask, Paint, PathBuilder, Pixmap, Transform};
 
 use super::geom::{hex_path, wobbly_hex};
@@ -154,6 +156,7 @@ pub fn build_soft(land: &Land) -> Softs {
             |pm| {
                 let map = fr.map(SC_COLOR);
                 let mut buckets: Vec<([u8; 3], PathBuilder)> = Vec::new();
+                let mut by_col: HashMap<[u8; 3], usize> = HashMap::new();
                 for i in 0..n {
                     let src = if explored(i) && !water(i) {
                         Some(i)
@@ -164,13 +167,11 @@ pub fn build_soft(land: &Land) -> Softs {
                     };
                     let Some(src) = src else { continue };
                     let col = land.terrain_color(src);
-                    let k = match buckets.iter().position(|(c, _)| *c == col) {
-                        Some(k) => k,
-                        None => {
-                            buckets.push((col, PathBuilder::new()));
-                            buckets.len() - 1
-                        }
-                    };
+                    let k = *by_col.entry(col).or_insert_with(|| {
+                        let idx = buckets.len();
+                        buckets.push((col, PathBuilder::new()));
+                        idx
+                    });
                     wobbly_hex(&mut buckets[k].1, cx(i), cy(i), HEX_SIZE + 0.3 * K, map);
                 }
                 for (col, pb) in buckets {

@@ -51,19 +51,20 @@ impl Sprite {
         &self.levels[0]
     }
 
-    /// Pixel-to-texel steps of level `l` along one axis: for each device pixel from `p0` (`n` of them), the two texels
-    /// to blend and the weight of the second. `start` and `step` are in base texels; texels clamp to `lo..hi` (base).
+    /// Pixel-to-texel steps of level `l` along one axis into `out`: for each device pixel from `p0` (`out.len()` of
+    /// them), the two texels to blend and the weight of the second. `start` and `step` are in base texels; texels
+    /// clamp to `lo..hi` (base).
     #[allow(clippy::too_many_arguments)]
-    fn axis(
+    fn fill_axis(
         &self,
         l: usize,
         horizontal: bool,
         start: f64,
         step: f64,
-        n: usize,
         lo: f64,
         hi: f64,
-    ) -> Vec<(u32, u32, f32)> {
+        out: &mut [(u32, u32, f32)],
+    ) {
         let img = &self.levels[l];
         let (len, base) = if horizontal {
             (img.w, self.w)
@@ -77,15 +78,13 @@ impl Sprite {
                 .min(len as isize - 1)
                 .max(0),
         );
-        (0..n)
-            .map(|i| {
-                let t = (start + (i as f64 + 0.5) * step).clamp(lo, hi) * k - 0.5;
-                let f = t.floor();
-                let a = (f as isize).clamp(min, max) as u32;
-                let b = (f as isize + 1).clamp(min, max) as u32;
-                (a, b, (t - f) as f32)
-            })
-            .collect()
+        for (i, dst) in out.iter_mut().enumerate() {
+            let t = (start + (i as f64 + 0.5) * step).clamp(lo, hi) * k - 0.5;
+            let f = t.floor();
+            let a = (f as isize).clamp(min, max) as u32;
+            let b = (f as isize + 1).clamp(min, max) as u32;
+            *dst = (a, b, (t - f) as f32);
+        }
     }
 }
 
@@ -176,22 +175,54 @@ impl Canvas<'_> {
         };
         let vstart = r0 + (ya as f64 - y) * sv;
         let fw = sp.w as f64;
-        let ax0 = sp.axis(l0, true, ustart, ustep, nx, 0.0, fw);
-        let ay0 = sp.axis(l0, false, vstart, sv, ny, r0, r1);
-        let cx: Vec<f32> = (xa..xb)
-            .map(|px| span_cover(px as f64, x, x + w) * alpha)
-            .collect();
+        const STACK: usize = 128;
+        let mut ax_stack = [(0u32, 0u32, 0.0f32); STACK];
+        let mut ax_heap;
+        let ax0: &mut [(u32, u32, f32)] = if nx <= STACK {
+            &mut ax_stack[..nx]
+        } else {
+            ax_heap = vec![(0u32, 0u32, 0.0f32); nx];
+            &mut ax_heap
+        };
+        sp.fill_axis(l0, true, ustart, ustep, 0.0, fw, ax0);
+
+        let mut ay_stack = [(0u32, 0u32, 0.0f32); STACK];
+        let mut ay_heap;
+        let ay0: &mut [(u32, u32, f32)] = if ny <= STACK {
+            &mut ay_stack[..ny]
+        } else {
+            ay_heap = vec![(0u32, 0u32, 0.0f32); ny];
+            &mut ay_heap
+        };
+        sp.fill_axis(l0, false, vstart, sv, r0, r1, ay0);
+
+        let mut cx_stack = [0.0f32; STACK];
+        let mut cx_heap;
+        let cx: &mut [f32] = if nx <= STACK {
+            &mut cx_stack[..nx]
+        } else {
+            cx_heap = vec![0.0f32; nx];
+            &mut cx_heap
+        };
+        for (i, dst) in cx.iter_mut().enumerate() {
+            *dst = span_cover((xa + i) as f64, x, x + w) * alpha;
+        }
         let img0 = &sp.levels[l0];
         let width = self.w;
-        let row = |py: usize, line: &mut [u8]| {
-            let j = py - ya;
+        let lines = &mut self.data[(ya - self.y0) * width * 4..(yb - self.y0) * width * 4];
+        for (j, line) in lines.chunks_mut(width * 4).enumerate() {
+            let py = ya + j;
             let cy = span_cover(py as f64, y, y + h);
+            if cy <= 0.0 {
+                continue;
+            }
+            let ay = ay0[j];
             for i in 0..nx {
                 let cov = cx[i] * cy;
                 if cov <= 0.0 {
                     continue;
                 }
-                let s = bilerp(img0, ax0[i], ay0[j]);
+                let s = bilerp(img0, ax0[i], ay);
                 if s[3] <= 0.0 {
                     continue;
                 }
@@ -199,10 +230,6 @@ impl Canvas<'_> {
                 let d = load(line, k);
                 store(line, k, over(d, scale(s, cov)));
             }
-        };
-        let lines = &mut self.data[(ya - self.y0) * width * 4..(yb - self.y0) * width * 4];
-        for (j, line) in lines.chunks_mut(width * 4).enumerate() {
-            row(ya + j, line);
         }
     }
 
@@ -214,6 +241,9 @@ impl Canvas<'_> {
         let xa = ((cx - rx - 1.0).floor().max(0.0) as usize).min(self.w);
         let xb = ((cx + rx + 1.0).ceil().max(0.0) as usize).min(self.w);
         let (ya, yb) = self.rows(cy - ry - 1.0, cy + ry + 1.0);
+        if xa >= xb || ya >= yb {
+            return;
+        }
         let (irx2, iry2) = (1.0 / (rx * rx), 1.0 / (ry * ry));
         for py in ya..yb {
             let dy = py as f64 + 0.5 - cy;
@@ -239,6 +269,9 @@ impl Canvas<'_> {
         let xa = ((a.0.min(b.0) - r - 1.0).floor().max(0.0) as usize).min(self.w);
         let xb = ((a.0.max(b.0) + r + 1.0).ceil().max(0.0) as usize).min(self.w);
         let (ya, yb) = self.rows(a.1.min(b.1) - r - 1.0, a.1.max(b.1) + r + 1.0);
+        if xa >= xb || ya >= yb {
+            return;
+        }
         let (ex, ey) = (b.0 - a.0, b.1 - a.1);
         let l2 = ex * ex + ey * ey;
         for py in ya..yb {

@@ -150,7 +150,17 @@ impl Face {
 
     /// `measureText(text).width` at `px`.
     pub fn width(&self, text: &str, px: f64) -> f64 {
-        self.set(text).1 * px / self.upem
+        let mut pen = 0.0;
+        let mut last: Option<GlyphId> = None;
+        for c in text.chars() {
+            let id = self.font.glyph_id(c);
+            if let Some(prev) = last {
+                pen += self.kerns.get(&(prev, id)).copied().unwrap_or(0) as f64;
+            }
+            pen += self.font.h_advance_unscaled(id) as f64;
+            last = Some(id);
+        }
+        pen * px / self.upem
     }
 
     /// The ascent and descent (positive) at `px`.
@@ -422,14 +432,63 @@ pub fn svg_path(d: &str) -> Option<Path> {
     pb.finish()
 }
 
+/// Maximum single side (device px) of an offscreen [`Pen`] canvas.
+pub(crate) const MAX_PEN_DIM: u32 = 16_384;
+/// Maximum pixel area (`w * h`) of an offscreen [`Pen`] canvas (256 MiB RGBA), matching
+/// `8192 * 8192` for square canvases while letting wide/thin sprites (such as campaign arrows at
+/// max zoom) paint completely without clipping.
+pub(crate) const MAX_PEN_PIXELS: u64 = 64 * 1024 * 1024;
+
 impl Pen {
+    /// Unclamped device-pixel canvas layout `(ox, oy, w, h, dpr)` for CSS bounds `x0..x1`,
+    /// `y0..y1` at `dpr`.
+    pub(crate) fn canvas_layout(
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        dpr: f64,
+    ) -> (f64, f64, u64, u64, f64) {
+        let dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
+        let finite_origin = |v: f64| {
+            if v.is_finite() && v > 0.0 && v <= 1e9 {
+                v
+            } else {
+                0.0
+            }
+        };
+        let ox = finite_origin((-x0 * dpr).ceil());
+        let oy = finite_origin((-y0 * dpr).ceil());
+        let dim = |v: f64| -> u64 {
+            if !v.is_finite() || v <= 1.0 {
+                1
+            } else if v >= u64::MAX as f64 {
+                u64::MAX
+            } else {
+                v as u64
+            }
+        };
+        let w = dim((ox + x1 * dpr).ceil());
+        let h = dim((oy + y1 * dpr).ceil());
+        (ox, oy, w, h, dpr)
+    }
+
     /// A canvas covering CSS `x0..x1`, `y0..y1` around the origin, at `dpr`. The origin falls on a whole device
     /// pixel, so a piece drawn at a whole device pixel lands where the web's does.
     pub fn new(x0: f64, y0: f64, x1: f64, y1: f64, dpr: f64) -> Pen {
-        let ox = (-x0 * dpr).ceil().max(0.0);
-        let oy = (-y0 * dpr).ceil().max(0.0);
-        let w = (ox + x1 * dpr).ceil().max(1.0) as u32;
-        let h = (oy + y1 * dpr).ceil().max(1.0) as u32;
+        let (ox, oy, raw_w, raw_h, dpr) = Self::canvas_layout(x0, y0, x1, y1, dpr);
+        let mut w = raw_w.min(u64::from(MAX_PEN_DIM)) as u32;
+        let mut h = raw_h.min(u64::from(MAX_PEN_DIM)) as u32;
+        let pixels = u64::from(w) * u64::from(h);
+        if pixels > MAX_PEN_PIXELS {
+            let scale = (MAX_PEN_PIXELS as f64 / pixels as f64).sqrt();
+            w = ((w as f64 * scale).floor() as u32).max(1);
+            h = ((h as f64 * scale).floor() as u32).max(1);
+        }
         Pen {
             pm: Pixmap::new(w, h).expect("piece size"),
             origin: (ox, oy),
@@ -630,15 +689,16 @@ impl Pen {
         let (w, h) = (self.pm.width() as usize, self.pm.height() as usize);
         let data = self.pm.data();
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0usize, 0usize);
-        for y in 0..h {
-            for x in 0..w {
-                if data[4 * (y * w + x) + 3] != 0 {
-                    x0 = x0.min(x);
-                    x1 = x1.max(x + 1);
-                    y0 = y0.min(y);
-                    y1 = y1.max(y + 1);
-                }
-            }
+        for (y, row) in data.chunks_exact(4 * w).enumerate() {
+            let pixels = row.as_chunks::<4>().0;
+            let Some(first) = pixels.iter().position(|p| p[3] != 0) else {
+                continue;
+            };
+            let last = pixels.iter().rposition(|p| p[3] != 0).unwrap_or(first);
+            x0 = x0.min(first);
+            x1 = x1.max(last + 1);
+            y0 = y0.min(y);
+            y1 = y + 1;
         }
         if x0 >= x1 {
             return (Arc::new(Pixmap::new(1, 1).expect("1px")), (0.0, 0.0));
@@ -656,6 +716,44 @@ impl Pen {
             Arc::new(out),
             (self.origin.0 - cx0 as f64, self.origin.1 - cy0 as f64),
         )
+    }
+
+    /// Like [`Pen::finish`], but returns `None` when no pixel is painted, keeps `self.pm`
+    /// reusable, and always adds a 1 px clear rim on all four sides (even when painted pixels
+    /// touch `x == 0` or `y == 0`), so tiled sprites never wrap under the GPU's repeating sampler.
+    pub(crate) fn finish_tile(&self) -> Option<(Arc<Pixmap>, (f64, f64))> {
+        let (w, h) = (self.pm.width() as usize, self.pm.height() as usize);
+        let data = self.pm.data();
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0usize, 0usize);
+        for (y, row) in data.chunks_exact(4 * w).enumerate() {
+            let pixels = row.as_chunks::<4>().0;
+            let Some(first) = pixels.iter().position(|p| p[3] != 0) else {
+                continue;
+            };
+            let last = pixels.iter().rposition(|p| p[3] != 0).unwrap_or(first);
+            x0 = x0.min(first);
+            x1 = x1.max(last + 1);
+            y0 = y0.min(y);
+            y1 = y + 1;
+        }
+        if x0 >= x1 {
+            return None;
+        }
+        let (cw, ch) = (x1 - x0 + 2, y1 - y0 + 2);
+        let mut out = Pixmap::new(cw as u32, ch as u32).expect("piece");
+        let od = out.data_mut();
+        for y in y0..y1 {
+            let src = &data[4 * (y * w + x0)..4 * (y * w + x1)];
+            let at = 4 * ((y - y0 + 1) * cw + 1);
+            od[at..at + src.len()].copy_from_slice(src);
+        }
+        Some((
+            Arc::new(out),
+            (
+                self.origin.0 - x0 as f64 + 1.0,
+                self.origin.1 - y0 as f64 + 1.0,
+            ),
+        ))
     }
 }
 
@@ -676,5 +774,38 @@ mod tests {
             let ours = face.width(text, px);
             assert!((ours - web).abs() < 0.01, "{text}: {ours}, the web {web}");
         }
+    }
+
+    #[test]
+    fn pen_new_handles_non_finite_and_oversized_bounds() {
+        use super::{MAX_PEN_DIM, MAX_PEN_PIXELS, Pen};
+
+        for (x0, y0, x1, y1, dpr) in [
+            (0.0, 0.0, f64::NAN, 1.0, 1.0),
+            (0.0, 0.0, 1.0, f64::NAN, 1.0),
+            (f64::NAN, 0.0, 1.0, 1.0, 1.0),
+            (0.0, f64::NAN, 1.0, 1.0, 1.0),
+            (f64::NEG_INFINITY, 0.0, 1.0, 1.0, 1.0),
+            (0.0, f64::NEG_INFINITY, 1.0, 1.0, 1.0),
+            (0.0, 0.0, f64::INFINITY, 1.0, 1.0),
+            (0.0, 0.0, 1.0, f64::INFINITY, 1.0),
+            (0.0, 0.0, 10.0, 10.0, f64::NAN),
+            (0.0, 0.0, 10.0, 10.0, f64::INFINITY),
+            (0.0, 0.0, 10.0, 10.0, 0.0),
+            (0.0, 0.0, 10.0, 10.0, -2.0),
+        ] {
+            let pen = Pen::new(x0, y0, x1, y1, dpr);
+            assert!(pen.pm.width() >= 1 && pen.pm.height() >= 1);
+            assert!(pen.origin.0.is_finite() && pen.origin.1.is_finite());
+            assert!(pen.dpr.is_finite() && pen.dpr > 0.0);
+        }
+
+        let wide = Pen::new(-20.0, -100.0, 4200.0, 100.0, 2.0);
+        assert_eq!(wide.pm.width(), 8440);
+        assert_eq!(wide.pm.height(), 400);
+
+        let huge = Pen::new(0.0, 0.0, 50_000.0, 50_000.0, 1.0);
+        assert!(huge.pm.width() <= MAX_PEN_DIM && huge.pm.height() <= MAX_PEN_DIM);
+        assert!(u64::from(huge.pm.width()) * u64::from(huge.pm.height()) <= MAX_PEN_PIXELS);
     }
 }
