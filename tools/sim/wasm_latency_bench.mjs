@@ -39,7 +39,9 @@ export const DEFAULT_SEEDS = 3;
 export const DEFAULT_START_SEED = 7000001;
 export const DEFAULT_WARMUP_TURNS = 10;
 export const DEFAULT_PROFILE = 'wasm-release';
+export const MAX_PLAYERS = 8;
 export const BUILD_STAMP_FILENAME = '.build-stamp.json';
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 
 function repoRootFromHere() {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -540,15 +542,39 @@ export function aggregateTurnRecords(turnRecords, thresholdMs = DEFAULT_G4_THRES
  */
 export function defaultMapDimensions(players) {
   if (players <= 4) return { width: 40, height: 26 };
-  if (players <= 8) return { width: 48, height: 32 };
-  return { width: 60, height: 40 };
+  return { width: 48, height: 32 };
+}
+
+/**
+ * Validate that `startSeed`, `seeds`, and the final seed `startSeed + seeds - 1`
+ * are all exact safe integers (<= Number.MAX_SAFE_INTEGER) so consecutive seeds
+ * can never round or silently duplicate games.
+ */
+export function assertSafeSeedRange(startSeed, seeds) {
+  if (!Number.isSafeInteger(startSeed) || startSeed < 0) {
+    throw new RangeError(
+      `--start-seed must be a non-negative safe integer <= ${Number.MAX_SAFE_INTEGER}, got ${startSeed}`,
+    );
+  }
+  if (!Number.isSafeInteger(seeds) || seeds <= 0) {
+    throw new RangeError(
+      `--seeds must be a positive safe integer <= ${Number.MAX_SAFE_INTEGER}, got ${seeds}`,
+    );
+  }
+  const finalSeed = BigInt(startSeed) + BigInt(seeds) - 1n;
+  if (finalSeed > MAX_SAFE_BIGINT) {
+    throw new RangeError(
+      `seed range ${startSeed}..${finalSeed} exceeds Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER})`,
+    );
+  }
 }
 
 /**
  * Build a deterministic `GameSetup` JSON payload for `legatum_wasm.Game`.
- * Uses all 13 factions rotated deterministically by seed, deals ON by default,
- * barbarians ON by default, and shipped Hard (`difficulty: "Hard"`, `search: false`;
- * `GameSetup` has no separate search challenger override).
+ * Uses all 13 factions rotated deterministically by seed (up to MAX_PLAYERS=8 per
+ * `crates/core/src/validation.rs`), deals ON by default, barbarians ON by default,
+ * and shipped Hard (`difficulty: "Hard"`, `search: false`; `GameSetup` has no
+ * separate search challenger override).
  */
 export function buildGameSetup({
   seed,
@@ -560,8 +586,8 @@ export function buildGameSetup({
   width = null,
   height = null,
 }) {
-  if (!Number.isInteger(players) || players < 2 || players > FACTIONS.length) {
-    throw new RangeError(`players must be an integer in [2, ${FACTIONS.length}], got ${players}`);
+  if (!Number.isInteger(players) || players < 2 || players > MAX_PLAYERS) {
+    throw new RangeError(`players must be an integer in [2, ${MAX_PLAYERS}], got ${players}`);
   }
   if (!VALID_DIFFICULTIES.has(difficulty)) {
     throw new RangeError(`difficulty must be Easy, Normal, or Hard, got ${difficulty}`);
@@ -633,15 +659,25 @@ export function parseArgs(argv) {
   };
 
   const parsePositiveInt = (raw, flag) => {
-    const n = Number(raw);
-    if (!Number.isInteger(n) || n <= 0) throw new Error(`${flag} must be a positive integer, got ${raw}`);
-    return n;
+    if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+      throw new Error(`${flag} must be a positive integer, got ${raw}`);
+    }
+    const big = BigInt(raw);
+    if (big <= 0n || big > MAX_SAFE_BIGINT) {
+      throw new Error(`${flag} must be a positive safe integer <= ${Number.MAX_SAFE_INTEGER}, got ${raw}`);
+    }
+    return Number(big);
   };
 
   const parseNonNegativeInt = (raw, flag) => {
-    const n = Number(raw);
-    if (!Number.isInteger(n) || n < 0) throw new Error(`${flag} must be a non-negative integer, got ${raw}`);
-    return n;
+    if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+      throw new Error(`${flag} must be a non-negative integer, got ${raw}`);
+    }
+    const big = BigInt(raw);
+    if (big > MAX_SAFE_BIGINT) {
+      throw new Error(`${flag} must be a non-negative safe integer <= ${Number.MAX_SAFE_INTEGER}, got ${raw}`);
+    }
+    return Number(big);
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -698,8 +734,8 @@ export function parseArgs(argv) {
           .map((s) => parsePositiveInt(s, '--players'));
         if (parsed.length === 0) throw new Error('--players requires at least one lobby size');
         for (const p of parsed) {
-          if (p < 2 || p > FACTIONS.length) {
-            throw new Error(`--players values must be in [2, ${FACTIONS.length}], got ${p}`);
+          if (p < 2 || p > MAX_PLAYERS) {
+            throw new Error(`--players values must be in [2, ${MAX_PLAYERS}], got ${p}`);
           }
         }
         opts.playersList = parsed;
@@ -765,6 +801,8 @@ export function parseArgs(argv) {
     }
   }
 
+  assertSafeSeedRange(opts.startSeed, opts.seeds);
+
   return opts;
 }
 
@@ -784,7 +822,7 @@ export function usageText() {
     '                            non-wasm-release profiles report NON_GATING)',
     '  --cargo-target-dir <path> Override CARGO_TARGET_DIR for wasm-pack build',
     '  --no-opt                  Pass --no-opt to wasm-pack build (diagnostic only -> NON_GATING)',
-    '  --players <csv>           Comma-separated lobby sizes (default: 6; e.g. 6,8; <6 -> NON_GATING)',
+    `  --players <csv>           Comma-separated lobby sizes in [2, ${MAX_PLAYERS}] (default: 6; e.g. 6,8; <6 -> NON_GATING)`,
     `  --max-turns <n>           Maximum turns per game (default: ${DEFAULT_MAX_TURNS})`,
     `  --seeds <n>               Number of consecutive seeds per lobby size (default: ${DEFAULT_SEEDS})`,
     `  --start-seed <n>          First seed (default: ${DEFAULT_START_SEED})`,
@@ -848,7 +886,7 @@ export function getGitProvenance(repoRoot) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-    const porcelain = execFileSync('git', ['status', '--porcelain'], {
+    const porcelain = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -945,7 +983,7 @@ export function ensureWasmPackage({
   _getGitProvenance = getGitProvenance,
   _runWasmPack = defaultRunWasmPack,
 }) {
-  const git = _getGitProvenance(repoRoot);
+  let git = _getGitProvenance(repoRoot);
   const useEphemeralDir = !explicitWasmDir || !wasmDir;
   if (useEphemeralDir && !allowAutoBuild) {
     throw new Error(
@@ -957,6 +995,7 @@ export function ensureWasmPackage({
   const absWasmDir = ephemeralDir ?? resolve(wasmDir);
 
   const performBuild = () => {
+    const gitBeforeBuild = git;
     const args = ['build', 'crates/wasm', '--target', 'nodejs'];
     if (profile === 'release') {
       args.push('--release');
@@ -967,6 +1006,19 @@ export function ensureWasmPackage({
     args.push('--out-dir', absWasmDir);
 
     _runWasmPack({ args, repoRoot, cargoTargetDir, quiet });
+
+    // Recheck git HEAD and working-tree cleanliness after wasm-pack finishes so files
+    // created/modified or commits switched during the build cannot be stamped clean.
+    const gitAfterBuild = _getGitProvenance(repoRoot);
+    git = gitAfterBuild;
+    const headChangedDuringBuild = gitBeforeBuild.gitCommit !== gitAfterBuild.gitCommit;
+    const stampGitDirty =
+      gitBeforeBuild.gitDirty === true || gitAfterBuild.gitDirty === true || headChangedDuringBuild
+        ? true
+        : gitBeforeBuild.gitDirty === false && gitAfterBuild.gitDirty === false
+          ? false
+          : null;
+    const stampGitCommit = headChangedDuringBuild ? gitBeforeBuild.gitCommit : gitAfterBuild.gitCommit;
 
     const builtEntry = resolveWasmEntry(absWasmDir);
     if (!builtEntry) {
@@ -979,8 +1031,8 @@ export function ensureWasmPackage({
     const builtWasmSha256 = computeFileSha256(builtWasmBin);
     const builtEntrySha256 = computeFileSha256(builtEntry);
     const stamp = {
-      gitCommit: git.gitCommit,
-      gitDirty: git.gitDirty,
+      gitCommit: stampGitCommit,
+      gitDirty: stampGitDirty,
       profile,
       noOpt,
       wasmSha256: builtWasmSha256,
@@ -1457,6 +1509,7 @@ export function formatSummaryTable(report) {
 }
 
 export function runBenchmark(opts, deps = {}) {
+  assertSafeSeedRange(opts.startSeed, opts.seeds);
   const repoRoot = deps._repoRoot ?? repoRootFromHere();
   const wasmPkg = ensureWasmPackage({
     wasmDir: opts.wasmDir,

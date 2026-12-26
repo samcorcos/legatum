@@ -12,9 +12,11 @@ import {
   DEFAULT_MIN_LATE_TURNS,
   DEFAULT_PROFILE,
   FACTIONS,
+  MAX_PLAYERS,
   SCHEMA_VERSION,
   aggregateG4Verdicts,
   aggregateTurnRecords,
+  assertSafeSeedRange,
   buildGameSetup,
   buildJsonReport,
   computeFileSha256,
@@ -133,6 +135,43 @@ function makeTempGitRepoWithBench() {
   );
   const headCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoDir, encoding: 'utf8' }).trim();
   return { repoDir, scriptPath, headCommit };
+}
+
+const HIDE_UNTRACKED_GIT_ENV = Object.freeze({
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'status.showUntrackedFiles',
+  GIT_CONFIG_VALUE_0: 'no',
+});
+
+function runBenchCli(
+  scriptPath,
+  {
+    wasmDir,
+    noBuild = true,
+    players = 6,
+    seeds = 1,
+    maxTurns = 170,
+    warmupTurns = 0,
+    strict = true,
+    extraArgs = [],
+    env,
+  } = {},
+) {
+  const args = [scriptPath];
+  if (wasmDir !== undefined) args.push('--wasm-dir', wasmDir);
+  if (noBuild) args.push('--no-build');
+  args.push(
+    '--players', String(players),
+    '--seeds', String(seeds),
+    '--max-turns', String(maxTurns),
+    '--warmup-turns', String(warmupTurns),
+  );
+  if (strict) args.push('--strict');
+  args.push('--quiet', ...extraArgs);
+  return spawnSync(process.execPath, args, {
+    encoding: 'utf8',
+    ...(env ? { env } : {}),
+  });
 }
 
 test('createPrivateWasmDir creates unique private mode-0700 directories', () => {
@@ -568,6 +607,12 @@ test('buildGameSetup creates live-matching deterministic setups and honest basel
     assert.ok(FACTIONS.includes(p.faction));
     assert.equal(p.difficulty, 'Hard');
   }
+
+  // Lobby player count is capped at 8 (matching crates/core/src/validation.rs).
+  assert.equal(MAX_PLAYERS, 8);
+  assert.equal(buildGameSetup({ seed: 7000001, players: 8 }).players.length, 8);
+  assert.throws(() => buildGameSetup({ seed: 7000001, players: 1 }), RangeError);
+  assert.throws(() => buildGameSetup({ seed: 7000001, players: 9 }), RangeError);
 });
 
 test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', () => {
@@ -621,9 +666,20 @@ test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', ()
 
   assert.throws(() => parseArgs(['--unknown-flag']));
   assert.throws(() => parseArgs(['--players', '1']));
+  assert.throws(() => parseArgs(['--players', '9']));
+  assert.throws(() => parseArgs(['--players', '13']));
   assert.throws(() => parseArgs(['--profile', 'bogus']));
   assert.throws(() => parseArgs(['--min-late-turns', '0']));
   assert.throws(() => parseArgs(['--wasm-dir=']));
+
+  // Safe integer seed boundary & range overflow checks (prevents silent seed rounding/duplication).
+  assert.equal(parseArgs(['--start-seed', '9007199254740991', '--seeds', '1']).startSeed, Number.MAX_SAFE_INTEGER);
+  assert.equal(parseArgs(['--start-seed', '9007199254740990', '--seeds', '2']).startSeed, Number.MAX_SAFE_INTEGER - 1);
+  assert.throws(() => parseArgs(['--start-seed', '9007199254740992', '--seeds', '1']), /safe integer/);
+  assert.throws(() => parseArgs(['--start-seed', '9007199254740993', '--seeds', '3']), /safe integer/);
+  assert.throws(() => parseArgs(['--start-seed', '9007199254740990', '--seeds', '3']), /MAX_SAFE_INTEGER/);
+  assert.throws(() => parseArgs(['--start-seed', '9007199254740991', '--seeds', '2']), /MAX_SAFE_INTEGER/);
+  assert.throws(() => assertSafeSeedRange(Number.MAX_SAFE_INTEGER, 2), RangeError);
 
   const help = usageText();
   assert.match(help, /private temp dir, mode 0700, removed on exit/);
@@ -710,6 +766,24 @@ test('ensureWasmPackage defaults to private ephemeral build and cleans up via ru
   assert.equal(report.config.ephemeralWasmDir, true);
   assert.equal(report.environment.buildVerified, true);
   assert.equal(report.gateG4.verdict, 'PASS');
+
+  // Unsafe seed range passed directly to runBenchmark must fail BEFORE invoking wasm-pack.
+  let overflowBuildCount = 0;
+  assert.throws(
+    () =>
+      runBenchmark(
+        { ...opts, startSeed: Number.MAX_SAFE_INTEGER, seeds: 2 },
+        {
+          _repoRoot: os.tmpdir(),
+          _getGitProvenance: () => ({ gitCommit: 'commit-clean', gitDirty: false }),
+          _runWasmPack: () => {
+            overflowBuildCount += 1;
+          },
+        },
+      ),
+    /MAX_SAFE_INTEGER/,
+  );
+  assert.equal(overflowBuildCount, 0, 'seed overflow must reject before building WASM');
 });
 
 test('ensureWasmPackage writes .build-stamp.json, rebuilds stale/dirty explicit --wasm-dir, and enforces --no-build / --allow-stale', () => {
@@ -999,6 +1073,86 @@ test('ensureWasmPackage reports profile="unknown", stamp=null, and buildVerified
   }
 });
 
+test('ensureWasmPackage rechecks git HEAD and cleanliness after wasm-pack before stamping', () => {
+  const { repoDir, headCommit } = makeTempGitRepoWithBench();
+  const outDirDirty = makeTempDir('legatum-midbuild-dirty-');
+  const outDirHead = makeTempDir('legatum-midbuild-head-');
+
+  try {
+    // 1. Untracked file created DURING wasm-pack marks the build dirty and fails verified stamping.
+    const midBuildFile = join(repoDir, 'mid_build_untracked.rs');
+    const dirtyPkg = ensureWasmPackage({
+      wasmDir: outDirDirty,
+      explicitWasmDir: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: repoDir,
+      quiet: true,
+      _runWasmPack: ({ args }) => {
+        const outDir = args[args.indexOf('--out-dir') + 1];
+        writeMockWasmPkg(outDir, { wasmContent: 'midbuild-dirty' });
+        writeFileSync(midBuildFile, '// created while wasm-pack was running\n', 'utf8');
+      },
+    });
+    assert.equal(dirtyPkg.gitDirty, true);
+    assert.equal(dirtyPkg.stamp.gitDirty, true);
+    assert.equal(dirtyPkg.buildVerified, false);
+    assert.ok(dirtyPkg.buildNonGatingReasons.some((r) => r.includes('dirty')));
+    const diskStamp = JSON.parse(readFileSync(join(outDirDirty, BUILD_STAMP_FILENAME), 'utf8'));
+    assert.equal(diskStamp.gitDirty, true);
+
+    // Even after removing the untracked file, the tainted stamp must NEVER be reused as clean.
+    rmSync(midBuildFile, { force: true });
+    assert.throws(
+      () =>
+        ensureWasmPackage({
+          wasmDir: outDirDirty,
+          explicitWasmDir: true,
+          allowAutoBuild: false,
+          allowStale: false,
+          profile: 'wasm-release',
+          noOpt: false,
+          repoRoot: repoDir,
+          quiet: true,
+        }),
+      /built from dirty\/unknown tree/,
+    );
+
+    // 2. HEAD moving DURING wasm-pack invalidates the build stamp and marks buildVerified=false.
+    let newCommit = null;
+    const movedHeadPkg = ensureWasmPackage({
+      wasmDir: outDirHead,
+      explicitWasmDir: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: repoDir,
+      quiet: true,
+      _runWasmPack: ({ args }) => {
+        const outDir = args[args.indexOf('--out-dir') + 1];
+        writeMockWasmPkg(outDir, { wasmContent: 'midbuild-head-moved' });
+        writeFileSync(join(repoDir, 'committed_mid_build.txt'), 'change\n', 'utf8');
+        execFileSync('git', ['add', 'committed_mid_build.txt'], { cwd: repoDir });
+        execFileSync(
+          'git',
+          ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'mid-build commit'],
+          { cwd: repoDir },
+        );
+        newCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoDir, encoding: 'utf8' }).trim();
+      },
+    });
+    assert.notEqual(newCommit, headCommit);
+    assert.equal(movedHeadPkg.gitCommit, newCommit);
+    assert.equal(movedHeadPkg.stamp.gitCommit, headCommit);
+    assert.equal(movedHeadPkg.stamp.gitDirty, true);
+    assert.equal(movedHeadPkg.buildVerified, false);
+    assert.ok(movedHeadPkg.buildNonGatingReasons.some((r) => r.includes('does not match HEAD')));
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+    rmSync(outDirDirty, { recursive: true, force: true });
+    rmSync(outDirHead, { recursive: true, force: true });
+  }
+});
+
 test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliveAiSeats, peakRssMb, and notes', () => {
   const sampleTurns = [
     {
@@ -1254,22 +1408,10 @@ test('CLI --strict enforces build eligibility (PASS only for verified clean wasm
 
     // 1. Properly stamped, matching-commit, clean, optimized wasm-release mock -> PASS (exit 0)!
     const passJsonPath = join(jsonDir, 'pass.json');
-    const passRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgVerified,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--json-out', passJsonPath,
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const passRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      extraArgs: ['--json-out', passJsonPath],
+    });
     assert.equal(passRes.status, 0, passRes.stderr);
     assert.match(passRes.stdout, /verified=YES/);
     assert.match(passRes.stdout, /G4 WASM Verdict \(6p\): PASS/);
@@ -1282,22 +1424,10 @@ test('CLI --strict enforces build eligibility (PASS only for verified clean wasm
 
     // 2. Unstamped mock (profile=unknown) -> NON_GATING (exit 3), NEVER PASS!
     const unstampedJsonPath = join(jsonDir, 'unstamped.json');
-    const unstampedRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgUnstamped,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--json-out', unstampedJsonPath,
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const unstampedRes = runBenchCli(scriptPath, {
+      wasmDir: pkgUnstamped,
+      extraArgs: ['--json-out', unstampedJsonPath],
+    });
     assert.equal(unstampedRes.status, 3, unstampedRes.stderr);
     assert.match(unstampedRes.stdout, /profile=unknown/);
     assert.match(unstampedRes.stdout, /verified=NO \(NON_GATING\)/);
@@ -1311,23 +1441,10 @@ test('CLI --strict enforces build eligibility (PASS only for verified clean wasm
 
     // 3. Mismatched commit with --no-build --allow-stale -> NON_GATING (exit 3), NEVER PASS!
     const staleJsonPath = join(jsonDir, 'stale.json');
-    const staleRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgStaleCommit,
-        '--no-build',
-        '--allow-stale',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--json-out', staleJsonPath,
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const staleRes = runBenchCli(scriptPath, {
+      wasmDir: pkgStaleCommit,
+      extraArgs: ['--allow-stale', '--json-out', staleJsonPath],
+    });
     assert.equal(staleRes.status, 3, staleRes.stderr);
     assert.match(staleRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
     const staleJson = JSON.parse(readFileSync(staleJsonPath, 'utf8'));
@@ -1337,165 +1454,97 @@ test('CLI --strict enforces build eligibility (PASS only for verified clean wasm
     assert.equal(staleJson.lobbies[0].gateG4.verdict, 'NON_GATING');
 
     // 4. --no-opt stamped build -> NON_GATING (exit 3), NEVER PASS!
-    const noOptRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgNoOpt,
-        '--no-build',
-        '--no-opt',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const noOptRes = runBenchCli(scriptPath, {
+      wasmDir: pkgNoOpt,
+      extraArgs: ['--no-opt'],
+    });
     assert.equal(noOptRes.status, 3, noOptRes.stderr);
     assert.match(noOptRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
     assert.match(noOptRes.stdout, /--no-opt/);
 
     // 5. --profile release stamped build -> NON_GATING (exit 3), NEVER PASS!
-    const releaseRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgRelease,
-        '--no-build',
-        '--profile', 'release',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const releaseRes = runBenchCli(scriptPath, {
+      wasmDir: pkgRelease,
+      extraArgs: ['--profile', 'release'],
+    });
     assert.equal(releaseRes.status, 3, releaseRes.stderr);
     assert.match(releaseRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
     assert.match(releaseRes.stdout, /profile is release/);
 
     // 6. Off-spec --no-deals on verified build -> NON_GATING (exit 3).
-    const nonGatingRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgVerified,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--no-deals',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const nonGatingRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      extraArgs: ['--no-deals'],
+    });
     assert.equal(nonGatingRes.status, 3, nonGatingRes.stderr);
     assert.match(nonGatingRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
 
     // 7. On-spec verified build with max-turns=100 (missing Late) -> INCOMPLETE (exit 2).
-    const incompleteRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgVerified,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '100',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const incompleteRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      maxTurns: 100,
+    });
     assert.equal(incompleteRes.status, 2, incompleteRes.stderr);
     assert.match(incompleteRes.stdout, /OVERALL G4 WASM VERDICT: INCOMPLETE/);
 
     // 8. FAIL -> exit 1 (Early exceeds threshold-ms=1 even though Mid/Late have 0 samples -> FAIL beats INCOMPLETE).
-    const failRes = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgSlow,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '5',
-        '--threshold-ms', '1',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const failRes = runBenchCli(scriptPath, {
+      wasmDir: pkgSlow,
+      maxTurns: 5,
+      extraArgs: ['--threshold-ms', '1'],
+    });
     assert.equal(failRes.status, 1, failRes.stderr);
     assert.match(failRes.stdout, /OVERALL G4 WASM VERDICT: FAIL/);
 
     // 9. Without --strict, FAIL still exits 0.
-    const nonStrictFail = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgSlow,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '5',
-        '--threshold-ms', '1',
-        '--warmup-turns', '0',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
+    const nonStrictFail = runBenchCli(scriptPath, {
+      wasmDir: pkgSlow,
+      maxTurns: 5,
+      strict: false,
+      extraArgs: ['--threshold-ms', '1'],
+    });
     assert.equal(nonStrictFail.status, 0, nonStrictFail.stderr);
 
-    // 10. Dirty working tree (even an untracked file):
+    // 10. Unsafe seed / range overflow is rejected BEFORE building or running games (exit 2).
+    const unsafeSeedRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      seeds: 3,
+      maxTurns: 160,
+      extraArgs: ['--start-seed', '9007199254740993'],
+    });
+    assert.equal(unsafeSeedRes.status, 2);
+    assert.match(unsafeSeedRes.stderr, /safe integer/);
+
+    const overflowRangeRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      seeds: 3,
+      maxTurns: 160,
+      extraArgs: ['--start-seed', '9007199254740990'],
+    });
+    assert.equal(overflowRangeRes.status, 2);
+    assert.match(overflowRangeRes.stderr, /MAX_SAFE_INTEGER/);
+
+    // 11. Dirty working tree (even an untracked Rust file, including under status.showUntrackedFiles=no):
     //     - --no-build refuses reuse of previously verified package;
     //     - --no-build --allow-stale runs diagnostically and reports NON_GATING (exit 3).
     writeFileSync(join(repoDir, 'untracked_module.rs'), '// dirty untracked file\n', 'utf8');
-    const dirtyRefused = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgVerified,
-        '--no-build',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
-    assert.equal(dirtyRefused.status, 2);
-    assert.match(dirtyRefused.stderr, /working tree is dirty/);
+    for (const envOverride of [undefined, { ...process.env, ...HIDE_UNTRACKED_GIT_ENV }]) {
+      const dirtyRefused = runBenchCli(scriptPath, {
+        wasmDir: pkgVerified,
+        env: envOverride,
+      });
+      assert.equal(dirtyRefused.status, 2);
+      assert.match(dirtyRefused.stderr, /working tree is dirty/);
 
-    const dirtyAllowedStale = spawnSync(
-      process.execPath,
-      [
-        scriptPath,
-        '--wasm-dir', pkgVerified,
-        '--no-build',
-        '--allow-stale',
-        '--players', '6',
-        '--seeds', '1',
-        '--max-turns', '170',
-        '--warmup-turns', '0',
-        '--strict',
-        '--quiet',
-      ],
-      { encoding: 'utf8' },
-    );
-    assert.equal(dirtyAllowedStale.status, 3, dirtyAllowedStale.stderr);
-    assert.match(dirtyAllowedStale.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
-    assert.match(dirtyAllowedStale.stdout, /working tree is dirty/);
+      const dirtyAllowedStale = runBenchCli(scriptPath, {
+        wasmDir: pkgVerified,
+        extraArgs: ['--allow-stale'],
+        env: envOverride,
+      });
+      assert.equal(dirtyAllowedStale.status, 3, dirtyAllowedStale.stderr);
+      assert.match(dirtyAllowedStale.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
+      assert.match(dirtyAllowedStale.stdout, /working tree is dirty/);
+    }
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
     rmSync(pkgVerified, { recursive: true, force: true });
