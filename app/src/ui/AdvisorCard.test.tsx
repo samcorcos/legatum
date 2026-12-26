@@ -10,7 +10,7 @@ import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
 import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, onMapSurface, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
-import { readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { EMPTY_TURN_SCOPE, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { setMapProjector } from '../map/screenPos';
@@ -37,7 +37,7 @@ beforeEach(async () => {
   act(() => {
     useGame.setState(useGame.getInitialState(), true);
     useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false] });
-    useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE });
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -274,7 +274,7 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
 });
 
 it('counts routine steps the player does, once per turn', () => {
-  useAdvisor.setState({ practice: {}, practised: [], practisedTurn: -1 });
+  useAdvisor.setState({ practice: {}, turnPractised: EMPTY_TURN_SCOPE });
   render(<Advisor />);
   const unit = view.units.find((u) => u.owner === view.me)!;
   act(() => useGame.setState({ orders: [[{ type: 'SkipUnit', unit: unit.id }]] }));
@@ -359,7 +359,7 @@ it("targets desktop Diplomacy and the shell's race pill", () => {
   unit.occupation_lock = rival.id;
   city.occupation_lock = rival.id;
   view.turn = 5;
-  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], turnSkipped: EMPTY_TURN_SCOPE });
   const phone = render(<><button className="m-race" data-advisor-target="race">Victory race</button><Advisor /></>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
@@ -439,7 +439,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [dealView], selection: null, diplomacyOpen: false });
-    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
   const card = screen.getByTestId('advisor');
@@ -481,7 +481,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [peaceView], selection: null, diplomacyOpen: false });
-    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
   const card = screen.getByTestId('advisor');
@@ -583,7 +583,7 @@ it('hides discovery lessons during unrelated wonder placement', () => {
       selection: { kind: 'city', id: city.id },
       place: null,
     });
-    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   render(<div className="game"><section data-testid="city-placement" /><Advisor /></div>);
   const card = screen.getByTestId('advisor');

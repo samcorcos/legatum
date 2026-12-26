@@ -1036,7 +1036,7 @@ describe('practice counting', () => {
   it('counts each routine once per turn, persists it, and can be reset', () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
-    useAdvisor.setState({ practice: {}, practised: [], practisedTurn: -1 });
+    useAdvisor.setState({ practice: {}, turnPractised: { kind: 'empty' } });
     const { practise } = useAdvisor.getState();
     practise(['move', 'move'], 3);
     practise(['move', 'skip'], 3);

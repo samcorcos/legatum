@@ -18,7 +18,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -654,6 +654,24 @@ function readTips(raw: unknown): TipLog {
 function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPreferences) {
   try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks })); } catch { /* Session state still works. */ }
 }
+/** Cohesive turn-tagged set so turn-scoped items can never drift out of sync with their turn. */
+export type TurnScoped<T> =
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'active'; readonly turn: number; readonly items: readonly T[] };
+
+export const EMPTY_TURN_SCOPE: TurnScoped<never> = { kind: 'empty' };
+
+export function itemsForTurn<T>(scope: TurnScoped<T>, turn: number): readonly T[] {
+  return scope.kind === 'active' && scope.turn === turn ? scope.items : [];
+}
+
+export function addTurnItems<T>(scope: TurnScoped<T>, turn: number, items: readonly T[]): TurnScoped<T> {
+  const existing = itemsForTurn(scope, turn);
+  const fresh = [...new Set(items)].filter((item) => !existing.includes(item));
+  if (!fresh.length) return scope.kind === 'active' && scope.turn === turn ? scope : EMPTY_TURN_SCOPE;
+  return { kind: 'active', turn, items: [...existing, ...fresh] };
+}
+
 interface AdvisorState extends AdvisorPreferences {
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
@@ -661,54 +679,127 @@ interface AdvisorState extends AdvisorPreferences {
   tileTarget: boolean;
   /** True while the advisor is off or must stay silent (paused, the Guide, a takeover, a celebration, no game). */
   quiet: boolean;
-  skippedTurn: number;
-  skipped: string[];
+  /** Turn-tagged suggestions dismissed with "Not now" for the active turn. */
+  turnSkipped: TurnScoped<string>;
+  /** @deprecated Compatibility shim for external tests calling `useAdvisor.setState({ skipped, skippedTurn })`. */
+  skipped?: readonly string[];
+  /** @deprecated Compatibility shim for external tests calling `useAdvisor.setState({ skipped, skippedTurn })`. */
+  skippedTurn?: number;
   markSeen(id: string, turn?: number): void;
   discoveryTurn: number;
-  /** Turn-scoped, so a routine done twice in one turn counts once. */
-  practisedTurn: number;
-  practised: PracticeKind[];
+  /** Turn-tagged routines already counted this turn, so doing one twice in one turn counts once. */
+  turnPractised: TurnScoped<PracticeKind>;
+  /** In-memory game session identity (not persisted) so turn-scoped state resets on new games. */
+  gameSession: object | null;
+  /** Last turn observed in the active game session (not persisted), used to detect restarts/reloads. */
+  lastObservedTurn: number | null;
   practise(kinds: readonly PracticeKind[], turn: number): void;
   resetPractice(): void;
   /** Record a tip as shown on this turn. An earlier turn than any logged means a new game: the log starts over. */
   noteTip(key: string, turn: number): void;
+  /** Observe the live game view and optional client identity to update locks and reset per-game state on new games. */
+  observeGame(view: PlayerView, client?: object | null): void;
   observeLocks(view: PlayerView): void;
   skip(id: string, turn: number): void;
   setEnabled(enabled: boolean): void;
 }
+
+function observeGameState(s: AdvisorState, view: PlayerView, client?: object | null): AdvisorState {
+  const switchedClient = client != null && s.gameSession !== null && s.gameSession !== client;
+  const turnRegressed = (s.lastObservedTurn !== null && view.turn < s.lastObservedTurn) || s.discoveryTurn > view.turn;
+  const newGame = switchedClient || turnRegressed;
+  const locks: Record<string, number> = {};
+  for (const unit of view.units) {
+    if (unit.owner !== view.me || unit.occupation_lock == null) continue;
+    const key = `${unit.id}:${unit.occupation_lock}`;
+    const since = newGame ? undefined : s.locks[key];
+    locks[key] = since !== undefined && since <= view.turn ? since : view.turn;
+  }
+  const locksChanged = Object.keys(locks).length !== Object.keys(s.locks).length
+    || Object.entries(locks).some(([key, since]) => s.locks[key] !== since);
+  const nextTips = turnRegressed ? effectiveTipLog(s.tips, view.turn) : s.tips;
+  const tipsChanged = nextTips !== s.tips;
+  const nextDiscoveryTurn = newGame ? -1 : s.discoveryTurn;
+  const nextTurnSkipped = newGame ? EMPTY_TURN_SCOPE : s.turnSkipped;
+  const nextTurnPractised = newGame ? EMPTY_TURN_SCOPE : s.turnPractised;
+  const nextSession = client ?? s.gameSession;
+  const sessionChanged = nextSession !== s.gameSession || s.lastObservedTurn !== view.turn
+    || nextDiscoveryTurn !== s.discoveryTurn || nextTurnSkipped !== s.turnSkipped || nextTurnPractised !== s.turnPractised;
+  if (!locksChanged && !tipsChanged && !sessionChanged) return s;
+  const next: AdvisorState = {
+    ...s,
+    locks: locksChanged ? locks : s.locks,
+    tips: nextTips,
+    discoveryTurn: nextDiscoveryTurn,
+    turnSkipped: nextTurnSkipped,
+    turnPractised: nextTurnPractised,
+    gameSession: nextSession,
+    lastObservedTurn: view.turn,
+  };
+  if (locksChanged || tipsChanged) savePreferences(next);
+  return next;
+}
+
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), showing: null, tileTarget: false, quiet: true, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(),
+  showing: null,
+  tileTarget: false,
+  quiet: true,
+  discoveryTurn: -1,
+  turnSkipped: EMPTY_TURN_SCOPE,
+  turnPractised: EMPTY_TURN_SCOPE,
+  gameSession: null,
+  lastObservedTurn: null,
   practise: (kinds, turn) => set((s) => {
-    const done = s.practisedTurn === turn ? s.practised : [];
+    const done = itemsForTurn(s.turnPractised, turn);
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));
     if (!fresh.length) return s;
     const practice = { ...s.practice };
     for (const k of fresh) practice[k] = Math.min((practice[k] ?? 0) + 1, PRACTICE_TURNS);
-    const next = { ...s, practice, practisedTurn: turn, practised: [...done, ...fresh] };
+    const next = { ...s, practice, turnPractised: addTurnItems(s.turnPractised, turn, fresh) };
     savePreferences(next);
     return next;
   }),
-  markSeen: (id, turn) => set((s) => { if (s.seen.includes(id)) return s; const next = { ...s, seen: [...s.seen, id], discoveryTurn: turn !== undefined && DISCOVERY_IDS.some((known) => known === id) ? turn : s.discoveryTurn }; savePreferences(next); return next; }),
-  skip: (id, turn) => set((s) => ({ skippedTurn: turn, skipped: [...(s.skippedTurn === turn ? s.skipped : []), id] })),
+  markSeen: (id, turn) => set((s) => {
+    if (s.seen.includes(id)) return s;
+    const next = {
+      ...s,
+      seen: [...s.seen, id],
+      discoveryTurn: turn !== undefined && DISCOVERY_IDS.some((known) => known === id) ? turn : s.discoveryTurn,
+    };
+    savePreferences(next);
+    return next;
+  }),
+  skip: (id, turn) => set((s) => ({ turnSkipped: addTurnItems(s.turnSkipped, turn, [id]) })),
   noteTip: (key, turn) => set((s) => {
     if (s.tips[key] === turn) return s;
-    const newGame = Object.entries(s.tips).some(([k, t]) => !k.startsWith('#') && t > turn);
-    const log = newGame ? {} : s.tips, count = `#${tipKind(key)}`;
-    const next = { ...s, tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 } };
+    const log = effectiveTipLog(s.tips, turn);
+    const newGame = log !== s.tips;
+    const count = `#${tipKind(key)}`;
+    const next = {
+      ...s,
+      tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 },
+      discoveryTurn: newGame && s.discoveryTurn > turn ? -1 : s.discoveryTurn,
+    };
     savePreferences(next);
     return next;
   }),
-  observeLocks: (view) => set((s) => {
-    const locks: Record<string, number> = {};
-    for (const unit of view.units) {
-      if (unit.owner !== view.me || unit.occupation_lock == null) continue;
-      const key = `${unit.id}:${unit.occupation_lock}`;
-      const since = s.locks[key];
-      locks[key] = since !== undefined && since <= view.turn ? since : view.turn;
-    }
-    if (Object.keys(locks).length === Object.keys(s.locks).length && Object.entries(locks).every(([key, since]) => s.locks[key] === since)) return s;
-    const next = { ...s, locks }; savePreferences(next); return next;
-  }),
-  resetPractice: () => set((s) => { const next = { ...s, practice: {}, practised: [] }; savePreferences(next); return next; }),
+  observeGame: (view, client) => set((s) => observeGameState(s, view, client)),
+  observeLocks: (view) => set((s) => observeGameState(s, view)),
+  resetPractice: () => set((s) => { const next = { ...s, practice: {}, turnPractised: EMPTY_TURN_SCOPE }; savePreferences(next); return next; }),
   setEnabled: (enabled) => set((s) => { const next = { ...s, enabled }; savePreferences(next); return next; }),
 }));
+
+// Keep external callers (e.g. out-of-scope tests resetting `{ skipped: [], skippedTurn: -1 }`)
+// writing cleanly into the cohesive `turnSkipped` object without leaking split fields onto state.
+const rawSetAdvisorState = useAdvisor.setState;
+useAdvisor.setState = ((partial, replace) => {
+  if (typeof partial === 'object' && partial !== null && !replace && ('skipped' in partial || 'skippedTurn' in partial)) {
+    const { skipped, skippedTurn, ...rest } = partial;
+    const turnSkipped: TurnScoped<string> = skipped && skipped.length > 0 && typeof skippedTurn === 'number' && skippedTurn >= 0
+      ? { kind: 'active', turn: skippedTurn, items: [...skipped] }
+      : EMPTY_TURN_SCOPE;
+    return rawSetAdvisorState({ ...rest, turnSkipped });
+  }
+  return rawSetAdvisorState(partial as Parameters<typeof rawSetAdvisorState>[0], replace as never);
+}) as typeof useAdvisor.setState;

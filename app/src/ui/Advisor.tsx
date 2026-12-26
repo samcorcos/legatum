@@ -1,7 +1,7 @@
 import { keepTurns } from '../format';
 import { warForecast } from '../map/targetTags';
 import { canQuoteDeal, dealPrice } from '../quickTrade';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
@@ -25,7 +25,7 @@ import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
-import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { advisorSuggestion, eraEntryFromReport, itemsForTurn, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 
@@ -443,6 +443,88 @@ export function cardEdgePosition(rects: DOMRect[], cardWidth: number, cardHeight
   return null;
 }
 
+export interface DialogBox { readonly left: number; readonly bottom: number; readonly width: number }
+export interface PlacementBox { readonly left: number; readonly top: number; readonly width: number }
+
+/** Explicit floating-card placement mode so geometry from a previous mode (e.g. a closed dialog) can never leak. */
+export type AdvisorPlacement =
+  | { readonly kind: 'hidden' }
+  | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
+  | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
+  | { readonly kind: 'phone-slot' }
+  | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null };
+
+export type AdvisorPlacementMode = AdvisorPlacement['kind'];
+
+export function derivePlacementMode(state: {
+  hidden: boolean;
+  hasSuggestion: boolean;
+  hasModal: boolean;
+  inPlacement: boolean;
+  shell: boolean;
+}): AdvisorPlacementMode {
+  if (state.hidden || !state.hasSuggestion) return 'hidden';
+  if (state.hasModal) return 'in-dialog';
+  if (state.inPlacement) return 'in-placement';
+  if (state.shell) return 'phone-slot';
+  return 'desktop';
+}
+
+export function initialPlacement(mode: AdvisorPlacementMode): AdvisorPlacement {
+  switch (mode) {
+    case 'hidden': return { kind: 'hidden' };
+    case 'in-dialog': return { kind: 'in-dialog', rect: null };
+    case 'in-placement': return { kind: 'in-placement', rect: null };
+    case 'phone-slot': return { kind: 'phone-slot' };
+    case 'desktop': return { kind: 'desktop', top: null, left: null };
+  }
+}
+
+export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolean {
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'hidden':
+    case 'phone-slot':
+      return true;
+    case 'in-dialog': {
+      const br = (b as Extract<AdvisorPlacement, { kind: 'in-dialog' }>).rect;
+      if (a.rect === br) return true;
+      return !!a.rect && !!br && a.rect.left === br.left && a.rect.bottom === br.bottom && a.rect.width === br.width;
+    }
+    case 'in-placement': {
+      const br = (b as Extract<AdvisorPlacement, { kind: 'in-placement' }>).rect;
+      if (a.rect === br) return true;
+      return !!a.rect && !!br && a.rect.left === br.left && a.rect.top === br.top && a.rect.width === br.width;
+    }
+    case 'desktop': {
+      const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
+      return a.top === bd.top && a.left === bd.left;
+    }
+  }
+}
+
+export function placementStyle(placement: AdvisorPlacement, viewportHeight: number): CSSProperties | undefined {
+  switch (placement.kind) {
+    case 'hidden':
+    case 'phone-slot':
+      return undefined;
+    case 'in-dialog':
+      return placement.rect
+        ? { left: placement.rect.left, bottom: viewportHeight - placement.rect.bottom, width: placement.rect.width }
+        : undefined;
+    case 'in-placement':
+      return placement.rect
+        ? { left: placement.rect.left, top: placement.rect.top, bottom: 'auto', width: placement.rect.width }
+        : undefined;
+    case 'desktop':
+      if (placement.top === null && placement.left === null) return undefined;
+      return {
+        ...(placement.top !== null ? { top: placement.top, bottom: 'auto' } : {}),
+        ...(placement.left !== null ? { left: placement.left, transform: 'translateX(-50%)' } : {}),
+      };
+  }
+}
+
 export function garrisonCardCity(suggestionId: string, view: PlayerView | undefined) {
   if (suggestionId !== 'garrisonLock' || !view) return null;
   const unit = view.units.find((u) => u.owner === view.me && u.occupation_lock != null);
@@ -650,12 +732,12 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const fightsPlaying = useFightsPlaying();
   // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
   const fightsLoading = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
-  const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
+  const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
   usePractice();
   const overlays = useOverlays();
   const tableView = useStance(tableViewOf);
   const stripAim = useForecastAim((s) => s.aim);
-  useEffect(() => { if (view) observeLocks(view); }, [view, observeLocks]);
+  useEffect(() => { if (view) observeGame(view, client); }, [view, client, observeGame]);
   // Touch and phone skip the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if ((touch || shell) && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
@@ -681,7 +763,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     // This turn's surprise wars count (#2099), so the reason line states real odds on the turn War is declared.
     forecast: client ? warForecast(client, view, orders[seat] ?? []).forecast : undefined,
     stripAim: stripAim && shell ? { unit: stripAim.unit.id, target: stripAim.target } : null }, seen,
-    skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
+    itemsForTurn(turnSkipped, view.turn), practice, tips, locks) : null;
   // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).
   // On the phone a previewed tile moves it on to the aim tray's button (buyConfirm).
   const placeStep = (a: typeof advice) => { const t = a?.steps[a.current]?.target; return t?.kind === 'tile' || (t?.kind === 'control' && t.name === 'buyConfirm'); };
@@ -713,17 +795,14 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     return () => observer.disconnect();
   }, [techOpen]);
-  // The card's top edge in pixels when the usual slot would cover the step's target or the selected tile; null keeps the CSS slot.
-  const [cardTop, setCardTop] = useState<number | null>(null);
-  // When no height clears a city's banner, the card's centre moves to the left edge of the map instead (null: the CSS slot).
-  const [cardLeft, setCardLeft] = useState<number | null>(null);
-  const [dialogRect, setDialogRect] = useState<DOMRect | null>(null);
-  const [placeRect, setPlaceRect] = useState<{ left: number; top: number; width: number } | null>(null);
   // The desktop's placement card. In the phone shell the step docks in the aim tray's foot instead, as for Buy a tile
   // (mobile/shell/shared.css excludes .in-placement from every phone advisor rule).
   const placing = !!placingBuild && !modal;
   const inPlacement = placing && !shell;
-  useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
+  const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement, shell });
+  const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
+  const committedPlacement = useRef<AdvisorPlacement>(placement);
+  const lastPlacementKey = useRef<{ key: string; modal: HTMLDialogElement | null }>({ key: '', modal: null });
   // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
   const panned = useRef<string | null>(null);
   // Where the map's camera was last seen, and when it last moved.
@@ -731,31 +810,43 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   // When the current card first showed at this edge: the nudge comes only then, never while the player is panning later.
   const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
-    if (hidden || !suggestion) return;
-    let frame = 0, previous = '';
+    const commit = (next: AdvisorPlacement) => {
+      if (!placementEqual(committedPlacement.current, next)) {
+        committedPlacement.current = next;
+        setPlacement(next);
+      }
+    };
+    const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+    const resetBaseline = lastPlacementKey.current.key !== stepKey || lastPlacementKey.current.modal !== modal;
+    lastPlacementKey.current = { key: stepKey, modal };
+    if (placementMode === 'hidden' || placementMode === 'phone-slot') {
+      // Hidden clears stale geometry; the phone shell keeps its toast in one CSS slot so no RAF loop is needed.
+      commit(initialPlacement(placementMode));
+      return;
+    }
+    if (!suggestion) return;
+    let activeBaseline: AdvisorPlacement = resetBaseline ? initialPlacement(placementMode) : committedPlacement.current;
+    if (activeBaseline.kind !== placementMode) activeBaseline = initialPlacement(placementMode);
+    let frame = 0;
     const measure = () => {
       const el = card.current;
-      if (modal) {
-        const r = modal.getBoundingClientRect(), key = `${r.x},${r.y},${r.width},${r.height}`;
-        if (key !== previous) { previous = key; setDialogRect(r); }
-      } else if (inPlacement) {
+      let nextPlacement: AdvisorPlacement = activeBaseline;
+      if (placementMode === 'in-dialog' && modal) {
+        const r = modal.getBoundingClientRect();
+        nextPlacement = { kind: 'in-dialog', rect: { left: r.left, bottom: r.bottom, width: r.width } };
+      } else if (placementMode === 'in-placement') {
         const placePanel = document.querySelector<HTMLElement>('[data-testid="city-placement"]');
         const r = placePanel?.getBoundingClientRect();
         if (r && r.width > 0) {
           const h = el?.getBoundingClientRect().height || 42;
           const top = r.bottom + 8 + h <= innerHeight ? Math.round(r.bottom + 8) : Math.max(8, Math.round(r.top - h - 8));
-          const key = `${r.left},${top},${r.width}`;
-          if (key !== previous) { previous = key; setPlaceRect({ left: r.left, top, width: r.width }); }
-        } else if (previous !== 'none') {
-          previous = 'none';
-          setPlaceRect(null);
+          nextPlacement = { kind: 'in-placement', rect: { left: r.left, top, width: r.width } };
+        } else {
+          nextPlacement = { kind: 'in-placement', rect: null };
         }
-      } else if (el && shell) {
-        // The shell keeps its toast in one slot above the bottom surface (mobile/shell/shared.css): the map moves what
-        // it names into view, and a toast that dodged would cover the tray with the control it asks for.
-        if (cardTop !== null) setCardTop(null);
-        if (cardLeft !== null) setCardLeft(null);
-      } else if (el) {
+      } else if (placementMode === 'desktop' && el) {
+        const curTop = activeBaseline.kind === 'desktop' ? activeBaseline.top : null;
+        const curLeft = activeBaseline.kind === 'desktop' ? activeBaseline.left : null;
         const box = el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];
         let target: DOMRect | null = null;
@@ -846,8 +937,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const panning = performance.now() - moved.current.at < 400;
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
-          next = cardTop;
-          nextLeft = cardLeft;
+          next = curTop;
+          nextLeft = curLeft;
         } else if (!slotFits(every) || underBanner || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
@@ -912,14 +1003,15 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           }
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
-        if (next !== cardTop) setCardTop(next);
-        if (nextLeft !== cardLeft) setCardLeft(nextLeft);
+        nextPlacement = { kind: 'desktop', top: next, left: nextLeft };
       }
+      activeBaseline = nextPlacement;
+      commit(nextPlacement);
       frame = requestAnimationFrame(measure);
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, selection, view, cardTop, cardLeft]);
+  }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view]);
   if (hidden || !suggestion) return null;
   const asked = suggestion.steps[suggestion.current];
   const step = asked && shell ? shellMoveStep(asked, mode === 'move') : asked;
@@ -927,13 +1019,9 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const lesson = suggestion.acknowledge && !welcome;
   // The player's own seal names the speaker; no eyebrow word.
   const seal = view && <span className="advisor-seal" aria-hidden="true"><FactionMark faction={view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland'} size={20} /></span>;
-  const cardStyle = modal && dialogRect
-    ? { left: dialogRect.left, bottom: innerHeight - dialogRect.bottom, width: dialogRect.width }
-    : inPlacement && placeRect
-      ? { left: placeRect.left, top: placeRect.top, bottom: 'auto', width: placeRect.width }
-      : cardTop !== null || cardLeft !== null
-        ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft, transform: 'translateX(-50%)' } : {}) }
-        : undefined;
+  // Never apply stale geometry from another mode even for a single render before useLayoutEffect commits.
+  const activePlacement = placement.kind === placementMode ? placement : initialPlacement(placementMode);
+  const cardStyle = placementStyle(activePlacement, innerHeight);
   const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
