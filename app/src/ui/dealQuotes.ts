@@ -301,13 +301,14 @@ export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 
 /** Every agreement's row for each met empire, asking online hosts once per agreement. */
 export function useTradeRows(view: PlayerView, orders: Order[]): Map<TreatyKind, TradeRow[]> {
   const client = useGame((s) => s.client);
+  const errors = useGame((s) => s.errors[s.seat]);
   const quotes: Partial<Record<TreatyKind, ((to: number) => DealSuggestion | null | undefined) | undefined>> = {
     OpenBorders: useHostQuotes(view, 'OpenBorders'),
     Peace: useHostQuotes(view, 'Peace'),
     Alliance: useHostQuotes(view, 'Alliance'),
   };
   return useMemo(
-    () => new Map(TRADE_TREATIES.map((k) => [k, buildQuickTradeRows(view, orders, client, 'buy', k, quotes[k])])),
-    [view, orders, client, quotes.OpenBorders, quotes.Peace, quotes.Alliance],
+    () => new Map(TRADE_TREATIES.map((k) => [k, buildQuickTradeRows(view, orders, client, 'buy', k, quotes[k], errors)])),
+    [view, orders, errors, client, quotes.OpenBorders, quotes.Peace, quotes.Alliance],
   );
 }

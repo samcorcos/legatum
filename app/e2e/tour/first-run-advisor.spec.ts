@@ -1,7 +1,5 @@
 // A new player's advisor at both desktop sizes. Each shot keeps the live recommendation and its ring together.
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
+import { openSaveFile } from '../autosave';
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
@@ -294,15 +292,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
 // Late in a game the race sidebar's rival portraits and Age cards reach the middle of a narrow window (#2504).
 for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { width: 820, height: 1180 }]) test(`late in a game at ${size.width}x${size.height} the advisor uses the free side of the map`, async ({ page }) => {
   await page.setViewportSize(size);
-  const save = gunzipSync(readFileSync(fileURLToPath(new URL('../saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] }));
-  }, save);
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 60_000 });
+  await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
   // The small windows with nothing selected; the tablet with a city open, which leaves room on the right.
   await page.evaluate((tablet) => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;

@@ -157,21 +157,30 @@ extension View {
 
     /// A short fade with a chevron at a scroll view's foot while its content (`scrolledContent`) goes on below: rows can
     /// end exactly at the dock, and then nothing else says there are more. It goes away at the end, whose last 16 points
-    /// are the content's own margin.
+    /// are the content's own margin. The fade reaches solid paper above the chevron so the mark never sits over words.
     func showsMoreBelow() -> some View {
         overlayPreferenceValue(ContentBottom.self) { bottom in
             GeometryReader { geo in
                 if bottom > geo.frame(in: .global).maxY + 17 {
-                    LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .top, endPoint: .bottom)
-                        .overlay(
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(Atlas.ink2)
-                                .padding(.bottom, 4),
-                            alignment: .bottom
-                        )
-                        .frame(height: 36)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+                    LinearGradient(
+                        stops: [
+                            .init(color: Atlas.paper.opacity(0), location: 0),
+                            .init(color: Atlas.paper.opacity(0.92), location: 0.48),
+                            .init(color: Atlas.paper, location: 0.60),
+                            .init(color: Atlas.paper, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .overlay(
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Atlas.ink2)
+                            .padding(.bottom, 3),
+                        alignment: .bottom
+                    )
+                    .frame(height: 40)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
             // With no dock the content runs on to the screen's edge, and so does the fade.

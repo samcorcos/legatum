@@ -7,9 +7,12 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
+import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
+import { TECHS, TECH_ERA } from '../src/data';
+import type { Faction, TechId } from '../src/types';
 
 const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 const out = fileURLToPath(new URL('../test-results/unlock-hover/', import.meta.url));
@@ -21,11 +24,7 @@ async function load(page: Page) {
   f.players[0].research = null as never;
   f.players[0].research_queue = [] as never;
   const game = coreFixture(f);
-  await seedGame(page, game, { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, game, { turn: 2 });
   await page.locator('.topbar .research-chip').click();
   await expect(page.locator('dialog.tech-modal')).toBeVisible();
   await page.waitForTimeout(300);
@@ -182,5 +181,52 @@ test.describe('touch', () => {
     await expectBeside(page, card, row, SIZES[0]);
     await hover.getByRole('button', { name: 'Close details' }).tap();
     await expect(hover).toHaveCount(0);
+  });
+});
+
+// Dense unlock cards on short screens: every row and both buttons fit inside the viewport without body scroll.
+test.describe('unlock density', () => {
+  const shotDir = process.env.LEGATUM_SHOT_DIR ?? 'test-results';
+
+  async function finishTech(page: Page, faction: Faction, tech: TechId) {
+    const state = researchFixture(faction);
+    state.players[0].techs = TECHS.filter((t) => t !== tech && TECH_ERA[t] <= TECH_ERA[tech]);
+    state.players[0].research = tech;
+    state.players[0].science = 5000;
+    await openGame(page, coreFixture(state), { turn: 2, waitTurn: false });
+    await endPlanning(page);
+  }
+
+  for (const size of SIZES) test.describe(`unlock density ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+
+    for (const [faction, tech] of [['India', 'Machinery'], ['India', 'Guilds'], ['India', 'Gunpowder'], ['Mongols', 'Gunpowder'], ['India', 'IronWorking'], ['India', 'Metallurgy'], ['India', 'Industrialization'], ['India', 'Combustion'], ['India', 'AutonomousSystems']] as const) test(`${tech} (${faction}): every row and both buttons are inside the viewport`, async ({ page }) => {
+      await finishTech(page, faction, tech);
+      const card = page.locator('.moment-card.unlock');
+      await expect(card).toBeVisible();
+      await page.mouse.move(size.width - 2, size.height - 2);
+      await page.waitForTimeout(1600);
+      await page.screenshot({ path: `${shotDir}/unlock-${tech}-${faction}-${size.width}x${size.height}.png`, animations: 'disabled' });
+      if (tech === 'Guilds' && faction === 'India') {
+        await expect(card.locator('.unlock-tile').filter({ hasText: 'Grand Canal' }).locator('.unlock-art')).toHaveCount(1);
+        await expect(card.locator('.unlock-tile').filter({ hasText: 'Grand Canal' }).locator('.unlock-frame .mask-icon')).toHaveCount(0);
+      }
+      const rows = await card.locator('.unlock-tile').count();
+      expect(rows).toBeGreaterThan(1);
+      const body = (await card.locator('.unlock-body').boundingBox())!;
+      const bodyScroll = await card.locator('.unlock-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+      for (let i = 0; i < rows; i++) {
+        const r = (await card.locator('.unlock-tile').nth(i).boundingBox())!;
+        expect(r.y, `row ${i} top in viewport`).toBeGreaterThanOrEqual(0);
+        expect(r.y + r.height, `row ${i} bottom in viewport`).toBeLessThanOrEqual(size.height);
+        expect(r.y + r.height, `row ${i} bottom inside the card body`).toBeLessThanOrEqual(body.y + body.height + 0.5);
+      }
+      expect(bodyScroll, 'the body needs no scrolling to show every row').toBeLessThanOrEqual(1);
+      for (const name of [/Show |Continue|Choose/, /Later/]) {
+        const button = card.getByRole('button', { name }).first();
+        const b = (await button.count()) ? await button.boundingBox() : null;
+        if (b) { expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(size.height); }
+      }
+    });
   });
 });

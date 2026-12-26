@@ -38,7 +38,7 @@ function seatText(s: Slot, o: Occupant | undefined, i: number, mine: boolean): {
   if (s.kind === 'closed') return { title: 'Closed seat', who: 'Closed', open: false };
   const open = s.kind === 'human' && !o && !mine;
   const who = mine ? (i === 0 ? 'You · host' : 'You') : i === 0 ? `${o?.name ?? 'The host'} · host` : s.kind === 'ai' ? 'AI'
-    : o ? (o.connected ? o.name : `${o.name} · reserved`) : 'Waiting for a player';
+    : o ? (o.connected ? o.name : `${o.name} · not connected`) : 'Waiting for a player';
   return { title: open ? 'Open seat' : people(s), who, open };
 }
 

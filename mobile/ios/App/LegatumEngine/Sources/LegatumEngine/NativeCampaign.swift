@@ -144,6 +144,7 @@ struct CampaignCardView: View {
             // The card takes the unit tray's place, so it carries the Settle lens's key as the tray does.
             if let lens = game.snapshot?.lens, lens.settle {
                 SettleTrayKey(lens: lens)
+                    .padding(.trailing, 10)
             }
             HStack(spacing: 8) {
                 Button {
@@ -189,7 +190,7 @@ struct CampaignCardView: View {
 /// is Not now.
 struct CampaignOfferPlate: View {
     let offer: CampaignOffer
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -219,6 +220,11 @@ struct CampaignOfferPlate: View {
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            // The offer hides the map tools and their key, so it carries the Settle lens's line while Settle is on.
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+                    .padding(.trailing, 10)
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)

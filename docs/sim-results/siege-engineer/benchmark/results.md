@@ -1,6 +1,6 @@
 # Human-seat benchmark with the three Military Engineer genes (2026-10-18)
 
-Hard brain, 8 playtest maps x 64 salts (512 games per arm), seed 1, one c8g.16xlarge spot server, built from the Engineer branch (`arms.json` here). The win rate is the seat's (the human's place) share of wins; `compare.json` is `tools/sim/hard-vs-human-compare.py` output (paired by map and salt, bootstrap 95% interval).
+Hard brain, 8 playtest maps x 64 salts (512 games per arm), seed 1, one c8g.16xlarge spot server, built from the Engineer branch (`arms.json` here). The win rate is the seat's (the human's place) share of wins; `compare.json` is tools/sim/hard-vs-human-compare.py output (paired by map and salt, bootstrap 95% interval).
 
 | Arm | Win rate | Delta vs base | 95% interval | Salts better / worse |
 |---|---|---|---|---|

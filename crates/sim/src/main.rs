@@ -3,7 +3,6 @@
 
 mod barbarian_telemetry;
 mod border_telemetry;
-mod card_loop;
 mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
@@ -154,6 +153,16 @@ struct Cli {
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
+    /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
+    /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
+    /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
+    #[arg(long, requires = "search",
+        conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    op_ranker_weights: Option<PathBuf>,
+    /// Minimum score margin over `Continue` (in the weights' `score_unit`) when using
+    /// `--op-ranker-weights` (default 0: any strictly positive score beats `Continue`).
+    #[arg(long, default_value_t = 0, requires = "op_ranker_weights")]
+    op_ranker_margin: i64,
     /// Training mode: every Hard AI seat's battles are searched (`legatum_ai::training`), and
     /// each game's log goes to DIR/game-<seed>.jsonl (the app's format, source `selfplay`).
     #[arg(long, value_name = "DIR")]
@@ -172,7 +181,8 @@ struct Cli {
     /// With --training or --retrain: rollouts per battle (deterministic budget; 0 = until converged).
     #[arg(long, default_value_t = 4096)]
     training_budget: u64,
-    /// With --search: one search seat per game (seat = game index mod players), the rest plain.
+    /// With --search: one search seat per game (rotating across eligible scripted Hard seats),
+    /// the rest plain.
     #[arg(long, requires = "search")]
     search_rotation: bool,
     /// 1v1 over all 64 ordered faction pairs (needs --players 2): game i plays pair
@@ -298,7 +308,6 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let sub: Option<Subcommand> = match args.get(1).map(String::as_str) {
         Some("scenario") => Some(scenario::main),
-        Some("card-loop") => Some(card_loop::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
         _ => None,
@@ -376,9 +385,15 @@ fn main() -> ExitCode {
         };
     }
     let threads = cli.threads.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1)
+        std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| n >= 1)
+            .unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1)
+            })
     });
     let pool = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
         Ok(p) => p,
@@ -420,6 +435,17 @@ fn load_params(path: &Path) -> Result<&'static legatum_ai::AiParams, String> {
     Ok(Box::leak(Box::new(params)))
 }
 
+/// Read and strictly validate fitted Phase 2 operation ranker weights JSON (file path or inline `{...}`).
+fn load_op_ranker_weights(path: &Path) -> Result<legatum_ai::op_ranker::OpRankerWeights, String> {
+    let inline = path.to_str().filter(|s| s.trim_start().starts_with('{'));
+    let text = match inline {
+        Some(json) => json.to_string(),
+        None => fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?,
+    };
+    legatum_ai::op_ranker::OpRankerWeights::from_json(&text)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Keep labels filename-safe.
 fn sanitize(label: &str) -> String {
     let s: String = label
@@ -435,11 +461,72 @@ fn sanitize(label: &str) -> String {
     if s.is_empty() { "run".into() } else { s }
 }
 
-/// Write via a temp file + rename so readers never see a half-written file.
+/// Write via an exclusively created unique sibling temp file + rename so readers never see a
+/// half-written file, pre-existing sibling `.tmp` files are never clobbered, and an existing
+/// target's file permissions (e.g., `0600`) are preserved.
 fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, contents)?;
-    fs::rename(&tmp, path)
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let stem = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("atomic"));
+    let pid = std::process::id();
+    let existing_perms = fs::symlink_metadata(path)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.permissions());
+
+    let (tmp, mut file) = loop {
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut name = std::ffi::OsString::from(".");
+        name.push(&stem);
+        name.push(format!(".tmp.{pid}.{seq}"));
+        let candidate = parent.join(name);
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        if existing_perms.is_some() {
+            use std::os::unix::fs::OpenOptionsExt;
+            // Create restrictively first so existing tight modes (e.g. 0600) are never widened
+            // even briefly before `set_permissions` applies the target's exact mode.
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    };
+
+    if let Some(perms) = existing_perms
+        && let Err(err) = file.set_permissions(perms)
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+
+    if let Err(err) = file
+        .write_all(contents.as_bytes())
+        .and_then(|()| file.flush())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn status_json(label: &str, total: usize, records: &[GameRecord], started_at: &str) -> String {
@@ -537,6 +624,18 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         .as_deref()
         .map(load_params)
         .transpose()?;
+    if cli.op_ranker_weights.is_some() && !cli.search.is_some_and(|s| s.op_ranker) {
+        return Err(
+            "--op-ranker-weights requires `opr` in --search (e.g. --search k=0,jt,vf,wp,opr)"
+                .into(),
+        );
+    }
+    let op_ranker = cli
+        .op_ranker_weights
+        .as_deref()
+        .map(load_op_ranker_weights)
+        .transpose()?
+        .map(|w| legatum_ai::op_ranker::OpRankerConfig::new(w, cli.op_ranker_margin));
     if (!cli.strategies.is_empty() || cli.strategy_matchups) && cli.brain != BrainMode::Scripted {
         return Err("strategy biases require --brain scripted".into());
     }
@@ -612,6 +711,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                 && cli.difficulty != legatum_core::AiDifficulty::Normal)
                 .then_some(cli.difficulty),
             search: cli.search,
+            op_ranker,
             search_rotation: cli.search_rotation,
             duel_matrix: cli.duel_matrix,
             duel_opponent: cli.duel_opponent,
@@ -624,6 +724,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             || cli.export_replays.is_some_and(|n| n > 0),
         determinism: cli.determinism,
     };
+    runner::validate_search_schedule(&opts)?;
     if let Some(dir) = &cli.tape_out {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
@@ -654,10 +755,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         if let Some(path) = &cli.status_file {
             let (done, finished, label, started_at) = (&done, &finished, &label, &started_at);
             scope.spawn(move || {
-                let mut last = Instant::now() - Duration::from_secs(10);
+                let mut last: Option<Instant> = None;
                 loop {
                     let stop = finished.load(Ordering::Acquire);
-                    if stop || last.elapsed() >= Duration::from_secs(2) {
+                    if stop || last.is_none_or(|t| t.elapsed() >= Duration::from_secs(2)) {
                         let body = {
                             let recs = done.lock().unwrap_or_else(|p| p.into_inner());
                             status_json(label, games, &recs, started_at)
@@ -665,7 +766,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                         if let Err(e) = write_atomic(path, &body) {
                             eprintln!("status file {}: {e}", path.display());
                         }
-                        last = Instant::now();
+                        last = Some(Instant::now());
                     }
                     if stop {
                         break;
@@ -868,7 +969,8 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     }
     eprintln!("wrote {}", md_path.display());
     eprintln!("wrote {}", json_path.display());
-    let tape_errors = tape_errors.into_inner().unwrap_or_else(|p| p.into_inner());
+    let mut tape_errors = tape_errors.into_inner().unwrap_or_else(|p| p.into_inner());
+    tape_errors.sort();
     for e in &tape_errors {
         eprintln!("tape write failed: {e}");
     }
@@ -953,6 +1055,32 @@ fn replay_tapes(dir: &Path) -> Result<ExitCode, String> {
     }
 }
 
+/// Return true when `input` and `output` refer to the same underlying file (directly, via
+/// symlink, or via hard link on Unix) so callers can refuse before truncating.
+fn paths_refer_to_same_file(input: &Path, input_meta: &fs::Metadata, output: &Path) -> bool {
+    if input == output {
+        return true;
+    }
+    if let (Ok(ca), Ok(cb)) = (fs::canonicalize(input), fs::canonicalize(output))
+        && ca == cb
+    {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(out_meta) = fs::metadata(output)
+            && input_meta.dev() == out_meta.dev()
+            && input_meta.ino() == out_meta.ino()
+        {
+            return true;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = input_meta;
+    false
+}
+
 /// `--retrain LOG`: search every logged battle again, at full width, with variants.
 fn retrain(
     log: &std::path::Path,
@@ -970,27 +1098,63 @@ fn retrain(
         source: "retrain".into(),
         ..Default::default()
     };
-    let input = match std::fs::File::open(log) {
-        Ok(f) => std::io::BufReader::new(f),
+    let (input, in_meta) = match std::fs::File::open(log) {
+        Ok(f) => {
+            let meta = match f.metadata() {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("cannot stat {}: {e}", log.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            if meta.is_dir() {
+                eprintln!("cannot read {}: is a directory", log.display());
+                return ExitCode::FAILURE;
+            }
+            (std::io::BufReader::new(f), meta)
+        }
         Err(e) => {
             eprintln!("cannot read {}: {e}", log.display());
             return ExitCode::FAILURE;
         }
     };
-    let mut output =
-        std::io::BufWriter::new(std::fs::File::create(&out).expect("create retrain output"));
+    if paths_refer_to_same_file(log, &in_meta, &out) {
+        eprintln!(
+            "refusing to overwrite input {}: --retrain-out ({}) refers to the same file",
+            log.display(),
+            out.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let file = match std::fs::File::create(&out) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("cannot create {}: {e}", out.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut output = std::io::BufWriter::new(file);
     let (mut battles, mut written, mut failed) = (0, 0, 0);
-    for line in input
-        .lines()
-        .map_while(Result::ok)
-        .filter(|l| !l.trim().is_empty())
-    {
+    for line in input.lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => {
+                eprintln!("read {}: {e}", log.display());
+                return ExitCode::FAILURE;
+            }
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
         match legatum_ai::training::retrain_line(&line, &cfg, variants) {
             Ok(records) => {
                 battles += usize::from(!records.is_empty());
                 for r in records {
                     let line = legatum_ai::training::LogLine::Decision(Box::new(r)).json();
-                    writeln!(output, "{line}").expect("write retrain output");
+                    if let Err(e) = writeln!(output, "{line}") {
+                        eprintln!("write {}: {e}", out.display());
+                        return ExitCode::FAILURE;
+                    }
                     written += 1;
                 }
             }
@@ -1000,7 +1164,10 @@ fn retrain(
             }
         }
     }
-    output.flush().expect("flush retrain output");
+    if let Err(e) = output.flush() {
+        eprintln!("flush {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
     eprintln!(
         "retrained {battles} battles into {written} lines ({failed} skipped): {}",
         out.display()
@@ -1020,6 +1187,104 @@ mod tests {
                 .threads,
             Some(2)
         );
+    }
+
+    #[test]
+    fn write_atomic_preserves_existing_tmp_siblings_and_cleans_up_on_error() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!("legatum-write-atomic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("existing.json");
+        let sentinel = dir.join("existing.json.tmp");
+        fs::write(&sentinel, "sentinel-json").unwrap();
+        write_atomic(&target, r#"{"ok":1}"#).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"{"ok":1}"#);
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "sentinel-json");
+
+        let tmp_target = dir.join("live.tmp");
+        let tmp_sentinel = dir.join("live.tmp.tmp");
+        fs::write(&tmp_sentinel, "sentinel-tmp").unwrap();
+        write_atomic(&tmp_target, r#"{"ok":2}"#).unwrap();
+        assert_eq!(fs::read_to_string(&tmp_target).unwrap(), r#"{"ok":2}"#);
+        assert_eq!(fs::read_to_string(&tmp_sentinel).unwrap(), "sentinel-tmp");
+
+        // Renaming over an existing directory fails and must clean up the unique temp file.
+        let dir_target = dir.join("as-dir");
+        fs::create_dir_all(&dir_target).unwrap();
+        assert!(write_atomic(&dir_target, "fail").is_err());
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with('.'))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_preserves_existing_restrictive_permissions() {
+        use super::*;
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("legatum-write-atomic-perms-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("secret-status.json");
+        fs::write(&target, "before").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        write_atomic(&target, r#"{"ok":true}"#).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"{"ok":true}"#);
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600,
+            "write_atomic must preserve existing 0600 mode"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retrain_refuses_direct_symlink_and_hardlink_aliasing_without_truncating() {
+        use super::*;
+        let dir =
+            std::env::temp_dir().join(format!("legatum-retrain-alias-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let src = dir.join("battle.jsonl");
+        let payload = b"{\"sentinel\":true}\n{\"second\":42}\n";
+        fs::write(&src, payload).unwrap();
+
+        // Direct path aliasing.
+        assert_eq!(retrain(&src, Some(&src), 16, false), ExitCode::FAILURE);
+        assert_eq!(fs::read(&src).unwrap(), payload);
+
+        // Hard-link and symlink aliasing (hard-link identity uses Unix `(dev, ino)` in
+        // `paths_refer_to_same_file`).
+        #[cfg(unix)]
+        {
+            let hard = dir.join("battle-hard.jsonl");
+            fs::hard_link(&src, &hard).unwrap();
+            assert_eq!(retrain(&src, Some(&hard), 16, false), ExitCode::FAILURE);
+            assert_eq!(fs::read(&src).unwrap(), payload);
+
+            let sym = dir.join("battle-sym.jsonl");
+            std::os::unix::fs::symlink(&src, &sym).unwrap();
+            assert_eq!(retrain(&src, Some(&sym), 16, false), ExitCode::FAILURE);
+            assert_eq!(fs::read(&src).unwrap(), payload);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1374,5 +1639,59 @@ mod tests {
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }
+    }
+
+    #[test]
+    fn cli_op_ranker_weights_validated_and_requires_opr() {
+        let dir = std::env::temp_dir().join(format!("legatum-opr-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("opr.json");
+        let names = serde_json::to_string(&legatum_ai::op_ranker::FEATURE_NAMES).unwrap();
+        let zeros = serde_json::to_string(&[0i32; legatum_ai::op_ranker::NUM_FEATURES]).unwrap();
+        fs::write(
+            &good,
+            format!(
+                r#"{{"score_unit":"bps","feat_scale":1000,"feature_names":{names},"expand":{{"bias":40,"weights":{zeros}}}}}"#
+            ),
+        )
+        .unwrap();
+
+        let loaded = load_op_ranker_weights(&good).unwrap();
+        assert_eq!(loaded.expand.bias, 40);
+        assert_eq!(
+            loaded.score_unit,
+            legatum_ai::op_ranker::ScoreUnit::BasisPoints
+        );
+
+        // Missing --search rejected by clap.
+        assert!(
+            Cli::try_parse_from(["legatum-sim", "--op-ranker-weights", good.to_str().unwrap()])
+                .is_err()
+        );
+        // --search without `opr` rejected by run() before any game.
+        let no_opr = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "k=0,jt,vf,wp",
+            "--op-ranker-weights",
+            good.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(run(&no_opr, 1).unwrap_err().contains("opr"));
+
+        // --search with `opr` and `--op-ranker-margin` parses cleanly.
+        let with_opr = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "k=0,jt,jtd=1,vf,wp,opr",
+            "--op-ranker-weights",
+            good.to_str().unwrap(),
+            "--op-ranker-margin",
+            "25",
+        ])
+        .unwrap();
+        assert!(with_opr.search.unwrap().op_ranker);
+        assert_eq!(with_opr.search.unwrap().joint_tactics_depth, 1);
+        assert_eq!(with_opr.op_ranker_margin, 25);
     }
 }

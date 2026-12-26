@@ -377,6 +377,7 @@ impl Planner<'_> {
                 continue;
             };
             if d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || self
                     .orders
                     .iter()

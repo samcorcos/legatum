@@ -1,9 +1,11 @@
 //! Replay the playtest-6 Mongols rush under current rules. The archived assault eliminated
 //! Byzantium and Athens; under rules 68 (enemy-occupied tile denial during the siege of Carrier)
 //! both are eliminated again. Provenance is in fixtures/threat-t35.md.
+mod common;
+
+use common::{assert_valid, brain, fogged_empty_hex, load_gz};
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::diplomacy::TreatyKind;
-use legatum_core::rng::{Rng, purpose};
 use legatum_core::*;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -17,12 +19,7 @@ const INDIA: PlayerId = PlayerId(6);
 const BYZANTIUM: PlayerId = PlayerId(7);
 
 fn original() -> GameState {
-    use std::io::Read;
-    let mut json = String::new();
-    flate2::read::GzDecoder::new(&include_bytes!("fixtures/threat-t35.json.gz")[..])
-        .read_to_string(&mut json)
-        .unwrap();
-    let state: GameState = serde_json::from_str(&json).unwrap();
+    let state: GameState = load_gz(include_bytes!("fixtures/threat-t35.json.gz"));
     assert_eq!(state.turn, 35);
     state
 }
@@ -138,8 +135,7 @@ fn resolve_archived(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) 
 }
 
 fn hard(state: &GameState, p: PlayerId) -> ScriptedBrain {
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, p.0 as u64]).next_u64();
-    ScriptedBrain::with_difficulty(state.player(p).faction, seed, p, AiDifficulty::Hard)
+    brain(state, p, AiDifficulty::Hard)
 }
 
 fn top_threat(brain: &ScriptedBrain) -> Option<PlayerId> {
@@ -225,7 +221,7 @@ fn fresh_brains_on_the_turn_45_save_respond_immediately() {
         let mut brain = hard(&state, p);
         let view = player_view(&state, p);
         let orders = brain.orders(&view);
-        assert!(validate_orders(&state, p, &orders).is_empty());
+        assert_valid(&state, p, &orders);
         assert_eq!(top_threat(&brain), Some(HUMAN), "P{}", p.0);
         assert!(!orders.iter().any(|o| matches!(
             o,
@@ -298,15 +294,7 @@ fn hidden_human_units_cannot_change_threat_decisions() {
     let state = at(45);
     let view = player_view(&state, INDIA);
     let mut changed = state.clone();
-    let destination = (0..state.map.len())
-        .map(|i| state.map.hex_at(i))
-        .find(|h| {
-            view.tile(*h).is_some_and(|t| !t.visible)
-                && state.map.move_cost(*h).is_some()
-                && state.units.values().all(|u| u.pos != *h)
-                && state.cities.values().all(|c| c.pos != *h)
-        })
-        .unwrap();
+    let destination = fogged_empty_hex(&state, &view);
     let hidden = changed
         .units
         .values_mut()

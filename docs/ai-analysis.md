@@ -1,10 +1,12 @@
 # Automatic AI behavior analysis
 
-F3 turns a finished game into verified evidence, an Astra review of what worked and what
-failed, machine-readable proposals for the evolution coach and lead, and (only for
-high-confidence incident findings) concrete pending AI tasks. No game rules or AI orders change.
-This is an owner-side tool: archive data is private; running the review sends a compact
-excerpt to Codex/Astra. The detector and batch statistics run entirely locally.
+> **Note (2026-12-25, #3161):** The Rust incident detector (`crates/analysis`, `legatum-analysis`,
+> and `legatum-sim --replay ... --analyze`) remains active. The Mac-era Codex/Astra wrapper scripts
+> and daemon (formerly `analyze-game.sh`, `watch-games.sh`, `ai_analysis.py`, and
+> `ai-proposals.schema.json`) were retired; see `docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`.
+
+The detector turns a finished game into verified evidence of what worked and what failed.
+No game rules or AI orders change; the detector and batch statistics run entirely locally.
 
 ```sh
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
@@ -13,15 +15,6 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 cargo run --release -p legatum-analysis -- ~/LegatumData/archive/2026/09/<game_id>.tape.json.zst
 # Same detector through the existing replay command:
 cargo run --release -p legatum-sim -- --replay <archive-file> --analyze --out .reviews/ai-analysis
-
-# Replay, review with Astra, write report, enqueue only high-confidence proposals:
-tools/astra/analyze-game.sh <archive-file>
-# Review for the lead, without queuing work:
-tools/astra/analyze-game.sh <archive-file> --no-queue
-# Supply an opposite-outcome game for the coach (up to four --compare flags):
-tools/astra/analyze-game.sh <winning-archive> --compare <losing-archive> --no-queue
-# Detector only; no LLM call or queue writes:
-tools/astra/analyze-game.sh <archive-file> --detector-only
 
 # Per-faction behavior and attacker-faction rates added to the batch JSON and Markdown:
 cargo run --release -p legatum-sim -- --games 100 --analyze --archive --label ai-baseline
@@ -123,12 +116,10 @@ never substituted for the archived version.
 
 ## Machine-readable proposals
 
-Each successful LLM review also writes .reviews/ai-proposals/YYYY-MM-DD-GAME_ID.json, using
-the UTC review date. The markdown links to this file. The checked-in
-[JSON Schema](../tools/astra/ai-proposals.schema.json) is the interchange contract for the
-ai-evolution coach loop and the lead; schema_version is currently 1. The envelope records the
-reviewed game, timestamp, reviewed code/source digest, comparison basis, and archived engine
-commit/rules fingerprint for every evidence game.
+Each successful LLM review also wrote `.reviews/ai-proposals/YYYY-MM-DD-GAME_ID.json` (historical
+Mac-era Astra wrapper, retired 2026-12-25; the former JSON Schema lived at `ai-proposals.schema.json`
+in git history). The envelope recorded the reviewed game, timestamp, reviewed code/source digest,
+comparison basis, and archived engine commit/rules fingerprint for every evidence game.
 
 Each proposal has exactly these fields:
 
@@ -182,10 +173,9 @@ Astra receives up to 48 KB of narrative plus 28 KB of JSON examples, selected ro
 by behavior and player so long idle episodes cannot crowd out a rare combat problem.
 The full verified files remain available for follow-up inspection.
 
-`tools/astra/ai_analysis.py` calls `codex exec -m gpt-6-astra -s read-only` with a JSON
-output schema. This uses the installed CLI's existing authentication, like `runner.sh`.
-The [official structured-evaluation example](https://developers.openai.com/blog/eval-skills)
-describes `--output-schema`; local validation independently checks the returned evidence.
+Historically, `ai_analysis.py` (retired 2026-12-25) called `codex exec -m gpt-6-astra -s read-only` with a JSON
+output schema. The [official structured-evaluation example](https://developers.openai.com/blog/eval-skills)
+describes `--output-schema`; local validation independently checked the returned evidence.
 The model inspects `crates/ai`, distinguishes current code from the archived engine revision,
 and ranks findings with likely file/line causes, proposals and regression tests.
 
@@ -212,18 +202,11 @@ invalid responses produce no success receipt and no new tasks; rerunning safely 
 The review process has a 30-minute timeout. `LEGATUM_CODEX`, `LEGATUM_ANALYZER` and
 `LEGATUM_SIM` accept executable paths for testing or pinned builds.
 
-## Automatic processing
+## Automatic processing (retired 2026-12-25)
 
-```sh
-# Start with the other Astra services, from the integration checkout after review:
-tools/astra/runner.sh analysis
-# Equivalent standalone daemon:
-tools/astra/watch-games.sh
-# One polling pass (also suitable for a scheduler):
-tools/astra/watch-games.sh --once
-# Human archives only:
-tools/astra/watch-games.sh --once --no-daily
-```
+The former Mac-era Astra analysis daemon (`runner.sh analysis` / `watch-games.sh`) was retired on
+2026-12-25 (#3161); uploaded web games are now analyzed via `tools/games/analyse_games.py`. The
+notes below describe the historical local archive watcher design.
 
 The watcher polls every 30 seconds (`--interval`), catches up finished human games from
 `index.jsonl`, and only reads final immutable archive files. This covers native local,
@@ -254,7 +237,6 @@ branch does not install a login service or alter the user's machine-wide schedul
 ```sh
 cargo run -p legatum-analysis -- --write-repro /tmp/ranger-passivity.tape.json --out /tmp/ranger-analysis
 cargo run -p legatum-sim -- --replay /tmp/ranger-passivity.tape.json --analyze --out /tmp/ranger-analysis
-tools/astra/analyze-game.sh /tmp/ranger-passivity.tape.json --no-queue
 ```
 
 `crates/analysis/src/scenario.rs` constructs an anchored grassland scenario and records
@@ -276,7 +258,6 @@ bounded evidence selection, and the review-to-task flow with a controlled model 
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-python3 -m unittest discover -s tools/astra -p 'test_*.py'
 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 -m unittest discover -s tools/analysis -p 'test_*.py'
 ```

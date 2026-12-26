@@ -134,7 +134,7 @@ New to the game? How to Play in the app covers the rules, and [docs/rules/](docs
 
 Legatum is one deterministic Rust engine, `legatum-core` (`crates/core`), with thin hosts around it, so there is only one copy of the rules:
 
-- **The browser game** (`app/`) is a TypeScript interface with a 2D hex renderer, with the engine compiled to WebAssembly (`crates/wasm`) and running in the page.
+- **The browser game** (`app/`) is a TypeScript interface with a 2D hex map and an optional 3D one, with the engine compiled to WebAssembly (`crates/wasm`) and running in the page.
 - **Online games** run in the host player's tab, in that same engine; a small relay passes messages between players.
 - **The simulation runner** (`legatum-sim`, `crates/sim`) plays AI-only games in parallel on every core.
 - **The AI** (`crates/ai`) reads the same view a player in its seat would have and returns orders, like any other player.

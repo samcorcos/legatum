@@ -92,6 +92,7 @@ use super::{hostile, is_military};
 use crate::combat;
 use crate::data;
 use crate::events::{Event, PursuitOutcome};
+use crate::flat_map::FlatMap;
 use crate::hex::Hex;
 use crate::path;
 use crate::rng::purpose;
@@ -100,16 +101,49 @@ use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) enum TurnStart<'a> {
+    BTree(&'a BTreeMap<UnitId, Hex>),
+    Flat(&'a FlatMap<UnitId, Hex>),
+}
+
+impl TurnStart<'_> {
+    #[inline]
+    fn contains_key(&self, id: &UnitId) -> bool {
+        match self {
+            Self::BTree(m) => m.contains_key(id),
+            Self::Flat(m) => m.contains_key(id),
+        }
+    }
+
+    #[inline]
+    fn get(&self, id: &UnitId) -> Option<&Hex> {
+        match self {
+            Self::BTree(m) => m.get(id),
+            Self::Flat(m) => m.get(id),
+        }
+    }
+}
+
 /// `path::exit_distances` for `open` tiles on the real map, with every city centre a wall: a
 /// unit stranded in closed land never routes out through a foreign city, since it could not
 /// stop there (game-rules "Passage and closed borders").
 fn exits_from(state: &GameState, owner: PlayerId, open: impl Fn(Hex) -> bool) -> Vec<i32> {
-    let cities: BTreeSet<Hex> = state.cities.values().map(|c| c.pos).collect();
-    path::exit_distances_with_passable(
-        &state.map,
-        |h| state.tile_move_cost_for(owner, h).is_some(),
-        open,
-        |h| cities.contains(&h),
+    let mut city_bits = crate::bitset::BitSet::new(state.map.len());
+    for c in state.cities.values() {
+        if let Some(ci) = state.map.index(c.pos) {
+            city_bits.set(ci);
+        }
+    }
+    let can_embark = state.can_embark_coast(owner);
+    path::exit_distances_on_grid(
+        state.map.width,
+        state.map.height,
+        |i| {
+            (can_embark && state.map.tiles[i].terrain == Terrain::Coast)
+                || state.map.move_cost_at(i).is_some()
+        },
+        |i| open(state.map.hex_at(i)),
+        |i| city_bits.get(i),
     )
 }
 
@@ -327,7 +361,7 @@ pub fn resolve_movement_with_standby(
         paths,
         awaiting_war,
         threats,
-        turn_start,
+        turn_start.map(TurnStart::BTree),
         held,
         standby,
         remember,
@@ -336,30 +370,88 @@ pub fn resolve_movement_with_standby(
     );
 }
 
+type ReservationBucket = ((PlayerId, bool), Vec<(usize, bool)>);
+
+#[derive(Default)]
+struct RoundScratch {
+    movers: Vec<UnitId>,
+    staying: Vec<UnitId>,
+    clearing: Vec<UnitId>,
+    intents: FlatMap<UnitId, Intent>,
+    reservations: Vec<ReservationBucket>,
+    claimants: Vec<(Hex, bool, UnitId)>,
+    fights: Vec<Fight>,
+    attackers: Vec<UnitId>,
+    ok: FlatMap<UnitId, Option<UnitId>>,
+    succeeded: Vec<UnitId>,
+    waiting: Vec<UnitId>,
+    behind_attack: Vec<UnitId>,
+    failed_buf: Vec<UnitId>,
+    civilians: Vec<(Hex, UnitId)>,
+}
+
+impl RoundScratch {
+    fn clear_reservations(&mut self) {
+        for (_, tiles) in &mut self.reservations {
+            tiles.clear();
+        }
+    }
+
+    #[inline]
+    fn reserved_slot_index(&mut self, key: (PlayerId, bool)) -> usize {
+        if let Some(pos) = self.reservations.iter().position(|(k, _)| *k == key) {
+            pos
+        } else {
+            self.reservations.push((key, Vec::new()));
+            self.reservations.len() - 1
+        }
+    }
+}
+
+#[inline]
+fn claimant_slice(
+    claimants: &[(Hex, bool, UnitId)],
+    tile: Hex,
+    military: bool,
+) -> &[(Hex, bool, UnitId)] {
+    let start = claimants.partition_point(|&(h, m, _)| (h, m) < (tile, military));
+    let mut end = start;
+    while end < claimants.len() && claimants[end].0 == tile && claimants[end].1 == military {
+        end += 1;
+    }
+    &claimants[start..end]
+}
+
+#[inline]
+fn has_claimant_group(claimants: &[(Hex, bool, UnitId)], tile: Hex, military: bool) -> bool {
+    let start = claimants.partition_point(|&(h, m, _)| (h, m) < (tile, military));
+    start < claimants.len() && claimants[start].0 == tile && claimants[start].1 == military
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_movement_with_standby_dirty(
     state: &mut GameState,
     paths: &BTreeMap<UnitId, Vec<Hex>>,
     awaiting_war: &BTreeSet<UnitId>,
     threats: &mut super::units::SleepThreats,
-    turn_start: Option<&BTreeMap<UnitId, Hex>>,
+    turn_start: Option<TurnStart<'_>>,
     mut held: Vec<battle::HeldShot>,
     standby: &BTreeMap<UnitId, CityId>,
     remember: bool,
     initial_public_dirty: bool,
     events: &mut Vec<Event>,
 ) {
-    let fallback: BTreeMap<UnitId, Hex>;
+    let fallback: FlatMap<UnitId, Hex>;
     let turn_start = match turn_start {
         Some(ts) => ts,
         None => {
             fallback = state.units.values().map(|u| (u.id, u.pos)).collect();
-            &fallback
+            TurnStart::Flat(&fallback)
         }
     };
     let mut stopped = BTreeSet::new();
     let mut round = 0u64;
-    let mut pursuit = start_pursuits(state, awaiting_war, turn_start, &mut stopped);
+    let mut pursuit = start_pursuits(state, awaiting_war, &turn_start, &mut stopped);
     // A move onto a city of a team declared on this turn holds until War opens its borders.
     for id in awaiting_war {
         if state
@@ -371,7 +463,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
         }
     }
     // Manual moves, including constrained routes: checked for no progress below.
-    let starts: BTreeMap<UnitId, Hex> = state
+    let starts: FlatMap<UnitId, Hex> = state
         .units
         .values()
         .filter(|u| u.goto.is_some_and(|g| g != u.pos) && !paths.contains_key(&u.id))
@@ -385,12 +477,14 @@ pub(crate) fn resolve_movement_with_standby_dirty(
         occ: Occupancy,
         borders: MovementBorderCache,
         routing: RoundRouting,
+        round: RoundScratch,
     }
     thread_local! {
         static SCRATCH: std::cell::RefCell<MovementScratch> = std::cell::RefCell::new(MovementScratch {
             occ: Occupancy::empty(),
             borders: MovementBorderCache::default(),
             routing: RoundRouting::default(),
+            round: RoundScratch::default(),
         });
     }
     SCRATCH.with(|cell| {
@@ -399,6 +493,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
             occ,
             borders,
             routing,
+            round: rs,
         } = &mut *s;
         occ.prepare(&state.map);
         borders.reset_for_turn();
@@ -416,6 +511,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
                 occ,
                 borders,
                 routing,
+                rs,
                 prev_seen.as_ref(),
                 remember,
                 initial_public_dirty,
@@ -645,7 +741,7 @@ fn is_harrying_active(state: &GameState, pursuit: &Pursuit, id: UnitId) -> bool 
 fn start_pursuits(
     state: &mut GameState,
     awaiting_war: &BTreeSet<UnitId>,
-    turn_start: &BTreeMap<UnitId, Hex>,
+    turn_start: &TurnStart<'_>,
     stopped: &mut BTreeSet<UnitId>,
 ) -> Pursuit {
     let mut p = Pursuit::default();
@@ -912,15 +1008,23 @@ pub const MOVE_BLOCKED_STOP_TURNS: u8 = 2;
 /// and returns the unit to its owner's decision cycle instead of waiting silently forever.
 fn stop_blocked_moves(
     state: &mut GameState,
-    starts: &BTreeMap<UnitId, Hex>,
+    starts: &FlatMap<UnitId, Hex>,
     first_event: usize,
     events: &mut Vec<Event>,
 ) {
-    let mut blocked: BTreeMap<UnitId, Hex> = BTreeMap::new();
+    let mut blocked: FlatMap<UnitId, Hex> = FlatMap::new();
     for e in &events[first_event..] {
         if let Event::MoveBlocked { unit, toward, .. } = e {
             blocked.insert(*unit, *toward);
         }
+    }
+    if blocked.is_empty() {
+        for u in state.units.values_mut() {
+            if u.blocked_turns != 0 {
+                u.blocked_turns = 0;
+            }
+        }
+        return;
     }
     let ids: Vec<UnitId> = state.units.keys().copied().collect();
     for id in ids {
@@ -1021,9 +1125,11 @@ fn attacking_in_place(
     state: &GameState,
     occ: &Occupancy,
     movers: &[UnitId],
-) -> (Vec<UnitId>, Vec<UnitId>) {
-    let mut staying = Vec::new();
-    let mut clearing = Vec::new();
+    staying: &mut Vec<UnitId>,
+    clearing: &mut Vec<UnitId>,
+) {
+    staying.clear();
+    clearing.clear();
     for &id in movers {
         let u = &state.units[&id];
         let Some(goto) = u.goto.filter(|g| g.distance(u.pos) == 1) else {
@@ -1048,7 +1154,6 @@ fn attacking_in_place(
             }
         }
     }
-    (staying, clearing)
 }
 
 /// Whether `id`'s melee attack this round is sure to leave its own tile free (issue 892): its
@@ -1465,7 +1570,7 @@ fn next_step(
     state: &mut GameState,
     borders: &mut MovementBorderCache,
     routing: &mut RoundRouting,
-    reserved: &BTreeMap<Hex, bool>,
+    reserved: &[(usize, bool)],
     unit: UnitId,
     goto: Hex,
     harrying: bool,
@@ -1527,15 +1632,22 @@ fn next_step(
     let mut soft_buf = [usize::MAX; 6];
     let mut soft_len = 0usize;
     if !reserved.is_empty() {
+        let mut nb_idxs = [usize::MAX; 6];
+        let mut nb_len = 0usize;
         for nb in pos.neighbors() {
-            if let Some(&pass_through) = reserved.get(&nb)
-                && let Some(ni) = state.map.index(nb)
-            {
+            if let Some(ni) = state.map.index(nb) {
+                nb_idxs[nb_len] = ni;
+                nb_len += 1;
+            }
+        }
+        let nb_slice = &nb_idxs[..nb_len];
+        for &(ti, pass_through) in reserved {
+            if nb_slice.contains(&ti) {
                 if pass_through {
-                    soft_buf[soft_len] = ni;
+                    soft_buf[soft_len] = ti;
                     soft_len += 1;
                 } else {
-                    hard_buf[hard_len] = ni;
+                    hard_buf[hard_len] = ti;
                     hard_len += 1;
                 }
             }
@@ -1734,7 +1846,7 @@ fn next_step(
 /// stands takes the normal path. Order-independent: intents are keyed by unit id.
 fn reserves(
     state: &GameState,
-    intents: &BTreeMap<UnitId, Intent>,
+    intents: &FlatMap<UnitId, Intent>,
     occ: &Occupancy,
     held: &[battle::HeldShot],
 ) -> BTreeMap<Hex, Vec<UnitId>> {
@@ -2085,6 +2197,7 @@ fn movement_round(
     let mut occ = Occupancy::new(&state.map);
     let mut borders = MovementBorderCache::default();
     let mut routing = RoundRouting::default();
+    let mut rs = RoundScratch::default();
     movement_round_cached(
         state,
         round,
@@ -2096,6 +2209,7 @@ fn movement_round(
         &mut occ,
         &mut borders,
         &mut routing,
+        &mut rs,
         None,
         true,
         true,
@@ -2119,6 +2233,7 @@ fn movement_round_cached(
     occ: &mut Occupancy,
     borders: &mut MovementBorderCache,
     routing: &mut RoundRouting,
+    rs: &mut RoundScratch,
     prev_seen: Option<&BTreeMap<TeamId, crate::bitset::BitSet>>,
     remember: bool,
     initial_public_dirty: bool,
@@ -2147,34 +2262,36 @@ fn movement_round_cached(
         }
     }
     // `state.units` iterates in ascending `UnitId` order, so `movers` is sorted.
-    let movers: Vec<UnitId> = state
-        .units
-        .values()
-        .filter(|u| {
-            u.goto.is_some()
-                && !stopped.contains(&u.id)
-                && (u.moves_left > 0 || is_harrying_active(state, pursuit, u.id))
-        })
-        .map(|u| u.id)
-        .collect();
-    if movers.is_empty() {
+    rs.movers.clear();
+    rs.movers.extend(
+        state
+            .units
+            .values()
+            .filter(|u| {
+                u.goto.is_some()
+                    && !stopped.contains(&u.id)
+                    && (u.moves_left > 0 || is_harrying_active(state, pursuit, u.id))
+            })
+            .map(|u| u.id),
+    );
+    if rs.movers.is_empty() {
         return None;
     }
     occ.rebuild(state);
     let at = |h: Hex| occ.at(h);
-    let (staying, clearing) = attacking_in_place(state, occ, &movers);
-    routing.reset(state, occ, &movers, &staying, &clearing);
+    attacking_in_place(state, occ, &rs.movers, &mut rs.staying, &mut rs.clearing);
+    routing.reset(state, occ, &rs.movers, &rs.staying, &rs.clearing);
 
     // 1. Declare.
-    let mut intents: BTreeMap<UnitId, Intent> = BTreeMap::new();
-    let mut reservations: BTreeMap<(PlayerId, bool), BTreeMap<Hex, bool>> = BTreeMap::new();
-    for &id in &movers {
+    rs.intents.clear();
+    rs.clear_reservations();
+    let mut has_attack_intent = false;
+    for mi in 0..rs.movers.len() {
+        let id = rs.movers[mi];
         let harrying = is_harrying_active(state, pursuit, id);
         let u = &state.units[&id];
         let goto = u.goto.expect("mover has a goto");
-        let reserved = reservations
-            .entry((u.owner, is_military(u.kind)))
-            .or_default();
+        let res_slot = rs.reserved_slot_index((u.owner, is_military(u.kind)));
         let route = if let Some(path) = paths.get(&id) {
             // Own traffic can wait for a round without moving. Advance the route cursor
             // by position, not round number, so waiting cannot skip an exploration step.
@@ -2196,7 +2313,15 @@ fn movement_round_cached(
                 })
                 .map(StepRoute::Single)
         } else {
-            next_step(state, borders, routing, reserved, id, goto, harrying)
+            next_step(
+                state,
+                borders,
+                routing,
+                &rs.reservations[res_slot].1,
+                id,
+                goto,
+                harrying,
+            )
         };
         let u = &state.units[&id];
         let Some(mut to) = route.as_ref().and_then(StepRoute::first) else {
@@ -2442,7 +2567,10 @@ fn movement_round_cached(
         } else {
             Step::Move
         };
-        intents.insert(
+        if matches!(step, Step::Attack(_)) {
+            has_attack_intent = true;
+        }
+        rs.intents.insert(
             id,
             Intent {
                 unit: id,
@@ -2466,10 +2594,17 @@ fn movement_round_cached(
                     && target
                         .civilian
                         .is_some_and(|v| hostile(state, u.owner, state.units[&v].owner)));
-        reserved
-            .entry(to)
-            .or_insert(to != goto && (u.moves_left > cost || harrying) && !attacks_from_next);
+        if let Some(to_idx) = state.map.index(to) {
+            let slot = &mut rs.reservations[res_slot].1;
+            if !slot.iter().any(|&(ti, _)| ti == to_idx) {
+                slot.push((
+                    to_idx,
+                    to != goto && (u.moves_left > cost || harrying) && !attacks_from_next,
+                ));
+            }
+        }
     }
+    let intents = &mut rs.intents;
     // A barbarian never enters a tile a Celtic unit steps onto this round: that would be a
     // meeting the barbarians started, and they never fight the Celts.
     if intents.values().any(|i| i.owner.is_barbarian()) {
@@ -2499,18 +2634,20 @@ fn movement_round_cached(
         }
     }
     // Swaps between hostile military units become one meeting.
-    let swaps: Vec<(UnitId, UnitId)> = intents
-        .values()
-        .filter_map(|i| match i.step {
-            Step::Attack(Target::Unit(v)) => intents
-                .get(&v)
-                .filter(|j| j.step == Step::Attack(Target::Unit(i.unit)))
-                .map(|_| (i.unit, v)),
-            _ => None,
-        })
-        .collect();
-    for (a, b) in swaps {
-        intents.get_mut(&a).expect("intent").step = Step::Meet(b);
+    if has_attack_intent {
+        let swaps: Vec<(UnitId, UnitId)> = intents
+            .values()
+            .filter_map(|i| match i.step {
+                Step::Attack(Target::Unit(v)) => intents
+                    .get(&v)
+                    .filter(|j| j.step == Step::Attack(Target::Unit(i.unit)))
+                    .map(|_| (i.unit, v)),
+                _ => None,
+            })
+            .collect();
+        for (a, b) in swaps {
+            intents.get_mut(&a).expect("intent").step = Step::Meet(b);
+        }
     }
 
     // A distant melee attack does not pin a horse that declares a move in the same round.
@@ -2564,7 +2701,11 @@ fn movement_round_cached(
         );
     }
     let mut relief: BTreeMap<Hex, Vec<Intent>> = BTreeMap::new();
-    let reserve_queues = reserves(state, &intents, occ, held);
+    let reserve_queues = if has_attack_intent || !held.is_empty() {
+        reserves(state, intents, occ, held)
+    } else {
+        BTreeMap::new()
+    };
     for id in &standing_by {
         if !reserve_queues.values().flatten().any(|u| u == id) {
             intents.remove(id);
@@ -2621,87 +2762,115 @@ fn movement_round_cached(
     }
 
     // 3. Engagements, all planned from the snapshot.
-    let mut claimants: BTreeMap<(Hex, bool), Vec<UnitId>> = BTreeMap::new();
-    for i in intents.values() {
-        claimants
-            .entry((i.to, i.military))
-            .or_default()
-            .push(i.unit);
+    let claimants = &mut rs.claimants;
+    claimants.clear();
+    claimants.extend(intents.values().map(|i| (i.to, i.military, i.unit)));
+    if claimants.len() > 1 {
+        claimants.sort_by_key(|&(h, m, _)| (h, m));
     }
-    let mut fights: Vec<Fight> = Vec::new();
+    let fights = &mut rs.fights;
+    fights.clear();
     let mut pairs: BTreeSet<(UnitId, UnitId)> = BTreeSet::new();
     // An ungarrisoned zero-HP city cannot fight. A defender-side entrant meets the attackers;
     // attackers arbitrate capture after combat (by force between rival sides) instead of
     // attacking ruins.
-    let contested_ruins: BTreeSet<Hex> = claimants
-        .iter()
-        .filter(|((tile, military), _)| {
-            *military
-                && at(*tile).military.is_none()
-                && at(*tile).city.is_some_and(|c| state.cities[&c].hp == 0)
-        })
-        .map(|((tile, _), _)| *tile)
-        .collect();
-    for i in intents.values() {
-        match i.step {
-            Step::Attack(Target::City(_)) if contested_ruins.contains(&i.to) => {}
-            Step::Attack(t) => fights.push(battle::plan_fight_on(
-                state,
-                i.unit,
-                t,
-                FightKind::Melee,
-                // Caught moving away: a parting hit (G21).
-                matches!(t, Target::Unit(v)
-                    if intents.get(&v).is_some_and(|j| j.step == Step::Move)),
-            )),
-            Step::Meet(v) => {
-                let pair = (i.unit.min(v), i.unit.max(v));
-                if pairs.insert(pair) {
-                    fights.push(battle::plan_fight(
-                        state,
-                        pair.0,
-                        Target::Unit(pair.1),
-                        FightKind::Meeting,
-                    ));
-                }
+    let mut contested_ruins: BTreeSet<Hex> = BTreeSet::new();
+    {
+        let mut gi = 0;
+        while gi < claimants.len() {
+            let (tile, military, _) = claimants[gi];
+            let mut gend = gi + 1;
+            while gend < claimants.len()
+                && claimants[gend].0 == tile
+                && claimants[gend].1 == military
+            {
+                gend += 1;
             }
-            Step::Move => {}
+            if military
+                && at(tile).military.is_none()
+                && at(tile).city.is_some_and(|c| state.cities[&c].hp == 0)
+            {
+                contested_ruins.insert(tile);
+            }
+            gi = gend;
         }
     }
-    for ((tile, military), units) in &claimants {
-        // A lone hostile civilian does not defend its tile. The military claimants
-        // must settle their meeting before the survivor can capture it.
-        if !*military
-            || (at(*tile).military.is_some() || at(*tile).city.is_some())
-                && !contested_ruins.contains(tile)
-        {
-            continue;
-        }
-        // Two rivals both assaulting the city do not fight each other: force decides.
-        let city_owner = at(*tile).city.map(|c| state.cities[&c].owner);
-        for (k, &a) in units.iter().enumerate() {
-            for &b in &units[k + 1..] {
-                let owners = (state.units[&a].owner, state.units[&b].owner);
-                if city_owner
-                    .is_some_and(|c| hostile(state, owners.0, c) && hostile(state, owners.1, c))
-                {
-                    continue;
+    if has_attack_intent {
+        for i in intents.values() {
+            match i.step {
+                Step::Attack(Target::City(_)) if contested_ruins.contains(&i.to) => {}
+                Step::Attack(t) => fights.push(battle::plan_fight_on(
+                    state,
+                    i.unit,
+                    t,
+                    FightKind::Melee,
+                    // Caught moving away: a parting hit (G21).
+                    matches!(t, Target::Unit(v)
+                        if intents.get(&v).is_some_and(|j| j.step == Step::Move)),
+                )),
+                Step::Meet(v) => {
+                    let pair = (i.unit.min(v), i.unit.max(v));
+                    if pairs.insert(pair) {
+                        fights.push(battle::plan_fight(
+                            state,
+                            pair.0,
+                            Target::Unit(pair.1),
+                            FightKind::Meeting,
+                        ));
+                    }
                 }
-                if hostile(state, owners.0, owners.1)
-                    && [a, b].iter().all(|id| {
-                        let u = &state.units[id];
-                        state.unit_in_open_land(u)
-                    })
-                    && pairs.insert((a.min(b), a.max(b)))
-                {
-                    let mut fight = battle::plan_fight(
-                        state,
-                        a.min(b),
-                        Target::Unit(a.max(b)),
-                        FightKind::Meeting,
-                    );
-                    fight.at = *tile;
-                    fights.push(fight);
+                Step::Move => {}
+            }
+        }
+    }
+    {
+        let mut gi = 0;
+        while gi < claimants.len() {
+            let (tile, military, _) = claimants[gi];
+            let mut gend = gi + 1;
+            while gend < claimants.len()
+                && claimants[gend].0 == tile
+                && claimants[gend].1 == military
+            {
+                gend += 1;
+            }
+            let group = &claimants[gi..gend];
+            gi = gend;
+            // A lone hostile civilian does not defend its tile. The military claimants
+            // must settle their meeting before the survivor can capture it.
+            if !military
+                || group.len() < 2
+                || (at(tile).military.is_some() || at(tile).city.is_some())
+                    && !contested_ruins.contains(&tile)
+            {
+                continue;
+            }
+            // Two rivals both assaulting the city do not fight each other: force decides.
+            let city_owner = at(tile).city.map(|c| state.cities[&c].owner);
+            for (k, &(_, _, a)) in group.iter().enumerate() {
+                for &(_, _, b) in &group[k + 1..] {
+                    let owners = (state.units[&a].owner, state.units[&b].owner);
+                    if city_owner
+                        .is_some_and(|c| hostile(state, owners.0, c) && hostile(state, owners.1, c))
+                    {
+                        continue;
+                    }
+                    if hostile(state, owners.0, owners.1)
+                        && [a, b].iter().all(|id| {
+                            let u = &state.units[id];
+                            state.unit_in_open_land(u)
+                        })
+                        && pairs.insert((a.min(b), a.max(b)))
+                    {
+                        let mut fight = battle::plan_fight(
+                            state,
+                            a.min(b),
+                            Target::Unit(a.max(b)),
+                            FightKind::Meeting,
+                        );
+                        fight.at = tile;
+                        fights.push(fight);
+                    }
                 }
             }
         }
@@ -2709,153 +2878,186 @@ fn movement_round_cached(
     // Held shots (Sam, 2026-11-21): once a defender stands on or steps into the fallen city
     // they were aimed at, they strike it now, after it slipped in and before this round's melee
     // (first in the stage, so supporters share them and the melee meets what is left).
-    let mut volleys = Vec::new();
     let mut fired = Vec::new();
-    held.retain(|h| {
-        let Some(city) = state.cities.get(&h.city) else {
-            return false;
-        };
-        let defender = at(city.pos).military.filter(|g| {
-            state
-                .units
-                .get(g)
-                .is_some_and(|g| hostile(state, h.owner, g.owner))
-        });
-        match defender {
-            Some(g) if state.units.contains_key(&h.attacker) => {
-                let mut shot =
-                    battle::plan_fight(state, h.attacker, Target::Unit(g), FightKind::Ranged);
-                shot.at = city.pos;
-                volleys.push(shot);
-                fired.push(*h);
-                false
+    if !held.is_empty() {
+        let mut volleys = Vec::new();
+        held.retain(|h| {
+            let Some(city) = state.cities.get(&h.city) else {
+                return false;
+            };
+            let defender = at(city.pos).military.filter(|g| {
+                state
+                    .units
+                    .get(g)
+                    .is_some_and(|g| hostile(state, h.owner, g.owner))
+            });
+            match defender {
+                Some(g) if state.units.contains_key(&h.attacker) => {
+                    let mut shot =
+                        battle::plan_fight(state, h.attacker, Target::Unit(g), FightKind::Ranged);
+                    shot.at = city.pos;
+                    volleys.push(shot);
+                    fired.push(*h);
+                    false
+                }
+                _ => state.units.contains_key(&h.attacker),
             }
-            _ => state.units.contains_key(&h.attacker),
+        });
+        if !volleys.is_empty() {
+            volleys.append(fights);
+            *fights = volleys;
         }
-    });
-    if !volleys.is_empty() {
-        volleys.append(&mut fights);
-        fights = volleys;
     }
-    for f in &fights {
+    let attackers = &mut rs.attackers;
+    attackers.clear();
+    for f in fights.iter() {
         if let Target::Unit(d) = f.target {
-            for (pursuer, prey) in [(f.attacker, d), (d, f.attacker)] {
-                if pursuit.chasing.get(&pursuer).is_some_and(|c| c.0 == prey) {
-                    pursuit.fought.insert(pursuer, f.at);
+            if !pursuit.chasing.is_empty() {
+                for (pursuer, prey) in [(f.attacker, d), (d, f.attacker)] {
+                    if pursuit.chasing.get(&pursuer).is_some_and(|c| c.0 == prey) {
+                        pursuit.fought.insert(pursuer, f.at);
+                    }
                 }
             }
-            if pursuit.screening.get(&f.attacker) == Some(&d) {
+            if !pursuit.screening.is_empty() && pursuit.screening.get(&f.attacker) == Some(&d) {
                 pursuit.fought_escort.insert(f.attacker);
             }
         }
-    }
-    let mut attackers: BTreeSet<UnitId> = BTreeSet::new();
-    for f in &fights {
-        attackers.insert(f.attacker);
+        attackers.push(f.attacker);
         if let (FightKind::Meeting, Target::Unit(d)) = (f.kind, f.target) {
-            attackers.insert(d);
+            attackers.push(d);
         }
     }
+    if attackers.len() > 1 {
+        attackers.sort_unstable();
+        attackers.dedup();
+    }
+    let is_attacker = |id: UnitId| attackers.binary_search(&id).is_ok();
 
     // Rival assaults: each claimant's and shooter's force, from the snapshot.
     let mut forces: BTreeMap<Hex, BTreeMap<UnitId, i32>> = BTreeMap::new();
-    for ((tile, military), units) in &claimants {
-        let Some(c) = at(*tile).city else { continue };
-        let city_owner = state.cities[&c].owner;
-        let owner = |u: &UnitId| state.units[u].owner;
-        if !*military
-            || !units.iter().all(|u| hostile(state, owner(u), city_owner))
-            || units
-                .iter()
-                .all(|a| units.iter().all(|b| state.same_team(owner(a), owner(b))))
-        {
-            continue;
-        }
-        let mut force: BTreeMap<UnitId, i32> = units
-            .iter()
-            .map(|u| (*u, battle::city_force(state, *u, c, false)))
-            .collect();
-        for h in held.iter().chain(&fired).filter(|h| h.city == c) {
-            if hostile(state, h.owner, city_owner) && !force.contains_key(&h.attacker) {
-                force.insert(h.attacker, battle::city_force(state, h.attacker, c, true));
-            }
-        }
-        for e in events.iter() {
-            if let Event::Battle {
-                attacker: crate::events::Attacker::Unit(a),
-                attacker_owner,
-                at: hit,
-                ranged: true,
-                ..
-            } = e
-                && hit == tile
-                && state.units.contains_key(a)
-                && hostile(state, *attacker_owner, city_owner)
-                && !force.contains_key(a)
+    {
+        let mut gi = 0;
+        while gi < claimants.len() {
+            let (tile, military, _) = claimants[gi];
+            let mut gend = gi + 1;
+            while gend < claimants.len()
+                && claimants[gend].0 == tile
+                && claimants[gend].1 == military
             {
-                force.insert(*a, battle::city_force(state, *a, c, true));
+                gend += 1;
             }
+            let group = &claimants[gi..gend];
+            gi = gend;
+            if !military || group.len() < 2 {
+                continue;
+            }
+            let Some(c) = at(tile).city else { continue };
+            let city_owner = state.cities[&c].owner;
+            let owner = |u: &UnitId| state.units[u].owner;
+            if !group
+                .iter()
+                .all(|&(_, _, u)| hostile(state, owner(&u), city_owner))
+                || group.iter().all(|&(_, _, a)| {
+                    group
+                        .iter()
+                        .all(|&(_, _, b)| state.same_team(owner(&a), owner(&b)))
+                })
+            {
+                continue;
+            }
+            let mut force: BTreeMap<UnitId, i32> = group
+                .iter()
+                .map(|&(_, _, u)| (u, battle::city_force(state, u, c, false)))
+                .collect();
+            for h in held.iter().chain(&fired).filter(|h| h.city == c) {
+                if hostile(state, h.owner, city_owner) && !force.contains_key(&h.attacker) {
+                    force.insert(h.attacker, battle::city_force(state, h.attacker, c, true));
+                }
+            }
+            for e in events.iter() {
+                if let Event::Battle {
+                    attacker: crate::events::Attacker::Unit(a),
+                    attacker_owner,
+                    at: hit,
+                    ranged: true,
+                    ..
+                } = e
+                    && *hit == tile
+                    && state.units.contains_key(a)
+                    && hostile(state, *attacker_owner, city_owner)
+                    && !force.contains_key(a)
+                {
+                    force.insert(*a, battle::city_force(state, *a, c, true));
+                }
+            }
+            forces.insert(tile, force);
         }
-        forces.insert(*tile, force);
     }
 
     // 4. Damage, all at once. A garrison stepping out of its city is not reached by overflow.
-    let leaving: BTreeSet<UnitId> = intents
-        .values()
-        .filter(|i| i.step == Step::Move)
-        .chain(relief.values().flatten())
-        .map(|i| i.unit)
-        .collect();
-    // Supporters share what gets past the city's HP from where they stand (designer,
-    // 2026-11-15); the healthiest one left enters as garrison afterwards if the garrison fell.
-    let relief_cities: BTreeMap<CityId, Vec<UnitId>> = relief
-        .iter()
-        .map(|(tile, queue)| {
-            (
-                occ.at(*tile).city.expect("relief steps into a city"),
-                queue.iter().map(|i| i.unit).collect(),
-            )
-        })
-        .collect();
-    let chain = battle::carried_damage(state, &fights, &leaving, &relief_cities);
+    if !fights.is_empty() {
+        let leaving: BTreeSet<UnitId> = intents
+            .values()
+            .filter(|i| i.step == Step::Move)
+            .chain(relief.values().flatten())
+            .map(|i| i.unit)
+            .collect();
+        // Supporters share what gets past the city's HP from where they stand (designer,
+        // 2026-11-15); the healthiest one left enters as garrison afterwards if the garrison fell.
+        let relief_cities: BTreeMap<CityId, Vec<UnitId>> = relief
+            .iter()
+            .map(|(tile, queue)| {
+                (
+                    occ.at(*tile).city.expect("relief steps into a city"),
+                    queue.iter().map(|i| i.unit).collect(),
+                )
+            })
+            .collect();
+        let chain = battle::carried_damage(state, fights, &leaving, &relief_cities);
+        battle::apply_movement_fights_mut(state, fights, &chain, events);
+    }
     let at = |h: Hex| occ.at(h);
-    battle::apply_movement_fights_mut(state, &mut fights, &chain, events);
     // One attack per order (G18, rules 121): every surviving unit that attacked (including
     // meeting participants and assaults on an ungarrisoned 0-HP city) ends its order after
     // movement completes and returns to the order queue, whether or not its target survived
     // or the attacker advanced.
-    pursuit.engaged.extend(
-        attackers
-            .iter()
-            .copied()
-            .chain(
-                intents
-                    .values()
-                    .filter(|i| matches!(i.step, Step::Attack(_)))
-                    .map(|i| i.unit),
-            )
-            .filter(|u| state.units.contains_key(u)),
-    );
-    for id in &attackers {
-        if let Some(u) = state.units.get_mut(id) {
+    if !attackers.is_empty() || has_attack_intent {
+        pursuit.engaged.extend(
+            attackers
+                .iter()
+                .copied()
+                .chain(
+                    intents
+                        .values()
+                        .filter(|i| matches!(i.step, Step::Attack(_)))
+                        .map(|i| i.unit),
+                )
+                .filter(|u| state.units.contains_key(u)),
+        );
+    }
+    for &id in attackers.iter() {
+        if let Some(u) = state.units.get_mut(&id) {
             u.moves_left = 0;
             u.fortify = 0;
-            stopped.insert(*id);
+            stopped.insert(id);
         }
     }
 
     // 5-6. Who advances.
     let alive = |s: &GameState, id: UnitId| s.units.contains_key(&id);
     let alive_claimants = |s: &GameState, to: Hex, military: bool| -> Vec<UnitId> {
-        claimants
-            .get(&(to, military))
-            .map(|v| v.iter().copied().filter(|u| alive(s, *u)).collect())
-            .unwrap_or_default()
+        claimant_slice(claimants, to, military)
+            .iter()
+            .map(|&(_, _, u)| u)
+            .filter(|&u| alive(s, u))
+            .collect()
     };
     let mut reasons: BTreeMap<UnitId, String> = BTreeMap::new();
     // Units whose step waited on a friend's attack that did not clear its tile (issue 892): they
     // stay put and ask for orders, never improvising another way round.
-    let mut behind_attack: BTreeSet<UnitId> = BTreeSet::new();
+    let behind_attack = &mut rs.behind_attack;
+    behind_attack.clear();
     // Each supported city's new garrison: the supporter alive that can soak the most
     // (`battle::soak`, ties to the lowest id), unless the garrison stayed and lived; it enters once a surviving garrison steps
     // out. Supporters rejoin the advance pass, but never as claimants: they neither block nor
@@ -2895,89 +3097,121 @@ fn movement_round_cached(
     // approach tile so neither allocation order nor player seat can break an HP tie.
     let mut team_captors = BTreeMap::new();
     let mut decided: BTreeMap<UnitId, String> = BTreeMap::new();
-    for (tile, military) in claimants.keys() {
-        let mut rivals = alive_claimants(state, *tile, *military);
-        if !*military
-            || rivals.is_empty()
-            || holders.contains_key(tile)
-            || !at(*tile).city.is_some_and(|c| {
-                state.cities[&c].hp == 0
-                    && hostile(state, state.units[&rivals[0]].owner, state.cities[&c].owner)
-            })
-        {
-            continue;
-        }
-        if rivals
-            .iter()
-            .any(|r| !state.same_team(state.units[&rivals[0]].owner, state.units[r].owner))
-        {
-            // Rival teams, at war with each other or not: the one with the most force walks in
-            // (user, 2026-11-11, Lucerne; 2026-11-14, Tara).
-            // A claimant on the city owner's side keeps the old contest.
-            let Some(force) = forces.get(tile) else {
-                continue;
-            };
-            let (winners, reasons) = settle_by_force(state, *tile, force, &rivals, &pinned);
-            decided.extend(reasons);
-            if winners.is_empty() {
+    {
+        let mut gi = 0;
+        while gi < claimants.len() {
+            let (tile, military, _) = claimants[gi];
+            let mut gend = gi + 1;
+            while gend < claimants.len()
+                && claimants[gend].0 == tile
+                && claimants[gend].1 == military
+            {
+                gend += 1;
+            }
+            let group = &claimants[gi..gend];
+            gi = gend;
+            if !military || holders.contains_key(&tile) {
                 continue;
             }
-            rivals = winners;
-        }
-        // If this very stage broke the city and killed its garrison, the strongest
-        // surviving melee participant in the combined assault takes it.
-        if at(*tile)
-            .military
-            .is_some_and(|g| !state.units.contains_key(&g))
-        {
-            let chosen = fights
+            let Some(c) = at(tile).city else { continue };
+            if state.cities[&c].hp != 0 {
+                continue;
+            }
+            let mut rivals: Vec<UnitId> = group
                 .iter()
-                .filter(|f| {
-                    f.kind == FightKind::Melee
-                        && f.at == *tile
-                        && matches!(f.target, Target::City(_))
-                        && state.units.contains_key(&f.attacker)
-                        && !pinned.contains(&f.attacker)
-                        && rivals.contains(&f.attacker)
-                        && data::attacks_in_melee(state.units[&f.attacker].kind)
-                })
-                .max_by_key(|f| (f.attacker_strength.total, std::cmp::Reverse(f.attacker)))
-                .map(|f| f.attacker);
-            if let Some(chosen) = chosen {
-                team_captors.insert(*tile, chosen);
+                .map(|&(_, _, u)| u)
+                .filter(|&u| alive(state, u))
+                .collect();
+            if rivals.is_empty()
+                || !hostile(state, state.units[&rivals[0]].owner, state.cities[&c].owner)
+            {
                 continue;
             }
-        }
-        // Otherwise the healthiest eligible unit takes it; among equally healthy units the
-        // strongest (meeting strength, promotions included), then the lowest unit id (rules 103;
-        // before, a seeded draw).
-        let chosen = rivals
-            .into_iter()
-            .filter(|r| !pinned.contains(r) && data::attacks_in_melee(state.units[r].kind))
-            .max_by_key(|r| {
-                let u = &state.units[r];
-                (u.hp, contest_strength(state, u), std::cmp::Reverse(*r))
-            });
-        if let Some(chosen) = chosen {
-            team_captors.insert(*tile, chosen);
+            if rivals
+                .iter()
+                .any(|r| !state.same_team(state.units[&rivals[0]].owner, state.units[r].owner))
+            {
+                // Rival teams, at war with each other or not: the one with the most force walks in
+                // (user, 2026-11-11, Lucerne; 2026-11-14, Tara).
+                // A claimant on the city owner's side keeps the old contest.
+                let Some(force) = forces.get(&tile) else {
+                    continue;
+                };
+                let (winners, reasons) = settle_by_force(state, tile, force, &rivals, &pinned);
+                decided.extend(reasons);
+                if winners.is_empty() {
+                    continue;
+                }
+                rivals = winners;
+            }
+            // If this very stage broke the city and killed its garrison, the strongest
+            // surviving melee participant in the combined assault takes it.
+            if at(tile)
+                .military
+                .is_some_and(|g| !state.units.contains_key(&g))
+            {
+                let chosen = fights
+                    .iter()
+                    .filter(|f| {
+                        f.kind == FightKind::Melee
+                            && f.at == tile
+                            && matches!(f.target, Target::City(_))
+                            && state.units.contains_key(&f.attacker)
+                            && !pinned.contains(&f.attacker)
+                            && rivals.contains(&f.attacker)
+                            && data::attacks_in_melee(state.units[&f.attacker].kind)
+                    })
+                    .max_by_key(|f| (f.attacker_strength.total, std::cmp::Reverse(f.attacker)))
+                    .map(|f| f.attacker);
+                if let Some(chosen) = chosen {
+                    team_captors.insert(tile, chosen);
+                    continue;
+                }
+            }
+            // Otherwise the healthiest eligible unit takes it; among equally healthy units the
+            // strongest (meeting strength, promotions included), then the lowest unit id (rules 103;
+            // before, a seeded draw).
+            let chosen = rivals
+                .into_iter()
+                .filter(|r| !pinned.contains(r) && data::attacks_in_melee(state.units[r].kind))
+                .max_by_key(|r| {
+                    let u = &state.units[r];
+                    (u.hp, contest_strength(state, u), std::cmp::Reverse(*r))
+                });
+            if let Some(chosen) = chosen {
+                team_captors.insert(tile, chosen);
+            }
         }
     }
     // Units of teams not at war contesting one tile: the strongest side moves in, the others
     // stay put; nobody attacks (Sam, 2026-11-22).
     let mut peaceful: BTreeMap<Hex, Vec<UnitId>> = BTreeMap::new();
-    for ((tile, military), units) in &claimants {
-        if at(*tile).city.is_some()
-            || holders.contains_key(tile)
-            || (units.len() < 2 && !claimants.contains_key(&(*tile, !*military)))
-        {
-            continue;
+    {
+        let mut gi = 0;
+        while gi < claimants.len() {
+            let (tile, military, _) = claimants[gi];
+            let mut gend = gi + 1;
+            while gend < claimants.len()
+                && claimants[gend].0 == tile
+                && claimants[gend].1 == military
+            {
+                gend += 1;
+            }
+            let group = &claimants[gi..gend];
+            gi = gend;
+            if at(tile).city.is_some()
+                || holders.contains_key(&tile)
+                || (group.len() < 2 && !has_claimant_group(claimants, tile, !military))
+            {
+                continue;
+            }
+            peaceful.entry(tile).or_default().extend(
+                group
+                    .iter()
+                    .map(|&(_, _, u)| u)
+                    .filter(|u| alive(state, *u) && !decided.contains_key(u)),
+            );
         }
-        peaceful.entry(*tile).or_default().extend(
-            units
-                .iter()
-                .copied()
-                .filter(|u| alive(state, *u) && !decided.contains_key(u)),
-        );
     }
     let mut outmatched: BTreeSet<UnitId> = BTreeSet::new();
     for (tile, units) in &peaceful {
@@ -2988,13 +3222,17 @@ fn movement_round_cached(
         outmatched.extend(lost.keys().copied());
         decided.extend(lost);
     }
-    let mut waiting = BTreeSet::new();
-    let mut succeeded: BTreeSet<UnitId> = BTreeSet::new();
+    let waiting = &mut rs.waiting;
+    waiting.clear();
+    let succeeded = &mut rs.succeeded;
+    succeeded.clear();
     let mut captures_city: BTreeMap<UnitId, CityId> = BTreeMap::new();
     let mut loots: BTreeMap<UnitId, CityId> = BTreeMap::new();
     let has_civilian_intents = intents
         .values()
         .any(|i| !i.military && alive(state, i.unit));
+    let ok = &mut rs.ok;
+    let failed_buf = &mut rs.failed_buf;
     for military in [true, false] {
         if !military && !has_civilian_intents {
             continue;
@@ -3005,7 +3243,7 @@ fn movement_round_cached(
         } else {
             let mut m: BTreeMap<Hex, Vec<(UnitId, PlayerId)>> = BTreeMap::new();
             for u in state.units.values().filter(|u| is_military(u.kind)) {
-                let pos = if succeeded.contains(&u.id) {
+                let pos = if succeeded.binary_search(&u.id).is_ok() {
                     intents[&u.id].to
                 } else {
                     u.pos
@@ -3015,12 +3253,12 @@ fn movement_round_cached(
             m
         };
         // Candidate -> the friendly unit it depends on leaving its target.
-        let mut ok: BTreeMap<UnitId, Option<UnitId>> = BTreeMap::new();
+        ok.clear();
         for i in intents.values().filter(|i| i.military == military) {
             if !alive(state, i.unit) {
                 continue;
             }
-            if pinned.contains(&i.unit) {
+            if !pinned.is_empty() && pinned.contains(&i.unit) {
                 reasons.insert(i.unit, "pinned by an enemy attack".into());
                 continue;
             }
@@ -3039,12 +3277,12 @@ fn movement_round_cached(
                         !state.same_team(i.owner, j.owner) && !hostile(state, i.owner, j.owner)
                     })
             };
-            let neutral_rival = claimants
-                .get(&(i.to, true))
-                .is_some_and(|g| g.iter().copied().any(is_neutral_other))
-                || claimants
-                    .get(&(i.to, false))
-                    .is_some_and(|g| g.iter().copied().any(is_neutral_other))
+            let neutral_rival = claimant_slice(claimants, i.to, true)
+                .iter()
+                .any(|&(_, _, ju)| is_neutral_other(ju))
+                || claimant_slice(claimants, i.to, false)
+                    .iter()
+                    .any(|&(_, _, ju)| is_neutral_other(ju))
                 || (!relief.is_empty()
                     && relief
                         .get(&i.to)
@@ -3077,35 +3315,40 @@ fn movement_round_cached(
                     reasons.insert(i.unit, CITY_REINFORCED.into());
                     continue;
                 }
-            } else if relief_units.contains(&i.unit) {
+            } else if !relief_units.is_empty() && relief_units.contains(&i.unit) {
                 reasons.insert(i.unit, CITY_HELD.into());
                 continue;
             }
-            let mut rivals = alive_claimants(state, i.to, military);
-            rivals.retain(|r| !outmatched.contains(r));
-            if rivals.len() > 1 {
-                if team_captors.contains_key(&i.to) {
-                    // Wait until dependencies resolve before choosing the city captor.
-                } else if rivals.iter().all(|r| state.units[r].owner == i.owner) {
-                    if rivals.iter().copied().find(|r| !pinned.contains(r)) != Some(i.unit) {
-                        waiting.insert(i.unit);
-                        reasons.insert(i.unit, "waiting for another of your units".into());
+            let group = claimant_slice(claimants, i.to, military);
+            if group.len() > 1 {
+                let mut rivals = alive_claimants(state, i.to, military);
+                if !outmatched.is_empty() {
+                    rivals.retain(|r| !outmatched.contains(r));
+                }
+                if rivals.len() > 1 {
+                    if team_captors.contains_key(&i.to) {
+                        // Wait until dependencies resolve before choosing the city captor.
+                    } else if rivals.iter().all(|r| state.units[r].owner == i.owner) {
+                        if rivals.iter().copied().find(|r| !pinned.contains(r)) != Some(i.unit) {
+                            waiting.push(i.unit);
+                            reasons.insert(i.unit, "waiting for another of your units".into());
+                            continue;
+                        }
+                    } else {
+                        let friendly = rivals
+                            .iter()
+                            .all(|r| !hostile(state, i.owner, state.units[r].owner));
+                        reasons.insert(
+                            i.unit,
+                            if friendly {
+                                "bounced: friendly units contested the tile"
+                            } else {
+                                "contested by an enemy"
+                            }
+                            .into(),
+                        );
                         continue;
                     }
-                } else {
-                    let friendly = rivals
-                        .iter()
-                        .all(|r| !hostile(state, i.owner, state.units[r].owner));
-                    reasons.insert(
-                        i.unit,
-                        if friendly {
-                            "bounced: friendly units contested the tile"
-                        } else {
-                            "contested by an enemy"
-                        }
-                        .into(),
-                    );
-                    continue;
                 }
             }
             let o = at(i.to);
@@ -3164,23 +3407,25 @@ fn movement_round_cached(
         }
         // Failures propagate along dependency links; cycles of candidates all succeed.
         loop {
-            let failed: Vec<UnitId> = ok
-                .iter()
-                .filter(|(_, dep)| dep.is_some_and(|d| !ok.contains_key(&d)))
-                .map(|(u, _)| *u)
-                .collect();
-            if failed.is_empty() {
+            failed_buf.clear();
+            for (&u, &dep) in ok.iter() {
+                if dep.is_some_and(|d| !ok.contains_key(&d)) {
+                    failed_buf.push(u);
+                }
+            }
+            if failed_buf.is_empty() {
                 break;
             }
-            for u in failed {
+            for &u in failed_buf.iter() {
                 let dep = ok.remove(&u).flatten().expect("failed on a dependency");
-                if attackers.contains(&dep) {
-                    behind_attack.insert(u);
+                let atk = is_attacker(dep);
+                if atk {
+                    behind_attack.push(u);
                 }
-                reasons.insert(u, stayed_reason(state, dep, attackers.contains(&dep)));
+                reasons.insert(u, stayed_reason(state, dep, atk));
             }
         }
-        if military {
+        if military && !team_captors.is_empty() {
             // Select only among claimants whose path to the city actually clears.
             // If the preferred captor's dependency failed, another eligible teammate
             // takes the city in this same round.
@@ -3207,43 +3452,45 @@ fn movement_round_cached(
             }
             // A follower of a claimant removed above must also stay behind.
             loop {
-                let failed: Vec<_> = ok
-                    .iter()
-                    .filter(|(_, dep)| dep.is_some_and(|d| !ok.contains_key(&d)))
-                    .map(|(u, _)| *u)
-                    .collect();
-                if failed.is_empty() {
+                failed_buf.clear();
+                for (&u, &dep) in ok.iter() {
+                    if dep.is_some_and(|d| !ok.contains_key(&d)) {
+                        failed_buf.push(u);
+                    }
+                }
+                if failed_buf.is_empty() {
                     break;
                 }
-                for u in failed {
+                for &u in failed_buf.iter() {
                     let dep = ok.remove(&u).flatten().expect("failed on a dependency");
                     captures_city.remove(&u);
-                    if attackers.contains(&dep) {
-                        behind_attack.insert(u);
+                    let atk = is_attacker(dep);
+                    if atk {
+                        behind_attack.push(u);
                     }
-                    reasons.insert(u, stayed_reason(state, dep, attackers.contains(&dep)));
+                    reasons.insert(u, stayed_reason(state, dep, atk));
                 }
             }
         }
         succeeded.extend(ok.keys().copied());
     }
-    for c in captures_city.keys().copied().collect::<Vec<_>>() {
-        if !succeeded.contains(&c) {
-            captures_city.remove(&c);
-        }
+    if has_civilian_intents && succeeded.len() > 1 {
+        succeeded.sort_unstable();
+    }
+    let has_succeeded = |id: UnitId| succeeded.binary_search(&id).is_ok();
+    if !captures_city.is_empty() {
+        captures_city.retain(|c, _| has_succeeded(*c));
     }
 
     // 7. Apply: moves, captures, ruins, stops.
-    for id in &succeeded {
-        let i = intents[id];
-        if pursuit.harrying.contains(id) {
-            pursuit
-                .harrying_visited
-                .entry(*id)
-                .or_default()
-                .insert(i.to);
+    let mut any_mil_succeeded = false;
+    for &id in succeeded.iter() {
+        let i = intents[&id];
+        any_mil_succeeded |= i.military;
+        if !pursuit.harrying.is_empty() && pursuit.harrying.contains(&id) {
+            pursuit.harrying_visited.entry(id).or_default().insert(i.to);
         }
-        let u = state.units.get_mut(id).expect("advancing unit is alive");
+        let u = state.units.get_mut(&id).expect("advancing unit is alive");
         u.pos = i.to;
         if let Some(k) = u.path.iter().position(|h| *h == i.to) {
             // A hop across friends lands several tiles along the confirmed route.
@@ -3252,7 +3499,7 @@ fn movement_round_cached(
             u.path.clear();
             u.path_stop_on_block = false;
         }
-        u.moves_left = if attackers.contains(id) {
+        u.moves_left = if is_attacker(id) {
             0
         } else {
             (u.moves_left - i.cost).max(0)
@@ -3263,16 +3510,17 @@ fn movement_round_cached(
             u.goto = None;
         }
         events.push(Event::UnitMoved {
-            unit: *id,
+            unit: id,
             owner: i.owner,
             from: i.from,
             to: i.to,
         });
-        if relief_units.contains(id)
+        if !relief_units.is_empty()
+            && relief_units.contains(&id)
             && let Some(city) = at(i.to).city
         {
             events.push(Event::CityReinforced {
-                unit: *id,
+                unit: id,
                 owner: i.owner,
                 unit_kind: u.kind,
                 city,
@@ -3302,69 +3550,72 @@ fn movement_round_cached(
         }
     }
     // A barbarian at a fallen capital's gates loots it (one loot per city and turn).
-    let mut looted = BTreeSet::new();
-    for (unit, city) in &loots {
-        if state.units.contains_key(unit)
-            && state.cities.get(city).is_some_and(|c| c.hp == 0)
-            && looted.insert(*city)
-        {
-            super::barbarians::loot_city(state, *city, *unit, events);
+    if !loots.is_empty() {
+        let mut looted = BTreeSet::new();
+        for (unit, city) in &loots {
+            if state.units.contains_key(unit)
+                && state.cities.get(city).is_some_and(|c| c.hp == 0)
+                && looted.insert(*city)
+            {
+                super::barbarians::loot_city(state, *city, *unit, events);
+            }
         }
     }
     // Hostile civilians left under an arriving military unit are captured.
-    let mut civilians_by_pos: BTreeMap<Hex, Vec<UnitId>> = BTreeMap::new();
-    for c in state.units.values() {
-        if !is_military(c.kind) {
-            civilians_by_pos.entry(c.pos).or_default().push(c.id);
+    if any_mil_succeeded {
+        let civilians = &mut rs.civilians;
+        civilians.clear();
+        for c in state.units.values() {
+            if !is_military(c.kind) {
+                civilians.push((c.pos, c.id));
+            }
         }
-    }
-    if !civilians_by_pos.is_empty() {
-        for id in &succeeded {
-            let i = intents[id];
-            if !i.military || !state.units.contains_key(id) {
-                continue;
-            }
-            let Some(here) = civilians_by_pos.get(&i.to) else {
-                continue;
-            };
-            let captives: Vec<UnitId> = here
-                .iter()
-                .copied()
-                .filter(|c| {
-                    state
-                        .units
-                        .get(c)
-                        .is_some_and(|cu| hostile(state, i.owner, cu.owner))
-                })
-                .collect();
-            if !captives.is_empty() {
-                state.units.get_mut(id).expect("captor").moves_left = 0;
-                stopped.insert(*id);
-            }
-            for c in captives {
-                let cu = state.units.get_mut(&c).expect("captive");
-                let from = cu.owner;
-                cu.owner = i.owner;
-                cu.moves_left = 0;
-                cu.goto = None;
-                cu.path.clear();
-                cu.path_stop_on_block = false;
-                cu.standing_order = None;
-                cu.fortify = 0;
-                stopped.insert(c);
-                events.push(Event::SettlerCaptured {
-                    unit: c,
-                    from,
-                    to: i.owner,
-                    at: i.to,
-                });
+        if !civilians.is_empty() {
+            for &id in succeeded.iter() {
+                let i = intents[&id];
+                if !i.military || !state.units.contains_key(&id) {
+                    continue;
+                }
+                let captives: Vec<UnitId> = civilians
+                    .iter()
+                    .filter(|&&(pos, _)| pos == i.to)
+                    .map(|&(_, c)| c)
+                    .filter(|c| {
+                        state
+                            .units
+                            .get(c)
+                            .is_some_and(|cu| hostile(state, i.owner, cu.owner))
+                    })
+                    .collect();
+                if !captives.is_empty() {
+                    state.units.get_mut(&id).expect("captor").moves_left = 0;
+                    stopped.insert(id);
+                }
+                for c in captives {
+                    let cu = state.units.get_mut(&c).expect("captive");
+                    let from = cu.owner;
+                    cu.owner = i.owner;
+                    cu.moves_left = 0;
+                    cu.goto = None;
+                    cu.path.clear();
+                    cu.path_stop_on_block = false;
+                    cu.standing_order = None;
+                    cu.fortify = 0;
+                    stopped.insert(c);
+                    events.push(Event::SettlerCaptured {
+                        unit: c,
+                        from,
+                        to: i.owner,
+                        at: i.to,
+                    });
+                }
             }
         }
     }
     let events_before_ruins = events.len();
-    for id in &succeeded {
-        if state.units.contains_key(id) {
-            explore_ruin(state, *id, events);
+    for &id in succeeded.iter() {
+        if state.units.contains_key(&id) {
+            explore_ruin(state, id, events);
         }
     }
     let map_changed = !captures_city.is_empty() || events.len() != events_before_ruins;
@@ -3373,22 +3624,23 @@ fn movement_round_cached(
     }
     let mut bounces: BTreeMap<Hex, Vec<UnitId>> = BTreeMap::new();
     for i in intents.values() {
-        if succeeded.contains(&i.unit) {
+        if has_succeeded(i.unit) {
             continue;
         }
-        if waiting.contains(&i.unit)
+        if !waiting.is_empty()
+            && waiting.contains(&i.unit)
             && succeeded.iter().any(|id| intents[id].owner == i.owner)
-            && !attackers.contains(&i.unit)
+            && !is_attacker(i.unit)
         {
             continue;
         }
         stopped.insert(i.unit);
         // A standby unit had no move of its own: staying beside its city is not a blocked move.
-        if standing_by.contains(&i.unit) {
+        if !standing_by.is_empty() && standing_by.contains(&i.unit) {
             continue;
         }
         if !state.units.contains_key(&i.unit)
-            || (attackers.contains(&i.unit)
+            || (is_attacker(i.unit)
                 && !reasons
                     .get(&i.unit)
                     .is_some_and(|r| reported_after_a_fight(r)))
@@ -3399,7 +3651,7 @@ fn movement_round_cached(
         if u.path_stop_on_block {
             u.needs_orders = true;
         }
-        if behind_attack.contains(&i.unit) {
+        if !behind_attack.is_empty() && behind_attack.contains(&i.unit) {
             u.goto = None;
             u.path.clear();
             u.path_stop_on_block = false;

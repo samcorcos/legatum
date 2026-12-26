@@ -313,8 +313,7 @@ struct PeopleCardPage: View {
                 SlideIn(from: reduceMotion ? 0 : way) {
                     PeopleBanner(faction: people.id, fades: true, ratio: short ? 2 : 1.25)
                 }
-                // The name sits in the painting's fade.
-                .padding(.bottom, -14)
+                .padding(.bottom, 6)
                 heading(short: short)
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)

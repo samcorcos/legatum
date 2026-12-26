@@ -64,14 +64,14 @@ fn countdown_left(view: &PlayerView) -> i32 {
 
 /// What holding the vow earns from here: 2 VP for the turns left after the countdown, more when
 /// it takes the team to the VP target with time to hold it, nothing when the game ends first.
-pub(crate) fn sakoku_gain(view: &PlayerView, open_end: bool) -> i32 {
+pub(crate) fn sakoku_gain(view: &PlayerView) -> i32 {
     let Some(s) = &view.actions.sakoku else {
         return 0;
     };
     let points = legatum_core::goals::spec(Faction::India).vp as i32;
     // Wide arithmetic: a huge turn limit must not overflow.
     let start = i64::from(view.turn) + i64::from(countdown_left(view));
-    let held_for = i64::from(last_turn(view, open_end)) - start;
+    let held_for = i64::from(last_turn(view)) - start;
     if held_for <= 0 {
         return 0;
     }
@@ -87,13 +87,13 @@ pub(crate) fn sakoku_gain(view: &PlayerView, open_end: bool) -> i32 {
         };
         crosses = base < target
             && base + points as u32 >= target
-            && start + i64::from(hold_turns(view)) <= i64::from(last_turn(view, open_end));
+            && start + i64::from(hold_turns(view)) <= i64::from(last_turn(view));
         if crosses {
             gain += CROSSES_TARGET;
         }
     }
     // Taken, the vow is kept to its end; not yet taken, it waits for the race or the late game.
-    if s.closed || crosses || is_late(view, SAKOKU_LATE_PERCENT, open_end) {
+    if s.closed || crosses || is_late(view, SAKOKU_LATE_PERCENT) {
         gain
     } else {
         0
@@ -186,27 +186,27 @@ pub(crate) fn sakoku_costs(view: &PlayerView) -> SakokuCosts {
 
 /// Whether India closes the country now: the vow earns more than it costs, nothing blocks it,
 /// and the game isn't nearly over.
-pub(crate) fn sakoku_close_now(view: &PlayerView, open_end: bool) -> bool {
+pub(crate) fn sakoku_close_now(view: &PlayerView) -> bool {
     let Some(s) = &view.actions.sakoku else {
         return false;
     };
-    if s.closed || s.blocker.is_some() || is_late(view, 92, open_end) {
+    if s.closed || s.blocker.is_some() || is_late(view, 92) {
         return false;
     }
-    let gain = sakoku_gain(view, open_end);
+    let gain = sakoku_gain(view);
     gain > 0 && gain > sakoku_costs(view).total()
 }
 
 /// Whether India reopens the country now: the costs of staying closed beat what the vow still
 /// earns by a clear margin (a winning war it blocks, an army it can't ally against).
-pub(crate) fn sakoku_reopen_now(view: &PlayerView, open_end: bool) -> bool {
+pub(crate) fn sakoku_reopen_now(view: &PlayerView) -> bool {
     let Some(s) = &view.actions.sakoku else {
         return false;
     };
     if !s.closed {
         return false;
     }
-    let keep = sakoku_gain(view, open_end);
+    let keep = sakoku_gain(view);
     let margin = if s.holding {
         2 * REOPEN_MARGIN
     } else {
@@ -314,12 +314,7 @@ mod tests {
         let mut quiet = vec![Order::SkipUnit {
             unit: legatum_core::UnitId(1),
         }];
-        crate::goal_actions::with_goal_actions(
-            &v,
-            &mut quiet,
-            true,
-            &crate::DecisionParams::default(),
-        );
+        crate::goal_actions::with_goal_actions(&v, &mut quiet, &crate::DecisionParams::default());
         assert!(quiet.contains(&close), "{quiet:?}");
         for rider in [
             Order::ProposeTreaty {
@@ -338,7 +333,6 @@ mod tests {
             crate::goal_actions::with_goal_actions(
                 &v,
                 &mut orders,
-                true,
                 &crate::DecisionParams::default(),
             );
             assert_eq!(orders, vec![rider], "the vow waits");
@@ -351,12 +345,7 @@ mod tests {
             gold_per_turn: 0,
             resources: Vec::new(),
         }];
-        crate::goal_actions::with_goal_actions(
-            &v,
-            &mut peace,
-            true,
-            &crate::DecisionParams::default(),
-        );
+        crate::goal_actions::with_goal_actions(&v, &mut peace, &crate::DecisionParams::default());
         assert!(peace.contains(&close));
     }
 

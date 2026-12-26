@@ -6,7 +6,7 @@
 // in one tap over the Cities list (#2131).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { setMapSeed } from './mapSeed';
@@ -112,10 +112,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
 
   for (const kind of ['attack', 'approach'] as const) test(`the World map medallion and key say a city's alarm (${kind})`, async ({ page }, info) => {
     test.setTimeout(120_000);
-    await seedGame(page, coreFixture(siegeFixture(kind === 'attack' ? { fresh: true } : { approach: true }).fixture), { turn: 2 });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).tap();
-    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+    await openGame(page, coreFixture(siegeFixture(kind === 'attack' ? { fresh: true } : { approach: true }).fixture), {  turn: 2 , phone: true, waitTurn: false, waitLoaded: false });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     // The plate and the city tray say it in the key's words, and the plate shows the city's whole name.
     const plate = page.getByTestId('mobile-alarm'), said = plate.locator('.m-alarm-text');

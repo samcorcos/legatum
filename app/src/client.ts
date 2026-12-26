@@ -55,6 +55,8 @@ export interface GameClient {
   readonly kind: 'wasm' | 'remote';
   /** True when heavy AI planning, turn resolution, and save serialization run in a background Web Worker. */
   readonly usesWorker?: boolean;
+  /** True when the background Web Worker already holds the current turn's state (no main-thread save sync needed). */
+  readonly workerSynced?: boolean;
   /**
    * Load a turn the Worker resolved into this thread's engine now. Without it the first question of the turn (an order
    * to check, a forecast) loads it, about 20 ms late in a game.
@@ -110,8 +112,8 @@ export interface GameClient {
    * is called. Local engine only.
    */
   planAhead?(): number;
-  /** Off-main-thread AI planning step (falls back to `planAhead()` when no Worker is available). */
-  planAheadAsync?(): Promise<number>;
+  /** Off-main-thread AI planning step. Returns `null` when no Worker is available so callers can schedule main-thread idle planning instead. */
+  planAheadAsync?(): Promise<number | null>;
   /**
    * Off-main-thread turn resolution + save + next views serialization.
    * Falls back to synchronous execution when no Worker is available.

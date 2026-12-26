@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { useGame } from '../../src/store';
 import type { Hex } from '../../src/types';
 import { test, expect } from '../fixtures';
+import { seedGame } from '../autosave';
 import { auditLayout, auditOverlaySlots, visibleTextBlocks, type LayoutIssue } from '../layoutAudit';
 import { auditBlocks } from '../../src/test/textArtifacts';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -129,13 +130,7 @@ export async function expectDockWhole(page: Page) {
 }
 
 export async function loadFixture(page: Page, game: string, turn: number, hints = false) {
-  await page.addInitScript(({ game, turn, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: hints, seen: [] }));
-  }, { game, turn, hints });
+  await seedGame(page, game, { turn, hints });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   // WebKit can spend several seconds compiling WASM and painting a large saved game on the box.
@@ -237,14 +232,38 @@ export async function openReport(page: Page) {
   await page.addLocatorHandler(page.getByTestId('peace-talks'),
     (talks) => talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined), { noWaitAfter: true });
   const report = page.getByRole('complementary', { name: 'Turn report' });
+  const talks = page.getByTestId('peace-talks');
+  const fightSkip = page.getByTestId('fight-strip').locator('.fight-strip-skip');
+  const activeStory = page.locator('.moment-lane .moment-card, .moment-lane .era-takeover, .moment-lane .moment-film, .moment-lane[data-settling="true"], .moment-lane > .sr-only[role=status]:not(:empty)');
+  const dismissPeaceTalks = async () => {
+    if (!await talks.isVisible()) return false;
+    await talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined);
+    return true;
+  };
   await expect.poll(async () => {
-    const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
-    // With no story up, the report opens from its button in This Turn.
-    const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
-    if (await open.isVisible()) await open.click();
-    else if (await lastTurn.isVisible()) await lastTurn.click();
-    return report.isVisible();
-  }).toBe(true);
+    // On turns with combat and diplomacy, the sequence is fight playback -> first contact -> report with further story
+    // cards -> Peace Talks opening on top of the visible report once the story finishes. Dismiss Peace Talks so the report
+    // is unobstructed.
+    if (await dismissPeaceTalks()) return false;
+    // Live combat playback holds the turn's story and report back (#2097 Part 2); skip it so multi-fight turns open promptly.
+    if (await fightSkip.isVisible()) {
+      await fightSkip.click({ timeout: 2_000 }).catch(() => undefined);
+      return false;
+    }
+    if (!await report.isVisible()) {
+      const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
+      // With no story up, the report opens from its button in This Turn.
+      const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
+      if (await open.isVisible()) await open.click({ timeout: 2_000 }).catch(() => undefined);
+      else if (await lastTurn.isVisible()) await lastTurn.click({ timeout: 2_000 }).catch(() => undefined);
+      return false;
+    }
+    // Wait for any remaining story/moment cards to settle so deferred Peace Talks can open and be dismissed before returning.
+    if (await activeStory.count() > 0) return false;
+    return !await talks.isVisible() && await report.isVisible();
+  }, { timeout: 20_000 }).toBe(true);
+  await expect(talks).toHaveCount(0);
+  await expect(report).toBeVisible();
   // Opening the report used to scroll the app root (.game was overflow:hidden), which shifted the whole HUD up
   // 78 px in the 21g shot at 1440x900. .game is overflow:clip now, so it can never scroll; this guards it.
   expect(await page.evaluate(() => [...document.querySelectorAll('.game')].map((el) => el.scrollTop))).toEqual([0]);

@@ -4,11 +4,11 @@ Refs #2353. The 3D map is now a tabletop: `plans/tabletop.md` is its plan. This 
 
 ## Checks for the first integration
 
-- Start a generated game and continue an existing late-game save in separate browser contexts. Visit without the test flag first. Verify the browser requests no optional renderer code or textures.
-- With the internal test enabled, keep the existing map mounted through startup. Check panning, zoom, unit and city selection, a queued order, forecast, playback and a turn in both views. Compare picks and overlay targets at the same camera and viewport.
+- Start a generated game and continue an existing late-game save in separate browser contexts. Visit without choosing 3D first. Verify the browser requests no optional renderer code or textures.
+- With 3D chosen, keep the existing map mounted through startup. Check panning, zoom, unit and city selection, a queued order, forecast, playback and a turn in both views. Compare picks and overlay targets at the same camera and viewport.
 - Switch repeatedly, including during loading. Change seat and verify that old units, shadows and territory disappear before another frame. Check unseen and remembered tiles separately.
 - Force import failure, unavailable WebGPU and device loss. The same game must keep responding in 2D. Check the built app under the hosted content security policy.
-- Keep one map input. Review each new map feature for shared draw data and equivalent interaction. Art and timing checks on the playable map are required before exposure.
+- Keep one map input. Review each new map feature for shared draw data and equivalent interaction. Art and timing checks on the playable map are required for each new feature.
 
 ## Reproduce locally
 
@@ -20,9 +20,10 @@ For the dev server, run `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `sc
 
 The models are in `assets/tabletop/`, one folder a pack. `scripts/build-map-web.sh --stage` copies them to `app/public/map-gpu/board/`, where the page asks for them; an ordinary build deletes that folder. A model that isn't there, or hasn't arrived yet, is replaced by its 2D painting standing on the board: towns, wonders, land works and units. The woods are painted once their models have failed to load. A model that fails to load is asked for again after 2, 8, 30 and 120 seconds, and whenever the browser comes back online or the page is shown again.
 
-## Keeping 3D out of what players get
+## Which builds hold it
 
 - The table (`board`, `view`) and the rest of the renderer's 3D code sit behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
+- The live site holds it: `LEGATUM_WEB_MAP: 1` in `.github/workflows/deploy-web.yml`. With 0 there, the next deploy's newest version has 2D alone; open tabs and the earlier builds the site still serves keep 3D. The page asks for nothing of 3D until the player chooses it.
 - `scripts/build-web.sh` leaves 3D out unless `LEGATUM_WEB_MAP=1`, and stops if a site built without it holds any 3D file. In such a build the setting, the saved choice and `?map3d=1` do nothing.
 - `tools/release/app-dist.sh` always builds the installed apps without it. Phones never offer it.
 - `scripts/build-map-web.sh` records digests of the engine and the 3D map together, and the web build refuses a missing or mixed pair. Vite names both renderer files by content, so an open tab keeps the pair it was built with.

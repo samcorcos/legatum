@@ -3,6 +3,7 @@
 use legatum_core::kind_set::KindSet;
 use legatum_core::orders::Action;
 use legatum_core::{Faction, Order, PlayerView, TechId, UnitId, data};
+use std::collections::BTreeSet;
 
 const BROADCAST_LATE_PERCENT: u32 = 85;
 const RETIRE_LATE_PERCENT: u32 = 55;
@@ -16,28 +17,18 @@ pub(crate) fn hold_turns(_view: &PlayerView) -> u32 {
 }
 
 /// Whether a victory hold started on this turn finishes by `last_turn`.
-pub(crate) fn hold_fits_limit(view: &PlayerView, open_end: bool) -> bool {
-    view.turn.saturating_add(hold_turns(view).saturating_sub(1)) <= last_turn(view, open_end)
+pub(crate) fn hold_fits_limit(view: &PlayerView) -> bool {
+    view.turn.saturating_add(hold_turns(view).saturating_sub(1)) <= last_turn(view)
 }
 
-/// The game's last turn (`u32::MAX` when `open_end` has no turn limit).
-pub(crate) fn last_turn(view: &PlayerView, open_end: bool) -> u32 {
-    view.turn_limit.unwrap_or_else(|| {
-        if open_end {
-            u32::MAX
-        } else {
-            data::EXPECTED_GAME_TURNS.max(view.turn + data::EXPECTED_GAME_TURNS / 10)
-        }
-    })
+/// The game's last turn (`u32::MAX` when there is no turn limit).
+pub(crate) fn last_turn(view: &PlayerView) -> u32 {
+    view.turn_limit.unwrap_or(u32::MAX)
 }
 
 /// Whether `percent` of the game is gone.
-pub(crate) fn is_late(view: &PlayerView, percent: u32, open_end: bool) -> bool {
-    let length = if open_end {
-        view.turn_limit.unwrap_or(data::EXPECTED_GAME_TURNS)
-    } else {
-        last_turn(view, false)
-    };
+pub(crate) fn is_late(view: &PlayerView, percent: u32) -> bool {
+    let length = view.turn_limit.unwrap_or(data::EXPECTED_GAME_TURNS);
     u64::from(view.turn) * 100 >= u64::from(length) * u64::from(percent)
 }
 
@@ -50,22 +41,16 @@ pub(crate) fn standing(view: &PlayerView) -> Option<(u32, u32)> {
 }
 
 /// Whether taking `vp_after` crosses the target with enough turns to hold, or the game is late.
-pub(crate) fn rite_pays(
-    view: &PlayerView,
-    vp_after: u32,
-    late_percent: u32,
-    open_end: bool,
-) -> bool {
+pub(crate) fn rite_pays(view: &PlayerView, vp_after: u32, late_percent: u32) -> bool {
     let Some((vp, target)) = standing(view) else {
         return false;
     };
     if vp_after <= vp {
         return false;
     }
-    let crosses = vp < target
-        && vp_after >= target
-        && view.turn + hold_turns(view) <= last_turn(view, open_end);
-    crosses || is_late(view, late_percent, open_end)
+    let crosses =
+        vp < target && vp_after >= target && view.turn + hold_turns(view) <= last_turn(view);
+    crosses || is_late(view, late_percent)
 }
 
 /// An enemy army next to one of our cities makes a lasting sacrifice unsafe.
@@ -99,7 +84,7 @@ fn cities_under_threat(view: &PlayerView, shrinks: impl Fn(legatum_core::CityId)
 }
 
 /// Whether the Aztecs kindle the New Fire now.
-fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pending_vp: u32) -> bool {
+fn swarm_now(view: &PlayerView, closer: bool, hard: bool, pending_vp: u32) -> bool {
     let Some(swarm) = &view.actions.swarm else {
         return false;
     };
@@ -112,9 +97,8 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     let points = legatum_core::goals::spec_for(legatum_core::goals::GoalRule::Swarm).vp;
     let projected_vp = vp + if hard { pending_vp } else { 0 };
     let net = projected_vp + points;
-    let starts_hold = projected_vp < target
-        && net >= target
-        && view.turn + hold_turns(view) <= last_turn(view, open_end);
+    let starts_hold =
+        projected_vp < target && net >= target && view.turn + hold_turns(view) <= last_turn(view);
     let threatened = if closer && starts_hold {
         cities_under_threat(view, |id| {
             swarm.cities.iter().any(|c| c.city == id && c.lost > 0)
@@ -122,14 +106,14 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     } else {
         city_under_threat(view)
     };
-    if points == 0 || (threatened && !is_late(view, 95, open_end)) {
+    if points == 0 || (threatened && !is_late(view, 95)) {
         return false;
     }
-    starts_hold || is_late(view, if hard { 85 } else { 75 }, open_end)
+    starts_hold || is_late(view, if hard { 85 } else { 75 })
 }
 
 /// Whether Russia enacts Scorched Earth now (+2 permanent VP).
-fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+fn scorched_earth_now(view: &PlayerView, hard: bool) -> bool {
     let Some(se) = &view.actions.scorched_earth else {
         return false;
     };
@@ -139,8 +123,8 @@ fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
     let net = vp + legatum_core::goals::spec_for(legatum_core::goals::GoalRule::ScorchedEarth).vp;
     se.blocker.is_none()
         && net > vp
-        && ((hard && net >= target) || !city_under_threat(view) || is_late(view, 95, open_end))
-        && rite_pays(view, net, if hard { 92 } else { 78 }, open_end)
+        && ((hard && net >= target) || !city_under_threat(view) || is_late(view, 95))
+        && rite_pays(view, net, if hard { 92 } else { 78 })
 }
 
 /// Instant VP from any `Action::PayAgeCard` already queued on this turn (excludes
@@ -179,7 +163,7 @@ pub(crate) fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) ->
 }
 
 /// Whether Athens broadcasts now (`pending_vp`: instant VP from a same-turn queued Age card).
-fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool) -> bool {
+fn broadcast_now(view: &PlayerView, pending_vp: u32, hard: bool) -> bool {
     let Some(b) = &view.actions.broadcast else {
         return false;
     };
@@ -191,55 +175,58 @@ fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool)
     };
     let projected_vp = vp + pending_vp;
     if projected_vp >= target {
-        return is_late(view, BROADCAST_LATE_PERCENT, open_end);
+        return is_late(view, BROADCAST_LATE_PERCENT);
     }
     let gain = legatum_core::goals::spec(Faction::Athens).vp;
     if hard {
         let crosses = vp < target && projected_vp + gain >= target;
-        return (crosses && hold_fits_limit(view, open_end))
-            || is_late(view, BROADCAST_LATE_PERCENT, open_end);
+        return (crosses && hold_fits_limit(view)) || is_late(view, BROADCAST_LATE_PERCENT);
     }
-    rite_pays(view, projected_vp + gain, BROADCAST_LATE_PERCENT, open_end)
+    rite_pays(view, projected_vp + gain, BROADCAST_LATE_PERCENT)
 }
 
 /// Sparta's retirement window: +2 VP reaches target with time to hold, or late game
 /// (Hard Sparta gathers/retires once within 1 VP of target or from turn 165).
-pub(crate) fn retire_window(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+pub(crate) fn retire_window(view: &PlayerView, hard: bool) -> bool {
     let Some((vp, target)) = view.actions.retire.as_ref().and_then(|_| standing(view)) else {
         return false;
     };
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    (hard && (net + 1 >= target || view.turn >= 165))
-        || rite_pays(view, net, RETIRE_LATE_PERCENT, open_end)
+    (hard && (net + 1 >= target || view.turn >= 165)) || rite_pays(view, net, RETIRE_LATE_PERCENT)
 }
 
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
-/// unless Hard Sparta's retirement immediately reaches the victory target).
-fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
+/// unless Hard Sparta's retirement immediately reaches the victory target). Units in
+/// `protected_units` are never retired.
+fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId>) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
     };
     let need = usize::from(r.target.saturating_sub(r.retired));
-    let mut ready: Vec<(u8, i32, UnitId)> = r
-        .veterans
-        .iter()
-        .filter(|v| v.blocker.is_none())
-        .filter_map(|v| {
-            let u = view.units.iter().find(|u| u.id == v.unit)?;
-            Some((v.level, u.hp, v.unit))
-        })
-        .collect();
+    let mut eligible_total = 0usize;
+    let mut ready: Vec<(u8, i32, UnitId)> = Vec::new();
+    for v in &r.veterans {
+        if protected_units.contains(&v.unit) {
+            continue;
+        }
+        eligible_total += 1;
+        if v.blocker.is_none()
+            && let Some(u) = view.units.iter().find(|u| u.id == v.unit)
+        {
+            ready.push((v.level, u.hp, v.unit));
+        }
+    }
     let Some((vp, target)) = standing(view) else {
         return Vec::new();
     };
     // One veteran per Agoge city: retire as they arrive once enough exist to finish.
-    if need == 0 || ready.is_empty() || r.veterans.len() < need {
+    if need == 0 || ready.is_empty() || eligible_total < need {
         return Vec::new();
     }
     ready.sort();
     let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    if net <= vp || !retire_window(view, open_end, hard) {
+    if net <= vp || !retire_window(view, hard) {
         return Vec::new();
     }
     // A retired veteran leaves his city; one it can't spare stays while an army is at the gate.
@@ -255,11 +242,7 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
             })
         })
     });
-    if empties_a_city
-        && city_under_threat(view)
-        && !(hard && net >= target)
-        && !is_late(view, 95, open_end)
-    {
+    if empties_a_city && city_under_threat(view) && !(hard && net >= target) && !is_late(view, 95) {
         return Vec::new();
     }
     chosen
@@ -268,7 +251,6 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
 /// Celts' Raise the Warbands window: +2 VP reaches the target with time to hold, or late game.
 pub(crate) fn wild_window(
     view: &PlayerView,
-    open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
     pending_vp: u32,
@@ -286,23 +268,22 @@ pub(crate) fn wild_window(
         return false;
     }
     let time_to_hold = if hard {
-        hold_fits_limit(view, open_end)
+        hold_fits_limit(view)
     } else {
-        view.turn + hold_turns(view) <= last_turn(view, open_end)
+        view.turn + hold_turns(view) <= last_turn(view)
     };
     if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
     {
         let slack = if hard { 0 } else { WILD_PLAYBOOK_SLACK };
         return (base + gain + slack >= target && time_to_hold)
-            || is_late(view, decisions.celts_wild_late as u32, open_end);
+            || is_late(view, decisions.celts_wild_late as u32);
     }
-    (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT, open_end)
+    (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT)
 }
 
 /// Celts call Wild once expansion is done (founding later breaks the goal until next call).
 fn wild_now(
     view: &PlayerView,
-    open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
     pending_vp: u32,
@@ -313,7 +294,7 @@ fn wild_now(
     if view.faction_of(view.me) != Faction::Celts
         || w.blocker.is_some()
         || w.with_camp >= w.cities
-        || !wild_window(view, open_end, decisions, hard, pending_vp)
+        || !wild_window(view, decisions, hard, pending_vp)
     {
         return false;
     }
@@ -323,7 +304,7 @@ fn wild_now(
     }
     // A call that can't give every city a camp would only add raiders: wait until each has room.
     (w.sites.len() as i32) >= w.cities
-        && (is_late(view, WILD_EXPANSION_PERCENT, open_end) || expansion_done(view))
+        && (is_late(view, WILD_EXPANSION_PERCENT) || expansion_done(view))
 }
 
 fn expansion_done(view: &PlayerView) -> bool {
@@ -410,20 +391,20 @@ fn vow_rides_with_diplomacy(view: &PlayerView, orders: &[Order]) -> bool {
 pub fn with_goal_actions(
     view: &PlayerView,
     orders: &mut Vec<Order>,
-    open_end: bool,
     decisions: &crate::DecisionParams,
 ) {
-    with_goal_actions_for_difficulty(view, orders, open_end, decisions, false);
+    with_goal_actions_for_difficulty(view, orders, decisions, false, &BTreeSet::new());
 }
 
 /// Like `with_goal_actions`, applying Hard-only goal guardrails (such as Hard Egypt's Royal
-/// Tomb readiness checks) when `hard` is true while leaving Easy/Normal unchanged.
+/// Tomb readiness checks) when `hard` is true while leaving Easy/Normal unchanged, and skipping
+/// any unit in `protected_units` (e.g. Sparta's `RetireVeteran`).
 pub fn with_goal_actions_for_difficulty(
     view: &PlayerView,
     orders: &mut Vec<Order>,
-    open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
+    protected_units: &BTreeSet<UnitId>,
 ) {
     let pending_card_vp = if hard
         && matches!(
@@ -434,7 +415,7 @@ pub fn with_goal_actions_for_difficulty(
     } else {
         0
     };
-    let actions = goal_actions_inner(view, open_end, decisions, hard, pending_card_vp);
+    let actions = goal_actions_inner(view, decisions, hard, pending_card_vp, protected_units);
     let conflict = vow_rides_with_diplomacy(view, orders);
     orders.extend(actions.into_iter().filter(|o| {
         !(conflict
@@ -451,22 +432,22 @@ pub fn with_goal_actions_for_difficulty(
 #[cfg(test)]
 pub fn goal_actions(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d, false, 0)
+    goal_actions_inner(view, &d, false, 0, &BTreeSet::new())
 }
 
 /// The goal actions a Hard brain orders this turn, from the view alone.
 #[cfg(test)]
 pub fn goal_actions_hard(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d, true, 0)
+    goal_actions_inner(view, &d, true, 0, &BTreeSet::new())
 }
 
 fn goal_actions_inner(
     view: &PlayerView,
-    open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
     pending_card_vp: u32,
+    protected_units: &BTreeSet<UnitId>,
 ) -> Vec<Order> {
     let mut out = Vec::new();
     let mut push = |action| out.push(Order::Action { action });
@@ -486,28 +467,28 @@ fn goal_actions_inner(
     // Gene `aztecs_playbook` bit 2: the New Fire as the closer.
     let closer = view.faction_of(view.me) == Faction::Aztecs
         && decisions.aztecs_playbook & crate::production::AZTEC_CLOSER != 0;
-    if swarm_now(view, open_end, closer, hard, pending_card_vp) {
+    if swarm_now(view, closer, hard, pending_card_vp) {
         push(Action::Swarm);
     }
-    if crate::goal_sakoku::sakoku_close_now(view, open_end) {
+    if crate::goal_sakoku::sakoku_close_now(view) {
         push(Action::Sakoku { close: true });
-    } else if crate::goal_sakoku::sakoku_reopen_now(view, open_end) {
+    } else if crate::goal_sakoku::sakoku_reopen_now(view) {
         push(Action::Sakoku { close: false });
     }
-    if broadcast_now(view, open_end, pending_card_vp, hard) {
+    if broadcast_now(view, pending_card_vp, hard) {
         push(Action::Broadcast);
     }
-    for unit in retire_units(view, open_end, hard) {
+    for unit in retire_units(view, hard, protected_units) {
         push(Action::RetireVeteran { unit });
     }
-    if wild_now(view, open_end, decisions, hard, pending_card_vp) {
+    if wild_now(view, decisions, hard, pending_card_vp) {
         push(Action::CallTheWild);
     }
-    if scorched_earth_now(view, open_end, hard) {
+    if scorched_earth_now(view, hard) {
         push(Action::ScorchedEarth);
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).
-    if let Some(action) = crate::goal_tomb::tomb_action(view, open_end, hard) {
+    if let Some(action) = crate::goal_tomb::tomb_action(view, hard) {
         push(action);
     }
     out
@@ -623,7 +604,7 @@ mod tests {
             ..Default::default()
         };
         let closer = |v: &PlayerView| {
-            goal_actions_inner(v, false, &decisions, false, 0).contains(&Order::Action {
+            goal_actions_inner(v, &decisions, false, 0, &BTreeSet::new()).contains(&Order::Action {
                 action: Action::Swarm,
             })
         };
@@ -674,11 +655,11 @@ mod tests {
         assert!(swarms_hard(&aztecs(70, 18, 20)));
         // Queued instant Age cards: skip New Fire early when cards alone reach the target, fire
         // when New Fire is needed to close, and keep the late-game 85% window open.
-        assert!(!swarm_now(&aztecs(70, 18, 20), true, false, true, 2));
-        assert!(swarm_now(&aztecs(70, 16, 20), true, false, true, 2));
+        assert!(!swarm_now(&aztecs(70, 18, 20), false, true, 2));
+        assert!(swarm_now(&aztecs(70, 16, 20), false, true, 2));
         let mut t255_card = aztecs(255, 18, 20);
         t255_card.turn_limit = None;
-        assert!(swarm_now(&t255_card, true, false, true, 2));
+        assert!(swarm_now(&t255_card, false, true, 2));
     }
 
     #[test]

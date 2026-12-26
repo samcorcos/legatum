@@ -11,6 +11,7 @@ import type {
 export interface WorkerWasmGame {
   view(p: number): string;
   player_city_fire_snapshot?(player: number): string;
+  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
   observer_view?(): string;
   end_turn(humanOrdersJson: string): string;
   plan_ahead?(): number;
@@ -120,6 +121,25 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           const parsedFinished = (() => {
             try { return Boolean((JSON.parse(resultJson) as { finished?: boolean }).finished); } catch { return false; }
           })();
+          let gameReportsJson: (string | null)[] | undefined;
+          let neutralGameReportJson: string | null | undefined;
+          if (parsedFinished && typeof g.player_game_report === 'function') {
+            const reportPlayers = args.observerView ? [0] : args.viewsFor;
+            gameReportsJson = reportPlayers.map((p) => {
+              try {
+                const raw = g.player_game_report!(p, false, true);
+                return raw && raw !== 'null' ? raw : null;
+              } catch {
+                return null;
+              }
+            });
+            try {
+              const raw = g.player_game_report(reportPlayers[0] ?? 0, true, true);
+              neutralGameReportJson = raw && raw !== 'null' ? raw : null;
+            } catch {
+              neutralGameReportJson = null;
+            }
+          }
           let archiveJson: string | null = null;
           let publicArchiveJson: string | null = null;
           if (args.includeArchive || parsedFinished) {
@@ -138,6 +158,8 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
             saveError,
             viewsJson,
             cityFireJson: args.observerView ? undefined : cityFireJson,
+            gameReportsJson,
+            neutralGameReportJson,
             archiveJson,
             publicArchiveJson,
           };

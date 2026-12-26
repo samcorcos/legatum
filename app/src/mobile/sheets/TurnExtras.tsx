@@ -94,7 +94,7 @@ export function seatLine(row: SeatRow, view: PlayerView): string {
 }
 
 /** What the second tap on a seat's action does, said on the row while it is armed. */
-const seatArmedLine = (row: SeatRow) => row.canOpen ? `Tap Open seat again: another device can take ${row.name}'s seat` : `Tap Remove again to take ${row.name} out of the game`;
+const seatArmedLine = (row: SeatRow) => row.canOpen ? `Tap Open seat again: another player can take ${row.name}'s seat` : `Tap Remove again to take ${row.name} out of the game`;
 
 /** One seat. The host's Open seat or Remove is asked by a second tap: the first arms it and the row says what the second does. */
 function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; disabled: boolean; onDo: () => void }) {

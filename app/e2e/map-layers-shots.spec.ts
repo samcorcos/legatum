@@ -3,7 +3,8 @@
 // resources beside the capital, the Yields overlay on, at several zooms, 1000x600 and 1440x900. Judge: walls ring the
 // town (far wall behind, near wall in front), and no yield, medallion, bonus pill or painting sits on a town.
 import type { Page } from '@playwright/test';
-import { expect, test } from './devServer';
+import { test } from './devServer';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -62,16 +63,7 @@ function scene(crowded = false) {
 }
 
 async function open(page: Page, game: string, yields: boolean) {
-  await page.addInitScript(({ game, yields }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    localStorage.setItem('legatum.map-overlays.v1', JSON.stringify({ yields }));
-  }, { game, yields });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await openGame(page, game, { turn: 12, storage: { 'legatum.map-overlays.v1': JSON.stringify({ yields }) }, fonts: true });
 }
 
 async function frame(page: Page, at: Hex, zoom: number, width: number) {

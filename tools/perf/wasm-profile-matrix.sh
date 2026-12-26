@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Compare Cargo opt levels and Binaryen passes on the same four replayed games.
-# Run on the box: tools/cloud/remote.sh . --with-uncommitted --artifact out -- bash tools/perf/wasm-profile-matrix.sh
+# Compare Cargo opt levels and Binaryen passes on the same four replayed games:
+#   bash tools/perf/wasm-profile-matrix.sh
 set -euo pipefail
 mkdir -p out
 tools/sim/build-slot.sh -- cargo build --release -p legatum-wasm --example turn_profile > out/wasm-matrix-native-build.log 2>&1

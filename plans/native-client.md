@@ -219,15 +219,15 @@ own finds and eras under Your empire), and leaves moves out. A long row is cut t
 phone (`ReportLine::short`, after `turnRows.ts::short`, in the same parity test); a line that shows a health change or
 opens with a unit's own name stays whole. The rest opens under the row, with Show on map if it has a place. Three more
 differences from the web's phone (UI review of #2378): a siege is told once, by the city's "was attacked" line without
-its battles, or by the capture if the city fell; a city of yours at 0 health leads War; and every victory line that
+its battles, or by the capture if the city fell; a city of yours or a teammate's at 0 health leads War (yours first); and every victory line that
 names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
 report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
-your cities at 0 health, the first two whatever their length, then a victory hold or the game's end, which always
+your and your teammates' cities at 0 health (yours first), the first two whatever their length, then a victory hold or the game's end, which always
 show, then the report's other major news, any offer to you included, then its routine news (your cities' own shots,
 and goal steps that win or lose no VP, are routine): four at most (more only if the lines that always show run past
 that), fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
-lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
-a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
+other lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games; a
+teammate's besieged city is listed under their name and leads War and the summary when at 0 health); any sign of how many lines the summary left out; short rows
 without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
 turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
 an objective or victory close).
@@ -596,7 +596,7 @@ switch and Turn times stay until native is the default.
 
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
 native screens" job of a pull request labelled `screens` (every pull request until 2026-12-23); UI reviewers judge those pictures (`mobile/README.md`). Every new native page
-adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the goal plate, other pages without a `TourPage` line, and pages the
+adds its line there. Not yet: the game menu, content below the fold on pages with no scrolled picture, larger text sizes, the goal plate, other pages without a `TourPage` line, and pages the
 saved games cannot reach.
 
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
@@ -681,8 +681,9 @@ selected Settler (or a Roman veteran that can found) brings Settle by itself, un
 it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
 ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
 (`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
-the key (the five bands) stays on a slip above the medallions; the unit tray and a campaign member's card carry a
-one-line key instead. Aiming an aircraft hides the sites until the aim is put away; the lens stays on.
+the key (the five bands) stays on a slip above the medallions; every foot surface that leaves the sites on screen
+(unit tray, campaign card, campaign offer, promotion chooser, forecast strip and look cards) carries a one-line key
+instead. Aiming an aircraft hides the sites until the aim is put away; the lens stays on.
 Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
 the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
 CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your

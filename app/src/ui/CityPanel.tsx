@@ -1,4 +1,4 @@
-import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -154,23 +154,24 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const setTerritoryOpen = (open: boolean) => setTerritory({ open, claimHover: territory.claimHover });
   const setClaimHover = (claimHover: boolean) => setTerritory({ claimHover });
   useEffect(() => () => { const s = useGame.getState(); if (s.territory.open || s.territory.claimHover) s.set({ territory: { open: false, claimHover: false } }); }, []);
+  const contactView = useMemo(() => withDeclaredWars(view, orders, errors), [view, orders, errors]);
   const owner = view.players.find((p) => p.id === city.owner);
   /** The faction whose own names its buildings wear; unknown for an empire you have not met (`unmetTeam`). */
-  const shownFaction = unmetPlayer(view, city.owner) ? undefined : owner?.faction;
+  const shownFaction = unmetPlayer(contactView, city.owner) ? undefined : owner?.faction;
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const airHeld = useGame((s) => s.airHeld[view.me]);
   const selection = useGame((s) => s.selection);
   const acceptedOrders = orders.filter((_, i) => !errors.some((e) => e.index === i));
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
-  const fire = city.visible ? cityFireStatus(view, city) : null;
+  const fire = city.visible ? cityFireStatus(contactView, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
-  const reader = observerActive ? unseated(view) : view;
+  const reader = observerActive ? unseated(view) : contactView;
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
-  const bounty = captureBounty(view, city);
+  const bounty = captureBounty(contactView, city);
   const col = playerInk(city.owner);
   const d = city.detail;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -253,7 +254,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const replacedLine = replacementKickerLine(view, city);
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'the unknown';
   const kickerLabel = !observerActive && city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
-    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
+    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(contactView, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
   // cards never hides what the city makes (the 1000x600 laptop opened an idle city with the yields scrolled away).
   const headWith = (yieldsRow?: ReactNode) => (
@@ -1302,12 +1303,31 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const note = bankOf(item) > 0 ? `${ofCost(bankOf(item), item)} kept` : null;
                 const underAttack = !!d.walls_blocked && isWallsWork(item);
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
+                const unavail = !queued && !nthWalls ? unavailable.find((u) => sameItem(u.item, item)) : undefined;
+                const noTurns = tombStopped ? { label: 'waits for the tomb', title: 'Egypt’s Royal Tomb stops every city’s build while it is under way.' }
+                  : unavail ? {
+                    label: unavail.prerequisite_building && queue.slice(0, i).some((q) => q.kind === 'Building' && q.building === unavail.prerequisite_building)
+                      ? `after ${itemName({ kind: 'Building', building: unavail.prerequisite_building }, faction)}`
+                      : lowerFirst(whyUnavailable(unavail).short).replace(/\.$/, ''),
+                    title: whyUnavailable(unavail).full,
+                  }
+                  : queued && item.kind === 'Project' && !isGrow(item)
+                    ? { label: projectRate(item, queued.yields), title: undefined }
+                  : queued || nthWalls ? { label: 'no output', title: `${city.name} has no ${costYield(faction ?? 'India')} for this build at current yields.` }
+                  : item.kind === 'Wonder' && isGreatWork(item.building) && otherWonder
+                    ? { label: 'one wonder per empire', title: otherWonder.now
+                      ? `${otherWonder.city.name} is already building a world wonder; each empire builds only one.`
+                      : `${otherWonder.city.name} already has a world wonder queued; each empire builds only one.` }
+                  : item.kind === 'Wonder' && isGreatWork(item.building) && ownCompletedWonder?.completed
+                    ? { label: 'one wonder per empire', title: `You already built ${theName(baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction))}; each empire builds only one.` }
+                  : { label: "can't start here now", title: `${city.name} can't start this build right now, so no turn count can be shown.` };
+                const hasTurns = !!(turns && turns > 0);
                 return <li key={`${i}-${itemKey(item)}`}>
                   <span className="queue-badge">{i + 1}</span>
                   <ItemArt item={item} faction={owner?.faction} size={18} />
                   <span className="queue-text">
                     <span className="queue-name">{name}</span>
-                    <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail || idle ? ' queue-turns-wrap' : ''}`} title={underAttack ? WALLS_UNDER_ATTACK_NOTE : blocker ? blocker : growTail && i < queue.length - 1 ? 'Grow once, then start the next item' : undefined}>{underAttack ? 'under attack' : waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : idle ? lowerFirst(shortReason(blocker, queued.supply_need)) : growTail ?? (turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : '—')}</span></span>
+                    <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail || idle || (!underAttack && !waitsFor && !hasTurns) ? ' queue-turns-wrap' : ''}`} title={underAttack ? WALLS_UNDER_ATTACK_NOTE : blocker ? blocker : growTail ? (i < queue.length - 1 ? 'Grow once, then start the next item' : undefined) : !hasTurns ? noTurns.title : undefined}>{underAttack ? 'under attack' : waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : idle ? lowerFirst(shortReason(blocker, queued.supply_need)) : growTail ?? (hasTurns ? `${turns} turn${turns === 1 ? '' : 's'}` : noTurns.label)}</span></span>
                   </span>
                   <button className="queue-move" aria-label={`Move ${name} up`} title={`Move ${name} up in the queue`} disabled={view.finished} onClick={() => { const next = [...queue]; const prev = next[i - 1]; const cur = next[i]; if (prev && cur) { next[i - 1] = cur; next[i] = prev; changeQueue(next); } }}><Icon name="ui-chevron-up" size={14} /></button>
                   <button className="queue-move" aria-label={`Move ${name} down`} title={`Move ${name} down in the queue`} disabled={view.finished || i === queue.length - 1} onClick={() => { const next = [...queue]; const cur = next[i]; const after = next[i + 1]; if (cur && after) { next[i] = after; next[i + 1] = cur; changeQueue(next); } }}><Icon name="ui-chevron-down" size={14} /></button>

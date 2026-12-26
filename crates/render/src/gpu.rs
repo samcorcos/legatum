@@ -476,6 +476,7 @@ impl SpriteLayer {
             };
             now.insert(key, group.clone());
             let [x0, y0, x1, y1] = q.rect;
+            let [u0, v0, u1, v1] = q.uv;
             let color = [
                 255,
                 255,
@@ -492,12 +493,12 @@ impl SpriteLayer {
                 None => [x, y],
             };
             for (pos, uv) in [
-                ([x0, y0], [0.0, 0.0]),
-                ([x1, y0], [1.0, 0.0]),
-                ([x1, y1], [1.0, 1.0]),
-                ([x0, y0], [0.0, 0.0]),
-                ([x1, y1], [1.0, 1.0]),
-                ([x0, y1], [0.0, 1.0]),
+                ([x0, y0], [u0, v0]),
+                ([x1, y0], [u1, v0]),
+                ([x1, y1], [u1, v1]),
+                ([x0, y0], [u0, v0]),
+                ([x1, y1], [u1, v1]),
+                ([x0, y1], [u0, v1]),
             ] {
                 vertices.push(Vertex {
                     pos: turned(pos),

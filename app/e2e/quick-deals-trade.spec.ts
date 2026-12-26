@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { fromOffset, within } from '../src/hex';
 import { RESOURCE_INFO } from '../src/resources';
@@ -87,9 +87,7 @@ function strategicTradeSave() {
 }
 
 async function loadSave(page: Page, game: string, turn: number) {
-  await seedGame(page, game, { turn });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn, waitTurn: false });
 }
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {

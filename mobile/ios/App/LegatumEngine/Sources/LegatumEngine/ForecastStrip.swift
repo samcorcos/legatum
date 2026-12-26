@@ -32,13 +32,16 @@ struct ForecastStrip: View {
         // The strip stays low, so that the fight it is about can be seen above it: at most 180 pt with one-line words.
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 6) {
-                if let forecast {
-                    ForecastHeadline(forecast: forecast)
-                } else {
-                    Text(preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move here")
-                        .font(Atlas.title(22))
-                        .foregroundColor(Atlas.ink)
+                Group {
+                    if let forecast {
+                        ForecastHeadline(forecast: forecast)
+                    } else {
+                        Text(preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move here")
+                            .font(Atlas.title(22))
+                            .foregroundColor(Atlas.ink)
+                    }
                 }
+                .padding(.vertical, 4)
                 Spacer(minLength: 0)
                 CloseButton { game.deselect() }
             }
@@ -65,6 +68,10 @@ struct ForecastStrip: View {
                 if let warning {
                     ForecastWarning(text: warning)
                 }
+                // The strip hides the map tools and their key, so it carries the Settle key while Settle is on.
+                if let lens = game.snapshot?.lens, lens.settle {
+                    SettleTrayKey(lens: lens)
+                }
                 HStack(alignment: .center, spacing: 8) {
                     if let forecast, forecast.hasWhy {
                         ForecastWhyButton(forecast: forecast)
@@ -85,6 +92,7 @@ struct ForecastStrip: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
+        .padding(.top, 6)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()

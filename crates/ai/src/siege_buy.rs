@@ -57,7 +57,11 @@ impl<'a> Planner<'a> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && !data::has_siege(u.kind, u.siege))
+            .filter(|u| {
+                u.military
+                    && !data::has_siege(u.kind, u.siege)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .filter(|u| {
                 u.siege_offer
                     .as_ref()
@@ -580,6 +584,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.plan_siege_buys();
         let bought: Vec<UnitId> = p
@@ -627,6 +632,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
     }
 
@@ -772,6 +778,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.plan_siege_buys();
         assert!(p.orders.is_empty(), "{:?}", p.orders);

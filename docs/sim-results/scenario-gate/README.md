@@ -23,8 +23,8 @@ replaces the built-in Hard as the baseline. Exit 0 on PASS, 1 on FAIL; the run d
   seed in both arms (the derivation of `legatum-sim scenario` and the war suite), so the arms pair run
   by run. The seat plays Hard; the rivals keep the card's difficulty; nobody searches; a war
   scenario's script (his recorded orders) and a card's rusher still apply. The engine:
-  `crates/sim/examples/scenario_gate.rs` (Rust, rayon over all runs); the statistics:
-  `tools/sim/scenario_gate_report.py` (Python, aggregation only).
+  crates/sim/examples/scenario_gate.rs (Rust, rayon over all runs); the statistics:
+  tools/sim/scenario_gate_report.py (Python, aggregation only).
 - **Score:** the card's own score (`ActiveScenario::status`, what the app shows the player) and
   whether the objective was met. Per card, the delta is the mean paired score difference divided by
   the card's score standard deviation (both arms, floored at 10 points), so cards with different
@@ -94,18 +94,17 @@ kind of position.
 
 ## Held-out split
 
-Fixed on 2026-11-09 in `split.json` (29 train, 15 held out; `celts-parked-at-st-gallen` added to train 2026-11-10, now 30 train) by `tools/sim/scenario_gate_split.py`:
+Fixed on 2026-11-09 in `split.json` (29 train, 15 held out; `celts-parked-at-st-gallen` added to train 2026-11-10, now 30 train) by the former scenario_gate_split.py script (retired 2026-12-25 in #3161 along with the scenario-gate and card-loop runners):
 cards are grouped by kind (Lab, war) and by whose position the seat holds (his empire or a rival of
-his), ordered by the SHA-256 of their id, and every third is held out. Tune, search and read
-per-card results only on `--set train`; accept on `--set held_out` (the wrapper's default). A card
-keeps its set for life; `scenario_gate_split.py --add` assigns a new card by the same rule and
-never moves an old one, and `--check` lists cards the split misses. Deleting a card (the Lab's
-"scenarios are disposable" rule) shrinks the held-out set, so prefer cutting new cards to deleting
-held-out ones while the gate is in use.
+his), ordered by the SHA-256 of their id, and every third is held out. The split policy remains
+intact as historical reference: tune, search and read per-card results only on `train`; accept on
+`held_out`. A card keeps its set for life; new cards assigned under the same SHA-256 rule never
+move existing cards. Deleting a card (the Lab's "scenarios are disposable" rule) shrinks the
+held-out set, so prefer cutting new cards to deleting held-out ones when comparing across runs.
 
-## The imitation seat (opponent column)
+## The imitation seat (opponent column; retired 2026-12-25, #3161)
 
-`legatum_ai::designer` (`crates/ai/src/designer.rs`, genes in `designer.json`) is a
+`legatum_ai::designer` (formerly crates/ai/src/designer.rs, genes in designer.json; retired 2026-12-25 in #3161) was a
 measurement-only brain that plays like the designer, so the gate can ask "does the candidate do
 better against him" and not only against Hard's mirror. No app game, difficulty or default uses it.
 `--him designer` puts it in his empire (player 0 in every card cut from his games) on the 27

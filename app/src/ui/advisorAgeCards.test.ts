@@ -5,7 +5,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import type { Order, PlayerView } from '../types';
-import { ageEra, ageView } from '../celebrate/ageCardFixture';
+import { ageEra, ageView } from '../test/ageCardFixture';
 import { payDanger, strategyTip, TIP_COOLDOWN, type TipLog } from './advisorTips';
 import { targetElement } from './Advisor';
 import { BARBARIAN } from '../barbarians';

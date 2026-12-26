@@ -1,4 +1,8 @@
-# Cloud box remote flakiness review
+# Cloud box remote flakiness review (historical)
+
+> **Historical (retired 2026-12-25, #3161):** The AWS cloud build box and `tools/{cloud,astra,ops}`
+> scripts analyzed here were retired and superseded by GitHub Actions (`.github/workflows/ci.yml`
+> and `.github/workflows/ai-bench.yml`). Kept as a historical postmortem.
 
 Ledger window: 2026-10-09 07:22 EDT through 2026-10-11 07:22 EDT (48 hours, local timestamps). Source: `~/LegatumRuns/timings/*.tsv` plus matching `~/LegatumRuns/box/<job>/output.raw` and `ssh.err`. 43 failed `box:remote` rows were present.
 
@@ -13,7 +17,7 @@ Ledger window: 2026-10-09 07:22 EDT through 2026-10-11 07:22 EDT (48 hours, loca
 | SSH connect/start race | 0 | No standalone failed run was attributable to connect timeout. One overlapping log has an overlong local ControlMaster socket bind error; shortened socket path addresses this. |
 | rsync | 0 | No `rsync` error line in retained logs. |
 
-The two `build-sim` exits with `LEGATUM_CLOUD_EXAMPLES: unbound variable` are included under remote command failures. The current `tools/cloud/box/build-sim.sh` already defaults that optional variable to empty; they do not indicate an SSH or box-start problem.
+The two `build-sim` exits with `LEGATUM_CLOUD_EXAMPLES: unbound variable` are included under remote command failures. The former `build-sim.sh` was updated to default that optional variable to empty; they do not indicate an SSH or box-start problem.
 
 Daily-cap and spot-stop exits are now normalized to exit 3 (`BOX_UNAVAILABLE`) when the runner is terminated and the instance is no longer running. The box state does not prove whether an individual historical stop was the daily cap or spot interruption; ambiguous cases stay labeled as unresolved here. Missing-object slot checkouts now repeat the idempotent fetch/reset/checkout sequence up to three times; if the object remains absent, the job still fails visibly with exit 95.
 
@@ -69,7 +73,7 @@ First error means the first retained failure line from the job output (or `ssh.e
 
 ## `box-verify:fmt`
 
-There were 3 failing timing rows across 2 refs. All have `wall_s=0`; matching refs also have zero-duration pass rows from `tools/astra/test-verify-cache.sh` runs that set `VERIFY_STEP_STUB=1` and deliberately inject a failed `fmt`. That is verifier-harness instrumentation, not a stale rustfmt toolchain. `tools/ops/timed.py` now suppresses ledger writes under that stub flag; no rustfmt/toolchain changes were made.
+There were 3 failing timing rows across 2 refs. All have `wall_s=0`; matching refs also have zero-duration pass rows from the former `test-verify-cache.sh` runs that set `VERIFY_STEP_STUB=1` and deliberately injected a failed `fmt`. That was verifier-harness instrumentation, not a stale rustfmt toolchain. The former `timed.py` was updated to suppress ledger writes under that stub flag; no rustfmt/toolchain changes were made.
 
 | Local timestamp | Ref | Exit | Wall seconds |
 |---|---|---:|---:|
@@ -77,18 +81,10 @@ There were 3 failing timing rows across 2 refs. All have `wall_s=0`; matching re
 | 2026-10-10 20:48:40 | `d26db371a24a` | 1 | 0 |
 | 2026-10-10 20:56:56 | `d26db371a24a` | 1 | 0 |
 
-## Fixes and stub reproductions
+## Fixes and stub reproductions (historical)
 
-- SSH startup now uses a short per-user ControlMaster socket path and a bounded retry loop with a 10-second connect timeout. `tools/cloud/test-box-retries.sh` uses a stub `ssh` that fails twice then succeeds, checks that retry exhaustion stops at three attempts, and checks unavailable exit mapping while preserving ordinary test failures.
-- Slot ref setup retries only the idempotent fetch/reset/checkout sequence. `tools/cloud/test-box-slot-checkout.sh` uses a local bare repository and a stub `git` that fails the first fetch; the next fetch checks out the requested commit.
-- The idempotent data-volume mount retries at most three times. Non-idempotent job submission and test commands are not retried.
-- When a job is terminated with the box stopped, `remote.sh` reports exit 3 unavailable; a normal test exit remains unchanged. `tools/ops/test_timings_report.py` verifies exit 3 does not count as a flaky test result.
-- Stubbed verifier steps no longer write timing rows. `tools/ops/test_timings_report.py` verifies a deliberately failed stubbed `fmt` record leaves the ledger empty.
-
-Run the stubs with:
-
-```sh
-bash tools/cloud/test-box-retries.sh
-bash tools/cloud/test-box-slot-checkout.sh
-python3 tools/ops/test_timings_report.py
-```
+- SSH startup used a short per-user ControlMaster socket path and a bounded retry loop with a 10-second connect timeout (verified by the former `test-box-retries.sh`).
+- Slot ref setup retried only the idempotent fetch/reset/checkout sequence (verified by the former `test-box-slot-checkout.sh`).
+- The idempotent data-volume mount retried at most three times. Non-idempotent job submission and test commands were not retried.
+- When a job was terminated with the box stopped, `remote.sh` reported exit 3 unavailable; a normal test exit remained unchanged (verified by the former `test_timings_report.py`).
+- Stubbed verifier steps stopped writing timing rows.

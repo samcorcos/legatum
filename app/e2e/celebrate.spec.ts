@@ -1,4 +1,7 @@
 import { expect, test } from './devServer';
+import { disableHints } from './autosave';
+import { openLateRace } from './lateRaceSave';
+import { auditLayout } from './layoutAudit';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { auditContrast } from './contrast';
@@ -6,7 +9,21 @@ import { explorationFixture, explorationCoreSave } from '../src/test/exploration
 import { fromOffset, tileIndex } from '../src/hex';
 
 const art = path.resolve('../.progress/art/celebrate');
-test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+const raidArt = path.resolve('../.progress/art/barbarian-raid');
+const vignetteShots = path.resolve('../.progress/art/moment-vignettes');
+const rewardBaseline = process.env.REWARD_BEFORE === '1';
+const rewardShots = process.env.REWARD_SHOTS ? path.resolve(process.env.REWARD_SHOTS) : path.resolve('../.progress/art/rewards');
+
+async function bootTitle(page: import('@playwright/test').Page, shotsDir?: string) {
+  await disableHints(page);
+  await page.goto('/?client=wasm');
+  const solo = page.getByRole('button', { name: /^Single Player/ });
+  // Retry one blank initial Vite navigation; a persistent load failure still fails the test.
+  try { await expect(solo).toBeVisible({ timeout: 15_000 }); }
+  catch { await page.reload(); await expect(solo).toBeVisible({ timeout: 30_000 }); }
+  await page.evaluate(() => document.fonts.ready);
+  if (shotsDir) await mkdir(shotsDir, { recursive: true });
+}
 
 async function inject(page: import('@playwright/test').Page, tier: string, count = 1) {
   await page.evaluate(async ({ tier, count }) => {
@@ -32,14 +49,11 @@ async function holdCardsForLayout(page: import('@playwright/test').Page) {
   });
 }
 
+test.describe('celebration cards and tiers', () => {
+test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  });
-  await page.goto('/?client=wasm');
-  await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await mkdir(art, { recursive: true });
+  await bootTitle(page, art);
 });
 
 for (const tier of ['minor', 'notable', 'major', 'legendary']) {
@@ -302,3 +316,200 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     });
   }
 }
+});
+
+test.describe('barbarian raid', () => {
+  async function injectRaid(page: import('@playwright/test').Page) {
+    await page.evaluate(async () => {
+      const file = '/src/test/celebrationFixture.ts';
+      const { raidCelebrationFixture } = await import(/* @vite-ignore */ file);
+      await raidCelebrationFixture();
+    });
+  }
+
+  for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+    test(`${width}: the raid film plays once, then the looted city's card`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      // The film itself is served from the cinematics host; a stand-in that never loads keeps the film on screen.
+      await page.route('https://cinematics.playlegatum.com/**', () => {});
+      await bootTitle(page, raidArt);
+      // The game screen loads on the first injection; the second plays the turn over a drawn map.
+      await injectRaid(page);
+      await expect(page.locator('[data-game-map]')).toBeVisible();
+      await page.getByRole('button', { name: /Skip/ }).click();
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('legatum.raidFilm.')) localStorage.removeItem(k); });
+      await injectRaid(page);
+      const film = page.getByTestId('raid-film');
+      await page.waitForTimeout(900);
+      // The film waits for the loot on the map to finish.
+      await expect(film).toHaveCount(0);
+      await page.screenshot({ path: `${raidArt}/${width}x${height}-01-loot-effect.png` });
+      await expect(film).toBeVisible();
+      await page.screenshot({ path: `${raidArt}/${width}x${height}-02-film.png` });
+      await page.getByRole('button', { name: /Skip/ }).click();
+      const card = page.locator('.moment-card');
+      await expect(card).toContainText('Looted by Barbarians');
+      await expect(card).toContainText('Lost 40 Gold and 1 population');
+      await expect(card).toContainText('Barbarians leave it alone for 20 turns.');
+      await page.screenshot({ path: `${raidArt}/${width}x${height}-03-card.png` });
+      // The same game raided again: the card alone.
+      await injectRaid(page);
+      await expect(card).toContainText('Looted by Barbarians', { timeout: 15_000 });
+      await expect(film).toHaveCount(0);
+    });
+  }
+});
+
+// #2167: in an 8-empire game the leader ribbon reaches over the moment lane, so a card must sit under it.
+test.describe('moment lane below leader ribbon', () => {
+  for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+    test(`${width}: a card leaves every rival portrait in an 8-empire game uncovered`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width, height });
+      await openLateRace(page);
+      await page.evaluate(async () => {
+        const file = '/src/test/celebrationFixture.ts';
+        (await import(/* @vite-ignore */ file)).lossesOverOpenGame();
+      });
+      const card = page.getByTestId('losses-card');
+      await expect(card).toBeVisible({ timeout: 60_000 });
+      const ribbon = page.locator('.leader-ribbon');
+      await expect.poll(async () => (await card.boundingBox())!.y - ((await ribbon.boundingBox())!.y + (await ribbon.boundingBox())!.height)).toBeGreaterThanOrEqual(8);
+      const box = (await card.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      // Each portrait can be clicked: nothing is drawn over its centre.
+      const covered = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.leader-ribbon .lr-track > *')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }).length);
+      expect(covered).toBe(0);
+      // Closing the card gives the lane back its place.
+      await card.getByRole('button', { name: /Dismiss/ }).click();
+      await expect(card).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => parseFloat(document.querySelector<HTMLElement>('.game')!.style.getPropertyValue('--moment-lane-drop') || '0'))).toBe(0);
+    });
+  }
+});
+
+test.describe('moment vignettes', () => {
+  for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+    test.describe(`${width}x${height}`, () => {
+      test.use({ viewport: { width, height } });
+      for (const [kind, image] of [
+        ['founded', 'founded'], ['ruin-gold', 'ruin-explored'],
+        ['greatwork', 'greatwork'], ['captured', 'captured'], ['lost', 'lost'],
+        ['tech-partner', 'tech'],
+      ] as const) {
+        test(`${kind} shows its painting, emblem, title and actions`, async ({ page }) => {
+          await bootTitle(page, vignetteShots);
+          await holdCardsForLayout(page);
+          await page.evaluate(async (reward) => {
+            const fixtureFile = '/src/test/celebrationFixture.ts';
+            const { rewardFixture } = await import(/* @vite-ignore */ fixtureFile);
+            await rewardFixture(reward);
+          }, kind);
+          const card = page.locator('.moment-card');
+          await expect(card).toBeVisible();
+          await expect(card.locator('.moment-vignette')).toHaveAttribute('src', new RegExp(`moment-${image}-104\\.png`));
+          await expect(card.locator('[data-emblem]')).toBeVisible();
+          await expect(card.locator('h2')).toBeVisible();
+          await expect(card.getByRole('button', { name: /^Show on map/ })).toBeVisible();
+          await page.screenshot({ path: path.join(vignetteShots, `${kind}-${width}x${height}.png`) });
+        });
+      }
+    });
+  }
+});
+
+// Every reward kind wears its own engraved emblem, not the player's faction crest (art pass 2).
+test.describe('reward emblems', () => {
+  const EXPECTED: Record<string, string | null> = {
+    camp: 'camp', 'ruin-gold': 'ruin', 'ruin-science': 'ruin', 'ruin-population': 'ruin', 'ruin-scout': 'ruin',
+    captured: 'captured', lost: 'captured', founded: 'founded', growth: 'growth',
+    greatwork: 'greatwork', goal: null, 'tech-partner': 'tech',
+  };
+  const VIGNETTES: Record<string, string> = {
+    camp: 'camp-cleared', 'ruin-gold': 'ruin-explored', 'ruin-science': 'ruin-explored',
+    'ruin-population': 'ruin-explored', 'ruin-scout': 'ruin-explored', captured: 'captured', lost: 'lost',
+    founded: 'founded', growth: 'growth',
+    greatwork: 'greatwork', 'tech-partner': 'tech',
+  };
+
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(90_000);
+    await bootTitle(page, rewardShots);
+  });
+
+  for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+    test.describe(`${width}x${height}`, () => {
+      test.use({ viewport: { width, height } });
+      for (const kind of Object.keys(EXPECTED)) {
+        test(`${kind} card`, async ({ page }) => {
+          const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
+          await page.evaluate(async (kind) => {
+            const file = '/src/test/celebrationFixture.ts';
+            const { rewardFixture } = await import(/* @vite-ignore */ file);
+            const moments = '/src/celebrate/moments.ts'; const { DURATION } = await import(/* @vite-ignore */ moments);
+            for (const tier of Object.keys(DURATION)) DURATION[tier] = 120_000;
+            await rewardFixture(kind);
+          }, kind);
+          const card = kind === 'goal' ? page.getByTestId('vp-takeover') : page.locator('.moment-card');
+          await expect(card).toBeVisible();
+          await page.waitForTimeout(900);
+          const want = EXPECTED[kind];
+          if (rewardBaseline) {
+            await card.screenshot({ path: path.join(rewardShots, `${kind}-${width}x${height}.png`) });
+            return;
+          }
+          if (want) await expect(card.locator(`[data-emblem="${want}"]`)).toBeVisible();
+          else await expect(card.locator('[data-emblem]')).toHaveCount(0);
+          if (kind === 'goal') {
+            await expect(card.getByRole('heading', { name: 'The Imperial Diwan' })).toBeVisible();
+            await expect(card.locator('.vp-seal')).toHaveText('+3');
+            await expect(card.getByTestId('vp-track').getByRole('img', { name: 'India' })).toBeVisible();
+            await expect(card.getByRole('button', { name: /^Continue/ })).toBeInViewport();
+          }
+          const vignette = card.locator('.moment-vignette');
+          if (VIGNETTES[kind]) {
+            await expect(vignette).toHaveAttribute('src', new RegExp(`moment-${VIGNETTES[kind]}-104\\.png`));
+            await expect(vignette).toBeVisible();
+            expect(await vignette.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(104);
+            expect(await vignette.evaluate((image) => image.getBoundingClientRect().width)).toBe(height <= 700 ? 76 : 104);
+          } else await expect(vignette).toHaveCount(0);
+          if (kind === 'lost') {
+            await expect(card).toHaveClass(/\bloss\b/);
+            await expect(card.locator('.moment-kicker')).toHaveText('A city is lost');
+            await expect(card).toHaveCSS('border-left-width', '6px');
+          }
+          await expect(card.locator('.moment-chevron')).toHaveCount(0);
+          await card.screenshot({ path: path.join(rewardShots, `${kind}-${width}x${height}.png`) });
+          await page.screenshot({ path: path.join(rewardShots, `full-${kind}-${width}x${height}.png`) });
+          const fit = await card.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const buttons = [...el.querySelectorAll('footer button')].map((b) => b.getBoundingClientRect());
+            return { scrolls: el.scrollHeight - el.clientHeight, buttons: buttons.length,
+              clipped: buttons.filter((b) => b.bottom > box.bottom + 0.5 || b.bottom > window.innerHeight).length };
+          });
+          expect(fit.buttons).toBe(1);
+          expect(fit.scrolls).toBeLessThanOrEqual(1);
+          expect(fit.clipped).toBe(0);
+          const issues = (await auditLayout(page, { minTarget: 24 })).filter((i) => /moment-card|moment-lane|vp-takeover/.test(i.where) && i.kind !== 'overlap' && !/sr-only/.test(i.where));
+          expect(issues).toEqual([]);
+          expect(errors).toEqual([]);
+        });
+      }
+      test('own tech: the unlock card', async ({ page }) => {
+        await page.evaluate(async () => {
+          const file = '/src/test/celebrationFixture.ts';
+          const { unlockCelebrationFixture } = await import(/* @vite-ignore */ file);
+          await unlockCelebrationFixture(true, true, 0);
+        });
+        const card = page.locator('.moment-card.unlock');
+        await expect(card).toBeVisible();
+        await page.waitForTimeout(900);
+        await card.screenshot({ path: path.join(rewardShots, `tech-own-${width}x${height}.png`) });
+      });
+    });
+  }
+});

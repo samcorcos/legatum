@@ -114,7 +114,9 @@ impl Planner<'_> {
             let Some(d) = city.detail.as_ref() else {
                 continue;
             };
-            if d.resistance > 0 || self.ctx.threat[ci] > self.local_defense(city)
+            if d.resistance > 0
+                || self.defend_controls_production(id)
+                || self.ctx.threat[ci] > self.local_defense(city)
                 || self.orders.iter().any(|o| matches!(o, Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == id)) { continue; }
             match self.goal_need(city, item) {
                 GoalNeed::Build(first) => item = first,

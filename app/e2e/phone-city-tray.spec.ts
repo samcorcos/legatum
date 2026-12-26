@@ -4,18 +4,18 @@
 // build cards. A card opens the build's detail: Build is the filled button while the city is idle, + Queue while it is
 // busy. The quiet City link opens the city page: 44 px rows in the sheet's language, nothing sideways, no tracked
 // capitals.
-import type { Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { devices, type Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { openGame, readSaveFile, seedSave } from './autosave';
 import { setMapSeed } from './mapSeed';
-import type { GameWindow } from './tour/helpers';
+import { fromOffset, within } from '../src/hex';
+import { coreFixture } from '../src/test/coreFixture';
+import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { expectGameTurn, type GameWindow } from './tour/helpers';
 
 // The 390 px column is the gate (half the map clear with a city's tray up); 320 px may fall at most 8 points below it.
 const SIZES = [{ width: 390, height: 664, clear: 50 }, { width: 320, height: 568, clear: 42 }] as const;
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 
 /** The shell's chrome over the map (as mobile-shell.spec.ts measures it). */
 const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
@@ -316,7 +316,8 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect(ring).toBeVisible();
     expect((await trayState(page)).height, 'the tray with the advisor\'s line').toBeLessThanOrEqual(TRAY_MAX);
     await expect.poll(() => clearMap(page), { message: 'clear map with the advisor\'s line in the tray' }).toBeGreaterThanOrEqual(size.clear);
-    // Scroll the strip to its far end: the ringed card leaves the screen, and the advisor brings it back.
+    // Once the ringed card has been shown, scrolling the strip away belongs to the player (#2131 / #3237):
+    // the ring hides instead of floating over another card or pulling the strip back, and returns when scrolled back.
     const item = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>('[data-testid="advisor-ring"]')!.getBoundingClientRect();
       const hit = [...document.querySelectorAll<HTMLElement>('[data-testid="build-card"]')].find((c) => {
@@ -327,10 +328,76 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
       return hit?.dataset.item ?? null;
     });
     expect(item, 'the ring sits on a build card').not.toBeNull();
-    await expect.poll(() => page.evaluate((item) => {
+    await expect(ring).toHaveCount(0);
+    // Past AdvisorRing's 500 ms retry window, the player's scroll still holds.
+    await page.waitForTimeout(1_200);
+    const scrolledAway = await page.evaluate((item) => {
       const r = document.querySelector(`[data-testid="build-card"][data-item="${item}"]`)!.getBoundingClientRect();
-      return r.left >= 0 && r.right <= innerWidth;
-    }, item), { message: 'the ringed card is brought back into view', timeout: 6_000 }).toBe(true);
+      return r.right <= 0;
+    }, item);
+    expect(scrolledAway, 'scrolling away after seeing the ring is not undone').toBe(true);
+    await expect(ring).toHaveCount(0);
+    // Scrolling back to the card restores the ring right on that card.
+    await page.evaluate(() => { document.querySelector('.m-bcards')!.scrollLeft = 0; });
     await expect(ring).toBeVisible();
+    const backOnItem = await page.evaluate((item) => {
+      const el = document.querySelector<HTMLElement>('[data-testid="advisor-ring"]')?.getBoundingClientRect();
+      const cardEl = document.querySelector<HTMLElement>(`[data-testid="build-card"][data-item="${item}"]`)?.getBoundingClientRect();
+      return !!el && !!cardEl && cardEl.left >= el.left - 1 && cardEl.right <= el.right + 1;
+    }, item);
+    expect(backOnItem, 'the ring returns onto the same build card').toBe(true);
+  });
+});
+
+test.describe('phone garrison second tap', () => {
+  const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
+  test.use(phone);
+  const CITY = fromOffset(8, 8);
+
+  function garrisonSave() {
+    const setup = makeStandardSetup('157000', 'Egypt', 'Switzerland', 'Ada', 'Swiss envoy');
+    setup.width = 28; setup.height = 18;
+    setup.players = setup.players.slice(0, 2).map((p, id) => ({ ...p, team: id, is_human: id === 0 }));
+    const s = createState(setup);
+    s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+    s.units = []; s.nextUnitId = 0;
+    s.cities = [0, 1].map((owner) => ({ id: owner, owner, founder: owner, name: owner ? 'Harmonia' : 'Thebes',
+      pos: owner ? fromOffset(24, 8) : CITY, population: 2, food: 0, prod: 0, producing: null, bought: null,
+      buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0 }));
+    s.nextCityId = 2;
+    for (const c of s.cities) for (const h of within(c.pos, 1)) {
+      const i = idxOf(s, h); s.owner[i] = c.owner; s.tileCity[i] = c.id;
+    }
+    spawnUnit(s, 0, 'Spearman', CITY, false);
+    spawnUnit(s, 1, 'Spearman', s.cities[1].pos, false);
+    refreshVision(s);
+    return coreFixture(s);
+  }
+
+  test('a second tap at the same spot opens the garrisoned city', async ({ page }, info) => {
+    await openGame(page, garrisonSave(), { turn: 1, tap: true, waitTurn: false, waitLoaded: false });
+    await expectGameTurn(page, 1);
+    await page.evaluate((city) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.set({ techOpen: false });
+      s.select(null); s.jumpTo(city);
+    }, CITY);
+    await page.waitForTimeout(600);
+    const cityOnScreen = () => page.evaluate((hex) => {
+      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+      const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top) };
+    }, CITY);
+    const selection = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
+    const at = await cityOnScreen();
+    await page.touchscreen.tap(at.x, at.y);
+    expect(await selection()).toMatchObject({ kind: 'unit' });
+    await page.waitForTimeout(900);
+    expect(await cityOnScreen()).toEqual(at);
+    await page.screenshot({ path: info.outputPath('01-garrison-selected.png') });
+    await page.touchscreen.tap(at.x, at.y);
+    expect(await selection()).toEqual({ kind: 'city', id: 0 });
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: info.outputPath('02-city-selected.png') });
   });
 });

@@ -1,5 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
@@ -20,11 +20,7 @@ const SIEGE_RED = [193, 39, 27];
 
 async function start(page: Page, opts: { fresh?: boolean; approach?: boolean; alarms?: number } = { fresh: true }) {
   const setup = siegeFixture(opts);
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(setup.fixture), { turn: 2 });
   return setup;
 }
 

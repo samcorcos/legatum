@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgePrice } from '../types';
 import { ageCards, cardRule, cardStatus, cardTitle, goldShort, howSentence, priceLabel, theCard, unpaidCards } from './ageCardText';
 import { ageBoard } from './scoreCheckCards';
-import { ageEra, ageView } from './ageCardFixture';
+import { ageEra, ageView } from '../test/ageCardFixture';
 
 describe('Age card wording', () => {
   it('names every kind of price in a few plain words', () => {

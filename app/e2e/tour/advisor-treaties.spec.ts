@@ -3,7 +3,7 @@
 // offer, so those walks also prove the plan reaches the card. The coalition walk stages a runaway leader in the on-screen
 // view. Each step's ring is on the control it names, and following the ring ends in the queued order.
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { openSave, readSaveFile } from '../autosave';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import type { Order, PlayerView } from '../../src/types';
@@ -25,7 +25,7 @@ const WINDOWS = [...SIZES.map((s) => ({ ...s, phone: false })), { name: '390x664
 
 /** The save played from `seat`, `later` turns on with no orders from it. The flags are flipped in place, because a parsed and re-written save would round its u64 words. */
 function saveFor(name: string, seat: number, later: number, deals = false) {
-  const text = gunzipSync(readFileSync(fileURLToPath(new URL(`../saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
+  const text = readSaveFile(`${name}.current.legatum.gz`);
   let n = 0;
   // Every player is listed twice, in seat order: in the game and in its setup.
   let out = text.replace(/(is_human\\?":)(?:true|false)/g, (_, key: string) => `${key}${n++ % PLAYERS === seat}`);
@@ -45,14 +45,7 @@ async function open(page: Page, phone: boolean, name: string, seat: number, turn
   const tips = Object.fromEntries(OTHER_TIPS.filter((k) => k !== kind).map((k) => [k, turn - TIP_GAP]));
   const hints = { enabled: true, seen: LESSONS,
     practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 }, tips };
-  await page.addInitScript(({ save, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { save: saveFor(name, seat, later, deals), hints });
-  await page.goto('/?client=wasm');
-  const go = page.getByRole('button', { name: /^Continue/ });
-  await (phone ? go.tap() : go.click());
+  await openSave(page, saveFor(name, seat, later, deals), { hints, tap: phone, waitLoaded: false });
   await expectGameTurn(page, turn, 90_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));

@@ -24,7 +24,7 @@ All-AI flips (`tools/sim/flip-metrics.sh --games 256 --seed 7400001`, Hard, rand
 
 Human-seat benchmark (8 maps x 128 salts, reseeded dice, 1,024 games per arm; `arms-report.txt`): control 30.1% seat wins; seat-only -0.6 pp [-3.2, +2.1], opponents-only -1.2 pp [-4.5, +2.1]. Neither interval excludes zero.
 
-War suite (`tools/sim/war-scenarios.sh`, 64 runs, genes on in every seat): suite mean 47% -> 48%; `war-golden-horde-thin` (attack check, floor 30%) 67% -> 85%.
+War suite (tools/sim/war-scenarios.sh, 64 runs, genes on in every seat): suite mean 47% -> 48%; `war-golden-horde-thin` (attack check, floor 30%) 67% -> 85%.
 
 Reading: the hold-only version does nothing (a fifth of flips). Extending the same price to any war the AI is still fighting removes 40% of the flips and a quarter of the wars, and the wars that remain capture more per war. The city churn (a capture retaken within 10 turns by its old owner, 25%) did not move: it is not only a Peace-then-war effect.
 

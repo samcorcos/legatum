@@ -121,7 +121,6 @@ impl Planner<'_> {
     /// a funded siege exists, provided no enemy army is threatening our own cities.
     pub(crate) fn busy_leader_front(&self, target: TeamId) -> bool {
         if self.difficulty != AiDifficulty::Hard
-            || self.decisions.busy_leader_front == 0
             || self.runaway_read().is_none_or(|r| {
                 !r.members.contains(&target)
                     || (r.recent_captures == 0
@@ -895,13 +894,21 @@ impl Planner<'_> {
             if op.running() {
                 return;
             }
-            if op
-                .log
-                .end_turn
-                .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
+            if matches!(op.kind, OperationKind::Strike { .. })
+                && op
+                    .log
+                    .end_turn
+                    .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
             {
                 return;
             }
+        }
+        if self
+            .campaigns
+            .last_strike_end_turn
+            .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
+        {
+            return;
         }
         let Some((against, target)) = self.second_front_target() else {
             return;
@@ -1262,9 +1269,6 @@ mod tests {
         v.players[ENEMY.0 as usize].gold = 2_097;
         assert!(!planner(&v, 1).reachable_war_force(leader));
         assert_eq!(planner(&v, 1).runaway_join_bonus(leader), 120);
-        let mut no_busy_front = planner(&v, 1);
-        no_busy_front.decisions.busy_leader_front = 0;
-        assert_eq!(no_busy_front.runaway_join_bonus(leader), 0);
         let me = v.team;
         let third = v.team_of(THIRD);
         for relation in &mut v.diplomacy.relations {
@@ -1275,9 +1279,8 @@ mod tests {
         assert_eq!(planner(&v, 3).second_front_why(), Err("unready leader war"));
         let mut off = planner(&v, 1);
         off.decisions.reachable_wars = 0;
-        off.decisions.busy_leader_front = 0;
         assert!(off.reachable_war_force(leader));
-        assert_eq!(off.runaway_join_bonus(leader), 40);
+        assert_eq!(off.runaway_join_bonus(leader), 120);
         v.players[ENEMY.0 as usize].gold = 0;
         assert_eq!(planner(&v, 1).runaway_join_bonus(leader), 120);
         let mut fog = v.clone();
@@ -1302,16 +1305,8 @@ mod tests {
         }
         let mut on = planner(&v, 1);
         on.decisions.reachable_wars = 1;
-        on.decisions.leader_war = 1;
-        on.decisions.busy_leader_front = 0;
         assert!(!on.reachable_war_force(leader));
         assert!(on.reachable_war_force_by(leader, 10));
-
-        let mut off = planner(&v, 1);
-        off.decisions.reachable_wars = 1;
-        off.decisions.leader_war = 0;
-        off.decisions.busy_leader_front = 0;
-        assert!(!off.reachable_war_force(leader));
     }
 
     #[test]
@@ -1419,10 +1414,6 @@ mod tests {
         let mut marginal = v.clone();
         standings(&mut marginal, [(0, 2), (2, 3), (3, 1)]);
         assert!(!planner(&marginal, 1).busy_leader_front(target));
-        let mut off = planner(&v, 1);
-        off.decisions.busy_leader_front = 0;
-        assert!(!off.busy_leader_front(target));
-        assert_eq!(off.busy_front_prize(target), 0);
         let third = v.team_of(THIRD);
         for relation in &mut v.diplomacy.relations {
             if relation.between(target, third) {

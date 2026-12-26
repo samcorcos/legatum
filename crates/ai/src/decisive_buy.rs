@@ -550,7 +550,7 @@ impl Planner<'_> {
                     c.gain - c.price,
                     self.decisions.decisive_buy_min
                 ));
-                row.score = Some(c.gain - c.price);
+                row.score = Some(i64::from(c.gain - c.price));
                 self.note_option(row);
             }
         }
@@ -579,7 +579,10 @@ impl Planner<'_> {
                 .clone();
         }
         if self.decision_trace.is_some() {
-            let mut ranking: Vec<i32> = passing.iter().map(|c| c.gain - c.price).collect();
+            let mut ranking: Vec<i64> = passing
+                .iter()
+                .map(|c| i64::from(c.gain - c.price))
+                .collect();
             ranking.sort_unstable_by(|a, b| b.cmp(a));
             for c in &candidates {
                 let qualifies = c.gain - c.price >= self.decisions.decisive_buy_min;
@@ -596,7 +599,7 @@ impl Planner<'_> {
                         "considered_rejected"
                     },
                 );
-                row.score = Some(c.gain - c.price);
+                row.score = Some(i64::from(c.gain - c.price));
                 row.winner_score = ranking.first().copied();
                 row.runner_up_score = ranking.get(1).copied();
                 if !qualifies {

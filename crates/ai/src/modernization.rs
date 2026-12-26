@@ -386,7 +386,9 @@ impl Planner<'_> {
         if !self.obsolete(kind) {
             return self.gold_reserve();
         }
-        (self.ordinary_gold_reserve_with(false)
+        (self
+            .ordinary_gold_reserve_with(false)
+            .max(self.allocation.gold_floor)
             + self.modernization_savings
             + self.operation_reserve())
         .max(self.live_goal_floor())
@@ -395,7 +397,7 @@ impl Planner<'_> {
 
     /// An upgrade order reaches the most advanced researched form its supply allows in one turn
     /// and pays every step.
-    fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
+    pub(crate) fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
         if !composition::is_combat(u.kind)
             || u.upgrade_supply_blocker.is_some()
             || self.view().actions.retire.as_ref().is_some_and(|r| {
@@ -520,7 +522,12 @@ impl Planner<'_> {
                 .collect();
             for u in veterans {
                 let Some(cost) = u.upgrade_cost else { continue };
-                if self.has_acted(u.id) || self.gold_left < cost {
+                if self.has_acted(u.id)
+                    || self.unit_protected_by_allocation(u.id)
+                    || self.gold_left < cost
+                    || self.gold_left - cost < self.defend_protected_gold_min()
+                    || !self.gold_floor_allows(cost)
+                {
                     continue;
                 }
                 let order = Order::UpgradeUnit { unit: u.id };
@@ -578,8 +585,12 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
+                || self.unit_protected_by_allocation(u.id)
                 || self.bomber_oil_blocks_upgrade(u)
-                || (byz_cap && self.gold_left < immediate)
+                || (byz_cap
+                    && (self.gold_left < immediate
+                        || self.gold_left - immediate < self.defend_protected_gold_min()
+                        || !self.gold_floor_allows(immediate)))
                 || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
@@ -627,6 +638,7 @@ impl Planner<'_> {
             .into_iter()
             .filter(|u| {
                 !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
                     && u.occupation_lock.is_none()
                     && !self.in_strike(u)
                     && !self.ctx.enemy_units.iter().any(|e| {

@@ -148,7 +148,7 @@ struct TitleView: View {
                         VStack(spacing: 1) {
                             Text(account.work == .opening(offer.campaign) ? "Loading synced game…" : "Continue")
                             Text("Synced · \(offer.name) · Turn \(offer.turn)")
-                                .font(.system(size: 12))
+                                .font(Atlas.body(12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .opacity(0.8)
@@ -166,7 +166,7 @@ struct TitleView: View {
                         VStack(spacing: 1) {
                             Text(game.continuing ? "Opening…" : save.hasOtherPlayers ? "Host online" : "Continue")
                             Text(describe(save))
-                                .font(.system(size: 12))
+                                .font(Atlas.body(12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .opacity(0.8)

@@ -13,15 +13,6 @@ cap="${LEGATUM_BUILD_CAP:-3}"
 [[ "$cap" =~ ^[0-9]+$ && "$cap" -gt 0 ]] || { echo "LEGATUM_BUILD_CAP must be a positive integer" >&2; exit 2; }
 [[ "${1:-}" == "--" ]] && shift
 [[ $# -gt 0 ]] || { echo "usage: $0 -- <command...>" >&2; exit 2; }
-# Codex lanes (LEGATUM_OFFLOAD=1) forward cargo test/nextest/clippy/check to the cloud build box (tools/cloud/offload.sh),
-# which costs this Mac no CPU: no slot to take. While the box is marked unavailable they run here, so keep the cap.
-if [[ "${LEGATUM_OFFLOAD:-0}" == 1 && "$1" == cargo ]]; then
-  case "${2:-}" in
-    test|nextest|clippy|check)
-      unavailable_until="$(cat "${LEGATUM_RUNS:-$HOME/LegatumRuns}/box/offload-unavailable-until" 2>/dev/null || echo 0)"
-      (( $(date +%s) < ${unavailable_until:-0} )) || exec "$@" ;;
-  esac
-fi
 dir="${LEGATUM_BUILD_SLOT_DIR:-${LEGATUM_RUNS:-$HOME/LegatumRuns}/build-slots}"
 mkdir -p "$dir/held" "$dir/queue"
 mutex="$dir/mutex"
@@ -95,7 +86,7 @@ while :; do
   sleep 2
 done
 trap '[[ -n "$child" ]] && kill "$child" 2>/dev/null; exit 143' TERM INT HUP
-export LEGATUM_BUILD_SLOT_HELD=1 # tools/cloud/offload.sh must not queue a second time when it falls back to local
+export LEGATUM_BUILD_SLOT_HELD=1
 "$@" &
 child=$!
 wait "$child"

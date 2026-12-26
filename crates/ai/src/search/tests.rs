@@ -326,7 +326,7 @@ fn mongols_win_t14_forced_plan_trajectories() {
             .filter(|p| p.id != me)
             .map(|p| {
                 let seed = Rng::derive(77, &[STREAM, u64::from(p.id.0)]).next_u64();
-                (p.id, rival_brain(p.faction, seed, p.id, 0, 14))
+                (p.id, rival_brain(p.faction, seed, p.id, 0, 14, None))
             })
             .collect();
         for _ in 0..6 {
@@ -1344,4 +1344,163 @@ fn determinize_preserves_byzantium_cities_bought_surcharge() {
         "determinized price breakdown must preserve progressive surcharge: {:?}",
         det_bd.parts
     );
+}
+
+#[test]
+fn rollout_continuation_parse_label_and_non_recursive_invariants() {
+    // Default config keeps LegacyPlain and leaves labels/JSON unchanged.
+    assert_eq!(
+        SearchConfig::experimental_full().rollout_continuation,
+        RolloutContinuation::LegacyPlain
+    );
+    assert_eq!(
+        SearchConfig::parse("k=0,jt,vf,wp").unwrap(),
+        SearchConfig::experimental_full()
+    );
+    assert!(
+        !serde_json::to_string(&SearchConfig::experimental_full())
+            .unwrap()
+            .contains("rollout_continuation")
+    );
+
+    let macro_cfg = SearchConfig::parse("k=3,h=8,d=2,jt,vf,wp,rc=macro").unwrap();
+    assert_eq!(
+        macro_cfg.rollout_continuation,
+        RolloutContinuation::MacroRefined
+    );
+    assert!(macro_cfg.label().ends_with("-rcmacro"));
+
+    let full_cfg = SearchConfig::parse("k=3,h=8,d=2,jt,jtb=200,vf,wp,rc=full").unwrap();
+    assert_eq!(
+        full_cfg.rollout_continuation,
+        RolloutContinuation::FullNonRecursive
+    );
+    assert!(full_cfg.label().ends_with("-rcfull"));
+    assert!(SearchConfig::parse("rc=bogus").is_err());
+
+    // Even when every recursive flag is enabled on the outer config, continuation configs are
+    // strictly non-recursive.
+    let aggressive_outer = SearchConfig {
+        candidates: 4,
+        horizon: 12,
+        samples: 2,
+        omniscient: true,
+        triggers: true,
+        postures: true,
+        fitted_plan: true,
+        stances: true,
+        composites: 6,
+        collapse: true,
+        joint_tactics: true,
+        joint_tactics_budget: 240,
+        value_fn: true,
+        win_plan: true,
+        rollout_continuation: RolloutContinuation::LegacyPlain,
+        ..SearchConfig::default()
+    };
+
+    // LegacyPlain matches historical rollout_copy: keeps only fitted_plan, strips jt/vf/wp.
+    let legacy_cont = RolloutContinuation::LegacyPlain
+        .continuation_search_config(aggressive_outer)
+        .expect("fitted_plan keeps legacy continuation");
+    assert_eq!(legacy_cont.candidates, 0);
+    assert!(!legacy_cont.postures && !legacy_cont.triggers && !legacy_cont.stances);
+    assert_eq!(legacy_cont.composites, 0);
+    assert!(!legacy_cont.collapse && !legacy_cont.omniscient);
+    assert!(legacy_cont.fitted_plan);
+    assert!(!legacy_cont.joint_tactics && !legacy_cont.value_fn && !legacy_cont.win_plan);
+    assert_eq!(
+        RolloutContinuation::LegacyPlain.rival_search_config(aggressive_outer),
+        None
+    );
+
+    // MacroRefined preserves vf/wp/fitted_plan while keeping jt and nested rollouts off.
+    let macro_cont = RolloutContinuation::MacroRefined
+        .continuation_search_config(aggressive_outer)
+        .expect("macro continuation");
+    assert_eq!(macro_cont.candidates, 0);
+    assert!(!macro_cont.postures && !macro_cont.triggers && !macro_cont.stances);
+    assert_eq!(macro_cont.composites, 0);
+    assert!(!macro_cont.collapse && !macro_cont.omniscient);
+    assert!(macro_cont.fitted_plan && macro_cont.value_fn && macro_cont.win_plan);
+    assert!(!macro_cont.joint_tactics && macro_cont.joint_tactics_budget == 0);
+    assert_eq!(
+        macro_cont.rollout_continuation,
+        RolloutContinuation::LegacyPlain
+    );
+    assert_eq!(
+        RolloutContinuation::MacroRefined.rival_search_config(aggressive_outer),
+        Some(macro_cont)
+    );
+
+    // FullNonRecursive preserves jt/jtb + vf + wp + fitted_plan while stripping nested rollouts.
+    let full_cont = RolloutContinuation::FullNonRecursive
+        .continuation_search_config(aggressive_outer)
+        .expect("full non-recursive continuation");
+    assert_eq!(full_cont.candidates, 0);
+    assert!(!full_cont.postures && !full_cont.triggers && !full_cont.stances);
+    assert_eq!(full_cont.composites, 0);
+    assert!(!full_cont.collapse && !full_cont.omniscient);
+    assert!(full_cont.joint_tactics && full_cont.joint_tactics_budget == 240);
+    assert!(full_cont.fitted_plan && full_cont.value_fn && full_cont.win_plan);
+    assert_eq!(
+        full_cont.rollout_continuation,
+        RolloutContinuation::LegacyPlain
+    );
+
+    // ScriptedBrain::rollout_copy uses the outer config's continuation policy.
+    let make_base = || {
+        ScriptedBrain::with_difficulty(
+            legatum_core::Faction::Rome,
+            42,
+            PlayerId(0),
+            AiDifficulty::Hard,
+        )
+    };
+    let legacy_brain = make_base().with_search(SearchConfig {
+        rollout_continuation: RolloutContinuation::LegacyPlain,
+        fitted_plan: false,
+        ..aggressive_outer
+    });
+    assert_eq!(
+        legacy_brain.rollout_copy().plan_profile().unwrap().search,
+        None
+    );
+    let macro_brain = make_base().with_search(SearchConfig {
+        rollout_continuation: RolloutContinuation::MacroRefined,
+        ..aggressive_outer
+    });
+    assert_eq!(
+        macro_brain.rollout_copy().plan_profile().unwrap().search,
+        Some(macro_cont)
+    );
+    let full_brain = make_base().with_search(SearchConfig {
+        rollout_continuation: RolloutContinuation::FullNonRecursive,
+        ..aggressive_outer
+    });
+    assert_eq!(
+        full_brain.rollout_copy().plan_profile().unwrap().search,
+        Some(full_cont)
+    );
+}
+
+#[test]
+fn rollout_continuation_macro_refined_replays_deterministically() {
+    let cfg = SearchConfig::parse("k=3,h=6,d=2,t,z,r=4,a=1,jt,vf,wp,rc=macro").unwrap();
+    assert_eq!(cfg.rollout_continuation, RolloutContinuation::MacroRefined);
+
+    // MacroRefined continuation runs deterministically on a live position.
+    let state = game_at(3_600_003, 18);
+    let me = PlayerId(1);
+    let view = player_view(&state, me);
+    let make = || {
+        let hard =
+            ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);
+        SearchBrain::new(hard, cfg)
+    };
+    let mut a = make();
+    let mut b = make();
+    assert_eq!(a.orders(&view), b.orders(&view));
+    assert_eq!(a.opponent_memory(), b.opponent_memory());
+    assert_eq!(a.search_events(), b.search_events());
 }

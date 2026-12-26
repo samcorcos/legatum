@@ -75,7 +75,6 @@ impl Planner<'_> {
         let v = self.view();
         if !self.conquest_opening_faction()
             || !self.rome_finish()
-            || self.decisions.rome_walled_peace == 0
             || !v.teams_at_war(v.team, against)
             || self.ctx.own_units.iter().any(|u| u.siege)
         {
@@ -101,10 +100,7 @@ impl Planner<'_> {
     /// reachable by the Roman army.
     pub(crate) fn rome_walled_peace(&self, against: TeamId) -> bool {
         let v = self.view();
-        if !self.rome_finish()
-            || self.decisions.rome_walled_peace == 0
-            || !v.teams_at_war(v.team, against)
-        {
+        if !self.rome_finish() || !v.teams_at_war(v.team, against) {
             return false;
         }
         let Some(victim) = self.rome_victim() else {

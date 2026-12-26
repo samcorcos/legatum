@@ -38,7 +38,7 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) test(`the online host continues
   // The host opens the guest's seat from the map, and the guest takes it again: a guest's outcome has no
   // One more turn (only the host continues the game).
   await hostOutcome.getByRole('button', { name: 'View the map', exact: true }).click();
-  const openSeat = host.getByTestId('online-seat-1').getByRole('button', { name: 'Open seat', exact: true });
+  const openSeat = host.getByTestId('online-seat-1').getByRole('button', { name: /^Open seat/ });
   await openSeat.click(); // It asks in the row,
   await openSeat.click(); // and the same words confirm it.
   await guest.goto('/?client=wasm');

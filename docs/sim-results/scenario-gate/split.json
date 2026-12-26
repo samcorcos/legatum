@@ -1,6 +1,6 @@
 {
   "fixed": "2026-11-09",
-  "rule": "tools/sim/scenario_gate_split.py: by kind and seat owner, every third card in SHA-256 order of its id is held out",
+  "rule": "by kind and seat owner, every third card in SHA-256 order of its id is held out (historically assigned by retired scenario_gate_split.py)",
   "train": [
     "athens-after-the-riflemen",
     "athens-stop-the-snowball",

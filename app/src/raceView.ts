@@ -2,7 +2,7 @@
 // Race page): an empire's relation as its race row says it, the hold countdown's wording, and what each empire scores
 // with, one line per way to score. Pure: no JSX, no store.
 import { relationWith, warDeclaration } from './diplomacy';
-import { UNKNOWN_EMPIRE } from './empires';
+import { declaredWarTeams, UNKNOWN_EMPIRE } from './empires';
 import { RULES } from './data';
 import { pluralName, upperFirst } from './plural';
 import { withThe } from './resources';
@@ -22,8 +22,7 @@ export function rowRelation(
 ): RowRelation | null {
   if (row.isMine || row.team === view.team) return null;
   const relation = relationWith(view, row.team);
-  const declaredWar = relation?.state !== 'War' && orders.some((o, i) =>
-    o.type === 'DeclareWar' && o.against === row.team && !errors.some((e) => e.index === i));
+  const declaredWar = relation?.state !== 'War' && declaredWarTeams(orders, errors).includes(row.team);
   if (declaredWar) {
     // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
     const war = warDeclaration(view, row.team);

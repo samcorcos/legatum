@@ -25,8 +25,7 @@ impl Planner<'_> {
                     && self.view().turn >= 25
                     && !self.rome_opening_active()
                     && self.campaigns.rome_victim.is_none())
-                || (self.decisions.rome_walled_peace > 0
-                    && self.campaigns.rome_walled_peace_window))
+                || self.campaigns.rome_walled_peace_window)
     }
 
     fn rome_second_fit(&self, unit: &UnitView) -> bool {

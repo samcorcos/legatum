@@ -1,9 +1,13 @@
 // The unit action panel's five common states, served from the real build and core view.
+import { mkdir } from 'node:fs/promises';
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { openGame } from '../autosave';
 import { showMapOptions } from '../overlayHelpers';
 import { coreFixture } from '../../src/test/coreFixture';
+import { citiesFixture } from '../../src/test/citiesFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
+import { wallsFixture } from '../../src/test/wallsFixture';
 import { spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
 import { ring, tileIndex } from '../../src/hex';
 import { callToArmsCoreSave } from '../../src/test/allianceFixture';
@@ -327,6 +331,134 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     await expect(page.locator('.call-card')).toBeVisible();
     await page.locator('.call-card').getByRole('button', { name: 'Decline', exact: true }).click();
     await expect(page.locator('.call-card')).toHaveCount(0);
+  });
+
+  test('sorts, upgrades, centers and prevents observer edits', async ({ page }) => {
+    const f = citiesFixture('India');
+    f.players[0].techs.push('Mathematics', 'IronWorking');
+    f.players[0].gold = 150;
+    const city = f.cities.find((c) => c.owner === 0)!;
+    f.resource![tileIndex(city.pos, f.width, f.height)] = 'Iron';
+    spawnUnit(f, 0, 'Spearman', city.pos, false);
+    const second = f.cities.filter((c) => c.owner === 0)[1];
+    spawnUnit(f, 0, 'Archer', second.pos, false);
+    f.units.at(-1)!.hp = 60;
+    refreshVision(f);
+    await openGame(page, coreFixture(f), { turn: 2 });
+    await page.getByTestId('cities-button').click();
+    await page.getByRole('button', { name: 'Army', exact: true }).click();
+    const sheet = page.getByTestId('cities-overview');
+    await expect(page.getByTestId('army-row')).toHaveCount(3);
+    await sheet.getByRole('button', { name: /^Health/ }).click();
+    await expect(page.getByTestId('army-row').first()).toContainText('60/100');
+    const box = (await sheet.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.mouse.move(size.width - 2, size.height - 2);
+    await page.evaluate(() => document.fonts.ready);
+    await mkdir('test-results/army-overview', { recursive: true });
+    await page.screenshot({ path: `test-results/army-overview/${size.width}.png`, animations: 'disabled' });
+    const upgrade = sheet.getByRole('button', { name: 'Upgrade to Phalangite', exact: true });
+    await expect(upgrade).toBeEnabled();
+    await upgrade.click();
+    await expect(sheet).toContainText('Upgrade queued');
+    const pending = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0]);
+    expect(pending.some((o) => o.type === 'UpgradeUnit')).toBe(true);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ humans: [] }));
+    await expect(sheet).toContainText('Observation only');
+    for (const button of await sheet.locator('.army-upgrades button').all()) await expect(button).toBeDisabled();
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      const v = structuredClone(store.getState().views![0]);
+      const scout = v.units.find((u) => u.kind === 'Scout')!;
+      for (let i = 0; i < 24; i++) v.units.push({ ...scout, id: 800 + i });
+      store.setState({ views: [v] });
+    });
+    await expect(page.getByTestId('army-row')).toHaveCount(27);
+    const scroller = sheet.locator('.co-scroll');
+    expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.screenshot({ path: `test-results/army-overview/${size.width}-many.png`, animations: 'disabled' });
+    await sheet.getByRole('button', { name: /^Show Archer/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(sheet).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection?.kind)).toBe('unit');
+  });
+
+  test('representative held cards fit and remain keyboard dismissible with reduced motion', async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { fixture } = wallsFixture();
+    await loadFixture(page, coreFixture(fixture), fixture.turn);
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      const view = store.getState().views![0];
+      store.setState({ reportOpen: false, report: { turn: view.turn, lines: [[]], events: [[]], hash: 'unit-tour', moments: [[
+        { id: 'keshig-tour', eventIndex: 0, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Keshig', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'keshig', kind: 'Cataphract', faction: 'Mongols' } },
+        { id: 'gaesatae-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Celts', partner: false, at: null, title: 'Gaesatae', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'gaesatae', kind: 'Phalangite', faction: 'Celts' } },
+        { id: 'musket-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Musketman', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'musketman', kind: 'Musketman', faction: 'Mongols' } },
+        { id: 'settler-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Settler', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'settler', kind: 'Settler', faction: 'Mongols' } },
+        { id: 'archer-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Archer', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'archer', kind: 'Archer', faction: 'Rome' } },
+        { id: 'bomber-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Bomber', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'bomber', kind: 'Bomber', faction: 'Mongols' } },
+        { id: 'infantry-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Infantry', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'infantry', kind: 'Infantry', faction: 'Rome' } },
+        { id: 'autonomous-armour-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Autonomous Armour', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'autonomous-armour', kind: 'AutonomousArmour', faction: 'Rome' } },
+      ]] } });
+    });
+    for (const name of ['Keshig', 'Gaesatae', 'Musketman', 'Settler', 'Archer', 'Bomber', 'Infantry', 'Autonomous Armour']) {
+      const card = page.getByTestId('unit-intro');
+      await expect(card.getByRole('heading', { name, exact: true })).toBeVisible();
+      await expect(card.locator('video')).toHaveCount(0);
+      if (name === 'Gaesatae') {
+        await expect(card).toContainText(/\+\d+ strength attacking, −\d+ defending/);
+        await expect(card).not.toContainText(/Holds ground|pike phalanx/i);
+      }
+      if (name === 'Bomber') await expect(card).not.toContainText(/moves|Movement/);
+      if (name === 'Infantry') await expect(card).toContainText('Stronger than Trench Infantry. No class bonuses for or against it.');
+      if (name === 'Autonomous Armour') await expect(card).toContainText('Armour of the Future era, stronger than the Main Battle Tank. No class bonuses for or against it.');
+      if (name === 'Archer') expect((await card.textContent())!.match(/can't hit back/g)).toHaveLength(1);
+      if (name === 'Keshig') {
+        await card.getByRole('button', { name: 'How to Play', exact: true }).click();
+        await expect(page.locator('dialog.guide[open]')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(card).toBeVisible();
+      }
+      const continueButton = card.getByRole('button', { name: /^Continue(?: Return)?$/ });
+      await expect(continueButton).toBeFocused();
+      await continueButton.scrollIntoViewIfNeeded();
+      for (const element of await card.locator('h2, p, dl, button').all()) {
+        const box = (await element.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+        expect(await element.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await element.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return [r.left + 2, r.right - 2].every(x => el.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+        })).toBe(true);
+      }
+      expect(await card.locator('h2').evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })).toBe(true);
+      const note = (await card.locator('.unit-intro-note').boundingBox())!;
+      const button = (await continueButton.boundingBox())!;
+      expect(button.y - (note.y + note.height)).toBeGreaterThanOrEqual(8);
+      expect(button.y).toBeGreaterThanOrEqual(0); expect(button.y + button.height).toBeLessThanOrEqual(size.height);
+      const help = card.getByRole('button', { name: 'How to Play', exact: true });
+      await help.hover();
+      expect(await help.evaluate(el => {
+        const luminance = (color: string) => {
+          const channels = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(n => {
+            const s = n / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+          });
+          return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+        };
+        const text = luminance(getComputedStyle(el).color);
+        const background = luminance(getComputedStyle(el.closest('.unit-intro-card')!).backgroundColor);
+        return (Math.max(text, background) + .05) / (Math.min(text, background) + .05);
+      })).toBeGreaterThanOrEqual(4.5);
+      await page.screenshot({ path: info.outputPath(`${name.toLowerCase().replace(' ', '-')}.png`), animations: 'disabled' });
+      await page.keyboard.press('Enter');
+    }
+    await expect(page.getByTestId('unit-intro')).toHaveCount(0);
   });
 
 });

@@ -77,6 +77,15 @@ impl Planner<'_> {
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();
+        // Exclude explicitly protected allocation units from unrelated non-operation passes
+        // so they cannot be silently reassigned after `execute_operation`.
+        let army: Vec<&UnitView> = if self.allocation.protected_units.is_empty() {
+            army
+        } else {
+            army.into_iter()
+                .filter(|u| !self.allocation.protected_units.contains(&u.id))
+                .collect()
+        };
         // The capitals victory: a rival in reach of our capital keeps its garrison home.
         self.pass("secure_capital");
         self.secure_capital(&army);
@@ -728,9 +737,9 @@ impl Planner<'_> {
                         .find(|c| Some(c.pos) == best.as_ref().map(|(k, _)| k.3))
                         .map(|c| c.id)
                 });
-            let mut scores: Vec<i32> = capture_rows
+            let mut scores: Vec<i64> = capture_rows
                 .iter()
-                .filter_map(|(_, score, _)| *score)
+                .filter_map(|(_, score, _)| score.map(i64::from))
                 .collect();
             scores.sort_unstable_by(|a, b| b.cmp(a));
             for (id, score, gate) in capture_rows {
@@ -745,7 +754,7 @@ impl Planner<'_> {
                         "considered_rejected"
                     },
                 );
-                row.score = score;
+                row.score = score.map(i64::from);
                 row.winner_score = scores.first().copied();
                 row.runner_up_score = scores.get(1).copied();
                 row.gate = gate.map(str::to_owned);
@@ -1751,7 +1760,7 @@ impl Planner<'_> {
     /// least exposed first; failing that, a step away from `city` (rough terrain can make
     /// leaving the whole ring impossible in one turn: step toward its edge instead of dying
     /// in place).
-    fn out_of_city_range(&self, u: &UnitView, city: Option<&CityView>) -> Option<Hex> {
+    pub(crate) fn out_of_city_range(&self, u: &UnitView, city: Option<&CityView>) -> Option<Hex> {
         u.pos
             .within_iter(u.max_moves)
             .filter(|h| {
@@ -1898,9 +1907,36 @@ impl Planner<'_> {
     }
 
     pub(crate) fn hold_or_upgrade(&mut self, u: &UnitView) {
+        self.hold_or_upgrade_inner(u, false);
+    }
+
+    /// Hold/upgrade called by an active operation (`OperationKind::Strike` / `OperationKind::Defend`)
+    /// for its own roster unit: still honors explicit `allocation.protected_units` and unwalled
+    /// emergency-buy reserves, without self-blocking on the operation's own roster protection.
+    pub(crate) fn hold_or_upgrade_for_operation(&mut self, u: &UnitView) {
+        self.hold_or_upgrade_inner(u, true);
+    }
+
+    fn hold_or_upgrade_inner(&mut self, u: &UnitView, owned_by_active_op: bool) {
         self.mil_dest.insert(u.pos);
-        let reserve = self.gold_reserve();
+        let defend_min = self.defend_protected_gold_min();
+        let reserve = if owned_by_active_op
+            && let Some((_, explicit_reserve, _)) = self.active_defend_operation()
+            && !self.defend_unwalled_needs_emergency_buy_active()
+        {
+            self.gold_reserve_without_operation().max(explicit_reserve)
+        } else {
+            self.gold_reserve()
+        };
+        let blocked_by_protection = if owned_by_active_op {
+            self.allocation.protected_units.contains(&u.id)
+        } else {
+            self.unit_protected_by_allocation(u.id)
+        };
         if let Some(cost) = u.upgrade_cost
+            && !blocked_by_protection
+            && self.gold_floor_allows(cost)
+            && self.gold_left - cost >= defend_min
             && (self.mongol_keshig_upgrade(u) && self.gold_left >= cost
                 || self.gold_left - cost >= reserve)
             && (self.mongol_keshig_upgrade(u) || self.affordable_beyond_runway(cost))
@@ -1984,7 +2020,7 @@ impl Planner<'_> {
 
     /// An upgrade that uses supply (Phalangite to Pikeman, 1 Iron) is worth the supply it takes
     /// from the Forges waiting for it (`supply_value::unit_outbids_industry`).
-    fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
+    pub(crate) fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
         let (Some(iron), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to) else {
             return true;
         };
@@ -2001,7 +2037,7 @@ impl Planner<'_> {
     /// Whether the upgrade is a better unit. Always along an ordinary line; the Keshig's upgrade
     /// (an ordinary Knight) gives up its bow, so it must gain more than that is worth
     /// (`composition::worth`).
-    fn upgrade_gains(&self, u: &UnitView) -> bool {
+    pub(crate) fn upgrade_gains(&self, u: &UnitView) -> bool {
         if !crate::composition::dual(u.kind, u.ranged) {
             return true;
         }
@@ -2200,6 +2236,9 @@ impl Planner<'_> {
             let Order::SkipUnit { unit } = self.orders[i] else {
                 continue;
             };
+            if self.allocation.protected_units.contains(&unit) {
+                continue;
+            }
             let Some(u) = self.ctx.own_units.iter().copied().find(|u| u.id == unit) else {
                 continue;
             };

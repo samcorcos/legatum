@@ -43,7 +43,6 @@ fn germany(f: Fixture) -> (PlayerView, ScriptedBrain) {
 fn genes_off(brain: &mut ScriptedBrain) {
     brain.decisions.snipe_read = 0;
     brain.decisions.escort_buy = 0;
-    brain.decisions.peace_army_sites = 0;
     brain.decisions.supported_defence = 0;
     // The fixtures were recorded before Walls counted as the garrison (shared since 2026-11-06).
     brain.decisions.walls_garrison = 0;

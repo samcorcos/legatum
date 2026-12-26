@@ -230,7 +230,7 @@ impl Planner<'_> {
             .ctx
             .own_units
             .iter()
-            .filter(|u| candidates.contains(&u.id))
+            .filter(|u| candidates.contains(&u.id) && !self.unit_protected_by_allocation(u.id))
             .map(|u| {
                 let city = self.ctx.own_cities.iter().position(|c| c.pos == u.pos);
                 let need = match city {
@@ -547,8 +547,7 @@ impl Planner<'_> {
             return None;
         }
         let v = self.view();
-        let open_end = self.decisions.goal_open_end > 0;
-        let time_to_hold = crate::goal_actions::hold_fits_limit(v, open_end);
+        let time_to_hold = crate::goal_actions::hold_fits_limit(v);
         let goal_vp = if self.difficulty == legatum_core::AiDifficulty::Hard && time_to_hold {
             if self.faction == legatum_core::Faction::Athens
                 && v.actions

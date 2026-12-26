@@ -96,7 +96,16 @@ impl Args<'_> {
             .get(i)
             .ok_or_else(|| format!("argument {i} is missing"))?;
         v.as_i64()
-            .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))
+            .or_else(|| {
+                v.as_f64()
+                    .filter(|f| {
+                        f.is_finite()
+                            && f.fract() == 0.0
+                            && *f >= i64::MIN as f64
+                            && *f < 9_223_372_036_854_775_808.0
+                    })
+                    .map(|f| f as i64)
+            })
             .ok_or_else(|| format!("argument {i} must be a whole number"))
     }
     fn u8(&self, i: usize) -> Result<u8, String> {
@@ -119,6 +128,11 @@ impl Args<'_> {
         self.get(i)
             .and_then(Value::as_f64)
             .ok_or_else(|| format!("argument {i} must be a number"))
+    }
+    fn bool(&self, i: usize) -> Result<bool, String> {
+        self.get(i)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| format!("argument {i} must be a boolean"))
     }
 }
 
@@ -242,6 +256,9 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
                 .and_then(s),
             "player_site_blocker" => g
                 .player_site_blocker(a.u8(0)?, a.i32(1)?, a.i32(2)?)
+                .and_then(s),
+            "player_game_report" => g
+                .player_game_report(a.u8(0)?, a.bool(1)?, a.bool(2)?)
                 .and_then(s),
             "player_site_blockers" => g.player_site_blockers(a.u8(0)?).and_then(s),
             "player_units_can_reach" => g

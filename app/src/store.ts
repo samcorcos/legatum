@@ -26,6 +26,7 @@ import type {
   Order,
   OrderError,
   PlayerView,
+  TeamId,
   TechId,
   TurnResult,
   UnitKind,
@@ -85,7 +86,7 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
-import { unmetSeats } from './empires';
+import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
 import { setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
@@ -188,8 +189,10 @@ export const AUTOSAVE_KEY = 'legatum.autosave.v1';
 const MAP_AT_REST_MS = 300;
 
 // The opt-in app perf run attributes synchronous turn work without changing normal play.
-/** Deciding AI empires ahead of End Turn: when the first one starts after a turn begins, the pause between empires, when to look again if the game is busy, and how long one waits for an idle moment. */
+/** Deciding AI empires ahead of End Turn: the Web Worker starts immediately after yielding for the turn transition, while the synchronous main-thread fallback waits for turn playback to settle before taking idle slices. */
 const PLAN_AHEAD_START_MS = 1200;
+const PLAN_AHEAD_WORKER_START_MS = 0;
+const PLAN_AHEAD_WORKER_GAP_MS = 0;
 const PLAN_AHEAD_GAP_MS = 60;
 const PLAN_AHEAD_RETRY_MS = 500;
 const PLAN_AHEAD_IDLE_TIMEOUT_MS = 1500;
@@ -298,7 +301,7 @@ export interface State {
    * Undo"). Undo restores `before` while the seat's orders are still exactly `after`; any other
    * order edit, a seat change or a new turn clears it.
    */
-  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenTeam?: number } | null;
+  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenTeam?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -1344,44 +1347,76 @@ export const useGame = create<State>((set, get) => {
   // The AI empires decide while the player plans: one empire per step (off the main thread in the WASM Worker when
   // available, or one per idle moment on the main thread otherwise), so End Turn only has to resolve.
   let planAheadTimer: ReturnType<typeof setTimeout> | null = null;
+  let planAheadFrame: number | null = null;
   let planAheadIdle: number | null = null;
   let planAheadSeq = 0;
   const stopPlanningAhead = () => {
     planAheadSeq++;
     if (planAheadTimer !== null) clearTimeout(planAheadTimer);
+    if (planAheadFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(planAheadFrame);
     if (planAheadIdle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(planAheadIdle);
-    planAheadTimer = planAheadIdle = null;
+    planAheadTimer = planAheadFrame = planAheadIdle = null;
   };
   const startPlanningAhead = (immediate = false) => {
     stopPlanningAhead();
     const client = get().client;
     if (!client || client.kind !== 'wasm' || typeof client.planAhead !== 'function') return;
     const mySeq = planAheadSeq;
-    const useWorker = Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
-    if (immediate && !useWorker) return;
-    const next = (delay: number) => {
+    const workerReady = () => Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
+    if (immediate && !workerReady()) return;
+    const schedule = (delay: number, workerPath: boolean) => {
       planAheadTimer = setTimeout(() => {
         planAheadTimer = null;
         if (mySeq !== planAheadSeq) return;
-        if (!useWorker && typeof requestIdleCallback === 'function') {
+        // Re-check Worker availability right before running so a Worker lost mid-turn never runs
+        // synchronous main-thread planning on the 0 ms Worker schedule.
+        const useWorkerNow = workerReady();
+        if (workerPath && !useWorkerNow) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
+        if (!useWorkerNow && typeof requestIdleCallback === 'function') {
           planAheadIdle = requestIdleCallback(() => { planAheadIdle = null; void one(); }, { timeout: PLAN_AHEAD_IDLE_TIMEOUT_MS });
         } else {
           void one();
         }
       }, delay);
     };
+    const scheduleAfterPaint = (workerPath: boolean) => {
+      if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.hidden) {
+        schedule(PLAN_AHEAD_WORKER_START_MS, workerPath);
+        return;
+      }
+      planAheadFrame = requestAnimationFrame(() => {
+        planAheadFrame = null;
+        if (mySeq !== planAheadSeq) return;
+        if (workerPath && !workerReady()) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
+        schedule(PLAN_AHEAD_WORKER_START_MS, workerPath);
+      });
+    };
     const one = async () => {
       if (mySeq !== planAheadSeq) return;
       const s = get();
       if (s.client !== client) return;
       if (immediate && (s.screen !== 'game' || !s.observer.active || !s.observer.playing)) return;
+      const useWorker = workerReady();
+      if (immediate && !useWorker) return;
       // Not now (the game is still opening, or a turn is resolving): look again shortly.
-      if (s.busy || s.screen !== 'game') { next(PLAN_AHEAD_RETRY_MS); return; }
-      let left = 0;
+      if (s.busy || s.screen !== 'game') { schedule(PLAN_AHEAD_RETRY_MS, useWorker); return; }
+      let left: number | null = 0;
       try {
         left = useWorker ? await client.planAheadAsync!() : client.planAhead!();
       } catch (e) {
         if (isWorkerCancelledError(e) || mySeq !== planAheadSeq) return;
+        // Worker crashed/disabled mid-call: the main-thread engine is untouched, so switch cleanly
+        // to the main-thread idle schedule instead of restoring or blocking at 0 ms.
+        if (useWorker && !workerReady()) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
         // A failure here would have been End Turn's: restore the engine and let End Turn meet it, where the
         // player is told and offered a way on. Nothing more is decided ahead this turn.
         console.error('legatum: deciding an AI empire ahead of End Turn failed', e);
@@ -1391,10 +1426,31 @@ export const useGame = create<State>((set, get) => {
       const after = get();
       if (mySeq !== planAheadSeq || after.client !== client) return;
       if (immediate && (after.screen !== 'game' || !after.observer.active || !after.observer.playing)) return;
-      if (left > 0) next(useWorker ? 16 : PLAN_AHEAD_GAP_MS);
+      if (left === null) {
+        // Worker became unavailable before/during sync without running synchronous main-thread work.
+        if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+        return;
+      }
+      if (left > 0) {
+        const stillWorker = workerReady();
+        if (immediate && !stillWorker) return;
+        if (useWorker && !stillWorker) {
+          schedule(PLAN_AHEAD_START_MS, false);
+        } else {
+          schedule(stillWorker ? PLAN_AHEAD_WORKER_GAP_MS : PLAN_AHEAD_GAP_MS, stillWorker);
+        }
+      }
     };
-    // In Observer playback with a Web Worker, pre-plan immediately off the main thread while the current turn animates.
-    next(immediate ? 0 : PLAN_AHEAD_START_MS);
+    // With an already-synced Web Worker, start planning AI seats off the main thread immediately after
+    // yielding for the turn transition. When the Worker still needs its first save sync (`workerSynced === false`),
+    // wait for the next animation frame (like `queueAutosave`) so main-thread `save()` never blocks first paint.
+    // Main-thread fallback waits `PLAN_AHEAD_START_MS` so turn playback animations keep the frames to themselves.
+    if (workerReady()) {
+      if (client.workerSynced === false) scheduleAfterPaint(true);
+      else schedule(PLAN_AHEAD_WORKER_START_MS, true);
+    } else {
+      schedule(PLAN_AHEAD_START_MS, false);
+    }
   };
 
   // The autosave is written in the task after the new turn is drawn, not in End Turn's own: making the save text
@@ -1841,10 +1897,22 @@ export const useGame = create<State>((set, get) => {
       validation: (errs, validatedOrders) => {
         if (!active()) return;
         const s = get();
-        if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(s.orders[0] ?? [])) return;
+        const seatOrders = s.orders[0] ?? [];
+        if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(seatOrders)) return;
         const prevErrors = lastValidatedErrors.length ? lastValidatedErrors : (s.errors[0] ?? []);
         lastValidatedErrors = errs;
-        set({ errors: [errs], error: reconcileValidationError(s.error, prevErrors, errs) });
+        const dropNotice = !!s.notice && s.notice.seat === 0 && s.notice.declaredWarTeam !== undefined
+          && s.notice.after === seatOrders
+          && !declaredWarTeams(seatOrders, errs).includes(s.notice.declaredWarTeam);
+        const warError = dropNotice
+          ? errs.find((e) => e.index < 0 || (seatOrders[e.index]?.type === 'DeclareWar' && (seatOrders[e.index] as { against: TeamId }).against === s.notice!.declaredWarTeam))
+          : undefined;
+        set({
+          errors: [errs],
+          error: warError ? warError.message : reconcileValidationError(s.error, prevErrors, errs),
+          ...(dropNotice ? { notice: null } : {}),
+        });
+        if (dropNotice && warError) feel.invalid();
         if (get().screen === 'game' && pendingPurchase && validatedOrders && pendingPurchase.orders === JSON.stringify(validatedOrders) &&
           pendingPurchase.orders === JSON.stringify(get().orders[0])) {
           const pending = pendingPurchase;
@@ -3467,7 +3535,18 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
-  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view));
+  const orders = state.orders[state.seat];
+  const errors = state.errors[state.seat];
+  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat || orders !== previous.orders[previous.seat] || errors !== previous.errors[previous.seat])) {
+    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(withDeclaredWars(view, orders, errors)));
+  }
+  const n = state.notice;
+  if (n?.declaredWarTeam !== undefined && state.errors !== previous.errors) {
+    const seatOrders = state.orders[n.seat];
+    if (seatOrders === n.after && !declaredWarTeams(seatOrders, state.errors[n.seat]).includes(n.declaredWarTeam)) {
+      useGame.setState({ notice: null });
+    }
+  }
 });
 
 useGame.subscribe((state, previous) => {

@@ -641,6 +641,7 @@ fn rome_finishes_a_siege_its_first_promotions_were_earned_in() {
             deadline: None,
             expected_value: 100,
             target_was_unwalled: true,
+            target_owner: None,
         });
         p.plan_settlers();
         // Orders given here pre-empt the siege: plan_military never sees these units.

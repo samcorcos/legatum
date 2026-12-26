@@ -14,6 +14,7 @@ pub(crate) const fn tuned(listed_cost: i32) -> i32 {
 mod adaptation;
 mod age_cards;
 mod air;
+pub mod allocation;
 mod analysis;
 mod arena;
 mod army_commit;
@@ -29,6 +30,7 @@ mod civilians;
 mod composition;
 mod cover_fallen;
 mod decisive_buy;
+mod defend_op;
 mod economic_automation;
 mod exploration;
 mod funding;
@@ -54,7 +56,6 @@ mod contest;
 pub mod deals;
 pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
-pub mod designer;
 mod development;
 mod difficulty;
 mod diplomacy;
@@ -68,6 +69,7 @@ mod knobs;
 mod military;
 mod modernization;
 mod movement;
+pub mod op_ranker;
 pub mod operation;
 mod opportunity;
 mod params;
@@ -151,8 +153,10 @@ mod tests;
 
 use legatum_core::{Order, PlayerView};
 
+pub use allocation::{OperationAllocation, ProductionConstraint};
 pub use campaign::{
-    Campaign, CampaignEnd, CampaignEvent, CampaignMemory, favorable_visible_capture,
+    Campaign, CampaignEnd, CampaignEvent, CampaignMemory, CampaignRefusal,
+    favorable_visible_capture,
 };
 pub use decision_trace::DecisionOption;
 pub use knobs::Knobs;
@@ -192,9 +196,35 @@ pub struct OpponentMemory {
     /// AI has planned replans the same orders (absent in older saves).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) planning_campaigns: Option<(u32, campaign::CampaignMemory)>,
+    /// Persistent operational resource allocation (absent in older saves).
+    #[serde(default, skip_serializing_if = "OperationAllocation::is_empty")]
+    pub allocation: OperationAllocation,
+}
+
+/// Configuration identity of a brain (model/parameter schema revision, difficulty, active
+/// search profile, and parameter fingerprint). Used to validate that a background-planned
+/// session matches the live session before adopting its preplanned turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BrainProfile {
+    /// Schema/model revision of the AI parameter set (`PARAMS_SCHEMA` for scripted brains).
+    pub model_revision: u32,
+    /// Configured difficulty, when applicable.
+    pub difficulty: Option<legatum_core::AiDifficulty>,
+    /// Active lookahead / search configuration, if any (`Fast` vs `Live` vs none).
+    pub search: Option<search::SearchConfig>,
+    /// Deterministic fingerprint of the active personality knobs and decision parameters.
+    pub params_fingerprint: u64,
 }
 
 pub trait Brain: Send {
+    /// Configuration identity of this brain for background-plan adoption validation.
+    /// Returns `None` for brains whose configuration/state cannot be validated for off-thread
+    /// adoption (e.g. stateful proxy or random brains); `Session::adopt_planned` refuses any
+    /// session containing a seat that returns `None`.
+    fn plan_profile(&self) -> Option<BrainProfile> {
+        None
+    }
+
     /// None for brains that do not maintain the opponent-assessment layer.
     fn opponent_memory(&self) -> Option<OpponentMemory> {
         None
@@ -295,18 +325,28 @@ pub trait Brain: Send {
         (DecisionParams::default(), false)
     }
 
+    /// Units protected by the active operational allocation for `view.turn`, honored by
+    /// post-plan passes such as `goal_actions::retire_units`.
+    fn protected_units(
+        &self,
+        _view: &PlayerView,
+    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
+        std::collections::BTreeSet::new()
+    }
+
     /// Every brain sees only production it has strategic supply for and never starts more
     /// supply users than are spare, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
         let (decisions, hard) = self.goal_action_context();
+        let protected = self.protected_units(&view);
         goal_actions::with_goal_actions_for_difficulty(
             &view,
             &mut orders,
-            decisions.goal_open_end > 0,
             &decisions,
             hard,
+            &protected,
         );
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);

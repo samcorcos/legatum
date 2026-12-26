@@ -1,10 +1,10 @@
 //! The game setup ("lobby") as plain data: seats and game settings, and the GameSetup they produce. A port of
 //! `app/src/lobby.ts` and `app/src/lobbySeats.ts` (and the phone's `opponentsSummary`), kept in step by
-//! `app/src/lobby.wasm.test.ts`. The native phone screens build their New game page from it; the web still uses the
-//! TypeScript.
+//! `app/src/lobby.wasm.test.ts`. The native phone screens build their New game page from it, and the web routes
+//! seat-count, map-size, and Blitz edits (`addSlot`, `removeSlot`, `setMapSize`, `setBlitz`) through `lobby_call`.
 //!
-//! Every faction is owned (the web's paywall is off in every build), and Training is never offered (a development
-//! switch on the web only).
+//! Every faction is owned here (the web's paywall stays in TypeScript), and Training's `search` flag is preserved
+//! on Hard lobbies when the caller passes it in (gated by the web's development switch).
 use legatum_core::state::{GameSetup, PlayerSetup};
 use legatum_core::{AiDifficulty, Faction, TeamId};
 use serde::{Deserialize, Serialize};
@@ -194,14 +194,14 @@ fn active(s: &Slot) -> bool {
     s.kind != SlotKind::Closed
 }
 
-fn ai(i: usize, team: u32, difficulty: AiDifficulty) -> Slot {
+fn ai(i: usize, team: u32, difficulty: AiDifficulty, search: bool) -> Slot {
     Slot {
         kind: SlotKind::Ai,
         name: default_name(SlotKind::Ai, i),
         faction: FactionChoice::Random,
         team,
         difficulty,
-        search: false,
+        search: difficulty == AiDifficulty::Hard && search,
     }
 }
 
@@ -239,7 +239,7 @@ pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
                 search: false,
             }
         } else {
-            ai(i, i as u32, level)
+            ai(i, i as u32, level, false)
         });
     }
     lobby
@@ -261,7 +261,7 @@ pub fn set_slot(l: &Lobby, i: usize, patch: &SlotPatch) -> Lobby {
         let old_kind = s.kind;
         if patch.kind == Some(SlotKind::Ai) && s.kind != SlotKind::Ai {
             s.difficulty = l.difficulty;
-            s.search = false;
+            s.search = l.difficulty == AiDifficulty::Hard && l.search;
         }
         if let Some(kind) = patch.kind {
             s.kind = kind;
@@ -301,12 +301,13 @@ pub fn add_slot(l: &Lobby) -> Lobby {
         team += 1;
     }
     let mut next = l.clone();
-    next.slots.push(ai(l.slots.len(), team, l.difficulty));
+    next.slots
+        .push(ai(l.slots.len(), team, l.difficulty, l.search));
     next
 }
 
 pub fn remove_slot(l: &Lobby, i: usize) -> Lobby {
-    if i == 0 || l.slots.len() <= MIN_SEATS {
+    if i == 0 || i >= l.slots.len() || l.slots.len() <= MIN_SEATS {
         return l.clone();
     }
     remove_seat(l, i)
@@ -314,6 +315,9 @@ pub fn remove_slot(l: &Lobby, i: usize) -> Lobby {
 
 /// Take seat `i` out: closed in an online room (no seat id shifts), removed otherwise.
 fn remove_seat(l: &Lobby, i: usize) -> Lobby {
+    if i >= l.slots.len() {
+        return l.clone();
+    }
     if l.mode == LobbyMode::Host {
         return set_slot(
             l,
@@ -395,6 +399,7 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
                 break;
             };
             let level = next.difficulty;
+            let search = level == AiDifficulty::Hard && next.search;
             next = set_slot(
                 &next,
                 closed,
@@ -406,7 +411,7 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
                 },
             );
             next.slots[closed].difficulty = level;
-            next.slots[closed].search = false;
+            next.slots[closed].search = search;
         }
     }
     next
@@ -1046,5 +1051,137 @@ mod tests {
         assert_eq!(next["empires"], 4);
         let setup = json!({ "m": "setup", "lobby": next["lobby"] });
         assert!(lobby_call(&setup.to_string()).is_ok());
+    }
+
+    #[test]
+    fn remove_slot_guards_seat_zero_min_seats_and_out_of_bounds() {
+        let l = solo();
+        assert_eq!(remove_slot(&l, 0), l);
+        assert_eq!(remove_slot(&l, 99), l);
+        let mut two = l;
+        while two.slots.len() > MIN_SEATS {
+            let last = two.slots.len() - 1;
+            two = remove_slot(&two, last);
+        }
+        assert_eq!(two.slots.len(), MIN_SEATS);
+        assert_eq!(remove_slot(&two, 1), two);
+        // Host rooms close seats without shifting indices.
+        let host = new_lobby(LobbyMode::Host, "5".into(), AiDifficulty::Hard);
+        let host = set_slot(
+            &host,
+            2,
+            &SlotPatch {
+                kind: Some(SlotKind::Human),
+                name: Some("Bob".into()),
+                ..Default::default()
+            },
+        );
+        let closed = remove_slot(&host, 1);
+        assert_eq!(closed.slots.len(), host.slots.len());
+        assert_eq!(closed.slots[1].kind, SlotKind::Closed);
+        assert_eq!(closed.slots[2], host.slots[2]);
+    }
+
+    #[test]
+    fn set_map_size_preserves_custom_ais_humans_teams_and_host_slot_ids() {
+        let full = add_slot(&add_slot(&solo()));
+        assert_eq!(full.slots.len(), MAX_PLAYERS);
+
+        // Customised AI seats stay, and notes warn.
+        let mut custom = full.clone();
+        for i in 1..MAX_PLAYERS {
+            custom = set_slot(
+                &custom,
+                i,
+                &if i % 2 == 1 {
+                    SlotPatch {
+                        faction: Some(FactionChoice::Is(Faction::Celts)),
+                        ..Default::default()
+                    }
+                } else {
+                    SlotPatch {
+                        name: Some("Rival".into()),
+                        ..Default::default()
+                    }
+                },
+            );
+        }
+        let small_custom = set_map_size(&custom, MapSizeId::Small);
+        assert_eq!(active_count(&small_custom), MAX_PLAYERS);
+        assert_eq!(notes(&small_custom).len(), 1);
+
+        // Never trim away the last seat of a second team.
+        let mut two_teams = full;
+        for i in 1..MAX_PLAYERS {
+            two_teams = set_slot(
+                &two_teams,
+                i,
+                &SlotPatch {
+                    team: Some(if i < 4 { 0 } else { 1 }),
+                    ..Default::default()
+                },
+            );
+        }
+        let small_teams = set_map_size(&two_teams, MapSizeId::Small);
+        assert_eq!(active_count(&small_teams), 4);
+        assert_eq!(teams(&small_teams).len(), 2);
+        assert!(problems(&small_teams).is_empty());
+
+        // Host rooms close trimmed AI seats and reopen them when raising.
+        let host = set_map_size(
+            &new_lobby(LobbyMode::Host, "1".into(), AiDifficulty::Hard),
+            MapSizeId::Large,
+        );
+        assert_eq!(host.slots.len(), MAX_PLAYERS);
+        let small_host = set_map_size(&host, MapSizeId::Small);
+        assert_eq!(small_host.slots.len(), MAX_PLAYERS);
+        assert!(
+            small_host.slots[4..]
+                .iter()
+                .all(|s| s.kind == SlotKind::Closed)
+        );
+        assert_eq!(small_host.slots[1].kind, SlotKind::Human);
+        let back_host = set_map_size(&small_host, MapSizeId::Standard);
+        assert_eq!(active_count(&back_host), 6);
+        assert_eq!(back_host.slots[4].kind, SlotKind::Ai);
+        assert_eq!(back_host.slots[5].kind, SlotKind::Ai);
+    }
+
+    #[test]
+    fn set_blitz_keeps_manual_changes_when_switching_back_to_standard() {
+        let blitz = set_blitz(&solo(), true);
+        let changed = set_blitz(&set_map_size(&blitz, MapSizeId::Large), false);
+        assert_eq!(changed.map_size, MapSize::Id(MapSizeId::Large));
+        assert!(!changed.blitz);
+        let fewer = set_blitz(&remove_slot(&blitz, blitz.slots.len() - 1), false);
+        assert_eq!(fewer.map_size, MapSize::Id(MapSizeId::Small));
+        assert_eq!(fewer.slots.len(), blitz.slots.len() - 1);
+    }
+
+    #[test]
+    fn hard_search_flag_propagates_to_added_and_reopened_ai_seats() {
+        let mut training = solo();
+        training.search = true;
+        for s in &mut training.slots {
+            if s.kind == SlotKind::Ai {
+                s.search = true;
+            }
+        }
+        let added = add_slot(&training);
+        assert!(added.slots.last().unwrap().search);
+        let raised = set_map_size(&set_map_size(&training, MapSizeId::Small), MapSizeId::Large);
+        assert!(raised.slots.iter().skip(1).all(|s| s.search));
+
+        // Reopening closed host seats preserves Hard+search.
+        let mut host = new_lobby(LobbyMode::Host, "9".into(), AiDifficulty::Hard);
+        host.search = true;
+        let host = set_map_size(&set_map_size(&host, MapSizeId::Large), MapSizeId::Small);
+        let reopened = set_map_size(&host, MapSizeId::Standard);
+        assert!(reopened.slots[4].search && reopened.slots[5].search);
+
+        // Non-Hard lobbies never propagate search.
+        let mut normal = new_lobby(LobbyMode::Solo, "9".into(), AiDifficulty::Normal);
+        normal.search = true;
+        assert!(!add_slot(&normal).slots.last().unwrap().search);
     }
 }

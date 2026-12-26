@@ -133,13 +133,15 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && u.level >= r.level && u.kind != legatum_core::UnitKind::Scout)
+            .filter(|u| {
+                u.military
+                    && u.level >= r.level
+                    && u.kind != legatum_core::UnitKind::Scout
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .collect();
         let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
-        if need == 0
-            || veterans.len() < need
-            || !goal_actions::retire_window(self.view(), self.decisions.goal_open_end > 0, hard)
-        {
+        if need == 0 || veterans.len() < need || !goal_actions::retire_window(self.view(), hard) {
             return;
         }
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
@@ -213,7 +215,6 @@ impl Planner<'_> {
                 )
             }) || goal_actions::wild_window(
                 self.view(),
-                self.decisions.goal_open_end > 0,
                 &self.decisions,
                 self.difficulty == legatum_core::AiDifficulty::Hard,
                 goal_actions::queued_instant_age_card_vp(self.view(), &self.orders),

@@ -5,7 +5,7 @@ use crate::composition;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
 use legatum_core::data;
-use legatum_core::view::{CityView, ProductionOption, UnitView};
+use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
 use legatum_core::{AiDifficulty, BuildingKind, Faction, Hex, Order, ProductionItem, UnitKind};
 #[cfg(test)]
 use legatum_core::{CityId, PlayerView};
@@ -554,7 +554,11 @@ impl Planner<'_> {
     /// The city has no body and falls this resolution turn without one. Only a
     /// recruit that keeps it standing through the forecast qualifies for the
     /// cheapest-body exception.
-    fn purchase_rescue(&self, city: &CityView, available: i32) -> Option<(UnitKind, i32)> {
+    pub(crate) fn purchase_rescue(
+        &self,
+        city: &CityView,
+        available: i32,
+    ) -> Option<(UnitKind, i32)> {
         let before = self.defense_risk(city, None);
         if self
             .ctx
@@ -1001,22 +1005,27 @@ impl Planner<'_> {
     /// costliest unit wherever it stands (`rules::cities::bankruptcy_victim`), and a
     /// structural deficit repeats that every turn (campaign funding audit, 2026-10-04: an
     /// AI that deferred to the engine lost 978 of its costliest units to bankruptcy in 100
-    /// games, against 68 on master). Units far from the front go first and committed
-    /// campaign units last. Disbanded units leave `ctx.own_units` immediately so later
-    /// upkeep and army counts this turn see the saving.
+    /// games, against 68 on master). Units far from the front go first, committed campaign
+    /// units next-to-last, and `allocation.protected_units` / active operation roster units
+    /// strictly as an absolute last resort when disbanding every non-protected unit is still
+    /// insufficient to prevent engine bankruptcy (emitting a typed override trace row).
+    /// Disbanded units leave `ctx.own_units` immediately so later upkeep and army counts
+    /// this turn see the saving.
     fn settle_insolvency(&mut self, deficit: i32) {
         if deficit <= 0 {
             return;
         }
         // Least valuable first; at equal value the weaker fighter goes (a Mongols
-        // Wayfinder costs a Spearman's 40 but can't hold anything).
-        let mut candidates: Vec<(bool, bool, bool, i32, i32, legatum_core::UnitId)> = self
+        // Wayfinder costs a Spearman's 40 but can't hold anything). Allocation-protected
+        // units sort strictly last so they are disbanded only when bankruptcy forces it.
+        let mut candidates: Vec<(bool, bool, bool, bool, i32, i32, legatum_core::UnitId)> = self
             .ctx
             .own_units
             .iter()
             .filter(|u| u.military && !self.has_acted(u.id))
             .map(|u| {
                 (
+                    self.unit_protected_by_allocation(u.id),
                     self.campaign_protects(u.id),
                     self.defending(u.pos),
                     self.at_front(u.pos),
@@ -1029,7 +1038,7 @@ impl Planner<'_> {
         candidates.sort();
         let mut units = self.upkeep_unit_count() + self.planned_military_purchases();
         let (mut saved, mut chosen) = (0, Vec::new());
-        for (_, _, _, _, _, id) in candidates {
+        for (alloc_protected, _, _, _, _, _, id) in candidates {
             if saved >= deficit {
                 break;
             }
@@ -1040,15 +1049,28 @@ impl Planner<'_> {
             }
             units -= 1;
             saved += saving;
-            chosen.push(id);
+            chosen.push((id, alloc_protected));
         }
         if saved < deficit {
             // The engine disbands its victim anyway; extra disbands would only add losses.
             return;
         }
-        for id in chosen {
+        for (id, alloc_protected) in chosen {
             if self.unit_order(id, Order::DisbandUnit { unit: id }) {
                 self.remove_own_unit(id);
+                if alloc_protected && let Some(trace) = &self.decision_trace {
+                    let mut row = crate::DecisionOption::new(
+                        "allocation",
+                        format!("protected_unit={id:?}"),
+                        "overridden",
+                    );
+                    row.gate = Some("bankruptcy_insolvency".into());
+                    row.commitment = Some("bankruptcy_override".into());
+                    row.displaced_by = Some(format!(
+                        "bankruptcy deficit ({deficit}g) forced last-resort disband of protected unit {id:?}"
+                    ));
+                    trace.borrow_mut().push(row);
+                }
             }
         }
     }
@@ -1074,7 +1096,7 @@ impl Planner<'_> {
     /// A campaign's treasury clock owns the production choice before bankruptcy reacts.
     /// Changing the active build changes automatic tile focus this turn; Gold projects or
     /// Markets add income, while interrupting a finishing nonessential troop avoids upkeep.
-    fn fund_campaign_clock(&mut self) {
+    pub(crate) fn fund_campaign_clock(&mut self) {
         // A siege that captures on the last payable turn still needs to hold through
         // resistance, when the new city yields no income. Extend the runway early
         // with a unit outside the committed force, before bankruptcy chooses a captor.
@@ -1132,7 +1154,7 @@ impl Planner<'_> {
         let Some(deadline) = deadline else { return };
         for c in &self.ctx.own_cities {
             let Some(d) = &c.detail else { continue };
-            if d.resistance > 0 {
+            if d.resistance > 0 || self.defend_controls_production(c.id) {
                 continue;
             }
             let finishing_troop = d.producing.is_some_and(is_military_unit)
@@ -1252,6 +1274,9 @@ impl Planner<'_> {
             self.buy_ready_defenders();
             self.tag_buys("ready_defenders");
         }
+        // Committed `OperationKind::Defend`: set urgent Walls or fast defender production first.
+        self.pass("defend_production");
+        self.defend_city_production();
         // Gene `door_defense`: close each visible front's gap before optional refits.
         self.pass("door");
         self.plan_door_defense();
@@ -1379,13 +1404,16 @@ impl Planner<'_> {
         }
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
-            let abandon_wonder = d.producing.is_some_and(data::is_great_work_item)
+            let defend_city = self.defend_controls_production(c.id);
+            let abandon_wonder = !defend_city
+                && d.producing.is_some_and(data::is_great_work_item)
                 && !self.work_plan().is_some_and(|plan| {
                     plan.host == c.id && matches!(d.producing,
                         Some(ProductionItem::Building { building } | ProductionItem::Wonder { building, .. })
                         if building == plan.building)
                 });
-            let reconsider = self.decisions.modernization_value > 0
+            let reconsider = !defend_city
+                && self.decisions.modernization_value > 0
                 && matches!(d.producing, Some(ProductionItem::Unit { unit }) if composition::is_combat(unit))
                 && !self.door_cities.contains(&c.id);
             let mut city_tally = tally;
@@ -1393,7 +1421,8 @@ impl Planner<'_> {
                 city_tally.army -= 1;
                 city_tally.rangers -= i32::from(composition::is_ranged_line(unit));
             }
-            let egypt_stalled = self.faction == Faction::Egypt
+            let egypt_stalled = !defend_city
+                && self.faction == Faction::Egypt
                 && self.difficulty == AiDifficulty::Hard
                 && self.decisions.egypt_food_buildings > 0
                 && self.view().rule_experiments.egypt_construction()
@@ -1438,25 +1467,7 @@ impl Planner<'_> {
         if self.difficulty == AiDifficulty::Hard {
             self.air_orders_claim_oil_first();
         }
-        let bought_buildings: Vec<_> = self
-            .orders
-            .iter()
-            .filter_map(|order| match order {
-                Order::BuyItem {
-                    city,
-                    item: ProductionItem::Building { building },
-                } => Some((*city, *building)),
-                _ => None,
-            })
-            .collect();
-        self.orders.retain(|order| {
-            !matches!(order,
-            Order::SetProduction {
-                city,
-                item: ProductionItem::Building { building },
-            } if bought_buildings.contains(&(*city, *building)))
-        });
-        self.drop_settler_set_after_settler_buy();
+        self.drop_set_production_blocked_by_buys();
         // The reserve ledger closes the turn: troops the runway can't pay for pause in
         // non-front cities, optional purchases that would leave it short are withdrawn, and
         // only then are far-from-front units cut (`funding.rs`).
@@ -1466,6 +1477,299 @@ impl Planner<'_> {
         self.veto_plan_reserve(&defensive_buys);
         self.trim_unfunded_army();
         self.disband_if_this_turn_overspent();
+    }
+
+    /// Whether `item` consumes 1 city population in `city` (Settler, or Russian Mass Conscription
+    /// land military). Falls back to `UnitKind::Settler` when a synthetic test view omits
+    /// `ProductionOption::consumes_population`.
+    fn item_consumes_population(detail: &CityDetail, item: ProductionItem) -> bool {
+        matches!(
+            item,
+            ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            }
+        ) || detail
+            .options
+            .iter()
+            .any(|o| o.item == item && o.consumes_population)
+    }
+
+    /// Whether `Order::SetProduction { city: city_id, item }` is invalidated by surviving
+    /// `Order::BuyItem` orders already in `self.orders` (mirroring
+    /// `legatum_core::rules::cities::validate_city_orders` / `economy::production_blocker`).
+    pub(crate) fn set_production_blocked_by_buys(
+        &self,
+        city_id: legatum_core::CityId,
+        item: ProductionItem,
+    ) -> bool {
+        let Some(city) = self.ctx.own_cities.iter().find(|c| c.id == city_id) else {
+            return false;
+        };
+        let Some(detail) = city.detail.as_ref() else {
+            return false;
+        };
+        let mut pop_after_buys = city.population;
+        let mut wall_upgrades_bought: u8 = 0;
+
+        for order in &self.orders {
+            let Order::BuyItem {
+                city: buy_city,
+                item: bought,
+            } = *order
+            else {
+                continue;
+            };
+            // Cross-city unique / empire-wide buildings (Great Works, Yam Relay, Imperial Diwan).
+            if let (
+                ProductionItem::Building { building: b_bought }
+                | ProductionItem::Wonder {
+                    building: b_bought, ..
+                },
+                ProductionItem::Building { building: b_req }
+                | ProductionItem::Wonder {
+                    building: b_req, ..
+                },
+            ) = (bought, item)
+                && b_bought == b_req
+                && (data::is_great_work(b_req)
+                    || matches!(
+                        b_req,
+                        BuildingKind::YamRelayStation | BuildingKind::ImperialDiwan
+                    ))
+            {
+                return true;
+            }
+            if buy_city != city_id {
+                continue;
+            }
+            if Self::item_consumes_population(detail, bought) {
+                pop_after_buys -= 1;
+            }
+            match bought {
+                ProductionItem::Building {
+                    building: BuildingKind::UpgradeWalls,
+                } => {
+                    wall_upgrades_bought = wall_upgrades_bought.saturating_add(1);
+                }
+                ProductionItem::Building {
+                    building: BuildingKind::WallsOfConstantinople,
+                } => {
+                    if let ProductionItem::Building { building: b_req }
+                    | ProductionItem::Wonder {
+                        building: b_req, ..
+                    } = item
+                        && (data::is_walls_line(b_req)
+                            || data::building_satisfies(BuildingKind::WallsOfConstantinople, b_req))
+                    {
+                        return true;
+                    }
+                }
+                ProductionItem::Building { building: b_bought } => {
+                    if let ProductionItem::Building { building: b_req }
+                    | ProductionItem::Wonder {
+                        building: b_req, ..
+                    } = item
+                        && data::building_satisfies(b_bought, b_req)
+                    {
+                        return true;
+                    }
+                }
+                ProductionItem::Wonder {
+                    building: b_bought,
+                    tile: t_bought,
+                } => {
+                    if let ProductionItem::Building { building: b_req }
+                    | ProductionItem::Wonder {
+                        building: b_req, ..
+                    } = item
+                        && data::building_satisfies(b_bought, b_req)
+                    {
+                        return true;
+                    }
+                    if let ProductionItem::Improvement { tile: t_req, .. }
+                    | ProductionItem::Wonder { tile: t_req, .. } = item
+                        && t_bought == t_req
+                    {
+                        return true;
+                    }
+                }
+                ProductionItem::Improvement { tile: t_bought, .. } => {
+                    if let ProductionItem::Improvement { tile: t_req, .. }
+                    | ProductionItem::Wonder { tile: t_req, .. } = item
+                        && t_bought == t_req
+                    {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if wall_upgrades_bought > 0
+            && item
+                == (ProductionItem::Building {
+                    building: BuildingKind::UpgradeWalls,
+                })
+            && city.walls_upgrades.saturating_add(wall_upgrades_bought) >= data::MAX_WALL_UPGRADES
+        {
+            return true;
+        }
+        if Self::item_consumes_population(detail, item) && pop_after_buys < data::SETTLER_MIN_POP {
+            return true;
+        }
+        if let ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } =
+            item
+            && pop_after_buys < data::building_min_population(building)
+        {
+            return true;
+        }
+        false
+    }
+
+    /// Drop any `SetProduction` order invalidated by a `BuyItem` already in `self.orders`
+    /// (bought buildings/wonders/improvements, maxed wall upgrades, or population drops below
+    /// Settler / building minimums).
+    pub(crate) fn drop_set_production_blocked_by_buys(&mut self) {
+        if !self
+            .orders
+            .iter()
+            .any(|o| matches!(o, Order::BuyItem { .. }))
+        {
+            return;
+        }
+        let blocked: Vec<bool> = self
+            .orders
+            .iter()
+            .map(|o| match *o {
+                Order::SetProduction { city, item } => {
+                    self.set_production_blocked_by_buys(city, item)
+                }
+                _ => false,
+            })
+            .collect();
+        let mut iter = blocked.into_iter();
+        self.orders.retain(|_| !iter.next().unwrap_or(false));
+    }
+
+    /// Whether replacing `city_id`'s production with `required` fits remaining strategic supply
+    /// after surviving `self.orders` (avoiding displacing a legal fallback with an order that
+    /// `supply::within_budget` would later drop).
+    fn reserved_set_production_fits_supply(
+        &self,
+        city_id: legatum_core::CityId,
+        required: ProductionItem,
+    ) -> bool {
+        if self.view().supply.is_empty()
+            || crate::supply::item_need_for_view(self.view(), required).is_none()
+        {
+            return true;
+        }
+        let mut candidate: Vec<Order> = self
+            .orders
+            .iter()
+            .filter(|o| {
+                !matches!(
+                    o,
+                    Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
+                        if *city == city_id
+                )
+            })
+            .cloned()
+            .collect();
+        let set_order = Order::SetProduction {
+            city: city_id,
+            item: required,
+        };
+        candidate.push(set_order.clone());
+        crate::supply::within_budget(self.view(), candidate).contains(&set_order)
+    }
+
+    /// Enforce `self.allocation.reserved_production_cities` once after the last planner pass
+    /// (including `finish_for_score`) and **after** `enforce_gold_floor`, so reservations
+    /// reconcile against surviving `BuyItem` orders:
+    /// - If a surviving purchase makes the reserved item illegal (e.g., buying a Settler drops
+    ///   population below `SETTLER_MIN_POP`, or buying the reserved building/wonder/improvement
+    ///   completes it), keep any legal fallback production instead of re-emitting an invalid
+    ///   `SetProduction`.
+    /// - Conversely, if `enforce_gold_floor` cancelled a conflicting purchase, the reservation is
+    ///   legal again and is enforced normally.
+    ///
+    /// No-op when no cities are reserved.
+    pub(crate) fn enforce_reserved_production(&mut self) {
+        if self.allocation.reserved_production_cities.is_empty() {
+            return;
+        }
+        use crate::allocation::ProductionConstraint;
+        let reservations: Vec<(legatum_core::CityId, ProductionConstraint)> = self
+            .allocation
+            .reserved_production_cities
+            .iter()
+            .map(|(&cid, &constraint)| (cid, constraint))
+            .collect();
+        for (city_id, constraint) in reservations {
+            let Some(city) = self.ctx.own_cities.iter().find(|c| c.id == city_id) else {
+                continue;
+            };
+            let Some(detail) = city.detail.as_ref().filter(|d| d.resistance <= 0) else {
+                continue;
+            };
+            // Never leave a stale SetProduction on this city that collides with a surviving BuyItem.
+            let stale: Vec<bool> = self
+                .orders
+                .iter()
+                .map(|o| {
+                    matches!(
+                        *o,
+                        Order::SetProduction { city, item }
+                            if city == city_id && self.set_production_blocked_by_buys(city_id, item)
+                    )
+                })
+                .collect();
+            if stale.iter().any(|&b| b) {
+                let mut iter = stale.into_iter();
+                self.orders.retain(|_| !iter.next().unwrap_or(false));
+            }
+            let clear_city_prod = |orders: &mut Vec<Order>| {
+                orders.retain(|o| {
+                    !matches!(
+                        o,
+                        Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
+                            if *city == city_id
+                    )
+                });
+            };
+            match constraint {
+                ProductionConstraint::Preserve => {
+                    if let Some(prev) = detail.producing
+                        && !self.set_production_blocked_by_buys(city_id, prev)
+                    {
+                        clear_city_prod(&mut self.orders);
+                    }
+                }
+                ProductionConstraint::Item(required) => {
+                    if self.set_production_blocked_by_buys(city_id, required) {
+                        // A surviving purchase invalidated or completed `required`; keep any
+                        // existing legal fallback production instead of re-emitting an invalid
+                        // SetProduction order.
+                        continue;
+                    }
+                    if detail.producing == Some(required) {
+                        clear_city_prod(&mut self.orders);
+                    } else if detail
+                        .options
+                        .iter()
+                        .any(|o| o.item == required && o.resource_blocker.is_none())
+                        && self.reserved_set_production_fits_supply(city_id, required)
+                    {
+                        clear_city_prod(&mut self.orders);
+                        self.orders.push(Order::SetProduction {
+                            city: city_id,
+                            item: required,
+                        });
+                    }
+                }
+            }
+        }
     }
 
     /// Remaining spare Oil after already-queued Oil-consuming upgrades and unit purchases.
@@ -1630,6 +1934,7 @@ impl Planner<'_> {
                 if busy
                     || d.resistance > 0
                     || self.ctx.threat[ci] > 0
+                    || self.defend_controls_production(c.id)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -1667,6 +1972,7 @@ impl Planner<'_> {
             .enumerate()
             .filter(|(ci, c)| {
                 self.ctx.threat[*ci] <= 0
+                    && !self.defend_controls_production(c.id)
                     && c.detail.as_ref().is_some_and(|d| {
                         matches!(d.producing, Some(ProductionItem::Unit { unit })
                             if data::is_fighter(unit)
@@ -1897,6 +2203,7 @@ impl Planner<'_> {
                 if busy
                     || d.resistance > 0
                     || self.ctx.threat[ci] > 0
+                    || self.defend_controls_production(c.id)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -1956,38 +2263,9 @@ impl Planner<'_> {
     /// A bought Settler is built at once and takes a population: setting the same city to build
     /// another Settler in the same turn is rejected when that leaves it under the Settler
     /// minimum (turn 10, Mongols, seed 31: `era_research.rs` caught the pair of orders).
+    #[cfg(test)]
     fn drop_settler_set_after_settler_buy(&mut self) {
-        let bought: Vec<_> = self
-            .orders
-            .iter()
-            .filter_map(|o| match o {
-                Order::BuyItem {
-                    city,
-                    item:
-                        ProductionItem::Unit {
-                            unit: UnitKind::Settler,
-                        },
-                } => Some(*city),
-                _ => None,
-            })
-            .collect();
-        if bought.is_empty() {
-            return;
-        }
-        let own_cities = &self.ctx.own_cities;
-        self.orders.retain(|o| match o {
-            Order::SetProduction {
-                city,
-                item:
-                    ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    },
-            } if bought.contains(city) => own_cities
-                .iter()
-                .find(|c| c.id == *city)
-                .is_some_and(|c| c.population > data::SETTLER_MIN_POP),
-            _ => true,
-        });
+        self.drop_set_production_blocked_by_buys();
     }
 
     /// Diagnostics (`buy_trace`): credit this turn's untagged purchases to `pass`.
@@ -2596,6 +2874,7 @@ impl Planner<'_> {
             if !filler
                 || !d.turns_to_complete.is_some_and(|t| t > 1)
                 || d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || !d.options.iter().any(|o| o.item == settler)
                 || self.ctx.threat[ci] > self.local_defense(c)
                 || self.count_good_sites(1) == 0
@@ -2923,8 +3202,11 @@ impl Planner<'_> {
                 .as_ref()
                 .and_then(|trace| trace.borrow().last().cloned());
             if let Some(scored) = scored {
-                let mut ranking: Vec<i32> =
-                    scored.options.iter().map(|(_, _, score)| *score).collect();
+                let mut ranking: Vec<i64> = scored
+                    .options
+                    .iter()
+                    .map(|(_, _, score)| i64::from(*score))
+                    .collect();
                 ranking.sort_unstable_by(|a, b| b.cmp(a));
                 let winner = ranking.first().copied();
                 let runner_up = ranking.get(1).copied();
@@ -2945,7 +3227,7 @@ impl Planner<'_> {
                             .options
                             .iter()
                             .find(|(item, _, _)| *item == opt.item)
-                            .map(|(_, _, score)| *score);
+                            .map(|(_, _, score)| i64::from(*score));
                         row.winner_score = winner;
                         row.runner_up_score = runner_up;
                         if row.outcome == "gated_out" {
@@ -6050,6 +6332,7 @@ impl Planner<'_> {
                             }))
                 });
             if d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || self.orders.iter().any(|o| {
                     matches!(o,
                 Order::BuyItem { city, item } if *city == c.id && is_military_unit(*item))
@@ -6191,6 +6474,8 @@ impl Planner<'_> {
                 continue;
             }
             if let Some(opt) = best {
+                self.orders
+                    .retain(|o| !matches!(o, Order::SetProduction { city, .. } if *city == c.id));
                 self.orders.push(Order::SetProduction {
                     city: c.id,
                     item: opt.item,
@@ -6358,6 +6643,12 @@ impl Planner<'_> {
                 if let Some((_, cost, item)) = best {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
+                    if self
+                        .active_defend_operation()
+                        .is_some_and(|(cid, _, _)| cid == c.id)
+                    {
+                        self.defend_buy_cities.insert(c.id);
+                    }
                     return true;
                 }
             }
@@ -6416,6 +6707,12 @@ impl Planner<'_> {
                 if let Some((_, std::cmp::Reverse(cost), item)) = shooter {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
+                    if self
+                        .active_defend_operation()
+                        .is_some_and(|(cid, _, _)| cid == c.id)
+                    {
+                        self.defend_buy_cities.insert(c.id);
+                    }
                     return true;
                 }
             }
@@ -7315,6 +7612,7 @@ mod bombardment_purchase_tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: true,
+            target_owner: None,
         });
         assert!(sparta.roadworks_value(own_city) >= sparta_value + 300);
     }

@@ -3,14 +3,16 @@
 // resources) is the stage; the real WASM core scores it. Shots: SETTLE_SHOTS=<dir>, default test-results/settle-lens.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
+import { mapArtFixture } from '../src/test/mapArtFixture';
 import { settleLensFixture } from '../src/test/settleLensFixture';
 import { moveCost } from '../src/data';
 import { distance, tileIndex, within } from '../src/hex';
-import { showMapOptions } from './overlayHelpers';
+import { lensRadio, overlayBox, showMapOptions } from './overlayHelpers';
 import { expectGameTurn } from './tour/helpers';
 
 type Tile = { index: number; band?: string; rank?: number };
@@ -34,12 +36,7 @@ function settlerAwayFixture() {
 }
 
 async function open(page: Page, advisor = false, fixture = setup.fixture) {
-  await page.addInitScript(({ game, advisor }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: [] }));
-  }, { game: coreFixture(fixture), advisor });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: 12, hints: advisor, waitTurn: false, waitLoaded: false });
   await expectGameTurn(page, 12);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -412,3 +409,34 @@ test.describe('hidden-city founding gap', () => {
     await expect(page.getByTestId('tile-note')).toHaveText('Too close to another city to found one here');
   });
 });
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test.describe(`map overlays ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+    test('Yields stacks over Default and Settle and survives reload', async ({ page }) => {
+      const game = coreFixture(mapArtFixture().fixture);
+      await openGame(page, game, { turn: 12, names: ['Player'] });
+      for (let i = 0; i < 4 && await page.locator('.moment-card:not(.losses-card)').first().isVisible(); i++) await page.keyboard.press('Escape');
+      await showMapOptions(page);
+      await expect(page.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY']);
+      await expect(overlayBox(page, 'Yields')).not.toBeChecked();
+      await overlayBox(page, 'Yields').click();
+      await expect(overlayBox(page, 'Yields')).toHaveAttribute('title', /One icon per point/);
+      for (const lens of ['Settle', 'Default']) {
+        await showMapOptions(page);
+        await lensRadio(page, lens).click();
+        await showMapOptions(page);
+        await expect(overlayBox(page, 'Yields')).toBeChecked();
+      }
+      await page.reload();
+      await page.getByRole('button', { name: /^Continue/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('12');
+      for (let i = 0; i < 4 && await page.locator('.moment-card:not(.losses-card)').first().isVisible(); i++) await page.keyboard.press('Escape');
+      await showMapOptions(page);
+      await expect(overlayBox(page, 'Yields')).toBeChecked();
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('legatum.map-overlays.v1')!))).toEqual({ yields: true });
+      await overlayBox(page, 'Yields').click();
+      await expect(overlayBox(page, 'Yields')).not.toBeChecked();
+    });
+  });
+}

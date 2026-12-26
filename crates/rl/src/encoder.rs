@@ -33,9 +33,13 @@ pub const GLOBAL_LEN: usize = 192;
 /// Maximum rival summary slots encoded in the global vector.
 pub const MAX_RIVAL_SLOTS: usize = 7;
 
+const _: () = assert!(TechId::ALL.len() == 50);
+
 #[inline]
 fn grid_base(state: &GameState, tile_idx: usize) -> Option<usize> {
-    let w = state.map.width as usize;
+    let Ok(w) = usize::try_from(state.map.width) else {
+        return None;
+    };
     if w == 0 {
         return None;
     }
@@ -89,6 +93,7 @@ fn owner_channel(state: &GameState, me: PlayerId, owner: Option<PlayerId>) -> us
         None => 13,
         Some(o) if o == me => 14,
         Some(o) if o.is_barbarian() => 18,
+        Some(o) if (o.0 as usize) >= state.players.len() => 16,
         Some(o) if state.same_team(me, o) || state.allied(me, o) => 15,
         Some(o) if state.at_war(me, o) => 17,
         Some(_) => 16,
@@ -102,6 +107,8 @@ fn owner_scalar(state: &GameState, me: PlayerId, owner: PlayerId) -> f32 {
         1.0
     } else if owner.is_barbarian() {
         -1.0
+    } else if (owner.0 as usize) >= state.players.len() {
+        0.0
     } else if state.same_team(me, owner) || state.allied(me, owner) {
         0.5
     } else if state.at_war(me, owner) {
@@ -113,7 +120,7 @@ fn owner_scalar(state: &GameState, me: PlayerId, owner: PlayerId) -> f32 {
 
 #[inline]
 fn city_walls_hp_feature(hp: i32, walls_hp: i32) -> f32 {
-    ((hp.max(0) + walls_hp.max(0)) as f32 / (CITY_HP as f32)).clamp(0.0, 5.0)
+    (hp.max(0).saturating_add(walls_hp.max(0)) as f32 / (CITY_HP as f32)).clamp(0.0, 5.0)
 }
 
 #[inline]
@@ -171,6 +178,10 @@ pub fn encode_observation(
 
     spatial[..SPATIAL_LEN].fill(0.0);
     global[..GLOBAL_LEN].fill(0.0);
+
+    if (me.0 as usize) >= state.players.len() || state.map.width <= 0 || state.map.height <= 0 {
+        return;
+    }
 
     let player = state.player(me);
     let team = player.team;
@@ -263,14 +274,16 @@ pub fn encode_observation(
         let Some(base) = grid_base(state, tile_idx) else {
             continue;
         };
-        let seen = state.team_of(unit.owner) == team
+        let valid_owner =
+            !unit.owner.is_barbarian() && (unit.owner.0 as usize) < state.players.len();
+        let seen = (valid_owner && state.team_of(unit.owner) == team)
             || visible.get(tile_idx)
             || visibility::attack_revealed_to(state, team, unit);
         if !seen {
             continue;
         }
 
-        let stats = if unit.owner.is_barbarian() {
+        let stats = if !valid_owner {
             data::unit_stats(unit.kind)
         } else {
             data::unit_stats_for_rules(
@@ -382,6 +395,6 @@ pub fn encode_observation(
 
     // [189..192]: meta (3)
     global[189] = if player.alive { 1.0 } else { 0.0 };
-    global[190] = state.map.width as f32 / MAX_WIDTH as f32;
-    global[191] = state.map.height as f32 / MAX_HEIGHT as f32;
+    global[190] = state.map.width.max(0) as f32 / MAX_WIDTH as f32;
+    global[191] = state.map.height.max(0) as f32 / MAX_HEIGHT as f32;
 }

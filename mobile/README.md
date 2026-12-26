@@ -193,7 +193,7 @@ gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<br
 On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
 `--size 320` only that width.
 
-- **A new page is one line in `mobile/ios/screens/Pages.swift`**: its name, how to open it, and what is true once it is
+- **A new page is one line in `mobile/ios/screens/` (`Pages.swift`, or a page file beside it)**: its name, how to open it, and what is true once it is
   on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
   `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
   `save: nil` stays on the title; `map: true` waits for the map's paintings;

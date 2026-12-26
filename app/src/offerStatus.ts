@@ -7,20 +7,20 @@
 import { replyReason, replyScore } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
 import { diplomacySlot, sameDiplomaticAction, treatyLabel } from './diplomacy';
-import { empireTitle } from './empires';
+import { declaredWarTeams, empireTitle } from './empires';
 import { possessiveName, upperFirst } from './plural';
 import { withThe } from './resources';
 
 /**
  * An empire the viewer's team hasn't met is hidden in Diplomacy, as in the rivals table: no row, name or
- * actions, unless the two are at War or the viewer has queued a declaration on it. A save from before
+ * actions, unless the two are at War or the viewer has queued a valid declaration on it. A save from before
  * first contact has no record and treats every empire as met.
  */
-export function hiddenEmpire(view: PlayerView, team: TeamId, orders: readonly Order[] = []): boolean {
+export function hiddenEmpire(view: PlayerView, team: TeamId, orders: readonly Order[] = [], errors?: readonly { index: number }[]): boolean {
   const met = view.diplomacy?.met;
   if (!met || met.includes(team) || team === view.team) return false;
   const atWar = view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === team && r.b === view.team) || (r.b === team && r.a === view.team)));
-  return !atWar && !orders.some((o) => o.type === 'DeclareWar' && o.against === team);
+  return !atWar && !declaredWarTeams(orders, errors).includes(team);
 }
 
 /** The offer still waiting between the viewer's team and `team` (core keeps one per pair). */
