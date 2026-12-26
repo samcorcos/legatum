@@ -642,6 +642,9 @@ impl Planner<'_> {
                 let c = self.campaigns.active.as_mut().expect("campaign");
                 c.committed = op.roster.clone();
                 c.expected_value = c.expected_value.max(1);
+                if !v.same_team(v.me, city.owner) && !city.owner.is_barbarian() {
+                    c.target_owner = Some(city.owner);
+                }
             } else {
                 self.campaigns.active = Some(Campaign {
                     target,
@@ -650,6 +653,7 @@ impl Planner<'_> {
                     deadline: None,
                     expected_value: 1,
                     target_was_unwalled: !city.walls,
+                    target_owner: Some(city.owner),
                 });
             }
             self.campaign_withdraw.retain(|id| !op.roster.contains(id));
