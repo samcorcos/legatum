@@ -82,6 +82,15 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
       const name = row.locator('.seat-name');
       expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth), 'the name is too long for its line').toBe(true);
       expect(await name.evaluate((el) => { const c = getComputedStyle(el); return [c.textOverflow, c.overflowX, c.display]; })).toEqual(['ellipsis', 'hidden', 'block']);
+      // Either one asks in the row, whole and inside it.
+      await button.click();
+      const ask = row.getByRole('alertdialog');
+      await expect(ask).toBeInViewport({ ratio: 1 });
+      await shot(page, size, `a08-host-${here ? 'remove' : 'open-seat'}-ask`);
+      const [a, r] = [(await ask.boundingBox())!, (await row.boundingBox())!];
+      expect(a.x + a.width, 'the question stays inside its row').toBeLessThanOrEqual(r.x + r.width);
+      await page.keyboard.press('Escape');
+      await expect(ask).toHaveCount(0);
     }
   });
 

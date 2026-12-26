@@ -59,6 +59,8 @@ afterEach(async () => {
 });
 
 const openButtons = () => [...container.querySelectorAll<HTMLButtonElement>('button.open-seat')];
+const question = () => container.querySelector('[role="alertdialog"]');
+const answer = (label: string) => act(async () => [...question()!.querySelectorAll('button')].find((b) => b.textContent === label)!.click());
 
 function connectGame() {
   rememberSeat({ seat: 0, name: 'Host', gameId: 'g1', token: 'host-token', room: '' });
@@ -70,16 +72,17 @@ function connectGame() {
 
 it('only opens another disconnected reserved empire after host confirmation and server acknowledgment', async () => {
   connectGame();
-  const confirm = vi.fn().mockReturnValue(false);
-  vi.stubGlobal('confirm', confirm);
   await act(async () => root.render(<OnlineSeats />));
   expect(openButtons()).toHaveLength(1);
   expect(openButtons()[0].closest('[data-testid]')?.getAttribute('data-testid')).toBe('online-seat-1');
   await act(async () => openButtons()[0].click());
-  expect(confirm).toHaveBeenCalledWith("Let another device take over Alice's empire?");
+  expect(question()?.textContent).toContain("Open Alice's seat? Another player can then take it.");
+  expect(document.activeElement?.textContent).toBe('Keep it');
+  await answer('Keep it');
+  expect(question()).toBeNull();
   expect(sockets[0].types()).toEqual(['join']);
-  confirm.mockReturnValue(true);
   await act(async () => openButtons()[0].click());
+  await answer('Open seat');
   expect(sockets[0].sent.at(-1)).toEqual({ type: 'game_release', seat: 1 });
   expect(rememberedSeat()).toMatchObject({ seat: 0, token: 'host-token' });
   expect(openButtons()).toHaveLength(1); // No optimistic release before the server accepts it.
@@ -147,14 +150,14 @@ it('shows another player’s chosen faction in their own seat row, not as a pick
 
 it('releases a staging reservation in one confirmed action without changing seat type or host credential', async () => {
   const state = connectStaging();
-  const confirm = vi.fn().mockReturnValue(false);
-  vi.stubGlobal('confirm', confirm);
   await act(async () => root.render(<StagingSeats />));
+  expect(container.querySelector('.occupant-status')?.textContent).toBe('not connected');
   expect(openButtons()).toHaveLength(1);
   await act(async () => openButtons()[0].click());
+  await answer('Keep it');
   expect(sockets[0].types()).toEqual(['staging_watch']);
-  confirm.mockReturnValue(true);
   await act(async () => openButtons()[0].click());
+  await answer('Open seat');
   expect(sockets[0].sent.at(-1)).toEqual({ type: 'staging_release', seat: 1 });
   expect(rememberedSeat()).toMatchObject({ seat: 0, token: 'host-token', roomId: 'r1' });
   expect(useGame.getState().staging?.config.seats[1].kind).toBe('open');
