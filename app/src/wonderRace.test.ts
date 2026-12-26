@@ -74,6 +74,20 @@ describe('a lost wonder race', () => {
     expect(cards[0].details.join(' ')).toContain(`Choose what ${city.name} builds next.`);
   });
 
+  it('says Food to Egypt, and tells the Inca it is lost: they get no Gold', () => {
+    stop();
+    const lost = (gold: number): Event => ({ type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'GrandCanal', production: 30, gold, active: true });
+    const everywhere = (faction: 'Egypt' | 'Inca', gold: number, said: string) => {
+      view = playAs(view, view.me, faction);
+      city.detail!.wonder_lost!.gold = gold;
+      expect(cityProductionWarning(city, [], faction, view)).toContain(`${said} Choose what`);
+      expect(formatEvents([lost(gold)], contextFromViews(view, view))[0].text.endsWith(said)).toBe(true);
+      expect(momentsForTurn([lost(gold)], view.me, view, view)[0].details[0].endsWith(said)).toBe(true);
+    };
+    everywhere('Egypt', 15, `You got 15 Gold back, half the 30 Food ${city.name} had put into it.`);
+    everywhere('Inca', 0, `The 30 Production ${city.name} had put into it is lost.`);
+  });
+
   it('a queued item that is genuinely blocked says its own reason, not that it resumes', () => {
     stop();
     const option = city.detail!.options.find((o) => o.item.kind === 'Unit')!;
@@ -95,7 +109,9 @@ describe('a wonder race in progress', () => {
     view.great_works = [{ player: rival, completed: null, building: 'MaribDam', city: null, progress: 200, cost: 240, production_per_turn: 20, turns: null, blocker: null }];
     const warning = cityProductionWarning(city, [], 'Switzerland', view)!;
     expect(warning).toContain(`${empireOfPlayer(view, rival)} is also building the Marib Dam and should finish in about 2 turns`);
-    expect(warning).toContain('gets half its Production on it back as Gold');
+    expect(warning).toContain('stops and you get back half the Production it put in, as Gold.');
+    expect(cityProductionWarning(city, [], 'Egypt', playAs(view, view.me, 'Egypt'))).toContain('stops and you get back half the Food it put in, as Gold.');
+    expect(cityProductionWarning(city, [], 'Inca', playAs(view, view.me, 'Inca'))).toContain('stops and loses the Production it put in.');
     // Ahead of the rival: say so first.
     city.detail!.options = [...city.detail!.options, { ...city.detail!.options[0], item: city.detail!.producing!, turns: 1 }];
     expect(cityProductionWarning(city, [], 'Switzerland', view)).toContain(`${city.name} should finish the Marib Dam first (1 turn; ${empireOfPlayer(view, rival)} about 2 turns).`);

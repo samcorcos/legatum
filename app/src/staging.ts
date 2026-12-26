@@ -181,12 +181,18 @@ async function call(method: string, path: string, body?: unknown) {
   const text = await res.text();
   if (!res.ok) {
     let msg = text;
+    let code: string | undefined;
     try {
-      msg = JSON.parse(text).message ?? JSON.parse(text).error ?? text;
+      const parsed = JSON.parse(text) as { message?: string; error?: string; code?: string };
+      msg = parsed.message ?? parsed.error ?? text;
+      if (typeof parsed.code === 'string') code = parsed.code;
     } catch {
       // plain text
     }
-    throw new Error(msg || `The server refused (${res.status})`);
+    const err = new Error(msg || `The server refused (${res.status})`) as Error & { status?: number; code?: string };
+    err.status = res.status;
+    if (code) err.code = code;
+    throw err;
   }
   return JSON.parse(text) as ServerStatus;
 }
@@ -246,6 +252,7 @@ export interface StagingEvents {
   claiming(claiming: boolean): void;
   leaving(leaving: boolean): void;
   left(): void;
+  taken(seat: number, roomId: string): void;
   state(state: StagingState): void;
   started(seat: number, gameId: string, token: string): void;
   seatLost(message: string): void;
@@ -296,6 +303,13 @@ export class StagingClient {
     return this._seatPhase.kind === 'watching' ? null : this._seatPhase.seat;
   }
 
+  /** Room ID confirmed by a server `staging_taken` acknowledgment on the current connection. */
+  get confirmedRoomId(): string | null {
+    return this._seatPhase.kind === 'seated' || this._seatPhase.kind === 'leaving'
+      ? this._seatPhase.roomId
+      : null;
+  }
+
   get name(): string {
     return this._seatPhase.kind === 'watching' ? this._name : this._seatPhase.name;
   }
@@ -331,9 +345,18 @@ export class StagingClient {
   connect() {
     const old = this.clearSocketPhase();
     const gen = this.socketGen;
+    const wasLeaving = this._seatPhase.kind === 'leaving';
+    if (this._seatPhase.kind === 'leaving' || this._seatPhase.kind === 'seated') {
+      const { seat, name, token, roomId } = this._seatPhase;
+      this._seatPhase = { kind: 'claiming', seat, name, token, roomId };
+    }
     old?.close();
     this.events.connection?.(false);
     if (this.socketGen !== gen) return;
+    if (wasLeaving) {
+      this.events.leaving?.(false);
+      if (this.socketGen !== gen) return;
+    }
     const sock = this.factory(this.url);
     if (this.socketGen !== gen) {
       sock.close();
@@ -385,7 +408,7 @@ export class StagingClient {
     const old = this.clearSocketPhase();
     const gen = this.socketGen;
     this.pendingUpdate = null;
-    if (this._seatPhase.kind === 'leaving') {
+    if (this._seatPhase.kind === 'leaving' || this._seatPhase.kind === 'seated') {
       const { seat, name, token, roomId } = this._seatPhase;
       this._seatPhase = { kind: 'claiming', seat, name, token, roomId };
     }
@@ -482,9 +505,13 @@ export class StagingClient {
     switch (msg.type) {
       case 'staging': {
         const phase = this._seatPhase;
+        const missingOccupant = phase.kind === 'seated'
+          && Array.isArray(msg.state.occupants)
+          && phase.seat < msg.state.occupants.length
+          && !msg.state.occupants[phase.seat];
         if (
           (phase.kind !== 'watching' && phase.roomId && phase.roomId !== msg.state.room_id)
-          || (phase.kind === 'seated' && !msg.state.occupants[phase.seat])
+          || missingOccupant
         ) {
           this.forget();
         }
@@ -499,6 +526,7 @@ export class StagingClient {
           : { kind: 'seated', seat: msg.seat, name, token: msg.token, roomId: msg.room_id };
         this.remember();
         if (wasClaiming) this.events.claiming?.(false);
+        this.events.taken?.(msg.seat, msg.room_id);
         break;
       }
       case 'staging_left':

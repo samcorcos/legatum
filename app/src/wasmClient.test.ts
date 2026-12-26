@@ -148,3 +148,44 @@ it('asks the running game which aircraft a raze destroys', () => {
   expect(player_raze_lost_aircraft).toHaveBeenCalledExactlyOnceWith(0, 7, JSON.stringify(orders));
 });
 
+it('tracks uninitialized -> main-ahead -> disposed phases and keeps dispose terminal and idempotent', async () => {
+  const freed = vi.fn();
+  class Game {
+    static load() { return new Game(); }
+    static standard_setup() { return '{}'; }
+    static settlement_sites() { return '[]'; }
+    static settlement_site() { return 'null'; }
+    static site_blocker() { return 'null'; }
+    view() { return '{}'; }
+    validate() { return '[]'; }
+    forecast() { return 'null'; }
+    assault() { return 'null'; }
+    end_turn() { return '{}'; }
+    save() { return '{"turn":1}'; }
+    hash() { return '1'; }
+    turn() { return 1; }
+    archive() { return '{}'; }
+    fork_archive() {}
+    free = freed;
+  }
+
+  const client = new WasmClient(Game);
+  expect(client.syncPhase).toBe('uninitialized');
+  expect(client.saveCacheKind).toBe('empty');
+  expect(() => client.hash()).toThrow('No game in progress');
+
+  client.load('{}');
+  expect(client.syncPhase).toBe('main-ahead');
+  expect(client.save()).toBe('{"turn":1}');
+  expect(client.saveCacheKind).toBe('saved');
+
+  client.dispose();
+  client.dispose();
+  expect(client.syncPhase).toBe('disposed');
+  expect(client.saveCacheKind).toBe('empty');
+  expect(freed).toHaveBeenCalledTimes(1);
+  expect(() => client.hash()).toThrow('WASM client disposed');
+  expect(() => client.load('{}')).toThrow('WASM client disposed');
+  await expect(client.newGame({} as never)).rejects.toThrow('WASM client disposed');
+});
+

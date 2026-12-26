@@ -544,3 +544,26 @@ fn folded(
 
 /// The supply tip's words (`crate::supply`).
 pub use names::{plural_unit, thousands, with_article};
+
+/// TS `wonderRace.ts::wonderLostRefund`: what a lost wonder race gave back, none when nothing had been put into it.
+/// `faction` is the city owner's: Egypt builds with Food.
+pub fn wonder_lost_refund(
+    production: i32,
+    gold: i32,
+    city: &str,
+    faction: Option<Faction>,
+) -> Option<String> {
+    if production <= 0 {
+        return None;
+    }
+    let spent = format!(
+        "{} {} {city} had put into it",
+        thousands(production),
+        crate::city::cost_yield(faction)
+    );
+    Some(if gold > 0 {
+        format!("You got {} Gold back, half the {spent}.", thousands(gold))
+    } else {
+        format!("The {spent} is lost.")
+    })
+}

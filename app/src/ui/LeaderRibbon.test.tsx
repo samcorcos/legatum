@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { handleGameKey } from '../screens/gameKeyHandler';
 import { Advisor, stepInstruction, targetElement } from './Advisor';
 import { discoverySuggestion } from './advisorDiscovery';
-import { useAdvisor } from './advisorModel';
+import { EMPTY_TURN_SCOPE, useAdvisor } from './advisorModel';
 import { VpTrack } from './VpTrack';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
@@ -344,7 +344,7 @@ it('updates the rendered Advisor card instruction in lockstep when the live ring
     };
     const skipOrders = readyView.units.filter((u) => u.owner === readyView.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }));
     act(() => {
-      useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'], skipped: [], skippedTurn: 0 });
+      useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'], turnSkipped: EMPTY_TURN_SCOPE });
       useGame.setState({ views: [readyView], orders: [skipOrders], selection: null, diplomacyOpen: false, techOpen: false, reportOpen: false });
       root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /><Advisor /></div>);
     });

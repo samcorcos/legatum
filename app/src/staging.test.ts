@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
-import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, type StagingState } from './staging';
+import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
 import { rememberSeat, rememberedSeat } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 
@@ -186,6 +186,13 @@ describe('host settings writes', () => {
     vi.stubGlobal('fetch', fetch);
     await startStaging();
     expect(fetch).toHaveBeenCalledWith('/api/staging/start', expect.objectContaining({ method: 'POST', headers: { 'content-type': 'application/json' } }));
+  });
+
+  it('preserves HTTP status and structured code when closeStaging fails with server text', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: false, status: 404, text: async () => 'Gone' })
+      .mockResolvedValueOnce({ ok: false, status: 503, text: async () => JSON.stringify({ code: 'offline', message: 'Try again' }) }));
+    await expect(closeStaging()).rejects.toMatchObject({ message: 'Gone', status: 404 });
+    await expect(closeStaging()).rejects.toMatchObject({ message: 'Try again', status: 503, code: 'offline' });
   });
 });
 
@@ -697,6 +704,56 @@ describe('staging credential persistence', () => {
       vi.advanceTimersByTime(10_000);
       expect(sockets3).toHaveLength(2); // Old onclose did not overwrite the replacement connection.
       client3.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tracks confirmedRoomId and taken() across seat phases, reconnects, disconnect, and malformed snapshots', () => {
+    vi.useFakeTimers();
+    try {
+      const taken: Array<[number, string]> = [];
+      const sockets: FakeSocket[] = [];
+      const client = new StagingClient({ taken: (seat, roomId) => taken.push([seat, roomId]) }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      });
+      client.connect();
+      sockets[0].open();
+      expect(client.confirmedRoomId).toBeNull();
+
+      expect(client.take(1, 'Alice')).toBe(true);
+      expect(client.seatPhase).toBe('claiming');
+      expect(client.confirmedRoomId).toBeNull();
+
+      sockets[0].push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'tok-1' });
+      expect(client.seatPhase).toBe('seated');
+      expect(client.confirmedRoomId).toBe('r1');
+      expect(taken).toEqual([[1, 'r1']]);
+
+      // A malformed snapshot with missing or empty occupants must not throw or wipe the confirmed seat.
+      sockets[0].push({ type: 'staging', state: { room_id: 'r1', config: { width: 40, height: 26, turn_limit: null, seats: [] }, occupants: [] } });
+      sockets[0].push({ type: 'staging', state: { room_id: 'r1', config: { width: 40, height: 26, turn_limit: null, seats: [] } } as unknown as StagingState });
+      expect(client.seatPhase).toBe('seated');
+      expect(client.confirmedRoomId).toBe('r1');
+
+      // Dropping the connection demotes seated -> claiming and clears confirmedRoomId until re-confirmed.
+      sockets[0].drop();
+      expect(client.seatPhase).toBe('claiming');
+      expect(client.confirmedRoomId).toBeNull();
+
+      vi.advanceTimersByTime(1000);
+      sockets[1].open();
+      sockets[1].push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'tok-1' });
+      expect(client.seatPhase).toBe('seated');
+      expect(client.confirmedRoomId).toBe('r1');
+      expect(taken).toEqual([[1, 'r1'], [1, 'r1']]);
+
+      // disconnect() also clears confirmedRoomId on the inactive socket.
+      client.disconnect();
+      expect(client.seatPhase).toBe('claiming');
+      expect(client.confirmedRoomId).toBeNull();
     } finally {
       vi.useRealTimers();
     }

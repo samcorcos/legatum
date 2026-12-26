@@ -285,6 +285,16 @@ describe('playback', () => {
     expect(played()).toEqual(['orders/unready.m4a', 'turn/turn-resolved.m4a', 'stings/tech-complete.m4a']);
   });
 
+  it('keeps playing queued turn-feedback sounds when haptics are toggled off mid-sequence', async () => {
+    await sound.unlockSound();
+    haptics.playTurnFeedback(['turnResolved', 'techComplete']);
+    await vi.advanceTimersByTimeAsync(120);
+    expect(played()).toEqual(['turn/turn-resolved.m4a']);
+    hapticPrefs.useHaptics.getState().setEnabled(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(played()).toEqual(['turn/turn-resolved.m4a', 'stings/tech-complete.m4a']);
+  });
+
   it('caps overlapping one-shots, fading out the oldest', async () => {
     await sound.unlockSound();
     const names = ['select', 'commit', 'purchase', 'battleWon', 'battleLost'] as const;
@@ -375,6 +385,27 @@ describe('music', () => {
       sound = await import('./sound');
       soundPrefs = await import('./soundPreferences');
     }
+  });
+
+  it('clears the track-ending gap timer while the tab stays hidden, then resumes cleanly on return', async () => {
+    sound.installSound();
+    sound.setMusicForView(peace, 'Rome');
+    await sound.unlockSound();
+    const juno = FakeAudio.made.find((a) => file(a) === 'music/juno-protect-you.m4a')!;
+    juno.finish();
+    vi.advanceTimersByTime(1000);
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    // Waiting past MUSIC_GAP_MS while hidden must not create or start any new track.
+    vi.advanceTimersByTime(sound.MUSIC_GAP_MS + 2000);
+    expect(FakeAudio.made).toHaveLength(1);
+    expect(juno.paused).toBe(true);
+    // Showing the tab starts the next track in the pool cleanly.
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(FakeAudio.made).toHaveLength(2);
+    expect(FakeAudio.made.filter((a) => !a.paused)).toHaveLength(1);
+    expect(file(FakeAudio.made[1])).not.toBe('music/juno-protect-you.m4a');
   });
 
   it('plays the title piece again from the top when it ends', async () => {
@@ -498,6 +529,26 @@ describe('land sound', () => {
     expect(loops()[0].stop).toHaveBeenCalledTimes(1);
     sound.setAmbience(null);
     expect(loops()[1].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops and disconnects both active and still-fading ambience nodes immediately on tab hide', async () => {
+    sound.installSound();
+    await sound.unlockSound();
+    sound.setAmbience('birds');
+    await vi.advanceTimersByTimeAsync(0);
+    sound.setAmbience('wind');
+    await vi.advanceTimersByTimeAsync(0);
+    const [birds, wind] = loops();
+    expect(birds.stop).toHaveBeenCalledTimes(1);
+    expect(wind.stop).not.toHaveBeenCalled();
+
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(birds.stop).toHaveBeenCalledTimes(2);
+    expect(wind.stop).toHaveBeenCalledTimes(1);
+    expect(birds.onended).toBeNull();
+    expect(wind.onended).toBeNull();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
   });
 
   it('stays silent with effects off', async () => {

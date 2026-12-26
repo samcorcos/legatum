@@ -1,7 +1,7 @@
 // Opponents page on a phone (docs/design/phone-native/02-spec.md, section 14; decision 2026-12/18):
 // a Teams switch at the top, one labelled row per opponent (plus your own empire first when Teams is on),
 // and Done in the dock. Tapping a seat opens the people roster for that seat.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { leaderPortraitUrl } from '../../brand/ornaments';
@@ -12,6 +12,20 @@ import { Page, Portrait, SwitchRow } from '../kit/Page';
 import { PeopleRoster } from './PeopleRoster';
 import { TeamSheet } from './TeamSheet';
 import './pregame.css';
+
+/** Mutually exclusive sub-surface for editing one seat's faction or team. */
+export type OpponentModal =
+  | { kind: 'none' }
+  | { kind: 'faction'; seat: number }
+  | { kind: 'team'; seat: number };
+
+/** Clamp a seat modal against the live slot list and Teams toggle so out-of-bounds indices never render. */
+export function resolveOpponentModal(modal: OpponentModal, slotCount: number, teamsOn: boolean): OpponentModal {
+  if (modal.kind === 'none') return modal;
+  if (modal.seat < 0 || modal.seat >= slotCount) return { kind: 'none' };
+  if (modal.kind === 'team' && !teamsOn) return { kind: 'none' };
+  return modal;
+}
 
 /** One-line summary of the opponent seats for SoloSetup's summary row (e.g. "5 random peoples",
  * "Sparta, Rome and 3 random", with " · 3 teams" when teams are shared). */
@@ -47,25 +61,33 @@ export function OpponentsPage({ lobby, teamsOn, onToggleTeams, onChange, onClose
   onChange: (l: Lobby) => void;
   onClose: () => void;
 }) {
-  const [picking, setPicking] = useState<number | null>(null);
-  const [teamFor, setTeamFor] = useState<number | null>(null);
+  const [modal, setModal] = useState<OpponentModal>({ kind: 'none' });
+  const activeModal = resolveOpponentModal(modal, lobby.slots.length, teamsOn);
+  useEffect(() => {
+    if (modal.kind !== 'none' && activeModal.kind === 'none') setModal({ kind: 'none' });
+  }, [modal.kind, activeModal.kind]);
   const watching = watchingAll(lobby);
   const label = teamLabels(lobby);
   const you = lobby.slots[0]!;
 
-  if (picking !== null) {
-    const seatTitle = picking === 0 ? (watching ? 'Choose an empire' : 'Your people') : watching ? 'Choose an empire' : 'Choose an opponent';
-    return (
-      <PeopleRoster
-        value={lobby.slots[picking]!.faction}
-        seat={{ title: seatTitle, own: picking === 0 && !watching, locked: picking === 0 && !watching ? lockedFor(you) : undefined }}
-        onPick={(faction: FactionChoice) => { onChange(setSlot(lobby, picking, { faction })); setPicking(null); }}
-        onClose={() => setPicking(null)}
-      />
-    );
+  if (activeModal.kind === 'faction') {
+    const seat = activeModal.seat;
+    const slot = lobby.slots[seat];
+    if (slot) {
+      const seatTitle = seat === 0 ? (watching ? 'Choose an empire' : 'Your people') : watching ? 'Choose an empire' : 'Choose an opponent';
+      return (
+        <PeopleRoster
+          value={slot.faction}
+          seat={{ title: seatTitle, own: seat === 0 && !watching, locked: seat === 0 && !watching ? lockedFor(you) : undefined }}
+          onPick={(faction: FactionChoice) => { onChange(setSlot(lobby, seat, { faction })); setModal({ kind: 'none' }); }}
+          onClose={() => setModal({ kind: 'none' })}
+        />
+      );
+    }
   }
 
   const indices = teamsOn ? lobby.slots.map((_, i) => i) : lobby.slots.slice(1).map((_, k) => k + 1);
+  const teamSeat = activeModal.kind === 'team' ? activeModal.seat : null;
 
   return (
     <Page
@@ -73,14 +95,14 @@ export function OpponentsPage({ lobby, teamsOn, onToggleTeams, onChange, onClose
       onBack={onClose}
       className="m-opponents"
       testid="opponents-page"
-      over={teamFor !== null && (
+      over={teamSeat !== null && (
         <TeamSheet
           lobby={lobby}
-          seat={teamFor}
-          who={seatName(lobby, teamFor)}
+          seat={teamSeat}
+          who={seatName(lobby, teamSeat)}
           label={label}
-          onClose={() => setTeamFor(null)}
-          onPick={(team) => { touchHaptic('select'); onChange(setSlot(lobby, teamFor, { team })); setTeamFor(null); }}
+          onClose={() => setModal({ kind: 'none' })}
+          onPick={(team) => { touchHaptic('select'); onChange(setSlot(lobby, teamSeat, { team })); setModal({ kind: 'none' }); }}
         />
       )}
       dock={
@@ -113,7 +135,7 @@ export function OpponentsPage({ lobby, teamsOn, onToggleTeams, onChange, onClose
                 type="button"
                 className="m-row m-opp-pick"
                 aria-label={`${seatLabel(lobby, i)} faction: ${s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name}`}
-                onClick={() => { touchHaptic('select'); setPicking(i); }}
+                onClick={() => { touchHaptic('select'); setModal({ kind: 'faction', seat: i }); }}
               >
                 <Portrait
                   url={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction, true)}
@@ -132,7 +154,7 @@ export function OpponentsPage({ lobby, teamsOn, onToggleTeams, onChange, onClose
                   className="m-team-chip"
                   aria-label={`${seatLabel(lobby, i)} team: Team ${label(s.team)}`}
                   data-testid="team-chip"
-                  onClick={() => { touchHaptic('select'); setTeamFor(i); }}
+                  onClick={() => { touchHaptic('select'); setModal({ kind: 'team', seat: i }); }}
                 >
                   Team {label(s.team)}<Icon name="ui-chevron-down" size={10} />
                 </button>

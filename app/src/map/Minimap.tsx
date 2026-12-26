@@ -77,9 +77,11 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   const [baseEpoch, setBaseEpoch] = useState(0);
   const baseRetries = useRef(0);
   const [tip, setTip] = useState<{ name: string; x: number; y: number } | null>(null);
-  const drag = useRef<number | null>(null);
-  const dragStart = useRef<{ x: number; y: number } | null>(null);
-  const dragMoved = useRef(false);
+  const drag = useRef<
+    | { phase: 'idle' }
+    | { phase: 'pressed'; pointerId: number; start: { x: number; y: number } }
+    | { phase: 'dragging'; pointerId: number }
+  >({ phase: 'idle' });
   const layout = useMemo(() => minimapLayout(view, maxW, maxH), [view.width, view.height, maxW, maxH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -176,6 +178,26 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
     };
   }, [view, base, layout, dpr, alarms, pingMarks]);
 
+  const cancelDrag = (canvas?: HTMLCanvasElement | null) => {
+    const active = drag.current;
+    drag.current = { phase: 'idle' };
+    const el = canvas ?? ref.current;
+    if (!el) return;
+    delete el.dataset.dragging;
+    if (active.phase !== 'idle' && el.hasPointerCapture?.(active.pointerId)) {
+      try { el.releasePointerCapture(active.pointerId); } catch { /* Already released. */ }
+    }
+  };
+
+  useEffect(() => {
+    const onBlur = () => cancelDrag();
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      cancelDrag();
+    };
+  }, []);
+
   const local = (e: { clientX: number; clientY: number }) => {
     const r = ref.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -200,21 +222,20 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
-          drag.current = e.pointerId;
-          dragStart.current = local(e);
-          dragMoved.current = false;
+          drag.current = { phase: 'pressed', pointerId: e.pointerId, start: local(e) };
           e.currentTarget.setPointerCapture?.(e.pointerId);
           e.currentTarget.dataset.dragging = 'true';
           setTip(null);
-          pick(e, false, true);
         }}
         onPointerMove={(e) => {
-          if (drag.current === e.pointerId) {
-            const p = local(e);
-            if (dragStart.current && Math.hypot(p.x - dragStart.current.x, p.y - dragStart.current.y) > 3) {
-              dragMoved.current = true;
+          const cur = drag.current;
+          if (cur.phase !== 'idle' && cur.pointerId === e.pointerId) {
+            if (cur.phase === 'pressed') {
+              const p = local(e);
+              if (Math.hypot(p.x - cur.start.x, p.y - cur.start.y) <= 3) return;
+              drag.current = { phase: 'dragging', pointerId: e.pointerId };
             }
-            if (dragMoved.current) pick(e, false, false);
+            pick(e, false, false);
             return;
           }
           if (e.pointerType !== 'mouse') return;
@@ -223,13 +244,18 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
           setTip(city ? { name: city.name, x: p.x, y: p.y } : null);
         }}
         onPointerUp={(e) => {
-          if (drag.current !== e.pointerId) return;
-          drag.current = null;
-          delete e.currentTarget.dataset.dragging;
-          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-          pick(e, true, !dragMoved.current);
+          const cur = drag.current;
+          if (cur.phase === 'idle' || cur.pointerId !== e.pointerId) return;
+          const smooth = cur.phase === 'pressed';
+          cancelDrag(e.currentTarget);
+          pick(e, true, smooth);
         }}
-        onPointerCancel={(e) => { drag.current = null; delete e.currentTarget.dataset.dragging; }}
+        onPointerCancel={(e) => {
+          if (drag.current.phase !== 'idle' && drag.current.pointerId === e.pointerId) cancelDrag(e.currentTarget);
+        }}
+        onLostPointerCapture={(e) => {
+          if (drag.current.phase !== 'idle' && drag.current.pointerId === e.pointerId) cancelDrag(e.currentTarget);
+        }}
         onPointerLeave={() => setTip(null)}
         onContextMenu={(e) => e.preventDefault()}
       />

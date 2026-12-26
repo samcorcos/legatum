@@ -413,3 +413,36 @@ it("closes once an online connection is over, so the banner's Rejoin leads, and 
   act(() => useGame.setState({ net: { ...net, conn: 'open' } }));
   expect(modal()).not.toBeNull();
 });
+
+it('clears stale promotionModalOpen when no promotions remain so a dismissed turn never spuriously reopens (#3256)', async () => {
+  const { client, view, unit } = await makeFixture();
+  useGame.setState({
+    client,
+    views: [view],
+    humans: [0],
+    orders: [[]],
+    errors: [[]],
+    seat: 0,
+    introSeats: [],
+  });
+  act(() => root.render(<PromotionModal />));
+
+  // Dismiss for this turn via Esc.
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+  expect(useGame.getState().promotionModalDismissed[view.me]).toBe(view.turn);
+
+  // Force-open via TurnBar / UnitPanel.
+  act(() => useGame.setState({ promotionModalOpen: true }));
+  expect(container.querySelector('[data-testid="promotion-modal"]')).not.toBeNull();
+
+  // Unit is promoted externally (orders updated outside PromotionModal) -> unpicked becomes empty.
+  act(() => useGame.setState({ orders: [[{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }]] }));
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+  expect(useGame.getState().promotionModalOpen).toBe(false);
+
+  // Later on the SAME dismissed turn, if the order is undone (unit becomes promotable again),
+  // the modal must NOT spuriously pop back open from a stale promotionModalOpen=true flag.
+  act(() => useGame.setState({ orders: [[]] }));
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+});

@@ -165,7 +165,8 @@ pub mod rules;
 /// 165: Sparta balance (#2303, maintainer 2026-12-22): removed Sparta's unit-kill heal (`rules/battle.rs::heal_sparta_killers` and `Event::SpartaKillHeal`); kept Sparta's city-capture heal (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`) for melee units within 2 tiles. Save shape is unchanged.
 /// 166: Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`), for faster simulations (#2553). No rule changes, and the saved JSON is the same.
 /// 167: A Jet Fighter's strike design strength 58 becomes 52 (84 to 75 on the era curve), so a level-3 one no longer destroys a full-health level-1 Mechanised Infantry in one strike (#2292). Its strength in a duel, interception included, stays 84, and so does Air Defence's. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 167;
+/// 168: Mounted Tier 3 Pursuit raised from +15% to +25% attack against wounded units so it is no longer strictly dominated by Outflank (+15% attack; #3242). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 168;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
