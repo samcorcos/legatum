@@ -214,18 +214,24 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const cameraDriverRef = useRef<CameraDriverController | null>(null);
   const cameraDriver = cameraDriverRef.current ??= createCameraDriver();
   const pointerDriverToken = useRef(0);
+  // Tracks an active mouse secondary press so a camera takeover suppresses its late contextmenu.
+  const secondaryContextMenu = useRef<'idle' | 'pending' | 'suppressed'>('idle');
   const clearPointerGesture = () => {
     if (holdTimer.current) {
       clearTimeout(holdTimer.current);
       holdTimer.current = null;
     }
+    const contacts = gesture.current.contacts;
+    if (secondaryContextMenu.current === 'pending' && contacts.some((c) => c.kind === 'mouse' && c.button === 2)) {
+      secondaryContextMenu.current = 'suppressed';
+    }
+    gesture.current = emptyGesture();
     const canvas = canvasRef.current;
     if (canvas) {
-      for (const c of gesture.current.contacts) {
+      for (const c of contacts) {
         if (canvas.hasPointerCapture?.(c.id)) canvas.releasePointerCapture(c.id);
       }
     }
-    gesture.current = emptyGesture();
     lastTap.current = null;
     setDragTarget(null);
   };
@@ -2056,6 +2062,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     canvasRef.current?.focus({ preventScroll: true });
     lastPointerType.current = e.pointerType || 'mouse';
+    if (lastPointerType.current === 'mouse' && e.button === 2) {
+      secondaryContextMenu.current = 'pending';
+    }
     const point = local(e);
     e.currentTarget.setPointerCapture(e.pointerId);
     const u = selectedOwnUnit();
@@ -2092,7 +2101,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (leansTable(e)) return;
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (!gesture.current.contacts.some((c) => c.id === e.pointerId)) {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
@@ -2100,11 +2116,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (leansTable(e)) return;
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (!gesture.current.contacts.some((c) => c.id === e.pointerId)) {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     stepGesture({ type: 'cancel', id: e.pointerId });
     lastTap.current = null;
     setDragTarget(null);
     resetTouch();
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -2112,6 +2136,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (e.altKey && cam.current.table) return;
     // iPad/Android may synthesize contextmenu after a hold; only a real mouse right-click commits.
     if (lastPointerType.current !== 'mouse' || ('pointerType' in e.nativeEvent && e.nativeEvent.pointerType === 'touch')) return;
+    if (secondaryContextMenu.current === 'suppressed') {
+      secondaryContextMenu.current = 'idle';
+      return;
+    }
+    secondaryContextMenu.current = 'idle';
     resetTouch();
     const p = local(e);
     // Shift+right-click adds a stop to the route; a plain right-click plans the whole route.

@@ -1917,4 +1917,129 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
     const screenX2 = (hexToPixel(city.pos, HEX_SIZE).x - camera().x) * camera().zoom + 500;
     expect(screenX2 - BANNER.left, 'selection reveal cleared the report panel after fight glide landed').toBeGreaterThanOrEqual(550);
   });
+
+  it('suppresses a late contextmenu after camera takeover without breaking fresh right-clicks', () => {
+    capture();
+    const client = useGame.getState().client as FixtureClient;
+    client.debugState().terrain.fill('Grassland');
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.owner === view.me)!;
+    const legalNeighbors = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+    const dest1 = legalNeighbors[0];
+    const dest2 = legalNeighbors[1];
+    act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: unit.id }, orders: [[]] }));
+    Object.assign(camera(), hexToPixel(unit.pos, HEX_SIZE));
+    frame(performance.now());
+    const toPt = (h: typeof unit.pos) => (window as unknown as { legatumMap: { toScreen(x: typeof unit.pos): { x: number; y: number } } }).legatumMap.toScreen(h);
+
+    // 1. Secondary mouse press -> ArrowRight pan takeover -> pointerup + contextmenu over a legal tile issues no order.
+    const startPt = toPt(unit.pos);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: startPt.x, clientY: startPt.y, pointerId: 1, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    key(map, 'ArrowRight');
+    frame(performance.now() + 16);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); });
+    const dest1Pt = toPt(dest1);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 1, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: dest1Pt.x, clientY: dest1Pt.y, button: 2, bubbles: true, cancelable: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([]);
+
+    // 2. Fresh normal right-click (pointerup before contextmenu) still commits a move order.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 2, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 2, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: dest1Pt.x, clientY: dest1Pt.y, button: 2, bubbles: true, cancelable: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: dest1 }]);
+
+    // 3. Secondary press -> camera snap takeover -> pointerup + Shift+contextmenu adds no waypoint.
+    const ordersBeforeSnap = [...useGame.getState().orders[0]];
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 3, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    act(() => centerOnWorld(camera().x + 12, camera().y, false));
+    const dest2Pt = toPt(dest2);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: dest2Pt.x, clientY: dest2Pt.y, pointerId: 3, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: dest2Pt.x, clientY: dest2Pt.y, button: 2, shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual(ordersBeforeSnap);
+
+    // 4. Fresh right-click where contextmenu arrives BEFORE pointerup (macOS ordering) also works,
+    //    even after an earlier interrupted secondary press whose contextmenu never arrived.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 4, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    act(() => centerOnWorld(camera().x - 12, camera().y, false));
+    const freshDest2Pt = toPt(dest2);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: freshDest2Pt.x, clientY: freshDest2Pt.y, pointerId: 5, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: freshDest2Pt.x, clientY: freshDest2Pt.y, button: 2, bubbles: true, cancelable: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: freshDest2Pt.x, clientY: freshDest2Pt.y, pointerId: 5, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: dest2 }]);
+  });
+
+  it('ignores stale touch pointerup and pointercancel so a newer long press, touch preview, and drag target survive', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
+    const client = useGame.getState().client as FixtureClient;
+    client.debugState().terrain.fill('Grassland');
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.owner === view.me)!;
+    const tileA = emptyBeside(unit);
+    const tileB = emptyBeside(unit, 2);
+    act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: unit.id }, orders: [[]] }));
+    Object.assign(camera(), hexToPixel(unit.pos, HEX_SIZE));
+    frame(performance.now());
+    const toPt = (h: typeof unit.pos) => (window as unknown as { legatumMap: { toScreen(x: typeof unit.pos): { x: number; y: number } } }).legatumMap.toScreen(h);
+
+    // 1. Stale touch A pointerup after snap must NOT cancel newer touch B's hold timer.
+    touch('pointerdown', tileA, 1);
+    act(() => centerOnWorld(camera().x + 8, camera().y, false));
+    touch('pointerdown', tileB, 2);
+    act(() => vi.advanceTimersByTime(200));
+    touch('pointerup', tileA, 1);
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[aria-label="Tile actions"]')).not.toBeNull();
+    touch('pointerup', tileB, 2);
+    act(() => (document.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
+    expect(document.querySelector('[aria-label="Tile actions"]')).toBeNull();
+
+    // 2. Stale touch A pointercancel after snap must NOT cancel newer touch B's hold timer or clear active touch preview.
+    touch('pointerdown', tileA, 3);
+    act(() => centerOnWorld(camera().x - 8, camera().y, false));
+    // Open a touch preview on tileA, then hold touch B on tileB while stale touch A cancels.
+    touch('pointerdown', tileA, 9);
+    touch('pointerup', tileA, 9);
+    expect(document.querySelector('.confirm-order')).not.toBeNull();
+    touch('pointerdown', tileB, 4);
+    act(() => vi.advanceTimersByTime(200));
+    touch('pointercancel', tileA, 3);
+    expect(document.querySelector('.confirm-order')).not.toBeNull();
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[aria-label="Tile actions"]')).not.toBeNull();
+    touch('pointerup', tileB, 4);
+    act(() => (document.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
+
+    // 3. Stale touch A pointercancel after snap must NOT clear an active mouse path dragTarget.
+    touch('pointerdown', tileA, 5);
+    act(() => centerOnWorld(camera().x + 4, camera().y, false));
+    const fromPt = toPt(unit.pos);
+    const destPt = toPt(tileA);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: fromPt.x, clientY: fromPt.y, pointerId: 6, pointerType: 'mouse', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: destPt.x, clientY: destPt.y, pointerId: 6, pointerType: 'mouse', button: 0, bubbles: true }));
+    });
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+    touch('pointercancel', tileA, 5);
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 6, pointerType: 'mouse', bubbles: true }));
+    });
+  });
 });
