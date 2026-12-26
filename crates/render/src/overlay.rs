@@ -2518,17 +2518,38 @@ fn paint_roundel(
     Painted { pixels, origin }
 }
 
-/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft graduated outer gilt halo, the web's
-/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change). The halo stays
-/// strictly outside the line so it never covers the selection's white hex or the Settle lens's top-three ink ring, and
-/// both line and halo thin smoothly at far zoom.
-fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
-    let r = hex_px * 1.04;
+/// Geometry of the advisor's ring in CSS px: `(circumradius, line_width, halo_spread)`.
+///
+/// The solid gilt stroke is placed outside both the selection hex's white halo (`0.97` hex + selection halo) and the
+/// Settle lens's top-three outline (`0.93` hex + paper outline), with 1 CSS px of clearance so anti-aliased fringes
+/// never cover either mark at any zoom or DPR.
+fn advisor_ring_geometry(hex_px: f64) -> (f64, f64, f64) {
     // Big and unmissable at close zoom (~6 px, matching the web), thinning down to 1.5 px at far zoom.
     let line = (hex_px * 0.14).clamp(1.5, 6.0);
     // Graduated outer halo extending strictly outside the solid line, scaled with the hex.
     let spread = line * 1.1;
-    let reach = r + (line * 0.5 + spread) * 1.2 + 2.0;
+    let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
+    let sel_halo = (hex_px * 0.2).clamp(3.0, 6.0);
+    let sel_hex_outer = hex_px * 0.97 * half_sqrt3 + sel_halo * 0.5;
+    let sel_circle_outer = hex_px * (24.0 / 27.0) * 0.92 + 1.5 + (sel_halo * 0.5 + 1.6) * 0.5;
+    let settle_outer_apothem = hex_px * 0.93 * half_sqrt3 + (lens::PEN_LINE as f64 + 2.4) * 0.5;
+    let inner_apothem = sel_hex_outer
+        .max(sel_circle_outer)
+        .max(settle_outer_apothem)
+        + 1.0;
+    let r = (inner_apothem + line * 0.5) / half_sqrt3;
+    (r, line, spread)
+}
+
+/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft graduated outer gilt halo, the web's
+/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change). Both the solid
+/// gilt line and its outer halo stay strictly outside the selection's white hex stroke and the Settle lens's
+/// top-three outline at every zoom, and both line and halo thin smoothly at far zoom.
+fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
+    let (r, line, spread) = advisor_ring_geometry(hex_px);
+    // Outermost halo corner sits at `r + (line * 0.5 + spread) * (1/sqrt(3) + 0.5)`; pad well past that so neither
+    // the solid stroke nor the outer halo ever clips against the pixmap edges at any zoom or DPR.
+    let reach = r + (line * 0.5 + spread) * 1.2 + 3.0;
     let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
     let ring = |radius: f64| -> Vec<(f64, f64)> {
         (0..6)
@@ -3441,28 +3462,30 @@ mod tests {
             let py = p.origin.1.round() as u32;
             p.pixels.pixel(px, py).expect("in bounds").alpha()
         };
-        let apothem = hex_px * (3.0_f64.sqrt() / 2.0);
-        // Settle's top-three ink ring (0.93 * hex) and the selection's interior (0.90 * hex) must stay completely clear
-        // of the halo.
-        assert_eq!(
-            alpha_at(apothem * 0.90),
-            0,
-            "interior of tile must have no inward halo"
-        );
+        let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
+        let apothem = hex_px * half_sqrt3;
+        let (r, line, _) = advisor_ring_geometry(hex_px);
+        let ring_apothem = r * half_sqrt3;
+        // Settle's top-three ink ring (0.93 * hex) and the selection's white hex (0.97 * hex) must stay completely
+        // clear of both the solid gilt line and the halo.
         assert_eq!(
             alpha_at(apothem * 0.93),
             0,
             "Settle top-three ink ring must have no inward halo"
         );
-        // The solid gilt line sits at 1.04 * apothem.
         assert_eq!(
-            alpha_at(apothem * 1.04),
-            255,
-            "solid gilt line at 1.04 * hex"
+            alpha_at(apothem * 0.97),
+            0,
+            "selection white hex must have no inward halo"
         );
-        // Outside the solid line (apothem * 1.04 + line / 2), a soft graduated outer halo fades outward.
-        let line = (hex_px * 0.14).clamp(1.5, 6.0);
-        let outer_edge = apothem * 1.04 + line * 0.5;
+        // The solid gilt line sits at `ring_apothem`.
+        assert_eq!(
+            alpha_at(ring_apothem),
+            255,
+            "solid gilt line at computed ring apothem"
+        );
+        // Outside the solid line (ring_apothem + line / 2), a soft graduated outer halo fades outward.
+        let outer_edge = ring_apothem + line * 0.5;
         let near = alpha_at(outer_edge + 1.0);
         let far = alpha_at(outer_edge + line * 0.85);
         assert!(
@@ -3473,6 +3496,169 @@ mod tests {
             far > 0 && far < near,
             "outer halo should fade outward (near={near}, far={far})"
         );
+    }
+
+    #[test]
+    fn advisor_ring_clears_selection_and_settle_rings_without_clipping() {
+        let at = Hex::from_offset(8, 15);
+        let c = geom::hex_center(at);
+        let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
+
+        let sample_quad = |q: &SpriteQuad, wx: f32, wy: f32| -> tiny_skia::PremultipliedColorU8 {
+            let w = q.pixels.width() as f32;
+            let h = q.pixels.height() as f32;
+            let u = (wx - q.rect[0]) / (q.rect[2] - q.rect[0]);
+            let v = (wy - q.rect[1]) / (q.rect[3] - q.rect[1]);
+            if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                return tiny_skia::PremultipliedColorU8::TRANSPARENT;
+            }
+            let px = (u * w).floor().clamp(0.0, w - 1.0) as u32;
+            let py = (v * h).floor().clamp(0.0, h - 1.0) as u32;
+            q.pixels.pixel(px, py).expect("in bounds")
+        };
+
+        let assert_no_pixmap_clipping = |pm: &Pixmap, label: &str| {
+            let (w, h) = (pm.width(), pm.height());
+            for x in 0..w {
+                assert_eq!(pm.pixel(x, 0).unwrap().alpha(), 0, "{label}: top clipped");
+                assert_eq!(
+                    pm.pixel(x, h - 1).unwrap().alpha(),
+                    0,
+                    "{label}: bottom clipped"
+                );
+            }
+            for y in 0..h {
+                assert_eq!(pm.pixel(0, y).unwrap().alpha(), 0, "{label}: left clipped");
+                assert_eq!(
+                    pm.pixel(w - 1, y).unwrap().alpha(),
+                    0,
+                    "{label}: right clipped"
+                );
+            }
+        };
+
+        for dpr in [2.0_f64, 3.0_f64] {
+            for css_zoom in [0.35_f64, 0.5, 0.9, 1.5, 2.0] {
+                let zoom = (css_zoom * dpr) as f32;
+                let hex_px = HEX_SIZE as f64 * zoom as f64 / dpr;
+                let k = (dpr / zoom as f64) as f32;
+                let tag = format!("dpr={dpr} css_zoom={css_zoom}");
+
+                // 1. Overlapping selection + advisor quads on the same hex (e.g. "Tap Bern again.").
+                let mut o = Overlay::new(None, dpr);
+                o.set(Marks {
+                    selected: Some(at),
+                    advisor: Some(at),
+                    ..Marks::default()
+                });
+                let (_, quads) = o.build(zoom);
+                assert_eq!(quads.len(), 2, "{tag}: expected selection + advisor quads");
+                let sel = &quads[0];
+                let adv = &quads[1];
+                assert_no_pixmap_clipping(&adv.pixels, &tag);
+
+                // Every pixel painted by the selection quad (white halo + ink line + inner ring) must have zero
+                // gilt alpha in the overlapping advisor quad.
+                let mut sel_pixels = 0usize;
+                for py in 0..sel.pixels.height() {
+                    let wy = sel.rect[1]
+                        + ((py as f32 + 0.5) / sel.pixels.height() as f32)
+                            * (sel.rect[3] - sel.rect[1]);
+                    for px in 0..sel.pixels.width() {
+                        if sel.pixels.pixel(px, py).unwrap().alpha() == 0 {
+                            continue;
+                        }
+                        sel_pixels += 1;
+                        let wx = sel.rect[0]
+                            + ((px as f32 + 0.5) / sel.pixels.width() as f32)
+                                * (sel.rect[2] - sel.rect[0]);
+                        let adv_a = sample_quad(adv, wx, wy).alpha();
+                        assert_eq!(
+                            adv_a, 0,
+                            "{tag}: advisor ring overlaps selection pixel ({px},{py}) with alpha={adv_a}"
+                        );
+                    }
+                }
+                assert!(sel_pixels > 50, "{tag}: selection quad should be non-empty");
+
+                // Along the center row, verify the solid gilt stroke sits cleanly outside the white selection
+                // stroke, with the graduated outer halo strictly outside the solid gilt stroke.
+                let (r, line, _) = advisor_ring_geometry(hex_px);
+                let ring_apothem_world = (r * half_sqrt3) as f32 * k;
+                let line_half_world = (line * 0.5) as f32 * k;
+                assert_eq!(
+                    sample_quad(adv, c[0] + ring_apothem_world, c[1]).alpha(),
+                    255,
+                    "{tag}: solid gilt stroke should be opaque at its centerline"
+                );
+                let near_halo = sample_quad(
+                    adv,
+                    c[0] + ring_apothem_world + line_half_world + 0.8 * k,
+                    c[1],
+                )
+                .alpha();
+                let far_halo = sample_quad(
+                    adv,
+                    c[0] + ring_apothem_world + line_half_world + (line * 0.85) as f32 * k,
+                    c[1],
+                )
+                .alpha();
+                assert!(
+                    near_halo > 0 && near_halo < 255,
+                    "{tag}: near outer halo should be translucent, got {near_halo}"
+                );
+                assert!(
+                    far_halo > 0 && far_halo < near_halo,
+                    "{tag}: outer halo should fade outward (near={near_halo}, far={far_halo})"
+                );
+
+                // 2. Overlapping Settle 0.93 top-three outline + advisor quad on the same hex.
+                let mut o_settle = Overlay::new(None, dpr);
+                o_settle.set(Marks {
+                    settle: vec![SettleMark {
+                        hex: at,
+                        band: legatum_core::settlement::SiteBand::Exceptional,
+                        rank: Some(1),
+                        faded: false,
+                        colonia: false,
+                    }],
+                    advisor: Some(at),
+                    ..Marks::default()
+                });
+                let (mesh, s_quads) = o_settle.build(zoom);
+                assert_eq!(
+                    s_quads.len(),
+                    2,
+                    "{tag}: expected Settle badge + advisor quad"
+                );
+                let s_adv = &s_quads[1];
+                assert_no_pixmap_clipping(&s_adv.pixels, &format!("{tag} settle"));
+
+                // Measure the actual Settle 0.93 paper outline's outer apothem from the built mesh (for a pointy-top
+                // hex, the rightmost mesh vertex lies on the right flat edge) and confirm zero gilt alpha anywhere
+                // inside or on that stroke.
+                let settle_outer_world =
+                    HEX_SIZE * 0.93 * half_sqrt3 as f32 + (lens::PEN_LINE + 2.4) * 0.5 * k;
+                let mesh_right_on_row = mesh
+                    .vertices
+                    .iter()
+                    .map(|v| v.pos[0] - c[0])
+                    .fold(0.0_f32, f32::max);
+                assert!(
+                    (mesh_right_on_row - settle_outer_world).abs() < 0.25 * k,
+                    "{tag}: expected Settle paper outline outer edge near {settle_outer_world}, got {mesh_right_on_row}"
+                );
+                let steps = (settle_outer_world * zoom).ceil() as i32;
+                for step in 0..=steps {
+                    let wx = c[0] + step as f32 / zoom;
+                    let a = sample_quad(s_adv, wx, c[1]).alpha();
+                    assert_eq!(
+                        a, 0,
+                        "{tag}: advisor ring overlaps Settle 0.93 top-three outline at +{step} dev px (alpha={a})"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
