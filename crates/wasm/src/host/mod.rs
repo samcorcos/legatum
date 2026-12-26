@@ -178,27 +178,270 @@ impl Gate {
     }
 }
 
+/// Explicit lifecycle of one human seat in an active online game.
+///
+/// Makes invalid combinations (`connection: Some` + `away: true`, `ready: true` +
+/// `connection: None`, `connection: Some` + `token: None`, stale `joined_turn` or
+/// `observer_perspective` while disconnected) unrepresentable at compile time.
+enum SeatState {
+    /// Unassigned seat open for `GameTake`. `ever_joined` is `false` on a fresh game or
+    /// `open_guest_seats` (blocks turns until first join) and `true` after `GameRelease` on a
+    /// previously joined or resumed seat (stays non-blocking).
+    Open { ever_joined: bool },
+    /// Locked without a live client credential (resumed save, `GameRemove`, or an absent host
+    /// slot from `start_staging`): guests cannot `GameTake` or `Join` until the host opens or
+    /// reassigns it.
+    Closed { ever_joined: bool },
+    /// Credentialed seat without an active connection (pre-join `GameTake` or `start_staging`).
+    /// No stand-in plays for it.
+    Reserved { token: String, ever_joined: bool },
+    /// Actively connected player. Always counts as joined and never away; the only state that
+    /// can be ready, deduplicate same-turn repeat joins, or hold an observer perspective.
+    Connected {
+        connection: ConnectionId,
+        token: String,
+        ready: bool,
+        joined_turn: u32,
+        /// Host-authorized observer perspective once this seat's entire team (human and AI) is
+        /// eliminated: `None` for full-map omniscient view (default), `Some(p)` for empire `p`'s
+        /// fog-of-war view. Never grants vision while any teammate is alive.
+        observer_perspective: Option<PlayerId>,
+    },
+    /// Previously connected player who dropped out, and nobody has taken, released, or removed
+    /// the seat since: a Hard AI plays for the player (`Game::stand_in`) while living with no
+    /// staged orders.
+    Away { token: String },
+}
+
 struct Seat {
     player: PlayerId,
     name: String,
-    connection: Option<ConnectionId>,
-    joined: bool,
-    /// The seat's player was connected and dropped out, and nobody has taken the seat since: a
-    /// Hard AI plays for the player (`Game::stand_in`). Not saved, and cleared when the host removes
-    /// the player or opens the seat, since then nobody is coming back to it.
-    away: bool,
-    token: Option<String>,
-    ready: bool,
+    state: SeatState,
     orders: Vec<Order>,
-    /// The connection and planning turn of this seat's last full join (welcome + view). A repeat
-    /// join from the same connection in the same turn is answered with nothing.
-    joined_at: Option<(ConnectionId, u32)>,
     /// The planning turn and how many map pings this seat has sent in it.
     pings: (u32, u32),
-    /// Host-authorized observer perspective once this seat's entire team (human and AI) is
-    /// eliminated: `None` for full-map omniscient view (default), `Some(p)` for empire `p`'s
-    /// fog-of-war view. Never grants vision while any teammate is alive.
-    observer_perspective: Option<PlayerId>,
+}
+
+impl Seat {
+    fn connection(&self) -> Option<ConnectionId> {
+        match self.state {
+            SeatState::Connected { connection, .. } => Some(connection),
+            _ => None,
+        }
+    }
+
+    fn is_connected(&self) -> bool {
+        self.connection().is_some()
+    }
+
+    fn is_reserved(&self) -> bool {
+        !matches!(self.state, SeatState::Open { .. })
+    }
+
+    fn is_ready(&self) -> bool {
+        matches!(self.state, SeatState::Connected { ready: true, .. })
+    }
+
+    fn is_away(&self) -> bool {
+        matches!(self.state, SeatState::Away { .. })
+    }
+
+    fn ever_joined(&self) -> bool {
+        match self.state {
+            SeatState::Open { ever_joined }
+            | SeatState::Closed { ever_joined }
+            | SeatState::Reserved { ever_joined, .. } => ever_joined,
+            SeatState::Connected { .. } | SeatState::Away { .. } => true,
+        }
+    }
+
+    fn token(&self) -> Option<&str> {
+        match &self.state {
+            SeatState::Reserved { token, .. }
+            | SeatState::Connected { token, .. }
+            | SeatState::Away { token } => Some(token.as_str()),
+            SeatState::Open { .. } | SeatState::Closed { .. } => None,
+        }
+    }
+
+    fn matches_token(&self, presented: &str) -> bool {
+        self.token()
+            .is_some_and(|t| credentials::matches(Some(t), Some(presented)))
+    }
+
+    fn observer_perspective(&self) -> Option<PlayerId> {
+        match self.state {
+            SeatState::Connected {
+                observer_perspective,
+                ..
+            } => observer_perspective,
+            _ => None,
+        }
+    }
+
+    fn set_ready(&mut self, value: bool) {
+        if let SeatState::Connected { ready, .. } = &mut self.state {
+            *ready = value;
+        }
+    }
+
+    fn set_observer_perspective(&mut self, perspective: Option<PlayerId>) {
+        if let SeatState::Connected {
+            observer_perspective,
+            ..
+        } = &mut self.state
+        {
+            *observer_perspective = perspective;
+        }
+    }
+
+    fn disconnect(&mut self) {
+        if matches!(self.state, SeatState::Connected { .. }) {
+            let SeatState::Connected { token, .. } =
+                std::mem::replace(&mut self.state, SeatState::Closed { ever_joined: true })
+            else {
+                unreachable!()
+            };
+            self.state = SeatState::Away { token };
+        }
+    }
+
+    /// Loopback host opens a disconnected seat (`GameRelease`), preserving its joined history
+    /// while clearing credentials, away state, and staged orders.
+    fn release(&mut self) -> Result<(), &'static str> {
+        if self.is_connected() {
+            return Err("That player is connected. Only disconnected seats can be opened.");
+        }
+        let ever_joined = self.ever_joined();
+        self.state = SeatState::Open { ever_joined };
+        self.orders.clear();
+        Ok(())
+    }
+
+    /// Opens a guest seat for a freshly hosted save (`open_guest_seats`), resetting first-join
+    /// gating and clearing any credential, away state, connection, and staged orders.
+    fn reset_open(&mut self) -> Option<ConnectionId> {
+        let previous = self.connection();
+        self.state = SeatState::Open { ever_joined: false };
+        self.orders.clear();
+        previous
+    }
+
+    /// Loopback host removes a player (`GameRemove`), closing the seat without blocking turns.
+    fn remove(&mut self) -> Option<ConnectionId> {
+        let previous = self.connection();
+        self.state = SeatState::Closed { ever_joined: true };
+        self.orders.clear();
+        previous
+    }
+
+    /// Assigns a fresh credential (`GameTake`), clearing any away state, connection, and staged
+    /// orders while preserving whether this seat has ever joined.
+    fn take(&mut self, token: String) -> Option<ConnectionId> {
+        let previous = self.connection();
+        let ever_joined = self.ever_joined();
+        self.state = SeatState::Reserved { token, ever_joined };
+        self.orders.clear();
+        previous
+    }
+}
+
+/// Explicit lifecycle of the online game's per-turn countdown timer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TurnTimer {
+    /// No per-turn time limit (`online_turn_timer_seconds == 0`).
+    Unlimited,
+    /// Timer is configured for `seconds` (30–600) but paused (waiting for initial joins, nobody
+    /// eligible connected, between turns, or finished).
+    Paused { seconds: u32 },
+    /// Actively counting down toward `deadline_ms`, with `left` whole seconds last broadcast.
+    Countdown {
+        seconds: u32,
+        deadline_ms: f64,
+        left: u32,
+    },
+}
+
+enum TimerTick {
+    Unchanged,
+    Changed,
+    Expired,
+}
+
+impl TurnTimer {
+    fn from_seconds(seconds: u32) -> Self {
+        if seconds == 0 {
+            Self::Unlimited
+        } else {
+            Self::Paused { seconds }
+        }
+    }
+
+    fn configured_seconds(&self) -> u32 {
+        match *self {
+            Self::Unlimited => 0,
+            Self::Paused { seconds } | Self::Countdown { seconds, .. } => seconds,
+        }
+    }
+
+    fn seconds_left(&self) -> Option<u32> {
+        match *self {
+            Self::Unlimited | Self::Paused { .. } => None,
+            Self::Countdown { left, .. } => Some(left),
+        }
+    }
+
+    fn pause(&mut self) {
+        if let Self::Countdown { seconds, .. } = *self {
+            *self = Self::Paused { seconds };
+        }
+    }
+
+    fn tick(&mut self, now: f64, active: bool) -> TimerTick {
+        match *self {
+            Self::Unlimited => TimerTick::Unchanged,
+            Self::Paused { seconds } => {
+                if !active {
+                    return TimerTick::Unchanged;
+                }
+                let deadline_ms = now + f64::from(seconds) * 1000.0;
+                let left = ((deadline_ms - now).max(0.0) / 1000.0).ceil() as u32;
+                *self = Self::Countdown {
+                    seconds,
+                    deadline_ms,
+                    left,
+                };
+                if left == 0 {
+                    TimerTick::Expired
+                } else {
+                    TimerTick::Changed
+                }
+            }
+            Self::Countdown {
+                seconds,
+                deadline_ms,
+                left,
+            } => {
+                if !active {
+                    *self = Self::Paused { seconds };
+                    return TimerTick::Changed;
+                }
+                let next_left = ((deadline_ms - now).max(0.0) / 1000.0).ceil() as u32;
+                *self = Self::Countdown {
+                    seconds,
+                    deadline_ms,
+                    left: next_left,
+                };
+                if next_left == 0 {
+                    TimerTick::Expired
+                } else if next_left != left {
+                    TimerTick::Changed
+                } else {
+                    TimerTick::Unchanged
+                }
+            }
+        }
+    }
 }
 
 /// Most orders one seat may stage per turn. A real turn stages a few hundred at most.
@@ -216,9 +459,7 @@ struct Game {
     /// Secret key for the hash sent with each turn report; see `credentials::masked_hash`.
     hash_key: (u64, u64),
     seats: Vec<Seat>,
-    turn_timer_seconds: u32,
-    turn_deadline: Option<f64>,
-    turn_seconds_left: Option<u32>,
+    turn_timer: TurnTimer,
 }
 
 impl Game {
@@ -236,15 +477,9 @@ impl Game {
                     .as_ref()
                     .and_then(|h| h.metadata.seats.iter().find(|s| s.player == p.id.0))
                     .map_or_else(|| p.name.clone(), |s| s.name.clone()),
-                connection: None,
-                joined: false,
-                away: false,
-                token: None,
-                ready: false,
+                state: SeatState::Open { ever_joined: false },
                 orders: Vec::new(),
-                joined_at: None,
                 pings: (0, 0),
-                observer_perspective: None,
             })
             .collect();
         Ok(Self {
@@ -258,31 +493,31 @@ impl Game {
                 session
             },
             seats,
-            turn_timer_seconds: 0,
-            turn_deadline: None,
-            turn_seconds_left: None,
+            turn_timer: TurnTimer::Unlimited,
         })
     }
 
-    fn saved_timer(save: &str) -> Result<u32, String> {
+    fn saved_timer(save: &str) -> Result<TurnTimer, String> {
         let value: serde_json::Value = serde_json::from_str(save).map_err(|e| e.to_string())?;
-        match value.get("online_turn_timer_seconds") {
-            None => Ok(0),
+        let seconds = match value.get("online_turn_timer_seconds") {
+            None => 0,
             Some(v) => v
                 .as_u64()
                 .filter(|s| *s == 0 || (30..=600).contains(s))
                 .map(|s| s as u32)
-                .ok_or_else(|| "Invalid saved turn timer".into()),
-        }
+                .ok_or_else(|| "Invalid saved turn timer".to_string())?,
+        };
+        Ok(TurnTimer::from_seconds(seconds))
     }
 
     fn save_json(&self) -> String {
         let save = self.session.save_json();
-        if self.turn_timer_seconds == 0 {
+        let seconds = self.turn_timer.configured_seconds();
+        if seconds == 0 {
             return save;
         }
         let mut value: serde_json::Value = serde_json::from_str(&save).expect("session save JSON");
-        value["online_turn_timer_seconds"] = self.turn_timer_seconds.into();
+        value["online_turn_timer_seconds"] = seconds.into();
         value.to_string()
     }
 
@@ -305,11 +540,12 @@ impl Game {
     /// Authoritative view for `seat`, plus `(observer, perspective)` wire metadata.
     fn seat_view(&self, seat: &Seat) -> (legatum_core::PlayerView, bool, Option<PlayerId>) {
         if self.can_observe(seat.player) {
-            let view = match seat.observer_perspective {
+            let perspective = seat.observer_perspective();
+            let view = match perspective {
                 None => legatum_core::view::observer_view_for(&self.session.state, seat.player),
                 Some(target) => player_view(&self.session.state, target),
             };
-            (view, true, seat.observer_perspective)
+            (view, true, perspective)
         } else {
             (self.view(seat.player), false, None)
         }
@@ -333,9 +569,9 @@ impl Game {
                 player: s.player,
                 name: s.name.clone(),
                 faction: self.session.state.player(s.player).faction,
-                connected: s.connection.is_some(),
-                reserved: s.token.is_some(),
-                ready: s.ready,
+                connected: s.is_connected(),
+                reserved: s.is_reserved(),
+                ready: s.is_ready(),
                 orders: s.orders.len(),
                 stand_in: self.stand_in(s),
             })
@@ -346,8 +582,7 @@ impl Game {
     /// plays its turn. Orders staged before leaving are played as they are.
     fn stand_in(&self, seat: &Seat) -> bool {
         let state = &self.session.state;
-        seat.away
-            && seat.connection.is_none()
+        seat.is_away()
             && seat.orders.is_empty()
             && !state.finished
             && state.player(seat.player).alive
@@ -364,12 +599,13 @@ impl Game {
         }
         if living_seats.clone().next().is_none() {
             // Every human is eliminated: connected observers pace the remaining AI turns.
-            let mut observers = self.seats.iter().filter(|s| s.connection.is_some());
+            let mut observers = self.seats.iter().filter(|s| s.is_connected());
             return observers.clone().next().is_some()
-                && observers.all(|s| ignore_ready || s.ready);
+                && observers.all(|s| ignore_ready || s.is_ready());
         }
-        living_seats.clone().any(|s| s.connection.is_some())
-            && living_seats.all(|s| s.joined && (s.connection.is_none() || ignore_ready || s.ready))
+        living_seats.clone().any(Seat::is_connected)
+            && living_seats
+                .all(|s| s.ever_joined() && (!s.is_connected() || ignore_ready || s.is_ready()))
     }
 }
 
@@ -403,7 +639,7 @@ impl Host {
                 check_state(&crate::json::parse_state(save)?)?;
                 Game::from_session(Session::from_save_json(save, |_| BrainKind::Scripted)?)
                     .and_then(|mut game| {
-                        game.turn_timer_seconds = Game::saved_timer(save)?;
+                        game.turn_timer = Game::saved_timer(save)?;
                         Ok(game)
                     })
             })
@@ -411,9 +647,9 @@ impl Host {
             .map_err(|e| format!("cannot resume the saved online game: {e}"))?;
         if let Some(game) = &mut game {
             for seat in &mut game.seats {
-                // Resuming must not re-arm the first-join barrier for absent players.
-                seat.joined = true;
-                seat.token = Some(credentials::token()?);
+                // Resuming must not re-arm the first-join barrier for absent players, and locks
+                // every seat until the host explicitly opens or reassigns it.
+                seat.state = SeatState::Closed { ever_joined: true };
             }
         }
         let mut host = Self {
@@ -498,7 +734,7 @@ impl Host {
                     .seats
                     .iter()
                     .skip(1)
-                    .filter(|s| s.token.is_none())
+                    .filter(|s| !s.is_reserved())
                     .count(),
                 phase: "playing",
                 turn: game.session.state.turn,
@@ -528,7 +764,7 @@ impl Host {
         }
         self.replace_game(session)?;
         let game = self.game.as_mut().expect("replaced game");
-        game.turn_timer_seconds = timer;
+        game.turn_timer = timer;
         self.save = Some(game.save_json());
         Ok(())
     }
@@ -547,7 +783,7 @@ impl Host {
                 .occupants
                 .iter()
                 .flatten()
-                .filter_map(|o| o.connection)
+                .filter_map(staging::Reservation::connection)
                 .collect();
             for connection in connections {
                 room.detach(connection);
@@ -592,17 +828,24 @@ impl Host {
                     .map_or(true, |v| v["metadata"]["game_id"] != file_id.as_str())
             });
         }
+        let mut displaced = Vec::new();
         for seat in game.seats.iter_mut().skip(1) {
-            seat.token = None;
-            seat.ready = false;
-            seat.orders.clear();
             // `new` marks a resumed game's seats joined; a guest of a new game has not joined
-            // yet. Remove still frees the seat (it marks it joined).
-            seat.joined = false;
-            seat.joined_at = None;
-            seat.observer_perspective = None;
+            // yet. `GameRemove` still closes the seat (it marks it joined).
+            if let Some(conn) = seat.reset_open() {
+                displaced.push(conn);
+            }
+            game.session.end_stand_in(seat.player);
         }
         self.save = Some(game.save_json());
+        for conn in displaced {
+            if let Some(c) = self.connections.remove(&conn) {
+                c.sender.close(None, "The host opened your seat.");
+            }
+            if let Some(room) = &mut self.room {
+                room.detach(conn);
+            }
+        }
         self.checkpoint();
         self.broadcast_seats();
     }
@@ -693,7 +936,7 @@ impl Host {
     fn broadcast_seats(&self) {
         let snapshot: Arc<str> = serde_json::to_string(&ServerMessage::Seats {
             seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
-            turn_seconds_left: self.game.as_ref().and_then(|g| g.turn_seconds_left),
+            turn_seconds_left: self.game.as_ref().and_then(|g| g.turn_timer.seconds_left()),
         })
         .expect("protocol serializes")
         .into();
@@ -719,11 +962,9 @@ impl Host {
             && let Some(seat) = game
                 .seats
                 .iter_mut()
-                .find(|s| s.connection == Some(connection))
+                .find(|s| s.connection() == Some(connection))
         {
-            seat.connection = None;
-            seat.ready = false;
-            seat.away = true;
+            seat.disconnect();
         }
     }
 
@@ -790,16 +1031,7 @@ impl Host {
             }
             let s = game.seats.get_mut(seat).ok_or("Choose a human seat")?;
             // Check under the game mutex: a reconnect can win the race with confirmation.
-            if s.connection.is_some() {
-                return Err(
-                    "That player is connected. Only disconnected seats can be opened.".into(),
-                );
-            }
-            s.token = None;
-            s.ready = false;
-            s.away = false;
-            s.orders.clear();
-            s.observer_perspective = None;
+            s.release()?;
             let player = s.player;
             game.session.end_stand_in(player);
             return Ok(());
@@ -819,17 +1051,16 @@ impl Host {
                 .continue_after_victory()
                 .map_err(|e| format!("This game cannot continue: {e}"))?;
             for seat in &mut game.seats {
-                seat.ready = false;
+                seat.set_ready(false);
                 seat.orders.clear();
             }
-            game.turn_deadline = None;
-            game.turn_seconds_left = None;
+            game.turn_timer.pause();
             self.save = Some(game.save_json());
             // Every connected seat gets its fresh view at once: guests resume without a click.
             let views: Vec<_> = game
                 .seats
                 .iter()
-                .filter_map(|s| s.connection.map(|c| (c, game.seat_view_message(s))))
+                .filter_map(|s| s.connection().map(|c| (c, game.seat_view_message(s))))
                 .collect();
             for (connection, view) in views {
                 self.send(connection, &view);
@@ -842,25 +1073,18 @@ impl Host {
             }
             let s = game.seats.get_mut(seat).ok_or("Choose a human seat")?;
             let held_by_host = s
-                .connection
+                .connection()
                 .and_then(|c| self.connections.get(&c))
                 .is_some_and(|c| c.local);
             if seat == 0 || held_by_host {
                 return Err("There is no other player in that seat.".into());
             }
-            // A new credential nobody holds kills the old one and keeps the seat closed to
-            // strangers until the host opens it. The seat counts as joined, so it never blocks
-            // the turn (a seat with no connection is skipped when everyone else is ready). An
-            // open seat no guest has taken yet closes the same way.
-            s.token = Some(crate::host::credentials::token()?);
-            s.ready = false;
-            s.orders.clear();
-            s.joined = true;
-            s.away = false;
-            s.joined_at = None;
-            s.observer_perspective = None;
+            // Closing the seat invalidates any previous credential and keeps strangers out until
+            // the host opens or reassigns it. The seat counts as joined, so it never blocks the
+            // turn (an unconnected seat is skipped when everyone else is ready). An open seat no
+            // guest has taken yet closes the same way.
             let player = s.player;
-            let old = s.connection.take();
+            let old = s.remove();
             game.session.end_stand_in(player);
             if let Some(old) = old {
                 self.close_connection(old, "removed", "The host removed you from this game.");
@@ -870,22 +1094,26 @@ impl Host {
         if let ClientMessage::GameTake { seat, code } = message {
             let local = self.connections[&connection].local;
             let s = game.seats.get_mut(seat).ok_or("Choose a human seat")?;
-            if !local && (s.token.is_some() || seat == 0) {
+            if !local && (s.is_reserved() || seat == 0) {
                 return Err("This seat is reserved. Use its reconnect credential or ask the host to open this seat.".into());
             }
             if !local {
                 let holds_staging = self.room.as_ref().is_some_and(|r| r.holds(connection));
-                let claimed = self.connections[&connection]
-                    .claim
-                    .as_ref()
-                    .and_then(|(seat, token)| {
-                        let held = game.seats.get(*seat)?.token.as_deref();
-                        Some(credentials::matches(held, Some(token)))
-                    })
-                    .unwrap_or(false);
+                let claimed =
+                    self.connections[&connection]
+                        .claim
+                        .as_ref()
+                        .is_some_and(|(seat, token)| {
+                            game.seats
+                                .get(*seat)
+                                .is_some_and(|s| s.matches_token(token))
+                        });
                 if holds_staging
                     || claimed
-                    || game.seats.iter().any(|x| x.connection == Some(connection))
+                    || game
+                        .seats
+                        .iter()
+                        .any(|x| x.connection() == Some(connection))
                 {
                     return Err("You already have a seat in this game.".into());
                 }
@@ -910,7 +1138,9 @@ impl Host {
             let game = self.game.as_mut().expect("game checked above");
             let s = &mut game.seats[seat];
             let token = crate::host::credentials::token()?;
-            let previous = s.connection.take();
+            let player = s.player;
+            let previous = s.take(token.clone());
+            game.session.end_stand_in(player);
             if let Some(old) = previous
                 && old != connection
                 && let Some(old) = self.connections.remove(&old)
@@ -920,10 +1150,6 @@ impl Host {
                     "Your seat was claimed by another connection.",
                 );
             }
-            s.token = Some(token.clone());
-            s.ready = false;
-            s.orders.clear();
-            s.observer_perspective = None;
             let game_id = game.id.clone();
             if let Some(old) = previous.filter(|old| *old != connection) {
                 self.detach(old);
@@ -954,12 +1180,12 @@ impl Host {
                 .seats
                 .iter()
                 .enumerate()
-                .any(|(i, s)| i != seat && s.connection == Some(connection))
+                .any(|(i, s)| i != seat && s.connection() == Some(connection))
             {
                 return Err("This browser already owns a seat; reconnect to change seats".into());
             }
             let s = &mut game.seats[seat];
-            if !crate::host::credentials::matches(s.token.as_deref(), Some(token.as_str())) {
+            if !s.matches_token(&token) {
                 self.send(
                     connection,
                     &ServerMessage::Error {
@@ -973,14 +1199,18 @@ impl Host {
             let turn = game.session.state.turn;
             // A repeat join on the connection that already holds this seat this turn changes
             // nothing, so it is not worth a full view and a save.
-            if s.connection == Some(connection)
-                && s.joined
-                && s.joined_at == Some((connection, turn))
-                && (cleaned.is_empty() || cleaned == s.name)
+            if matches!(
+                s.state,
+                SeatState::Connected {
+                    connection: cur,
+                    joined_turn,
+                    ..
+                } if cur == connection && joined_turn == turn
+            ) && (cleaned.is_empty() || cleaned == s.name)
             {
                 return Ok(());
             }
-            if let Some(old) = s.connection
+            if let Some(old) = s.connection()
                 && old != connection
                 && let Some(sender) = self.connections.remove(&old)
             {
@@ -1004,13 +1234,15 @@ impl Host {
                     }
                 }
             }
-            s.connection = Some(connection);
-            s.away = false;
+            let stored_token = s.token().expect("matched credential").to_owned();
+            s.state = SeatState::Connected {
+                connection,
+                token: stored_token,
+                ready: false,
+                joined_turn: turn,
+                observer_perspective: None,
+            };
             game.session.end_stand_in(s.player);
-            s.joined = true;
-            s.joined_at = Some((connection, turn));
-            s.ready = false;
-            s.observer_perspective = None;
             let welcome = ServerMessage::Welcome {
                 seat,
                 game_id: game.id.clone(),
@@ -1034,7 +1266,7 @@ impl Host {
                     .occupants
                     .iter()
                     .flatten()
-                    .filter_map(|o| o.connection)
+                    .filter_map(staging::Reservation::connection)
                     .filter(|c| !self.connections.contains_key(c))
                     .collect();
                 for c in gone {
@@ -1046,7 +1278,7 @@ impl Host {
         let seat_index = game
             .seats
             .iter()
-            .position(|s| s.connection == Some(connection))
+            .position(|s| s.connection() == Some(connection))
             .ok_or("Join a human seat first")?;
         match message {
             ClientMessage::Orders { orders, .. } => {
@@ -1075,17 +1307,17 @@ impl Host {
                     .collect();
                 let changed = old_diplomacy != new_diplomacy;
                 seat.orders = orders;
-                seat.ready = false;
+                seat.set_ready(false);
                 let team = game.session.state.team_of(seat.player);
                 let updates: Vec<_> = game
                     .seats
                     .iter()
                     .filter(|s| {
                         changed
-                            && s.connection != Some(connection)
+                            && s.connection() != Some(connection)
                             && game.session.state.team_of(s.player) == team
                     })
-                    .filter_map(|s| s.connection.map(|c| (c, game.seat_view_message(s))))
+                    .filter_map(|s| s.connection().map(|c| (c, game.seat_view_message(s))))
                     .collect();
                 self.send(connection, &ServerMessage::Validation { errors });
                 for (connection, view) in updates {
@@ -1096,7 +1328,7 @@ impl Host {
                 if game.session.state.finished {
                     return Err("The game is finished".into());
                 }
-                game.seats[seat_index].ready = ready;
+                game.seats[seat_index].set_ready(ready);
             }
             ClientMessage::Forecast {
                 req_id,
@@ -1234,9 +1466,9 @@ impl Host {
                         .into();
                 let state = &game.session.state;
                 for mate in game.seats.iter().filter(|s| {
-                    s.player != from && s.connection.is_some() && state.team_of(s.player) == team
+                    s.player != from && s.is_connected() && state.team_of(s.player) == team
                 }) {
-                    if let Some(sender) = mate.connection.and_then(|c| self.connections.get(&c)) {
+                    if let Some(sender) = mate.connection().and_then(|c| self.connections.get(&c)) {
                         sender.sender.ping(&text);
                     }
                 }
@@ -1254,7 +1486,7 @@ impl Host {
                 {
                     return Err("Unknown player.".into());
                 }
-                game.seats[seat_index].observer_perspective = perspective;
+                game.seats[seat_index].set_observer_perspective(perspective);
                 let view = game.seat_view_message(&game.seats[seat_index]);
                 self.send(connection, &view);
             }
@@ -1272,31 +1504,20 @@ impl Host {
         let Some(game) = &mut self.game else {
             return;
         };
-        if game.turn_timer_seconds == 0 || game.session.state.finished {
+        if game.session.state.finished {
             return;
         }
         let active = game.can_resolve(true);
-        if !active {
-            game.turn_deadline = None;
-            if game.turn_seconds_left.take().is_some() {
+        match game.turn_timer.tick(now, active) {
+            TimerTick::Unchanged => {}
+            TimerTick::Changed => self.broadcast_seats(),
+            TimerTick::Expired => {
+                for seat in &mut game.seats {
+                    seat.set_ready(true);
+                }
+                self.resolve_if_ready();
                 self.broadcast_seats();
             }
-            return;
-        }
-        let deadline = *game
-            .turn_deadline
-            .get_or_insert(now + f64::from(game.turn_timer_seconds) * 1000.0);
-        let left = ((deadline - now).max(0.0) / 1000.0).ceil() as u32;
-        let changed = game.turn_seconds_left != Some(left);
-        game.turn_seconds_left = Some(left);
-        if left == 0 {
-            for seat in &mut game.seats {
-                seat.ready = true;
-            }
-            self.resolve_if_ready();
-            self.broadcast_seats();
-        } else if changed {
-            self.broadcast_seats();
         }
     }
 
@@ -1309,9 +1530,9 @@ impl Host {
             .seats
             .iter()
             .map(|s| {
-                s.connection?;
+                s.connection()?;
                 if game.can_observe(s.player) {
-                    s.observer_perspective
+                    s.observer_perspective()
                         .map(|target| player_view(&game.session.state, target))
                 } else {
                     Some(player_view(&game.session.state, s.player))
@@ -1328,10 +1549,9 @@ impl Host {
                 std::mem::take(&mut game.seats[i].orders)
             };
             orders.insert(game.seats[i].player, staged);
-            game.seats[i].ready = false;
+            game.seats[i].set_ready(false);
         }
-        game.turn_deadline = None;
-        game.turn_seconds_left = None;
+        game.turn_timer.pause();
         let turn = game.session.state.turn;
         let events = game.session.step(&orders);
         if let Some(history) = &mut game.session.history {
@@ -1349,7 +1569,7 @@ impl Host {
         let hash = credentials::masked_hash(game.hash_key, state.hash()).to_string();
         let mut messages = Vec::new();
         for (seat, before) in game.seats.iter().zip(&before) {
-            if let Some(connection) = seat.connection {
+            if let Some(connection) = seat.connection() {
                 let (view, observer, perspective) = game.seat_view(seat);
                 let turn_events = if observer && perspective.is_none() {
                     events
@@ -1432,12 +1652,12 @@ impl Host {
             let admitted = self
                 .game
                 .as_ref()
-                .is_some_and(|g| g.seats.iter().any(|s| s.connection == Some(id)))
+                .is_some_and(|g| g.seats.iter().any(|s| s.connection() == Some(id)))
                 || self.room.as_ref().is_some_and(|r| {
                     r.occupants
                         .iter()
                         .flatten()
-                        .any(|o| o.connection == Some(id))
+                        .any(|o| o.connection() == Some(id))
                 });
             connection.sender.admitted(admitted);
         }
@@ -1467,14 +1687,20 @@ impl Host {
         let setup = room.setup();
         check_setup(&setup)?;
         let mut game = Game::from_session(Session::try_new(&setup, |_| BrainKind::Scripted)?)?;
-        game.turn_timer_seconds = room.config.turn_timer_seconds;
+        game.turn_timer = TurnTimer::from_seconds(room.config.turn_timer_seconds);
         // Bind every human seat before committing or notifying any socket. Even an absent
-        // host stays reserved; only an explicit loopback reassignment can recover that seat.
+        // host stays closed/reserved; only an explicit loopback reassignment can recover that seat.
         for (seat, slot) in game.seats.iter_mut().zip(room.player_slots()) {
-            seat.token = Some(match &room.occupants[slot] {
-                Some(occupant) => occupant.token.clone(),
-                None => crate::host::credentials::token()?,
-            });
+            seat.state = match room.occupants[slot]
+                .as_ref()
+                .and_then(staging::Reservation::token)
+            {
+                Some(token) => SeatState::Reserved {
+                    token: token.to_owned(),
+                    ever_joined: false,
+                },
+                None => SeatState::Closed { ever_joined: false },
+            };
         }
         let previous = self.preserve_current_history();
         self.save = Some(game.save_json());
@@ -1483,7 +1709,12 @@ impl Host {
             .player_slots()
             .into_iter()
             .enumerate()
-            .filter_map(|(seat, slot)| room.occupants[slot].as_ref()?.connection.map(|c| (c, seat)))
+            .filter_map(|(seat, slot)| {
+                room.occupants[slot]
+                    .as_ref()?
+                    .connection()
+                    .map(|c| (c, seat))
+            })
             .collect();
         let game_id = game.id.clone();
         self.game = Some(game);
@@ -1511,9 +1742,9 @@ impl Host {
                     game_id: game_id.clone(),
                     seat,
                     token: self.game.as_ref().expect("committed game").seats[seat]
-                        .token
-                        .clone()
-                        .expect("reserved seat"),
+                        .token()
+                        .expect("reserved seat")
+                        .to_owned(),
                 },
             );
         }
@@ -1528,10 +1759,7 @@ impl Host {
                 token: Some(token), ..
             } = &message
             && let Some(game) = &self.game
-            && let Some(seat) = game
-                .seats
-                .iter()
-                .position(|s| crate::host::credentials::matches(s.token.as_deref(), Some(token)))
+            && let Some(seat) = game.seats.iter().position(|s| s.matches_token(token))
         {
             let message = ServerMessage::StagingStarted {
                 game_id: game.id.clone(),
@@ -1621,7 +1849,7 @@ impl Host {
                     let holder = room
                         .occupants
                         .get(seat)
-                        .and_then(|o| o.as_ref()?.connection);
+                        .and_then(|o| o.as_ref()?.connection());
                     let holder_is_host = holder
                         .and_then(|c| self.connections.get(&c))
                         .is_some_and(|c| c.local);
@@ -2023,19 +2251,7 @@ mod tests {
     }
 
     fn join(host: &mut Host, id: ConnectionId, seat: usize) {
-        let token = host.game.as_mut().unwrap().seats[seat]
-            .token
-            .get_or_insert_with(|| credentials::token().unwrap())
-            .clone();
-        host.message(
-            id,
-            ClientMessage::Join {
-                seat,
-                name: format!("Human {seat}"),
-                token,
-            },
-        )
-        .unwrap();
+        join_as(host, id, seat, &format!("Human {seat}"));
     }
 
     #[test]
@@ -2146,17 +2362,23 @@ mod tests {
     #[test]
     fn turn_timer_waits_for_joins_then_expires_once_and_keeps_orders() {
         let mut host = two_seat_host();
-        host.game.as_mut().unwrap().turn_timer_seconds = 30;
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
         let (a, _a) = peer(&mut host);
         let (b, _b) = peer(&mut host);
         join(&mut host, a, 0);
         host.tick_turn_timer(0.0);
         host.tick_turn_timer(60_000.0);
         assert_eq!(host.status(true).turn, 1);
-        assert!(host.game.as_ref().unwrap().turn_deadline.is_none());
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer,
+            TurnTimer::Paused { seconds: 30 }
+        );
         join(&mut host, b, 1);
         host.tick_turn_timer(60_000.0);
-        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(30)
+        );
         host.tick_turn_timer(89_999.0);
         assert_eq!(host.status(true).turn, 1);
         // An expired turn follows the same resolution path as both players pressing Ready.
@@ -2188,13 +2410,17 @@ mod tests {
             2,
             "no catch-up burst after suspension"
         );
-        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(30)
+        );
         assert_eq!(
             Host::new(Some(&host.save_game().unwrap()), 5)
                 .unwrap()
                 .game
                 .unwrap()
-                .turn_timer_seconds,
+                .turn_timer
+                .configured_seconds(),
             30
         );
     }
@@ -2209,18 +2435,21 @@ mod tests {
         host.tick_turn_timer(0.0);
         host.tick_turn_timer(900_000.0);
         assert_eq!(host.status(true).turn, 1);
-        host.game.as_mut().unwrap().turn_timer_seconds = 30;
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
         host.tick_turn_timer(900_000.0);
         host.message(a, ready(&host, true)).unwrap();
         host.message(b, ready(&host, true)).unwrap();
         assert_eq!(host.status(true).turn, 2);
-        assert!(host.game.as_ref().unwrap().turn_deadline.is_none());
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer,
+            TurnTimer::Paused { seconds: 30 }
+        );
         host.tick_turn_timer(901_000.0);
         host.disconnect(a);
         host.disconnect(b);
         host.tick_turn_timer(999_000.0);
         assert_eq!(host.status(true).turn, 2);
-        assert!(host.game.as_ref().unwrap().turn_seconds_left.is_none());
+        assert_eq!(host.game.as_ref().unwrap().turn_timer.seconds_left(), None);
     }
 
     #[test]
@@ -2231,7 +2460,7 @@ mod tests {
         join(&mut host, a, 0);
         join(&mut host, b, 1);
         let game = host.game.as_mut().unwrap();
-        game.turn_timer_seconds = 30;
+        game.turn_timer = TurnTimer::from_seconds(30);
         // Synthetic eliminated state has no matching recorded archive.
         game.session.history = None;
         game.session.state.player_mut(game.seats[1].player).alive = false;
@@ -2240,10 +2469,9 @@ mod tests {
         host.tick_turn_timer(60_000.0);
         let game = host.game.as_ref().unwrap();
         assert_eq!(game.session.state.turn, 1);
-        assert_eq!(game.turn_seconds_left, None);
-        assert!(game.turn_deadline.is_none());
+        assert_eq!(game.turn_timer, TurnTimer::Paused { seconds: 30 });
         assert!(
-            !game.seats[0].ready,
+            !game.seats[0].is_ready(),
             "timeout cannot ready an absent living player"
         );
         let (reconnected, _messages) = peer(&mut host);
@@ -2254,7 +2482,10 @@ mod tests {
             "reconnection does not resolve immediately"
         );
         host.tick_turn_timer(60_000.0);
-        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(30)
+        );
         host.tick_turn_timer(89_999.0);
         assert_eq!(host.status(true).turn, 1);
         host.tick_turn_timer(90_000.0);
@@ -2265,16 +2496,19 @@ mod tests {
     fn turn_timer_rehost_preserves_joined_status_for_an_eliminated_seat() {
         let mut original = two_seat_host();
         let game = original.game.as_mut().unwrap();
-        game.turn_timer_seconds = 30;
+        game.turn_timer = TurnTimer::from_seconds(30);
         // Synthetic eliminated state has no matching recorded archive.
         game.session.history = None;
         game.session.state.player_mut(game.seats[1].player).alive = false;
         let mut host = Host::new(Some(&original.save_game().unwrap()), 5).unwrap();
         let (a, _messages) = peer(&mut host);
         join(&mut host, a, 0);
-        assert!(host.game.as_ref().unwrap().seats[1].joined);
+        assert!(host.game.as_ref().unwrap().seats[1].ever_joined());
         host.tick_turn_timer(0.0);
-        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(30)
+        );
         host.tick_turn_timer(30_000.0);
         assert_eq!(host.status(true).turn, 2);
     }
@@ -2283,7 +2517,7 @@ mod tests {
     fn turn_timer_all_eliminated_observers_can_pace_ai_turns() {
         let mut host = two_seat_host();
         let game = host.game.as_mut().unwrap();
-        game.turn_timer_seconds = 30;
+        game.turn_timer = TurnTimer::from_seconds(30);
         // Synthetic eliminated state has no matching recorded archive.
         game.session.history = None;
         for seat in &game.seats {
@@ -2292,7 +2526,10 @@ mod tests {
         let (a, _messages) = peer(&mut host);
         join(&mut host, a, 0);
         host.tick_turn_timer(0.0);
-        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(30)
+        );
         host.tick_turn_timer(30_000.0);
         assert_eq!(host.status(true).turn, 2);
     }
@@ -2313,10 +2550,16 @@ mod tests {
             60
         );
         host.start_staging().unwrap();
-        assert_eq!(host.game.as_ref().unwrap().turn_timer_seconds, 60);
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.configured_seconds(),
+            60
+        );
         let save = host.save_game().unwrap();
         host.load_game(&save).unwrap();
-        assert_eq!(host.game.as_ref().unwrap().turn_timer_seconds, 60);
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.configured_seconds(),
+            60
+        );
     }
 
     /// "Host a saved game": a new game from the file. Guest seats wait for their players' first
@@ -2325,7 +2568,7 @@ mod tests {
     #[test]
     fn hosting_a_save_file_waits_for_every_guest_and_starts_a_new_game_id() {
         let mut first = two_seat_host();
-        first.game.as_mut().unwrap().turn_timer_seconds = 30;
+        first.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
         let file = first.save_game().unwrap();
         let file_id = first
             .game
@@ -2432,10 +2675,19 @@ mod tests {
     }
 
     fn join_as(host: &mut Host, id: ConnectionId, seat: usize, name: &str) {
-        let token = host.game.as_mut().unwrap().seats[seat]
-            .token
-            .get_or_insert_with(|| credentials::token().unwrap())
-            .clone();
+        let s = &mut host.game.as_mut().unwrap().seats[seat];
+        let token = match s.token() {
+            Some(token) => token.to_owned(),
+            None => {
+                let token = credentials::token().unwrap();
+                let ever_joined = s.ever_joined();
+                s.state = SeatState::Reserved {
+                    token: token.clone(),
+                    ever_joined,
+                };
+                token
+            }
+        };
         host.message(
             id,
             ClientMessage::Join {
@@ -2748,7 +3000,7 @@ mod tests {
         assert!(pings(&rb).is_empty());
         // A new planning turn restores the budget.
         for id in [0usize, 1, 2] {
-            host.game.as_mut().unwrap().seats[id].ready = true;
+            host.game.as_mut().unwrap().seats[id].set_ready(true);
         }
         host.resolve_if_ready();
         host.message(a, ping_at(2, 2)).unwrap();
@@ -3068,14 +3320,17 @@ mod tests {
         }
         let mut host = Host::new(None, 5).unwrap();
         host.new_game(setup).unwrap();
-        host.game.as_mut().unwrap().seats[0].token = Some(credentials::token().unwrap());
+        host.game.as_mut().unwrap().seats[0].state = SeatState::Reserved {
+            token: credentials::token().unwrap(),
+            ever_joined: false,
+        };
         host
     }
 
     #[test]
     fn the_game_list_never_counts_the_hosts_own_seat_as_open() {
         let mut host = open_game(2);
-        host.game.as_mut().unwrap().seats[0].token = None;
+        host.game.as_mut().unwrap().seats[0].state = SeatState::Open { ever_joined: false };
         let (g, _) = guest(&mut host);
         assert!(host.message(g, take(0, None)).is_err());
         assert_eq!(host.summary().open_seats, 1);
@@ -3150,14 +3405,14 @@ mod tests {
             wrong.iter().find(|m| m["type"] == "error").unwrap()["message"],
             "That private code is not right."
         );
-        assert!(host.game.as_ref().unwrap().seats[1].token.is_none());
+        assert!(host.game.as_ref().unwrap().seats[1].token().is_none());
         // A code that is far too long is wrong, not a crash.
         host.message(a, take(1, Some(&"W".repeat(500)))).unwrap();
         assert_eq!(error_code(&drain(&ra)).as_deref(), Some("wrong_join_code"));
         // Not case sensitive.
         host.message(a, take(1, Some("wolf42"))).unwrap();
         assert!(got_token(&drain(&ra)).is_some());
-        assert!(host.game.as_ref().unwrap().seats[1].token.is_some());
+        assert!(host.game.as_ref().unwrap().seats[1].token().is_some());
         // The host's own connection never needs the code.
         let (local, rl) = peer(&mut host);
         host.message(local, take(2, None)).unwrap();
@@ -3243,14 +3498,14 @@ mod tests {
         let (b, rb) = guest(&mut host);
         host.message(b, take(1, Some("Wolf42"))).unwrap();
         assert_eq!(error_code(&drain(&rb)).as_deref(), Some("join_code_busy"));
-        assert!(host.game.as_ref().unwrap().seats[1].token.is_none());
+        assert!(host.game.as_ref().unwrap().seats[1].token().is_none());
         host.set_clock(1_000.0 + CODE_WINDOW_MS);
         host.message(b, take(1, Some("Wolf42"))).unwrap();
         assert!(
             error_code(&drain(&rb)).is_none(),
             "the right code works after the wait"
         );
-        assert!(host.game.as_ref().unwrap().seats[1].token.is_some());
+        assert!(host.game.as_ref().unwrap().seats[1].token().is_some());
         // The clock never runs backwards.
         host.set_clock(f64::NAN);
         host.set_clock(0.0);
@@ -3315,7 +3570,7 @@ mod tests {
         host.message(a, take(1, None)).unwrap();
         assert!(got_token(&drain(&ra)).is_some());
         assert!(host.message(a, take(2, None)).is_err());
-        assert!(host.game.as_ref().unwrap().seats[2].token.is_none());
+        assert!(host.game.as_ref().unwrap().seats[2].token().is_none());
         // The host's own connection can still do what it did before.
         let (l, rl) = peer(&mut host);
         host.message(l, take(2, None)).unwrap();
@@ -3331,7 +3586,7 @@ mod tests {
         }
         let occupants = &host.room.as_ref().unwrap().occupants;
         assert!(occupants[1].is_none());
-        assert_eq!(occupants[2].as_ref().unwrap().connection, Some(b));
+        assert_eq!(occupants[2].as_ref().unwrap().connection(), Some(b));
     }
 
     #[test]
@@ -3362,15 +3617,19 @@ mod tests {
             host.message(l, ClientMessage::GameRemove { seat: 0 })
                 .is_err()
         );
-        assert!(host.game.as_ref().unwrap().seats[1].connection.is_some());
+        assert!(host.game.as_ref().unwrap().seats[1].is_connected());
         host.message(l, ClientMessage::GameRemove { seat: 1 })
             .unwrap();
         assert!(!host.connections.contains_key(&g));
         assert!(rg.drain().closed);
         let seat = &host.game.as_ref().unwrap().seats[1];
-        assert!(seat.connection.is_none());
-        assert!(seat.token.is_some(), "closed, not open");
-        assert_ne!(seat.token.as_deref(), Some(token.as_str()));
+        assert!(!seat.is_connected());
+        assert!(seat.is_reserved(), "closed, not open");
+        assert!(matches!(
+            seat.state,
+            SeatState::Closed { ever_joined: true }
+        ));
+        assert!(!seat.matches_token(&token));
         assert_eq!(host.summary().open_seats, 0);
         // The old credential is dead, and the same stranger cannot take the seat again.
         let (g2, rg2) = guest(&mut host);
@@ -3392,7 +3651,7 @@ mod tests {
         // The host can open it again with the existing control.
         host.message(l, ClientMessage::GameRelease { seat: 1 })
             .unwrap();
-        assert!(host.game.as_ref().unwrap().seats[1].token.is_none());
+        assert!(!host.game.as_ref().unwrap().seats[1].is_reserved());
         assert_eq!(host.summary().open_seats, 1);
     }
 
@@ -3429,7 +3688,8 @@ mod tests {
         assert!(rg.drain().closed);
         let room = host.room.as_ref().unwrap();
         let occupant = room.occupants[1].as_ref().expect("seat stays reserved");
-        assert!(occupant.connection.is_none());
+        assert!(occupant.connection().is_none());
+        assert_eq!(occupant.state, staging::ReservationState::Removed);
         assert!(!room.owns(1, Some(&token)), "the old credential is dead");
         // A stranger cannot take it, with or without the old credential.
         let (g2, rg2) = guest(&mut host);
@@ -3834,7 +4094,7 @@ mod tests {
     #[test]
     fn timed_room_pacing_with_eliminated_observer_and_all_humans_eliminated() {
         let mut host = ffa_two_human_host();
-        host.game.as_mut().unwrap().turn_timer_seconds = 30;
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
         let (a, ra) = peer(&mut host);
         let (b, rb) = peer(&mut host);
         join(&mut host, a, 0);
@@ -3868,7 +4128,10 @@ mod tests {
 
         // Actively watching seat 1 advances via timer expiry...
         host.tick_turn_timer(32_000.0);
-        assert_eq!(host.game.as_ref().unwrap().turn_seconds_left, Some(30));
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(30)
+        );
         host.tick_turn_timer(62_000.0);
         assert_eq!(host.status(true).turn, 4);
         let view_b = last_of_type(&drain(&rb), "view");
@@ -4063,5 +4326,162 @@ mod tests {
         // Empty host returns 0 cleanly for plan_ahead.
         let mut empty = Host::new(None, 5).unwrap();
         assert_eq!(empty.plan_ahead(), 0);
+    }
+
+    #[test]
+    fn seat_state_open_guest_seats_and_game_release_clear_away_stand_in_and_join_history() {
+        let mut host = two_seat_host();
+        let (a, _ra) = peer(&mut host);
+        let (b, _rb) = peer(&mut host);
+        join_as(&mut host, a, 0, "Ada");
+        join_as(&mut host, b, 1, "Bo");
+        let away_player = PlayerId(1);
+
+        // Disconnect seat 1 and resolve one turn so Hard stand-in is active.
+        host.disconnect(b);
+        assert!(matches!(
+            host.game.as_ref().unwrap().seats[1].state,
+            SeatState::Away { .. }
+        ));
+        let m = ready(&host, true);
+        host.message(a, m).unwrap();
+        assert!(
+            host.game
+                .as_ref()
+                .unwrap()
+                .session
+                .has_stand_in(away_player)
+        );
+        assert!(host.status(true).seats[1].stand_in);
+
+        // open_guest_seats must clear away, stand-in, orders, and reset first-join gating.
+        host.open_guest_seats();
+        let game = host.game.as_ref().unwrap();
+        assert!(matches!(
+            game.seats[1].state,
+            SeatState::Open { ever_joined: false }
+        ));
+        assert!(!game.seats[1].is_away());
+        assert!(!game.seats[1].is_ready());
+        assert!(!game.session.has_stand_in(away_player));
+        assert!(!host.status(true).seats[1].stand_in);
+
+        // Now connect seat 1, disconnect it into Away again, and test GameRelease + GameTake.
+        let (b2, rb2) = guest(&mut host);
+        host.message(b2, take(1, None)).unwrap();
+        let tok1 = got_token(&drain(&rb2)).unwrap();
+        host.message(
+            b2,
+            ClientMessage::Join {
+                seat: 1,
+                name: "Bo".into(),
+                token: tok1,
+            },
+        )
+        .unwrap();
+        drain(&rb2);
+        host.disconnect(b2);
+        let m = ready(&host, true);
+        host.message(a, m).unwrap();
+        assert!(
+            host.game
+                .as_ref()
+                .unwrap()
+                .session
+                .has_stand_in(away_player)
+        );
+
+        // GameRelease preserves ever_joined=true while clearing away, stand-in, and join history.
+        host.message(a, ClientMessage::GameRelease { seat: 1 })
+            .unwrap();
+        let game = host.game.as_ref().unwrap();
+        assert!(matches!(
+            game.seats[1].state,
+            SeatState::Open { ever_joined: true }
+        ));
+        assert!(!game.seats[1].is_away());
+        assert!(!game.session.has_stand_in(away_player));
+
+        // Reassigning an Away seat directly with GameTake also clears away and stand-in.
+        let (b3, rb3) = guest(&mut host);
+        host.message(b3, take(1, None)).unwrap();
+        let tok2 = got_token(&drain(&rb3)).unwrap();
+        host.message(
+            b3,
+            ClientMessage::Join {
+                seat: 1,
+                name: "Bo".into(),
+                token: tok2,
+            },
+        )
+        .unwrap();
+        host.disconnect(b3);
+        let m = ready(&host, true);
+        host.message(a, m).unwrap();
+        assert!(
+            host.game
+                .as_ref()
+                .unwrap()
+                .session
+                .has_stand_in(away_player)
+        );
+        host.message(a, take(1, None)).unwrap();
+        let game = host.game.as_ref().unwrap();
+        assert!(matches!(
+            game.seats[1].state,
+            SeatState::Reserved {
+                ever_joined: true,
+                ..
+            }
+        ));
+        assert!(!game.seats[1].is_away());
+        assert!(!game.session.has_stand_in(away_player));
+    }
+
+    #[test]
+    fn turn_timer_enum_transitions_cover_unlimited_paused_and_countdown() {
+        let mut unlimited = TurnTimer::from_seconds(0);
+        assert_eq!(unlimited, TurnTimer::Unlimited);
+        assert_eq!(unlimited.configured_seconds(), 0);
+        assert_eq!(unlimited.seconds_left(), None);
+        assert!(matches!(
+            unlimited.tick(1_000.0, true),
+            TimerTick::Unchanged
+        ));
+        unlimited.pause();
+        assert_eq!(unlimited, TurnTimer::Unlimited);
+
+        let mut timer = TurnTimer::from_seconds(30);
+        assert_eq!(timer, TurnTimer::Paused { seconds: 30 });
+        assert_eq!(timer.configured_seconds(), 30);
+        assert_eq!(timer.seconds_left(), None);
+        // Inactive while paused stays paused with no change.
+        assert!(matches!(timer.tick(1_000.0, false), TimerTick::Unchanged));
+        assert_eq!(timer, TurnTimer::Paused { seconds: 30 });
+        // Becoming active starts the countdown.
+        assert!(matches!(timer.tick(1_000.0, true), TimerTick::Changed));
+        assert_eq!(
+            timer,
+            TurnTimer::Countdown {
+                seconds: 30,
+                deadline_ms: 31_000.0,
+                left: 30,
+            }
+        );
+        // Sub-second tick inside the same ceiling second does not broadcast.
+        assert!(matches!(timer.tick(1_500.0, true), TimerTick::Unchanged));
+        assert_eq!(timer.seconds_left(), Some(30));
+        // Crossing into the next second reports Changed.
+        assert!(matches!(timer.tick(2_001.0, true), TimerTick::Changed));
+        assert_eq!(timer.seconds_left(), Some(29));
+        // Becoming inactive pauses and signals Changed so clients clear the countdown.
+        assert!(matches!(timer.tick(3_000.0, false), TimerTick::Changed));
+        assert_eq!(timer, TurnTimer::Paused { seconds: 30 });
+        assert_eq!(timer.seconds_left(), None);
+        // Resuming starts a fresh countdown and expires at deadline.
+        assert!(matches!(timer.tick(10_000.0, true), TimerTick::Changed));
+        assert!(matches!(timer.tick(40_000.0, true), TimerTick::Expired));
+        timer.pause();
+        assert_eq!(timer, TurnTimer::Paused { seconds: 30 });
     }
 }
