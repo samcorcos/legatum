@@ -2,7 +2,7 @@
 // and zoomed-out zoom. ROADS_SHOTS=<dir> picks where the shots go. Shots only.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -15,9 +15,7 @@ const out = process.env.ROADS_SHOTS ? path.resolve(process.env.ROADS_SHOTS) : pa
 const [W, H] = (process.env.ROADS_VIEWPORT ?? '390x760').split('x').map(Number);
 
 async function open(page: Page, f: ReturnType<typeof roadsFixture>) {
-  await seedGame(page, coreFixture(f.fixture), { turn: 40 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(f.fixture), { turn: 40, waitTurn: false });
   await expectGameTurn(page, 40, 60_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

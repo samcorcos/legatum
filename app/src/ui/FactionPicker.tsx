@@ -3,7 +3,7 @@
 // unit and buildings, its goal in one block, and its counter). The click is the selection: clicking a tile (or arrowing to it) makes
 // it the seat's faction at once and shows its sheet. There is no hover preview and no confirm
 // button; Close (or Return, or Esc) just closes the dialog and the choice stays.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { RULES, FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp, type FactionGoal } from '../data';
 import { FACTION_SHEETS, sheetCards } from '../factionSheets';
 import type { FactionChoice } from '../lobby';
@@ -13,6 +13,7 @@ import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
+import { useModalDialog } from './useModalDialog';
 import './FactionPicker.css';
 
 function Pips({ label, value, max = 5 }: { label: string; value: number; max?: number }) {
@@ -50,29 +51,15 @@ export function FactionPicker({
   const choices: FactionChoice[] = ['Random', ...FACTIONS];
   const titleId = useId();
   const sheetId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
   const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
   /** A locked tile's tagline: it says the faction is paid, on every layout, in place of its identity. */
   const paidLine = <span className="fs-paid" data-testid="fs-paid"><Icon name="mark-lock" size={10} className="ui-mark" /> Paid</span>;
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    if (open && !el.open) {
-      el.showModal();
-      tiles.current[current]?.focus({ preventScroll: true });
-      tiles.current[current]?.scrollIntoView({ block: 'nearest' });
-    } else if (!open && el.open) el.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
   const close = () => {
     setOpen(false);
     setPreview(null);
-    trigger.current?.focus();
   };
   // Arrow keys move the selection: the next faction becomes the seat's choice, same as a click.
   // `step` is the way to look for a choosable tile when the target is locked (End looks back from the end).
@@ -88,18 +75,35 @@ export function FactionPicker({
     tiles.current[next]?.scrollIntoView({ block: 'nearest' });
   };
 
+  const { dialogProps } = useModalDialog({
+    open, onClose: close, restoreFocus: true, backdrop: 'click',
+    onOpen: () => { tiles.current[current]?.focus({ preventScroll: true }); tiles.current[current]?.scrollIntoView({ block: 'nearest' }); },
+    trapKeys: {
+      escape: false,
+      onKeyDown: (e) => {
+        if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          if (e.key === 'Home') move(0, 1);
+          else if (e.key === 'End') move(choices.length - 1, -1);
+          else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
+          return true;
+        }
+        if (e.key === 'Enter') { e.preventDefault(); close(); return true; }
+      },
+    },
+  });
+
   const shown: FactionChoice = preview ?? value;
   const shownLocked = isLocked(shown);
 
   return (
     <div className="faction-picker">
       <button
-        ref={trigger}
         className="lobby-select faction-current"
         aria-haspopup="dialog"
         aria-label={`${label}: ${value === 'Random' ? value : FACTION_INFO[value].name}`}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={(e) => { e.currentTarget.focus({ preventScroll: true }); setOpen(true); }}
       >
         {/* Eager: a lazy image in a button that is on screen from the first frame can stay blank in iOS WebKit. */}
         <PortraitRoundel faction={value} size={48} eager />
@@ -109,31 +113,10 @@ export function FactionPicker({
         </span>
       </button>
       <dialog
-        ref={dialog}
+        {...dialogProps}
         className="faction-stage"
         aria-labelledby={titleId}
         data-testid="faction-stage"
-        onCancel={(e) => { e.preventDefault(); close(); }}
-        onClose={close}
-        // A click on the dimmed backdrop lands on the dialog element itself: it closes, keeping the choice.
-        onClick={(e) => { if (e.target === e.currentTarget) close(); }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Tab') {
-            const stops = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])');
-            const first = stops[0], last = stops[stops.length - 1];
-            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-          } else if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
-            e.preventDefault();
-            if (e.key === 'Home') move(0, 1);
-            else if (e.key === 'End') move(choices.length - 1, -1);
-            else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            close();
-          }
-        }}
       >
         <header className="fs-head">
           <h1 id={titleId}>Choose your empire</h1>

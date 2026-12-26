@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# WASM per-turn latency (Node/V8) replaying the native turn_profile games; run on the box.
-#   tools/cloud/remote.sh . --with-uncommitted --artifact out -- bash tools/perf/wasm-turns.sh
+# WASM per-turn latency (Node/V8) replaying the native turn_profile games:
+#   bash tools/perf/wasm-turns.sh
 set -e
 mkdir -p out
 cargo build --release -p legatum-wasm --example turn_profile 2>&1 | tail -1

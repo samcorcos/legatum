@@ -1,17 +1,14 @@
 //! Deals (rules 61, `GameSetup::deals`): how the AI uses Gold in offers, coalition Gold and Open
 //! Borders (`crates/ai/src/deals.rs`).
+mod common;
+
+use common::{
+    at as h, propose_treaty, resolve_player, set_armies, set_relation, sparta_three_empire_game,
+    with_legacy_sparta,
+};
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::diplomacy::{Agreement, ProposalId, RelationState, TreatyKind};
-use legatum_core::{
-    game::{blank_game, spawn_unit},
-    state::Map,
-    *,
-};
-use std::collections::BTreeMap;
-
-fn h(c: i32, r: i32) -> Hex {
-    Hex::from_offset(c, r)
-}
+use legatum_core::{game::spawn_unit, *};
 
 /// Three empires, all met, 500 Gold each: Sparta (0) at h(4,6) with five Pikemen, an empire
 /// at h(11,6) and one far away at h(24,15). `deals` sets the switch.
@@ -21,63 +18,18 @@ fn situation(deals: bool) -> GameState {
 
 /// `situation` with the third empire's city at `far`.
 fn situation_at(deals: bool, far: Hex) -> GameState {
-    let mut setup = GameSetup::all_ai(44);
-    setup.width = 28;
-    setup.height = 20;
-    setup.players.truncate(3);
-    setup.players[0].faction = Faction::Sparta;
-    setup.deals = deals;
-    let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
-    for (player, pos) in [(0, h(4, 6)), (1, h(11, 6)), (2, far)] {
-        let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
-        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
-    }
-    for pos in [h(5, 6), h(6, 6), h(5, 7), h(6, 7), h(7, 7)] {
-        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, pos);
-    }
-    visibility::update_explored(&mut s);
+    let mut s = sparta_three_empire_game(deals, far);
     // Every city is known to Sparta (remembered, not in sight).
     visibility::reveal_all_to_team(&mut s, PlayerId(0));
-    let teams = s.teams();
-    s.diplomacy.as_mut().unwrap().meet_all(&teams);
     for p in &mut s.players {
         p.gold = 500;
     }
     s
 }
 
-fn set_relation(s: &mut GameState, a: u8, b: u8, state: RelationState, since: u32) {
-    let r = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(a), TeamId(b)))
-        .unwrap();
-    r.state = state;
-    r.effective_turn = since;
-}
-
-fn set_armies(v: &mut PlayerView, values: &[(PlayerId, i32)]) {
-    for p in v.players.iter_mut() {
-        p.army = values
-            .iter()
-            .find(|(id, _)| *id == p.id)
-            .map_or(0, |(_, n)| *n);
-    }
-}
-
 /// The pre-8.8.1 plain-Hard Sparta war policy: Peace judged on strength and danger.
 fn brain() -> ScriptedBrain {
-    let mut brain = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
-    brain.decisions.sparta_conquest_bundle = 0;
-    brain.decisions.sparta_force_campaign = 0;
-    brain.decisions.sparta_strike_min_hp = 50;
-    brain.decisions.sparta_expedition_min_hp = 60;
-    brain.decisions.sparta_march_min_hp = 30;
-    brain.decisions.sparta_capture_heal_forecast = 0;
-    brain
+    with_legacy_sparta(ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0)))
 }
 
 fn choices(view: &PlayerView) -> Vec<Order> {
@@ -90,19 +42,7 @@ fn choices(view: &PlayerView) -> Vec<Order> {
 
 /// Team 2 offers Team 0 a Peace carrying `gold` (resolved, so the offer is on the table).
 fn offered(s: &GameState, from: u8, kind: TreatyKind, gold: i32) -> GameState {
-    let (mut s, _) = resolve_turn(
-        s,
-        &BTreeMap::from([(
-            PlayerId(from),
-            vec![Order::ProposeTreaty {
-                to: TeamId(0),
-                kind,
-                gold,
-                gold_per_turn: 0,
-                resources: Vec::new(),
-            }],
-        )]),
-    );
+    let (mut s, _) = resolve_player(s, PlayerId(from), vec![propose_treaty(0, kind, gold)]);
     assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
     for p in &mut s.players {
         p.gold = 500;
@@ -141,13 +81,7 @@ fn answer(v: &PlayerView) -> bool {
 fn a_losing_ai_pays_a_fifth_of_its_gold_for_a_truce_and_only_with_deals_on() {
     let losing = [(PlayerId(0), 40), (PlayerId(2), 100)];
     let even = [(PlayerId(0), 100), (PlayerId(2), 100)];
-    let peace = |gold| Order::ProposeTreaty {
-        to: TeamId(2),
-        kind: TreatyKind::Peace,
-        gold,
-        gold_per_turn: 0,
-        resources: Vec::new(),
-    };
+    let peace = |gold| propose_treaty(2, TreatyKind::Peace, gold);
     // Without deals the offer is plain, as before.
     assert_eq!(choices(&view_with(&at_war(50, false), &losing)), [peace(0)]);
     // Losing (our army 40% of theirs): 20% of 500 Gold.
@@ -201,13 +135,7 @@ fn borders(war_beyond: bool) -> GameState {
 const CALM: [(PlayerId, i32); 3] = [(PlayerId(0), 100), (PlayerId(1), 50), (PlayerId(2), 50)];
 
 fn open_borders_offer(to: u8) -> Order {
-    Order::ProposeTreaty {
-        to: TeamId(to),
-        kind: TreatyKind::OpenBorders,
-        gold: 0,
-        gold_per_turn: 0,
-        resources: Vec::new(),
-    }
+    propose_treaty(to, TreatyKind::OpenBorders, 0)
 }
 
 #[test]
@@ -327,18 +255,12 @@ fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
             st.target = 10;
         }
         v.standings = standings.into();
-        let mut brain = ScriptedBrain::with_difficulty(
+        let mut brain = with_legacy_sparta(ScriptedBrain::with_difficulty(
             Faction::Sparta,
             99,
             PlayerId(0),
-            legatum_core::AiDifficulty::Hard,
-        );
-        brain.decisions.sparta_conquest_bundle = 0;
-        brain.decisions.sparta_force_campaign = 0;
-        brain.decisions.sparta_strike_min_hp = 50;
-        brain.decisions.sparta_expedition_min_hp = 60;
-        brain.decisions.sparta_march_min_hp = 30;
-        brain.decisions.sparta_capture_heal_forecast = 0;
+            AiDifficulty::Hard,
+        ));
         brain
             .orders(&v)
             .into_iter()

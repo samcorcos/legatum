@@ -51,9 +51,15 @@ pub fn chunk_text(text: &str, id: u32, limit: usize) -> Vec<String> {
     let mut pieces = Vec::new();
     let mut start = 0;
     while start < text.len() {
-        let mut end = (start + limit).min(text.len());
-        while !text.is_char_boundary(end) {
+        let mut end = start.saturating_add(limit).min(text.len());
+        while end > start && !text.is_char_boundary(end) {
             end -= 1;
+        }
+        if end == start {
+            end = text[start..]
+                .chars()
+                .next()
+                .map_or(text.len(), |c| start + c.len_utf8());
         }
         pieces.push(&text[start..end]);
         start = end;

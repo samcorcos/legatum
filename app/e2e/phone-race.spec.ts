@@ -4,11 +4,8 @@
 // screen, swiped) and Quick deals. A rival's row opens its page: figures, what it would agree to with a price from your
 // side, Declare War last below a rule, Make a deal in the dock. Nothing scrolls sideways; one filled action at most.
 import type { Locator, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openSave, readSaveFile, seedGame } from './autosave';
 import { setMapSeed } from './mapSeed';
 import { coreFixture } from '../src/test/coreFixture';
 import { diplomacyState } from '../src/test/diplomacyFixture';
@@ -17,7 +14,7 @@ import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
 const SHOTS = process.env.LEGATUM_SHOTS;
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; });
 
 /** Every lesson the advisor knows, seen: `except` stays to be taught. */
@@ -26,16 +23,8 @@ const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
 
 async function openLate(page: Page, hints: { except: string } | null = null) {
-  await page.addInitScript(({ save, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints ?? { enabled: false, seen: [] }));
-  }, { save: save(), hints: hints ? { enabled: true, seen: LESSONS.filter((l) => l !== hints.except) } : null });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await openSave(page, save(), { phone: true, waitTurn: 203, hints: hints ? { enabled: true, seen: LESSONS.filter((l) => l !== hints.except) } : false });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
 

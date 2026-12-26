@@ -1,11 +1,10 @@
-import { mkdirSync, readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame, seedSave } from './autosave';
+import { openGame, openSave, readSaveFile } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
@@ -65,11 +64,7 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
   // Saves are validated: aircraft ids may not exceed the next unit id.
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
   const game = save.replace(/^\{/, planes.length ? `{"aircraft":${aircraft},` : '{');
-  await seedGame(page, game, { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, game, { turn: 2 });
   return { ...setup, destination: destination?.id };
 }
 
@@ -498,17 +493,14 @@ for (const size of SIZES) {
 
 // Rules-25 copy of the user's 8.9.2 turn-207 position. Retired factions and buildings were
 // adapted to current kinds; the Fighter and Lucerne, map, units, and diplomacy are retained.
-const SAVE = gunzipSync(readFileSync(new URL('./saves/p892-fighter-t204-1432.current.legatum.gz', import.meta.url))).toString();
+const SAVE = readSaveFile('p892-fighter-t204-1432.current.legatum.gz');
 test.describe('the 8.9.2 save', () => {
   for (const size of SIZES) {
     test(`the Fighter in the evidence save states its job at ${size.name}`, async ({ page }) => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const text = SAVE;
-      await seedSave(page, text);
-      await page.goto('/?client=wasm');
-      await page.getByRole('button', { name: /^Continue/ }).click();
-      await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });
+      await openSave(page, text, { timeout: 60_000 });
       await expect(page.getByTestId('turn-number')).toHaveText('207');
       const planeCity = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].aircraft?.[0]?.city ?? null; });
       expect(planeCity).not.toBeNull();
@@ -540,17 +532,14 @@ test.describe('the 8.9.2 save', () => {
 
 // Rules-25 copy of the user's 8.9.5 position (Athens, a bought Bomber and a Forest between it
 // and its target). The old AI memory and retired buildings are omitted; diplomacy is retained.
-const SAVE_BOMBER = gunzipSync(readFileSync(new URL('./saves/p895-athens-bomber-1916.current.legatum.gz', import.meta.url))).toString();
+const SAVE_BOMBER = readSaveFile('p895-athens-bomber-1916.current.legatum.gz');
 test.describe('the 8.9.5 Bomber save', () => {
   for (const size of SIZES) {
     test(`the idle Bomber is in the Return queue and can strike past a Forest at ${size.name}`, async ({ page }) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const text = SAVE_BOMBER;
-      await seedSave(page, text);
-      await page.goto('/?client=wasm');
-      await page.getByRole('button', { name: /^Continue/ }).click();
-      await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });
+      await openSave(page, text, { timeout: 60_000 });
       // Return reaches the Bomber like any unit that needs orders.
       for (let i = 0; i < 40 && (await store(page, (s) => s.air.plane)) === null; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(150); }
       const bomberId = await store(page, (s) => s.views![s.seat].aircraft?.find((a) => a.kind === 'Bomber')?.id ?? null);

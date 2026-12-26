@@ -644,6 +644,14 @@ div.seat {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+  /* Brought into view, it stops short of a pinned bar's edge. */
+  scroll-margin-block: 8px;
+}
+/* The two answers wrap together, never one to a line. */
+.seat-answers {
+  display: inline-flex;
+  gap: 8px;
+  white-space: nowrap;
 }
 .seat-confirm .btn {
   padding: 4px 8px;

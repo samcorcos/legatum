@@ -74,12 +74,18 @@ it('only opens another disconnected reserved empire after host confirmation and 
   connectGame();
   await act(async () => root.render(<OnlineSeats />));
   expect(openButtons()).toHaveLength(1);
+  expect(openButtons()[0].getAttribute('aria-label')).toBe('Open seat: Alice');
   expect(openButtons()[0].closest('[data-testid]')?.getAttribute('data-testid')).toBe('online-seat-1');
   await act(async () => openButtons()[0].click());
   expect(question()?.textContent).toContain("Open Alice's seat? Another player can then take it.");
   expect(document.activeElement?.textContent).toBe('Keep it');
   await answer('Keep it');
   expect(question()).toBeNull();
+  expect(document.activeElement).toBe(openButtons()[0]); // Back to the button that asked, not lost to the page.
+  await act(async () => openButtons()[0].click());
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(question()).toBeNull();
+  expect(document.activeElement).toBe(openButtons()[0]);
   expect(sockets[0].types()).toEqual(['join']);
   await act(async () => openButtons()[0].click());
   await answer('Open seat');

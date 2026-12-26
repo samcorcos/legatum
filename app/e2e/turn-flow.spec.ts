@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { newestAutosave, newestGameState, seedGame } from './autosave';
+import { newestAutosave, newestGameState, openGame } from './autosave';
 import { test, expect } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
 import { turnFlowFixture } from '../src/test/turnFlowFixture';
@@ -9,10 +9,7 @@ test.beforeEach(async ({ page }) => {
   const fixture = turnFlowFixture();
   fixture.players[1].isHuman = false;
   fixture.setup.players[1].is_human = false;
-  await seedGame(page, coreFixture(fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(fixture), { turn: 2, names: ['Explorer'] });
   await page.locator('[data-game-map]').focus();
 });
 

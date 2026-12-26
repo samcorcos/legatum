@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designer-seat score: how often Hard wins from the designer's own positions.
 
-    designer_seat.py [--commit REF] [--where local|box] [--salts 48] [--turns 2,20,40,60,80]
+    designer_seat.py [--commit REF] [--where local] [--salts 48] [--turns 2,20,40,60,80]
                      [--tapes KEY,...] [--threads N] [--jobs N] [--out FILE] [--no-history]
                      [--seat-params FILE]
     designer_seat.py chart          # redraw docs/status/designer-seat.png from the history
@@ -18,8 +18,7 @@ states with the current rules and AI. Older states load through serde defaults (
 `seat_run` reports how many states changed on load. Prepared tapes and recording engines are
 cached under ~/LegatumRuns/designer-seat/, so a rerun only builds the measured commit.
 
---where local builds and runs on this Mac under `nice` (about 25 minutes on 16 cores);
---where box runs the measured checkout on the cloud build box (no spot cost; HEAD only).
+--where local builds and runs locally under `nice`.
 Writes one JSON per run to docs/sim-results/designer-seat/ and a row to its history.jsonl.
 
 --seat-params FILE (an AiParams JSON, e.g. one gene on) plays both the commit's Hard and Hard with
@@ -224,32 +223,6 @@ def run_local(commit: str, prepared: dict, args) -> dict[str, tuple[list[dict], 
                   (runs / f"{key}.log").read_text()) for key in prepared}
 
 
-def run_box(commit: str, prepared: dict, args) -> dict[str, tuple[list[dict], str]]:
-    if commit != git("rev-parse", "HEAD"):
-        raise SystemExit("--where box measures this checkout's HEAD; check out the commit first")
-    with tempfile.TemporaryDirectory(prefix=".designer-seat-", dir=ROOT) as name:
-        work = Path(name)
-        rel = work.relative_to(ROOT)
-        lines = ["tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example seat_run",
-                 "mkdir -p designer-seat-out"]
-        for key, (tape, info, turns) in prepared.items():
-            (work / key).mkdir()
-            for f in ("tape.json", "states.jsonl"):
-                shutil.copy2(Path(info["dir"]) / f, work / key / f)
-            lines.append(
-                f"target/release/examples/seat_run --tape {rel}/{key}/tape.json --states {rel}/{key}/states.jsonl "
-                f"--out designer-seat-out/{key}.jsonl --turns {','.join(map(str, turns))} --salts {args.salts} "
-                f"--seat {info['seat']} --end-turn {args.end_turn} --game {key} "
-                f"{' '.join(shlex.quote(a) for a in continue_arg(args))} > designer-seat-out/{key}.log 2>&1")
-        out = work / "art"
-        sh(ROOT / "tools/cloud/remote.sh", ".", "--with-uncommitted", "--artifact", "designer-seat-out",
-           "--artifact-dir", out, "--label", "designer-seat", "--", "bash", "-euo", "pipefail", "-c",
-           "; ".join(lines))
-        res = out / "designer-seat-out"
-        return {key: ([json.loads(x) for x in (res / f"{key}.jsonl").read_text().splitlines()],
-                      (res / f"{key}.log").read_text()) for key in prepared}
-
-
 def summarise(commit: str, prepared: dict, results: dict, args, elapsed: float) -> dict:
     tapes = []
     for key, (tape, info, turns) in prepared.items():
@@ -404,7 +377,7 @@ def main() -> None:
         return
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--commit", default="HEAD", help="commit whose engine and AI are measured (default HEAD)")
-    p.add_argument("--where", choices=["local", "box"], default="local")
+    p.add_argument("--where", choices=["local"], default="local")
     p.add_argument("--salts", type=int, default=48)
     p.add_argument("--end-turn", type=int, default=260)
     p.add_argument("--tapes", default="", help="comma list of tape keys (default all)")
@@ -427,7 +400,7 @@ def main() -> None:
         prepared[tape["key"]] = (tape, info, turns)
         print(f"{tape['key']}: T{info['first']}-T{info['last']} recorded on {info['engine'][:9]} "
               f"(rules v{info['recording_rules_version']}), start turns {turns}", flush=True)
-    results = (run_local if args.where == "local" else run_box)(commit, prepared, args)
+    results = run_local(commit, prepared, args)
     if args.seat_params:
         paired(commit, prepared, results, args, time.time() - start)
         return

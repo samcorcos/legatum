@@ -1,8 +1,12 @@
 //! Settlers stay out of territory and threat zones of teams they are fighting.
+mod common;
+
+use common::{
+    assert_valid, explore_all, fail_all_sites_except, flat_game_with, found_city_at,
+    move_destination as destination, unit_order, war_all,
+};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
-use legatum_core::rules::units::order_unit;
+use legatum_core::game::spawn_unit;
 use legatum_core::state::Map;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
@@ -15,24 +19,20 @@ const BEHIND_BORDER: Hex = Hex::new(11, 6);
 const SAFE_SITE: Hex = Hex::new(6, 6);
 
 fn scenario(war: bool, sites: &[Hex]) -> (GameState, UnitId) {
-    let mut setup = GameSetup::all_ai(31);
-    setup.width = 20;
-    setup.height = 12;
-    setup.barbarians = false;
-    setup.players.truncate(2);
-    setup.players[ME.0 as usize].faction = Faction::India;
-    setup.players[ENEMY.0 as usize].faction = Faction::Switzerland;
-    let mut state = blank_game(&setup, Map::new(20, 12, Terrain::Plains));
+    let mut state = flat_game_with(
+        31,
+        20,
+        12,
+        Map::new(20, 12, Terrain::Plains),
+        &[Faction::India, Faction::Switzerland],
+        |setup| setup.barbarians = false,
+    );
 
-    let founder = spawn_unit(&mut state, ME, UnitKind::Settler, HOME);
-    found_city(&mut state, founder, &mut Vec::new()).unwrap();
+    found_city_at(&mut state, ME, HOME);
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, HOME);
 
     if war {
-        let diplomacy = state.diplomacy.as_mut().unwrap();
-        for relation in &mut diplomacy.relations {
-            relation.state = legatum_core::diplomacy::RelationState::War;
-        }
+        war_all(&mut state);
     }
     // A known, full-height enemy border makes every route to the eastern site cross enemy land.
     for r in 0..state.map.height {
@@ -41,9 +41,10 @@ fn scenario(war: bool, sites: &[Hex]) -> (GameState, UnitId) {
     state.players[ME.0 as usize]
         .tile_memory
         .resize(state.map.len(), None);
+    explore_all(&mut state, ME);
+    fail_all_sites_except(&mut state, ME, sites);
     for i in 0..state.map.len() {
         let h = state.map.hex_at(i);
-        state.player_mut(ME).explored.set(i);
         if h.q == WAR_BORDER_Q {
             state.players[ME.0 as usize].tile_memory[i] = Some(legatum_core::state::TileMemory {
                 owner: Some(ENEMY),
@@ -53,9 +54,6 @@ fn scenario(war: bool, sites: &[Hex]) -> (GameState, UnitId) {
                 pillaged: false,
                 city: None,
             });
-        }
-        if !sites.contains(&h) {
-            state.player_mut(ME).failed_city_sites.insert(h);
         }
     }
     state.turn = 20;
@@ -73,19 +71,10 @@ fn scenario(war: bool, sites: &[Hex]) -> (GameState, UnitId) {
 fn settler_order(state: &GameState, settler: UnitId) -> Order {
     let view = player_view(state, ME);
     let orders = ScriptedBrain::new(view.faction_of(ME), state.setup.seed, ME).orders(&view);
-    assert!(validate_orders(state, ME, &orders).is_empty(), "{orders:?}");
-    orders
-        .iter()
-        .find(|order| order_unit(order) == Some(settler))
+    assert_valid(state, ME, &orders);
+    unit_order(&orders, settler)
         .cloned()
         .unwrap_or(Order::SkipUnit { unit: settler })
-}
-
-fn destination(order: &Order) -> Option<Hex> {
-    match order {
-        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => Some(*to),
-        _ => None,
-    }
 }
 
 #[test]

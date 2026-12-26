@@ -3,9 +3,11 @@
 //! tile beside the city and finds none, so without `storm_fallen` the Spearman holds forever. The pattern
 //! of the rules-50 all-Hard base game 21999, where Egypt held the Mongols' Karakorum at 0 HP for
 //! 888 turns with its own CombatDrone on the city's only land neighbour on its side.
+mod common;
+
+use common::{assert_valid, flat_game_with, found_cities, war_all};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
+use legatum_core::game::spawn_unit;
 use legatum_core::state::Map;
 use legatum_core::*;
 use std::collections::BTreeMap;
@@ -18,28 +20,26 @@ const APPROACH: Hex = Hex::new(11, 8);
 /// A one-hex-wide land spit from our city at (3, 8) east to the enemy city at the tip, the rest
 /// Coast: the enemy city's only land neighbour is `APPROACH`.
 fn spit() -> (GameState, UnitId) {
-    let mut setup = GameSetup::all_ai(21999);
-    setup.players.truncate(2);
-    (setup.width, setup.height) = (20, 16);
-    setup.players[ME.0 as usize].faction = Faction::Egypt;
-    setup.players[ENEMY.0 as usize].faction = Faction::Mongols;
-    for p in &mut setup.players {
-        p.difficulty = AiDifficulty::Hard;
-    }
     let mut map = Map::new(20, 16, Terrain::Coast);
     for q in 1..=12 {
         map.get_mut(Hex::new(q, 8)).unwrap().terrain = Terrain::Grassland;
     }
-    let mut state = blank_game(&setup, map);
+    let mut state = flat_game_with(
+        21999,
+        20,
+        16,
+        map,
+        &[Faction::Egypt, Faction::Mongols],
+        |setup| {
+            for p in &mut setup.players {
+                p.difficulty = AiDifficulty::Hard;
+            }
+        },
+    );
     // Past the opening, as in the traced game (Hard's openings own the first turns).
     state.turn = 300;
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = diplomacy::RelationState::War;
-    }
-    for (owner, pos) in [(ME, Hex::new(2, 8)), (ENEMY, TARGET)] {
-        let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, settler, &mut Vec::new()).unwrap();
-    }
+    war_all(&mut state);
+    found_cities(&mut state, &[(ME, Hex::new(2, 8)), (ENEMY, TARGET)]);
     for c in state.cities.values_mut().filter(|c| c.pos == TARGET) {
         c.hp = 0;
     }
@@ -62,7 +62,7 @@ fn play(turns: u32) -> Option<u32> {
     let mut brain = ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, AiDifficulty::Hard);
     for _ in 0..turns {
         let ours = brain.orders(&player_view(&state, ME));
-        assert!(validate_orders(&state, ME, &ours).is_empty());
+        assert_valid(&state, ME, &ours);
         let turn = state.turn;
         state = resolve_turn(&state, &BTreeMap::from([(ME, ours), (ENEMY, Vec::new())])).0;
         if state

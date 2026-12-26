@@ -176,6 +176,7 @@ fn hard_sparta_aborts_when_early_walls_break_the_siege_forecast() {
         deadline: None,
         expected_value: 100,
         target_was_unwalled: true,
+        target_owner: None,
     });
     p.reconcile_campaign();
     assert!(p.campaigns.active.is_none());
@@ -780,6 +781,7 @@ fn units_leave_a_firing_citys_range_once_no_plan_attacks_it() {
                 deadline: None,
                 expected_value: 0,
                 target_was_unwalled: false,
+                target_owner: None,
             });
         }
         let army: Vec<&legatum_core::view::UnitView> = p

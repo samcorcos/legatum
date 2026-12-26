@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { auditLayout } from './layoutAudit';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
@@ -17,18 +18,7 @@ const out = fileURLToPath(new URL('../test-results/cities-overview/', import.met
 async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) => void, phone = false) {
   const f = citiesFixture();
   mutate?.(f);
-  const game = coreFixture(f);
-  await page.addInitScript(({ game }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    localStorage.removeItem('legatum.cities-sort.v1');
-  }, { game });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  if (phone) await expect(page.locator('.m-shell')).toBeAttached();
-  else await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(f), { turn: 2, storage: { 'legatum.cities-sort.v1': null }, phone, tap: false, waitTurn: phone ? false : 2 });
 }
 
 interface CityFacts { id: number; name: string; pos: { q: number; r: number }; population: number; production: number; gl: number | null }

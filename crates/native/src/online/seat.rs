@@ -293,7 +293,7 @@ impl SeatLink {
             self.notice = Some(MSG_TOO_FAST.into());
             delay = Some(TOO_FAST_PAUSE_MS);
         }
-        self.attempts += 1;
+        self.attempts = self.attempts.saturating_add(1);
         self.conn = Conn::Reconnecting;
         self.reconnect_at = Some(now + delay.unwrap_or_else(|| backoff_ms(self.attempts)));
     }
@@ -439,7 +439,9 @@ impl SeatLink {
                 self.has_view = true;
                 let watch = Watch {
                     observer: msg["observer"] == true,
-                    perspective: msg["perspective"].as_u64().map(|p| p as u8),
+                    perspective: msg["perspective"]
+                        .as_u64()
+                        .and_then(|p| u8::try_from(p).ok()),
                 };
                 self.events.push_back(GameEvent::View {
                     view: Box::new(view),
@@ -457,7 +459,9 @@ impl SeatLink {
             }
             "seats" => {
                 self.seats = serde_json::from_value(msg["seats"].clone()).unwrap_or_default();
-                self.seconds_left = msg["turn_seconds_left"].as_u64().map(|s| s as u32);
+                self.seconds_left = msg["turn_seconds_left"]
+                    .as_u64()
+                    .and_then(|s| u32::try_from(s).ok());
                 self.events.push_back(GameEvent::Seats {
                     seats: self.seats.clone(),
                     seconds_left: self.seconds_left,
@@ -660,7 +664,7 @@ impl SeatLink {
 
 /// Reconnects back off: 0.5 s, 1 s, 2 s… at most 8 s.
 pub fn backoff_ms(attempt: u32) -> f64 {
-    (500.0 * 2f64.powi(attempt.saturating_sub(1) as i32)).min(8000.0)
+    (500.0 * 2f64.powi(attempt.saturating_sub(1).min(16) as i32)).min(8000.0)
 }
 
 #[cfg(test)]

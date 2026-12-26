@@ -7,9 +7,9 @@
 #
 # Loads the saved game in an invisible Retina WKWebView 1440x900, zooms Karakorum through four levels, and saves the map
 # canvas after each settles; then compares the runs (compare.py) and exits 1 if any differs by a patch. No screenshots are
-# taken (canvas.toDataURL only), so it does not touch WindowServer. Light on the CPU; build the dist on the box:
-#   tools/cloud/remote.sh <worktree> --npm --artifact app/dist --artifact-dir DIR -- bash -c 'scripts/build-wasm.sh && (cd app && npm run build)'
-# and pass --dist DIR/app/dist (default app/dist).
+# taken (canvas.toDataURL only), so it does not touch WindowServer. Light on the CPU; build the dist first:
+#   scripts/build-wasm.sh && (cd app && npm run build)
+# and pass --dist DIR (default app/dist).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option $1" >&2; exit 2;;
   esac
 done
-[ -f "$dist/index.html" ] || { echo "no built app at $dist (see the header for how to build it on the box)" >&2; exit 2; }
+[ -f "$dist/index.html" ] || { echo "no built app at $dist (build with: scripts/build-wasm.sh && (cd app && npm run build))" >&2; exit 2; }
 work="$(mktemp -d)"; out="${out:-$work/out}"; mkdir -p "$out"
 swiftc -O "$here/wk.swift" -o "$work/wk"
 port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"

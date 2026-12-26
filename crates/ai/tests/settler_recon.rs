@@ -1,9 +1,13 @@
 //! Founding beside a never-explored city must lead to reconnaissance or a new site,
 //! including when the brain is recreated from a saved game after every turn.
 
+mod common;
+
+use common::{
+    assert_valid, at, found_cities, resolve_player, roundtrip, standard_flat_game, unit_orders,
+};
 use legatum_ai::{Brain, RandomBrain, ScriptedBrain};
 use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
 use legatum_core::state::Map;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
@@ -13,31 +17,24 @@ const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
 
 fn border_game(trapped: bool) -> (GameState, UnitId, Hex, Hex) {
-    let mut setup = GameSetup::standard(7, [Faction::Switzerland, Faction::Byzantium]);
-    setup.width = 24;
-    setup.height = 16;
-    setup.turn_limit = None;
-    setup.players.truncate(2);
-    for (i, player) in setup.players.iter_mut().enumerate() {
-        player.team = TeamId(i as u8);
-    }
-    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
-    for (owner, pos) in [
-        (ME, Hex::from_offset(4, 8)),
-        (ENEMY, Hex::from_offset(13, 8)),
-    ] {
-        let unit = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, unit, &mut Vec::new()).unwrap();
-    }
-    let site = Hex::from_offset(10, 8);
-    let hidden = Hex::from_offset(13, 8);
+    let mut state = standard_flat_game(
+        7,
+        24,
+        16,
+        Terrain::Grassland,
+        [Faction::Switzerland, Faction::Byzantium],
+        |_| {},
+    );
+    found_cities(&mut state, &[(ME, at(4, 8)), (ENEMY, at(13, 8))]);
+    let site = at(10, 8);
+    let hidden = at(13, 8);
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, site);
     if trapped {
         for h in site.neighbors() {
             state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
         }
         // Preserve the visible foreign border through an impassable sight lane.
-        state.map.get_mut(Hex::from_offset(11, 8)).unwrap().terrain = Terrain::Ocean;
+        state.map.get_mut(at(11, 8)).unwrap().terrain = Terrain::Ocean;
     }
     state.turn = 10;
     update_explored(&mut state);
@@ -45,7 +42,7 @@ fn border_game(trapped: bool) -> (GameState, UnitId, Hex, Hex) {
     assert_eq!(site.distance(hidden), legatum_core::data::MIN_CITY_GAP);
     assert!(!view.tile(hidden).unwrap().explored);
     assert_eq!(view.tile(hidden).unwrap().terrain, None);
-    let border = view.tile(Hex::from_offset(12, 8)).unwrap();
+    let border = view.tile(at(12, 8)).unwrap();
     assert!(border.visible);
     assert_eq!(border.owner, Some(ENEMY));
     assert!(view.cities.iter().all(|c| c.owner == ME));
@@ -55,12 +52,8 @@ fn border_game(trapped: bool) -> (GameState, UnitId, Hex, Hex) {
 fn settler_orders(state: &GameState, settler: UnitId) -> Vec<Order> {
     let view = player_view(state, ME);
     let mut brain = ScriptedBrain::new(state.player(ME).faction, state.setup.seed, ME);
-    let orders: Vec<_> = brain
-        .orders(&view)
-        .into_iter()
-        .filter(|order| legatum_core::rules::units::order_unit(order) == Some(settler))
-        .collect();
-    assert!(validate_orders(state, ME, &orders).is_empty());
+    let orders = unit_orders(brain.orders(&view), settler);
+    assert_valid(state, ME, &orders);
     orders
 }
 
@@ -77,7 +70,7 @@ fn stationary_settler_avoids_a_never_explored_city_using_visible_borders() {
     let step = view.tile(*to).unwrap();
     assert!(step.explored && step.terrain.unwrap().move_cost().is_some());
     assert!(to.distance(hidden) > legatum_core::data::MIN_CITY_GAP);
-    let (next, events) = resolve_turn(&state, &BTreeMap::from([(ME, orders)]));
+    let (next, events) = resolve_player(&state, ME, orders);
     assert!(
         !events
             .iter()
@@ -95,7 +88,7 @@ fn failed_founding_is_not_repeated_even_after_waits_and_save_load() {
         state.units.get_mut(&settler).unwrap().moves_left = 0;
         assert!(!settler_orders(&state, settler).contains(&Order::FoundCity { unit: settler }));
         let orders = vec![Order::FoundCity { unit: settler }];
-        let (next, events) = resolve_turn(&state, &BTreeMap::from([(ME, orders)]));
+        let (next, events) = resolve_player(&state, ME, orders);
         assert!(events.iter().any(|e| matches!(e,
             Event::OrderFailed { player, reason }
                 if *player == ME && reason.contains("Too close to")
@@ -109,7 +102,7 @@ fn failed_founding_is_not_repeated_even_after_waits_and_save_load() {
         let mut attempted = BTreeSet::from([site]);
         for _ in 0..16 {
             // A one-turn cooldown or brain-local memory must not pass this regression.
-            state = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+            state = roundtrip(&state);
             let Some(unit) = state.units.get(&settler) else {
                 break;
             };
@@ -127,7 +120,7 @@ fn failed_founding_is_not_repeated_even_after_waits_and_save_load() {
                     state.turn
                 );
             }
-            let (next, events) = resolve_turn(&state, &BTreeMap::from([(ME, orders)]));
+            let (next, events) = resolve_player(&state, ME, orders);
             assert!(
                 !events
                     .iter()
@@ -157,17 +150,15 @@ fn simultaneous_founding_failures_are_remembered_without_revealing_a_rival() {
         Map::new(setup.width, setup.height, Terrain::Grassland),
     );
     // A city each, far away, keeps both empires alive through the full resolver.
-    for (owner, col) in [(ME, 1), (ENEMY, setup.width - 2)] {
-        let keep = spawn_unit(
-            &mut state,
-            owner,
-            UnitKind::Settler,
-            Hex::from_offset(col, setup.height - 2),
-        );
-        legatum_core::rules::cities::found_city(&mut state, keep, &mut Vec::new()).unwrap();
-    }
-    let a = Hex::from_offset(10, 8);
-    let b = Hex::from_offset(13, 8);
+    found_cities(
+        &mut state,
+        &[
+            (ME, at(1, setup.height - 2)),
+            (ENEMY, at(setup.width - 2, setup.height - 2)),
+        ],
+    );
+    let a = at(10, 8);
+    let b = at(13, 8);
     let first = spawn_unit(&mut state, ME, UnitKind::Settler, a);
     let second = spawn_unit(&mut state, ENEMY, UnitKind::Settler, b);
     update_explored(&mut state);

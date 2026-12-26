@@ -1,13 +1,11 @@
 //! The user's rush scenarios (playtest-6.2): an AI attacker that waited, and one that took a
 //! city and walked away from it. Provenance in fixtures/attack-opportunism.md.
+mod common;
+
+use common::{ArchivedTurn, assert_valid, load_gz, resolve_player, seat_brain, unit_order};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::rng::{Rng, purpose};
 use legatum_core::*;
 use std::collections::BTreeMap;
-
-fn load(gz: &[u8]) -> GameState {
-    serde_json::from_reader(flate2::read::GzDecoder::new(gz)).unwrap()
-}
 
 fn brain_orders(state: &GameState, p: PlayerId) -> Vec<Order> {
     brain_orders_with(state, p, |_| {})
@@ -19,9 +17,7 @@ fn brain_orders_with(
     tune: impl FnOnce(&mut ScriptedBrain),
 ) -> Vec<Order> {
     let view = player_view(state, p);
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, p.0 as u64]).next_u64();
-    let difficulty = state.setup.players[p.0 as usize].difficulty;
-    let mut brain = ScriptedBrain::with_difficulty(view.faction_of(p), seed, p, difficulty);
+    let mut brain = seat_brain(state, p);
     tune(&mut brain);
     brain.orders(&view)
 }
@@ -36,12 +32,6 @@ fn all_ai_orders(state: &GameState) -> BTreeMap<PlayerId, Vec<Order>> {
         .collect()
 }
 
-fn unit_order(orders: &[Order], unit: UnitId) -> Option<&Order> {
-    orders
-        .iter()
-        .find(|o| legatum_core::rules::units::order_unit(o) == Some(unit))
-}
-
 // ---- The Last Bridge (rush-offense) ----
 
 const SPARTA: PlayerId = PlayerId(5);
@@ -50,7 +40,7 @@ const LAST_BRIDGE: Hex = Hex::new(21, 16);
 const STRIKE_FORCE: [UnitId; 4] = [UnitId(39), UnitId(40), UnitId(41), UnitId(42)];
 
 fn last_bridge_start() -> GameState {
-    let mut state = load(include_bytes!("fixtures/rush-offense-t22.json.gz"));
+    let mut state: GameState = load_gz(include_bytes!("fixtures/rush-offense-t22.json.gz"));
     assert_eq!(state.turn, 22);
     // The run was the human's: as in the scenario baselines, the seat is the Hard AI here.
     state.players[SPARTA.0 as usize].is_human = false;
@@ -94,11 +84,7 @@ fn sparta_next_to_an_unwalled_last_city_declares_and_marches_on_turn_22() {
         marching >= 3,
         "the strike force moves in the same turn: {orders:?}"
     );
-    assert!(
-        validate_orders(&state, SPARTA, &orders).is_empty(),
-        "{:?}",
-        validate_orders(&state, SPARTA, &orders)
-    );
+    assert_valid(&state, SPARTA, &orders);
 }
 
 #[test]
@@ -129,12 +115,6 @@ const HYMNAL: Hex = Hex::new(23, 15);
 const KEYSTONE_WRECK: Hex = Hex::new(16, 24);
 const CAPTOR: UnitId = UnitId(25);
 
-#[derive(serde::Deserialize)]
-struct ArchivedTurn {
-    turn: u32,
-    orders: BTreeMap<PlayerId, Vec<Order>>,
-}
-
 fn archived_turns() -> Vec<ArchivedTurn> {
     serde_json::from_str(include_str!("fixtures/rush-defense-t21-t29-orders.json")).unwrap()
 }
@@ -143,7 +123,7 @@ fn archived_turns() -> Vec<ArchivedTurn> {
 /// T21 state with T21-T23 replayed on the archive's engine (every hash matched); routes
 /// around friends (2026-10-03) changed how those orders resolve, so they aren't replayed here.
 fn after_the_capture() -> GameState {
-    let state = load(include_bytes!("fixtures/rush-defense-t24.json.gz"));
+    let state: GameState = load_gz(include_bytes!("fixtures/rush-defense-t24.json.gz"));
     assert_eq!(state.turn, 24);
     let hymnal = state.cities.values().find(|c| c.pos == HYMNAL).unwrap();
     assert_eq!(hymnal.owner, MONGOLS);
@@ -161,9 +141,7 @@ fn the_captor_holds_the_city_instead_of_being_disbanded() {
     // engine would cost the costliest unit this turn and again every turn after
     // (campaign funding, 2026-10-04). The AI covers it itself with its least useful units,
     // and never with the captor holding the new city.
-    let mut orders_map = BTreeMap::new();
-    orders_map.insert(MONGOLS, orders.clone());
-    let (_, events) = resolve_turn(&state, &orders_map);
+    let (_, events) = resolve_player(&state, MONGOLS, orders.clone());
     assert!(
         !events.iter().any(|e| matches!(e,
             Event::UnitDisbanded { owner, reason, .. }

@@ -7,7 +7,7 @@
 
   python3 -I tools/sim/ablate_report.py report --faction germany --control RUN \
       --arm RULE=RUN [--arm RULE=RUN ...] --out README.md [--commit SHA] [--seed S] [--games N]
-      Each RUN holds slice-*/out/*.json.gz from `tools/cloud/run-batch.sh -- legatum-sim ...`.
+      Each RUN holds slice-*/out/*.json(.gz) from `tools/sim/ablate.sh` (or paired `legatum-sim` runs).
       The paired difference, its bootstrap interval and the win rate per seat come from
       tools/sim/census.py.
 

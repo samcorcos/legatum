@@ -96,7 +96,16 @@ impl Args<'_> {
             .get(i)
             .ok_or_else(|| format!("argument {i} is missing"))?;
         v.as_i64()
-            .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))
+            .or_else(|| {
+                v.as_f64()
+                    .filter(|f| {
+                        f.is_finite()
+                            && f.fract() == 0.0
+                            && *f >= i64::MIN as f64
+                            && *f < 9_223_372_036_854_775_808.0
+                    })
+                    .map(|f| f as i64)
+            })
             .ok_or_else(|| format!("argument {i} must be a whole number"))
     }
     fn u8(&self, i: usize) -> Result<u8, String> {

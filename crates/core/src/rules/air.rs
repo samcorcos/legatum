@@ -487,6 +487,27 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
+    let has_air_orders = orders.values().any(|list| {
+        list.iter().any(|o| {
+            matches!(
+                o,
+                Order::AirStrike { .. }
+                    | Order::Rebase { .. }
+                    | Order::AirRecon { .. }
+                    | Order::UpgradeAircraft { .. }
+            )
+        })
+    });
+    if !has_air_orders && state.aircraft.is_empty() && evacuated.is_empty() {
+        let held = battle::resolve_ranged(state, &ranged, events);
+        if !state.air_recons.is_empty() {
+            let turn = state.turn;
+            state
+                .air_recons
+                .retain(|r| r.turn.saturating_add(1) >= turn);
+        }
+        return held;
+    }
     let mut busy = BTreeSet::new();
     let held = resolve_air_actions(state, orders, ranged, evacuated, &mut busy, events);
     heal_resting(state, &busy);

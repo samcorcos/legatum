@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { useGame } from '../../src/store';
 import type { Hex } from '../../src/types';
 import { test, expect } from '../fixtures';
+import { seedGame } from '../autosave';
 import { auditLayout, auditOverlaySlots, visibleTextBlocks, type LayoutIssue } from '../layoutAudit';
 import { auditBlocks } from '../../src/test/textArtifacts';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -129,13 +130,7 @@ export async function expectDockWhole(page: Page) {
 }
 
 export async function loadFixture(page: Page, game: string, turn: number, hints = false) {
-  await page.addInitScript(({ game, turn, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: hints, seen: [] }));
-  }, { game, turn, hints });
+  await seedGame(page, game, { turn, hints });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   // WebKit can spend several seconds compiling WASM and painting a large saved game on the box.

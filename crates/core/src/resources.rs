@@ -582,7 +582,7 @@ pub(crate) fn exportable_spare_all(
         }
         let p = &state.players[idx];
         for tier in SUPPLY_TIERS {
-            if data::has_building(&c.buildings, tier)
+            if c.buildings.has_building(tier)
                 && let Some(r) = building_need_for(p, tier)
             {
                 used[idx][r as usize] += 1;
@@ -827,7 +827,7 @@ pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resourc
     let mut out = Vec::new();
     for c in state.cities_of(p) {
         for tier in SUPPLY_TIERS {
-            if data::has_building(&c.buildings, tier)
+            if c.buildings.has_building(tier)
                 && let Some(r) = building_need_for(state.player(p), tier)
             {
                 out.push((
@@ -870,7 +870,7 @@ pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
             SUPPLY_TIERS
                 .into_iter()
                 .filter(|&tier| {
-                    data::has_building(&c.buildings, tier)
+                    c.buildings.has_building(tier)
                         && building_need_for(state.player(p), tier) == Some(resource)
                 })
                 .count() as i32
@@ -990,7 +990,7 @@ impl ViewSupply {
         // Single pass over cities for building in_use and producing reservations.
         for city in state.cities_of(player) {
             for tier in SUPPLY_TIERS {
-                if data::has_building(&city.buildings, tier)
+                if city.buildings.has_building(tier)
                     && let Some(r) = building_need_for(p, tier)
                 {
                     used_counts[r as usize] += 1;
@@ -1091,7 +1091,7 @@ pub fn idle_tiers(player: &Player, city: &City) -> Vec<(BuildingKind, Resource)>
     }
     SUPPLY_TIERS
         .into_iter()
-        .filter(|t| data::has_building(&city.buildings, *t))
+        .filter(|t| city.buildings.has_building(*t))
         .filter_map(|t| idle_tier(player, city.id, t).map(|r| (t, r)))
         .collect()
 }

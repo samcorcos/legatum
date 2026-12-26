@@ -160,8 +160,16 @@ export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { at
     : '';
   const war = warDeclaration(view, prompt.team);
   const now = 'action' in war && war.action.effective_turn === view.turn;
+  const targetEsc = targetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tidyOutcome = outcome
+    ? outcome
+        .replace(new RegExp(`^${targetEsc} loses `), 'it loses ')
+        .replace(new RegExp(`^${targetEsc} destroyed\\b`), 'it is destroyed')
+        .replace(new RegExp(`^${targetEsc} unhurt\\b`), 'it is unhurt')
+        .replace(new RegExp(`^${targetEsc}’s `), 'its ')
+    : outcome;
   const attackText = prompt.target && (unit || plane)
-    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName}${outcome ? `: ${outcome}.` : ' this turn.'}${pursuit}`
+    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName}${tidyOutcome ? `: ${tidyOutcome}.` : ' this turn.'}${pursuit}`
       : prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
         : `War starts next turn; your ${unitName} attacks then.${pursuit}`
     : undefined;

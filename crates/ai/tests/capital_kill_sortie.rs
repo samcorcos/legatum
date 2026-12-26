@@ -16,9 +16,11 @@
 //! `cargo test --release -p legatum-ai --test capital_kill_sortie -- --ignored --nocapture`.
 //! `CKS_SALTS` (default 32) sets the paired dice seeds per cell, `CKS_LAYOUT` filters layouts by
 //! name, and `CKS_TRACE=<salt>:<Arm>:<Mode>` prints one run turn by turn.
+mod common;
+
+use common::{at, explore_all, flat_game_with, found_city_at};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
+use legatum_core::game::spawn_unit;
 use legatum_core::state::Map;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
@@ -28,10 +30,6 @@ const BYZ: PlayerId = PlayerId(0);
 const MON: PlayerId = PlayerId(1);
 const TURNS: u32 = 5;
 const AI_SEED: u64 = 7;
-
-fn at(col: i32, row: i32) -> Hex {
-    Hex::from_offset(col, row)
-}
 
 #[derive(Clone, Copy)]
 struct Layout {
@@ -121,19 +119,21 @@ struct Start {
 
 fn scenario(layout: &Layout, salt: u64) -> Start {
     let seed = 9001 + 7919 * salt;
-    let mut setup = GameSetup::standard(seed, [Faction::Byzantium, Faction::Mongols]);
-    setup.width = 14;
-    setup.height = 12;
-    setup.turn_limit = None;
-    setup.barbarians = false;
-    setup.legacy_all_war = true;
-    setup.players.truncate(2);
-    for (seat, player) in setup.players.iter_mut().enumerate() {
-        player.team = TeamId(seat as u8);
-        player.is_human = false;
-        player.difficulty = AiDifficulty::Hard;
-    }
-    let mut state = blank_game(&setup, Map::new(14, 12, Terrain::Grassland));
+    let mut state = flat_game_with(
+        seed,
+        14,
+        12,
+        Map::new(14, 12, Terrain::Grassland),
+        &[Faction::Byzantium, Faction::Mongols],
+        |setup| {
+            setup.turn_limit = None;
+            setup.barbarians = false;
+            setup.legacy_all_war = true;
+            for player in &mut setup.players {
+                player.difficulty = AiDifficulty::Hard;
+            }
+        },
+    );
     let city_pos = at(layout.city.0, layout.city.1);
     // The first city founded is the capital.
     let byz_cities = [city_pos, at(11, 2), at(11, 9)];
@@ -141,9 +141,7 @@ fn scenario(layout: &Layout, salt: u64) -> Start {
     let mut garrison = None;
     for (owner, cities) in [(BYZ, byz_cities), (MON, mon_cities)] {
         for pos in cities {
-            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-            found_city(&mut state, settler, &mut Vec::new()).unwrap();
-            let id = state.cities.values().find(|c| c.pos == pos).unwrap().id;
+            let id = found_city_at(&mut state, owner, pos);
             state.cities.get_mut(&id).unwrap().population = 3;
             let kind = if pos == city_pos {
                 layout.garrison
@@ -163,9 +161,7 @@ fn scenario(layout: &Layout, salt: u64) -> Start {
         for era in 0..=1 {
             player.techs.extend(legatum_core::eras::era_techs(era));
         }
-        for i in 0..state.map.len() {
-            state.player_mut(p).explored.set(i);
-        }
+        explore_all(&mut state, p);
     }
     state.turn = 60;
     let spears = layout

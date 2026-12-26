@@ -648,6 +648,9 @@ fn apply_stage(
     carry: &Carry,
     events: &mut Vec<Event>,
 ) -> BTreeSet<UnitId> {
+    if fights.is_empty() && shots.is_empty() {
+        return BTreeSet::new();
+    }
     let stage_start = events.len();
     split_counterattacks(state, fights, events, carry);
     for (index, share) in &carry.hit {
@@ -1317,24 +1320,22 @@ pub fn resolve_ranged(
         // Only walled cities fire, and a defeated city (0 HP in this round's snapshot) doesn't,
         // as in Civ 6.
         let fires = |c: &&crate::state::City| {
-            combat::city_can_fire(data::has_building(&c.buildings, BuildingKind::Walls), c.hp)
+            combat::city_can_fire(c.buildings.has_building(BuildingKind::Walls), c.hp)
         };
+        let mut candidates: Vec<&crate::state::Unit> = Vec::new();
         for city in state.cities.values().filter(fires) {
-            let mut candidates: Vec<&crate::state::Unit> = state
-                .units
-                .values()
-                .filter(|u| {
-                    is_military(u.kind)
-                        && (1..=2).contains(&city.pos.distance(u.pos))
-                        && is_threat(state, city.owner, u.owner)
-                })
-                .collect();
+            candidates.clear();
+            candidates.extend(state.units.values().filter(|u| {
+                is_military(u.kind)
+                    && (1..=2).contains(&city.pos.distance(u.pos))
+                    && is_threat(state, city.owner, u.owner)
+            }));
             if candidates.is_empty() {
                 continue;
             }
             candidates.sort_by_key(|u| (u.hp, u.id));
             let team = state.team_of(city.owner);
-            let target = candidates.into_iter().find(|u| {
+            let target = candidates.iter().copied().find(|u| {
                 let slot = vision.entry(team).or_default();
                 if slot.is_none() && visibility::quick_unit_sees(state, Some(city.pos), team, u.pos)
                 {
@@ -1348,7 +1349,7 @@ pub fn resolve_ranged(
                 state.setup.rule_experiments,
                 state.player(city.owner).faction,
                 city.population,
-                data::has_building(&city.buildings, BuildingKind::Walls),
+                city.buildings.has_building(BuildingKind::Walls),
                 city.wall_tier().saturating_sub(1),
                 city.hp,
                 state.era_of(city.owner),
@@ -1367,19 +1368,28 @@ pub fn resolve_ranged(
             });
         }
     }
-    let carry = carried_damage(state, &fights, &BTreeSet::new(), &BTreeMap::new());
-    apply_stage(state, &mut fights, &mut shots, &carry, events);
-    super::bombard::destroy_camps(state, &camps, events);
-    let shooters = fights.iter().map(|f| f.attacker);
-    for id in shooters
-        .chain(held.iter().map(|h| h.attacker))
-        .chain(camps.iter().map(|(unit, _, _)| *unit))
-        .collect::<Vec<_>>()
-    {
-        if let Some(u) = state.units.get_mut(&id) {
-            u.moves_left = 0;
-            u.fortify = 0;
-            u.acted = true;
+    if fights.is_empty() && shots.is_empty() && camps.is_empty() && held.is_empty() {
+        return held;
+    }
+    if !fights.is_empty() || !shots.is_empty() {
+        let carry = carried_damage(state, &fights, &BTreeSet::new(), &BTreeMap::new());
+        apply_stage(state, &mut fights, &mut shots, &carry, events);
+    }
+    if !camps.is_empty() {
+        super::bombard::destroy_camps(state, &camps, events);
+    }
+    if !fights.is_empty() || !held.is_empty() || !camps.is_empty() {
+        let shooters = fights.iter().map(|f| f.attacker);
+        for id in shooters
+            .chain(held.iter().map(|h| h.attacker))
+            .chain(camps.iter().map(|(unit, _, _)| *unit))
+            .collect::<Vec<_>>()
+        {
+            if let Some(u) = state.units.get_mut(&id) {
+                u.moves_left = 0;
+                u.fortify = 0;
+                u.acted = true;
+            }
         }
     }
     held

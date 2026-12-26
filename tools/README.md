@@ -6,22 +6,19 @@ Helper programs around the engine. Everything here is optional for building and 
 | --- | --- | --- | --- |
 | `tools/ai-plan/` | Builds the local AI-war plan dashboard HTML from `plans/ai-war-status.json`. | `plans/ai-war.md`, the legatum-workflow skill | active |
 | `tools/ai-quality/` | Reports, charts and rush comparisons for measuring AI quality. | AI fixtures READMEs, the legatum-workflow skill | active |
-| `tools/analysis/` | Balance and strategy-diversity analysis of sim reports. | `tools/cloud/merge.py`, docs (`strategy-diversity.md`, `ai-analysis.md`), `crates/sim` telemetry | active |
-| `tools/games/` | Analyses uploaded web games on the developer's Mac: polls the games Worker, keeps a ledger, replays at the game's engine, cheap-model review. | `infra/games` read API, `crates/analysis`, `crates/sim` `game_dump`, launchd | active |
+| `tools/analysis/` | Balance and strategy-diversity analysis of sim reports. | Docs (`strategy-diversity.md`, `ai-analysis.md`), `crates/sim` telemetry | active |
+| `tools/games/` | Analyses uploaded web games: polls the games Worker, keeps a ledger, replays at the game's engine, cheap-model review. | `infra/games` read API, `crates/analysis`, `crates/sim` `game_dump` | active |
 | `tools/art/` | Unit-art distinctness checks, art plans and derivative generation; `fetch-sources.py` fetches the art masters kept outside git (`sources-manifest.json`). | App art tests (`app/src/*Art*.test.ts`), art provenance docs | active |
-| `tools/astra/` | Codex/Astra work queue runner, reviewers and AI analysis helpers. | `CLAUDE.md`, `.config/nextest.toml`, `tools/ops/`, `tools/sim/repin.sh`, `tools/release/check.sh` | active |
 | `tools/audio/` | Builds the shipped audio from raw downloads: trim, normalise, encode, credits. | Sound docs, `app/src/assets/PROVENANCE.md` | active |
 | `tools/ci/` | `local-ci.sh` (the CI steps run outside GitHub Actions) and test-group splitting. | `ci.yml`, `CLAUDE.md`, workflow skill, `tools/perf/lean_check.py` | active |
-| `tools/cloud/` | Remote build and batch-run boxes: sync, run sim batches, merge and verify results. | Sim examples, `tools/ops/`, `tools/astra/`, many docs | active |
-| `tools/decision-audit/` | Designer-seat decision audits, tape building and diff reports. | `tools/sim/nightly.sh`, `crates/sim` examples and tests, playtest reviews | active |
+| `tools/decision-audit/` | Designer-seat decision audits, tape building and diff reports (slated for retirement in #3161 PR B). | `crates/sim` examples and tests, playtest reviews | deprecated |
 | `tools/design/` | Brand tokens and app icon. | App styles and art README, `tools/gates/hygiene.py` | active |
 | `tools/gates/` | The merge gates: static checks, art, engine invariants, hygiene, markers. | `ci.yml`, `CLAUDE.md`, `CONTRIBUTING.md`, `tools/ci/local-ci.sh`, scenario lint tests | active |
 | `tools/hill-climb/` | Hard AI hill-climb measurement suite: two engine builds compared on recorded decision points (private tapes). Its `hybrid` mode now runs publicly through `tools/sim/human_bench.py`. | Run by hand | historical |
-| `tools/ops/` | Agent worktrees, background jobs, landing, test timing and Playwright worker helpers. | `scripts/build-wasm.sh`, `.config/nextest.toml`, `tools/astra/`, `tools/cloud/`, `tools/release/check.sh` | active |
 | `tools/perf/` | Performance budgets and profiles for AI turns and app load. | `app/e2e/perf-app.spec.ts`, `scripts/perf-wasm-*.mjs`, perf agent and workflow skill | active |
 | `tools/release/` | Public export, release checks, link checker and license texts. | `ci.yml`, `THIRD_PARTY_NOTICES.md`, `app/` | active |
 | `tools/scenarios/` | Extract, cut, compare and publish saved game states and scenarios. | App scenario tests and loaders, `app/e2e/scenarios.spec.ts` | active |
-| `tools/sim/` | Simulation, combat and pacing runs, nightly runs, and `repin.sh` (regenerates pinned determinism tapes and hashes after an intended rule change). | `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `plans/`, `crates/ai` | active |
+| `tools/sim/` | Simulation, combat, `human_bench.py`, and `repin.sh` (regenerates pinned determinism tapes and hashes after an intended rule change). | `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `plans/`, `crates/ai` | active |
 | `tools/ui/` | Phone screen tour and Mac WebKit tooling for UI checks. | `app/e2e/`, workflow skill | active |
 
 ## Main scripts

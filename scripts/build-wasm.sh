@@ -4,22 +4,6 @@
 # Set LEGATUM_WASM_NO_OPT=1 when the host cannot execute wasm-opt.
 # Set LEGATUM_PLAYTEST_PROFILE=1 for the faster thin-LTO playtest profile (wasm-playtest); the default stays wasm-release.
 set -euo pipefail
-# Codex lanes run this on the cloud build box (what it changes comes back); see tools/cloud/offload.sh.
-_self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-if [ "${LEGATUM_OFFLOAD:-0}" = 1 ] && [ -z "${LEGATUM_ON_BOX:-}" ] && [ -x "$(dirname "$0")/../tools/cloud/offload.sh" ]; then
-  exec "$(dirname "$0")/../tools/cloud/offload.sh" --artifact app/src/wasm-pkg -- "$_self" "$@"
-fi
-# Build timings are recorded only on a machine that keeps them: when the timings folder already
-# exists, or LEGATUM_TIMINGS=1 opts in. A fresh clone never writes outside the repository.
-_timings_dir="${LEGATUM_TIMINGS_DIR:-$HOME/LegatumRuns/timings}"
-if [ "${LEGATUM_TIMED_BUILD_WASM:-0}" != 1 ] && [ -f "$(dirname "$0")/../tools/ops/timed.py" ] \
-  && { [ "${LEGATUM_TIMINGS:-0}" = 1 ] || [ -d "$_timings_dir" ]; }; then
-  profile_label=wasm-release
-  [ "${LEGATUM_PLAYTEST_PROFILE:-0}" != 1 ] || profile_label=wasm-playtest
-  [ "${1:-}" != "--dev" ] || profile_label=dev
-  exec python3 "$(dirname "$0")/../tools/ops/timed.py" build build-wasm --label "profile=$profile_label" -- \
-    env LEGATUM_TIMED_BUILD_WASM=1 "$0" "$@"
-fi
 cd "$(dirname "$0")/.."
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 

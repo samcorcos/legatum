@@ -836,6 +836,7 @@ mod tests {
                     deadline: None,
                     expected_value: 100,
                     target_was_unwalled: true,
+                    target_owner: None,
                 });
             }
             p.conquest_city().map(|c| c.id)

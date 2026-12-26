@@ -1,23 +1,13 @@
 #!/usr/bin/env bash
 # Regenerate the three mixed AI tapes, rehash the fixed-order tapes, and repin runner digests.
 #
-# LEGATUM_REPIN_PROFILE selects the cargo profile (default release). tools/astra/verify-branch.sh sets
-# release-checked: it reuses the artifacts of the gate's `cargo test --workspace --profile release-checked
-# --no-run` build (it runs that build first, a no-op when fresh) instead of compiling a second feature set of the
-# same crates (a `-p legatum-sim` build and the workspace test build invalidate each other's legatum-wasm
-# artifacts). The pins are integer maths, so the profile does not change them. Callers wrap this whole script in
-# tools/sim/build-slot.sh when they want a build slot; it takes none itself (build-slot is not re-entrant).
+# LEGATUM_REPIN_PROFILE selects the cargo profile (default release). Setting release-checked reuses the
+# artifacts of `cargo test --workspace --profile release-checked --no-run` (a no-op when fresh) instead of
+# compiling a second feature set of the same crates (a `-p legatum-sim` build and the workspace test build
+# invalidate each other's legatum-wasm artifacts). The pins are integer maths, so the profile does not change
+# them. Callers wrap this whole script in tools/sim/build-slot.sh when they want a build slot; it takes none
+# itself (build-slot is not re-entrant).
 set -euo pipefail
-# Codex lanes run this on the cloud build box (what it changes comes back); see tools/cloud/offload.sh.
-_self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-if [ "${LEGATUM_OFFLOAD:-0}" = 1 ] && [ -z "${LEGATUM_ON_BOX:-}" ] && [ -x "$(dirname "$0")/../cloud/offload.sh" ]; then
-  exec "$(dirname "$0")/../cloud/offload.sh" -- "$_self" "$@"
-fi
-
-if [ "${LEGATUM_TIMED_REPIN:-0}" != 1 ] && [ -f "$(dirname "$0")/../ops/timed.py" ]; then
-  exec python3 "$(dirname "$0")/../ops/timed.py" build repin --label "threads=${LEGATUM_REPIN_THREADS:-6}" -- \
-    env LEGATUM_TIMED_REPIN=1 "$0" "$@"
-fi
 
 cd "$(dirname "$0")/../.."
 fixtures=crates/sim/tests/fixtures

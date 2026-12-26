@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { expectGameTurn } from './tour/helpers';
 import { ALARM_TURN, alarmCoreSave } from '../src/test/alarmFixture';
 import { holdBroken, holdStarted, stageHoldReport } from './holdFixture';
@@ -16,9 +16,7 @@ const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] as co
 const shots = process.env.HOLD_SHOTS;
 
 async function load(page: Page) {
-  await seedGame(page, alarmCoreSave(), { turn: ALARM_TURN });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, alarmCoreSave(), { turn: ALARM_TURN, waitTurn: false });
   await expectGameTurn(page, ALARM_TURN);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }

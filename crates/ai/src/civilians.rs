@@ -1878,7 +1878,7 @@ impl Planner<'_> {
                     site_option(),
                     "considered_rejected",
                 );
-                row.score = Some(value);
+                row.score = Some(i64::from(value));
                 self.note_option(row);
             }
         }
@@ -1947,7 +1947,7 @@ impl Planner<'_> {
         if let Some(trace) = &self.decision_trace {
             let mut trace = trace.borrow_mut();
             let prefix = format!("unit={:?} site=", s.id);
-            let mut scores: Vec<i32> = trace
+            let mut scores: Vec<i64> = trace
                 .iter()
                 .filter(|r| r.domain == "settler_site" && r.option.starts_with(&prefix))
                 .filter_map(|r| r.score)

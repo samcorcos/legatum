@@ -26,9 +26,20 @@ pub unsafe extern "C" fn legatum_icon(
     let (Ok(terrain), Ok(name)) = (terrain.to_str(), name.to_str()) else {
         return 0;
     };
-    let Some(pixels) = legatum_render::pieces::art::icon_rgba(Path::new(terrain), name, px) else {
+    let Ok(Some(pixels)) = std::panic::catch_unwind(|| {
+        legatum_render::pieces::art::icon_rgba(Path::new(terrain), name, px)
+    }) else {
         return 0;
     };
+    let Some(expected) = (px as usize)
+        .checked_mul(px as usize)
+        .and_then(|n| n.checked_mul(4))
+    else {
+        return 0;
+    };
+    if pixels.len() != expected {
+        return 0;
+    }
     // SAFETY: `pixels` is `px * px * 4` bytes, and the caller gave that much room.
     unsafe { std::ptr::copy_nonoverlapping(pixels.as_ptr(), rgba, pixels.len()) };
     1

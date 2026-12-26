@@ -1014,29 +1014,29 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     if knows(TechId::Philosophy) {
         y.add("Philosophy", Yields::new(0, 0, 0, 1));
     }
-    if knows(TechId::CropRotation) && data::has_building(&city.buildings, BuildingKind::Granary) {
+    if knows(TechId::CropRotation) && city.buildings.has_building(BuildingKind::Granary) {
         y.add("Crop Rotation: Granary", Yields::new(1, 0, 0, 0));
     }
-    if knows(TechId::Guilds) && data::has_building(&city.buildings, BuildingKind::Workshop) {
+    if knows(TechId::Guilds) && city.buildings.has_building(BuildingKind::Workshop) {
         y.add("Guilds: Workshop", Yields::new(0, 1, 0, 0));
     }
     if knows(TechId::AssemblyLine)
-        && data::has_building(&city.buildings, BuildingKind::Factory)
+        && city.buildings.has_building(BuildingKind::Factory)
         && crate::resources::idle_tier(owner, city.id, BuildingKind::Factory).is_none()
     {
         y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
-    if knows(TechId::PrintingPress) && data::has_building(&city.buildings, BuildingKind::Market) {
+    if knows(TechId::PrintingPress) && city.buildings.has_building(BuildingKind::Market) {
         y.add("Printing Press: Market", Yields::new(0, 0, 1, 0));
     }
-    if data::has_building(&city.buildings, BuildingKind::Library) {
+    if city.buildings.has_building(BuildingKind::Library) {
         // Printing Press adds Science to the Library family.
         if knows(TechId::PrintingPress) {
             y.add("Printing Press", Yields::new(0, 0, 0, 1));
         }
     }
     // Electricity: lit laboratories. +1 Science per University family.
-    if knows(TechId::Electricity) && data::has_building(&city.buildings, BuildingKind::University) {
+    if knows(TechId::Electricity) && city.buildings.has_building(BuildingKind::University) {
         y.add("Electricity: University", Yields::new(0, 0, 0, 1));
     }
 
@@ -1095,7 +1095,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         }
         Faction::Mongols
             if !rules.rule_off(FactionRule::MongolsCommerce)
-                && data::has_building(&city.buildings, BuildingKind::Market)
+                && city.buildings.has_building(BuildingKind::Market)
                 && state
                     .capital_of(city.owner)
                     .is_some_and(|cap| cap.pos.distance(city.pos) >= 8) =>
@@ -1348,7 +1348,7 @@ fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &
                 .rule_experiments
                 .rule_off(FactionRule::IndiaOfficeUpkeep)
             && !state.setup.rule_experiments.no_city_upkeep
-            && data::has_building(&city.buildings, BuildingKind::Market)
+            && city.buildings.has_building(BuildingKind::Market)
     })
 }
 
@@ -1378,7 +1378,7 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
             .setup
             .rule_experiments
             .rule_off(FactionRule::IndiaOfficeUpkeep)
-        || data::has_building(&city.buildings, BuildingKind::Market)
+        || city.buildings.has_building(BuildingKind::Market)
     {
         return 0;
     }
@@ -2644,14 +2644,14 @@ fn building_check_at_era<R: Reason>(
             }));
         }
         if let Some((required, count)) = data::great_work_requirement(building) {
-            if !data::has_building(&city.buildings, required) {
+            if !city.buildings.has_building(required) {
                 return Some(R::word(|| {
                     format!("Build in a city with {}", data::building_name(required))
                 }));
             }
             let owned = state
                 .cities_of(city.owner)
-                .filter(|c| data::has_building(&c.buildings, required))
+                .filter(|c| c.buildings.has_building(required))
                 .count();
             if owned < count {
                 return Some(R::word(|| {
@@ -2663,7 +2663,7 @@ fn building_check_at_era<R: Reason>(
             }
         }
     }
-    if data::has_building(&city.buildings, building) {
+    if city.buildings.has_building(building) {
         let standing = city
             .buildings
             .iter()
@@ -2731,7 +2731,7 @@ fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
         .player(city.owner)
         .diwan_city
         .and_then(|id| state.cities.get(&id))
-        && data::has_building(&existing.buildings, BuildingKind::ImperialDiwan)
+        && existing.buildings.has_building(BuildingKind::ImperialDiwan)
     {
         return Some(format!(
             "The Imperial Diwan stands in {}; retake that city instead",
@@ -2740,7 +2740,7 @@ fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
     }
     if let Some(missing) = state
         .cities_of(city.owner)
-        .find(|c| !data::has_building(&c.buildings, BuildingKind::Market))
+        .find(|c| !c.buildings.has_building(BuildingKind::Market))
     {
         return Some(format!("Build a Revenue Office in {} first", missing.name));
     }

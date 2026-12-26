@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Release-build Chromium measurements on the cloud box:
-# tools/cloud/remote.sh . --with-uncommitted --npm --artifact out -- bash tools/perf/app-measure.sh baseline
+# Release-build Chromium measurements:
+#   bash tools/perf/app-measure.sh baseline
 set -euo pipefail
 tag="${1:-baseline}"
 mkdir -p out

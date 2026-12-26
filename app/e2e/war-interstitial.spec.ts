@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { expectGameTurn } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
@@ -14,9 +14,7 @@ import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 
 async function load(page: Page) {
-  await seedGame(page, warDeclaredCoreSave(), { turn: 1 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, warDeclaredCoreSave(), { turn: 1, waitTurn: false });
   await expectGameTurn(page, 1);
 }
 

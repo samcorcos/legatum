@@ -4,10 +4,10 @@ import { connectionOver, noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
-import { closeTips } from './Tip';
 import { Icon } from './bits';
 import { availableWords, pointsAvailable, sourceList } from '../pointsAvailable';
 import { openPoints } from './ageCard/openPoints';
+import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 
 
@@ -54,23 +54,14 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const blocked = useGame((s) => !!s.busy) || offline;
   // The connection is over: the way on is the banner's buttons, which this dialog would cover and block.
   const over = offline && !!net && connectionOver(net);
-  const dialog = useRef<HTMLDialogElement>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
   const title = useId();
   const description = useId();
   const pointsLine = useId();
   const current = review && views?.[review.seat] === review.view && orders[review.seat] === review.orders && !review.view.finished;
   const close = () => useGame.getState().set({ endTurnConfirmation: null });
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!current || !el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeTips();
-    el.showModal();
-    // Repeated Return lands on navigation, never on the consequential confirmation.
-    firstButton.current?.focus({ preventScroll: true });
-    return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
-  }, [current, review]);
+  // Repeated Return lands on navigation, never on the consequential confirmation.
+  const { dialogProps } = useModalDialog({ open: !!current, onClose: close, reopenKey: review, initialFocus: firstButton, restoreFocus: true });
   useLayoutEffect(() => { if (over && current) close(); }, [over, current]);
   if (!current || !review) return null;
   // VP you could still score this turn: the primary claims it when no decision comes first.
@@ -85,8 +76,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const claim = !first ? points.sources[0] ?? null : null;
   // Name the decision the primary button opens (pillar 9), not just "the first one".
   const go = claim ? claim.title : endTurnPrimaryLabel(first, away);
-  return <dialog ref={dialog} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={away.length || pending.length ? description : pointsLine}
-    onCancel={(e) => { e.preventDefault(); close(); }}>
+  return <dialog {...dialogProps} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={away.length || pending.length ? description : pointsLine}>
     <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title="Keep planning (Esc)"><Icon name="ui-cross" size={14} /></button>
     <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : points.vp ? 'End turn with VP unclaimed?' : `End the turn without ${who}?`}</h2>
     <p id={description} hidden={!away.length && !pending.length}>

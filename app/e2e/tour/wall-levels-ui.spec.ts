@@ -9,8 +9,9 @@ import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import { spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
 import { eraTechs } from '../../src/data';
-import { fromOffset } from '../../src/hex';
-import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
+import { fromOffset, hexToPixel } from '../../src/hex';
+import { HEX_SIZE } from '../../src/map/grid';
+import { SIZES, aim, loadFixture, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -150,5 +151,71 @@ for (const size of SIZES) test.describe(`wall levels UI ${size.name}`, () => {
     const s = guide.locator('.guide-page p', { hasText: 'The answer is Siege' });
     await s.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await shot(page, size, 'guide-siege-levels');
+  });
+
+  test('banners show Walls levels I, II and III; a rival building Walls shows footings', async ({ page }) => {
+    test.setTimeout(120_000);
+    type MapWindow = GameWindow & { legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void } };
+    const frame = async (at: { q: number; r: number }, zoom: number) => {
+      const p = hexToPixel(at, HEX_SIZE);
+      await page.evaluate(({ x, y, zoom }) => {
+        const w = window as unknown as MapWindow;
+        w.legatum.getState().select(null);
+        Object.assign(w.legatumMap.camera, { x, y, zoom });
+        w.legatumMap.redraw();
+      }, { x: p.x, y: p.y, zoom });
+      await page.mouse.move(2, 2);
+    };
+    const setup = wallsFixture(), f = soloSeat(setup.fixture);
+    const city = (id: number) => f.cities.find((c) => c.id === id)!;
+    city(setup.own).buildings = ['Walls'] as BuildingKind[];
+    city(setup.own).wallsLevel = 3;
+    city(setup.walled).buildings = ['Walls'] as BuildingKind[];
+    city(setup.walled).wallsLevel = 2;
+    city(setup.bastion).wallsLevel = 8;
+    const open = city(setup.open);
+    open.buildings = [];
+    open.producing = { kind: 'Building', building: 'Walls' } as typeof open.producing;
+    open.prod = 40; open.productionQueue = [];
+    await loadFixture(page, coreFixture(f), 2);
+    for (const [name, zoom] of [['normal', 1.3], ['near', 2.2], ['far', 0.6]] as const) {
+      await frame(fromOffset(10, 5), zoom);
+      await shot(page, size, `wall-levels-${name}`);
+    }
+    await frame(city(setup.walled).pos, 2.2);
+    const tileCard = page.locator('.tilecard');
+    await aim(page, city(setup.walled).pos, tileCard);
+    await expect(tileCard).toContainText('Berea');
+    await expect(tileCard).toContainText('Walls II · 150 of 150');
+    await shot(page, size, 'wall-levels-tile-hover');
+    await frame(open.pos, 2.6);
+    await shot(page, size, 'wall-levels-rival-building');
+    await frame(city(setup.own).pos, 2.6);
+    await shot(page, size, 'wall-levels-capital-iii');
+    await frame(city(setup.bastion).pos, 2.6);
+    await shot(page, size, 'wall-levels-viii');
+  });
+
+  test('the star fort shows its footings while building, then the finished overlay', async ({ page }) => {
+    const setup = wallsFixture();
+    await loadFixture(page, coreFixture(setup.fixture), 2);
+    await page.mouse.move(5, size.height / 2);
+    for (const [name, stored] of [['footings-early', 200], ['footings-late', 800], ['finished', 1000]] as const) {
+      await page.evaluate(({ id, stored }) => {
+        const w = window as unknown as GameWindow & { legatumMap: { redraw(): void } };
+        const game = w.legatum, state = game.getState(), views = [...state.views!], v = views[state.seat];
+        const city = v.cities.find((c) => c.id === id)!;
+        views[state.seat] = { ...v,
+          players: v.players.map((p) => p.id === city.owner ? { ...p, faction: 'Switzerland' as const } : p),
+          cities: v.cities.map((c) => c.id === id ? { ...c, walls: stored === 1000,
+            detail: c.detail && { ...c.detail, producing: stored === 1000 ? null : { kind: 'Building' as const, building: 'Walls' as const }, production_stored: stored, production_cost: 1000 } } : c),
+        };
+        game.setState({ views });
+        game.getState().jumpTo(city.pos);
+        w.legatumMap.redraw();
+      }, { id: setup.own, stored });
+      await expect(page.locator('[data-game-map]')).toBeVisible();
+      await shot(page, size, `swiss-walls-${name}`);
+    }
   });
 });

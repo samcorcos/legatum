@@ -3,20 +3,17 @@
 // empire already at War with it in one confirmation, and pledges to the coalition pact (rules 97). With nobody to ally
 // with, Join the coalition is the pledge alone. Staged on a real turn-20 save (render only: standings, one War and the
 // pact the core would show against that leader).
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Event, Order, PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { momentsForTurn } from '../src/celebrate/moments';
 import { expectGameTurn, showMoment } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-alliance-loop-t20.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-alliance-loop-t20.current.legatum.gz');
 const SHOTS = process.env.COALITION_SHOTS;
 
 async function open(page: Page) {

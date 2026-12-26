@@ -1077,119 +1077,136 @@ pub fn apply_unit_orders(
 ) -> UnitPlan {
     let mut plan = UnitPlan::default();
     let declared = declared_wars(state, orders);
+    let mut has_promote = false;
+    let mut has_rename = false;
+    let mut has_campaign = false;
+    for os in orders.values() {
+        for order in os.iter() {
+            match order {
+                Order::PromoteUnit { .. } => has_promote = true,
+                Order::RenameUnit { .. } => has_rename = true,
+                Order::SetCampaign { .. } => has_campaign = true,
+                _ => {}
+            }
+        }
+    }
     // Free-action veteran promotions resolve first so perk bonuses (including +1 movement)
     // and +20 HP healing apply immediately before the unit's normal action this turn.
-    for (&player, os) in orders {
-        let mut promoted = BTreeSet::new();
-        for order in os.iter() {
-            let Order::PromoteUnit { unit: id, perk } = order else {
-                continue;
-            };
-            let fail = |reason: String| Event::OrderFailed { player, reason };
-            if !promoted.insert(*id) {
-                events.push(fail(format!(
-                    "Unit {} already had a promotion order this turn; extra order ignored",
-                    id.0
-                )));
-                continue;
-            }
-            match super::promotion::check_promote(state, player, *id, *perk) {
-                Ok(()) if !state.units.contains_key(id) => {
-                    // A based aircraft (`rules::air`): its perks, name and record live in the hangar.
-                    let plane = state
-                        .aircraft
-                        .iter_mut()
-                        .find(|a| a.id == *id)
-                        .expect("validated aircraft");
-                    plane.promotions.push(*perk);
-                    let took_third = plane.promotions.len()
-                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
-                        && plane.name.is_none();
-                    let (kind, city) = (plane.kind, plane.city);
-                    let pos = state.cities[&city].pos;
-                    events.push(Event::UnitSpecialized {
-                        unit: *id,
-                        owner: player,
-                        unit_kind: kind,
-                        perk: *perk,
-                        at: pos,
-                    });
-                    if took_third
-                        && let Some((name, deed, place)) =
-                            super::battle_record::earned_air_name(state, *id)
-                    {
-                        if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
-                            a.name = Some(name.clone());
+    if has_promote {
+        for (&player, os) in orders {
+            let mut promoted = BTreeSet::new();
+            for order in os.iter() {
+                let Order::PromoteUnit { unit: id, perk } = order else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                if !promoted.insert(*id) {
+                    events.push(fail(format!(
+                        "Unit {} already had a promotion order this turn; extra order ignored",
+                        id.0
+                    )));
+                    continue;
+                }
+                match super::promotion::check_promote(state, player, *id, *perk) {
+                    Ok(()) if !state.units.contains_key(id) => {
+                        // A based aircraft (`rules::air`): its perks, name and record live in the hangar.
+                        let plane = state
+                            .aircraft
+                            .iter_mut()
+                            .find(|a| a.id == *id)
+                            .expect("validated aircraft");
+                        plane.promotions.push(*perk);
+                        let took_third = plane.promotions.len()
+                            == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                            && plane.name.is_none();
+                        let (kind, city) = (plane.kind, plane.city);
+                        let pos = state.cities[&city].pos;
+                        events.push(Event::UnitSpecialized {
+                            unit: *id,
+                            owner: player,
+                            unit_kind: kind,
+                            perk: *perk,
+                            at: pos,
+                        });
+                        if took_third
+                            && let Some((name, deed, place)) =
+                                super::battle_record::earned_air_name(state, *id)
+                        {
+                            if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                                a.name = Some(name.clone());
+                            }
+                            events.push(Event::UnitNamed {
+                                unit: *id,
+                                owner: player,
+                                unit_kind: kind,
+                                name,
+                                deed,
+                                place,
+                                at: pos,
+                            });
                         }
-                        events.push(Event::UnitNamed {
+                    }
+                    Ok(()) => {
+                        let u = state.units.get_mut(id).expect("unit");
+                        let kind = u.kind;
+                        let pos = u.pos;
+                        u.promotions.push(*perk);
+                        let took_third = u.promotions.len()
+                            == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                            && u.name.is_none();
+                        u.moves_left += super::promotion::movement_bonus(&[*perk]);
+                        events.push(Event::UnitSpecialized {
                             unit: *id,
                             owner: player,
                             unit_kind: kind,
-                            name,
-                            deed,
-                            place,
+                            perk: *perk,
                             at: pos,
                         });
+                        if took_third
+                            && let Some((name, deed, place)) =
+                                super::battle_record::earned_name(state, *id)
+                        {
+                            state.units.get_mut(id).expect("unit").name = Some(name.clone());
+                            events.push(Event::UnitNamed {
+                                unit: *id,
+                                owner: player,
+                                unit_kind: kind,
+                                name,
+                                deed,
+                                place,
+                                at: pos,
+                            });
+                        }
                     }
+                    Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
                 }
-                Ok(()) => {
-                    let u = state.units.get_mut(id).expect("unit");
-                    let kind = u.kind;
-                    let pos = u.pos;
-                    u.promotions.push(*perk);
-                    let took_third = u.promotions.len()
-                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
-                        && u.name.is_none();
-                    u.moves_left += super::promotion::movement_bonus(&[*perk]);
-                    events.push(Event::UnitSpecialized {
-                        unit: *id,
-                        owner: player,
-                        unit_kind: kind,
-                        perk: *perk,
-                        at: pos,
-                    });
-                    if took_third
-                        && let Some((name, deed, place)) =
-                            super::battle_record::earned_name(state, *id)
-                    {
-                        state.units.get_mut(id).expect("unit").name = Some(name.clone());
-                        events.push(Event::UnitNamed {
-                            unit: *id,
-                            owner: player,
-                            unit_kind: kind,
-                            name,
-                            deed,
-                            place,
-                            at: pos,
-                        });
-                    }
-                }
-                Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
             }
         }
     }
     // Free-action veteran renames resolve right after promotions so a unit picking its 3rd perk
     // and receiving a custom name on the same turn keeps the player's chosen name.
-    for (&player, os) in orders {
-        let mut renamed = BTreeSet::new();
-        for order in os.iter() {
-            let Order::RenameUnit { unit: id, name } = order else {
-                continue;
-            };
-            let fail = |reason: String| Event::OrderFailed { player, reason };
-            match super::promotion::check_rename(state, player, *id, name) {
-                Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
-                Ok(_) if !renamed.insert(*id) => {
-                    events.push(fail(format!(
-                        "Unit {} already had a rename order this turn; extra order ignored",
-                        id.0
-                    )));
-                }
-                Ok(clean) => {
-                    if let Some(u) = state.units.get_mut(id) {
-                        u.name = Some(clean);
-                    } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
-                        a.name = Some(clean);
+    if has_rename {
+        for (&player, os) in orders {
+            let mut renamed = BTreeSet::new();
+            for order in os.iter() {
+                let Order::RenameUnit { unit: id, name } = order else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                match super::promotion::check_rename(state, player, *id, name) {
+                    Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
+                    Ok(_) if !renamed.insert(*id) => {
+                        events.push(fail(format!(
+                            "Unit {} already had a rename order this turn; extra order ignored",
+                            id.0
+                        )));
+                    }
+                    Ok(clean) => {
+                        if let Some(u) = state.units.get_mut(id) {
+                            u.name = Some(clean);
+                        } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                            a.name = Some(clean);
+                        }
                     }
                 }
             }
@@ -1197,28 +1214,33 @@ pub fn apply_unit_orders(
     }
     // Campaign membership is a free action (`campaigns`): it resolves before the unit orders and
     // never uses the unit's one order this turn.
-    for (&player, os) in orders {
-        let team = state.team_of(player);
-        let at_war_now: BTreeSet<TeamId> = declared
-            .iter()
-            .filter_map(|(a, b)| (*a == team).then_some(*b))
-            .collect();
-        let mut joined = BTreeSet::new();
-        for order in os.iter() {
-            let Order::SetCampaign { unit, city } = order else {
-                continue;
-            };
-            let fail = |reason: String| Event::OrderFailed { player, reason };
-            if !joined.insert(*unit) {
-                events.push(fail(format!(
-                    "Unit {} already had a campaign order this turn; extra order ignored",
-                    unit.0
-                )));
+    if has_campaign {
+        for (&player, os) in orders {
+            if !os.iter().any(|o| matches!(o, Order::SetCampaign { .. })) {
                 continue;
             }
-            match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
-                Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
-                Err(reason) => events.push(fail(reason)),
+            let team = state.team_of(player);
+            let at_war_now: BTreeSet<TeamId> = declared
+                .iter()
+                .filter_map(|(a, b)| (*a == team).then_some(*b))
+                .collect();
+            let mut joined = BTreeSet::new();
+            for order in os.iter() {
+                let Order::SetCampaign { unit, city } = order else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                if !joined.insert(*unit) {
+                    events.push(fail(format!(
+                        "Unit {} already had a campaign order this turn; extra order ignored",
+                        unit.0
+                    )));
+                    continue;
+                }
+                match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
+                    Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
+                    Err(reason) => events.push(fail(reason)),
+                }
             }
         }
     }

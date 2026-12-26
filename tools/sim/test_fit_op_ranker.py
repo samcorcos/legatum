@@ -1467,6 +1467,107 @@ class TestFitOpRanker(unittest.TestCase):
         self.assertGreaterEqual(nb_rep["remaining_confirmed_regret"], 0.49)
         self.assertIsNone(nb_rep["cv"]["held_out_paired_confirmed_regret"].ci_low)
         self.assertIsNone(nb_rep["neural_challenger_warranted"])
+        self.assertEqual(nb_rep["feat_scale"], fpr.FEAT_SCALE)
+        self.assertEqual(nb_rep["score_unit"], "log_odds_milli")
+
+    def test_shared_cross_language_golden_vectors(self) -> None:
+        # Shared cross-language golden vectors matching Rust `crates/ai/src/op_ranker.rs::tests`
+        # and Python `tools/sim/test_train_op_ranker_nn.py::test_shared_cross_language_golden_vectors`.
+        n = len(fpr.DEFAULT_FEATURE_NAMES)
+        self.assertEqual(n, 23)
+
+        # 1. Ten 999s with +1 -> sum-then-divide = +9 (per-term sum would wrongly give 0).
+        f1 = [999] * 10 + [0] * (n - 10)
+        w1 = [1] * 10 + [0] * (n - 10)
+        self.assertEqual(fpr.score_candidate_i32(f1, w1, bias=0), 9)
+
+        # 2. Ten 999s with -1 -> sum-then-divide = -9 (truncation toward zero).
+        w2 = [-1] * 10 + [0] * (n - 10)
+        self.assertEqual(fpr.score_candidate_i32(f1, w2, bias=0), -9)
+
+        # 3. Expand [1000, 1999, 501] with [-2, 1, 2] -> (-2000 + 1999 + 1002) / 1000 = +1.
+        f3 = [0] * n
+        w3 = [0] * n
+        f3[2], f3[20], f3[21] = 1000, 1999, 501
+        w3[2], w3[20], w3[21] = -2, 1, 2
+        self.assertEqual(fpr.score_candidate_i32(f3, w3, bias=0), 1)
+
+        # 4. Defend negative truncation toward zero + explicit bias: -17 + (-3750 / 1000) = -20.
+        f4 = [0] * n
+        w4 = [0] * n
+        f4[1], f4[17] = 1000, 750
+        w4[1], w4[17] = -3, -1
+        self.assertEqual(fpr.score_candidate_i32(f4, w4, bias=-17), -20)
+
+        # 5. Full 23-feature mixed-sign Strike vector -> 353755 / 1000 = 353.
+        f5 = [
+            1000, 0, 0, 1000, 1375, 400, 500, -333, 1250, 250, 760, 420,
+            1000, 650, 600, 1000, 500, 0, 0, 0, 0, 0, 0,
+        ]
+        w5 = [
+            120, -45, 30, -80, 215, -175, -90, 140, 55, -110, 85, -130,
+            95, -60, 75, 40, -25, 110, -65, 90, -50, -70, 35,
+        ]
+        self.assertEqual(fpr.score_candidate_i32(f5, w5, bias=0), 353)
+
+        # 6. Large i64 accumulator preventing i32 overflow: 25 + 4_000_000_000 / 1000 = 4_000_025.
+        f6 = [0] * n
+        w6 = [0] * n
+        f6[2], f6[20] = 1000, 1000
+        w6[2], w6[20] = 2_000_000, 2_000_000
+        self.assertEqual(fpr.score_candidate_i32(f6, w6, bias=25), 4_000_025)
+
+        # 7. Exact i64 boundary vector (turn-200 Expand with i32::MAX bias and weights):
+        # 2_147_483_647 + (2_147_483_647 * 1000 + 2_147_483_647 * 1000) / 1000 = 6_442_450_941.
+        f7 = [0] * n
+        w7 = [0] * n
+        f7[2], f7[22] = 1000, 1000
+        w7[2], w7[22] = 2_147_483_647, 2_147_483_647
+        self.assertEqual(
+            fpr.score_candidate_i32(f7, w7, bias=2_147_483_647), 6_442_450_941
+        )
+
+        # 8. Shared intercept winner parity (Continue vs Expand with bias=10, w[2]=-5):
+        # Continue scores 10, Expand scores 5 -> Continue wins (matching Rust & train_op_ranker_nn.py).
+        w8 = [0] * n
+        w8[2] = -5
+        f_cont = tuple([0] * n)
+        f_exp_list = [0] * n
+        f_exp_list[2] = 1000
+        f_exp = tuple(f_exp_list)
+        self.assertEqual(fpr.score_candidate_i32(f_cont, w8, bias=10), 10)
+        self.assertEqual(fpr.score_candidate_i32(f_exp, w8, bias=10), 5)
+        win = fpr.OpportunityWindow(
+            "bias_parity",
+            1,
+            20,
+            0,
+            (
+                _make_row(
+                    game_id="bias_parity",
+                    map_seed=1,
+                    turn=20,
+                    seat=0,
+                    op_kind="continue",
+                    target_id=-1,
+                    features=f_cont,
+                    incumbent_won=0.5,
+                    cand_won=0.5,
+                ),
+                _make_row(
+                    game_id="bias_parity",
+                    map_seed=1,
+                    turn=20,
+                    seat=0,
+                    op_kind="expand",
+                    target_id=-1,
+                    features=f_exp,
+                    incumbent_won=0.5,
+                    cand_won=0.5,
+                ),
+            ),
+        )
+        self.assertEqual(fpr.select_candidate_i32(win, w8, bias=10).op_kind, "continue")
 
 
 if __name__ == "__main__":

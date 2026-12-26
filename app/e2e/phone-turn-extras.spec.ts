@@ -469,7 +469,7 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     // Armed: the label stays, and the row says what the second tap does.
     await expect(alice.locator('.m-seat-act')).toHaveText('Open seat');
     await expect(alice.locator('.m-seat-act')).toHaveClass(/armed/);
-    await expect(alice.locator('small')).toHaveText("Tap Open seat again: another device can take Alice's seat");
+    await expect(alice.locator('small')).toHaveText("Tap Open seat again: another player can take Alice's seat");
 
     // End turn anyway, with a player away: the first tap arms it and says who is away, in the sheet's foot.
     const anyway = sheet.getByTestId('phone-end-anyway');

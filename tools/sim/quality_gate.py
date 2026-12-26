@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Frozen-control, paired fixed-map gate. Standard library only; filler first, validated spot imports when budget allows.
+"""Frozen-control, paired fixed-map gate (historical; superseded by tools/sim/human_bench.py).
 
-prepare writes an immutable protocol and priority-35 filler spec. Submit/fetch with
- tools/cloud/filler.sh; analyze validates provenance and applies the planned looks. ingest validates completed run-batch slices.
+prepare writes an immutable protocol and job spec; analyze validates provenance and applies the
+planned looks; ingest validates completed slice directories.
 The worker fails closed outside Linux, validates the embedded maps, strips ambient
 LEGATUM_* switches, hashes the binary and retains full per-game records in gzip.
 """

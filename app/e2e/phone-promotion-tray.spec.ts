@@ -3,9 +3,7 @@
 // off, the unit left in view. The tray's More opens the unit page: its record, name and rules, nothing sideways; the
 // advisor teaches over it.
 import type { Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { openSave, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import type { GameWindow } from './tour/helpers';
 
@@ -14,7 +12,7 @@ import type { GameWindow } from './tour/helpers';
 // alarm, the reserve, a column of cities) already puts its unit tray right at the 65% and 57% floors.
 const SIZES = [{ width: 390, height: 664, cost: 5 }, { width: 320, height: 568, cost: 11 }] as const;
 // The turn-203 save (e2e/lateRaceSave.ts): its Field Cannon has its first promotion waiting.
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const state = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
   return { selection: s.selection, orders: s.orders[s.seat] ?? [], promotable: v.units.filter((u) => u.owner === v.me && u.promotion_choices).map((u) => u.id) };
@@ -26,16 +24,8 @@ const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'pro
 /** The turn-203 save on the phone shell; `lesson` turns the advisor on with every other one-time lesson learned. */
 async function openLate(page: Page, lesson?: string) {
   const hints = lesson ? { enabled: true, seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== lesson)] } : { enabled: false, seen: [] };
-  await page.addInitScript(({ save, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { save: save(), hints });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await openSave(page, save(), { phone: true, waitTurn: 203, hints });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
   // A loaded game opens with its capital selected: put it away, as tapping the map does.
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }

@@ -1,6 +1,11 @@
 //! Real defense/retreat loop; replay provenance is in fixtures/defense-t121.md.
-use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::rng::{Rng, purpose};
+mod common;
+
+use common::{
+    assert_valid, fogged_empty_hex, found_cities, load_gz, normal_brain, roundtrip, skip_all_units,
+    war_all,
+};
+use legatum_ai::Brain;
 use legatum_core::*;
 use std::collections::BTreeMap;
 
@@ -13,12 +18,8 @@ const SUPPORT: Hex = Hex::new(12, 16);
 const ENEMY_POS: Hex = Hex::new(16, 13);
 
 fn original() -> GameState {
-    let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/defense-t121.json.gz")[..],
-    ))
-    .unwrap();
+    let mut state: GameState = load_gz(include_bytes!("fixtures/defense-t121.json.gz"));
     assert_eq!(state.turn, 121);
-    let mut state = state;
     // The archive used radius sight through this impassable detour. Keep the
     // threat visible without opening a land approach in the original case.
     for h in [Hex::new(14, 15), Hex::new(15, 14)] {
@@ -43,10 +44,8 @@ fn open_approach() -> GameState {
 }
 
 fn decide(state: &GameState) -> Vec<Order> {
-    let view = player_view(state, ME);
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, ME.0 as u64]).next_u64();
-    ScriptedBrain::new(view.faction_of(ME), seed, ME)
-        .orders(&view)
+    normal_brain(state, ME)
+        .orders(&player_view(state, ME))
         .into_iter()
         .filter(|o| legatum_core::rules::units::order_unit(o).is_some())
         .collect()
@@ -58,14 +57,8 @@ fn advance(state: &GameState, blocked: bool) -> GameState {
         ours.retain(|o| legatum_core::rules::units::order_unit(o) != Some(BLOCKER));
         ours.push(Order::SkipUnit { unit: BLOCKER });
     }
-    assert!(validate_orders(state, ME, &ours).is_empty());
-    let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
-    for u in state.units.values() {
-        orders
-            .entry(u.owner)
-            .or_default()
-            .push(Order::SkipUnit { unit: u.id });
-    }
+    assert_valid(state, ME, &ours);
+    let mut orders = skip_all_units(state);
     orders.insert(ME, ours);
     let (next, events) = resolve_turn(state, &orders);
     // Other archived seats can hit old production orders: India's retired Rice Storehouse does
@@ -89,8 +82,7 @@ fn check_six_turns(mut state: GameState, blocked: bool) -> GameState {
                 .iter()
                 .any(|u| u.id == THREAT && u.pos == ENEMY_POS)
         );
-        let loaded: GameState =
-            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        let loaded = roundtrip(&state);
         assert_eq!(decide(&state), decide(&loaded));
         let next = advance(&state, blocked);
         assert_eq!(next, advance(&loaded, blocked));
@@ -187,14 +179,7 @@ fn hidden_enemy_changes_cannot_change_defense_orders() {
     let state = open_approach();
     let view = player_view(&state, ME);
     let mut changed = state.clone();
-    let destination = (0..state.map.len())
-        .map(|i| state.map.hex_at(i))
-        .find(|h| {
-            view.tile(*h).is_some_and(|t| !t.visible)
-                && state.map.move_cost(*h).is_some()
-                && state.units.values().all(|u| u.pos != *h)
-        })
-        .unwrap();
+    let destination = fogged_empty_hex(&state, &view);
     let hidden = changed
         .units
         .values_mut()
@@ -218,7 +203,6 @@ fn hidden_enemy_changes_cannot_change_defense_orders() {
 fn fortified_spearman_holds_its_city_but_retreats_from_the_field() {
     use legatum_core::events::Defender;
     use legatum_core::game::{blank_game, spawn_unit};
-    use legatum_core::rules::cities::found_city;
     use legatum_core::state::Map;
 
     let enemy = PlayerId(0);
@@ -232,13 +216,8 @@ fn fortified_spearman_holds_its_city_but_retreats_from_the_field() {
     setup.players[enemy.0 as usize].faction = Faction::Mongols;
     let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
     // This synthetic regression exercises active attacks, not the Peace start.
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = diplomacy::RelationState::War;
-    }
-    for (owner, pos) in [(ME, city), (enemy, Hex::new(16, 8))] {
-        let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, settler, &mut Vec::new()).unwrap();
-    }
+    war_all(&mut state);
+    found_cities(&mut state, &[(ME, city), (enemy, Hex::new(16, 8))]);
     // A fallen city: its garrison defends (core `combat::city_tile_defender`).
     state
         .cities

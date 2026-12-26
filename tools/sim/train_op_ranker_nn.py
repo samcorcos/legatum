@@ -354,12 +354,23 @@ def eval_readable_i64(readable: dict[str, Any], features_i32: tuple[int, ...] | 
     fnames, weights = readable["feature_names"], readable["weights"]
     if len(features_i32) != len(fnames) or len(weights) != len(fnames):
         raise ValueError(f"readable width mismatch: x={len(features_i32)}, names={len(fnames)}, weights={len(weights)}")
-    scale, terms, total = int(readable["feat_scale"]), [], 0
+    scale = int(readable["feat_scale"])
+    bias = check_i32(int(readable.get("bias", 0)), "bias")
+    acc, terms, terms_sum = 0, [], 0
+    if bias != 0:
+        terms.append(("bias", bias))
+        terms_sum = add_i64(terms_sum, bias)
     for fname, xv, wv in zip(fnames, features_i32, weights):
-        term = rust_div_i64(int(xv) * int(wv), scale)
+        prod = int(check_i32(int(xv), "x_i32")) * int(check_i32(int(wv), "w_i32"))
+        acc = add_i64(acc, prod)
+        term = rust_div_i64(prod, scale)
         if term != 0:
             terms.append((fname, term))
-            total = add_i64(total, term)
+            terms_sum = add_i64(terms_sum, term)
+    total = add_i64(bias, rust_div_i64(acc, scale))
+    rem = total - terms_sum
+    if rem != 0:
+        terms.append(("rounding", rem))
     return total, terms
 
 
@@ -435,7 +446,10 @@ def fit_readable_ridge_torch(ds: Dataset, targets_10pp: list[float], l2: float =
         xw = torch.tensor(dx, dtype=torch.float64) * sw.unsqueeze(1)
         w_f = torch.linalg.solve(xw.T @ xw + float(l2) * torch.eye(d, dtype=torch.float64), xw.T @ (torch.tensor(dy, dtype=torch.float64) * sw)).tolist()
         w_i32 = [round_i32(v * FEAT_SCALE, "readable_w") for v in w_f]
-    return {"mode": mode, "feat_scale": FEAT_SCALE, "score_scale": SCORE_SCALE, "feature_names": list(ds.feature_names), "weights": w_i32}
+    return {
+        "mode": mode, "feat_scale": FEAT_SCALE, "score_scale": SCORE_SCALE,
+        "score_unit": "bps", "feature_names": list(ds.feature_names), "weights": w_i32,
+    }
 
 
 def build_mlp_module(in_dim: int, h1: int, h2: int, dropout: float) -> Any:

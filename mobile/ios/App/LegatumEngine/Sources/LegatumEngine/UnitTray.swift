@@ -2,7 +2,7 @@ import SwiftUI
 
 struct UnitTray: View {
     let unit: Selected
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
     /// A unit sent at an enemy city can start (or join) a campaign against it (NativeCampaign.swift).
     var campaign: CampaignCard? = nil
 
@@ -50,6 +50,7 @@ struct UnitTray: View {
             // A founder in hand brings the Settle lens: its key (NativeMapTools.swift).
             if let lens = game.snapshot?.lens, lens.settle {
                 SettleTrayKey(lens: lens)
+                    .padding(.trailing, 10)
             }
             if unit.addingStops == true {
                 Text("Tap where the route goes next. Tap its end to finish.")

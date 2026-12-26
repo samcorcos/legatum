@@ -2923,8 +2923,11 @@ impl Planner<'_> {
                 .as_ref()
                 .and_then(|trace| trace.borrow().last().cloned());
             if let Some(scored) = scored {
-                let mut ranking: Vec<i32> =
-                    scored.options.iter().map(|(_, _, score)| *score).collect();
+                let mut ranking: Vec<i64> = scored
+                    .options
+                    .iter()
+                    .map(|(_, _, score)| i64::from(*score))
+                    .collect();
                 ranking.sort_unstable_by(|a, b| b.cmp(a));
                 let winner = ranking.first().copied();
                 let runner_up = ranking.get(1).copied();
@@ -2945,7 +2948,7 @@ impl Planner<'_> {
                             .options
                             .iter()
                             .find(|(item, _, _)| *item == opt.item)
-                            .map(|(_, _, score)| *score);
+                            .map(|(_, _, score)| i64::from(*score));
                         row.winner_score = winner;
                         row.runner_up_score = runner_up;
                         if row.outcome == "gated_out" {
@@ -7315,6 +7318,7 @@ mod bombardment_purchase_tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: true,
+            target_owner: None,
         });
         assert!(sparta.roadworks_value(own_city) >= sparta_value + 300);
     }

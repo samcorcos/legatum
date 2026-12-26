@@ -1,33 +1,36 @@
 //! Check the human playbook across real fog, diplomacy and simultaneous combat boundaries.
+mod common;
+
+use common::{assert_valid, at, flat_game, found_cities, resolve_player, war_all};
 use legatum_ai::{Brain, HumanPlaybookV6Brain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::state::Map;
+use legatum_core::game::spawn_unit;
 use legatum_core::*;
-use std::collections::BTreeMap;
 
 const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
-
-fn at(col: i32, row: i32) -> Hex {
-    Hex::from_offset(col, row)
-}
+const DECLARE_WAR: Order = Order::DeclareWar {
+    against: TeamId(1),
+    breach: false,
+};
 
 fn scenario() -> GameState {
-    let mut setup = GameSetup::all_ai(77);
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::India; // Ordinary closed-border movement.
-    setup.width = 30;
-    setup.height = 24;
-    let mut s = blank_game(&setup, Map::new(30, 24, Terrain::Grassland));
-    for (owner, h) in [
-        (ME, at(5, 8)),
-        (ME, at(5, 14)),
-        (ME, at(11, 15)),
-        (ENEMY, at(12, 8)),
-    ] {
-        let settler = spawn_unit(&mut s, owner, UnitKind::Settler, h);
-        rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
-    }
+    // Ordinary closed-border movement for India.
+    let mut s = flat_game(
+        77,
+        30,
+        24,
+        Terrain::Grassland,
+        &[Faction::India, Faction::Sparta],
+    );
+    found_cities(
+        &mut s,
+        &[
+            (ME, at(5, 8)),
+            (ME, at(5, 14)),
+            (ME, at(11, 15)),
+            (ENEMY, at(12, 8)),
+        ],
+    );
     for (kind, h) in [
         (UnitKind::Spearman, at(9, 8)),
         (UnitKind::Pikeman, at(9, 10)),
@@ -43,29 +46,32 @@ fn scenario() -> GameState {
     s
 }
 
+fn find_unit(s: &GameState, kind: UnitKind) -> UnitId {
+    s.units
+        .values()
+        .find(|u| u.owner == ME && u.kind == kind)
+        .unwrap()
+        .id
+}
+
+fn decide(s: &GameState) -> Vec<Order> {
+    let orders = HumanPlaybookV6Brain::default().orders(&player_view(s, ME));
+    assert_valid(s, ME, &orders);
+    orders
+}
+
 #[test]
 fn stages_then_declares_across_closed_borders_without_premature_attacks() {
     let s = scenario();
     assert!(!s.at_war(ME, ENEMY));
-    let orders = HumanPlaybookV6Brain::default().orders(&player_view(&s, ME));
-    assert!(
-        validate_orders(&s, ME, &orders).is_empty(),
-        "{:?}",
-        validate_orders(&s, ME, &orders)
-    );
-    assert!(
-        orders.contains(&Order::DeclareWar {
-            against: TeamId(1),
-            breach: false
-        }),
-        "{orders:?}"
-    );
+    let orders = decide(&s);
+    assert!(orders.contains(&DECLARE_WAR), "{orders:?}");
     assert!(
         !orders
             .iter()
             .any(|o| matches!(o, Order::RangedAttack { .. }))
     );
-    let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+    let (next, events) = resolve_player(&s, ME, orders);
     assert!(next.at_war(ME, ENEMY), "{events:?}");
     // Automatic city fire may activate with the war; our units still plan from Peace.
     assert!(!events.iter().any(|e| matches!(
@@ -81,23 +87,11 @@ fn stages_then_declares_across_closed_borders_without_premature_attacks() {
 #[test]
 fn a_visible_unguarded_city_does_not_wait_for_the_full_siege_force() {
     let mut s = scenario();
-    let spare = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Archer)
-        .unwrap()
-        .id;
+    let spare = find_unit(&s, UnitKind::Archer);
     s.units.remove(&spare);
     visibility::update_explored(&mut s);
-    let orders = HumanPlaybookV6Brain::default().orders(&player_view(&s, ME));
-    assert!(validate_orders(&s, ME, &orders).is_empty());
-    assert!(
-        orders.contains(&Order::DeclareWar {
-            against: TeamId(1),
-            breach: false
-        }),
-        "{orders:?}"
-    );
+    let orders = decide(&s);
+    assert!(orders.contains(&DECLARE_WAR), "{orders:?}");
 }
 
 #[test]
@@ -131,12 +125,8 @@ fn veteran_infantry_take_an_unguarded_city_without_waiting_for_archers() {
     let mut brain = HumanPlaybookV6Brain::default();
     for _ in 0..5 {
         let orders = brain.orders(&player_view(&s, ME));
-        assert!(
-            validate_orders(&s, ME, &orders).is_empty(),
-            "{:?}",
-            validate_orders(&s, ME, &orders)
-        );
-        s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+        assert_valid(&s, ME, &orders);
+        s = resolve_player(&s, ME, orders).0;
         if s.cities[&city].owner == ME {
             return;
         }
@@ -163,43 +153,38 @@ fn staging_outside_sight_can_probe_a_remembered_city_without_reading_hidden_guar
     assert!(!av.cities.iter().find(|c| c.owner == ENEMY).unwrap().visible);
     let orders = HumanPlaybookV6Brain::default().orders(&av);
     assert_eq!(orders, HumanPlaybookV6Brain::default().orders(&bv));
-    assert!(orders.contains(&Order::DeclareWar {
-        against: TeamId(1),
-        breach: false
-    }));
+    assert!(orders.contains(&DECLARE_WAR));
     assert!(
         !orders
             .iter()
             .any(|o| matches!(o, Order::RangedAttack { .. }))
     );
-    assert!(validate_orders(&a, ME, &orders).is_empty());
+    assert_valid(&a, ME, &orders);
 }
 
 #[test]
 fn a_settler_reveals_a_site_when_every_known_tile_is_too_close_to_home() {
-    let mut setup = GameSetup::all_ai(77);
-    setup.players.truncate(2);
-    setup.width = 30;
-    setup.height = 24;
-    let mut s = blank_game(&setup, Map::new(30, 24, Terrain::Grassland));
-    let founder = spawn_unit(&mut s, ME, UnitKind::Settler, at(5, 8));
-    rules::cities::found_city(&mut s, founder, &mut Vec::new()).unwrap();
-    let other = spawn_unit(&mut s, ENEMY, UnitKind::Settler, at(25, 18));
-    rules::cities::found_city(&mut s, other, &mut Vec::new()).unwrap();
+    let mut s = flat_game(
+        77,
+        30,
+        24,
+        Terrain::Grassland,
+        &[Faction::Mongols, Faction::Sparta],
+    );
+    found_cities(&mut s, &[(ME, at(5, 8)), (ENEMY, at(25, 18))]);
     let settler = spawn_unit(&mut s, ME, UnitKind::Settler, at(6, 8));
     visibility::update_explored(&mut s);
     let view = player_view(&s, ME);
     let home = view.cities[0].pos;
     assert!(view.tiles.iter().enumerate().all(|(i, t)| {
         !t.explored
-            || home.distance(Hex::from_offset(i as i32 % 30, i as i32 / 30))
-                <= legatum_core::data::MIN_CITY_GAP
+            || home.distance(at(i as i32 % 30, i as i32 / 30)) <= legatum_core::data::MIN_CITY_GAP
     }));
     let mut brain = HumanPlaybookV6Brain::default();
     for _ in 0..6 {
         let orders = brain.orders(&player_view(&s, ME));
-        assert!(validate_orders(&s, ME, &orders).is_empty());
-        s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+        assert_valid(&s, ME, &orders);
+        s = resolve_player(&s, ME, orders).0;
         if !s.units.contains_key(&settler)
             && s.cities.values().filter(|c| c.owner == ME).count() == 2
         {
@@ -212,37 +197,21 @@ fn a_settler_reveals_a_site_when_every_known_tile_is_too_close_to_home() {
 #[test]
 fn wounded_city_falls_after_a_volley_with_city_fire_enabled() {
     let mut s = scenario();
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        r.state = diplomacy::RelationState::War;
-    }
+    war_all(&mut s);
     let id = s.city_at(at(12, 8)).unwrap().id;
-    s.cities.get_mut(&id).unwrap().hp = 10;
+    let city = s.cities.get_mut(&id).unwrap();
+    city.hp = 10;
     // Only walled cities fire.
-    s.cities
-        .get_mut(&id)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Walls);
+    city.buildings.insert(BuildingKind::Walls);
     // Breakable Walls (rules 62): the wall in front of the wounded city is nearly down too.
-    s.cities.get_mut(&id).unwrap().walls_damage = 95;
-    let spearman = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Spearman)
-        .unwrap()
-        .id;
+    city.walls_damage = 95;
+    let spearman = find_unit(&s, UnitKind::Spearman);
     s.units.get_mut(&spearman).unwrap().pos = at(11, 8);
-    let archer = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Archer)
-        .unwrap()
-        .id;
+    let archer = find_unit(&s, UnitKind::Archer);
     s.units.get_mut(&archer).unwrap().pos = at(10, 7);
     visibility::update_explored(&mut s);
-    let orders = HumanPlaybookV6Brain::default().orders(&player_view(&s, ME));
-    assert!(validate_orders(&s, ME, &orders).is_empty());
-    let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+    let orders = decide(&s);
+    let (next, events) = resolve_player(&s, ME, orders);
     assert_eq!(next.cities[&id].owner, ME, "{events:?}");
     assert!(events.iter().any(|e| matches!(
         e,
@@ -275,39 +244,23 @@ fn a_settler_raid_keeps_the_capturer_in_position_for_war_activation() {
     let mut s = scenario();
     spawn_unit(&mut s, ENEMY, UnitKind::Settler, at(10, 10));
     visibility::update_explored(&mut s);
-    let raider = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Pikeman)
-        .unwrap()
-        .id;
-    let orders = HumanPlaybookV6Brain::default().orders(&player_view(&s, ME));
-    assert!(orders.contains(&Order::DeclareWar {
-        against: TeamId(1),
-        breach: false
-    }));
+    let raider = find_unit(&s, UnitKind::Pikeman);
+    let orders = decide(&s);
+    assert!(orders.contains(&DECLARE_WAR));
     assert!(orders.contains(&Order::SkipUnit { unit: raider }));
     assert!(!orders.iter().any(|o| matches!(o,
         Order::MoveUnitPath { unit, .. } | Order::RangedAttack { unit, .. } if *unit == raider)));
-    assert!(validate_orders(&s, ME, &orders).is_empty());
 }
 
 #[test]
 fn withdraws_before_next_turns_unavoidable_city_shot_becomes_lethal() {
     let mut s = scenario();
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        r.state = diplomacy::RelationState::War;
-    }
+    war_all(&mut s);
     s.units.retain(|_, u| u.kind != UnitKind::Scout);
     for c in s.cities.values_mut().filter(|c| c.owner == ENEMY) {
         c.buildings.insert(BuildingKind::Walls);
     }
-    let archer = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Archer)
-        .unwrap()
-        .id;
+    let archer = find_unit(&s, UnitKind::Archer);
     s.units.get_mut(&archer).unwrap().pos = at(10, 8);
     visibility::update_explored(&mut s);
     let view = player_view(&s, ME);
@@ -344,7 +297,7 @@ fn withdraws_before_next_turns_unavoidable_city_shot_becomes_lethal() {
         if *unit == archer && to.distance(city.pos) > 2)),
         "{orders:?}"
     );
-    let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+    let (next, events) = resolve_player(&s, ME, orders);
     let escaped = next
         .units
         .get(&archer)
@@ -360,12 +313,8 @@ fn funds_four_reinforcements_over_two_turns_without_replacing_city_builds() {
     let mut purchases = 0;
     for _ in 0..2 {
         let orders = brain.orders(&player_view(&s, ME));
-        assert!(
-            validate_orders(&s, ME, &orders).is_empty(),
-            "{:?}",
-            validate_orders(&s, ME, &orders)
-        );
-        let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+        assert_valid(&s, ME, &orders);
+        let (next, events) = resolve_player(&s, ME, orders);
         purchases += events
             .iter()
             .filter(|e| {
@@ -388,75 +337,41 @@ fn funds_four_reinforcements_over_two_turns_without_replacing_city_builds() {
 #[test]
 fn capture_infantry_can_arrive_from_two_tiles_after_the_finishing_volley() {
     let mut s = scenario();
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        r.state = diplomacy::RelationState::War;
-    }
+    war_all(&mut s);
     let city = s.city_at(at(12, 8)).unwrap().id;
     s.cities.get_mut(&city).unwrap().hp = 5;
-    let spearman = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Spearman)
-        .unwrap()
-        .id;
-    let archer = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Archer)
-        .unwrap()
-        .id;
+    let spearman = find_unit(&s, UnitKind::Spearman);
+    let archer = find_unit(&s, UnitKind::Archer);
     s.units.get_mut(&spearman).unwrap().pos = at(10, 8);
     s.units.get_mut(&archer).unwrap().pos = at(11, 9);
     visibility::update_explored(&mut s);
-    let orders = HumanPlaybookV6Brain::default().orders(&player_view(&s, ME));
-    assert!(validate_orders(&s, ME, &orders).is_empty());
-    let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+    let orders = decide(&s);
+    let (next, events) = resolve_player(&s, ME, orders);
     assert_eq!(next.cities[&city].owner, ME, "{events:?}");
 }
 
 #[test]
 fn doomed_infantry_is_not_counted_as_a_surviving_capture_unit() {
     let mut s = scenario();
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        r.state = diplomacy::RelationState::War;
-    }
+    war_all(&mut s);
     let city = s.city_at(at(12, 8)).unwrap().id;
     s.cities.get_mut(&city).unwrap().hp = 5;
-    let spearman = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Spearman)
-        .unwrap()
-        .id;
+    let spearman = find_unit(&s, UnitKind::Spearman);
     s.units.get_mut(&spearman).unwrap().pos = at(11, 8);
     s.units.get_mut(&spearman).unwrap().hp = 1;
     visibility::update_explored(&mut s);
-    let view = player_view(&s, ME);
-    let orders = HumanPlaybookV6Brain::default().orders(&view);
+    let orders = decide(&s);
     assert!(!orders.iter().any(|o| matches!(o, Order::MoveUnitPath { unit, to, .. } if *unit == spearman && *to == at(12, 8))));
-    assert!(validate_orders(&s, ME, &orders).is_empty());
 }
 
 #[test]
 fn adjacent_infantry_finish_a_city_in_the_same_movement_round() {
     let mut s = scenario();
-    for r in &mut s.diplomacy.as_mut().unwrap().relations {
-        r.state = diplomacy::RelationState::War;
-    }
+    war_all(&mut s);
     let city = s.city_at(at(12, 8)).unwrap().id;
     s.cities.get_mut(&city).unwrap().hp = 90;
-    let spearman = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Spearman)
-        .unwrap()
-        .id;
-    let pikeman = s
-        .units
-        .values()
-        .find(|u| u.owner == ME && u.kind == UnitKind::Pikeman)
-        .unwrap()
-        .id;
+    let spearman = find_unit(&s, UnitKind::Spearman);
+    let pikeman = find_unit(&s, UnitKind::Pikeman);
     s.units.get_mut(&spearman).unwrap().pos = at(11, 8);
     s.units.get_mut(&pikeman).unwrap().pos = at(12, 9);
     visibility::update_explored(&mut s);
@@ -470,11 +385,11 @@ fn adjacent_infantry_finish_a_city_in_the_same_movement_round() {
         );
     }
     let orders = HumanPlaybookV6Brain::default().orders(&view);
-    assert!(validate_orders(&s, ME, &orders).is_empty());
+    assert_valid(&s, ME, &orders);
     for id in [spearman, pikeman] {
         assert!(orders.iter().any(|o| matches!(o, Order::MoveUnitPath { unit,to,.. } if *unit == id && *to == at(12,8))), "{orders:?}");
     }
-    let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+    let (next, events) = resolve_player(&s, ME, orders);
     assert_eq!(next.cities[&city].owner, ME, "{events:?}");
 }
 
@@ -495,19 +410,8 @@ fn sparta_can_declare_for_a_veteran_expedition_while_two_guards_stay_home() {
     }
     spawn_unit(&mut s, ME, UnitKind::Pikeman, at(9, 8));
     visibility::update_explored(&mut s);
-    let orders = HumanPlaybookV6Brain::default().orders(&player_view(&s, ME));
-    assert!(
-        validate_orders(&s, ME, &orders).is_empty(),
-        "{:?}",
-        validate_orders(&s, ME, &orders)
-    );
-    assert!(
-        orders.contains(&Order::DeclareWar {
-            against: TeamId(1),
-            breach: false
-        }),
-        "{orders:?}"
-    );
+    let orders = decide(&s);
+    assert!(orders.contains(&DECLARE_WAR), "{orders:?}");
     for unit in guards {
         assert!(orders.contains(&Order::SkipUnit { unit }), "{orders:?}");
     }

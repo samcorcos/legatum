@@ -58,7 +58,10 @@ async function open(page: Page, work: number): Promise<Hex> {
   return site;
 }
 
-test.use({ viewport: { width: 1440, height: 900 }, browserName: 'chromium' });
+test.use({ browserName: 'chromium' });
+
+test.describe('world wonders', () => {
+test.use({ viewport: { width: 1440, height: 900 } });
 
 for (const [i, [kind, name]] of works.entries()) {
   test(`${name} beside its city at normal and far zoom`, async ({ page }) => {
@@ -86,3 +89,4 @@ for (const [i, [kind, name]] of works.entries()) {
     }
   });
 }
+});
