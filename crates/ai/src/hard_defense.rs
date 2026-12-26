@@ -1361,7 +1361,12 @@ impl Planner<'_> {
                 .iter()
                 .any(|o| matches!(o, Order::FoundCity { unit } if *unit == s.id));
             let planned_move = self.orders.iter().find_map(|o| match o {
-                Order::MoveUnit { unit, to } if *unit == s.id => Some((*to, None)),
+                Order::MoveUnit { unit, to } if *unit == s.id => {
+                    let path = self
+                        .view()
+                        .movement_path(self.view().me, s.kind, s.pos, *to);
+                    Some((*to, path))
+                }
                 Order::MoveUnitPath { unit, to, path, .. } if *unit == s.id => {
                     Some((*to, Some(path.clone())))
                 }

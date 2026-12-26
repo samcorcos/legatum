@@ -2,7 +2,7 @@
 
 use crate::analysis::{THREAT_RADIUS, UNREACHABLE};
 use crate::scripted::{Planner, tag};
-use legatum_core::path::find_path;
+use legatum_core::path::{find_path, find_path_by_step};
 use legatum_core::rules::movement::can_step;
 use legatum_core::settlement::{settlement_candidates_with, settlement_candidates_with_risky};
 use legatum_core::view::UnitView;
@@ -347,11 +347,13 @@ impl Planner<'_> {
 
     /// Gene `snipe_read`: the chance an unseen unit of a rival with a recent surprise war
     /// (`recent_surprise_war`) intercepts this trip. Its units are not in sight, so any tile
-    /// of the route with an unseen tile within two hexes could hide one; a rival whose known
-    /// cities and units all lie more than `SNIPE_FOG_RANGE` hexes from the route is too far
-    /// to matter, and one we have never seen could be anywhere (8.9.25 India T17: the Celts
-    /// met India only when its Scout took their Settler). Only public relations and our own
-    /// map are read.
+    /// of the route with an unseen tile within two hexes (`fog_steps`) could hide one; a rival
+    /// whose known cities, units, and unexpired fogged sightings all lie more than
+    /// `SNIPE_FOG_RANGE` hexes from `fog_steps` is too far to matter. A rival we have never
+    /// seen could be anywhere (8.9.25 India T17: the Celts met India only when its Scout took
+    /// their Settler), except that an established wartime empire (4+ cities) drops purely
+    /// speculative never-seen 3rd parties fighting an unrelated war elsewhere unless they have
+    /// already sniped one of our Settlers. Only public relations and our own map are read.
     pub(crate) fn snipe_fog_risk(&self, from: Hex, to: Hex) -> i32 {
         if self.decisions.snipe_read == 0 {
             return 0;
@@ -463,54 +465,57 @@ impl Planner<'_> {
         })
     }
 
-    /// Computes the real path `move_settler` will follow from `from` to `to` (excluding
-    /// `from`), preferring the ordinary explored route when every step is safe and no
-    /// `settler_danger` lies within `max_moves` of `from`, and otherwise taking the safe
-    /// detour path around hazards and impassable terrain.
+    /// Computes `(path, must_confirm)` for a Hard Settler moving from `from` to `to`
+    /// (excluding `from`):
+    /// - First checks the engine's own `view.movement_path(me, Settler, from, to)` (which
+    ///   includes embarked Coast shortcuts and unbridged river crossing costs). When no
+    ///   `settler_danger` lies within `max_moves` of `from` and every step of that path is
+    ///   safe, returns `(engine_path, false)` so `move_settler` may emit `Order::MoveUnit`
+    ///   (or `Order::MoveUnitPath` for wartime borders / remembered tiles) and execute that
+    ///   exact path.
+    /// - Otherwise falls back to a safe detour avoiding hazards/impassable tiles (with
+    ///   `settler_step_cost` for rivers and Coast) and returns `(detour, true)` so
+    ///   `move_settler` emits `Order::MoveUnitPath` and the checked path IS the executed path.
     fn settler_route(
         &self,
         settler_id: Option<UnitId>,
         from: Hex,
         to: Hex,
         max_moves: i32,
-    ) -> Option<Vec<Hex>> {
+    ) -> Option<(Vec<Hex>, bool)> {
         if from == to {
-            return Some(Vec::new());
+            return Some((Vec::new(), false));
         }
-        let map = self.movement_map();
-        let ordinary = find_path(map, from, to, |h| {
-            map.move_cost(h).filter(|_| {
-                self.view().index(h).is_some_and(|i| {
-                    !self.enemy_war_tile(h)
-                        && !self.ctx.hostile_at[i]
-                        && self.view().tiles[i].terrain.is_some()
-                })
-            })
-        });
         let danger_nearby = from.within_iter(max_moves).any(|h| {
             self.view()
                 .index(h)
                 .is_some_and(|i| self.ctx.settler_danger[i])
         });
         if !danger_nearby
-            && let Some(path) =
-                ordinary.filter(|path| path.iter().all(|h| self.settler_safe_tile(settler_id, *h)))
+            && let Some(path) = self
+                .view()
+                .movement_path(self.view().me, UnitKind::Settler, from, to)
+                .filter(|path| {
+                    !path.is_empty() && path.iter().all(|h| self.settler_safe_tile(settler_id, *h))
+                })
         {
-            return Some(path);
+            return Some((path, false));
         }
-        find_path(map, from, to, |h| {
-            self.ctx.move_cost_light(h).filter(|_| {
-                self.settler_safe_tile(settler_id, h)
-                    && self.view().tile(h).is_some_and(|t| t.terrain.is_some())
-            })
+        let map = self.movement_map();
+        find_path_by_step(map, from, to, |prev, next| {
+            self.settler_safe_tile(settler_id, next)
+                .then(|| self.settler_step_cost(prev, next))
+                .flatten()
         })
         .filter(|path| !path.is_empty())
+        .map(|path| (path, true))
     }
 
     /// Walks `path` (starting from `from`) tracking remaining movement points per turn with
-    /// `can_step` (matching `settler_arrival`), returning `(hex, enemy_turns)` for each step
-    /// along the path. On the final tile `to`, adds one extra enemy turn because `FoundCity`
-    /// resolves after movement.
+    /// `can_step` and `settler_step_cost` (including unbridged `RIVER_CROSSING_MOVE_COST` and
+    /// embarked Coast steps, unlike `settler_arrival` which uses tile-only `move_cost`),
+    /// returning `(hex, enemy_turns)` for each step along the path. On the final tile `to`,
+    /// adds one extra enemy turn because `FoundCity` resolves after movement.
     fn settler_path_steps(&self, from: Hex, path: &[Hex], max_moves: i32) -> Vec<(Hex, i32)> {
         let path = if path.first() == Some(&from) {
             &path[1..]
@@ -545,10 +550,17 @@ impl Planner<'_> {
         self.settler_trip_risk_along_path(from, to, None)
     }
 
-    /// Exposure along `from -> to`, walking `explicit_path` when supplied (e.g., an existing
-    /// `Order::MoveUnitPath` in `guard_exposed_settlers_duel`) or lazily computing the real
-    /// Settler path (`settler_route`) only when the fast ellipse pre-filter hits an at-war
-    /// enemy. Falls back conservatively to the ellipse when no safe path exists.
+    /// Exposure along `from -> to`, walking `explicit_path` directly when supplied (e.g., an
+    /// existing `Order::MoveUnitPath` or `Order::MoveUnit`'s `view.movement_path` in
+    /// `guard_exposed_settlers_duel`) or lazily computing the real Settler path
+    /// (`settler_route`) in site choice only when the fast `near_ellipse` pre-filter hits an
+    /// at-war enemy. Falls back conservatively to the ellipse when no safe path exists.
+    ///
+    /// Note: when `explicit_path` is `None` (site choice, or a `MoveUnit` with no known
+    /// engine path), the `near_ellipse` pre-filter still runs first (matching `master`), so
+    /// an at-war enemy beside a very wide detour outside the straight-line ellipse is not
+    /// caught during site choice until the Settler emits its detour order (at which point
+    /// `guard_exposed_settlers_duel` checks the full explicit path without the ellipse filter).
     pub(crate) fn settler_trip_risk_along_path(
         &self,
         from: Hex,
@@ -592,7 +604,7 @@ impl Planner<'_> {
                 lazy_steps
                     .get_or_insert_with(|| {
                         self.settler_route(settler_id, from, to, max_moves)
-                            .map(|path| self.settler_path_steps(from, &path, max_moves))
+                            .map(|(path, _)| self.settler_path_steps(from, &path, max_moves))
                     })
                     .as_deref()
             };
@@ -1454,6 +1466,59 @@ impl Planner<'_> {
     /// Only issue a destination-only order when its ordinary route is safe. Confirm
     /// detours with stop-on-block so core retains the goal without unsafe rerouting.
     pub(crate) fn move_settler(&mut self, s: &UnitView, to: Hex) {
+        if self.hard_defense() {
+            if let Some((path, must_confirm)) =
+                self.settler_route(Some(s.id), s.pos, to, s.max_moves)
+            {
+                if path.is_empty() {
+                    self.move_or_hold(s, to);
+                    return;
+                }
+                if must_confirm || (self.at_war() && self.wartime_border_near_route(&path)) {
+                    self.unit_order(
+                        s.id,
+                        Order::MoveUnitPath {
+                            unit: s.id,
+                            to,
+                            path,
+                            stop_on_block: true,
+                        },
+                    );
+                    return;
+                }
+                let stationary = s.goto.is_none() && s.moves_left >= s.max_moves;
+                let remembered_route = path
+                    .iter()
+                    .any(|h| self.view().tile(*h).is_some_and(|tile| !tile.visible));
+                if s.max_moves > 0 && (stationary || !s.path.is_empty()) && remembered_route {
+                    self.unit_order(
+                        s.id,
+                        Order::MoveUnitPath {
+                            unit: s.id,
+                            to,
+                            path,
+                            stop_on_block: false,
+                        },
+                    );
+                } else {
+                    self.move_or_hold(s, to);
+                }
+            } else if self.snipe_exposed(s.pos)
+                && let Some(home) = self
+                    .ctx
+                    .nearest_own_city(s.pos)
+                    .map(|c| c.pos)
+                    .filter(|h| *h != s.pos && self.ctx.reachable(s.pos, *h))
+            {
+                // Hard avoids every tile a rival could reach, so a Settler caught inside that
+                // reach finds no safe route and would hold there, beside the army that can take
+                // it, turn after turn. Standing still is the worst choice: head home.
+                self.move_or_hold(s, home);
+            } else {
+                self.unit_order(s.id, Order::SkipUnit { unit: s.id });
+            }
+            return;
+        }
         let map = self.movement_map();
         let safe = |h| self.settler_safe_tile(Some(s.id), h);
         // The movement map reads an unexplored tile as Grassland, but core refuses a route over
@@ -3459,13 +3524,221 @@ mod wartime_settler_paralysis_tests {
         }
         let wide_view = wide_b.build();
         let p_wide = hard(&wide_view);
-        let explicit_path = p_wide
+        let (explicit_path, _) = p_wide
             .settler_route(Some(UnitId(1)), from, to, 2)
             .expect("detour south of Mountain range");
         assert!(
             p_wide.settler_trip_risk_along_path(from, to, Some(&explicit_path))
                 >= p_wide.decisions.settler_risk_avoid,
             "explicit MoveUnitPath detour must flag an at-war enemy beside the curved path"
+        );
+    }
+
+    #[test]
+    fn embarked_coast_shortcut_past_enemy_is_flagged_and_unsafe_coast_detours_by_path() {
+        // With embarkation unlocked, `view.movement_path` crosses the Coast bay along row 8
+        // instead of walking the long southern land arc along row 10. An at-war Spearman at
+        // `off(7, 4)` is distance 4 from the Turn-2 bay tile `off(7, 8)` (within reach=4),
+        // while every tile on the southern land arc (row 10) is distance >= 6 away.
+        let from = off(4, 8);
+        let to = off(10, 8);
+        let enemy = off(7, 4);
+        let mut b = ViewBuilder::new(24, 16)
+            .city(1, ME, from, 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, enemy);
+        for row in 0..=9 {
+            for col in 5..=9 {
+                let h = off(col, row);
+                if h != enemy {
+                    b = b.terrain(h, Terrain::Coast);
+                }
+            }
+        }
+        let mut view = b.build();
+        view.research.known.push(legatum_core::data::EMBARK_TECH);
+        let engine_path = view
+            .movement_path(ME, UnitKind::Settler, from, to)
+            .expect("embarked Coast shortcut across bay");
+        assert!(
+            engine_path.iter().any(|h| view
+                .tile(*h)
+                .is_some_and(|t| t.terrain == Some(Terrain::Coast))),
+            "engine movement_path must use the Coast shortcut: {engine_path:?}"
+        );
+        let p = hard(&view);
+        assert!(
+            p.settler_trip_risk(from, to) >= p.decisions.settler_risk_avoid,
+            "site choice must flag an at-war enemy able to intercept the embarked Coast shortcut"
+        );
+        // `guard_exposed_settlers_duel` with plain `Order::MoveUnit` must likewise evaluate
+        // `view.movement_path` (not a land-only route) and hold/guard the Settler.
+        let mut gb = ViewBuilder::new(24, 16)
+            .city(1, ME, from, 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, enemy)
+            .unit(3, ME, UnitKind::Spearman, off(3, 8));
+        for row in 0..=9 {
+            for col in 5..=9 {
+                let h = off(col, row);
+                if h != enemy {
+                    gb = gb.terrain(h, Terrain::Coast);
+                }
+            }
+        }
+        let mut guard_view = gb.build();
+        guard_view
+            .research
+            .known
+            .push(legatum_core::data::EMBARK_TECH);
+        let mut gp = hard(&guard_view);
+        gp.unit_order(
+            UnitId(1),
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to,
+            },
+        );
+        let army: Vec<&UnitView> = gp
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| u.military)
+            .collect();
+        gp.guard_exposed_settlers(&army);
+        assert_eq!(
+            gp.campaigns.settler_escorts.get(&UnitId(1)),
+            Some(&UnitId(3)),
+            "guard_exposed_settlers_duel must flag MoveUnit's Coast shortcut and pair an escort"
+        );
+
+        // When an enemy stands close enough to mark the bay Coast crossing as `settler_danger`
+        // (while the southern land arc stays safe), `move_settler` on Hard must emit
+        // `Order::MoveUnitPath` around the danger rather than plain `Order::MoveUnit` into it.
+        let close_enemy = off(7, 6);
+        let mut db = ViewBuilder::new(24, 16)
+            .city(1, ME, from, 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, close_enemy);
+        for row in 0..=9 {
+            for col in 5..=9 {
+                let h = off(col, row);
+                if h != close_enemy {
+                    db = db.terrain(h, Terrain::Coast);
+                }
+            }
+        }
+        let mut danger_view = db.build();
+        danger_view
+            .research
+            .known
+            .push(legatum_core::data::EMBARK_TECH);
+        let mut dp = hard(&danger_view);
+        let s = danger_view
+            .units
+            .iter()
+            .find(|u| u.id == UnitId(1))
+            .unwrap();
+        dp.move_settler(s, to);
+        match dp.orders.first() {
+            Some(Order::MoveUnitPath {
+                unit,
+                path,
+                stop_on_block: true,
+                ..
+            }) if *unit == UnitId(1) => {
+                assert!(
+                    path.iter()
+                        .all(|h| !dp.ctx.settler_danger[danger_view.index(*h).unwrap()]),
+                    "confirmed detour path must avoid settler_danger on the Coast shortcut: {path:?}"
+                );
+            }
+            other => panic!(
+                "expected confirmed Order::MoveUnitPath detouring around unsafe Coast shortcut, got {other:?}"
+            ),
+        }
+    }
+
+    #[test]
+    fn river_diverted_movement_path_past_enemy_is_flagged_by_site_choice_and_guard() {
+        // Without rivers, `from -> to` runs straight along row 8, keeping every step >= 5 hexes
+        // (> reach 4) from an at-war Spearman at `off(6, 13)`. Adding unbridged rivers across
+        // rows 6..=8 diverts `view.movement_path` south onto dry row 9, where Turn 2 reaches
+        // `off(6, 9)` (distance 4 from the Spearman). Both site choice (`settler_trip_risk`)
+        // and `guard_exposed_settlers_duel` on `Order::MoveUnit` must flag the river-diverted
+        // route as risky.
+        let from = off(4, 8);
+        let to = off(8, 8);
+        let enemy = off(6, 13);
+        let dry = ViewBuilder::new(24, 16)
+            .city(1, ME, off(2, 8), 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, enemy)
+            .build();
+        let p_dry = hard(&dry);
+        assert_eq!(
+            p_dry.settler_trip_risk(from, to),
+            0,
+            "without rivers, straight row 8 stays out of Spearman reach=4"
+        );
+
+        let add_rivers = |v: &mut legatum_core::PlayerView| {
+            for row in 6..=8 {
+                for col in 5..=7 {
+                    let h = off(col, row);
+                    let hi = v.index(h).unwrap();
+                    for (dir, n) in h.neighbors().into_iter().enumerate() {
+                        if let Some(ni) = v.index(n) {
+                            v.tiles[hi].river |= 1 << dir;
+                            v.tiles[ni].river |= 1 << ((dir + 3) % 6);
+                        }
+                    }
+                }
+            }
+        };
+        let mut river = dry.clone();
+        add_rivers(&mut river);
+        let river_path = river
+            .movement_path(ME, UnitKind::Settler, from, to)
+            .expect("river-aware southern detour");
+        assert!(
+            river_path.contains(&off(6, 9)),
+            "unbridged rivers must divert movement_path south through off(6, 9): {river_path:?}"
+        );
+        let p_river = hard(&river);
+        assert!(
+            p_river.settler_trip_risk(from, to) >= p_river.decisions.settler_risk_avoid,
+            "site choice must flag an enemy able to intercept the river-diverted movement_path"
+        );
+
+        let mut guard_view = ViewBuilder::new(24, 16)
+            .city(1, ME, off(2, 8), 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, enemy)
+            .unit(3, ME, UnitKind::Spearman, off(3, 8))
+            .build();
+        add_rivers(&mut guard_view);
+        let mut gp = hard(&guard_view);
+        gp.unit_order(
+            UnitId(1),
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to,
+            },
+        );
+        let army: Vec<&UnitView> = gp
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| u.military)
+            .collect();
+        gp.guard_exposed_settlers(&army);
+        assert_eq!(
+            gp.campaigns.settler_escorts.get(&UnitId(1)),
+            Some(&UnitId(3)),
+            "guard_exposed_settlers_duel must flag MoveUnit's river-diverted route and pair an escort"
         );
     }
 
