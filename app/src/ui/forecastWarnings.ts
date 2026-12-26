@@ -2,7 +2,7 @@ import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast
 import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
-import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
+import { attacksInMelee, costYield, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
@@ -434,7 +434,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (!block) return `${name} starts by itself when the turn ends.`;
   const wasted = detail.idle_production_waste > 0 ? `${detail.idle_production_waste} Production is wasted next turn.` : '';
   if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
-  const held = `${detail.production_stored} Production is kept for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
+  const held = `${detail.production_stored} ${costYield(faction ?? 'India')} is kept for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
   if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
   if (head.kind === 'Unit' && isAircraft(head.unit)) return `${name} is waiting: the hangar in ${cityName} is full. Move or disband an aircraft and it starts once there is room. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;

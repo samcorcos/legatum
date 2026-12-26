@@ -42,6 +42,12 @@ describe('the phone aim tray', () => {
     const bare = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: { q: 0, r: 1 } }, [], []);
     expect(bare.sub).toBe('Gives up nothing · tap the tile again to build');
   });
+  it('gives up Food alone for Egypt, whose tiles make no Production', () => {
+    const c = city(), v = view(0, c);
+    v.players[0]!.faction = 'Egypt';
+    const aimed = tileAim(v, c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: { q: 1, r: 0 } }, [], []);
+    expect(aimed.sub).toBe('Gives up 3 Food · tap the tile again to build');
+  });
   it('says which tile holds a wonder\'s progress before one is tapped', () => {
     const c = city();
     Object.assign(c.detail!.options[1]!, { production_stored: 80, production_banked: 60 });

@@ -9,6 +9,7 @@ import { hexEq } from '../hex';
 import { costInFactionYield, itemName, theName, tileRingPercent } from '../data';
 import { givesUpText } from '../cityProgress';
 import { improvementName, improvementSites } from '../improvements';
+import { nileYields } from '../resources';
 import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
@@ -88,7 +89,7 @@ export function placeSitesFor(view: PlayerView | null, selection: Selection, pla
   const progress = held ? heldProgress(held, d.producing) : 0;
   const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
   const kept = held?.item.kind === 'Wonder' && progress > 0 ? { tile: held.item.tile, text: `${paid(progress)}/${paid(held.cost)}` } : null;
-  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder ? nileYields(faction, o.wonder.lost) : null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
   return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites, kept };
 }
 

@@ -164,12 +164,15 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
 }
 
 /**
- * A card's progress, when there is any: the active build's own progress, an item's banked progress,
- * or unassigned Production (overflow, idle storage) that joins whatever starts next.
+ * The word for a build's progress: the active build's own is "so far", an item's banked progress is "kept", and
+ * unassigned Production (overflow, idle storage) that joins whatever starts next is "carried over".
  */
+export const progressWord = (active: boolean, banked: number): string => active ? 'so far' : banked > 0 ? 'kept' : 'carried over';
+
+/** A card's progress, when there is any. */
 export function progressText(stored: number, banked: number, cost: number, active: boolean): string | null {
   if (stored <= 0) return null;
-  return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'kept' : 'carried over'}`;
+  return `${stored}/${cost} ${progressWord(active, banked)}`;
 }
 
 /** What an option with progress of its own (the build the turn began on, or one an earlier switch banked) would resume at, as its card
