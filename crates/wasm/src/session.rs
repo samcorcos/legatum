@@ -469,17 +469,31 @@ impl Session {
         left
     }
 
+    /// Each AI seat's pre-plan `OpponentMemory` for the current turn: the snapshot captured before
+    /// any seat planned if planning is in progress or ready, otherwise each brain's live memory.
+    /// Shared by `plan_source()` and `save_json()` so a save taken during partial planning carries
+    /// the same pre-plan basis as `plan_source()`.
+    fn pre_plan_memories(&self) -> BTreeMap<PlayerId, legatum_ai::OpponentMemory> {
+        if let Some(basis) = self.ai_plan.basis_for_turn(self.state.turn) {
+            basis
+                .memories
+                .iter()
+                .filter_map(|(id, memory)| memory.as_ref().map(|m| (*id, m.clone())))
+                .collect()
+        } else {
+            self.brains
+                .iter()
+                .filter_map(|(id, (_, brain))| brain.opponent_memory().map(|m| (*id, m)))
+                .collect()
+        }
+    }
+
     /// What a planner needs to plan this turn's AI orders on another thread: the state and each
     /// brain's saved memory, the same two things a save gives `from_save_json` (no JSON, no archive).
     pub fn plan_source(&self) -> PlanSource {
-        let basis = self.current_plan_basis();
         PlanSource {
             state: self.state.clone(),
-            memories: basis
-                .memories
-                .into_iter()
-                .filter_map(|(id, memory)| memory.map(|m| (id, m)))
-                .collect(),
+            memories: self.pre_plan_memories(),
             kinds: self
                 .brains
                 .iter()
@@ -866,11 +880,7 @@ impl Session {
         if let Some(history) = &self.history {
             value["archive"] = serde_json::to_value(history).expect("archive JSON");
         }
-        let memories: BTreeMap<_, _> = self
-            .brains
-            .iter()
-            .filter_map(|(id, (_, brain))| brain.opponent_memory().map(|memory| (*id, memory)))
-            .collect();
+        let memories = self.pre_plan_memories();
         if !memories.is_empty() {
             value["ai_opponent_memory"] =
                 serde_json::to_value(memories).expect("AI opponent memory JSON");
@@ -1684,6 +1694,69 @@ mod tests {
                 "partial hash turn {turn}"
             );
             assert_eq!(reloaded.state_hash(), want_hash, "reload hash turn {turn}");
+        }
+    }
+
+    #[test]
+    fn save_during_partial_planning_can_be_adopted_back_and_matches_sync() {
+        let mut sync = scripted_game(7_100_029, 0);
+        let mut live = Session::from_save_json(&sync.save_json(), |_| BrainKind::Scripted).unwrap();
+        let seat_ids: Vec<PlayerId> = sync.brains.keys().copied().collect();
+        assert!(seat_ids.len() >= 2, "need multi-seat game");
+
+        for turn in 0..8 {
+            let pre_plan_save = live.save_json();
+            let remaining = live.plan_ahead();
+            assert!(
+                remaining > 0,
+                "single plan_ahead on multi-seat game must leave Partial state on turn {turn}"
+            );
+            assert!(matches!(&live.ai_plan, AiPlanState::Partial { .. }));
+
+            // A save taken mid-partial-planning preserves the pre-plan OpponentMemory snapshot,
+            // so a background planner loaded from it adopts cleanly back into `live`.
+            let mid_plan_save = live.save_json();
+            assert_eq!(
+                mid_plan_save, pre_plan_save,
+                "save_json during Partial planning must match pre-plan save on turn {turn}"
+            );
+
+            let mut planner =
+                Session::from_save_json(&mid_plan_save, |_| BrainKind::Scripted).unwrap();
+            planner.plan_all_seats();
+            assert!(
+                live.adopt_planned(planner),
+                "adopt_planned must accept a planner loaded from a partial-plan save on turn {turn}"
+            );
+
+            let sync_orders = sync.ai_orders();
+            let live_orders = live.take_ai_orders();
+            assert_eq!(live_orders, sync_orders, "orders mismatch on turn {turn}");
+
+            for &id in &seat_ids {
+                let want_mem = sync
+                    .brain(id)
+                    .unwrap()
+                    .opponent_memory()
+                    .map(|m| canonical_memory_bytes(&m));
+                let got_mem = live
+                    .brain(id)
+                    .unwrap()
+                    .opponent_memory()
+                    .map(|m| canonical_memory_bytes(&m));
+                assert_eq!(
+                    got_mem, want_mem,
+                    "OpponentMemory mismatch for seat {id:?} on turn {turn}"
+                );
+            }
+
+            sync.step(&sync_orders);
+            live.step(&live_orders);
+            assert_eq!(
+                live.state_hash(),
+                sync.state_hash(),
+                "post-step hash mismatch on turn {turn}"
+            );
         }
     }
 
