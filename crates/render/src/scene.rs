@@ -61,13 +61,28 @@ impl Mesh {
 
     /// A regular polygon of `sides` around `c`, first corner at `start` radians.
     pub fn regular(&mut self, c: [f32; 2], radius: f32, sides: usize, start: f32, color: Rgba) {
-        let pts: Vec<[f32; 2]> = (0..sides)
-            .map(|i| {
-                let a = start + i as f32 * std::f32::consts::TAU / sides as f32;
-                [c[0] + radius * a.cos(), c[1] + radius * a.sin()]
-            })
-            .collect();
-        self.polygon(&pts, color);
+        if sides == 0 {
+            return;
+        }
+        let b = self.base();
+        let style = self.style;
+        let sides_f = sides as f32;
+        self.vertices.reserve(sides);
+        for i in 0..sides {
+            let a = start + i as f32 * std::f32::consts::TAU / sides_f;
+            let (s, co) = a.sin_cos();
+            self.vertices.push(Vertex {
+                pos: [c[0] + radius * co, c[1] + radius * s],
+                color,
+                uv: [0.0; 2],
+                style,
+            });
+        }
+        let tris = sides.saturating_sub(2);
+        self.indices.reserve(tris * 3);
+        for i in 1..sides.saturating_sub(1) as u32 {
+            self.indices.extend([b, b + i, b + i + 1]);
+        }
     }
 
     pub fn circle(&mut self, c: [f32; 2], radius: f32, color: Rgba) {

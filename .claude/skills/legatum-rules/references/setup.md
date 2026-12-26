@@ -65,7 +65,7 @@ every human battle position and each one's realised outcome become JSON log line
 the arena embedded so any line can be searched again: `legatum-sim --retrain LOG`), kept in memory
 for the session as `globalThis.legatumTrainingLog` (the latest 5,000, `app/src/training.ts`); a Training game's archive is marked `mode: training`
 (`crates/wasm/src/history.rs::Metadata`). Headless: `legatum-sim --training DIR` (every Hard seat),
-`combat_lab --training-compare OUT`, `war_suite --brain training`; summarise with
+`combat_lab --training-compare OUT`; summarise with
 `tools/sim/training-report.py`.
 
 A new lobby starts free-for-all, every seat on its own team, solo and Host Game alike (Host Game keeps two human seats; #849). There is no preset control: teams are set with each seat's Team picker. In solo every seat after yours is an AI with no seat-type choice (remove it with ×); Host Game seats can be Human, AI or Closed (`app/src/lobby.ts::slotKinds`). Standard starts six empires (solo: you and five AI seats); Small starts four and Large eight (`app/src/lobby.ts::MAP_SIZES,newLobby`). Changing map size resets the count to that size's default while every AI seat still has a default name and Random faction. Once any AI seat has a custom name or chosen faction, an in-range count stays as chosen; an out-of-range count is adjusted without removing that customised seat (`app/src/lobby.ts::setMapSize`).

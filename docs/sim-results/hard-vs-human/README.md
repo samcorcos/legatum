@@ -33,9 +33,9 @@ For several arms in one cloud batch, pass `--arms` with an arms file as the `--a
 
 For a fixed-map chaos-floor experiment, pass `--seat-ai-rng-offset K` directly to the binary. Its default is 0 and preserves the historical AI stream exactly. A nonzero K changes only the recorded seat's AI seed; map/setup seeds and opponent AI seeds keep their original derivation. Example: `hard_vs_human --brain hard --salts 64 --seat-ai-rng-offset 3`.
 
-## War scenarios
+## War scenarios (historical — retired 2026-12-25, #3161)
 
-Nine short campaigns cut from the user's playtests (the start state replayed exactly from his saves, then moved to today's rules), each with his own result as the target: `war-scenarios/README.md`, chart `war-scenarios/chart.png`, ledger `war-scenarios/ledger.jsonl`. Score an AI change with `tools/sim/war-scenarios.sh --brain hard --runs 64 --ai-params CAND.json --params-seats seat` (one spot server, about a minute). Two of them (added 2026-10-17, from the first AI offensive that beat the user) have the AI as the **attacker**: `tools/sim/war-scenarios.sh --check` is the attack regression check and exits 1 below 30%.
+Nine short campaigns cut from the user's playtests (the start state replayed exactly from his saves, then moved to today's rules), each with his own result as the target: `war-scenarios/README.md`, chart `war-scenarios/chart.png`, ledger `war-scenarios/ledger.jsonl`. The former `war_suite` / war-scenarios runner and attack regression script were retired on 2026-12-25 (#3161); the start states remain in `scenarios/war/`, and current AI evaluation uses `tools/sim/human_bench.py`, `.github/workflows/ai-bench.yml`, and `legatum-sim scenario <file> --runs N`. The baseline table below is preserved as historical record.
 
 Baseline 2026-10-17 (64 runs each, Hard on the merged master 2e364c6e, Hard + Search on 06d93758 one merge earlier; share of runs that met the goal the user met, or for The Golden Horde the AI's own result in his game):
 

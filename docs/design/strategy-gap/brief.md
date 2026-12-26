@@ -12,7 +12,7 @@ Again and again the designer wins easily with a plan the Hard AI does not play, 
 - **Earlier:** conquest as the fastest economy, zero-sum valuation, pick one strategy and commit, Settler sniping, decisive late tech wars (his Bomber war on the leader at T149), Masonry first, etc. (`.claude/skills/legatum-design/SKILL.md`, `.claude/skills/legatum-coach/SKILL.md`).
 - **Learning (docs/learnings.md, 2026-11-05 "Copying his faction playbooks paid through bugs and shared quotas, not through his moves"):** the gains came from execution bugs and shared quotas the faction's kit makes wrong; copying his literal moves did nothing.
 
-The AI is search plus hand-written valuation and plans (`crates/ai`; read `.claude/skills/legatum-rules/references/game-rules.md` AI sections and the `crates/ai/src` module map), tuned by hill-climbing genes on an AI-only census and a human-seat benchmark (`docs/sim-results/ai-quality/`, `tools/sim/quality_gate.py`, `crates/sim/examples/hard_vs_human.rs`, `seat_run.rs`).
+The AI is search plus hand-written valuation and plans (`crates/ai`; read `.claude/skills/legatum-rules/references/game-rules.md` AI sections and the `crates/ai/src` module map), tuned by hill-climbing genes on an AI-only census and a human-seat benchmark (`docs/sim-results/ai-quality/`, tools/sim/quality_gate.py, `crates/sim/examples/hard_vs_human.rs`, `seat_run.rs`).
 
 ## Sources to mine
 - Every coach review: `docs/playtests/reviews/*.md` (about 25 games), the decision diffs `docs/playtests/diffs/*`, the patterns ledger `docs/playtests/diffs/patterns-ledger.md` and `patterns.jsonl`.

@@ -2,7 +2,7 @@
 
 How to replay a save at its tag, read the archive, account for rubber bands, branch what-ifs, choose a seat model, trace genes, find the right build and game, and run forced-war arms.
 
-Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
+Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins. Note (2026-12-25, #3161): historical case notes below mention retired harnesses (`war_suite`, `seat_run`, `takeover_gap.py`, `patch_recording_engine.py`); current playtest and benchmark workflows use `crates/sim/examples/audit_states.rs`, `crates/sim/examples/p881_trace.rs`, `tools/sim/human_bench.py`, and `.github/workflows/ai-bench.yml`.
 
 ## Methods
 - **Replay at the release tag.** Extract `archive.tape` from the save's `game` string to a file in a throwaway worktree at the tag, then run `cargo build --release -p legatum-sim --example game_dump --example playtest_ai_trace && target/release/examples/game_dump tape.json coach-out/dump && target/release/examples/playtest_ai_trace tape.json coach-out/trace 0`. `game_dump` gives every event, per-turn state (with `decadence_percent`, `power_history`, titles, `title_since`) and VP by source; `playtest_ai_trace` gives per-turn city yields, `gold_per_turn` and upkeep. Check "hash mismatches 0". (Historical: replays formerly ran on the retired AWS build box.)

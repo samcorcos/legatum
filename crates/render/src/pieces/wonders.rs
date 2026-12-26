@@ -126,7 +126,7 @@ fn badge_at(x: f64, cy: f64, r: f64, w: f64, hard: &[Rect], soft: &[Rect]) -> (f
 }
 
 /// Every known wonder's badge on screen: those that go under the units, then those a counter would hide, which go over
-/// them. `banners` are the city banners' covers.
+/// them. `banners` are the city banners' covers. `wonder_tiles`, when provided, avoids scanning all tiles.
 pub(super) fn place(
     view: &PlayerView,
     art: &PieceArt,
@@ -134,19 +134,29 @@ pub(super) fn place(
     cam: CssCamera,
     banners: &[Rect],
     fx: Option<&PieceFx>,
+    wonder_tiles: Option<&[usize]>,
 ) -> (Vec<Placed>, Vec<Placed>) {
     let (mut under, mut over) = (Vec::new(), Vec::new());
+    if view.width <= 0 || view.height <= 0 {
+        return (under, over);
+    }
+    if let Some(indices) = wonder_tiles
+        && indices.is_empty()
+    {
+        return (under, over);
+    }
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let w = width(art);
-    for (i, t) in view.tiles.iter().enumerate() {
+    let mut visit = |i: usize| {
+        let t = &view.tiles[i];
         let Some(wonder) = t.wonder.filter(|_| t.explored) else {
-            continue;
+            return;
         };
         let (c, r) = (i as i32 % view.width, i as i32 / view.width);
         let (x, y) = cam.screen(crate::geom::center(c, r));
         if x < -90.0 || x > cam.w + 90.0 || y < -90.0 || y > cam.h + 90.0 {
-            continue;
+            return;
         }
         let mut badge = Placed {
             piece: Piece::Wonder(WonderLook {
@@ -160,7 +170,7 @@ pub(super) fn place(
         };
         if far {
             under.push(badge);
-            continue;
+            return;
         }
         let tile = legatum_core::hex::Hex::from_offset(c, r);
         let mut hard = banners.to_vec();
@@ -188,6 +198,18 @@ pub(super) fn place(
         let (bx, by, hidden) = badge_at(x, y, hex_px, w, &hard, &soft);
         (badge.x, badge.y) = (bx, by);
         if hidden { &mut over } else { &mut under }.push(badge);
+    };
+    match wonder_tiles {
+        Some(indices) => {
+            for &i in indices {
+                visit(i);
+            }
+        }
+        None => {
+            for i in 0..view.tiles.len() {
+                visit(i);
+            }
+        }
     }
     (under, over)
 }

@@ -1,5 +1,5 @@
 //! Recorded, hash-verified decision states. Run the ignored gaps with
-//! `tools/decision-audit/run-decisive.sh` after an AI change.
+//! `cargo test -p legatum-sim --test decisive_turns -- --ignored` after an AI change.
 use legatum_ai::{Brain, OpponentMemory, ScriptedBrain};
 use legatum_core::{AiDifficulty, PlayerId, player_view};
 use serde_json::Value;

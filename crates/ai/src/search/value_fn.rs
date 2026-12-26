@@ -436,7 +436,12 @@ pub fn tactical_calibration_bonus(
 /// - Compares Hard's chosen yield building against other legal core yield buildings via 1-step
 ///   calibrated `PositionFeatures` win-probability gain per turn (`delta_bps * 100 / (turns + 3)`),
 ///   overriding Hard only when another yield building wins by a clear margin.
-pub fn refine_macro_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Order> {
+/// - Never overrides cities reserved by `allocation.reserved_production_cities`.
+pub fn refine_macro_orders(
+    view: &PlayerView,
+    mut orders: Vec<Order>,
+    allocation: &crate::OperationAllocation,
+) -> Vec<Order> {
     // Only refine after the opening (turn >= 15) so faction openings stay intact.
     if view.turn < 15 {
         return orders;
@@ -450,6 +455,9 @@ pub fn refine_macro_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Ord
     let base_prob = i64::from(base.win_prob_bps());
 
     for c in view.cities.iter().filter(|c| c.owner == me) {
+        if allocation.reserved_production_cities.contains_key(&c.id) {
+            continue;
+        }
         let Some(detail) = c.detail.as_ref() else {
             continue;
         };
@@ -660,7 +668,8 @@ mod tests {
         ] {
             let item = ProductionItem::Building { building };
             let orders = vec![Order::SetProduction { city, item }];
-            let out = refine_macro_orders(&v, orders.clone());
+            let out =
+                refine_macro_orders(&v, orders.clone(), &crate::OperationAllocation::default());
             assert_eq!(
                 out, orders,
                 "value_fn must not displace Athens {building:?}"

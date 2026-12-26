@@ -29,6 +29,7 @@ impl Planner<'_> {
             .filter(|u| {
                 u.military
                     && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
                     && (u.kind == UnitKind::Scout
                         || u.pos.distance(pos) <= self.decisions.conquest_home_distance)
                     && (u.kind == UnitKind::Scout || u.max_moves >= 2)

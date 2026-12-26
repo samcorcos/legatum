@@ -3,6 +3,7 @@
 use legatum_core::kind_set::KindSet;
 use legatum_core::orders::Action;
 use legatum_core::{Faction, Order, PlayerView, TechId, UnitId, data};
+use std::collections::BTreeSet;
 
 const BROADCAST_LATE_PERCENT: u32 = 85;
 const RETIRE_LATE_PERCENT: u32 = 55;
@@ -214,26 +215,36 @@ pub(crate) fn retire_window(view: &PlayerView, open_end: bool, hard: bool) -> bo
 }
 
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
-/// unless Hard Sparta's retirement immediately reaches the victory target).
-fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
+/// unless Hard Sparta's retirement immediately reaches the victory target). Units in
+/// `protected_units` are never retired.
+fn retire_units(
+    view: &PlayerView,
+    open_end: bool,
+    hard: bool,
+    protected_units: &BTreeSet<UnitId>,
+) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
     };
     let need = usize::from(r.target.saturating_sub(r.retired));
-    let mut ready: Vec<(u8, i32, UnitId)> = r
-        .veterans
-        .iter()
-        .filter(|v| v.blocker.is_none())
-        .filter_map(|v| {
-            let u = view.units.iter().find(|u| u.id == v.unit)?;
-            Some((v.level, u.hp, v.unit))
-        })
-        .collect();
+    let mut eligible_total = 0usize;
+    let mut ready: Vec<(u8, i32, UnitId)> = Vec::new();
+    for v in &r.veterans {
+        if protected_units.contains(&v.unit) {
+            continue;
+        }
+        eligible_total += 1;
+        if v.blocker.is_none()
+            && let Some(u) = view.units.iter().find(|u| u.id == v.unit)
+        {
+            ready.push((v.level, u.hp, v.unit));
+        }
+    }
     let Some((vp, target)) = standing(view) else {
         return Vec::new();
     };
     // One veteran per Agoge city: retire as they arrive once enough exist to finish.
-    if need == 0 || ready.is_empty() || r.veterans.len() < need {
+    if need == 0 || ready.is_empty() || eligible_total < need {
         return Vec::new();
     }
     ready.sort();
@@ -413,17 +424,19 @@ pub fn with_goal_actions(
     open_end: bool,
     decisions: &crate::DecisionParams,
 ) {
-    with_goal_actions_for_difficulty(view, orders, open_end, decisions, false);
+    with_goal_actions_for_difficulty(view, orders, open_end, decisions, false, &BTreeSet::new());
 }
 
 /// Like `with_goal_actions`, applying Hard-only goal guardrails (such as Hard Egypt's Royal
-/// Tomb readiness checks) when `hard` is true while leaving Easy/Normal unchanged.
+/// Tomb readiness checks) when `hard` is true while leaving Easy/Normal unchanged, and skipping
+/// any unit in `protected_units` (e.g. Sparta's `RetireVeteran`).
 pub fn with_goal_actions_for_difficulty(
     view: &PlayerView,
     orders: &mut Vec<Order>,
     open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
+    protected_units: &BTreeSet<UnitId>,
 ) {
     let pending_card_vp = if hard
         && matches!(
@@ -434,7 +447,14 @@ pub fn with_goal_actions_for_difficulty(
     } else {
         0
     };
-    let actions = goal_actions_inner(view, open_end, decisions, hard, pending_card_vp);
+    let actions = goal_actions_inner(
+        view,
+        open_end,
+        decisions,
+        hard,
+        pending_card_vp,
+        protected_units,
+    );
     let conflict = vow_rides_with_diplomacy(view, orders);
     orders.extend(actions.into_iter().filter(|o| {
         !(conflict
@@ -451,14 +471,14 @@ pub fn with_goal_actions_for_difficulty(
 #[cfg(test)]
 pub fn goal_actions(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d, false, 0)
+    goal_actions_inner(view, d.goal_open_end > 0, &d, false, 0, &BTreeSet::new())
 }
 
 /// The goal actions a Hard brain orders this turn, from the view alone.
 #[cfg(test)]
 pub fn goal_actions_hard(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
-    goal_actions_inner(view, d.goal_open_end > 0, &d, true, 0)
+    goal_actions_inner(view, d.goal_open_end > 0, &d, true, 0, &BTreeSet::new())
 }
 
 fn goal_actions_inner(
@@ -467,6 +487,7 @@ fn goal_actions_inner(
     decisions: &crate::DecisionParams,
     hard: bool,
     pending_card_vp: u32,
+    protected_units: &BTreeSet<UnitId>,
 ) -> Vec<Order> {
     let mut out = Vec::new();
     let mut push = |action| out.push(Order::Action { action });
@@ -497,7 +518,7 @@ fn goal_actions_inner(
     if broadcast_now(view, open_end, pending_card_vp, hard) {
         push(Action::Broadcast);
     }
-    for unit in retire_units(view, open_end, hard) {
+    for unit in retire_units(view, open_end, hard, protected_units) {
         push(Action::RetireVeteran { unit });
     }
     if wild_now(view, open_end, decisions, hard, pending_card_vp) {
@@ -623,9 +644,11 @@ mod tests {
             ..Default::default()
         };
         let closer = |v: &PlayerView| {
-            goal_actions_inner(v, false, &decisions, false, 0).contains(&Order::Action {
-                action: Action::Swarm,
-            })
+            goal_actions_inner(v, false, &decisions, false, 0, &BTreeSet::new()).contains(
+                &Order::Action {
+                    action: Action::Swarm,
+                },
+            )
         };
         // Only Tenochtitlan (city 1) gives population; an enemy army stands at city 2.
         let mut v = aztecs(70, 18, 20);

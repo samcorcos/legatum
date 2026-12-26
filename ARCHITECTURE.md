@@ -150,13 +150,13 @@ All brains implement `Brain` (`crates/ai/src/lib.rs`): `orders(&mut self, &Playe
 
 ## The simulation runner and scenarios
 
-`crates/sim` builds `legatum-sim` (`src/main.rs`; `--help` lists every flag). It plays AI-only games in parallel with rayon, one game per task, using the same `Session` as the app. Typical outputs are markdown and JSON reports (win rates by faction, pacing, telemetry modules such as `hold_telemetry.rs` and `opponent_telemetry.rs`), optional order tapes (`--tape-out`) and replays. Other modes: `--determinism`, `--proxy` (a human-proxy benchmark seat), `--duel-matrix`, `--search`, `--ai-params`, `--replay` and `--tape-in`. Larger studies live in `crates/sim/examples/`, such as `hard_vs_human.rs` and `war_suite`, which the scripts in `tools/sim/` wrap.
+`crates/sim` builds `legatum-sim` (`src/main.rs`; `--help` lists every flag). It plays AI-only games in parallel with rayon, one game per task, using the same `Session` as the app. Typical outputs are markdown and JSON reports (win rates by faction, pacing, telemetry modules such as `hold_telemetry.rs` and `opponent_telemetry.rs`), optional order tapes (`--tape-out`) and replays. Other modes: `--determinism`, `--proxy` (a human-proxy benchmark seat), `--duel-matrix`, `--search`, `--ai-params`, `--replay` and `--tape-in`. Larger studies live in `crates/sim/examples/`, such as `audit_states.rs`, `combat_lab.rs`, and `rush_ladder.rs`, which the scripts in `tools/sim/` wrap.
 
 Scenario files are AI measurement positions with a checked start state, objective and predictions:
 
 - **Format.** `crates/wasm/src/scenario.rs` defines the file format (a gzip and base64 encoded save, checked against a recorded hash). `crates/core/src/scenario.rs` defines objectives and scoring, which read only game state, so the runner and replays score a position identically.
 - **Files.** `scenarios/*.json` holds root-level test positions; `scenarios/lab/*.json` holds AI measurement cuts from saves. `scenarios/war/*.json` holds short wars cut from recorded human games (their builder was removed once they were made).
-- **AI baselines.** `legatum-sim scenario <file> --runs N` has the scripted AI play the scenario seat across many seeds and writes a report. The human-seat benchmark and the war suite compare AI changes against recorded human results; the methodology is in [docs/sim-results/hard-vs-human/README.md](docs/sim-results/hard-vs-human/README.md).
+- **AI baselines.** `legatum-sim scenario <file> --runs N` has the scripted AI play the scenario seat across many seeds and writes a report. Current human-benchmark evaluation runs through `tools/sim/human_bench.py` (`docs/sim-results/human-bench/README.md`) and `.github/workflows/ai-bench.yml`; historical human-seat and war-suite measurements live in [docs/sim-results/hard-vs-human/README.md](docs/sim-results/hard-vs-human/README.md).
 
 ## Test layers
 

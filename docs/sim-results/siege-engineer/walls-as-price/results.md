@@ -31,7 +31,7 @@ Human-seat benchmark (8 maps x 128 salts, 1,024 games per arm, paired by map and
 
 On merged master the seat builds 8 to 12 Engineers a game and captures no more cities with them (8.4 Sparta: 9.7 -> 8.0 captured), and the five AI empires together build 20 to 22 with the seat losing no more cities than before. The benchmark's Hard seat does not play a walled thin-army line, so it prices the Engineers as a cost; the benefit shows only against the line the coach replayed.
 
-War suite (`tools/sim/war-scenarios.sh`, 64 runs, seat params on; merged master, genes on vs off in every seat):
+War suite (tools/sim/war-scenarios.sh, 64 runs, seat params on; merged master, genes on vs off in every seat):
 
 | Scenario | Off | On |
 |---|---|---|
