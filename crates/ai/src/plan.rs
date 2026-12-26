@@ -4124,8 +4124,8 @@ impl Planner<'_> {
                 Decision::Better { best, .. } => Some(&best.kind),
                 Decision::Miss => current.as_ref().map(|p| &p.kind),
             };
-            let winner_score = candidates.first().map(|c| c.value);
-            let runner_up_score = candidates.get(1).map(|c| c.value);
+            let winner_score = candidates.first().map(|c| i64::from(c.value));
+            let runner_up_score = candidates.get(1).map(|c| i64::from(c.value));
             for candidate in &candidates {
                 let mut row = crate::DecisionOption::new(
                     "plan",
@@ -4136,7 +4136,7 @@ impl Planner<'_> {
                         "considered_rejected"
                     },
                 );
-                row.score = Some(candidate.value);
+                row.score = Some(i64::from(candidate.value));
                 row.winner_score = winner_score;
                 row.runner_up_score = runner_up_score;
                 self.note_option(row);

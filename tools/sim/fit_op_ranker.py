@@ -939,25 +939,28 @@ def rust_div_i64(num: int, den: int) -> int:
     return -q if (num < 0) ^ (den < 0) else q
 
 
-def score_candidate_i32(features: Sequence[int], weights_i32: Sequence[int]) -> int:
-    """Exact deterministic i64 sum-then-divide dot product matching Rust `value_fn.rs:304-310`."""
+def score_candidate_i32(
+    features: Sequence[int], weights_i32: Sequence[int], bias: int = 0
+) -> int:
+    """Exact deterministic i64 sum-then-divide dot product matching Rust `op_ranker.rs`."""
     acc = 0
     for f, w in zip(features, weights_i32):
         acc += int(w) * int(f)
-    return rust_div_i64(acc, FEAT_SCALE)
+    return int(bias) + rust_div_i64(acc, FEAT_SCALE)
 
 
 def select_candidate_i32(
     window: OpportunityWindow,
     weights_i32: Sequence[int],
     *,
+    bias: int = 0,
     allow_incomplete: bool = False,
 ) -> CandidateRow:
     """Select the highest-scoring tested candidate in a window (ties prefer incumbent `continue`)."""
     best = window.continue_row
-    best_score = score_candidate_i32(best.features, weights_i32)
+    best_score = score_candidate_i32(best.features, weights_i32, bias=bias)
     for c in window.alternatives_for(allow_incomplete=allow_incomplete):
-        s = score_candidate_i32(c.features, weights_i32)
+        s = score_candidate_i32(c.features, weights_i32, bias=bias)
         if s > best_score:
             best = c
             best_score = s
@@ -1301,6 +1304,8 @@ def analyze_dataset(
         "missing_finished_windows": rate_status["missing_finished_windows"],
         "missing_op_took_windows": rate_status["missing_op_took_windows"],
         "feature_names": list(feature_names),
+        "feat_scale": FEAT_SCALE,
+        "score_unit": "log_odds_milli",
         "g2_go_met": g2_go_met,
         "g2": {
             "all": g2_all,
