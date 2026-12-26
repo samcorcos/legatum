@@ -50,6 +50,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     test.use({ viewport: { width, height } });
     for (const m of maps) {
       test(`borders ${m.name}`, async ({ page }) => {
+        test.skip(!process.env.BORDERS_SHOTS, 'shots only: set BORDERS_SHOTS');
         test.setTimeout(240_000);
         const f = bordersFixture(m.opts);
         await open(page, f);

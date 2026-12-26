@@ -2,6 +2,7 @@
 // the Market, and the Gold breakdown's single Revenue Offices offset in an 8-city India game.
 // Run alone with `npx playwright test e2e/tour/india-office`. Shots land in test-results/screen-tour/<size>/india-office/.
 import { test, expect } from '../fixtures';
+import { INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS } from '../../src/data';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
 import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
@@ -51,6 +52,9 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await stage.getByRole('option', { name: /India/ }).click();
     const sheet = stage.getByTestId('faction-sheet');
     await expect(sheet).toContainText('Revenue Office');
+    const pairs = sheet.locator('.fs-pairs');
+    await expect(pairs).toContainText('Your cities can be just 3 tiles apart, and each gets +1 Food.');
+    await expect(pairs).toContainText(`A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '01-india-sheet');
     const piece = sheet.getByText('Revenue Office', { exact: false }).last();

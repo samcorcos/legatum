@@ -97,6 +97,18 @@ describe('pickerClick on a wonder site', () => {
   });
 });
 
+describe('what a wonder\'s tile gives up', () => {
+  it('is what the tile makes for its people: Egypt loses Food, never Production', () => {
+    const tile = { q: 1, r: 0 };
+    const options = [{ item: { kind: 'Wonder', building: 'MaribDam', tile }, wonder: { tile, lost: { food: 2, production: 1, gold: 0, science: 0 } } }];
+    const lost = (faction: string) => placeSitesFor(
+      { me: 0, finished: false, players: [{ id: 0, faction }], cities: [{ id: 1, owner: 0, pos: { q: 0, r: 0 }, detail: { producing: null, options } }] } as unknown as PlayerView,
+      { kind: 'city', id: 1 }, { city: 1, building: 'MaribDam', intent: 'build', pick: null } as never, [], [])!.sites[0]!.lost;
+    expect(lost('India')).toEqual({ food: 2, production: 1, gold: 0, science: 0 });
+    expect(lost('Egypt')).toEqual({ food: 3, production: 0, gold: 0, science: 0 });
+  });
+});
+
 describe('the tile that holds a wonder\'s progress', () => {
   const at = (q: number, building = 'MaribDam', banked = 0) => ({ item: { kind: 'Wonder', building, tile: { q, r: 0 } }, cost: 360, production_stored: banked, production_banked: banked });
   const overlay = (options: unknown[], faction = 'India', hover: Hex | null = null) => {

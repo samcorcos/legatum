@@ -31,6 +31,8 @@ export interface BuildSite {
   turns: number | null;
   /** Production already in this city for the item (the active build's, or banked from a switch). */
   stored: number;
+  /** The part of `stored` that is this build's own; the rest is unassigned Production that joins whatever starts next. */
+  banked: number;
   cost: number;
   /** Plain words for a state that is not "ready" ("Needs a Library first"). */
   reason: string | null;
@@ -111,7 +113,10 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   const pending = orders.some((o) => isProductionOrder(o, city.id));
   const current = pending || d.producing ? queue[0] ?? null : null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
+  // A build switched away from this turn keeps all it has.
+  const banked = !option ? unavailable?.production_banked ?? 0 : sameBuild(d.producing, item) ? option.production_stored : option.production_banked ?? 0;
   const base = {
+    banked,
     cityId: city.id,
     name: city.name,
     idle: !queue[0],
