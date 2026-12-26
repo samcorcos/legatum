@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A/B the shipped WASM build on the same replayed games: default release (wasm-pack) against
-# the dedicated wasm-release profile (fat LTO, one codegen unit, wasm-opt -O3). Run on the box:
-#   tools/cloud/remote.sh . --with-uncommitted --artifact out -- bash tools/perf/wasm-lto.sh
+# the dedicated wasm-release profile (fat LTO, one codegen unit, wasm-opt -O3):
+#   bash tools/perf/wasm-lto.sh
 set -euo pipefail
 mkdir -p out
 tools/sim/build-slot.sh -- cargo build --release -p legatum-wasm --example turn_profile 2>&1 | tail -1

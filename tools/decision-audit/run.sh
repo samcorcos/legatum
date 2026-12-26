@@ -20,7 +20,7 @@
 # Example: --ship tools/decision-audit/continuations/economic.json \
 #   --ship tools/decision-audit/continuations/conquest.json SAVE -- \
 #   --continue hard,params:audit-in/economic.json,params:audit-in/conquest.json --memory-reset
-# Runs on the cloud box (`tools/cloud/remote.sh`); `--local` runs here (small diff-only checks only).
+# Runs locally (`--local` is accepted for backwards compatibility).
 # DIR gets diff.jsonl, value.jsonl, fidelity.json, tape-info.json and report.md.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -76,18 +76,12 @@ fi
 rm -rf "$src/audit-in"; cp -R "$tmp/in" "$src/audit-in"
 cmd="tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example decision_audit && \"\${CARGO_TARGET_DIR:-target}\"/release/examples/decision_audit --tape audit-in/tape.json --out audit-out$initial$mem $*"
 echo "decision-audit: engine $engine; $cmd"
-if [ "$local_run" = 1 ]; then
-  # A recorded engine builds in its own worktree's target: the caller's CARGO_TARGET_DIR holds crates
-  # of the same name and version built from other code, which cargo would reuse.
-  keep_target=(); [ "$engine" = here ] || keep_target=(-u CARGO_TARGET_DIR)
-  (cd "$src" && env ${keep_target[@]+"${keep_target[@]}"} CARGO_BUILD_JOBS=4 bash -euo pipefail -c "$cmd")
-  cp "$src/audit-out/"* "$out/"
-  rm -rf "$src/audit-out"
-else
-  "$root/tools/cloud/remote.sh" "$src" --with-uncommitted --label "$label" --artifact-dir "$tmp/res" --artifact audit-out -- \
-    bash -euo pipefail -c "$cmd"
-  cp "$tmp/res/audit-out/"* "$out/"
-fi
+# A recorded engine builds in its own worktree's target: the caller's CARGO_TARGET_DIR holds crates
+# of the same name and version built from other code, which cargo would reuse.
+keep_target=(); [ "$engine" = here ] || keep_target=(-u CARGO_TARGET_DIR)
+(cd "$src" && env ${keep_target[@]+"${keep_target[@]}"} CARGO_BUILD_JOBS=4 bash -euo pipefail -c "$cmd")
+cp "$src/audit-out/"* "$out/"
+rm -rf "$src/audit-out"
 [ "$engine" = here ] && rm -rf "$root/audit-in"
 python3 "$root/tools/decision-audit/report.py" "$out" > "$out/report.md" || echo "decision-audit: report.py failed; raw data in $out" >&2
 echo "decision-audit: results in $out (report.md)"

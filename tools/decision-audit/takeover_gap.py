@@ -6,8 +6,8 @@ Usage: takeover_gap.py SAVE.legatum --out DIR [--turns 2,10,20,...]
        [--engine REF]  # required for a bare tape without save metadata
 
 The recording engine exports hash-checked states; this checkout plays Hard from
-those states. All builds and simulations run on the cloud box. Saves and tapes
-are copied into a temporary, untracked directory and never written back.
+those states locally. Saves and tapes are copied into a temporary, untracked
+directory and never written back.
 """
 from __future__ import annotations
 
@@ -28,13 +28,15 @@ def run(*argv: str) -> None:
     subprocess.run([str(x) for x in argv], cwd=ROOT, check=True)
 
 
-def remote(command: str, artifact: str, destination: Path, label: str,
-           extra_ref: str | None = None) -> None:
-    argv = ["tools/cloud/remote.sh", ".", "--with-uncommitted", "--artifact", artifact,
-            "--artifact-dir", str(destination), "--label", label]
-    if extra_ref:
-        argv += ["--extra-ref", f"takeover-recording={extra_ref}"]
-    run(*argv, "--", "bash", "-euo", "pipefail", "-c", command)
+def run_local_artifact(command: str, artifact: str, destination: Path) -> None:
+    run("bash", "-euo", "pipefail", "-c", command)
+    src = ROOT / artifact
+    dst = destination / artifact
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src, dst)
+    shutil.rmtree(src)
 
 
 def q(value: Path | str) -> str:
@@ -147,23 +149,23 @@ def main() -> None:
         if args.states:
             shutil.copy2(args.states, work / "states.jsonl")
         else:
-            command = (f"slot=$PWD; recording=$(mktemp -d); "
+            command = (f"slot=$PWD; recording=$(mktemp -d); trap 'rm -rf \"$recording\"' EXIT; "
                        f"git archive {q(engine)} | tar -x -C $recording; "
                        "python3 tools/decision-audit/patch_recording_engine.py $recording; "
                        "cd $recording; "
-                       "tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example audit_states; "
+                       "env -u CARGO_TARGET_DIR $slot/tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example audit_states; "
                        f"mkdir -p $slot/{q(shipped)}/export; "
                        f"target/release/examples/audit_states $slot/{q(shipped)}/tape.json $slot/{q(shipped)}/export/states.jsonl")
-            remote(command, f"{shipped}/export", work / "export-art", "takeover-states", engine)
+            run_local_artifact(command, f"{shipped}/export", work / "export-art")
             shutil.copy2(work / "export-art" / shipped / "export" / "states.jsonl", work / "states.jsonl")
         branch_turns = ",".join(map(str, turns))
         command = ("tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example seat_run; "
                    "mkdir -p takeover-curve; "
-                   f"target/release/examples/seat_run --tape {q(shipped / 'tape.json')} "
+                   f"\"${{CARGO_TARGET_DIR:-target}}\"/release/examples/seat_run --tape {q(shipped / 'tape.json')} "
                    f"--states {q(shipped / 'states.jsonl')} --out takeover-curve/runs.jsonl "
                    f"--turns {branch_turns} --salts {args.salts} --seat {args.seat} "
                    f"--end-turn {args.end_turn}")
-        remote(command, "takeover-curve", out / "curve", "takeover-curve")
+        run_local_artifact(command, "takeover-curve", out / "curve")
         rows = [json.loads(s) for s in (out / "curve" / "takeover-curve" / "runs.jsonl").read_text().splitlines()]
         points = [dict(turn=t, wins=sum(r["won"] for r in rows if r["branch_turn"] == t),
                        runs=sum(r["branch_turn"] == t for r in rows)) for t in turns]
@@ -177,11 +179,11 @@ def main() -> None:
             "--end-turn", str(last))
         command = ("tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example seat_run; "
                    "mkdir -p takeover-trace; "
-                   f"target/release/examples/seat_run --tape {q(shipped / 'tape.json')} "
+                   f"\"${{CARGO_TARGET_DIR:-target}}\"/release/examples/seat_run --tape {q(shipped / 'tape.json')} "
                    f"--states {q(shipped / 'states.jsonl')} --out takeover-trace/runs.jsonl "
                    f"--turns {lo},{hi} --salts 1 --seat {args.seat} "
                    f"--end-turn {min(args.end_turn, hi + 5)} --trace takeover-trace/trace --trace-salts 1")
-        remote(command, "takeover-trace", out / "trace", "takeover-trace")
+        run_local_artifact(command, "takeover-trace", out / "trace")
         traces = list((out / "trace" / "takeover-trace" / "trace").glob("*.jsonl"))
         gates = ranked_gates(traces, lo, min(args.end_turn, hi + 5))
         report(out, points, (lo, hi, gain), gates)
