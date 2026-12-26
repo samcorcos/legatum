@@ -354,9 +354,14 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
     (with_camp, owned)
 }
 
+/// Population an empire with these city populations can offer: every city keeps at least 1.
+pub fn spare_population_from(populations: impl IntoIterator<Item = i32>) -> i32 {
+    populations.into_iter().map(|pop| (pop - 1).max(0)).sum()
+}
+
 /// Population the empire can offer: every city keeps at least 1.
 pub fn spare_population(state: &GameState, p: PlayerId) -> i32 {
-    state.cities_of(p).map(|c| (c.population - 1).max(0)).sum()
+    spare_population_from(state.cities_of(p).map(|c| c.population))
 }
 
 /// Russia, Scorched Earth: `(standing owned improvements, total owned improvements including
@@ -387,13 +392,12 @@ pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32, i32) 
     (standing, total, strategic)
 }
 
-/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
-/// population at a time from the currently biggest city (ties: the lower city id), every city
-/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
-/// that much (the action is then invalid). Validation, the view's preview and resolution all
-/// read this.
-pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
-    let mut left: Vec<(CityId, i32)> = state.cities_of(p).map(|c| (c.id, c.population)).collect();
+/// Pure New Fire allocation over `(city, population)` pairs: one population at a time from the
+/// currently biggest city (ties: the lower city id), every city keeping at least 1. Shared by
+/// `swarm_plan` and client forecasts.
+pub fn swarm_plan_from(cities: impl IntoIterator<Item = (CityId, i32)>) -> Vec<(CityId, i32)> {
+    let mut left: Vec<(CityId, i32)> = cities.into_iter().collect();
+    left.sort_by_key(|&(id, _)| id);
     let mut loss: std::collections::BTreeMap<CityId, i32> = Default::default();
     for _ in 0..AZTEC_NEW_FIRE_POPULATION {
         // `max_by_key` keeps the last maximum, so iterate ids in reverse to prefer the lower id.
@@ -409,6 +413,15 @@ pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
         *loss.entry(biggest.0).or_default() += 1;
     }
     loss.into_iter().collect()
+}
+
+/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
+/// population at a time from the currently biggest city (ties: the lower city id), every city
+/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
+/// that much (the action is then invalid). Validation, the view's preview and resolution all
+/// read this.
+pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
+    swarm_plan_from(state.cities_of(p).map(|c| (c.id, c.population)))
 }
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.

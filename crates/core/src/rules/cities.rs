@@ -582,11 +582,11 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
 
 /// Aircraft based in `city` that would be destroyed this turn if `player` enabled razing on `city`
 /// alongside `orders` (including the prospective `Order::Raze { city, razing: true }` if not yet
-/// queued). Only a city at population <= 1 (after purchases and Phase 6 production) is destroyed
-/// on this turn's raze tick; larger cities survive the tick and lose no aircraft this turn. Runs
-/// the exact same pre-city unit-phase projection, city-order validation, Phase 2 air rebase and
-/// aircraft-upgrade resolution, and Phase 6 ordered city growth/production (`process_city_step`)
-/// as turn resolution.
+/// queued). Only a city at population <= 1 (after purchases, Phase 1 actions, and Phase 6
+/// production) is destroyed on this turn's raze tick; larger cities survive the tick and lose no
+/// aircraft this turn. Runs the exact same pre-city unit-phase projection, city-order validation,
+/// Phase 1 validated action phase (`actions::apply_actions`), Phase 2 air rebase and aircraft-upgrade
+/// resolution, and Phase 6 ordered city growth/production (`process_city_step`) as turn resolution.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
@@ -600,17 +600,11 @@ pub fn projected_raze_lost_aircraft(
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
-    // Phase 1 actions resolve before cities: a queued Royal Tomb Build or Pause flips `tomb_work`,
-    // changing whether cities produce this turn (#2810).
-    for order in &prospective {
-        if let Order::Action {
-            action: crate::orders::Action::Tomb { build },
-        } = order
-            && super::actions::tomb_blocker(&sim, player, *build).is_none()
-        {
-            sim.player_mut(player).tomb_work = *build;
-        }
-    }
+    // Phase 1 actions resolve after purchases and before rebases/cities (`rules::resolve_turn`):
+    // reuse the engine's validated action phase so Royal Tomb, PayAgeCard (Food Tribute,
+    // Emigration, Levy, Triumph, Gold Tribute, Treatise), Swarm, Scorched Earth, RetireVeteran,
+    // ChooseFreeTechs, and CallTheWild all match turn resolution identically.
+    super::actions::apply_actions(&mut sim, player, &prospective, &mut Vec::new());
     // Phase 2 rebases and aircraft upgrades resolve in deterministic aircraft-id order BEFORE
     // ordinary city production (so a size-2 razing city completing a Settler still accepts an
     // incoming rebase in Phase 2, then drops to pop 1 during production and is destroyed with the

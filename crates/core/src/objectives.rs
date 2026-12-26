@@ -429,22 +429,40 @@ pub struct Levy {
     pub resources: Vec<Resource>,
 }
 
+/// Units that must use a levied resource before Age `era`'s Levy can be paid.
+pub fn levy_min_users(era: u8) -> u32 {
+    LEVY_MIN_USERS[usize::from(card_vp(era) == 2)]
+}
+
+/// Pure unit count for `levy_users`: units whose strategic resource is among `resources` with
+/// positive pre-Levy supply. Shared by `levy_users` and client forecasts.
+pub fn levy_users_from(
+    unit_needs: impl IntoIterator<Item = Resource>,
+    resources: &[Resource],
+    supply_before_levy: impl Fn(Resource) -> i32,
+) -> u32 {
+    let held: Vec<Resource> = resources
+        .iter()
+        .copied()
+        .filter(|r| supply_before_levy(*r) > 0)
+        .collect();
+    unit_needs.into_iter().filter(|r| held.contains(r)).count() as u32
+}
+
 /// Units of empire `p` (land/sea units and hangared aircraft) that a Levy on `resources` would
 /// leave unsupplied: those that use one of the resources the empire has supply of now. A unit
 /// whose resource the empire has no deposit of is unsupplied already and gives nothing up.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
-    let held: Vec<Resource> = resources
-        .iter()
-        .copied()
-        .filter(|r| supply_before_levy(state, p, *r) > 0)
-        .collect();
     // Land/sea units and hangared aircraft (`SupplyUser::Unit`), not siege loads or buildings.
-    crate::resources::current_users(state, p)
-        .into_iter()
-        .filter(|(user, r)| {
-            matches!(user, crate::resources::SupplyUser::Unit { .. }) && held.contains(r)
-        })
-        .count() as u32
+    levy_users_from(
+        crate::resources::current_users(state, p)
+            .into_iter()
+            .filter_map(|(user, r)| {
+                matches!(user, crate::resources::SupplyUser::Unit { .. }).then_some(r)
+            }),
+        resources,
+        |r| supply_before_levy(state, p, r),
+    )
 }
 
 /// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.
@@ -452,7 +470,7 @@ pub fn price_target(price: &Price, card_era: u8) -> u32 {
     match price {
         Price::Gold { amount } | Price::Food { amount } | Price::Science { amount } => *amount,
         Price::Veterans { units, .. } => u32::from(*units),
-        Price::Supply { .. } => LEVY_MIN_USERS[usize::from(card_vp(card_era) == 2)],
+        Price::Supply { .. } => levy_min_users(card_era),
         Price::People { cities } | Price::Captures { cities } => u32::from(*cities),
     }
 }
@@ -471,20 +489,29 @@ pub fn text_now(state: &GameState, era: u8) -> Option<String> {
     Some(card.text(era, revealed_era(state), scale))
 }
 
-/// `price` as empire `p` pays it: the Inca, who have no Gold, pay a Gold price in Food, one for
-/// one (the Gold and Food projects both turn a quarter of a city's Production into their yield).
-pub fn price_in_kind(state: &GameState, p: PlayerId, price: Price) -> Price {
+/// `price` as an empire of `faction` under `faction_rules_off` pays it: the Inca, who have no
+/// Gold, pay a Gold price in Food, one for one (the Gold and Food projects both turn a quarter of
+/// a city's Production into their yield). Shared with client forecasts.
+pub fn price_in_kind_for(
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    faction: Faction,
+    price: Price,
+) -> Price {
     match price {
-        Price::Gold { amount }
-            if data::no_gold_rules(
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(p).faction,
-            ) =>
-        {
+        Price::Gold { amount } if data::no_gold_rules(faction_rules_off, faction) => {
             Price::Food { amount }
         }
         price => price,
     }
+}
+
+/// `price` as empire `p` pays it (`price_in_kind_for`).
+pub fn price_in_kind(state: &GameState, p: PlayerId, price: Price) -> Price {
+    price_in_kind_for(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(p).faction,
+        price,
+    )
 }
 
 /// `price_now` as empire `p` pays it (`price_in_kind`).
@@ -532,20 +559,30 @@ pub fn triumph_candidates(state: &GameState, p: PlayerId) -> Vec<UnitId> {
     units.into_iter().map(|(_, id)| id).collect()
 }
 
+/// Pure Emigration target selection over `(city, population)` pairs: largest first (ties: lowest
+/// id), each losing `population / 2`, ignoring cities below `EMIGRATION_MIN_POPULATION`. Shared
+/// by `emigration_plan` and client forecasts.
+pub fn emigration_plan_from(
+    cities: impl IntoIterator<Item = (CityId, i32)>,
+    count: u16,
+) -> Vec<(CityId, i32)> {
+    let mut all: Vec<(i32, CityId)> = cities
+        .into_iter()
+        .filter(|&(_, population)| population >= EMIGRATION_MIN_POPULATION)
+        .map(|(id, population)| (population, id))
+        .collect();
+    all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    all.into_iter()
+        .take(usize::from(count))
+        .map(|(population, id)| (id, population / 2))
+        .collect()
+}
+
 /// The cities Emigration would halve, largest first (ties: lowest id), with the people each
 /// loses. Shorter than `cities` when the empire has too few cities of
 /// `EMIGRATION_MIN_POPULATION` or more.
 pub fn emigration_plan(state: &GameState, p: PlayerId, cities: u16) -> Vec<(CityId, i32)> {
-    let mut all: Vec<(i32, CityId)> = state
-        .cities_of(p)
-        .filter(|c| c.population >= EMIGRATION_MIN_POPULATION)
-        .map(|c| (c.population, c.id))
-        .collect();
-    all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    all.into_iter()
-        .take(usize::from(cities))
-        .map(|(population, id)| (id, population / 2))
-        .collect()
+    emigration_plan_from(state.cities_of(p).map(|c| (c.id, c.population)), cities)
 }
 
 /// Supply of `resource` the empire's deposits would give with no Levy in force.
@@ -603,68 +640,133 @@ pub fn progress(state: &GameState, p: PlayerId, era: u8) -> (u32, u32) {
     }
 }
 
-/// Why empire `p` cannot pay Age `era`'s card now with these `units` (the veterans to retire;
-/// empty for every other card), or None when the Pay order is legal.
-pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) -> Option<String> {
-    let player = state.player(p);
-    let Some(record) = player.eras.get(&era) else {
-        return Some("That Age has not begun".into());
-    };
-    if record.scored.is_some() {
-        return Some("You have already scored that Age".into());
+/// Snapshot of an empire's state relevant to validating and resolving `Action::PayAgeCard`.
+#[derive(Clone, Debug)]
+pub struct PayState {
+    pub era: u8,
+    pub entered: bool,
+    pub era_scored: bool,
+    pub card: Objective,
+    pub price: Price,
+    pub gold: i32,
+    pub has_food_tribute: bool,
+    pub has_treatise: bool,
+    pub has_levy: bool,
+}
+
+/// Validated state effects of paying a World Age card (`Action::PayAgeCard`), shared between
+/// `pay_blocker` / `pay` and client forecasts (`legatum-client`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PayEffect {
+    Gold {
+        amount: u32,
+    },
+    FoodTribute {
+        era: u8,
+        amount: u32,
+    },
+    Treatise {
+        era: u8,
+        amount: u32,
+    },
+    RetireUnits {
+        units: Vec<UnitId>,
+        need: u16,
+        level: u8,
+    },
+    Levy {
+        resources: Vec<Resource>,
+        turns: u32,
+    },
+    Emigration {
+        plan: Vec<(CityId, i32)>,
+    },
+}
+
+/// Validate and compute the typed payment effect for `Action::PayAgeCard` against `ctx`.
+/// Shared by `pay_blocker`, `pay`, and client forecasts so payment rules and post-purchase
+/// Emigration selection live in one place.
+pub fn evaluate_pay(
+    ctx: &PayState,
+    units: &[UnitId],
+    triumph_candidates: impl FnOnce() -> Vec<UnitId>,
+    supply_before_levy: impl Fn(Resource) -> i32,
+    levy_users: impl Fn(&[Resource]) -> u32,
+    cities: impl FnOnce() -> Vec<(CityId, i32)>,
+) -> Result<PayEffect, String> {
+    if !ctx.entered {
+        return Err("That Age has not begun".into());
     }
-    let (card, price) = price_for(state, p, era)?;
-    if !matches!(card, Objective::Triumph) && !units.is_empty() {
-        return Some("Only a Triumph retires units".into());
+    if ctx.era_scored {
+        return Err("You have already scored that Age".into());
     }
-    match price {
-        Price::Captures { .. } => Some(format!(
+    if !matches!(ctx.card, Objective::Triumph) && !units.is_empty() {
+        return Err("Only a Triumph retires units".into());
+    }
+    match &ctx.price {
+        Price::Captures { .. } => Err(format!(
             "{} is scored by the capture itself, not paid",
-            card.name()
+            ctx.card.name()
         )),
-        Price::Gold { amount } => (i64::from(player.gold) < i64::from(amount)).then(|| {
-            format!(
-                "The Tribute costs {} Gold; you have {}",
-                thousands(amount as i32),
-                thousands(player.gold.max(0))
-            )
-        }),
-        Price::Food { .. } => player
-            .food_tribute
-            .map(|_| "You are already paying a Tribute".to_string()),
-        Price::Science { .. } => player
-            .treatise
-            .map(|_| "You are already paying a Treatise".to_string()),
-        Price::Veterans { units: need, level } => {
-            if units.len() != usize::from(need) {
-                return Some(format!(
-                    "The Triumph retires {need} {} with {level} promotions; choose exactly {need}",
-                    if need == 1 { "unit" } else { "units" }
+        Price::Gold { amount } => {
+            if i64::from(ctx.gold) < i64::from(*amount) {
+                return Err(format!(
+                    "The Tribute costs {} Gold; you have {}",
+                    thousands(*amount as i32),
+                    thousands(ctx.gold.max(0))
                 ));
             }
-            let candidates = triumph_candidates(state, p);
+            Ok(PayEffect::Gold { amount: *amount })
+        }
+        Price::Food { amount } => {
+            if ctx.has_food_tribute {
+                return Err("You are already paying a Tribute".into());
+            }
+            Ok(PayEffect::FoodTribute {
+                era: ctx.era,
+                amount: *amount,
+            })
+        }
+        Price::Science { amount } => {
+            if ctx.has_treatise {
+                return Err("You are already paying a Treatise".into());
+            }
+            Ok(PayEffect::Treatise {
+                era: ctx.era,
+                amount: *amount,
+            })
+        }
+        Price::Veterans { units: need, level } => {
+            if units.len() != usize::from(*need) {
+                return Err(format!(
+                    "The Triumph retires {need} {} with {level} promotions; choose exactly {need}",
+                    if *need == 1 { "unit" } else { "units" }
+                ));
+            }
+            let candidates = triumph_candidates();
             let mut seen = std::collections::BTreeSet::new();
             for id in units {
                 if !seen.insert(*id) {
-                    return Some("A unit can retire only once".into());
+                    return Err("A unit can retire only once".into());
                 }
                 if !candidates.contains(id) {
-                    return Some(format!(
+                    return Err(format!(
                         "Only your own units with {level} promotions or more can retire for a Triumph"
                     ));
                 }
             }
-            None
+            Ok(PayEffect::RetireUnits {
+                units: units.to_vec(),
+                need: *need,
+                level: *level,
+            })
         }
-        Price::Supply { resources, .. } => {
-            if player.levy.is_some() {
-                return Some("You are already under a Levy".into());
+        Price::Supply { resources, turns } => {
+            if ctx.has_levy {
+                return Err("You are already under a Levy".into());
             }
-            if !resources
-                .iter()
-                .any(|r| supply_before_levy(state, p, *r) > 0)
-            {
-                return Some(match resources.as_slice() {
+            if !resources.iter().any(|r| supply_before_levy(*r) > 0) {
+                return Err(match resources.as_slice() {
                     [one] => format!(
                         "The Levy needs a deposit of {} in your land",
                         crate::resources::name(*one)
@@ -672,28 +774,77 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
                     _ => "The Levy needs a strategic resource deposit in your land".to_string(),
                 });
             }
-            let need = LEVY_MIN_USERS[usize::from(card_vp(era) == 2)];
-            let users = levy_users(state, p, &resources);
-            (users < need).then(|| match resources.as_slice() {
-                [one] => format!(
-                    "The Levy needs {need} units that use {}; you have {users}",
-                    crate::resources::name(*one)
-                ),
-                _ => format!(
-                    "The Levy needs {need} units that use a strategic resource; you have {users}"
-                ),
+            let need = levy_min_users(ctx.era);
+            let users = levy_users(resources);
+            if users < need {
+                return Err(match resources.as_slice() {
+                    [one] => format!(
+                        "The Levy needs {need} units that use {}; you have {users}",
+                        crate::resources::name(*one)
+                    ),
+                    _ => format!(
+                        "The Levy needs {need} units that use a strategic resource; you have {users}"
+                    ),
+                });
+            }
+            Ok(PayEffect::Levy {
+                resources: resources.clone(),
+                turns: *turns,
             })
         }
-        Price::People { cities } => {
-            let ready = emigration_plan(state, p, cities).len();
-            (ready < usize::from(cities)).then(|| {
-                format!(
-                    "Emigration needs {cities} {} of {EMIGRATION_MIN_POPULATION} or more people; you have {ready}",
-                    if cities == 1 { "city" } else { "cities" }
-                )
-            })
+        Price::People { cities: need } => {
+            let plan = emigration_plan_from(cities(), *need);
+            let ready = plan.len();
+            if ready < usize::from(*need) {
+                return Err(format!(
+                    "Emigration needs {need} {} of {EMIGRATION_MIN_POPULATION} or more people; you have {ready}",
+                    if *need == 1 { "city" } else { "cities" }
+                ));
+            }
+            Ok(PayEffect::Emigration { plan })
         }
     }
+}
+
+fn evaluate_pay_in_state(
+    state: &GameState,
+    p: PlayerId,
+    era: u8,
+    units: &[UnitId],
+) -> Option<Result<PayEffect, String>> {
+    let player = state.player(p);
+    let Some(record) = player.eras.get(&era) else {
+        return Some(Err("That Age has not begun".into()));
+    };
+    if record.scored.is_some() {
+        return Some(Err("You have already scored that Age".into()));
+    }
+    let (card, price) = price_for(state, p, era)?;
+    let ctx = PayState {
+        era,
+        entered: true,
+        era_scored: false,
+        card,
+        price,
+        gold: player.gold,
+        has_food_tribute: player.food_tribute.is_some(),
+        has_treatise: player.treatise.is_some(),
+        has_levy: player.levy.is_some(),
+    };
+    Some(evaluate_pay(
+        &ctx,
+        units,
+        || triumph_candidates(state, p),
+        |r| supply_before_levy(state, p, r),
+        |rs| levy_users(state, p, rs),
+        || state.cities_of(p).map(|c| (c.id, c.population)).collect(),
+    ))
+}
+
+/// Why empire `p` cannot pay Age `era`'s card now with these `units` (the veterans to retire;
+/// empty for every other card), or None when the Pay order is legal.
+pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) -> Option<String> {
+    evaluate_pay_in_state(state, p, era, units)?.err()
 }
 
 /// Record the score of Age `era` for `p` and announce it. `how` says how it was earned.
@@ -720,12 +871,11 @@ fn score(state: &mut GameState, p: PlayerId, era: u8, how: String, events: &mut 
 /// Resolve a validated Pay order (`rules::actions`): take the price and score the Age, or for
 /// a Treatise start paying it.
 pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events: &mut Vec<Event>) {
-    let Some((_, price)) = price_for(state, p, era) else {
+    let Some(Ok(effect)) = evaluate_pay_in_state(state, p, era, units) else {
         return;
     };
-    match price {
-        Price::Captures { .. } => {}
-        Price::Gold { amount } => {
+    match effect {
+        PayEffect::Gold { amount } => {
             state.player_mut(p).gold -= amount as i32;
             score(
                 state,
@@ -735,7 +885,7 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
                 events,
             );
         }
-        Price::Food { amount } => {
+        PayEffect::FoodTribute { era, amount } => {
             state.player_mut(p).food_tribute = Some(Treatise {
                 era,
                 price: amount,
@@ -747,7 +897,7 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
                 price: amount,
             });
         }
-        Price::Science { amount } => {
+        PayEffect::Treatise { era, amount } => {
             let player = state.player_mut(p);
             let banked = player.science_stored.max(0) as u32;
             let paid = banked.min(amount);
@@ -765,8 +915,8 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
             });
             finish_treatise(state, p, events);
         }
-        Price::Veterans { units: need, level } => {
-            for id in units {
+        PayEffect::RetireUnits { units, need, level } => {
+            for id in &units {
                 state.units.remove(id);
             }
             state.aircraft.retain(|a| !units.contains(&a.id));
@@ -781,7 +931,7 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
                 events,
             );
         }
-        Price::Supply { resources, turns } => {
+        PayEffect::Levy { resources, turns } => {
             let until = state.turn + turns;
             let what = match resources.as_slice() {
                 [one] => format!("all its {}", crate::resources::name(*one)),
@@ -796,8 +946,7 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
                 events,
             );
         }
-        Price::People { cities } => {
-            let plan = emigration_plan(state, p, cities);
+        PayEffect::Emigration { plan } => {
             let mut people = 0;
             for (id, lost) in &plan {
                 if let Some(c) = state.cities.get_mut(id) {

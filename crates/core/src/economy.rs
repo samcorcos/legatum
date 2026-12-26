@@ -59,9 +59,8 @@ impl CityYields {
     }
 }
 
-/// Automatic tile-claim priorities, shared by humans, AI and production previews.
-/// Scouts retain balanced yields, matching the AI's combat-unit build rule.
-pub fn auto_focus(city: &City, item: Option<ProductionItem>) -> CityFocus {
+/// Automatic tile-claim priorities from population and active build, shared with client forecasts.
+pub fn auto_focus_for(population: i32, item: Option<ProductionItem>) -> CityFocus {
     match item {
         Some(ProductionItem::Unit { unit }) if crate::data::unit_class(unit).is_some() => {
             CityFocus::Production
@@ -69,9 +68,15 @@ pub fn auto_focus(city: &City, item: Option<ProductionItem>) -> CityFocus {
         Some(item) if data::is_great_work_item(item) => CityFocus::Production,
         Some(ProductionItem::Unit {
             unit: UnitKind::Settler,
-        }) if city.population < 2 => CityFocus::Growth,
+        }) if population < 2 => CityFocus::Growth,
         _ => CityFocus::Balanced,
     }
+}
+
+/// Automatic tile-claim priorities, shared by humans, AI and production previews.
+/// Scouts retain balanced yields, matching the AI's combat-unit build rule.
+pub fn auto_focus(city: &City, item: Option<ProductionItem>) -> CityFocus {
+    auto_focus_for(city.population, item)
 }
 
 /// Tile claim score for a city's focus. Claim ties break on hex order in cities::next_claim.
