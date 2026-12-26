@@ -109,8 +109,8 @@ describe('a wonder race in progress', () => {
     view.great_works = [{ player: rival, completed: null, building: 'MaribDam', city: null, progress: 200, cost: 240, production_per_turn: 20, turns: null, blocker: null }];
     const warning = cityProductionWarning(city, [], 'Switzerland', view)!;
     expect(warning).toContain(`${empireOfPlayer(view, rival)} is also building the Marib Dam and should finish in about 2 turns`);
-    expect(warning).toContain('gets half its Production on it back as Gold');
-    expect(cityProductionWarning(city, [], 'Egypt', playAs(view, view.me, 'Egypt'))).toContain('stops and gets half its Food on it back as Gold.');
+    expect(warning).toContain('stops and you get back half the Production it put in, as Gold.');
+    expect(cityProductionWarning(city, [], 'Egypt', playAs(view, view.me, 'Egypt'))).toContain('stops and you get back half the Food it put in, as Gold.');
     expect(cityProductionWarning(city, [], 'Inca', playAs(view, view.me, 'Inca'))).toContain('stops and loses the Production it put in.');
     // Ahead of the rival: say so first.
     city.detail!.options = [...city.detail!.options, { ...city.detail!.options[0], item: city.detail!.producing!, turns: 1 }];

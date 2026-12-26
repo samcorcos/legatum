@@ -578,7 +578,7 @@ pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&Producti
             };
             if let Some(work) = work.filter(|_| blocked) {
                 return format!(
-                    "No {work} work can finish while {} is under attack. Production waits.",
+                    "No {work} work can finish while {} is under attack. The build waits.",
                     city.name
                 );
             }

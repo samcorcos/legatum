@@ -560,7 +560,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.
     const besieged = { ...capped, detail: { ...capped.detail!, walls_blocked: true } };
-    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. Production waits.`);
+    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. The build waits.`);
     expect(advisorWhy({ ...upgrade, item: { kind: 'Building', building: 'WallsOfConstantinople' } }, view, besieged)).toMatch(/^No Walls of Constantinople work can finish while /);
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
@@ -816,7 +816,7 @@ describe('one decision at a time', () => {
     expect(lines()).toEqual([
       `Upgrade Alpine Redoubt adds +10% health to ${city.name}'s Alpine Redoubt.`,
       `This build repairs ${city.name}'s damaged Alpine Redoubt right away.`,
-      `No Alpine Redoubt work can finish while ${city.name} is under attack. Production waits.`,
+      `No Alpine Redoubt work can finish while ${city.name} is under attack. The build waits.`,
     ]);
     me.faction = 'Rome';
     expect(lines()[1]).toBe(`This build repairs ${city.name}'s damaged Castrum right away.`);

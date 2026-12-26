@@ -88,7 +88,7 @@ export function wonderRaceWarning(view: Pick<PlayerView, 'players' | 'great_work
   }
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const spent = faction ? costYield(faction) : 'Production';
-  const refund = isNoGoldPlayer(view) ? `loses the ${spent} it put in` : `gets half its ${spent} on it back as Gold`;
+  const refund = isNoGoldPlayer(view) ? `loses the ${spent} it put in` : `you get back half the ${spent} it put in, as Gold`;
   const pace = first.turns === null ? '' : ` and should finish in about ${turns(first.turns)}`;
   return `${first.name} ${pluralName(first.name) ? 'are' : 'is'} also building ${theName(wonder)}${pace}${own !== null ? `; ${cityName} needs ${own}` : ''}. If ${first.name} ${pluralName(first.name) ? 'finish' : 'finishes'} first, ${cityName} stops and ${refund}.${others}`;
 }

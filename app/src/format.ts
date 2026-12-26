@@ -566,7 +566,7 @@ export function wallsBarLine(city: Pick<CityView, 'walls' | 'walls_level' | 'wal
   const n = Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES);
   return `${bar} (level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades).`;
 }
-export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Production waits.";
+export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. The build waits.";
 
 /**
  * Your own damaged city's healing, for the city card: how much it regains and how soon it is
