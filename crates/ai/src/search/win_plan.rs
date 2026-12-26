@@ -465,14 +465,15 @@ fn tech_intrinsic_value(
     upgrade_discount_units: usize,
 ) -> i64 {
     let mut val = 40i64; // Base era-step floor.
+    let faction = view.faction_of(view.me);
+    if view.research.known.len() < 6 && view.turn <= 55 {
+        val += i64::from(crate::human_prior::early_tech_bonus(faction, tech)) * 3;
+    }
     let city_mult = i64::from(base.own_cities.clamp(1, 6));
     let mil_urgent = ctx.active_wars > 0 || ctx.threatened_cities > 0 || base.values[6] < -100;
-    let mongol_no_walls = view.faction_of(view.me) == Faction::Mongols
-        && !view.rule_experiments.rule_off(FactionRule::MongolsNoWalls);
-    let inca_no_gold = data::no_gold_rules(
-        view.rule_experiments.faction_rules_off,
-        view.faction_of(view.me),
-    );
+    let mongol_no_walls =
+        faction == Faction::Mongols && !view.rule_experiments.rule_off(FactionRule::MongolsNoWalls);
+    let inca_no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
     for u in view.research.unlocks.iter().filter(|u| u.tech == tech) {
         match u.item {
@@ -515,7 +516,12 @@ fn tech_intrinsic_value(
                         0,
                     );
                     let delta_bps = (i64::from(proj.win_prob_bps()) - base_prob).max(0);
-                    let mut b = delta_bps * 18 * city_mult;
+                    let mut b = delta_bps * 18 * city_mult
+                        + if !inca_no_gold && d_gold > 0 {
+                            i64::from(d_gold) * 24 * city_mult
+                        } else {
+                            0
+                        };
                     if u.yields.science > 0 && posture == WinPosture::ScienceSprint {
                         b = b * 140 / 100;
                     } else if posture == WinPosture::ExpandSnowball {
@@ -839,20 +845,48 @@ fn refine_gold_spending(
 
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
-    // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
+    // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units,
+    // plus non-combat moving units in friendly territory with a major era-jump (`gain >= 6`).
     if no_gold || available_gold > upgrade_reserve {
-        let mut active_units: BTreeSet<UnitId> = BTreeSet::new();
+        let hostile_hexes: BTreeSet<_> = view
+            .units
+            .iter()
+            .filter(|u| u.owner != me && (u.owner.is_barbarian() || view.at_war(me, u.owner)))
+            .map(|u| u.pos)
+            .chain(
+                view.cities
+                    .iter()
+                    .filter(|c| c.owner != me && view.at_war(me, c.owner))
+                    .map(|c| c.pos),
+            )
+            .collect();
+        let mut combat_or_locked_units: BTreeSet<UnitId> = BTreeSet::new();
+        let mut noncombat_movers: BTreeSet<UnitId> = BTreeSet::new();
         for o in orders.iter() {
-            match *o {
-                Order::MoveUnit { unit, .. }
-                | Order::MoveUnitPath { unit, .. }
-                | Order::RangedAttack { unit, .. }
+            match o {
+                Order::MoveUnit { unit, to } => {
+                    if hostile_hexes.contains(to) {
+                        combat_or_locked_units.insert(*unit);
+                    } else {
+                        noncombat_movers.insert(*unit);
+                    }
+                }
+                Order::MoveUnitPath { unit, to, path, .. } => {
+                    if hostile_hexes.contains(to)
+                        || path.first().is_some_and(|h| hostile_hexes.contains(h))
+                    {
+                        combat_or_locked_units.insert(*unit);
+                    } else {
+                        noncombat_movers.insert(*unit);
+                    }
+                }
+                Order::RangedAttack { unit, .. }
                 | Order::UpgradeUnit { unit }
                 | Order::UpgradeSiege { unit }
                 | Order::Pillage { unit }
                 | Order::FoundCity { unit }
                 | Order::DisbandUnit { unit } => {
-                    active_units.insert(unit);
+                    combat_or_locked_units.insert(*unit);
                 }
                 _ => {}
             }
@@ -876,7 +910,7 @@ fn refine_gold_spending(
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
             }
-            if active_units.contains(&u.id) {
+            if combat_or_locked_units.contains(&u.id) {
                 continue;
             }
             let (Some(cost), Some(new_kind)) = (u.upgrade_cost, u.upgrade_to) else {
@@ -888,10 +922,18 @@ fn refine_gold_spending(
             let old_s = data::unit_stats_for(faction, u.kind);
             let new_s = data::unit_stats_for(faction, new_kind);
             let gain = new_s.strength.max(new_s.ranged) - old_s.strength.max(old_s.ranged);
-            if gain < 3 {
+            let is_mover = noncombat_movers.contains(&u.id);
+            if gain < if is_mover { 6 } else { 3 } {
+                continue;
+            }
+            // Don't pause a moving unit if an enemy unit is adjacent (it may be retreating or screening).
+            if is_mover && hostile_hexes.iter().any(|h| h.distance(u.pos) <= 2) {
                 continue;
             }
             let mut score = i64::from(gain) * 1000 / i64::from(cost.max(1));
+            if u.level >= 1 {
+                score = score * 120 / 100;
+            }
             if matches!(
                 posture,
                 WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -926,11 +968,15 @@ fn refine_gold_spending(
                 }
                 spare_supply.insert(res, spare - 1);
             }
-            // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
+            // Replace any passive SleepUnit/SkipUnit or non-combat move for this unit with UpgradeUnit.
             orders.retain(|o| {
                 !matches!(
                     o,
-                    Order::SleepUnit { unit, .. } | Order::SkipUnit { unit } if *unit == uid
+                    Order::SleepUnit { unit, .. }
+                        | Order::SkipUnit { unit }
+                        | Order::MoveUnit { unit, .. }
+                        | Order::MoveUnitPath { unit, .. }
+                        if *unit == uid
                 )
             });
             orders.push(Order::UpgradeUnit { unit: uid });
@@ -1124,7 +1170,16 @@ fn refine_gold_spending(
                     continue;
                 }
                 let stats = data::building_stats_for(faction, building);
-                if stats.yields.science <= 0 && stats.yields.production <= 0 && !india_office_rush {
+                let market_gold_buy = building == BuildingKind::Market
+                    && !no_gold
+                    && stats.yields.gold >= 2
+                    && net_gpt < 18
+                    && view.turn <= 90;
+                if stats.yields.science <= 0
+                    && stats.yields.production <= 0
+                    && !india_office_rush
+                    && !market_gold_buy
+                {
                     continue;
                 }
                 if is_swiss && techs_done && stats.yields.production <= 0 {
@@ -1142,11 +1197,17 @@ fn refine_gold_spending(
                     0,
                 );
                 let delta_bps = i64::from(proj.win_prob_bps()) - base_prob;
-                if delta_bps < 4 && !india_office_rush {
+                if delta_bps < 4 && !india_office_rush && !market_gold_buy {
                     continue;
                 }
-                let mut roi = delta_bps.max(if india_office_rush { 12 } else { 0 }) * 1000
-                    / i64::from(cost.max(1));
+                let eff_bps = if india_office_rush {
+                    delta_bps.max(12)
+                } else if market_gold_buy {
+                    delta_bps.max(8)
+                } else {
+                    delta_bps
+                };
+                let mut roi = eff_bps * 1000 / i64::from(cost.max(1));
                 if germ_forge_rush || india_office_rush {
                     roi *= 3;
                 }

@@ -5064,7 +5064,15 @@ impl Planner<'_> {
                         // The starting garrison plus one trained Spearman protect expansion.
                         0
                     } else if t.army < self.desired_army() && solvent {
-                        200 + k.military * 5 + kind_bonus + self.decisions.army_item_bonus
+                        let human_unit_prior = if self.difficulty == AiDifficulty::Hard {
+                            crate::human_prior::unit_bonus(self.faction, self.view().turn, unit)
+                        } else {
+                            0
+                        };
+                        200 + k.military * 5
+                            + kind_bonus
+                            + human_unit_prior
+                            + self.decisions.army_item_bonus
                     } else {
                         0
                     }
@@ -5139,8 +5147,26 @@ impl Planner<'_> {
                         && self.view().economy.gold_per_turn.total <= 2,
                 ) * 350;
                 let byz_cap_fortress = self.byz_capital_fortress_bonus(c, building);
+                let human_bldg_prior = if hard
+                    && !threatened
+                    && !(rome_hard && cities < 2 && self.view().turn <= 30)
+                    && !(building == B::Market
+                        && (self.no_gold()
+                            || self
+                                .view()
+                                .rule_experiments
+                                .building_stats_for(self.faction, B::Market)
+                                .yields
+                                .gold
+                                < 2))
+                {
+                    crate::human_prior::building_bonus(self.view().turn, building, cities)
+                } else {
+                    0
+                };
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
+                    + human_bldg_prior
                     + rome_market_pivot
                     + rome_castrum_guard
                     + byz_cap_fortress
@@ -6843,9 +6869,26 @@ impl Planner<'_> {
         }
         // Gene `buy_hold`: routine purchases leave the Gold the spike and emergencies want.
         let held = self.held_gold();
+        let human_upgrade_reserve = if self.difficulty == legatum_core::AiDifficulty::Hard
+            && (self.ctx.own_units.iter().any(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && (u.upgrade_cost.is_some() || u.level >= 1)
+            }) || self
+                .view()
+                .research
+                .known
+                .contains(&legatum_core::TechId::IronWorking)
+                || self.view().research.current == Some(legatum_core::TechId::IronWorking))
+        {
+            crate::human_prior::upgrade_gold_reserve(self.faction, self.view().turn)
+        } else {
+            0
+        };
         let reserve = self
             .gold_reserve()
             .max(self.frontline_upgrade_reserve())
+            .max(human_upgrade_reserve)
             .max(hold)
             .max(self.gold_reserve() + held);
         // Hard AI (with `strategic_supply_priority > 0`), plus legacy Hard Mongols/Byzantium/Rome:
@@ -11412,7 +11455,7 @@ mod coastal_fish_tests {
         assert_eq!(
             hard.item_base_value(0, &v.cities[0], &workshop, &tally)
                 - normal.item_base_value(0, &v.cities[0], &workshop, &tally),
-            1800
+            1800 + crate::human_prior::building_bonus(v.turn, BuildingKind::Workshop, 1)
         );
 
         let market = opt_for(BuildingKind::Market);

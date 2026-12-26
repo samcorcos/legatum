@@ -655,9 +655,18 @@ impl Planner<'_> {
         } else {
             0
         };
+        let human_early_prior = if self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.view().research.known.len() < 6
+            && self.view().turn <= 55
+        {
+            crate::human_prior::early_tech_bonus(self.faction, tech)
+        } else {
+            0
+        };
         let great_work = self.missing_great_work() > 0;
         faction_priority
             + foundation
+            + human_early_prior
             + self.goal_tech_priority(tech)
             + work_priority
             + self.reveal_tech_value(tech)

@@ -63,6 +63,7 @@ mod dual;
 mod focus;
 mod hard_defense;
 pub mod hold;
+mod human_prior;
 mod investment;
 mod knobs;
 mod military;
