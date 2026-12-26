@@ -5458,17 +5458,21 @@ mod tests {
             assert!(!call.ended);
             call.answered_line.unwrap()
         };
-        let joining = "Joining the war when you end the turn";
+        let enemy = crate::moments::the_teams_named(&s.view, &[target]);
+        let joining = format!("Join the war on {enemy}: when you end the turn");
         assert_eq!(answered(&mut s, true, None), joining);
         let line = answered(&mut s, true, Some(war(third)));
         assert!(
-            line.starts_with(
-                "Joining the war won't happen. Your declaration puts you at War with "
-            ),
+            line.starts_with(&format!(
+                "Join the war on {enemy}: won't happen. Your declaration puts you at War with "
+            )),
             "{line}"
         );
         let line = answered(&mut s, false, Some(war(third)));
-        assert_eq!(line, "Declined when you end the turn");
+        assert_eq!(
+            line,
+            format!("Decline the war on {enemy}: when you end the turn")
+        );
         // Two Joins that bring the same War: the first by id stands, and the later one says it won't happen, and why.
         let mut second = s.view.diplomacy.calls[0].clone();
         second.id = ProposalId(902);
@@ -5489,11 +5493,13 @@ mod tests {
             (lines[0].clone(), lines[1].clone())
         };
         let (first, later) = both(&mut s, true, None);
-        assert_eq!(first, (false, joining.to_string()));
+        assert_eq!(first, (false, joining.clone()));
         assert!(later.0);
         let said = &later.1;
         assert!(
-            said.starts_with("Joining the war won't happen. You already plan to join "),
+            said.starts_with(&format!(
+                "Join the war on {enemy}: won't happen. You already plan to join "
+            )),
             "{said}"
         );
         // This turn's row names the Join that comes first (here the same ally's, so the war it is on too).
@@ -5530,8 +5536,15 @@ mod tests {
         assert_eq!(later, (false, joining.to_string()));
         // On another target, it lapses only when the first Join brings that target in too.
         s.view.diplomacy.calls[1].target = third;
+        let other = crate::moments::the_teams_named(&s.view, &[third]);
         let (_, later) = both(&mut s, true, None);
-        assert_eq!(later, (false, joining.to_string()));
+        assert_eq!(
+            later,
+            (
+                false,
+                format!("Join the war on {other}: when you end the turn")
+            )
+        );
         let joins_first = Order::RespondToProposal {
             proposal: ProposalId(901),
             accept: true,
