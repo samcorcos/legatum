@@ -2918,52 +2918,67 @@ impl Planner<'_> {
     }
 
     /// Units in newly closed borders take a legal step toward an exit before other planning.
+    /// Reads `attack_view()` so units inside a rival's borders on a `DeclareWar` turn stay
+    /// available for the assault instead of stepping back out.
     pub fn plan_egress(&mut self) {
-        let v = self.view();
-        let trapped: Vec<_> = self
-            .ctx
-            .own_units
-            .iter()
-            .copied()
-            .filter(|u| !v.passage_allowed(u.owner, u.kind, v.tile(u.pos).and_then(|t| t.owner)))
-            .collect();
-        if trapped.is_empty() {
-            return;
-        }
-        let mut map =
-            legatum_core::state::Map::new(v.width, v.height, legatum_core::Terrain::Mountains);
-        for (i, t) in v.tiles.iter().enumerate() {
-            if let Some(terrain) = t.terrain {
-                map.tiles[i].terrain = terrain;
-            }
-        }
-        for u in trapped {
-            let open = |h| {
-                v.tile(h)
-                    .is_some_and(|t| v.passage_allowed(v.me, u.kind, t.owner))
-            };
-            let exits = v.exit_distances(&map, open);
-            let destination = u
-                .pos
-                .neighbors()
-                .into_iter()
-                .filter(|h| map.move_cost(*h).is_some())
-                .filter(|h| legatum_core::path::border_step(&map, u.pos, *h, open, Some(&exits)))
-                .filter(|h| {
-                    !v.units.iter().any(|other| {
-                        other.pos == *h
-                            && other.id != u.id
-                            && (!v.same_team(u.owner, other.owner) || other.military == u.military)
-                    })
+        let egress_orders: Vec<(legatum_core::UnitId, Order)> = {
+            let v = self.attack_view();
+            let trapped: Vec<_> = self
+                .ctx
+                .own_units
+                .iter()
+                .copied()
+                .filter(|u| {
+                    !v.passage_allowed(u.owner, u.kind, v.tile(u.pos).and_then(|t| t.owner))
                 })
-                .min_by_key(|h| (exits[map.index(*h).expect("on map")], *h));
-            self.unit_order(
-                u.id,
-                destination.map_or(Order::SkipUnit { unit: u.id }, |to| Order::MoveUnit {
-                    unit: u.id,
-                    to,
-                }),
-            );
+                .collect();
+            if trapped.is_empty() {
+                return;
+            }
+            let mut map =
+                legatum_core::state::Map::new(v.width, v.height, legatum_core::Terrain::Mountains);
+            for (i, t) in v.tiles.iter().enumerate() {
+                if let Some(terrain) = t.terrain {
+                    map.tiles[i].terrain = terrain;
+                }
+            }
+            trapped
+                .into_iter()
+                .map(|u| {
+                    let open = |h| {
+                        v.tile(h)
+                            .is_some_and(|t| v.passage_allowed(v.me, u.kind, t.owner))
+                    };
+                    let exits = v.exit_distances(&map, open);
+                    let destination = u
+                        .pos
+                        .neighbors()
+                        .into_iter()
+                        .filter(|h| map.move_cost(*h).is_some())
+                        .filter(|h| {
+                            legatum_core::path::border_step(&map, u.pos, *h, open, Some(&exits))
+                        })
+                        .filter(|h| {
+                            !v.units.iter().any(|other| {
+                                other.pos == *h
+                                    && other.id != u.id
+                                    && (!v.same_team(u.owner, other.owner)
+                                        || other.military == u.military)
+                            })
+                        })
+                        .min_by_key(|h| (exits[map.index(*h).expect("on map")], *h));
+                    (
+                        u.id,
+                        destination.map_or(Order::SkipUnit { unit: u.id }, |to| Order::MoveUnit {
+                            unit: u.id,
+                            to,
+                        }),
+                    )
+                })
+                .collect()
+        };
+        for (id, order) in egress_orders {
+            self.unit_order(id, order);
         }
     }
 }

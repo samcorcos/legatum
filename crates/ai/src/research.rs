@@ -100,6 +100,18 @@ struct Signals {
 
 impl Planner<'_> {
     pub fn plan_research(&mut self) {
+        if let Some(priority) = self.allocation.research_priority {
+            let r = &self.view().research;
+            if r.available.iter().any(|o| o.tech == priority) {
+                let mut order = self.research_order();
+                order.retain(|t| *t != priority);
+                order.insert(0, priority);
+                if order != r.queue || r.current != Some(priority) {
+                    self.orders.push(Order::SetResearchQueue { techs: order });
+                }
+                return;
+            }
+        }
         if self.threat_research() {
             return;
         }

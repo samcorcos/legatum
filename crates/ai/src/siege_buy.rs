@@ -57,7 +57,11 @@ impl<'a> Planner<'a> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && !data::has_siege(u.kind, u.siege))
+            .filter(|u| {
+                u.military
+                    && !data::has_siege(u.kind, u.siege)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .filter(|u| {
                 u.siege_offer
                     .as_ref()

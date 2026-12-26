@@ -36,6 +36,49 @@ pub enum CampaignEnd {
     PlanChanged,
 }
 
+/// Explicit reason why a selected campaign or containment plan failed to commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CampaignRefusal {
+    /// Another campaign is already active.
+    AlreadyActive,
+    /// Captors are still holding a damaged recent capture.
+    HeldCapture,
+    /// Forces are currently withdrawing from a prior campaign.
+    Withdrawing,
+    /// Target city is no longer present in the player's view.
+    TargetMissing,
+    /// Not yet at war with the target's owner or team.
+    NotAtWar,
+    /// An identical paused campaign failed previously without improved force, HP, walls, or deadline.
+    PausedUnchanged,
+    /// Local committed force fails the capture / siege feasibility gate (`campaign_can_take`).
+    CannotTake,
+    /// Treasury runway is below the floor and forecast capture does not beat the deadline.
+    Unfunded,
+    /// Expected capture value net of losses is not positive.
+    NonPositiveValue,
+    /// Containment war has no enemy city with an eligible force passing campaign gates.
+    NoViableContainTarget,
+}
+
+impl CampaignRefusal {
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::AlreadyActive => "another campaign is already active",
+            Self::HeldCapture => "holding a recent capture",
+            Self::Withdrawing => "withdrawing from a prior campaign",
+            Self::TargetMissing => "target city is missing from view",
+            Self::NotAtWar => "not at war with target",
+            Self::PausedUnchanged => "identical paused campaign has not improved",
+            Self::CannotTake => "local force failed campaign_can_take gate",
+            Self::Unfunded => "treasury runway failed campaign_funded gate",
+            Self::NonPositiveValue => "expected campaign value is non-positive",
+            Self::NoViableContainTarget => "no containment target passed campaign gates",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignEvent {
     pub turn: u32,
@@ -844,7 +887,7 @@ impl Planner<'_> {
             return;
         };
         if let Some(city) = v.cities.iter().find(|c| c.id == id) {
-            self.begin_campaign(city);
+            let _ = self.begin_campaign(city);
         }
     }
 
@@ -886,8 +929,12 @@ impl Planner<'_> {
     }
 
     /// Commit the local force to `city`, unless the same failed plan would just restart or
-    /// the force can't take it, fund it, or gain by it.
-    pub(crate) fn begin_campaign(&mut self, city: &legatum_core::view::CityView) {
+    /// the force can't take it, fund it, or gain by it. Returns an explicit refusal reason
+    /// when a gate rejects the commitment.
+    pub(crate) fn begin_campaign(
+        &mut self,
+        city: &legatum_core::view::CityView,
+    ) -> Result<(), CampaignRefusal> {
         let v = self.view();
         let committed = self.campaign_force(city);
         if self.campaigns.paused.as_ref().is_some_and(|paused| {
@@ -907,14 +954,21 @@ impl Planner<'_> {
                     .sum::<i32>()
                     <= paused.force_power
         }) {
-            return;
+            self.plan_refusal = Some(CampaignRefusal::PausedUnchanged);
+            return Err(CampaignRefusal::PausedUnchanged);
         }
-        if !self.campaign_can_take(city, &committed) || !self.campaign_funded(city, &committed) {
-            return;
+        if !self.campaign_can_take(city, &committed) {
+            self.plan_refusal = Some(CampaignRefusal::CannotTake);
+            return Err(CampaignRefusal::CannotTake);
+        }
+        if !self.campaign_funded(city, &committed) {
+            self.plan_refusal = Some(CampaignRefusal::Unfunded);
+            return Err(CampaignRefusal::Unfunded);
         }
         let expected_value = self.campaign_value(city, &committed);
         if expected_value <= 0 {
-            return;
+            self.plan_refusal = Some(CampaignRefusal::NonPositiveValue);
+            return Err(CampaignRefusal::NonPositiveValue);
         }
         let campaign = Campaign {
             target: city.id,
@@ -932,6 +986,8 @@ impl Planner<'_> {
         });
         self.campaigns.paused = None;
         self.campaigns.active = Some(campaign);
+        self.plan_refusal = None;
+        Ok(())
     }
 
     /// No new campaign on a runway under the floor unless its forecast capture comes first.
@@ -945,10 +1001,12 @@ impl Planner<'_> {
     }
 
     pub(crate) fn campaign_protects(&self, id: UnitId) -> bool {
-        self.campaigns
-            .active
-            .as_ref()
-            .is_some_and(|c| c.expected_value > 0 && c.committed.contains(&id))
+        self.unit_protected_by_allocation(id)
+            || self
+                .campaigns
+                .active
+                .as_ref()
+                .is_some_and(|c| c.expected_value > 0 && c.committed.contains(&id))
             || self
                 .campaigns
                 .held_capture

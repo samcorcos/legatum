@@ -3046,6 +3046,7 @@ impl Planner<'_> {
                         && u.hp >= 50
                         && u.max_moves > 0
                         && !self.has_acted(u.id)
+                        && !self.unit_protected_by_allocation(u.id)
                         && !stalked.contains(&u.id)
                         && if contact {
                             u.pos.distance(s.pos) > 1 && quiet_garrison(u)
@@ -4737,7 +4738,12 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && u.kind != UnitKind::Scout && !self.has_acted(u.id))
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .collect();
         if let Some(u) = army.iter().find(|u| u.pos == c.pos) {
             // A stronger defender next to the city swaps in when the one inside would not hold
@@ -4901,25 +4907,53 @@ impl Planner<'_> {
     /// containment war (gene `contain_campaign`) commits to the target's city its marching army
     /// has reached (`military.rs::contain_target`), once the campaign's own gates pass there.
     fn start_planned_campaign(&mut self) {
-        if self.campaigns.active.is_some()
-            || (self.campaigns.held_capture.is_some()
-                && !self.routed_plan().is_some_and(|plan| {
-                    matches!(&plan.kind, PlanKind::Campaign { target, .. }
-                        if self.view().cities.iter().any(|city| city.id == *target
-                            && self.capture_hold_allows(city)))
-                }))
-            || !self.campaign_withdraw.is_empty()
+        self.plan_refusal = None;
+        let kind = self.routed_plan().map(|p| p.kind.clone());
+        let wants_campaign = matches!(
+            kind,
+            Some(PlanKind::Campaign { .. } | PlanKind::Contain { .. })
+        );
+        if self.campaigns.active.is_some() {
+            if wants_campaign {
+                let same_target = matches!(
+                    (&kind, self.campaigns.active.as_ref()),
+                    (Some(PlanKind::Campaign { target, .. }), Some(active)) if active.target == *target
+                );
+                if !same_target {
+                    self.plan_refusal = Some(crate::campaign::CampaignRefusal::AlreadyActive);
+                }
+            }
+            return;
+        }
+        if self.campaigns.held_capture.is_some()
+            && !self.routed_plan().is_some_and(|plan| {
+                matches!(&plan.kind, PlanKind::Campaign { target, .. }
+                    if self.view().cities.iter().any(|city| city.id == *target
+                        && self.capture_hold_allows(city)))
+            })
         {
+            if wants_campaign {
+                self.plan_refusal = Some(crate::campaign::CampaignRefusal::HeldCapture);
+            }
+            return;
+        }
+        if !self.campaign_withdraw.is_empty() {
+            if wants_campaign {
+                self.plan_refusal = Some(crate::campaign::CampaignRefusal::Withdrawing);
+            }
             return;
         }
         let v = self.view();
-        match self.routed_plan().map(|p| p.kind.clone()) {
+        match kind {
             Some(PlanKind::Campaign { target, .. }) => {
                 let Some(city) = v.cities.iter().find(|c| c.id == target) else {
+                    self.plan_refusal = Some(crate::campaign::CampaignRefusal::TargetMissing);
                     return;
                 };
                 if v.at_war(v.me, city.owner) {
-                    self.begin_campaign(city);
+                    let _ = self.begin_campaign(city);
+                } else {
+                    self.plan_refusal = Some(crate::campaign::CampaignRefusal::NotAtWar);
                 }
             }
             Some(PlanKind::Contain { against }) if v.teams_at_war(v.team, against) => {
@@ -4931,12 +4965,19 @@ impl Planner<'_> {
                     .filter(|(n, _)| *n >= 2)
                     .collect();
                 cities.sort_by_key(|(n, c)| (std::cmp::Reverse(*n), c.id));
+                let mut last_err = None;
                 for (_, city) in cities {
-                    self.begin_campaign(city);
-                    if self.campaigns.active.is_some() {
-                        return;
+                    match self.begin_campaign(city) {
+                        Ok(()) => return,
+                        Err(err) => last_err = Some(err),
                     }
                 }
+                self.plan_refusal = Some(
+                    last_err.unwrap_or(crate::campaign::CampaignRefusal::NoViableContainTarget),
+                );
+            }
+            Some(PlanKind::Contain { .. }) => {
+                self.plan_refusal = Some(crate::campaign::CampaignRefusal::NotAtWar);
             }
             _ => {}
         }
@@ -4962,7 +5003,7 @@ impl Planner<'_> {
             return;
         };
         let at_war = v.teams_at_war(v.team, against);
-        if (declared || at_war) && !self.has_acted(by) {
+        if (declared || at_war) && !self.has_acted(by) && !self.unit_protected_by_allocation(by) {
             self.mil_dest.insert(s.pos);
             self.unit_order(
                 by,
