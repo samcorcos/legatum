@@ -15,7 +15,7 @@ import { pendingDecisions } from '../turnFlow';
 import { coloniaFounder, goalDecisionText, readyGoalAction, seenGoalsAfterTurn } from '../goalDecision';
 import { coloniaSiteKnown } from '../settlement';
 import { unitCardLeads } from './turnLead';
-import type { PlayerView } from '../types';
+import type { Faction, PlayerView } from '../types';
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
@@ -538,4 +538,17 @@ it('the race panel counts a goal of several steps and never shows 0/1 for a goal
   };
   expect(meta(1)).toBe('+2 VP');
   expect(meta(4)).toBe('0/4 · +2 VP');
+});
+
+it('the race panel says a held goal is held, never scored: it can still be lost (#2428)', () => {
+  seat(swarmState());
+  const v = useGame.getState().views![0];
+  const meta = (faction: Faction) => {
+    const view = { ...v, actions: undefined, players: v.players.map((p) => p.id === v.me ? { ...p, faction } : p), faction_goal: { ...v.faction_goal!, value: 1, target: 1, done: true, live: false } };
+    render(<SidebarFactionGoal view={view} />);
+    return host.querySelector('.goal-chip-meta')!.textContent;
+  };
+  expect(meta('Mongols')).toBe('Held · +2 VP');
+  expect(meta('India')).toBe('Held · +2 VP');
+  expect(meta('Germany')).toBe('Scored · +2 VP');
 });
