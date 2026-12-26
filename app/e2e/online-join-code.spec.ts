@@ -80,7 +80,7 @@ test('Online: a locked game asks the guest for its code, and the host can remove
   await seat.getByRole('button', { name: 'Keep' }).click();
   await expect(seat).toContainText('Alice');
   await seat.getByRole('button', { name: 'Remove Alice' }).click();
-  await snap(host, 'host-seats-remove-ask');
+  await snap(host, 'host-seats-asks-remove');
   await seat.getByRole('button', { name: 'Remove', exact: true }).click();
 
   // The seat stays closed: the guest is told, and cannot take it again.
@@ -92,7 +92,7 @@ test('Online: a locked game asks the guest for its code, and the host can remove
   // The host opens the seat again and the guest can take it with the code.
   await seat.getByRole('button', { name: 'Open seat' }).click();
   await expect(seat.getByRole('button', { name: 'Keep it' })).toBeFocused();
-  await snap(host, 'host-seats-open-ask');
+  await snap(host, 'host-seats-asks-open');
   await seat.getByRole('button', { name: 'Open seat' }).click();
   await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
   await expect(guest.getByLabel('Your name', { exact: true })).toBeVisible();
