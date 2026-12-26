@@ -1960,7 +1960,6 @@ pub(crate) fn choose(
         };
         summary_options.push(SearchOption {
             kind: PlanKind::Economy,
-            opening: None,
             posture: Some(format!(
                 "jt:{kind_tag}:{best_name}{}",
                 if adopted { "*" } else { "=hard" }
