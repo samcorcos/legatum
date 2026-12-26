@@ -213,7 +213,7 @@ for (const size of SIZES) {
   }
 
   for (const size of SIZES) {
-    for (const scenario of [{ name: '2 empires', start: twoEmpires, rows: 2 }, { name: '8 empires', start: (p: Page) => startEightEmpires(p, 2), rows: 8 }]) {
+    for (const scenario of [{ name: '2 empires', start: twoEmpires, rows: 2, oneStepGoal: true }, { name: '8 empires', start: (p: Page) => startEightEmpires(p, 2), rows: 8, oneStepGoal: false }]) {
       test.describe(`ledger holdings, ${scenario.name} at ${size.width}x${size.height}`, () => {
         test.use({ viewport: size });
 
@@ -226,7 +226,14 @@ for (const size of SIZES) {
           const work = sheet.locator('.sl-row[data-row="GreatWork"]');
           await expect(work.locator('td.mine .sl-token')).toHaveCount(1);
           await expect(work.locator('td:not(.mine) .sl-socket')).toHaveCount(scenario.rows - 1);
-          await expect(sheet.locator('.sl-row[data-row="goal"] td.mine [role="progressbar"], .sl-row[data-row="held-goal"] td.mine [role="progressbar"]')).toBeVisible();
+          // One-step goals (Athens's Share the Learning in progressFixture) show plain words, never a 0/1 bar (#2428 / #3158).
+          const myGoalCell = sheet.locator('.sl-row[data-row="goal"] td.mine, .sl-row[data-row="held-goal"] td.mine');
+          if (scenario.oneStepGoal) {
+            await expect(myGoalCell.locator('.sl-public')).toHaveText('The Learning is not shared yet');
+            await expect(myGoalCell.locator('[role="progressbar"]')).toHaveCount(0);
+          } else {
+            await expect(myGoalCell.locator('[role="progressbar"]')).toBeVisible();
+          }
           await expect(sheet.locator('.sl-row.k-era .sl-token').first()).toBeVisible();
           await expect(sheet.locator('.sl-row.k-era .sl-socket').first()).toBeVisible();
           await expect(sheet).not.toContainText(/fastest|recommend|suggest/i);

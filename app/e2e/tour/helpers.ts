@@ -232,14 +232,45 @@ export async function openReport(page: Page) {
   await page.addLocatorHandler(page.getByTestId('peace-talks'),
     (talks) => talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined), { noWaitAfter: true });
   const report = page.getByRole('complementary', { name: 'Turn report' });
+  const talks = page.getByTestId('peace-talks');
+  const fightSkip = page.getByTestId('fight-strip').locator('.fight-strip-skip');
+  const dismissPeaceTalks = async () => {
+    if (!await talks.isVisible()) return false;
+    await talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined);
+    return true;
+  };
   await expect.poll(async () => {
+    // Modal peace talks hide the report from getByRole without blocking non-action reads, so addLocatorHandler alone cannot fire.
+    if (await dismissPeaceTalks()) return false;
+    // Live combat playback holds the turn's story and report back (#2097 Part 2); skip it so multi-fight turns open promptly.
+    if (await fightSkip.isVisible()) {
+      await fightSkip.click({ timeout: 2_000 }).catch(() => undefined);
+      return false;
+    }
+    if (await report.isVisible()) return true;
     const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
     // With no story up, the report opens from its button in This Turn.
     const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
-    if (await open.isVisible()) await open.click();
-    else if (await lastTurn.isVisible()) await lastTurn.click();
-    return report.isVisible();
-  }).toBe(true);
+    if (await open.isVisible()) await open.click({ timeout: 2_000 }).catch(() => undefined);
+    else if (await lastTurn.isVisible()) await lastTurn.click({ timeout: 2_000 }).catch(() => undefined);
+    return !await talks.isVisible() && await report.isVisible();
+  }, { timeout: 20_000 }).toBe(true);
+  // If an incoming Peace offer is pending on this turn, lazy-loaded PeaceTalks may finish mounting right after the report opens.
+  const hasIncomingPeace = await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum?.getState();
+    const v = s?.views?.[s.seat];
+    return !!v && !s.observer?.active && (v.diplomacy?.proposals ?? []).some((p) => p.to === v.team && (p.kind ?? 'Peace') === 'Peace');
+  });
+  if (hasIncomingPeace) {
+    for (let i = 0; i < 4; i++) {
+      if (await talks.waitFor({ state: 'visible', timeout: i === 0 ? 1_500 : 400 }).then(() => true, () => false)) {
+        await dismissPeaceTalks();
+      } else {
+        break;
+      }
+    }
+    await expect(report).toBeVisible();
+  }
   // Opening the report used to scroll the app root (.game was overflow:hidden), which shifted the whole HUD up
   // 78 px in the 21g shot at 1440x900. .game is overflow:clip now, so it can never scroll; this guards it.
   expect(await page.evaluate(() => [...document.querySelectorAll('.game')].map((el) => el.scrollTop))).toEqual([0]);
