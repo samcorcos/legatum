@@ -88,6 +88,7 @@ interface WasmGameClass {
   standard_setup(seed: string, f1: string, f2: string, n1: string, n2: string): string;
   load(json: string): WasmGame;
   client_call?(view: string, request: string): string;
+  lobby_call?(request: string): string;
   settlement_sites(view: string, unit: number, reserved: string): string;
   settlement_site(view: string, unit: number, q: number, r: number, reserved: string): string;
   site_blocker(view: string, q: number, r: number): string;
@@ -123,6 +124,13 @@ export function clientCall<T>(view: object, request: object): T | null {
     ?? (globalThis as { __legatumClientCall?: (view: string, request: string) => string }).__legatumClientCall;
   if (!call) return null;
   return JSON.parse(call(JSON.stringify(view), JSON.stringify(request))) as T;
+}
+/** Call shared Rust lobby rules (`crates/client::lobby`) via the loaded WASM or native engine. */
+export function lobbyCall<T>(request: object): T | null {
+  const call = loadedModule?.Game.lobby_call
+    ?? (globalThis as { __legatumLobbyCall?: (request: string) => string }).__legatumLobbyCall;
+  if (!call) return null;
+  return JSON.parse(call(JSON.stringify(request))) as T;
 }
 /**
  * The game engine: native code in the iPhone app (platform/nativeEngine.ts, so the game runs with Lockdown Mode on),

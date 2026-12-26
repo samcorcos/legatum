@@ -7,6 +7,7 @@ import { localGet, localSet } from './platform/storage';
 import { OWN_EVERYTHING, canPlay, empireCap, owned, type Owned } from './purchases';
 import { colorFactions } from './theme';
 import type { AiDifficulty, Faction, GameSetup, PlayerSetup } from './types';
+import { lobbyCall } from './wasmClient';
 
 /** Solo: you and AI empires. Host: other humans join online. */
 export type LobbyMode = 'solo' | 'host';
@@ -209,20 +210,25 @@ export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
   return { ...l, slots };
 }
 
-/** Add an AI seat on its own new team. */
-export function addSlot(l: Lobby): Lobby {
-  if (l.slots.length >= MAX_PLAYERS) return l;
-  const used = new Set(l.slots.map((s) => s.team));
-  let team = 0;
-  while (used.has(team) && team < MAX_PLAYERS - 1) team++;
-  return { ...l, slots: [...l.slots, ai(l.slots.length, team, levelOf(l))] };
+/** Apply a lobby edit through `crates/client::lobby` (`Game.lobby_call`), preserving web-only Training gating. */
+function applyLobbyChange(l: Lobby, change: object): Lobby {
+  const maskSearch = !trainingOffered() && Boolean(l.search);
+  const input = maskSearch ? { ...l, search: false } : l;
+  const page = lobbyCall<{ lobby: Lobby }>({ m: 'apply', lobby: input, change });
+  if (!page) throw new Error('Game engine unavailable');
+  return maskSearch ? { ...page.lobby, search: true } : page.lobby;
 }
 
+/** Add an AI seat on its own new team (`crates/client/src/lobby.rs::add_slot`). */
+export function addSlot(l: Lobby): Lobby {
+  if (l.slots.length >= MAX_PLAYERS) return l;
+  return applyLobbyChange(l, { m: 'add_slot' });
+}
+
+/** Remove or close a seat (`crates/client/src/lobby.rs::remove_slot`). */
 export function removeSlot(l: Lobby, i: number): Lobby {
-  if (i === 0 || l.slots.length <= MIN_SEATS) return l;
-  // Network reservations belong to stable slots. Never shift another player's slot ID.
-  if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
-  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
+  if (i <= 0 || i >= l.slots.length || l.slots.length <= MIN_SEATS) return l;
+  return applyLobbyChange(l, { m: 'remove_slot', seat: i });
 }
 
 /** Set the default difficulty and apply it to every AI seat. */
@@ -239,71 +245,21 @@ function recommendedSize(players: number): MapSizeId {
   return players <= MAP_SIZES.Small.max ? 'Small' : 'Standard';
 }
 
-/** An AI seat the player has changed from its defaults: a chosen faction or a name of their own. */
-function isCustomised(s: Slot): boolean {
-  return s.faction !== 'Random' || !isDefaultName(s.name);
-}
-
 /**
- * Choose a map size and snap the number of empires into its recommended range: trim to the
- * default when every AI seat still has its default name and Random faction. Otherwise trim to the
- * maximum, or, below the minimum, raise to the size's default count (a count already in range is left alone). Trimming takes default AI seats from the bottom, never a
- * human seat, a customised AI (named or with a chosen faction), or a seat whose removal would
- * leave fewer than two teams; if only those are left the count stays and `notes` warns.
- * Raising appends default AI seats (reopening a closed seat when all eight are used). In a
- * network room trimmed seats are closed rather than removed, so no seat's id shifts.
- * Afterwards the player may still go outside the range with the × and add-seat controls.
+ * Choose a map size and snap the number of empires into its recommended range (`crates/client/src/lobby.rs::set_map_size`).
  */
 export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
-  let next: Lobby = { ...l, mapSize: size };
-  const { min, max, default: target } = MAP_SIZES[size];
-  const aiSeats = l.slots.filter((s) => s.kind === 'ai');
-  const untouched = aiSeats.length > 0 && aiSeats.every((s) => !isCustomised(s));
-  const ceiling = untouched ? target : max;
-  while (activeCount(next) > ceiling) {
-    let cut = -1;
-    for (let i = next.slots.length - 1; i > 0; i--) {
-      const s = next.slots[i];
-      if (s.kind !== 'ai' || isCustomised(s)) continue;
-      const without = next.mode === 'host' ? setSlot(next, i, { kind: 'closed' }) : { ...next, slots: next.slots.filter((_, j) => j !== i) };
-      if (teams(without).length < 2) continue;
-      cut = i;
-      break;
-    }
-    if (cut < 0) break;
-    next = removeSeatForSize(next, cut);
-  }
-  if (activeCount(next) >= (untouched ? target : min)) return next;
-  while (activeCount(next) < target) {
-    if (next.slots.length < MAX_PLAYERS) next = addSlot(next);
-    else {
-      const closed = next.slots.findIndex((s) => s.kind === 'closed');
-      if (closed < 0) break;
-      next = setSlot(next, closed, { kind: 'ai', ...levelFields(levelOf(next)), name: defaultName('ai', closed), faction: 'Random' });
-    }
-  }
-  return next;
+  return applyLobbyChange(l, { m: 'set_map_size', size });
 }
 
 /**
- * Choose Standard or Blitz. Blitz sets the Small map and at most four empires; Standard puts the Standard map and its
- * default count back only if the player has not changed them since.
+ * Choose Standard or Blitz (`crates/client/src/lobby.rs::set_blitz`). Blitz sets the Small map and at most four
+ * empires; Standard puts the Standard map and its default count back only if the player has not changed them since.
  */
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
-  if (on) {
-    const next = setMapSize({ ...l, blitz: true }, 'Small');
-    return { ...next, blitzApplied: { mapSize: 'Small', empires: activeCount(next) } };
-  }
-  const { blitzApplied, ...rest } = l;
-  const unchanged = !!blitzApplied && l.mapSize === blitzApplied.mapSize && activeCount(l) === blitzApplied.empires;
-  const off: Lobby = { ...rest, blitz: false };
-  return unchanged ? setMapSize(off, 'Standard') : off;
-}
-
-function removeSeatForSize(l: Lobby, i: number): Lobby {
-  if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
-  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
+  const next = applyLobbyChange(l, { m: 'set_blitz', on });
+  return on ? next : { ...next, blitz: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

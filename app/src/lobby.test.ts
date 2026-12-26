@@ -21,6 +21,7 @@ import {
   problems,
   removeSlot,
   rememberDifficulty,
+  setBlitz,
   setDifficulty,
   setMapSize,
   setSlot,
@@ -456,6 +457,108 @@ describe('lobby', () => {
       const l = addSlot(setMapSize(newLobby('solo', '1'), 'Small'));
       expect(l.mapSize).toBe('Small');
       expect(notes(l)).toHaveLength(1);
+    });
+  });
+
+  describe('crates/client::lobby cutover: call counts, Training gating, and paywall parity', () => {
+    function spyLobbyCall() {
+      const g = globalThis as { __legatumLobbyCall?: (request: string) => string };
+      const orig = g.__legatumLobbyCall!;
+      expect(orig).toBeTypeOf('function');
+      const spy = vi.fn((request: string) => orig(request));
+      g.__legatumLobbyCall = spy;
+      return {
+        spy,
+        restore: () => { g.__legatumLobbyCall = orig; },
+      };
+    }
+
+    it('makes at most 1 lobby_call per edit and 0 on no-op guards', () => {
+      const { spy, restore } = spyLobbyCall();
+      try {
+        let l = newLobby('solo', '42');
+        expect(spy).toHaveBeenCalledTimes(0);
+
+        l = setMapSize(l, 'Small');
+        expect(spy).toHaveBeenCalledTimes(1);
+
+        l = setMapSize(l, 'Standard');
+        expect(spy).toHaveBeenCalledTimes(2);
+
+        l = setBlitz(l, true);
+        expect(spy).toHaveBeenCalledTimes(3);
+        // No-op toggle: already on Blitz -> 0 calls and same object reference.
+        const sameBlitz = setBlitz(l, true);
+        expect(sameBlitz).toBe(l);
+        expect(spy).toHaveBeenCalledTimes(3);
+
+        l = setBlitz(l, false);
+        expect(spy).toHaveBeenCalledTimes(4);
+        expect(l.blitz).toBe(false);
+        expect(setBlitz(l, false)).toBe(l);
+        expect(spy).toHaveBeenCalledTimes(4);
+
+        l = addSlot(l);
+        expect(spy).toHaveBeenCalledTimes(5);
+        l = addSlot(l);
+        expect(spy).toHaveBeenCalledTimes(6);
+        // Already at MAX_PLAYERS (8) -> 0 calls and same object reference.
+        expect(addSlot(l)).toBe(l);
+        expect(spy).toHaveBeenCalledTimes(6);
+
+        l = removeSlot(l, 7);
+        expect(spy).toHaveBeenCalledTimes(7);
+        // Protected seat 0 and out-of-bounds indices -> 0 calls and same reference.
+        expect(removeSlot(l, 0)).toBe(l);
+        expect(removeSlot(l, 99)).toBe(l);
+        expect(removeSlot(l, -1)).toBe(l);
+        expect(spy).toHaveBeenCalledTimes(7);
+
+        while (l.slots.length > 2) l = removeSlot(l, l.slots.length - 1);
+        const beforeMin = spy.mock.calls.length;
+        expect(removeSlot(l, 1)).toBe(l);
+        expect(spy).toHaveBeenCalledTimes(beforeMin);
+      } finally {
+        restore();
+      }
+    });
+
+    it('propagates Training (Hard + search) across setMapSize, setBlitz and reopened host seats only when the dev switch is on', () => {
+      researchProfile();
+      let solo = setDifficulty(newLobby('solo', '19'), 'Training');
+      const small = setMapSize(solo, 'Small');
+      const large = setMapSize(small, 'Large');
+      expect(large.slots.slice(1).every((s) => levelOf(s) === 'Training')).toBe(true);
+      expect(buildSetup(large).players.slice(1).every((p) => p.difficulty === 'Hard' && p.search === true)).toBe(true);
+
+      const blitzBack = setBlitz(setBlitz(solo, true), false);
+      expect(blitzBack.slots.slice(1).every((s) => levelOf(s) === 'Training')).toBe(true);
+
+      let host = setDifficulty(newLobby('host', '19'), 'Training');
+      host = setMapSize(setMapSize(setMapSize(host, 'Large'), 'Small'), 'Standard');
+      expect(host.slots[4].kind).toBe('ai');
+      expect(levelOf(host.slots[4])).toBe('Training');
+      expect(levelOf(host.slots[5])).toBe('Training');
+
+      // With the dev switch off, a stale lobby carrying search: true never grants search to newly added or reopened seats.
+      profile();
+      const stale = { ...newLobby('solo', '19'), search: true };
+      const grown = setMapSize(setMapSize(stale, 'Small'), 'Large');
+      expect(grown.search).toBe(true);
+      expect(grown.slots.slice(4).every((s) => !s.search)).toBe(true);
+      expect(buildSetup(grown).players.some((p) => p.search)).toBe(false);
+    });
+
+    it('keeps purchase empire-cap and paid-faction checks intact after Rust map-size and seat edits', () => {
+      profile();
+      const large = setMapSize(newLobby('solo', '7'), 'Large');
+      expect(large.slots).toHaveLength(8);
+      expect(problems(large, STARTERS_ONLY)).toEqual(['Choose up to 6 empires to start this game.']);
+      expect(problems(large, OWN_EVERYTHING)).toEqual([]);
+
+      const paid = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
+      expect(problems(paid, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose a starter faction or Random.']);
+      expect(problems(paid, OWN_EVERYTHING)).toEqual([]);
     });
   });
 });
