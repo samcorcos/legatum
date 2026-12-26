@@ -91,7 +91,7 @@ class CandidateRow:
     incumbent_won: float
     cand_won: float
     delta_win: float
-    disc_delta_win: float
+    disc_delta_win: float | None
     conf_delta_win: float | None
     t20_captured: float
     t20_retained: float
@@ -105,13 +105,20 @@ class CandidateRow:
     @property
     def has_min_g2_confirmation(self) -> bool:
         return (
-            self.conf_delta_win is not None
+            self.disc_delta_win is not None
+            and math.isfinite(self.disc_delta_win)
+            and self.conf_delta_win is not None
+            and math.isfinite(self.conf_delta_win)
             and self.conf_salts >= MIN_G2_CONF_SALTS
         )
 
     @property
     def is_tested_alternative(self) -> bool:
-        return self.op_kind != "continue" and self.op_took >= 1.0 - 1e-9
+        return (
+            self.op_kind != "continue"
+            and math.isfinite(self.op_took)
+            and self.op_took >= 1.0 - 1e-9
+        )
 
 
 @dataclass(frozen=True)
@@ -165,32 +172,68 @@ class ClusterCI:
     n_games: int
 
 
-def _parse_optional_float(raw: object) -> float | None:
+def _parse_optional_float(raw: object, label: str = "value") -> float | None:
     if raw is None:
         return None
     if isinstance(raw, (int, float)):
         v = float(raw)
-        return None if math.isnan(v) else v
+        if not math.isfinite(v):
+            raise ValueError(f"Non-finite {label}: {raw!r}")
+        return v
     s = str(raw).strip()
-    if not s or s.lower() in ("none", "null", "nan"):
+    if not s or s.lower() in ("none", "null"):
         return None
-    return float(s)
+    v = float(s)
+    if not math.isfinite(v):
+        raise ValueError(f"Non-finite {label}: {raw!r}")
+    return v
+
+
+def _parse_unit_rate(
+    raw: object,
+    label: str,
+    *,
+    allow_missing: bool,
+    default_if_missing: float,
+) -> float:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if allow_missing:
+            return default_if_missing
+        raise ValueError(
+            f"Missing required rate column {label!r} (pass --allow-incomplete for legacy exploratory data)"
+        )
+    v = float(raw) if isinstance(raw, (int, float)) else float(str(raw).strip())
+    if not math.isfinite(v) or v < -1e-9 or v > 1.0 + 1e-9:
+        raise ValueError(f"Invalid {label}={raw!r}: must be finite in [0.0, 1.0]")
+    return max(0.0, min(1.0, v))
 
 
 def _row_from_mapping(
-    mapping: dict[str, object], feature_names: Sequence[str]
+    mapping: dict[str, object],
+    feature_names: Sequence[str],
+    *,
+    allow_incomplete: bool = False,
 ) -> CandidateRow:
     feats = tuple(int(round(float(mapping[name]))) for name in feature_names)
     op_kind = str(mapping["op_kind"]).strip().lower()
     delta_win = float(mapping["delta_win"])
-    disc_raw = mapping.get("disc_delta_win")
-    disc_delta = float(disc_raw) if disc_raw not in (None, "") else delta_win
-    conf_delta = _parse_optional_float(mapping.get("conf_delta_win"))
-    finished_raw = mapping.get("finished_rate")
-    finished_rate = float(finished_raw) if finished_raw not in (None, "") else 1.0
-    took_raw = mapping.get("op_took")
+    if not math.isfinite(delta_win):
+        raise ValueError(f"Non-finite delta_win: {mapping['delta_win']!r}")
+    disc_delta = _parse_optional_float(mapping.get("disc_delta_win"), "disc_delta_win")
+    conf_delta = _parse_optional_float(mapping.get("conf_delta_win"), "conf_delta_win")
+    finished_rate = _parse_unit_rate(
+        mapping.get("finished_rate"),
+        "finished_rate",
+        allow_missing=allow_incomplete,
+        default_if_missing=1.0,
+    )
     default_took = 0.0 if op_kind == "continue" else 1.0
-    op_took = float(took_raw) if took_raw not in (None, "") else default_took
+    op_took = _parse_unit_rate(
+        mapping.get("op_took"),
+        "op_took",
+        allow_missing=allow_incomplete,
+        default_if_missing=default_took,
+    )
     return CandidateRow(
         game_id=str(mapping["game_id"]),
         map_seed=int(mapping.get("map_seed", 0)),
@@ -228,6 +271,10 @@ def validate_windows(
                 f"Window {w.window_key} must have exactly 1 'continue' row (found {n_cont})"
             )
         for c in w.candidates:
+            if not math.isfinite(c.finished_rate) or c.finished_rate < -1e-9 or c.finished_rate > 1.0 + 1e-9:
+                raise ValueError(f"Window {w.window_key} has invalid finished_rate={c.finished_rate!r}")
+            if not math.isfinite(c.op_took) or c.op_took < -1e-9 or c.op_took > 1.0 + 1e-9:
+                raise ValueError(f"Window {w.window_key} has invalid op_took={c.op_took!r}")
             if c.finished_rate < 1.0 - 1e-9:
                 incomplete_count += 1
                 min_finished = min(min_finished, c.finished_rate)
@@ -321,7 +368,9 @@ def load_dataset(
         if not feature_names:
             raise ValueError("No feature columns (f_*) found in JSONL input")
         for d in raw_dicts:
-            rows.append(_row_from_mapping(d, feature_names))
+            rows.append(
+                _row_from_mapping(d, feature_names, allow_incomplete=allow_incomplete)
+            )
     else:
         with p.open("r", encoding="utf-8", newline="") as fh:
             reader = csv.DictReader(fh)
@@ -333,7 +382,11 @@ def load_dataset(
             for record in reader:
                 if not record or not record.get("game_id"):
                     continue
-                rows.append(_row_from_mapping(record, feature_names))
+                rows.append(
+                    _row_from_mapping(
+                        record, feature_names, allow_incomplete=allow_incomplete
+                    )
+                )
 
     grouped: dict[tuple[str, int, int, int], list[CandidateRow]] = defaultdict(list)
     for row in rows:
@@ -527,9 +580,14 @@ def compute_g2_opportunity_ceiling(
             )
             best_disc = max(
                 alts,
-                key=lambda c: (c.disc_delta_win, c.op_kind, -c.target_id, -c.op_buy),
+                key=lambda c: (
+                    float(c.disc_delta_win),  # type: ignore[arg-type]
+                    c.op_kind,
+                    -c.target_id,
+                    -c.op_buy,
+                ),
             )
-            assert best_disc.conf_delta_win is not None
+            assert best_disc.disc_delta_win is not None and best_disc.conf_delta_win is not None
             pos_hit = (
                 1.0
                 if (
@@ -757,6 +815,8 @@ def _evaluate_window_predictions(
     lift_obs: list[tuple[str, float]] = []
     oracle_regret_obs: list[tuple[str, float]] = []
     oof_g2_hits: list[tuple[str, float]] = []
+    confirmed_lift_obs: list[tuple[str, float]] = []
+    paired_confirmed_regret_obs: list[tuple[str, float]] = []
 
     for w, weights_i32 in window_weights:
         cid = cluster_map[w.game_group]
@@ -792,6 +852,28 @@ def _evaluate_window_predictions(
             )
         )
 
+        # Paired confirmed regret on the exact same eligible split-salt windows & confirmation salts.
+        alts = w.alternatives
+        if alts and all(c.has_min_g2_confirmation for c in alts):
+            best_disc = max(
+                alts,
+                key=lambda c: (
+                    float(c.disc_delta_win),  # type: ignore[arg-type]
+                    c.op_kind,
+                    -c.target_id,
+                    -c.op_buy,
+                ),
+            )
+            assert best_disc.disc_delta_win is not None and best_disc.conf_delta_win is not None
+            oracle_conf = (
+                best_disc.conf_delta_win if best_disc.disc_delta_win > 0.0 else 0.0
+            )
+            chosen_conf = (
+                0.0 if chosen.op_kind == "continue" else float(chosen.conf_delta_win)  # type: ignore[arg-type]
+            )
+            confirmed_lift_obs.append((cid, chosen_conf))
+            paired_confirmed_regret_obs.append((cid, oracle_conf - chosen_conf))
+
     return {
         "pairwise_accuracy": correct_pairs / total_pairs if total_pairs > 0 else 0.0,
         "weighted_pairwise_accuracy": (
@@ -801,6 +883,10 @@ def _evaluate_window_predictions(
         "wr_lift": cluster_ci_95(lift_obs, n_boot=n_boot),
         "oracle_regret": cluster_ci_95(oracle_regret_obs, n_boot=n_boot),
         "oof_ranker_g2_hit_rate": cluster_ci_95(oof_g2_hits, n_boot=n_boot),
+        "confirmed_wr_lift": cluster_ci_95(confirmed_lift_obs, n_boot=n_boot),
+        "paired_confirmed_regret": cluster_ci_95(
+            paired_confirmed_regret_obs, n_boot=n_boot
+        ),
     }
 
 
@@ -857,6 +943,8 @@ def cross_validate_ranker(
         "weighted_pairwise_accuracy": metrics["weighted_pairwise_accuracy"],
         "n_pairs": metrics["n_pairs"],
         "held_out_wr_lift": metrics["wr_lift"],
+        "held_out_confirmed_wr_lift": metrics["confirmed_wr_lift"],
+        "held_out_paired_confirmed_regret": metrics["paired_confirmed_regret"],
         "held_out_oracle_regret": metrics["oracle_regret"],
         "oof_ranker_g2_hit_rate": metrics["oof_ranker_g2_hit_rate"],
     }
@@ -977,13 +1065,12 @@ def analyze_dataset(
         windows, full_w_i32, n_boot=n_boot, allow_incomplete=allow_incomplete
     )
 
-    held_out_lift: ClusterCI = cv["held_out_wr_lift"]  # type: ignore[assignment]
-    confirmed_lift_ci: ClusterCI = g2_all["confirmed_lift"]  # type: ignore[assignment]
+    paired_regret_ci: ClusterCI = cv["held_out_paired_confirmed_regret"]  # type: ignore[assignment]
 
     confirmed_regret: float | None = None
     neural_warranted: bool | None = None
-    if g2_all["has_split_salt_confirmation"]:
-        confirmed_regret = max(0.0, confirmed_lift_ci.estimate - held_out_lift.estimate)
+    if g2_all["has_split_salt_confirmation"] and paired_regret_ci.n_windows > 0:
+        confirmed_regret = max(0.0, paired_regret_ci.estimate)
         if confirmed_regret >= NEURAL_REGRET_THRESHOLD:
             neural_warranted = True
 

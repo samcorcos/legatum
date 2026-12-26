@@ -868,6 +868,196 @@ class TestFitOpRanker(unittest.TestCase):
             report["g2"]["all"]["naive_hit_rate"].estimate, 4.0 / 6.0, places=6
         )
 
+    def test_paired_confirmed_regret_matches_eligible_windows_and_confirmation_salts(
+        self,
+    ) -> None:
+        # Case 1 (ChatGPT counterexample): each game has 2 windows:
+        # - turn 40 has a tested strike (+0.50 in both halves) that the OOF ranker always picks;
+        # - turn 80 has only a refused alternative (op_took=0.0).
+        # Unconditional CV lift is 0.25, while G2 ceiling on eligible windows is 0.50,
+        # yet paired confirmed regret on the SAME eligible windows & confirmation salts is 0.00!
+        feature_names = ["f_op_is_strike", "f_signal"]
+        windows: list[fpr.OpportunityWindow] = []
+        for g in range(8):
+            c40 = _make_row(
+                game_id=f"p_{g}",
+                map_seed=11000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(0, 0),
+                incumbent_won=0.25,
+                cand_won=0.25,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            s40 = _make_row(
+                game_id=f"p_{g}",
+                map_seed=11000 + g,
+                turn=40,
+                seat=0,
+                op_kind="strike",
+                target_id=1,
+                features=(1000, 1000),
+                incumbent_won=0.25,
+                cand_won=0.75,
+                disc_delta_win=0.50,
+                conf_delta_win=0.50,
+                salts=4,
+            )
+            windows.append(fpr.OpportunityWindow(f"p_{g}", 11000 + g, 40, 0, (c40, s40)))
+
+            c80 = _make_row(
+                game_id=f"p_{g}",
+                map_seed=11000 + g,
+                turn=80,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(0, 0),
+                incumbent_won=0.25,
+                cand_won=0.25,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            s80_ref = _make_row(
+                game_id=f"p_{g}",
+                map_seed=11000 + g,
+                turn=80,
+                seat=0,
+                op_kind="strike",
+                target_id=2,
+                features=(1000, 1000),
+                incumbent_won=0.25,
+                cand_won=0.75,
+                disc_delta_win=0.50,
+                conf_delta_win=0.50,
+                salts=4,
+                op_took=0.0,
+            )
+            windows.append(fpr.OpportunityWindow(f"p_{g}", 11000 + g, 80, 0, (c80, s80_ref)))
+
+        report = fpr.analyze_dataset(feature_names, windows, n_folds=4, l2=1.0, n_boot=200)
+        self.assertAlmostEqual(report["g2"]["all"]["confirmed_lift"].estimate, 0.50, places=6)
+        self.assertAlmostEqual(report["cv"]["held_out_wr_lift"].estimate, 0.25, places=6)
+        self.assertAlmostEqual(
+            report["cv"]["held_out_confirmed_wr_lift"].estimate, 0.50, places=6
+        )
+        self.assertAlmostEqual(report["remaining_confirmed_regret"], 0.0, places=6)
+        self.assertIsNone(report["neural_challenger_warranted"])
+
+        # Case 2: differing salt halves (disc=+0.50, conf=+0.10 -> delta_win=+0.30).
+        # Perfect OOF ranker must have 0.00 paired confirmed regret on confirmation salts!
+        diff_windows: list[fpr.OpportunityWindow] = []
+        for g in range(8):
+            c0 = _make_row(
+                game_id=f"d_{g}",
+                map_seed=12000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(0, 0),
+                incumbent_won=0.20,
+                cand_won=0.20,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            s0 = _make_row(
+                game_id=f"d_{g}",
+                map_seed=12000 + g,
+                turn=40,
+                seat=0,
+                op_kind="strike",
+                target_id=1,
+                features=(1000, 1000),
+                incumbent_won=0.20,
+                cand_won=0.50,
+                disc_delta_win=0.50,
+                conf_delta_win=0.10,
+                salts=4,
+            )
+            diff_windows.append(fpr.OpportunityWindow(f"d_{g}", 12000 + g, 40, 0, (c0, s0)))
+
+        rep_diff = fpr.analyze_dataset(
+            feature_names, diff_windows, n_folds=4, l2=1.0, n_boot=200
+        )
+        self.assertAlmostEqual(
+            rep_diff["cv"]["held_out_confirmed_wr_lift"].estimate, 0.10, places=6
+        )
+        self.assertAlmostEqual(rep_diff["remaining_confirmed_regret"], 0.0, places=6)
+        self.assertIsNone(rep_diff["neural_challenger_warranted"])
+
+    def test_strict_csv_rejects_blank_discovery_missing_rates_and_nan(self) -> None:
+        base_header = [
+            "game_id",
+            "map_seed",
+            "source_kind",
+            "turn",
+            "seat",
+            "faction",
+            "op_kind",
+            "target_id",
+            "op_buy",
+            "salts",
+            "f_op_is_strike",
+            "incumbent_won",
+            "cand_won",
+            "delta_win",
+            "disc_delta_win",
+            "conf_delta_win",
+            "finished_rate",
+            "t20_captured",
+            "t20_retained",
+            "op_took",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            # Blank disc_delta_win + positive conf_delta_win must NEVER confirm G2.
+            p_nodisc = Path(tmp) / "nodisc.csv"
+            with p_nodisc.open("w", encoding="utf-8", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(base_header)
+                for g in range(4):
+                    w.writerow(
+                        [f"g{g}", 10 + g, "selfplay", 40, 0, "Rome", "continue", -1, 0, 4, 0, 0.2, 0.2, 0.0, "", 0.0, 1.0, 0.0, 0.0, 0.0]
+                    )
+                    w.writerow(
+                        [f"g{g}", 10 + g, "selfplay", 40, 0, "Rome", "strike", 1, 0, 4, 1000, 0.2, 0.7, 0.5, "", 0.5, 1.0, 0.0, 0.0, 1.0]
+                    )
+            _, wins_nd = fpr.load_dataset(p_nodisc)
+            g2_nd = fpr.compute_g2_opportunity_ceiling(wins_nd, n_boot=100)
+            self.assertFalse(g2_nd["has_split_salt_confirmation"])
+            self.assertIsNone(g2_nd["g2_go_met"])
+
+            # Missing finished_rate / op_took rejected by default, allowed with --allow-incomplete.
+            p_miss = Path(tmp) / "miss.csv"
+            with p_miss.open("w", encoding="utf-8", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(base_header)
+                w.writerow(["g0", 10, "selfplay", 40, 0, "Rome", "continue", -1, 0, 4, 0, 0.2, 0.2, 0.0, 0.0, 0.0, "", 0.0, 0.0, ""])
+                w.writerow(["g0", 10, "selfplay", 40, 0, "Rome", "strike", 1, 0, 4, 1000, 0.2, 0.7, 0.5, 0.5, 0.5, "", 0.0, 0.0, ""])
+            with self.assertRaises(ValueError):
+                fpr.load_dataset(p_miss)
+            _, wins_legacy = fpr.load_dataset(p_miss, allow_incomplete=True)
+            self.assertEqual(len(wins_legacy), 1)
+
+            # NaN in finished_rate, op_took, or disc_delta_win always rejected.
+            for idx, (disc_v, fin_v, took_v) in enumerate(
+                [("nan", "1.0", "1.0"), ("0.5", "nan", "1.0"), ("0.5", "1.0", "nan"), ("0.5", "1.2", "1.0")]
+            ):
+                p_nan = Path(tmp) / f"nan_{idx}.csv"
+                with p_nan.open("w", encoding="utf-8", newline="") as fh:
+                    w = csv.writer(fh)
+                    w.writerow(base_header)
+                    w.writerow(["g0", 10, "selfplay", 40, 0, "Rome", "continue", -1, 0, 4, 0, 0.2, 0.2, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+                    w.writerow(["g0", 10, "selfplay", 40, 0, "Rome", "strike", 1, 0, 4, 1000, 0.2, 0.7, 0.5, disc_v, 0.5, fin_v, 0.0, 0.0, took_v])
+                with self.assertRaises(ValueError):
+                    fpr.load_dataset(p_nan)
+
 
 if __name__ == "__main__":
     unittest.main()
