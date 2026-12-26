@@ -534,6 +534,23 @@ class TrainOpRankerTests(unittest.TestCase):
             [("bias", 2_147_483_647), ("f_op_is_expand", 2_147_483_647), ("f_expand_turn_phase", 2_147_483_647)],
         )
 
+        # 8. Shared intercept winner parity (Continue vs Expand with bias=10, w[2]=-5):
+        # Continue scores 10, Expand scores 5 -> Continue wins (matching Rust & fit_op_ranker.py).
+        f_cont = [0] * n
+        f_exp = [0] * n
+        f_exp[2] = 1000
+        w8 = [0] * n
+        w8[2] = -5
+        sc_cont, tc_cont = eval_vec(f_cont, w8, bias=10)
+        sc_exp, tc_exp = eval_vec(f_exp, w8, bias=10)
+        self.assertEqual(sc_cont, 10)
+        self.assertEqual(tc_cont, [("bias", 10)])
+        self.assertEqual(sc_exp, 5)
+        self.assertEqual(tc_exp, [("bias", 10), ("f_op_is_expand", -5)])
+        self.assertGreater(sc_cont, sc_exp)
+        chosen_idx = max([0, 1], key=lambda i: ([sc_cont, sc_exp][i], -i))
+        self.assertEqual(chosen_idx, 0)  # Continue wins over Expand
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -291,7 +291,11 @@ impl Default for OpFamilyWeights {
     }
 }
 
-/// Readable `i32` additive weights for all three non-baseline operation families.
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
+/// Readable `i32` additive weights for all operation families, plus optional shared `continue_bias`.
 ///
 /// `OpRankerWeights::BUILTIN == OpRankerWeights::ZERO` (the shipped default) is a complete no-op
 /// (`Continue` always wins), preserving 100% bit-identical shipped Hard behavior until fitted
@@ -299,6 +303,12 @@ impl Default for OpFamilyWeights {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpRankerWeights {
     pub score_unit: ScoreUnit,
+    /// Shared intercept applied to `Continue` (all-zero feature vector), matching Python
+    /// `train_op_ranker_nn.py::eval_readable_i64` and `fit_op_ranker.py::score_candidate_i32`.
+    /// Defaults to `0` for per-family JSON where `strike`/`defend`/`expand` biases are offsets
+    /// relative to `Continue`.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub continue_bias: i32,
     pub strike: OpFamilyWeights,
     pub defend: OpFamilyWeights,
     pub expand: OpFamilyWeights,
@@ -314,6 +324,7 @@ impl OpRankerWeights {
     /// Disabled / zero-weight ranker (guarantees zero shipped Hard drift).
     pub const ZERO: Self = Self {
         score_unit: ScoreUnit::BasisPoints,
+        continue_bias: 0,
         strike: OpFamilyWeights::ZERO,
         defend: OpFamilyWeights::ZERO,
         expand: OpFamilyWeights::ZERO,
@@ -337,8 +348,9 @@ impl OpRankerWeights {
         Self::from_shared_weights_with_bias_and_unit(0, weights, score_unit)
     }
 
-    /// Construct per-family weights with a shared intercept `bias` and explicit [`ScoreUnit`]
-    /// from a shared 23-element fixed-point vector.
+    /// Construct weights with a shared intercept `bias` applied uniformly to every candidate
+    /// (including `Continue`, matching Python `eval_readable_i64` / `score_candidate_i32`) and
+    /// an explicit [`ScoreUnit`] from a shared 23-element fixed-point vector.
     pub const fn from_shared_weights_with_bias_and_unit(
         bias: i32,
         weights: [i32; NUM_FEATURES],
@@ -347,6 +359,7 @@ impl OpRankerWeights {
         let fw = OpFamilyWeights::new(bias, weights);
         Self {
             score_unit,
+            continue_bias: bias,
             strike: fw,
             defend: fw,
             expand: fw,
@@ -354,7 +367,10 @@ impl OpRankerWeights {
     }
 
     pub fn is_zero(&self) -> bool {
-        self.strike.is_zero() && self.defend.is_zero() && self.expand.is_zero()
+        self.continue_bias == 0
+            && self.strike.is_zero()
+            && self.defend.is_zero()
+            && self.expand.is_zero()
     }
 
     pub fn family_weights(&self, family: RankerOpFamily) -> Option<&OpFamilyWeights> {
@@ -397,6 +413,7 @@ impl OpRankerWeights {
                 "score_unit",
                 "feature_names",
                 "feat_scale",
+                "continue_bias",
                 "strike",
                 "defend",
                 "expand",
@@ -424,6 +441,10 @@ impl OpRankerWeights {
                     );
                 }
             };
+            let continue_bias = match obj.get("continue_bias") {
+                Some(v) => parse_exact_i32(v, "continue_bias")?,
+                None => 0,
+            };
             let strike = match obj.get("strike") {
                 Some(v) => parse_family_weights(v, "strike")?,
                 None => OpFamilyWeights::ZERO,
@@ -438,6 +459,7 @@ impl OpRankerWeights {
             };
             return Ok(Self {
                 score_unit,
+                continue_bias,
                 strike,
                 defend,
                 expand,
@@ -1088,6 +1110,14 @@ pub fn score_candidate(
     features: &[i32; NUM_FEATURES],
     weights: &OpRankerWeights,
 ) -> (i64, Vec<(&'static str, i64)>) {
+    if matches!(kind, RankerOpFamily::Continue) {
+        let bias = i64::from(weights.continue_bias);
+        return if bias != 0 {
+            (bias, vec![("bias", bias)])
+        } else {
+            (0, Vec::new())
+        };
+    }
     let Some(fw) = weights.family_weights(kind) else {
         return (0, Vec::new());
     };
@@ -1217,8 +1247,9 @@ pub(crate) fn choose_ranked_operation_detailed(
     }
 
     let ranked = rank_candidates(view, config.enum_cfg, &config.weights);
+    let continue_score = i64::from(config.weights.continue_bias);
     let mut best_idx = 0usize;
-    let mut best_score = 0i64;
+    let mut best_score = continue_score;
 
     for (idx, cand) in ranked.iter().enumerate() {
         if matches!(cand.spec, CandidateSpec::Continue) {
@@ -1233,7 +1264,8 @@ pub(crate) fn choose_ranked_operation_detailed(
         }
     }
 
-    if best_idx == 0 || best_score <= 0 || best_score < config.min_margin {
+    let advantage = i128::from(best_score) - i128::from(continue_score);
+    if best_idx == 0 || advantage <= 0 || advantage < i128::from(config.min_margin) {
         return (None, ranked);
     }
 
@@ -1553,9 +1585,15 @@ mod tests {
                 ScoreUnit::BasisPoints
             )
         );
+        assert_eq!(parsed_with_bias.continue_bias, -17);
         assert_eq!(parsed_with_bias.strike.bias, -17);
         assert_eq!(parsed_with_bias.defend.bias, -17);
         assert_eq!(parsed_with_bias.expand.bias, -17);
+        let rt_bias_json = serde_json::to_string(&parsed_with_bias).unwrap();
+        assert_eq!(
+            OpRankerWeights::from_json(&rt_bias_json).unwrap(),
+            parsed_with_bias
+        );
 
         // Boundary top-level `bias = i32::MAX` parses cleanly and reproduces exact 6_442_450_941.
         let mut bw = [0i32; NUM_FEATURES];
@@ -2110,6 +2148,138 @@ mod tests {
                 .as_deref()
                 .is_some_and(|g| g.starts_with("below_margin") && g.contains("10")),
             "expected below_margin threshold explanation in gate: {expand_row:?}"
+        );
+    }
+
+    #[test]
+    fn shared_bias_scores_continue_consistently_with_python_and_preserves_winner() {
+        let state = advance_game(9001, 6, 15);
+        let pid = PlayerId(0);
+        let view = player_view(&state, pid);
+        let names_json = serde_json::to_string(&FEATURE_NAMES).unwrap();
+
+        // Case 1 (ChatGPT exact repro): safe position with Continue + Expand, min_margin = 0,
+        // canonical readable JSON with bias = 10, w[2] = -5, all other weights 0.
+        // Both Python (`eval_readable_i64` / `score_candidate_i32`) and Rust score
+        // Continue = 10, Expand = 5, and BOTH pick Continue (never Expand).
+        let mut w_neg = [0i32; NUM_FEATURES];
+        w_neg[2] = -5;
+        let json_neg = format!(
+            r#"{{"feat_scale":1000,"bias":10,"feature_names":{names_json},"weights":{}}}"#,
+            serde_json::to_string(&w_neg).unwrap()
+        );
+        let weights_neg = OpRankerWeights::from_json(&json_neg).unwrap();
+        assert_eq!(weights_neg.continue_bias, 10);
+        let (cont_s, cont_t) =
+            score_candidate(RankerOpFamily::Continue, &[0; NUM_FEATURES], &weights_neg);
+        assert_eq!(cont_s, 10);
+        assert_eq!(cont_t, vec![("bias", 10)]);
+
+        let ranked_neg = rank_candidates(&view, EnumConfig::default(), &weights_neg);
+        assert_eq!(ranked_neg[0].spec, CandidateSpec::Continue);
+        assert_eq!(ranked_neg[0].score, 10);
+        let exp_neg = ranked_neg
+            .iter()
+            .find(|c| matches!(c.spec, CandidateSpec::Expand))
+            .expect("Expand candidate");
+        assert_eq!(exp_neg.score, 5);
+        assert_eq!(exp_neg.terms, vec![("bias", 10), ("f_op_is_expand", -5)]);
+
+        let mut brain_neg =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights_neg, 0);
+        let (_, trace_neg) = brain_neg.order_diagnosis(&view);
+        assert_eq!(
+            brain_neg
+                .opponent_memory()
+                .and_then(|m| m.campaigns.operation),
+            None,
+            "shared bias=10 with w[2]=-5 must keep Continue (10 > 5), never commit Expand"
+        );
+        let cont_row = trace_neg
+            .decisions
+            .iter()
+            .find(|d| d.domain == "op_ranker" && d.option.starts_with("Continue"))
+            .expect("Continue trace row");
+        assert_eq!(cont_row.outcome, "executed");
+        assert_eq!(cont_row.score, Some(10));
+        assert_eq!(cont_row.winner_score, Some(10));
+
+        // Case 2: bias = 10, w[2] = +5, min_margin = 5 -> Expand (15) - Continue (10) = 5 >= 5 -> Expand wins.
+        let mut w_pass = [0i32; NUM_FEATURES];
+        w_pass[2] = 5;
+        let json_pass = format!(
+            r#"{{"feat_scale":1000,"bias":10,"feature_names":{names_json},"weights":{}}}"#,
+            serde_json::to_string(&w_pass).unwrap()
+        );
+        let weights_pass = OpRankerWeights::from_json(&json_pass).unwrap();
+        let mut brain_pass =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights_pass, 5);
+        let (_, trace_pass) = brain_pass.order_diagnosis(&view);
+        let op_pass = brain_pass
+            .opponent_memory()
+            .and_then(|m| m.campaigns.operation)
+            .expect("Expand (15) must beat Continue (10) at min_margin = 5");
+        assert_eq!(
+            op_pass.kind,
+            OperationKind::Pin {
+                plan: PlanKind::Economy
+            }
+        );
+        assert_eq!(op_pass.ranker_attribution.as_ref().unwrap().score, 15);
+        let exp_pass_row = trace_pass
+            .decisions
+            .iter()
+            .find(|d| d.domain == "op_ranker" && d.option.starts_with("Expand"))
+            .expect("Expand row");
+        assert_eq!(exp_pass_row.outcome, "executed");
+        assert_eq!(exp_pass_row.score, Some(15));
+        assert_eq!(exp_pass_row.winner_score, Some(15));
+
+        // Case 3: bias = 10, w[2] = +4, min_margin = 5 -> Expand (14) - Continue (10) = 4 < 5
+        // -> below_margin, picks Continue with winner_score = Some(10).
+        let mut w_below = [0i32; NUM_FEATURES];
+        w_below[2] = 4;
+        let json_below = format!(
+            r#"{{"feat_scale":1000,"bias":10,"feature_names":{names_json},"weights":{}}}"#,
+            serde_json::to_string(&w_below).unwrap()
+        );
+        let weights_below = OpRankerWeights::from_json(&json_below).unwrap();
+        let mut brain_below =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights_below, 5);
+        let (_, trace_below) = brain_below.order_diagnosis(&view);
+        assert_eq!(
+            brain_below
+                .opponent_memory()
+                .and_then(|m| m.campaigns.operation),
+            None,
+            "Expand (14) - Continue (10) = 4 < min_margin 5 must keep Continue"
+        );
+        let cont_below = trace_below
+            .decisions
+            .iter()
+            .find(|d| d.domain == "op_ranker" && d.option.starts_with("Continue"))
+            .expect("Continue row");
+        assert_eq!(cont_below.outcome, "executed");
+        assert_eq!(cont_below.score, Some(10));
+        assert_eq!(cont_below.winner_score, Some(10));
+        assert_eq!(cont_below.runner_up_score, Some(14));
+        let exp_below = trace_below
+            .decisions
+            .iter()
+            .find(|d| d.domain == "op_ranker" && d.option.starts_with("Expand"))
+            .expect("Expand row");
+        assert_eq!(exp_below.outcome, "refused");
+        assert_eq!(exp_below.score, Some(14));
+        assert_eq!(exp_below.winner_score, Some(10));
+        assert!(
+            exp_below
+                .gate
+                .as_deref()
+                .is_some_and(|g| g.starts_with("below_margin") && g.contains("5")),
+            "expected below_margin gate: {exp_below:?}"
         );
     }
 

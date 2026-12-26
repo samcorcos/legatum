@@ -1527,6 +1527,48 @@ class TestFitOpRanker(unittest.TestCase):
             fpr.score_candidate_i32(f7, w7, bias=2_147_483_647), 6_442_450_941
         )
 
+        # 8. Shared intercept winner parity (Continue vs Expand with bias=10, w[2]=-5):
+        # Continue scores 10, Expand scores 5 -> Continue wins (matching Rust & train_op_ranker_nn.py).
+        w8 = [0] * n
+        w8[2] = -5
+        f_cont = tuple([0] * n)
+        f_exp_list = [0] * n
+        f_exp_list[2] = 1000
+        f_exp = tuple(f_exp_list)
+        self.assertEqual(fpr.score_candidate_i32(f_cont, w8, bias=10), 10)
+        self.assertEqual(fpr.score_candidate_i32(f_exp, w8, bias=10), 5)
+        win = fpr.OpportunityWindow(
+            "bias_parity",
+            1,
+            20,
+            0,
+            (
+                _make_row(
+                    game_id="bias_parity",
+                    map_seed=1,
+                    turn=20,
+                    seat=0,
+                    op_kind="continue",
+                    target_id=-1,
+                    features=f_cont,
+                    incumbent_won=0.5,
+                    cand_won=0.5,
+                ),
+                _make_row(
+                    game_id="bias_parity",
+                    map_seed=1,
+                    turn=20,
+                    seat=0,
+                    op_kind="expand",
+                    target_id=-1,
+                    features=f_exp,
+                    incumbent_won=0.5,
+                    cand_won=0.5,
+                ),
+            ),
+        )
+        self.assertEqual(fpr.select_candidate_i32(win, w8, bias=10).op_kind, "continue")
+
 
 if __name__ == "__main__":
     unittest.main()

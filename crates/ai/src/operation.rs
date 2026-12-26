@@ -276,14 +276,16 @@ impl Planner<'_> {
                 .filter(|(idx, cand)| Some(*idx) != selected_idx && !is_vetoed(&cand.spec))
                 .map(|(_, cand)| cand.score)
                 .max();
+            let continue_score = i64::from(cfg.weights.continue_bias);
             for (idx, cand) in ranked.iter().enumerate() {
                 let is_selected = selected_idx == Some(idx);
                 let vetoed = is_vetoed(&cand.spec);
+                let advantage = i128::from(cand.score) - i128::from(continue_score);
                 let below_margin = !is_selected
                     && !vetoed
                     && !matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue)
-                    && cand.score > 0
-                    && cand.score < cfg.min_margin;
+                    && advantage > 0
+                    && advantage < i128::from(cfg.min_margin);
                 let outcome = if is_selected {
                     "selected"
                 } else if vetoed || below_margin {
@@ -296,12 +298,18 @@ impl Planner<'_> {
                 if vetoed {
                     row.gate = Some("home_endangered".into());
                 } else if below_margin {
-                    row.gate = Some(format!(
-                        "below_margin: score {:+} < min_margin {} {}",
-                        cand.score,
-                        cfg.min_margin,
-                        cfg.weights.score_unit.label()
-                    ));
+                    let unit = cfg.weights.score_unit.label();
+                    row.gate = Some(if continue_score == 0 {
+                        format!(
+                            "below_margin: score {:+} < min_margin {} {}",
+                            cand.score, cfg.min_margin, unit
+                        )
+                    } else {
+                        format!(
+                            "below_margin: margin {:+} (score {:+} - continue {:+}) < min_margin {} {}",
+                            advantage, cand.score, continue_score, cfg.min_margin, unit
+                        )
+                    });
                 }
                 if is_selected {
                     row.selected_op = chosen.as_ref().map(|(_, op)| op.kind.clone());

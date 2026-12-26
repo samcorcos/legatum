@@ -953,13 +953,14 @@ def select_candidate_i32(
     window: OpportunityWindow,
     weights_i32: Sequence[int],
     *,
+    bias: int = 0,
     allow_incomplete: bool = False,
 ) -> CandidateRow:
     """Select the highest-scoring tested candidate in a window (ties prefer incumbent `continue`)."""
     best = window.continue_row
-    best_score = score_candidate_i32(best.features, weights_i32)
+    best_score = score_candidate_i32(best.features, weights_i32, bias=bias)
     for c in window.alternatives_for(allow_incomplete=allow_incomplete):
-        s = score_candidate_i32(c.features, weights_i32)
+        s = score_candidate_i32(c.features, weights_i32, bias=bias)
         if s > best_score:
             best = c
             best_score = s
