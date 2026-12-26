@@ -1,20 +1,26 @@
 // Screen tour, diplomacy, treaties, war declarations and alarms. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/diplomacy-war`. Shots land in test-results/screen-tour/<size>/diplomacy-war/.
+import { mkdir, writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import type { Page } from '@playwright/test';
 import { test, expect, soloContext } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
+import { capitalsFixture } from '../../src/test/capitalsFixture';
+import { createState, makeStandardSetup, meetAll } from '../../src/test/fixtureEngine';
 import { wallsFixture } from '../../src/test/wallsFixture';
-import { callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../../src/test/allianceFixture';
+import { allianceCoreSave, callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../../src/test/allianceFixture';
 import { TECHS } from '../../src/data';
+import { distance, neighbors } from '../../src/hex';
 import { diplomacyCoreSave, diplomacyState } from '../../src/test/diplomacyFixture';
-import { WAR_PROMPT, warPromptCoreSave } from '../../src/test/warPromptFixture';
+import { PURSUIT, WAR_PROMPT, warPromptCoreSave } from '../../src/test/warPromptFixture';
 import { warDeclaredCoreSave } from '../../src/test/warDeclaredFixture';
 import { ALARM_EVENTS, ALARM_TURN, alarmCoreSave } from '../../src/test/alarmFixture';
 import { alarmsForTurn } from '../../src/celebrate/alarms';
 import { contextFromViews, formatEvents } from '../../src/format';
-import { SIZES, centred, dismissCelebrations, hexPoint, loadFixture, meetEveryone, openReport, primaries, selectThing, shot, type GameWindow } from './helpers';
+import type { Event } from '../../src/types';
+import { SIZES, centred, dismissCelebrations, hexPoint, loadFixture, meetEveryone, openReport, primaries, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -402,5 +408,215 @@ for (const size of [...SIZES, { name: '390x844', width: 390, height: 844 }]) tes
     await expect(settled.getByRole('button', { name: /^Join/ })).toHaveCount(0);
     await settled.scrollIntoViewIfNeeded();
     await shot(page, size as (typeof SIZES)[number], '17c-settled-call');
+  });
+});
+
+for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold gifts ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+
+  function peaceProposalSave() {
+    const save = JSON.parse(allianceCoreSave());
+    const relation = save.diplomacy.relations.find((r: { a: number; b: number }) => r.a === 0 && r.b === 1);
+    save.diplomacy.proposals = [{ id: 7, kind: 'Peace', from: 1, to: 0, proposer: 1,
+      created_turn: 50, respond_by: 52, relation_version: relation.version, consents: [1] }];
+    save.diplomacy.next_proposal_id = 8;
+    return save;
+  }
+
+  test('all offer actions remain readable before and during hover', async ({ page }) => {
+    await loadFixture(page, JSON.stringify(peaceProposalSave()), 50);
+    const card = page.getByTestId('peace-talks');
+    const refuse = card.getByRole('button', { name: 'Refuse, fight on', exact: true });
+    const later = card.getByRole('button', { name: 'Decide later', exact: true });
+    const lightInk = await later.evaluate(el => getComputedStyle(el).color);
+    for (const label of ['Accept Peace', 'Refuse, fight on', 'Decide later']) {
+      const button = card.getByRole('button', { name: label, exact: true });
+      await expect(button).toBeVisible();
+      for (const hover of [false, true]) {
+        if (hover) await button.hover(); else await page.mouse.move(4, 4);
+        await expect(refuse).toHaveCSS('color', lightInk);
+        const box = (await button.boundingBox())!;
+        const fg = await button.evaluate(el => {
+          const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+          const ctx = canvas.getContext('2d')!; ctx.fillStyle = getComputedStyle(el).color;
+          ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        });
+        const png = await page.screenshot();
+        const bg = await sharp(png).extract({ left: Math.floor(box.x + 10), top: Math.floor(box.y + box.height / 2), width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+        const luminance = (c: number[]) => c.reduce((sum, v, i) => {
+          const s = v / 255; return sum + (s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4) * [.2126, .7152, .0722][i];
+        }, 0);
+        const a = luminance(fg), b = luminance([...bg]);
+        expect((Math.max(a, b) + .05) / (Math.min(a, b) + .05), `${label} ${hover ? 'hover' : 'default'} contrast`).toBeGreaterThanOrEqual(4.5);
+        await shot(page, size, `${label.toLowerCase().replaceAll(/[^a-z]+/g, '-')}-${hover ? 'hover' : 'default'}`);
+      }
+    }
+  });
+
+  test('Return defers; deliberate keyboard selection can still accept', async ({ page }) => {
+    await loadFixture(page, JSON.stringify(peaceProposalSave()), 50);
+    const card = page.getByTestId('peace-talks');
+    await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
+    await page.mouse.move(4, 4);
+    await shot(page, size, 'initial-safe-focus');
+    await page.keyboard.press('Enter');
+    await expect(card).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].filter((o) => o.type === 'RespondToProposal');
+    })).toEqual([]);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
+    await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Accept Peace' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(card).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].filter((o) => o.type === 'RespondToProposal');
+    })).toEqual([{ type: 'RespondToProposal', proposal: 7, accept: true }]);
+  });
+
+  test('Peace names the allied war that continues', async ({ page }) => {
+    const save = peaceProposalSave();
+    save.players[1].name = 'Byzantium'; save.players[1].faction = 'Byzantium';
+    save.players[2].name = 'Sparta'; save.players[2].faction = 'Sparta';
+    await loadFixture(page, JSON.stringify(save), 50);
+    const card = page.getByTestId('peace-talks');
+    await expect(card).toContainText('Your war with Sparta continues.');
+    await expect(card.getByRole('button', { name: 'Accept Peace' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Refuse, fight on' })).toBeVisible();
+    const layout = await card.evaluate((el) => {
+      const buttons = [...el.querySelectorAll<HTMLButtonElement>('.pt-actions button')];
+      return { buttons: buttons.map((b) => ({ height: b.getBoundingClientRect().height, line: parseFloat(getComputedStyle(b).lineHeight) })),
+        lastRowBottom: buttons.at(-1)?.getBoundingClientRect().bottom ?? 0, viewport: innerHeight };
+    });
+    expect(layout.buttons).toHaveLength(3);
+    for (const button of layout.buttons) expect(button.height).toBeLessThan(button.line * 2 + 20);
+    expect(layout.lastRowBottom).toBeLessThanOrEqual(layout.viewport);
+    await shot(page, size, 'peace-card');
+  });
+
+  test('a two-step civilian capture names the adjacent barbarian', async ({ page }) => {
+    const save = JSON.parse(warPromptCoreSave(true));
+    const mover = Object.values(save.units).find((u: any) => u.owner === 0 && u.kind === 'Spearman') as any;
+    const civilian = Object.values(save.units).find((u: any) => u.owner === 1 && u.kind === 'Scout') as any;
+    const rival = Object.values(save.units).find((u: any) => u.owner === 1 && u.kind === 'Spearman') as any;
+    civilian.kind = 'Settler'; civilian.pos = PURSUIT.scout;
+    rival.owner = 255;
+    rival.pos = neighbors(civilian.pos).find((h) => distance(h, mover.pos) === 2)!;
+    await loadFixture(page, JSON.stringify(save), 1);
+    await selectThing(page, 'unit', mover.id);
+    await expect.poll(async () => {
+      const at = await hexPoint(page, civilian.pos);
+      await page.mouse.move(at.x, at.y);
+      return page.getByTestId('route-warning').isVisible();
+    }).toBe(true);
+    await expect(page.getByTestId('route-warning')).toContainText(/Reaches the Settler in 2 steps: barbarian .+ is already next to it and may capture it first/);
+    await shot(page, size, 'capture-forecast');
+  });
+
+  test('an Alliance offer with its explanations open', async ({ page }) => {
+    const state = diplomacyState(10);
+    state.diplomacy!.next_proposal_id = 1;
+    state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 12, relation_version: 0 }];
+    await loadFixture(page, coreFixture(state), 10);
+    await page.getByRole('button', { name: /Answer offer/ }).first().click();
+    const card = page.locator('.offer-card');
+    await expect(card).toBeVisible();
+    await card.locator('summary', { hasText: 'How this offer works' }).click();
+    await page.mouse.move(5, size.height / 2);
+    const dir = `test-results/diplomacy-text/${size.name}`;
+    await mkdir(dir, { recursive: true });
+    await writeFile(`${dir}/offer.txt`, await card.innerText());
+    await shot(page, size, '01-alliance-offer-expanded');
+  });
+
+  test('an empire row of an ally', async ({ page }) => {
+    const state = diplomacyState(20, { met: true });
+    const rel = state.diplomacy!.relations.find((r) => (r.a === 0 && r.b === 1) || (r.a === 1 && r.b === 0))!;
+    Object.assign(rel, { state: 'Alliance', effective_turn: 12, guarantee_until: 15, version: 1, security: { id: 1, started_turn: 12, protected_until: 22 } });
+    await loadFixture(page, coreFixture(state), 20);
+    await openDiplomacy(page);
+    const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+    await expect(inbox).toBeVisible();
+    await page.mouse.move(5, size.height / 2);
+    const dir = `test-results/diplomacy-text/${size.name}`;
+    await mkdir(dir, { recursive: true });
+    await writeFile(`${dir}/ally-row.txt`, await inbox.innerText());
+    await shot(page, size, '02-ally-empire-row');
+  });
+
+  test('an incoming Peace offer names the allied war that continues', async ({ page }) => {
+    const setup = makeStandardSetup('700040', 'Mongols', 'Byzantium', 'Mongol envoy', 'Byzantine envoy');
+    setup.players = setup.players.slice(0, 2).map((p, team) => ({ ...p, team, is_human: team === 0 }));
+    setup.players.push({ ...setup.players[1], name: 'Spartan envoy', faction: 'Sparta', team: 2 });
+    const state = createState(setup);
+    state.turn = 86;
+    meetAll(state);
+    const relation = (a: number, b: number) => state.diplomacy!.relations.find((r) => r.a === a && r.b === b)!;
+    Object.assign(relation(1, 2), { state: 'Alliance', version: 1, effective_turn: 55,
+      security: { id: 1, started_turn: 55, protected_until: 65 } });
+    for (const [a, b] of [[0, 1], [0, 2]]) Object.assign(relation(a, b), {
+      state: 'War', version: 2, war_id: b, declarers: [b === 1 ? 1 : 0], effective_turn: b === 1 ? 74 : 85,
+    });
+    state.diplomacy!.next_treaty_id = 1;
+    state.diplomacy!.next_war_id = 2;
+    state.diplomacy!.next_proposal_id = 17;
+    state.diplomacy!.proposals = [{ id: 17, kind: 'Peace', from: 1, to: 0, proposer: 1,
+      created_turn: 86, respond_by: 88, relation_version: relation(0, 1).version, consents: [1] }];
+    await loadFixture(page, coreFixture(state), 86);
+    const card = page.getByTestId('peace-talks');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Your war with Sparta continues.');
+    await expect(card.getByRole('button', { name: 'Accept Peace' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Refuse, fight on' })).toBeVisible();
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, '03-peace-offer-two-empires');
+  });
+
+  test('your team: amount, forecast, out of range, queued, order line and report lines', async ({ page }) => {
+    await loadFixture(page, coreFixture(capitalsFixture().fixture), 2);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: true }));
+    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+    const team = panel.getByTestId('team-gifts');
+    await expect(team).toBeVisible();
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'g1-diplomacy-top');
+    await team.scrollIntoViewIfNeeded();
+    await shot(page, size, 'g2-team-valid-forecast');
+    const input = team.getByRole('spinbutton');
+    await input.fill('9999');
+    await expect(team.getByRole('alert')).toBeVisible();
+    await shot(page, size, 'g3-team-out-of-range');
+    await input.fill('');
+    await expect(input).toHaveValue('');
+    await shot(page, size, 'g4-team-empty');
+    await input.fill('120');
+    await team.getByTestId('give-gold').click();
+    await expect(team.getByTestId('gift-queued')).toContainText('Gift: you give 120 Gold');
+    await expect(team.getByTestId('gift-queued').getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await shot(page, size, 'g5-team-queued-undo');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: false }));
+    await page.locator('summary', { hasText: 'Turn details' }).click();
+    const toggle = page.locator('.orders-toggle');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    await page.locator('#pending-orders').scrollIntoViewIfNeeded();
+    await expect(page.locator('#pending-orders')).toContainText(/Give 120 Gold to (the )?[A-Z]/);
+    await expect(page.locator('#pending-orders')).not.toContainText('Unknown order');
+    await shot(page, size, 'g6-order-list-gift');
+    const errors = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.errors[s.seat]; });
+    expect.soft(errors, 'the gift order validates').toEqual([]);
+
+    const events: Event[] = [
+      { type: 'GoldGiven', from: 0, to: 4, amount: 120 },
+      { type: 'GoldGiven', from: 4, to: 0, amount: 35 },
+    ];
+    await stageHallReport(page, events);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
+    const report = page.getByRole('complementary', { name: 'Turn report' });
+    await expect(report).toContainText('gave you 35 Gold');
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'g7-report-gift-lines');
   });
 });

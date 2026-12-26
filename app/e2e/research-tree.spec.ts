@@ -1,10 +1,14 @@
 // Research takeover regression coverage replaces the removed alternate-era view and shortcut suites.
 import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
+import { setMapSeed } from './mapSeed';
+import { loadFixture } from './tour/helpers';
 import { dismissInterstitials, endPlanning } from './turnActions';
-import { TECHS } from '../src/data';
+import { RULES, TECHS, TECH_ERA, eraTechs } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import type { useGame } from '../src/store';
@@ -23,16 +27,8 @@ async function load(page: Page, known: TechId[] = KNOWN) {
   f.players[0].research = null as never;
   f.players[0].research_queue = [] as never;
   for (const c of f.cities) c.population = 6;
-  const game = coreFixture(f);
-  await page.addInitScript(({ game }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    // The default view: no remembered choice.
-  }, { game });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  // The default view: no remembered choice.
+  await openGame(page, coreFixture(f), { turn: 2, waitTurn: false });
   await dismissInterstitials(page);
   await page.locator('.topbar .research-chip').click();
   await expect(page.locator('dialog.tech-modal')).toBeVisible();
@@ -255,4 +251,136 @@ test('the finished tree opens on its last era, and a click opens no hover card b
   // Moving onto a row still shows its card.
   await page.locator('.tree-inspector [data-unlock-hover]').first().hover();
   await expect(page.getByTestId('unlock-card')).toBeVisible();
+});
+
+test.describe('branching research contract and non-selectable text', () => {
+  const branchOut = fileURLToPath(new URL('../test-results/research-branches/', import.meta.url));
+  for (const size of SIZES) {
+    test(`branching research contract at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const fixture = researchFixture('Switzerland');
+      fixture.players[0].techs = [];
+      fixture.players[0].research_queue = [];
+      fixture.players[0].research = null;
+      await loadFixture(page, coreFixture(fixture), 2);
+      await dismissInterstitials(page);
+      await page.locator('.topbar .research-chip').click();
+      const research = page.getByRole('dialog', { name: 'Research', exact: true });
+      const node = (id: TechId) => research.locator(`.tree-node[data-tech="${id}"]`);
+      await expect(research).toBeVisible();
+      const expectPlan = async (techs: TechId[]) => {
+        const current = await page.evaluate(() => {
+          const { orders, errors, seat } = (window as unknown as GameWindow).legatum.getState();
+          const queue = orders[seat].find((order) => order.type === 'SetResearchQueue');
+          return { techs: queue?.techs ?? [], errors: errors[seat] };
+        });
+        expect(current).toEqual({ techs, errors: [] });
+      };
+      await node('Philosophy').click();
+      await expectPlan(['Writing', 'Philosophy']);
+      await expect(node('Philosophy').getByTestId('tree-order-badge')).toHaveText('2');
+      await mkdir(`${branchOut}${size.width}`, { recursive: true });
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: `${branchOut}${size.width}/classical-rush.png` });
+      await expect(node('Education')).toHaveAttribute('data-state', 'locked');
+      await node('Education').click({ modifiers: ['Shift'] });
+      await expectPlan(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'IronWorking', 'Mathematics', 'Education']);
+      await page.screenshot({ path: `${branchOut}${size.width}/medieval-foundation.png` });
+      await node('Writing').click();
+      await research.getByRole('button', { name: 'Remove Writing from the queue' }).click();
+      await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'IronWorking']);
+      await page.keyboard.press('Escape');
+      await expect(research).toBeHidden();
+    });
+  }
+
+  test('shift+click, drag and select-all in the research panel select no text', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await setMapSeed(page, '424242');
+    await page.getByRole('button', { name: /^Start game/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    const dialog = page.locator('dialog.tech-modal');
+    await page.locator('.topbar .research-chip').click();
+    await expect(dialog).toBeVisible();
+
+    const selected = () => page.evaluate(() => getSelection()?.toString() ?? '');
+    const title = (await dialog.locator('h2').first().boundingBox())!;
+    const far = (await dialog.boundingBox())!;
+    const end = { x: far.x + far.width - 40, y: far.y + far.height - 40 };
+
+    await page.mouse.click(title.x + 5, title.y + 5);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(end.x, end.y);
+    await page.keyboard.up('Shift');
+    expect(await selected()).toBe('');
+
+    await page.mouse.move(title.x + 2, title.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    await page.mouse.up();
+    expect(await selected()).toBe('');
+
+    await page.mouse.dblclick(title.x + 10, title.y + 10);
+    expect(await selected()).toBe('');
+
+    await page.keyboard.press('ControlOrMeta+a');
+    expect(await selected()).toBe('');
+  });
+});
+
+test.describe('benefit ledger across eras', () => {
+  const eras = ['ancient', 'classical', 'medieval', 'renaissance', 'industrial', 'machine-age', 'world-war', 'modern', 'future'];
+  const ledgerShots = process.env.TECH_CARD_SHOTS ?? 'test-results/benefit-ledger';
+
+  for (const size of SIZES) for (const [era, name] of eras.entries()) {
+    test(`${name} benefit ledger at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize(size);
+      const f = researchFixture('India');
+      const known = new Set(TECHS.filter((t) => TECH_ERA[t] < era));
+      const prerequisites = (t: TechId) => (RULES.techs as unknown as Record<TechId, { prerequisites?: TechId[] }>)[t].prerequisites ?? [];
+      const open = () => TECHS.filter((t) => TECH_ERA[t] === era && !known.has(t) && prerequisites(t).every((p) => known.has(p)));
+      while (open().length < 2) known.add(open()[0]);
+      f.players[0].techs = [...known];
+      f.players[0].research = null as never;
+      f.players[0].research_queue = [];
+      await openGame(page, coreFixture(f), { turn: 2, savedAt: '2026-10-26T12:00:00Z', waitTurn: false });
+      await page.locator('.topbar .research-chip').click();
+      const dialog = page.locator('dialog.tech-modal');
+      await expect(dialog.locator('.tree-node.available').first()).toBeVisible();
+      await expect(dialog.locator('.benefit-ledger')).toHaveCount(1);
+      const [first, second] = await dialog.locator('.tree-node.available').evaluateAll(nodes => nodes.slice(0, 2).map(node => (node as HTMLElement).dataset.tech!));
+      expect(first).toBeTruthy(); expect(second).toBeTruthy();
+      await dialog.locator(`.tree-node[data-tech="${first}"]`).click();
+      await dialog.locator(`.tree-node[data-tech="${second}"]`).focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog.locator('.tree-inspector')).toHaveAttribute('data-tech', second);
+      await expect(dialog.locator(`.tree-node[data-tech="${second}"]`).getByTestId('tree-order-badge')).toHaveText('1');
+      for (const tech of eraTechs(era)) {
+        const node = dialog.locator(`.tree-node[data-tech="${tech}"]`);
+        await node.scrollIntoViewIfNeeded();
+        await expect(node).toBeInViewport({ ratio: .98 });
+        await node.click();
+        const ledger = dialog.locator('.tree-inspector .benefit-ledger');
+        expect(await ledger.locator('.era-unlock').count()).toBeGreaterThan(0);
+        const clipped = await ledger.locator('.era-unlock-label, .era-unlock-gain').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+        expect(clipped, `${tech}: full benefit labels and unit sublines`).toEqual([]);
+        for (const art of await ledger.locator('img').all()) {
+          await expect(art).toHaveJSProperty('complete', true);
+          expect(await art.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+        }
+        if (tech === 'Feudalism') await expect(ledger).toContainText('From Phalangite');
+        if (tech === 'Guilds') await expect(ledger).toContainText('Grand Canal');
+        if (tech === 'Education') await expect(ledger).toContainText('University');
+        if (tech === 'StealthTechnology') {
+          await expect(ledger).toContainText('Stealth Bomber'); await expect(ledger).toContainText('Stealth Fighter');
+          await expect(ledger).toContainText('From Jet Fighter'); await expect(ledger).toContainText('Hangars hold 3 aircraft');
+        }
+      }
+      await mkdir(resolve(ledgerShots), { recursive: true });
+      await page.screenshot({ path: resolve(ledgerShots, `after-${name}-${size.width}x${size.height}.png`), animations: 'disabled' });
+    });
+  }
 });

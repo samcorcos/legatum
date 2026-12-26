@@ -9,10 +9,14 @@
 //! - `expand` (`OperationKind::Pin { plan: PlanKind::Economy }`)
 //!
 //! Extracts a 23-feature fog-safe fixed-point `i32` vector (`1000 = 1.0`, matching
-//! `Candidate.terms` / `value_fn.rs`) per `(position, candidate_op)`, then runs paired
-//! natural-end (`T500`) simulations in parallel via Rayon (deduplicating the shared `Continue`
-//! rollout across all seats at the same `(game, turn, salt)` and flattening all jobs so
-//! Hetzner 20-core and GitHub Actions 64-vCPU runners stay saturated).
+//! `Candidate.terms` / `value_fn.rs`) per `(position, candidate_op)` using the exact shared
+//! enumerator & extractor in `legatum_ai::op_ranker` (zero feature/enumerator skew). Note that
+//! this harness measures **one-shot** counterfactual interventions from each sampled branch
+//! position; the **recurring** runtime policy with post-operation cooldown (`DEFAULT_OP_COOLDOWN`)
+//! is validated in full-game paired simulations at Gate G3 (`legatum-sim --search ...,opr
+//! --op-ranker-weights PATH`). Paired natural-end (`T500`) simulations run in parallel via Rayon
+//! (deduplicating the shared `Continue` rollout across all seats at the same `(game, turn, salt)`
+//! and flattening all jobs so Hetzner 20-core and GitHub Actions 64-vCPU runners stay saturated).
 //!
 //! Usage:
 //!   cargo run --release -p legatum-sim --example op_opportunity_bench -- \

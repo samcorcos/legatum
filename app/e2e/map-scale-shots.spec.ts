@@ -3,6 +3,7 @@
 //   MAP_SCALE_SHOTS=/tmp/scale npx playwright test e2e/map-scale-shots.spec.ts
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { coreFixture } from '../src/test/coreFixture';
@@ -49,16 +50,7 @@ function scene() {
 }
 
 async function open(page: Page, game: string) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    localStorage.setItem('legatum.intro.v1', 'off');
-  }, { game });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await openGame(page, game, { turn: 12, storage: { 'legatum.intro.v1': 'off' }, fonts: true });
 }
 
 /** Waits until the zoom's own chunk level is drawn with none missing or stale. A failure carries the cache's counters. */

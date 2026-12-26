@@ -1,4 +1,7 @@
 // Views and warmed decision memory from the recorded turn 141/150 replay on engine a0f44d9.
+mod common;
+
+use common::load_gz;
 use legatum_ai::{AiParams, Brain, ScriptedBrain};
 use legatum_core::{AiDifficulty, CityId, Faction, Order, PlayerView, ProductionItem, UnitKind};
 
@@ -8,7 +11,7 @@ fn view(turn: u32) -> PlayerView {
         150 => include_bytes!("fixtures/modern-army/t150-p5.json.gz"),
         _ => panic!("unsupported turn"),
     };
-    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
+    load_gz(bytes)
 }
 
 fn orders(view: &PlayerView, turn: u32, gene: i32) -> Vec<Order> {
@@ -36,8 +39,7 @@ fn orders(view: &PlayerView, turn: u32, gene: i32) -> Vec<Order> {
         (150, 1) => include_bytes!("fixtures/modern-army/t150-p5-new.memory.json.gz"),
         _ => panic!("unsupported turn or gene"),
     };
-    let saved: serde_json::Value =
-        serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap();
+    let saved: serde_json::Value = load_gz(bytes);
     brain.strategy = serde_json::from_value(saved["strategy"].clone()).unwrap();
     brain.restore_opponent_memory(serde_json::from_value(saved["memory"].clone()).unwrap());
     brain.orders(view)

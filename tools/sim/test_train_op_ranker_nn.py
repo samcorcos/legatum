@@ -456,6 +456,72 @@ class TrainOpRankerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             mod.run_pipeline(tr, va, te, {"hidden": [8, 4], "epochs": 3, "lr": 1e200, "seed": 23}, [])
 
+    def test_shared_cross_language_golden_vectors(self):
+        # Shared cross-language golden vectors matching Rust `crates/ai/src/op_ranker.rs::tests`
+        # and Python `tools/sim/test_fit_op_ranker.py::test_shared_cross_language_golden_vectors`.
+        fnames = list(mod.ALLOWED_FEATURES)
+        n = len(fnames)
+        self.assertEqual(n, 23)
+
+        def eval_vec(feats: list[int], weights: list[int], bias: int = 0) -> tuple[int, list[tuple[str, int]]]:
+            rd = {"feat_scale": mod.FEAT_SCALE, "feature_names": fnames, "weights": weights, "bias": bias}
+            total, terms = mod.eval_readable_i64(rd, feats)
+            self.assertEqual(sum(v for _, v in terms), total)
+            return total, terms
+
+        # 1. Ten 999s with +1 -> sum-then-divide = +9, terms = [("rounding", 9)].
+        f1 = [999] * 10 + [0] * (n - 10)
+        w1 = [1] * 10 + [0] * (n - 10)
+        s1, t1 = eval_vec(f1, w1)
+        self.assertEqual(s1, 9)
+        self.assertEqual(t1, [("rounding", 9)])
+
+        # 2. Ten 999s with -1 -> sum-then-divide = -9, terms = [("rounding", -9)].
+        w2 = [-1] * 10 + [0] * (n - 10)
+        s2, t2 = eval_vec(f1, w2)
+        self.assertEqual(s2, -9)
+        self.assertEqual(t2, [("rounding", -9)])
+
+        # 3. Expand [1000, 1999, 501] with [-2, 1, 2] -> +1 with ("rounding", 1).
+        f3, w3 = [0] * n, [0] * n
+        f3[2], f3[20], f3[21] = 1000, 1999, 501
+        w3[2], w3[20], w3[21] = -2, 1, 2
+        s3, t3 = eval_vec(f3, w3)
+        self.assertEqual(s3, 1)
+        self.assertEqual(
+            t3,
+            [("f_op_is_expand", -2), ("f_expand_cities_gap", 1), ("f_expand_home_threat", 1), ("rounding", 1)],
+        )
+
+        # 4. Defend negative truncation toward zero + explicit bias: -20, no rounding term.
+        f4, w4 = [0] * n, [0] * n
+        f4[1], f4[17] = 1000, 750
+        w4[1], w4[17] = -3, -1
+        s4, t4 = eval_vec(f4, w4, bias=-17)
+        self.assertEqual(s4, -20)
+        self.assertEqual(t4, [("bias", -17), ("f_op_is_defend", -3)])
+
+        # 5. Full 23-feature mixed-sign Strike vector -> 353, with ("rounding", -1).
+        f5 = [
+            1000, 0, 0, 1000, 1375, 400, 500, -333, 1250, 250, 760, 420,
+            1000, 650, 600, 1000, 500, 0, 0, 0, 0, 0, 0,
+        ]
+        w5 = [
+            120, -45, 30, -80, 215, -175, -90, 140, 55, -110, 85, -130,
+            95, -60, 75, 40, -25, 110, -65, 90, -50, -70, 35,
+        ]
+        s5, t5 = eval_vec(f5, w5)
+        self.assertEqual(s5, 353)
+        self.assertEqual(t5[-1], ("rounding", -1))
+
+        # 6. Large i64 accumulator preventing i32 overflow: 4_000_025.
+        f6, w6 = [0] * n, [0] * n
+        f6[2], f6[20] = 1000, 1000
+        w6[2], w6[20] = 2_000_000, 2_000_000
+        s6, t6 = eval_vec(f6, w6, bias=25)
+        self.assertEqual(s6, 4_000_025)
+        self.assertEqual(t6, [("bias", 25), ("f_op_is_expand", 2_000_000), ("f_expand_cities_gap", 2_000_000)])
+
 
 if __name__ == "__main__":
     unittest.main()

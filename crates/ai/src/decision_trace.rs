@@ -53,7 +53,7 @@ pub(crate) fn reconcile(
             continue;
         }
         let Some(order) = &option.selected_order else {
-            option.outcome = if option.domain == "plan" {
+            option.outcome = if matches!(option.domain, "plan" | "op_ranker") {
                 "executed"
             } else {
                 "selected_not_executed"

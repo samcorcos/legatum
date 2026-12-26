@@ -5,15 +5,21 @@
 //!    (`Continue` / `Strike(target)` / `Defend(city)` / `Expand`).
 //! 2. **Fog-safe 23-feature fixed-point `i32` extraction** (`extract_features`, `1000 = 1.0`,
 //!    `Continue` = all-zero baseline), matching `tools/sim/fit_op_ranker.py` and
-//!    `tools/sim/train_op_ranker_nn.py` in exact order so there is zero train/serve skew.
+//!    `tools/sim/train_op_ranker_nn.py` in exact order for **zero feature/enumerator skew**.
+//!    Note: `op_opportunity_bench.rs` evaluates **one-shot** counterfactual interventions, while
+//!    runtime runs a **recurring** policy gated by [`DEFAULT_OP_COOLDOWN`]; recurring cadence is
+//!    validated in full-game paired simulations at Gate G3.
 //! 3. **Readable `i32` additive operation scorer** (`score_candidate`) using deterministic `i64`
-//!    accumulators (`bias + sum(w_i * f_i) / 1000`, in basis points where `100 bps = 1.00 pp`)
-//!    with full per-feature attributed terms matching `plan.rs::Candidate.terms` (Pillars 5 & 6).
+//!    sum-then-divide arithmetic (`bias + trunc_div(sum(w_i * f_i), 1000)`) with explicit
+//!    [`ScoreUnit`] validation (`BasisPoints` vs `LogOddsMilli`) and exact additive attribution
+//!    (including `"rounding"` when truncation remainders sum across terms, so displayed terms
+//!    always sum identically to the total score under Pillars 5 & 6).
 //! 4. **Opt-in operation selector** (`choose_ranked_operation`), defaulting to
-//!    `OpRankerWeights::ZERO` (zero shipped Hard drift until fitted weights clear Gate G3).
+//!    `OpRankerWeights::BUILTIN == OpRankerWeights::ZERO` (zero shipped Hard drift until fitted
+//!    weights clear Gate G3).
 
 use crate::campaign::CampaignMemory;
-use crate::operation::{Operation, OperationKind};
+use crate::operation::{Operation, OperationAttribution, OperationKind};
 use crate::opportunity::legal_declaration;
 use crate::params::DecisionParams;
 use crate::plan::PlanKind;
@@ -30,6 +36,14 @@ pub const FEAT_SCALE: i64 = 1000;
 
 /// Default turn budget for ranker-selected operations (matches `op_opportunity_bench`).
 pub const DEFAULT_OP_TURNS: u32 = 24;
+
+/// Default cooldown (in turns) after any finished or aborted operation before the runtime
+/// ranker may commit another operation (matches `runaway.rs::FRONT_COOLDOWN`).
+pub const DEFAULT_OP_COOLDOWN: u32 = 5;
+
+fn default_op_cooldown() -> u32 {
+    DEFAULT_OP_COOLDOWN
+}
 
 /// Default roster radius around a Strike target (matches `op_opportunity_bench`).
 pub const DEFAULT_STRIKE_RADIUS: i32 = 18;
@@ -207,10 +221,44 @@ pub struct CandidateWithFeatures {
     pub features: [i32; NUM_FEATURES],
 }
 
-/// Per-operation-family additive integer weights (in basis points; `100 bps = 1.00 pp`).
+/// Score unit for [`OpRankerWeights`], preventing silent confusion between calibrated
+/// win-rate deltas (`train_op_ranker_nn.py`) and pairwise logistic log-odds (`fit_op_ranker.py`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScoreUnit {
+    /// Calibrated expected `delta_win` in basis points (`100 bps = 1.00 pp`).
+    #[default]
+    #[serde(rename = "bps")]
+    BasisPoints,
+    /// Pairwise logistic ranking log-odds scaled by `1000` (`fit_op_ranker.py`).
+    #[serde(rename = "log_odds_milli")]
+    LogOddsMilli,
+}
+
+impl ScoreUnit {
+    /// Short display label used in logs, traces, and `Candidate.terms`.
+    /// `"bps"` is emitted ONLY for [`ScoreUnit::BasisPoints`].
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::BasisPoints => "bps",
+            Self::LogOddsMilli => "log-odds",
+        }
+    }
+
+    fn from_json_str(raw: &str) -> Result<Self, String> {
+        match raw {
+            "bps" => Ok(Self::BasisPoints),
+            "log_odds_milli" => Ok(Self::LogOddsMilli),
+            other => Err(format!(
+                "unknown score_unit '{other}' (expected 'bps' or 'log_odds_milli')"
+            )),
+        }
+    }
+}
+
+/// Per-operation-family additive integer weights (in the enclosing [`OpRankerWeights::score_unit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpFamilyWeights {
-    /// Intercept in basis points added after `sum(w_i * f_i) / FEAT_SCALE`.
+    /// Intercept added after `trunc_div(sum(w_i * f_i), FEAT_SCALE)`.
     #[serde(default)]
     pub bias: i32,
     /// Fixed-point feature weights aligned 1:1 with [`FEATURE_NAMES`].
@@ -244,10 +292,12 @@ impl Default for OpFamilyWeights {
 
 /// Readable `i32` additive weights for all three non-baseline operation families.
 ///
-/// `OpRankerWeights::ZERO` (the shipped default) is a complete no-op (`Continue` always wins),
-/// preserving 100% bit-identical shipped Hard behavior until fitted weights pass Gate G3.
+/// `OpRankerWeights::BUILTIN == OpRankerWeights::ZERO` (the shipped default) is a complete no-op
+/// (`Continue` always wins), preserving 100% bit-identical shipped Hard behavior until fitted
+/// weights pass Gate G3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpRankerWeights {
+    pub score_unit: ScoreUnit,
     pub strike: OpFamilyWeights,
     pub defend: OpFamilyWeights,
     pub expand: OpFamilyWeights,
@@ -262,20 +312,30 @@ impl Default for OpRankerWeights {
 impl OpRankerWeights {
     /// Disabled / zero-weight ranker (guarantees zero shipped Hard drift).
     pub const ZERO: Self = Self {
+        score_unit: ScoreUnit::BasisPoints,
         strike: OpFamilyWeights::ZERO,
         defend: OpFamilyWeights::ZERO,
         expand: OpFamilyWeights::ZERO,
     };
 
-    /// Built-in runtime weights (`ZERO` until fitted Phase 2 weights pass Gate G3).
+    /// Built-in runtime weights (`BUILTIN == ZERO` until fitted Phase 2 weights pass Gate G3).
     pub const BUILTIN: Self = Self::ZERO;
 
-    /// Construct per-family weights from a shared 23-element fixed-point vector emitted by
-    /// `tools/sim/fit_op_ranker.py` or `tools/sim/train_op_ranker_nn.py` (with zero explicit
-    /// biases because `f_op_is_strike`/`f_op_is_defend`/`f_op_is_expand` already carry them).
+    /// Construct per-family `BasisPoints` weights from a shared 23-element fixed-point vector
+    /// (with zero explicit biases because `f_op_is_strike`/`f_op_is_defend`/`f_op_is_expand`
+    /// already carry them).
     pub const fn from_shared_weights(weights: [i32; NUM_FEATURES]) -> Self {
+        Self::from_shared_weights_with_unit(weights, ScoreUnit::BasisPoints)
+    }
+
+    /// Construct per-family weights with an explicit [`ScoreUnit`] from a shared 23-element vector.
+    pub const fn from_shared_weights_with_unit(
+        weights: [i32; NUM_FEATURES],
+        score_unit: ScoreUnit,
+    ) -> Self {
         let fw = OpFamilyWeights::from_weights(weights);
         Self {
+            score_unit,
             strike: fw,
             defend: fw,
             expand: fw,
@@ -295,12 +355,17 @@ impl OpRankerWeights {
         }
     }
 
-    /// Parse and validate `OpRankerWeights` from JSON.
+    /// Parse and strictly validate `OpRankerWeights` from JSON.
     ///
-    /// Supports all three canonical schema layouts with strict feature-name & scale checks:
-    /// 1. Per-family object: `{"strike": {"bias": ..., "weights": [...]}, "defend": ..., "expand": ...}`
-    /// 2. `train_op_ranker_nn.py` distilled readable JSON: `{"feature_names": [...], "feat_scale": 1000, "weights": [...]}`
-    /// 3. `fit_op_ranker.py --json-out` report JSON: `{"feature_names": [...], "full_fit": {"weights_i32": [...]}}`
+    /// Supports all three canonical schema layouts with strict schema & unit validation:
+    /// 1. Direct per-family object: requires explicit `"score_unit"` (`"bps"` or
+    ///    `"log_odds_milli"`), allows only canonical keys (`score_unit`, `feature_names`,
+    ///    `feat_scale`, `strike`, `defend`, `expand`), and rejects unknown/misspelled keys.
+    /// 2. `train_op_ranker_nn.py` readable export (`"weights"`): requires `"feature_names"` and
+    ///    `"feat_scale" == 1000`; infers `ScoreUnit::BasisPoints` if `"score_unit"` is omitted.
+    /// 3. `fit_op_ranker.py --json-out` report (`"full_fit.weights_i32"`): requires
+    ///    `"feature_names"` and `"feat_scale" == 1000`; infers `ScoreUnit::LogOddsMilli` if
+    ///    `"score_unit"` is omitted and rejects `"bps"`.
     pub fn from_json(raw: &str) -> Result<Self, String> {
         let root: Value =
             serde_json::from_str(raw).map_err(|e| format!("invalid op_ranker JSON: {e}"))?;
@@ -308,19 +373,46 @@ impl OpRankerWeights {
             .as_object()
             .ok_or_else(|| "op_ranker JSON root must be an object".to_string())?;
 
-        if let Some(names_val) = obj.get("feature_names") {
-            validate_feature_names(names_val)?;
-        }
-        if let Some(scale_val) = obj.get("feat_scale") {
-            let scale = parse_exact_i64(scale_val, "feat_scale")?;
-            if scale != FEAT_SCALE {
-                return Err(format!(
-                    "unsupported feat_scale {scale} (expected {FEAT_SCALE})"
-                ));
-            }
-        }
+        let has_family =
+            obj.contains_key("strike") || obj.contains_key("defend") || obj.contains_key("expand");
+        let has_weights = obj.contains_key("weights");
+        let has_full_fit = obj
+            .get("full_fit")
+            .and_then(Value::as_object)
+            .is_some_and(|ff| ff.contains_key("weights_i32"));
 
-        if obj.contains_key("strike") || obj.contains_key("defend") || obj.contains_key("expand") {
+        if has_family {
+            const ALLOWED_FAMILY_ROOT_KEYS: &[&str] = &[
+                "score_unit",
+                "feature_names",
+                "feat_scale",
+                "strike",
+                "defend",
+                "expand",
+            ];
+            for key in obj.keys() {
+                if !ALLOWED_FAMILY_ROOT_KEYS.contains(&key.as_str()) {
+                    return Err(format!(
+                        "unknown or unexpected top-level key '{key}' in per-family op_ranker JSON"
+                    ));
+                }
+            }
+            if let Some(names_val) = obj.get("feature_names") {
+                validate_feature_names(names_val)?;
+            }
+            if let Some(scale_val) = obj.get("feat_scale") {
+                validate_feat_scale(scale_val)?;
+            }
+            let score_unit = match obj.get("score_unit") {
+                Some(v) => parse_score_unit(v)?,
+                None => {
+                    return Err(
+                        "direct per-family op_ranker JSON must specify explicit 'score_unit' \
+                         ('bps' or 'log_odds_milli')"
+                            .to_string(),
+                    );
+                }
+            };
             let strike = match obj.get("strike") {
                 Some(v) => parse_family_weights(v, "strike")?,
                 None => OpFamilyWeights::ZERO,
@@ -334,22 +426,65 @@ impl OpRankerWeights {
                 None => OpFamilyWeights::ZERO,
             };
             return Ok(Self {
+                score_unit,
                 strike,
                 defend,
                 expand,
             });
         }
 
+        if has_weights && has_full_fit {
+            return Err(
+                "ambiguous op_ranker JSON: cannot contain both top-level 'weights' and \
+                 'full_fit.weights_i32'"
+                    .to_string(),
+            );
+        }
+
         if let Some(weights_val) = obj.get("weights") {
+            let names_val = obj.get("feature_names").ok_or_else(|| {
+                "readable weights JSON missing required 'feature_names'".to_string()
+            })?;
+            validate_feature_names(names_val)?;
+            let scale_val = obj
+                .get("feat_scale")
+                .ok_or_else(|| "readable weights JSON missing required 'feat_scale'".to_string())?;
+            validate_feat_scale(scale_val)?;
+            let score_unit = match obj.get("score_unit") {
+                Some(v) => parse_score_unit(v)?,
+                None => ScoreUnit::BasisPoints,
+            };
             let weights = parse_weights_array(weights_val, "weights")?;
-            return Ok(Self::from_shared_weights(weights));
+            return Ok(Self::from_shared_weights_with_unit(weights, score_unit));
         }
 
         if let Some(full_fit) = obj.get("full_fit").and_then(Value::as_object)
             && let Some(weights_val) = full_fit.get("weights_i32")
         {
+            let names_val = obj.get("feature_names").ok_or_else(|| {
+                "fit_op_ranker report JSON missing required 'feature_names'".to_string()
+            })?;
+            validate_feature_names(names_val)?;
+            let scale_val = obj.get("feat_scale").ok_or_else(|| {
+                "fit_op_ranker report JSON missing required 'feat_scale'".to_string()
+            })?;
+            validate_feat_scale(scale_val)?;
+            let score_unit = match obj.get("score_unit") {
+                Some(v) => {
+                    let u = parse_score_unit(v)?;
+                    if u != ScoreUnit::LogOddsMilli {
+                        return Err(format!(
+                            "fit_op_ranker report JSON exports log-odds weights ('log_odds_milli'), \
+                             not '{}'",
+                            u.label()
+                        ));
+                    }
+                    u
+                }
+                None => ScoreUnit::LogOddsMilli,
+            };
             let weights = parse_weights_array(weights_val, "full_fit.weights_i32")?;
-            return Ok(Self::from_shared_weights(weights));
+            return Ok(Self::from_shared_weights_with_unit(weights, score_unit));
         }
 
         Err(
@@ -364,11 +499,16 @@ impl OpRankerWeights {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpRankerConfig {
     pub weights: OpRankerWeights,
-    /// Minimum score advantage in basis points (`100 bps = 1.00 pp`) required over `Continue` (0).
+    /// Minimum score advantage required over `Continue` (0), expressed in `weights.score_unit`
+    /// (`bps` for [`ScoreUnit::BasisPoints`], milli-log-odds for [`ScoreUnit::LogOddsMilli`]).
     /// When `<= 0`, any candidate with strictly positive score (`> 0`) beats `Continue`.
-    pub min_margin_bps: i32,
+    pub min_margin: i32,
     /// Turn budget assigned to newly committed operations.
     pub op_turns: u32,
+    /// Cooldown (in turns) after any finished or aborted operation before the ranker may start
+    /// another operation (default [`DEFAULT_OP_COOLDOWN`] = 5).
+    #[serde(default = "default_op_cooldown")]
+    pub cooldown_turns: u32,
     /// Candidate enumerator configuration (defaults match `op_opportunity_bench`).
     pub enum_cfg: EnumConfig,
 }
@@ -380,11 +520,12 @@ impl Default for OpRankerConfig {
 }
 
 impl OpRankerConfig {
-    pub const fn new(weights: OpRankerWeights, min_margin_bps: i32) -> Self {
+    pub const fn new(weights: OpRankerWeights, min_margin: i32) -> Self {
         Self {
             weights,
-            min_margin_bps,
+            min_margin,
             op_turns: DEFAULT_OP_TURNS,
+            cooldown_turns: DEFAULT_OP_COOLDOWN,
             enum_cfg: EnumConfig {
                 max_strikes: DEFAULT_MAX_STRIKES,
                 max_defends: DEFAULT_MAX_DEFENDS,
@@ -393,6 +534,20 @@ impl OpRankerConfig {
                 include_buy_strike: false,
             },
         }
+    }
+
+    /// Checked constructor enforcing `weights.score_unit == ScoreUnit::BasisPoints` when a caller
+    /// specifies a margin in basis points (`100 bps = 1.00 pp`). Refuses `LogOddsMilli` weights.
+    pub fn new_bps(weights: OpRankerWeights, min_margin_bps: i32) -> Result<Self, String> {
+        if weights.score_unit != ScoreUnit::BasisPoints {
+            return Err(format!(
+                "cannot apply a basis-points margin ({min_margin_bps} bps) to '{}' weights; \
+                 use OpRankerConfig::new with a margin in {} units",
+                weights.score_unit.label(),
+                weights.score_unit.label()
+            ));
+        }
+        Ok(Self::new(weights, min_margin_bps))
     }
 
     pub const fn builtin() -> Self {
@@ -405,8 +560,53 @@ impl OpRankerConfig {
 pub struct RankedCandidate {
     pub spec: CandidateSpec,
     pub features: [i32; NUM_FEATURES],
-    pub score_bps: i32,
+    /// Score in `score_unit` (`BasisPoints` or `LogOddsMilli`).
+    pub score: i32,
+    pub score_unit: ScoreUnit,
+    /// Exact additive attribution terms summing identically to `score` (including `"rounding"`
+    /// whenever sum-then-divide differs from the sum of truncated per-feature terms).
     pub terms: Vec<(&'static str, i32)>,
+}
+
+impl RankedCandidate {
+    /// Format score with its explicit unit (`bps` ONLY for `BasisPoints`, `log-odds` for `LogOddsMilli`).
+    pub fn format_score(&self) -> String {
+        format!("{:+} {}", self.score, self.score_unit.label())
+    }
+
+    /// Compact Pillar 5 label for `decision_trace` (candidate spec + score unit + top terms).
+    pub fn format_trace_label(&self) -> String {
+        let mut sorted = self.terms.clone();
+        sorted.sort_by(|a, b| b.1.abs().cmp(&a.1.abs()).then_with(|| a.0.cmp(b.0)));
+        let top: Vec<String> = sorted
+            .into_iter()
+            .take(4)
+            .map(|(k, v)| format!("{k}={v:+}"))
+            .collect();
+        if top.is_empty() {
+            format!("{:?} ({})", self.spec, self.format_score())
+        } else {
+            format!(
+                "{:?} ({}; {})",
+                self.spec,
+                self.format_score(),
+                top.join(", ")
+            )
+        }
+    }
+
+    /// Convert to serializable [`OperationAttribution`] stored on a committed [`Operation`].
+    pub fn to_attribution(&self) -> OperationAttribution {
+        OperationAttribution {
+            score: self.score,
+            score_unit: self.score_unit,
+            terms: self
+                .terms
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), *v))
+                .collect(),
+        }
+    }
 }
 
 fn parse_exact_i64(val: &Value, label: &str) -> Result<i64, String> {
@@ -417,6 +617,23 @@ fn parse_exact_i64(val: &Value, label: &str) -> Result<i64, String> {
 fn parse_exact_i32(val: &Value, label: &str) -> Result<i32, String> {
     let v = parse_exact_i64(val, label)?;
     i32::try_from(v).map_err(|_| format!("{label} overflows i32: {v}"))
+}
+
+fn parse_score_unit(val: &Value) -> Result<ScoreUnit, String> {
+    let s = val
+        .as_str()
+        .ok_or_else(|| format!("score_unit must be a string (got {val})"))?;
+    ScoreUnit::from_json_str(s)
+}
+
+fn validate_feat_scale(val: &Value) -> Result<(), String> {
+    let scale = parse_exact_i64(val, "feat_scale")?;
+    if scale != FEAT_SCALE {
+        return Err(format!(
+            "unsupported feat_scale {scale} (expected {FEAT_SCALE})"
+        ));
+    }
+    Ok(())
 }
 
 fn validate_feature_names(val: &Value) -> Result<(), String> {
@@ -463,6 +680,11 @@ fn parse_family_weights(val: &Value, family: &str) -> Result<OpFamilyWeights, St
     let obj = val
         .as_object()
         .ok_or_else(|| format!("{family} weights must be a JSON object"))?;
+    for key in obj.keys() {
+        if key != "bias" && key != "weights" {
+            return Err(format!("unknown key '{key}' in {family} weights object"));
+        }
+    }
     let bias = match obj.get("bias") {
         Some(v) => parse_exact_i32(v, &format!("{family}.bias"))?,
         None => 0,
@@ -819,9 +1041,12 @@ pub fn extract_features(
     out
 }
 
-/// Score one candidate in basis points (`100 bps = 1.00 pp`) using exact deterministic `i64`
-/// sum-then-divide arithmetic (`bias + sum(w_i * f_i) / 1000`) matching `fit_op_ranker.py`,
-/// alongside per-feature attributed terms matching `plan.rs::Candidate.terms`.
+/// Score one candidate in `weights.score_unit` using exact deterministic `i64` sum-then-divide
+/// arithmetic (`bias + trunc_div(sum(w_i * f_i), 1000)`) matching `fit_op_ranker.py` and
+/// `train_op_ranker_nn.py`, alongside exact additive per-feature terms matching
+/// `plan.rs::Candidate.terms`. Whenever truncation remainders accumulate across terms so that
+/// `bias + sum(per_term_trunc) != total`, a `("rounding", rem)` term is appended so displayed
+/// terms ALWAYS sum identically to `total` (Pillar 5).
 pub fn score_candidate(
     kind: RankerOpFamily,
     features: &[i32; NUM_FEATURES],
@@ -836,8 +1061,10 @@ pub fn score_candidate(
 
     let mut acc = 0i64;
     let mut terms = Vec::new();
+    let mut terms_sum = 0i64;
     if fw.bias != 0 {
         terms.push(("bias", fw.bias));
+        terms_sum += i64::from(fw.bias);
     }
 
     for ((&name, &f), &w) in FEATURE_NAMES
@@ -850,11 +1077,17 @@ pub fn score_candidate(
         let term = (prod / FEAT_SCALE).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         if term != 0 {
             terms.push((name, term));
+            terms_sum += i64::from(term);
         }
     }
 
-    let total = (i64::from(fw.bias) + acc / FEAT_SCALE)
-        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    let total_i64 =
+        (i64::from(fw.bias) + acc / FEAT_SCALE).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+    let total = total_i64 as i32;
+    let rem = (total_i64 - terms_sum).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    if rem != 0 {
+        terms.push(("rounding", rem));
+    }
     (total, terms)
 }
 
@@ -867,37 +1100,41 @@ pub fn rank_candidates(
     enumerate_candidates(view, cfg)
         .into_iter()
         .map(|cand| {
-            let (score_bps, terms) = score_candidate(cand.spec.family(), &cand.features, weights);
+            let (score, terms) = score_candidate(cand.spec.family(), &cand.features, weights);
             RankedCandidate {
                 spec: cand.spec,
                 features: cand.features,
-                score_bps,
+                score,
+                score_unit: weights.score_unit,
                 terms,
             }
         })
         .collect()
 }
 
-/// Select an opt-in committed [`Operation`] from `view` using `weights` and `min_margin_bps`.
+/// Select an opt-in committed [`Operation`] from `view` using `weights` and `min_margin`
+/// (in `weights.score_unit` units).
 ///
-/// Uses the exact same candidate enumerator and feature extractor as `op_opportunity_bench`,
-/// returning `None` (keep incumbent `Continue`) when:
+/// Uses the exact same candidate enumerator and feature extractor as `op_opportunity_bench`
+/// (zero feature/enumerator skew), with recurring runtime cooldown (`DEFAULT_OP_COOLDOWN`).
+/// Returns `None` (keep incumbent `Continue`) when:
 /// - `weights.is_zero()`,
-/// - an operation is already running in `memory`, or
-/// - no non-`Continue` candidate strictly beats `Continue` (`score_bps > 0`) by at least
-///   `min_margin_bps` (ties prefer incumbent `Continue`, matching `fit_op_ranker.py`).
+/// - an operation is already running in `memory`,
+/// - a previous operation ended within `cooldown_turns`, or
+/// - no non-`Continue` candidate strictly beats `Continue` (`score > 0`) by at least
+///   `min_margin` (ties prefer incumbent `Continue`, matching `fit_op_ranker.py`).
 pub fn choose_ranked_operation(
     view: &PlayerView,
     memory: &CampaignMemory,
     params: &DecisionParams,
     weights: &OpRankerWeights,
-    min_margin_bps: i32,
+    min_margin: i32,
 ) -> Option<Operation> {
     choose_ranked_operation_with_config(
         view,
         memory,
         params,
-        &OpRankerConfig::new(*weights, min_margin_bps),
+        &OpRankerConfig::new(*weights, min_margin),
     )
 }
 
@@ -905,14 +1142,37 @@ pub fn choose_ranked_operation(
 pub fn choose_ranked_operation_with_config(
     view: &PlayerView,
     memory: &CampaignMemory,
-    _params: &DecisionParams,
+    params: &DecisionParams,
     config: &OpRankerConfig,
 ) -> Option<Operation> {
+    choose_ranked_operation_detailed(view, memory, params, config)
+        .0
+        .map(|(_, op)| op)
+}
+
+/// Evaluate candidates and optionally materialize the winning [`Operation`] (with Pillar 5
+/// attribution attached), returning both the chosen `(CandidateSpec, Operation)` and the full
+/// ranked candidate list for `decision_trace`.
+pub(crate) fn choose_ranked_operation_detailed(
+    view: &PlayerView,
+    memory: &CampaignMemory,
+    _params: &DecisionParams,
+    config: &OpRankerConfig,
+) -> (Option<(CandidateSpec, Operation)>, Vec<RankedCandidate>) {
     if config.weights.is_zero() {
-        return None;
+        return (None, Vec::new());
     }
-    if memory.operation.as_ref().is_some_and(Operation::running) {
-        return None;
+    if let Some(op) = &memory.operation {
+        if op.running() {
+            return (None, Vec::new());
+        }
+        if op
+            .log
+            .end_turn
+            .is_some_and(|t| view.turn < t.saturating_add(config.cooldown_turns))
+        {
+            return (None, Vec::new());
+        }
     }
 
     let ranked = rank_candidates(view, config.enum_cfg, &config.weights);
@@ -923,22 +1183,25 @@ pub fn choose_ranked_operation_with_config(
         if matches!(cand.spec, CandidateSpec::Continue) {
             continue;
         }
-        if cand.score_bps > best_score {
-            best_score = cand.score_bps;
+        if cand.score > best_score {
+            best_score = cand.score;
             best_idx = idx;
         }
     }
 
-    if best_idx == 0 {
-        return None;
-    }
-    if best_score <= 0 || best_score < config.min_margin_bps {
-        return None;
+    if best_idx == 0 || best_score <= 0 || best_score < config.min_margin {
+        return (None, ranked);
     }
 
-    ranked[best_idx]
+    let winner = &ranked[best_idx];
+    let chosen = winner
         .spec
         .to_operation(view.turn, config.op_turns, config.enum_cfg.strike_radius)
+        .map(|mut op| {
+            op.ranker_attribution = Some(winner.to_attribution());
+            (winner.spec.clone(), op)
+        });
+    (chosen, ranked)
 }
 
 #[cfg(test)]
@@ -1036,9 +1299,82 @@ mod tests {
     }
 
     #[test]
-    fn integer_arithmetic_matches_fit_op_ranker_formula() {
-        // Verify exact i64 sum-then-divide truncation toward zero (including negative sums,
-        // mixed signs, and i32-overflowing intermediate products) plus exact term attribution.
+    fn shared_cross_language_golden_vectors() {
+        // Shared cross-language golden vectors matching Python:
+        // - `tools/sim/test_fit_op_ranker.py::test_shared_cross_language_golden_vectors`
+        // - `tools/sim/test_train_op_ranker_nn.py::test_shared_cross_language_golden_vectors`
+        // Verifies exact i64 sum-then-divide truncation toward zero AND Pillar 5 additive sum
+        // invariant (`terms.iter().map(|(_, v)| i64::from(*v)).sum::<i64>() == i64::from(score)`).
+        let check_sum = |score: i32, terms: &[(&'static str, i32)]| {
+            let sum: i64 = terms.iter().map(|(_, v)| i64::from(*v)).sum();
+            assert_eq!(sum, i64::from(score), "terms {terms:?} must sum to {score}");
+        };
+
+        // 1. Opus edge case 1: ten 999s with +1 -> +9, terms = [("rounding", 9)].
+        let mut f1 = [0i32; NUM_FEATURES];
+        let mut w1 = [0i32; NUM_FEATURES];
+        for i in 0..10 {
+            f1[i] = 999;
+            w1[i] = 1;
+        }
+        let weights1 = OpRankerWeights::from_shared_weights(w1);
+        let (s1, t1) = score_candidate(RankerOpFamily::Strike, &f1, &weights1);
+        assert_eq!(s1, 9);
+        assert_eq!(t1, vec![("rounding", 9)]);
+        check_sum(s1, &t1);
+
+        // 2. Opus edge case 2: ten 999s with -1 -> -9, terms = [("rounding", -9)].
+        let mut w2 = [0i32; NUM_FEATURES];
+        for slot in w2.iter_mut().take(10) {
+            *slot = -1;
+        }
+        let weights2 = OpRankerWeights::from_shared_weights(w2);
+        let (s2, t2) = score_candidate(RankerOpFamily::Strike, &f1, &weights2);
+        assert_eq!(s2, -9);
+        assert_eq!(t2, vec![("rounding", -9)]);
+        check_sum(s2, &t2);
+
+        // 3. Opus edge case 3: Expand [1000, 1999, 501] with [-2, 1, 2] -> +1 with ("rounding", 1).
+        let mut f3 = [0i32; NUM_FEATURES];
+        let mut w3 = [0i32; NUM_FEATURES];
+        f3[2] = 1000;
+        f3[20] = 1999;
+        f3[21] = 501;
+        w3[2] = -2;
+        w3[20] = 1;
+        w3[21] = 2;
+        let weights3 = OpRankerWeights::from_shared_weights(w3);
+        let (s3, t3) = score_candidate(RankerOpFamily::Expand, &f3, &weights3);
+        assert_eq!(s3, 1);
+        assert_eq!(
+            t3,
+            vec![
+                ("f_op_is_expand", -2),
+                ("f_expand_cities_gap", 1),
+                ("f_expand_home_threat", 1),
+                ("rounding", 1),
+            ]
+        );
+        check_sum(s3, &t3);
+
+        // 4. Negative truncation toward zero + explicit bias: -17 + (-3750 / 1000) = -20.
+        let mut neg_weights = OpRankerWeights::ZERO;
+        neg_weights.defend = OpFamilyWeights::new(-17, {
+            let mut w = [0; NUM_FEATURES];
+            w[1] = -3; // -3 * 1000 = -3000
+            w[17] = -1; // -1 * 750 = -750 -> sum = -3750 -> -3750 / 1000 = -3 (toward zero, NOT -4)
+            w
+        });
+        let mut def_feats = [0i32; NUM_FEATURES];
+        def_feats[1] = 1000;
+        def_feats[17] = 750;
+        let (def_score, def_terms) =
+            score_candidate(RankerOpFamily::Defend, &def_feats, &neg_weights);
+        assert_eq!(def_score, -20);
+        assert_eq!(def_terms, vec![("bias", -17), ("f_op_is_defend", -3)]);
+        check_sum(def_score, &def_terms);
+
+        // 5. Full 23-feature mixed-sign Strike vector -> 353755 / 1000 = 353, rounding = -1.
         let features: [i32; NUM_FEATURES] = [
             1000, 0, 0, 1000, 1375, 400, 500, -333, 1250, 250, 760, 420, 1000, 650, 600, 1000, 500,
             0, 0, 0, 0, 0, 0,
@@ -1048,23 +1384,10 @@ mod tests {
             -65, 90, -50, -70, 35,
         ];
         let weights = OpRankerWeights::from_shared_weights(shared_w);
-
-        // Reference Python `fit_op_ranker.py::score_candidate_i32` integer formula:
-        let expected_acc: i64 = features
-            .iter()
-            .zip(shared_w.iter())
-            .map(|(&f, &w)| i64::from(w) * i64::from(f))
-            .sum();
-        let expected_score = (expected_acc / 1000) as i32;
-
         let (score, terms) = score_candidate(RankerOpFamily::Strike, &features, &weights);
-        assert_eq!(score, expected_score);
-        assert!(
-            terms
-                .iter()
-                .all(|(name, v)| *v != 0 && FEATURE_NAMES.contains(name))
-        );
-        // Verify exact per-feature truncated contributions.
+        assert_eq!(score, 353);
+        assert_eq!(terms.last().copied(), Some(("rounding", -1)));
+        check_sum(score, &terms);
         for (&name, (&f, &w)) in FEATURE_NAMES
             .iter()
             .zip(features.iter().zip(shared_w.iter()))
@@ -1078,24 +1401,7 @@ mod tests {
             }
         }
 
-        // Negative truncation toward zero + explicit bias.
-        let mut neg_weights = OpRankerWeights::ZERO;
-        neg_weights.defend = OpFamilyWeights::new(-17, {
-            let mut w = [0; NUM_FEATURES];
-            w[1] = -3; // -3 * 1000 = -3000
-            w[17] = -1; // -1 * 750 = -750 -> sum = -3750 -> -3750 / 1000 = -3 (toward zero, NOT -4)
-            w
-        });
-        let mut def_feats = [0i32; NUM_FEATURES];
-        def_feats[1] = 1000;
-        def_feats[17] = 750;
-        let (def_score, def_terms) =
-            score_candidate(RankerOpFamily::Defend, &def_feats, &neg_weights);
-        assert_eq!(def_score, -17 + (-3750i64 / 1000) as i32);
-        assert_eq!(def_score, -20);
-        assert_eq!(def_terms, vec![("bias", -17), ("f_op_is_defend", -3)]);
-
-        // i64 accumulator prevents i32 overflow on large weights * features.
+        // 6. i64 accumulator prevents i32 overflow on large weights * features.
         let mut big_weights = OpRankerWeights::ZERO;
         big_weights.expand = OpFamilyWeights::new(25, {
             let mut w = [0; NUM_FEATURES];
@@ -1106,8 +1412,18 @@ mod tests {
         let mut exp_feats = [0i32; NUM_FEATURES];
         exp_feats[2] = 1000;
         exp_feats[20] = 1000;
-        let (big_score, _) = score_candidate(RankerOpFamily::Expand, &exp_feats, &big_weights);
+        let (big_score, big_terms) =
+            score_candidate(RankerOpFamily::Expand, &exp_feats, &big_weights);
         assert_eq!(big_score, 4_000_025);
+        assert_eq!(
+            big_terms,
+            vec![
+                ("bias", 25),
+                ("f_op_is_expand", 2_000_000),
+                ("f_expand_cities_gap", 2_000_000),
+            ]
+        );
+        check_sum(big_score, &big_terms);
 
         // Continue baseline always scores 0 with empty terms regardless of weights.
         let (cont_score, cont_terms) =
@@ -1117,7 +1433,7 @@ mod tests {
     }
 
     #[test]
-    fn json_loader_parses_all_three_formats_and_validates_schema() {
+    fn json_loader_parses_all_three_formats_validates_schema_and_score_unit() {
         let mut w_vec = [0i32; NUM_FEATURES];
         for (i, slot) in w_vec.iter_mut().enumerate() {
             *slot = (i as i32 - 11) * 17;
@@ -1125,47 +1441,119 @@ mod tests {
         let names_json = serde_json::to_string(&FEATURE_NAMES).unwrap();
         let weights_json = serde_json::to_string(&w_vec).unwrap();
 
-        // 1. `train_op_ranker_nn.py` readable export format.
+        // 1. `train_op_ranker_nn.py` readable export format -> infers BasisPoints.
         let readable_json = format!(
             r#"{{"mode":"distilled_from_neural","feat_scale":1000,"score_scale":10000,"feature_names":{names_json},"weights":{weights_json}}}"#
         );
         let parsed_readable = OpRankerWeights::from_json(&readable_json).unwrap();
-        assert_eq!(parsed_readable, OpRankerWeights::from_shared_weights(w_vec));
+        assert_eq!(parsed_readable.score_unit, ScoreUnit::BasisPoints);
+        assert_eq!(
+            parsed_readable,
+            OpRankerWeights::from_shared_weights_with_unit(w_vec, ScoreUnit::BasisPoints)
+        );
 
-        // 2. `fit_op_ranker.py --json-out` full report format.
+        // 2. `fit_op_ranker.py --json-out` full report format -> infers LogOddsMilli.
         let report_json = format!(
-            r#"{{"n_windows":42,"feature_names":{names_json},"full_fit":{{"weights_i32":{weights_json}}}}}"#
+            r#"{{"n_windows":42,"feat_scale":1000,"feature_names":{names_json},"full_fit":{{"weights_i32":{weights_json}}}}}"#
         );
         let parsed_report = OpRankerWeights::from_json(&report_json).unwrap();
-        assert_eq!(parsed_report, OpRankerWeights::from_shared_weights(w_vec));
+        assert_eq!(parsed_report.score_unit, ScoreUnit::LogOddsMilli);
+        assert_eq!(
+            parsed_report,
+            OpRankerWeights::from_shared_weights_with_unit(w_vec, ScoreUnit::LogOddsMilli)
+        );
+        // `new_bps` must refuse LogOddsMilli weights to prevent silent bps/log-odds confusion.
+        assert!(OpRankerConfig::new_bps(parsed_report, 50).is_err());
+        assert!(OpRankerConfig::new_bps(parsed_readable, 50).is_ok());
 
-        // 3. Structured per-family format with explicit per-family biases.
+        // Display labels emit "bps" ONLY for BasisPoints, and "log-odds" for LogOddsMilli.
+        assert_eq!(ScoreUnit::BasisPoints.label(), "bps");
+        assert_eq!(ScoreUnit::LogOddsMilli.label(), "log-odds");
+        let rc_bps = RankedCandidate {
+            spec: CandidateSpec::Expand,
+            features: [0; NUM_FEATURES],
+            score: 120,
+            score_unit: ScoreUnit::BasisPoints,
+            terms: vec![("bias", 120)],
+        };
+        let rc_lo = RankedCandidate {
+            score_unit: ScoreUnit::LogOddsMilli,
+            ..rc_bps.clone()
+        };
+        assert_eq!(rc_bps.format_score(), "+120 bps");
+        assert_eq!(rc_lo.format_score(), "+120 log-odds");
+        assert!(!rc_lo.format_trace_label().contains("bps"));
+        assert!(rc_lo.format_trace_label().contains("log-odds"));
+
+        // 3. Structured per-family format requires explicit score_unit and round-trips serde.
         let family_json = format!(
-            r#"{{"feature_names":{names_json},"feat_scale":1000,"strike":{{"bias":35,"weights":{weights_json}}},"defend":{{"bias":-12,"weights":{weights_json}}},"expand":{{"bias":5,"weights":{weights_json}}}}}"#
+            r#"{{"score_unit":"bps","feature_names":{names_json},"feat_scale":1000,"strike":{{"bias":35,"weights":{weights_json}}},"defend":{{"bias":-12,"weights":{weights_json}}},"expand":{{"bias":5,"weights":{weights_json}}}}}"#
         );
         let parsed_family = OpRankerWeights::from_json(&family_json).unwrap();
+        assert_eq!(parsed_family.score_unit, ScoreUnit::BasisPoints);
         assert_eq!(parsed_family.strike.bias, 35);
         assert_eq!(parsed_family.defend.bias, -12);
         assert_eq!(parsed_family.expand.bias, 5);
         assert_eq!(parsed_family.strike.weights, w_vec);
+        let rt_json = serde_json::to_string(&parsed_family).unwrap();
+        assert_eq!(OpRankerWeights::from_json(&rt_json).unwrap(), parsed_family);
+
+        // Missing explicit score_unit on per-family JSON -> rejected.
+        let missing_unit_family = format!(
+            r#"{{"feature_names":{names_json},"feat_scale":1000,"strike":{{"bias":10,"weights":{weights_json}}}}}"#
+        );
+        assert!(OpRankerWeights::from_json(&missing_unit_family).is_err());
+
+        // Conflicting score_unit ("bps") on fit_op_ranker report JSON -> rejected.
+        let bad_report_unit = format!(
+            r#"{{"score_unit":"bps","feat_scale":1000,"feature_names":{names_json},"full_fit":{{"weights_i32":{weights_json}}}}}"#
+        );
+        assert!(OpRankerWeights::from_json(&bad_report_unit).is_err());
+
+        // Missing `feature_names` or `feat_scale` on BOTH tool formats -> rejected.
+        let readable_missing_names = format!(r#"{{"feat_scale":1000,"weights":{weights_json}}}"#);
+        assert!(OpRankerWeights::from_json(&readable_missing_names).is_err());
+        let readable_missing_scale =
+            format!(r#"{{"feature_names":{names_json},"weights":{weights_json}}}"#);
+        assert!(OpRankerWeights::from_json(&readable_missing_scale).is_err());
+        let report_missing_names =
+            format!(r#"{{"feat_scale":1000,"full_fit":{{"weights_i32":{weights_json}}}}}"#);
+        assert!(OpRankerWeights::from_json(&report_missing_names).is_err());
+        let report_missing_scale = format!(
+            r#"{{"feature_names":{names_json},"full_fit":{{"weights_i32":{weights_json}}}}}"#
+        );
+        assert!(OpRankerWeights::from_json(&report_missing_scale).is_err());
+
+        // Unknown / misspelled family keys -> rejected (never silently ignored).
+        let typo_family_json = format!(
+            r#"{{"score_unit":"bps","strike":{{"bias":10,"weights":{weights_json}}},"defnd":{{"bias":5,"weights":{weights_json}}}}}"#
+        );
+        assert!(OpRankerWeights::from_json(&typo_family_json).is_err());
+        let typo_inner_key_json = format!(
+            r#"{{"score_unit":"bps","strike":{{"bias":10,"weigths":{weights_json},"weights":{weights_json}}}}}"#
+        );
+        assert!(OpRankerWeights::from_json(&typo_inner_key_json).is_err());
 
         // Schema violations must fail loudly.
         let mut bad_names = FEATURE_NAMES;
         bad_names.swap(0, 1);
         let bad_names_json = format!(
-            r#"{{"feature_names":{},"weights":{weights_json}}}"#,
+            r#"{{"feat_scale":1000,"feature_names":{},"weights":{weights_json}}}"#,
             serde_json::to_string(&bad_names).unwrap()
         );
         assert!(OpRankerWeights::from_json(&bad_names_json).is_err());
 
-        let bad_scale_json = format!(r#"{{"feat_scale":100,"weights":{weights_json}}}"#);
+        let bad_scale_json = format!(
+            r#"{{"feat_scale":100,"feature_names":{names_json},"weights":{weights_json}}}"#
+        );
         assert!(OpRankerWeights::from_json(&bad_scale_json).is_err());
 
-        let bad_len_json = r#"{"weights":[1,2,3]}"#;
-        assert!(OpRankerWeights::from_json(bad_len_json).is_err());
+        let bad_len_json =
+            format!(r#"{{"feat_scale":1000,"feature_names":{names_json},"weights":[1,2,3]}}"#);
+        assert!(OpRankerWeights::from_json(&bad_len_json).is_err());
 
         let float_weight_json = format!(
-            r#"{{"weights":[1.5,{}]}}"#,
+            r#"{{"feat_scale":1000,"feature_names":{names_json},"weights":[1.5,{}]}}"#,
             vec!["0"; NUM_FEATURES - 1].join(",")
         );
         assert!(OpRankerWeights::from_json(&float_weight_json).is_err());
@@ -1241,7 +1629,7 @@ mod tests {
     }
 
     #[test]
-    fn determinism_and_margin_tie_breaking() {
+    fn determinism_margin_tie_breaking_and_cooldown() {
         let state = advance_game(9001, 6, 20);
         let view = player_view(&state, PlayerId(0));
         let weights = OpRankerWeights::from_shared_weights([
@@ -1256,7 +1644,7 @@ mod tests {
         assert_eq!(ranked_1, ranked_2);
         assert!(matches!(ranked_1[0].spec, CandidateSpec::Continue));
         assert_eq!(ranked_1[0].features, [0; NUM_FEATURES]);
-        assert_eq!(ranked_1[0].score_bps, 0);
+        assert_eq!(ranked_1[0].score, 0);
         assert!(ranked_1[0].terms.is_empty());
 
         let op_1 = choose_ranked_operation(&view, &mem, &params, &weights, 0);
@@ -1268,7 +1656,7 @@ mod tests {
         );
 
         // Margin above every candidate's score returns None (incumbent Continue wins).
-        let max_score = ranked_1.iter().map(|c| c.score_bps).max().unwrap_or(0);
+        let max_score = ranked_1.iter().map(|c| c.score).max().unwrap_or(0);
         assert_eq!(
             choose_ranked_operation(&view, &mem, &params, &weights, max_score + 1),
             None
@@ -1276,12 +1664,154 @@ mod tests {
 
         // Already-running operation blocks starting another one.
         let busy_mem = CampaignMemory {
-            operation: op_1,
+            operation: op_1.clone(),
             ..Default::default()
         };
         assert_eq!(
             choose_ranked_operation(&view, &busy_mem, &params, &weights, 0),
             None
+        );
+
+        // Cooldown blocks immediate re-triggering after any finished/aborted op (e.g., RosterLost,
+        // DeclarationBlocked, Expired, PlanEnded) for `DEFAULT_OP_COOLDOWN` (5) turns.
+        for outcome in [
+            crate::operation::OperationOutcome::RosterLost,
+            crate::operation::OperationOutcome::DeclarationBlocked,
+            crate::operation::OperationOutcome::Expired,
+            crate::operation::OperationOutcome::PlanEnded,
+        ] {
+            let mut ended = op_1.clone().unwrap();
+            ended.outcome = outcome;
+            ended.log.end_turn = Some(view.turn.saturating_sub(DEFAULT_OP_COOLDOWN - 1));
+            let cooling_mem = CampaignMemory {
+                operation: Some(ended.clone()),
+                ..Default::default()
+            };
+            assert_eq!(
+                choose_ranked_operation(&view, &cooling_mem, &params, &weights, 0),
+                None,
+                "cooldown must block re-triggering after {outcome:?}"
+            );
+
+            // Once `turn >= end_turn + DEFAULT_OP_COOLDOWN`, a new ranked op may start again.
+            ended.log.end_turn = Some(view.turn.saturating_sub(DEFAULT_OP_COOLDOWN));
+            let ready_mem = CampaignMemory {
+                operation: Some(ended),
+                ..Default::default()
+            };
+            assert!(
+                choose_ranked_operation(&view, &ready_mem, &params, &weights, 0).is_some(),
+                "ranker must resume after cooldown elapses following {outcome:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn expand_operation_aborts_immediately_when_home_endangered() {
+        let mut state = advance_game(9001, 6, 15);
+        let pid = PlayerId(0);
+        let enemy = state
+            .players
+            .iter()
+            .find(|p| p.alive && !state.same_team(pid, p.id))
+            .map(|p| p.id)
+            .expect("alive enemy");
+        let own_team = state.team_of(pid);
+        let enemy_team = state.team_of(enemy);
+        for rel in &mut state.diplomacy.as_mut().expect("diplomacy").relations {
+            if rel.between(own_team, enemy_team) {
+                rel.state = legatum_core::diplomacy::RelationState::War;
+            }
+        }
+        // Place hostile army directly adjacent to a damaged capital so `endangered()` is true.
+        let cap_id = state.cities_of(pid).next().expect("own city").id;
+        let cap_pos = state.cities.get(&cap_id).expect("cap").pos;
+        state.cities.get_mut(&cap_id).expect("cap").hp = 80;
+        let mut spawned = 0usize;
+        for h in cap_pos.neighbors() {
+            if state
+                .map
+                .get(h)
+                .is_some_and(|t| t.terrain.is_land() && !matches!(t.terrain, Terrain::Mountains))
+                && !state.units.values().any(|u| u.pos == h)
+                && !state.cities.values().any(|c| c.pos == h)
+            {
+                spawn_unit(&mut state, enemy, UnitKind::Spearman, h);
+                spawned += 1;
+                if spawned >= 4 {
+                    break;
+                }
+            }
+        }
+        assert!(spawned >= 2, "expected hostile siege force next to capital");
+
+        let view = player_view(&state, pid);
+        let mut weights = OpRankerWeights::ZERO;
+        weights.expand = OpFamilyWeights::new(400, [0; NUM_FEATURES]);
+
+        let mut brain =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights, 0);
+        // Pre-seed an active Expand operation; review_operation must abort it when endangered.
+        brain.set_operation(Operation::new(
+            OperationKind::Pin {
+                plan: PlanKind::Economy,
+            },
+            view.turn.saturating_sub(2),
+            DEFAULT_OP_TURNS,
+            DEFAULT_STRIKE_RADIUS,
+        ));
+        let _ = brain.orders(&view);
+        let op = brain
+            .opponent_memory()
+            .and_then(|m| m.campaigns.operation)
+            .expect("operation record preserved");
+        assert_eq!(op.outcome, crate::operation::OperationOutcome::PlanEnded);
+        assert_eq!(op.log.end_turn, Some(view.turn));
+    }
+
+    #[test]
+    fn diagnostic_and_quote_copy_preserve_op_ranker_while_rollout_copy_drops_it() {
+        let mut weights = OpRankerWeights::ZERO;
+        weights.expand = OpFamilyWeights::new(250, [0; NUM_FEATURES]);
+        let cfg = OpRankerConfig::new(weights, 50);
+
+        let brain =
+            ScriptedBrain::with_difficulty(Faction::Rome, 42, PlayerId(0), AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full())
+                .with_op_ranker_config(cfg);
+
+        // `rollout_copy` drops `op_ranker` to keep lookahead rollouts non-recursive.
+        let rollout = brain.rollout_copy();
+        assert_eq!(rollout.op_ranker, None);
+
+        // `quote_copy` preserves `op_ranker` so diplomacy quotes match the live brain.
+        let quote = brain.quote_copy();
+        assert_eq!(quote.op_ranker, Some(cfg));
+
+        // `production_diagnosis` runs via `diagnostic_copy` and must match live `orders()` identically.
+        let state = advance_game(9001, 6, 15);
+        let view = player_view(&state, PlayerId(0));
+        let (diag_orders, _) = brain.production_diagnosis(&view);
+        let mut live =
+            ScriptedBrain::with_difficulty(Faction::Rome, 42, PlayerId(0), AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full())
+                .with_op_ranker_config(cfg);
+        let (live_orders, trace) = live.order_diagnosis(&view);
+        assert_eq!(diag_orders, live_orders);
+        // Verify decision_trace recorded `op_ranker` candidates cleanly.
+        let op_rows: Vec<_> = trace
+            .decisions
+            .iter()
+            .filter(|d| d.domain == "op_ranker")
+            .collect();
+        assert!(
+            !op_rows.is_empty(),
+            "expected op_ranker rows in decision_trace"
+        );
+        assert!(
+            op_rows.iter().any(|d| d.outcome == "executed"),
+            "selected op_ranker candidate must reconcile to executed: {op_rows:?}"
         );
     }
 
@@ -1347,12 +1877,14 @@ mod tests {
     }
 
     #[test]
-    fn opt_in_nonzero_weights_commit_operation_in_planner() {
+    fn opt_in_nonzero_weights_commit_operation_with_pillar5_attribution() {
         let state = advance_game(9001, 6, 15);
         let pid = PlayerId(0);
         let view = player_view(&state, pid);
         let mut weights = OpRankerWeights::ZERO;
-        weights.expand = OpFamilyWeights::new(250, [0; NUM_FEATURES]);
+        let mut exp_w = [0i32; NUM_FEATURES];
+        exp_w[2] = 200; // f_op_is_expand (1000) -> +200 bps
+        weights.expand = OpFamilyWeights::new(50, exp_w);
 
         let mut brain = SearchBrain::new(
             ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
@@ -1360,9 +1892,10 @@ mod tests {
             SearchConfig::experimental_full(),
         );
         let _ = brain.orders(&view);
-        let op = brain
-            .opponent_memory()
-            .and_then(|m| m.campaigns.operation)
+        let mem = brain.opponent_memory().expect("opponent memory");
+        let op = mem
+            .campaigns
+            .operation
             .expect("opt-in op_ranker should commit Expand operation");
         assert_eq!(
             op.kind,
@@ -1371,5 +1904,31 @@ mod tests {
             }
         );
         assert!(op.log.took);
+        let attr = op
+            .ranker_attribution
+            .expect("ranked operation should carry Pillar 5 attribution");
+        assert_eq!(attr.score, 250);
+        assert_eq!(attr.score_unit, ScoreUnit::BasisPoints);
+        // Active plan terms must carry real attributed terms, never discarded to "committed operation: 0".
+        let active_plan = mem.campaigns.plan.active.expect("active plan");
+        assert_eq!(active_plan.value, 250);
+        assert!(
+            active_plan
+                .terms
+                .iter()
+                .any(|(k, v)| k == "op_ranker[bps]: f_op_is_expand" && *v == 200),
+            "expected attributed feature term in active plan: {:?}",
+            active_plan.terms
+        );
+        assert!(
+            !active_plan
+                .terms
+                .iter()
+                .any(|(k, _)| k == "committed operation"),
+            "should not discard attribution to generic placeholder: {:?}",
+            active_plan.terms
+        );
+        let term_sum: i32 = active_plan.terms.iter().map(|(_, v)| *v).sum();
+        assert_eq!(term_sum, active_plan.value);
     }
 }

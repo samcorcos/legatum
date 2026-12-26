@@ -1,8 +1,12 @@
 //! Scout reconnaissance must use the same observed hazards before and after losing sight.
+mod common;
+
+use common::{
+    assert_valid, brain, flat_game_with, found_cities, load_gz, resolve_player, roundtrip,
+    unit_orders, war_all,
+};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rng::{Rng, purpose};
-use legatum_core::rules::cities::found_city;
+use legatum_core::game::spawn_unit;
 use legatum_core::rules::units::order_unit;
 use legatum_core::state::{Map, ThreatObservation};
 use legatum_core::visibility::{THREAT_MEMORY_TURNS, update_explored};
@@ -12,32 +16,24 @@ use std::collections::BTreeMap;
 const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
 
-fn reload(state: &GameState) -> GameState {
-    serde_json::from_slice(&serde_json::to_vec(state).unwrap()).unwrap()
-}
-
 fn decide(state: &GameState, scout: UnitId) -> Vec<Order> {
     let me = state.units[&scout].owner;
-    let view = player_view(state, me);
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, me.0 as u64]).next_u64();
     // Recreate the brain on every decision, as after loading a save.
-    ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Normal)
-        .orders(&view)
-        .into_iter()
-        .filter(|o| order_unit(o) == Some(scout))
-        .collect()
+    unit_orders(
+        brain(state, me, AiDifficulty::Normal).orders(&player_view(state, me)),
+        scout,
+    )
 }
 
 fn step(state: &GameState, scout: UnitId) -> (GameState, Vec<Event>) {
-    let loaded = reload(state);
+    let loaded = roundtrip(state);
     let orders = decide(state, scout);
     assert_eq!(orders, decide(&loaded, scout), "save changed the decision");
     let me = state.units[&scout].owner;
-    assert!(validate_orders(state, me, &orders).is_empty());
-    let all = BTreeMap::from([(me, orders)]);
-    let next = resolve_turn(state, &all);
-    assert_eq!(next, resolve_turn(&loaded, &all));
-    (reload(&next.0), next.1)
+    assert_valid(state, me, &orders);
+    let next = resolve_player(state, me, orders.clone());
+    assert_eq!(next, resolve_player(&loaded, me, orders));
+    (roundtrip(&next.0), next.1)
 }
 
 fn assert_safe_steps(events: &[Event], scout: UnitId, hazard: Hex, reach: i32) {
@@ -52,10 +48,7 @@ fn assert_safe_steps(events: &[Event], scout: UnitId, hazard: Hex, reach: i32) {
 
 #[test]
 fn archived_t58_scouts_do_not_reverse_retreat_after_save_load() {
-    let fixture: serde_json::Value = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/scout-t58.json.gz")[..],
-    ))
-    .unwrap();
+    let fixture: serde_json::Value = load_gz(include_bytes!("fixtures/scout-t58.json.gz"));
     let original: GameState = serde_json::from_value(fixture["state"].clone()).unwrap();
     let mut original = original;
     // This pre-LOS tape first spots Spearman 21 through a Forest tile.
@@ -72,11 +65,11 @@ fn archived_t58_scouts_do_not_reverse_retreat_after_save_load() {
         let me = state.units[&scout].owner;
         let hazard = state.units[&spearman].pos;
         for frame in fixture["turns"].as_array().unwrap() {
-            let loaded = reload(&state);
+            let loaded = roundtrip(&state);
             let view = player_view(&loaded, me);
             let orders = decide(&state, scout);
             assert_eq!(orders, decide(&loaded, scout));
-            assert!(validate_orders(&state, me, &orders).is_empty());
+            assert_valid(&state, me, &orders);
             if state.turn == 58 {
                 assert!(view.units.iter().any(|u| u.id == spearman));
                 assert_eq!(
@@ -119,22 +112,14 @@ fn archived_t58_scouts_do_not_reverse_retreat_after_save_load() {
             }
             assert!(next.units[&scout].pos.distance(hazard) > 2);
             assert_eq!(next.units[&spearman].pos, hazard);
-            state = reload(&next);
+            state = roundtrip(&next);
         }
     }
 }
 
 /// A corridor with a guarded eastern ruin/city and an optional safe northern frontier.
 fn corridor(alternative: bool) -> (GameState, UnitId, UnitId) {
-    let mut setup = GameSetup::all_ai(7);
-    // Scripted threat scenarios: no barbarian camps wandering in.
-    setup.barbarians = false;
-    setup.width = 30;
-    setup.height = 18;
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::Switzerland;
-    setup.players[1].faction = Faction::Byzantium;
-    let mut map = Map::new(setup.width, setup.height, Terrain::Mountains);
+    let mut map = Map::new(30, 18, Terrain::Mountains);
     for q in 1..=13 {
         map.get_mut(Hex::new(q, 8)).unwrap().terrain = Terrain::Grassland;
     }
@@ -144,15 +129,18 @@ fn corridor(alternative: bool) -> (GameState, UnitId, UnitId) {
         }
     }
     map.get_mut(Hex::new(8, 8)).unwrap().ruin = true;
-    let mut state = blank_game(&setup, map);
+    // Scripted threat scenarios: no barbarian camps wandering in.
+    let mut state = flat_game_with(
+        7,
+        30,
+        18,
+        map,
+        &[Faction::Switzerland, Faction::Byzantium],
+        |setup| setup.barbarians = false,
+    );
     // A reconnaissance fixture: the guarding army is hostile, so start at War.
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = legatum_core::diplomacy::RelationState::War;
-    }
-    for (owner, pos) in [(ME, Hex::new(1, 8)), (ENEMY, Hex::new(9, 8))] {
-        let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, settler, &mut Vec::new()).unwrap();
-    }
+    war_all(&mut state);
+    found_cities(&mut state, &[(ME, Hex::new(1, 8)), (ENEMY, Hex::new(9, 8))]);
     let scout = spawn_unit(&mut state, ME, UnitKind::Scout, Hex::new(7, 8));
     let spearman = spawn_unit(&mut state, ENEMY, UnitKind::Spearman, Hex::new(9, 8));
     for i in 0..state.map.len() {
@@ -219,11 +207,10 @@ fn unsafe_exploration_is_not_mistaken_for_completed_exploration() {
     view.cities.retain(|c| c.owner == ME);
     view.economy.upkeep = 1;
     let scout_orders = |view: &PlayerView| {
-        ScriptedBrain::new(view.faction_of(ME), 7, ME)
-            .orders(view)
-            .into_iter()
-            .filter(|o| order_unit(o) == Some(scout))
-            .collect::<Vec<_>>()
+        unit_orders(
+            ScriptedBrain::new(view.faction_of(ME), 7, ME).orders(view),
+            scout,
+        )
     };
     assert_eq!(scout_orders(&view), vec![Order::SkipUnit { unit: scout }]);
     // Scouts are free: even with no connected frontier left, one is held, never disbanded
@@ -261,7 +248,7 @@ fn unseen_movement_or_death_cannot_clear_avoidance_but_visible_clearance_can() {
         assert_eq!(before.observed_threats, after.observed_threats);
         assert_eq!(before.units, after.units);
         assert_eq!(before.tiles, after.tiles);
-        assert_eq!(orders, decide(&reload(&changed), scout));
+        assert_eq!(orders, decide(&roundtrip(&changed), scout));
         // A friendly observer sees the old tile empty. No private death/move signal is used.
         changed.map.get_mut(Hex::new(9, 10)).unwrap().terrain = Terrain::Grassland;
         changed.map.get_mut(Hex::new(9, 9)).unwrap().terrain = Terrain::Grassland;
@@ -276,7 +263,7 @@ fn unseen_movement_or_death_cannot_clear_avoidance_but_visible_clearance_can() {
         // The observer also reveals the city. Clearing the unit sighting does not
         // make its adjacent ruin safe: the city still fires at a visiting scout.
         assert_eq!(
-            decide(&reload(&changed), scout),
+            decide(&roundtrip(&changed), scout),
             vec![Order::SkipUnit { unit: scout }]
         );
         changed
@@ -287,7 +274,7 @@ fn unseen_movement_or_death_cannot_clear_avoidance_but_visible_clearance_can() {
             .hp = 0;
         update_explored(&mut changed);
         assert!(matches!(
-            decide(&reload(&changed), scout).as_slice(),
+            decide(&roundtrip(&changed), scout).as_slice(),
             [Order::MoveUnit { .. }]
         ));
     }

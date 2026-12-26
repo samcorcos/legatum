@@ -107,6 +107,26 @@ pub struct OperationLog {
     pub end_turn: Option<u32>,
 }
 
+/// Pillar 5 attribution recorded when an operation is selected by `op_ranker.rs`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationAttribution {
+    pub score: i32,
+    pub score_unit: crate::op_ranker::ScoreUnit,
+    pub terms: Vec<(String, i32)>,
+}
+
+impl OperationAttribution {
+    /// Format attributed terms for `plan.rs::Candidate.terms` / `PlanEvent::Switch`,
+    /// preserving the exact additive sum invariant (`sum(terms) == score`).
+    pub fn candidate_terms(&self) -> Vec<(String, i32)> {
+        let unit = self.score_unit.label();
+        self.terms
+            .iter()
+            .map(|(name, value)| (format!("op_ranker[{unit}]: {name}"), *value))
+            .collect()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Operation {
     pub kind: OperationKind,
@@ -127,6 +147,10 @@ pub struct Operation {
     pub at_war_seen: bool,
     pub outcome: OperationOutcome,
     pub log: OperationLog,
+    /// Optional Pillar 5 score & feature terms when committed by `op_ranker.rs`.
+    /// Omitted on non-ranker operations so existing save serialization stays identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranker_attribution: Option<OperationAttribution>,
 }
 
 /// Roster units this close to the staging ring's target count as assembled.
@@ -154,6 +178,7 @@ impl Operation {
             at_war_seen: false,
             outcome: OperationOutcome::Running,
             log: OperationLog::default(),
+            ranker_attribution: None,
         }
     }
 
@@ -188,9 +213,9 @@ impl Planner<'_> {
         })
     }
 
-    /// Opt-in Phase 2 operation ranker (`op_ranker.rs`): when configured with non-zero weights
-    /// and no operation is already running, evaluate all fog-safe candidates and commit the
-    /// winner if it clears `min_margin_bps` above `Continue`.
+    /// Opt-in Phase 2 operation ranker (`op_ranker.rs`): when configured with non-zero weights,
+    /// no operation is running, and the post-operation cooldown has elapsed, evaluate all fog-safe
+    /// candidates and commit the winner if it clears `min_margin` above `Continue`.
     pub(crate) fn start_ranked_operation(&mut self) {
         let Some(cfg) = self.op_ranker else {
             return;
@@ -198,12 +223,39 @@ impl Planner<'_> {
         if self.difficulty != legatum_core::AiDifficulty::Hard || cfg.weights.is_zero() {
             return;
         }
-        if let Some(op) = crate::op_ranker::choose_ranked_operation_with_config(
+        let (chosen, ranked) = crate::op_ranker::choose_ranked_operation_detailed(
             self.view(),
             &self.campaigns,
             &self.decisions,
             &cfg,
-        ) {
+        );
+        if self.decision_trace.is_some() && !ranked.is_empty() {
+            let mut sorted_scores: Vec<i32> = ranked.iter().map(|c| c.score).collect();
+            sorted_scores.sort_unstable_by(|a, b| b.cmp(a));
+            let winner_score = sorted_scores.first().copied();
+            let runner_up_score = sorted_scores.get(1).copied();
+            let chosen_spec = chosen.as_ref().map(|(spec, _)| spec);
+            for cand in &ranked {
+                let is_selected = match chosen_spec {
+                    Some(spec) => spec == &cand.spec,
+                    None => matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue),
+                };
+                let mut row = crate::DecisionOption::new(
+                    "op_ranker",
+                    cand.format_trace_label(),
+                    if is_selected {
+                        "selected"
+                    } else {
+                        "considered_rejected"
+                    },
+                );
+                row.score = Some(cand.score);
+                row.winner_score = winner_score;
+                row.runner_up_score = runner_up_score;
+                self.note_option(row);
+            }
+        }
+        if let Some((_, op)) = chosen {
             self.campaigns.operation = Some(op);
         }
     }
@@ -251,6 +303,18 @@ impl Planner<'_> {
             self.end_operation(OperationOutcome::Expired);
             return;
         }
+        // An Expand (`Pin { Economy }`) operation must never block emergency home defense:
+        // abort it immediately whenever home is threatened (`self.endangered()`).
+        if matches!(
+            op.kind,
+            OperationKind::Pin {
+                plan: PlanKind::Economy
+            }
+        ) && self.endangered()
+        {
+            self.end_operation(OperationOutcome::PlanEnded);
+            return;
+        }
         if let OperationKind::Strike {
             against, target, ..
         } = op.kind
@@ -294,7 +358,12 @@ impl Planner<'_> {
         let op = self.operation()?.clone();
         let kind = op.plan();
         if let Some(c) = candidates.iter().find(|c| c.kind.same_objective(&kind)) {
-            return Some(c.clone());
+            let mut pick = c.clone();
+            if let Some(attr) = &op.ranker_attribution {
+                pick.value = attr.score;
+                pick.terms = attr.candidate_terms();
+            }
+            return Some(pick);
         }
         let v = self.view();
         let injectable = match &kind {
@@ -309,10 +378,14 @@ impl Planner<'_> {
             self.end_operation(OperationOutcome::PlanEnded);
             return None;
         }
+        let (value, terms) = match &op.ranker_attribution {
+            Some(attr) => (attr.score, attr.candidate_terms()),
+            None => (0, vec![("committed operation".into(), 0)]),
+        };
         Some(crate::plan::Candidate {
             kind,
-            value: 0,
-            terms: vec![("committed operation".into(), 0)],
+            value,
+            terms,
             reserve: 0,
             breach: false,
         })

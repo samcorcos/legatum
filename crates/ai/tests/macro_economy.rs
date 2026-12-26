@@ -1,43 +1,32 @@
 //! Macro regressions use real prices, fogged views, validation and turn resolution.
+mod common;
+
+use common::{
+    assert_roundtrip_orders, at, buy_quote, flat_game, found_city_at, resolve_player, war_all,
+};
 use legatum_ai::{Brain, DecisionParams, Knobs, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
-use legatum_core::state::Map;
+use legatum_core::game::spawn_unit;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
-use std::collections::BTreeMap;
 
 const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
 
-fn at(col: i32, row: i32) -> Hex {
-    Hex::from_offset(col, row)
-}
-
 fn scenario() -> (GameState, CityId) {
-    let mut setup = GameSetup::all_ai(817);
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::Byzantium;
     // A rival with no special unit that makes it a better rusher (`opponents::rush_capable`).
-    setup.players[1].faction = Faction::Athens;
-    setup.width = 24;
-    setup.height = 16;
-    let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
-    let settler = spawn_unit(&mut s, ME, UnitKind::Settler, at(6, 8));
-    let city = found_city(&mut s, settler, &mut Vec::new()).unwrap();
-    let enemy = spawn_unit(&mut s, ENEMY, UnitKind::Settler, at(20, 8));
-    found_city(&mut s, enemy, &mut Vec::new()).unwrap();
+    let mut s = flat_game(
+        817,
+        24,
+        16,
+        Terrain::Plains,
+        &[Faction::Byzantium, Faction::Athens],
+    );
+    let city = found_city_at(&mut s, ME, at(6, 8));
+    found_city_at(&mut s, ENEMY, at(20, 8));
     s.cities.get_mut(&city).unwrap().population = 3;
     s.player_mut(ME).gold = 0;
     s.turn = 100;
     (s, city)
-}
-
-/// Siege fixtures need a hostile neighbour; new games start at Peace.
-fn at_war(s: &mut GameState) {
-    for relation in &mut s.diplomacy.as_mut().unwrap().relations {
-        relation.state = legatum_core::diplomacy::RelationState::War;
-    }
 }
 
 fn decide(s: &mut GameState) -> Vec<Order> {
@@ -46,8 +35,7 @@ fn decide(s: &mut GameState) -> Vec<Order> {
 
 fn decide_with(s: &mut GameState, decisions: DecisionParams) -> Vec<Order> {
     update_explored(s);
-    let v = player_view(s, ME);
-    let test_brain = || {
+    assert_roundtrip_orders(s, ME, |v| {
         // The scenario tests the macro choice, not Byzantium's climbed personality.
         let mut brain = ScriptedBrain::with_knobs(
             v.faction_of(ME),
@@ -57,13 +45,8 @@ fn decide_with(s: &mut GameState, decisions: DecisionParams) -> Vec<Order> {
         );
         brain.difficulty = AiDifficulty::Hard;
         brain.decisions = decisions;
-        brain
-    };
-    let orders = test_brain().orders(&v);
-    assert!(validate_orders(s, ME, &orders).is_empty(), "{orders:?}");
-    let loaded: GameState = serde_json::from_str(&serde_json::to_string(s).unwrap()).unwrap();
-    assert_eq!(orders, test_brain().orders(&player_view(&loaded, ME)));
-    orders
+        brain.orders(v)
+    })
 }
 
 fn bought(orders: &[Order], id: CityId) -> bool {
@@ -73,7 +56,7 @@ fn bought(orders: &[Order], id: CityId) -> bool {
 }
 
 fn resolve(s: &GameState, orders: Vec<Order>) -> GameState {
-    let (next, events) = resolve_turn(s, &BTreeMap::from([(ME, orders)]));
+    let (next, events) = resolve_player(s, ME, orders);
     assert!(
         !events
             .iter()
@@ -119,20 +102,7 @@ fn buys_an_overdue_lab_at_the_real_price_without_queuing_a_duplicate() {
     let lab = ProductionItem::Building {
         building: BuildingKind::Library,
     };
-    let quote = player_view(&s, ME)
-        .cities
-        .iter()
-        .find(|c| c.id == city)
-        .unwrap()
-        .detail
-        .as_ref()
-        .unwrap()
-        .options
-        .iter()
-        .find(|o| o.item == lab)
-        .unwrap()
-        .buy_cost
-        .unwrap();
+    let quote = buy_quote(&s, ME, city, lab);
     s.player_mut(ME).gold = quote;
     // About the real price of an overdue Library, not the held Gold: buy_hold 3 (default
     // since 2026-10-31) keeps the treasury for the army spike and has its own tests.
@@ -221,7 +191,7 @@ fn a_bankrupt_city_finishes_its_market_instead_of_training_an_unpayable_defender
 #[test]
 fn siege_cannot_buy_walls_when_all_defender_spawn_tiles_are_occupied() {
     let (mut s, city) = scenario();
-    at_war(&mut s);
+    war_all(&mut s);
     s.player_mut(ME).techs.insert(TechId::Masonry);
     s.player_mut(ME).gold = (data::building_stats_for(Faction::Byzantium, BuildingKind::Walls)
         .cost)
@@ -295,7 +265,7 @@ fn a_frontier_garrison_gets_its_quoted_upgrade_before_a_routine_rush_purchase() 
 #[test]
 fn a_new_bombardment_interrupts_a_settler_and_banks_its_progress() {
     let (mut s, city) = scenario();
-    at_war(&mut s);
+    war_all(&mut s);
     spawn_unit(&mut s, ME, UnitKind::Spearman, at(6, 8));
     spawn_unit(&mut s, ENEMY, UnitKind::Archer, at(8, 8));
     let settler = ProductionItem::Unit {
@@ -331,7 +301,7 @@ fn a_new_bombardment_interrupts_a_settler_and_banks_its_progress() {
 #[test]
 fn visible_enemy_troops_near_a_thin_city_buy_a_second_defender_before_buildings() {
     let (mut s, city) = scenario();
-    at_war(&mut s);
+    war_all(&mut s);
     s.player_mut(ME).techs.insert(TechId::BronzeWorking);
     spawn_unit(&mut s, ME, UnitKind::Spearman, at(6, 8));
     // Not yet a forecast capture: a visible Spearman approaching, three tiles out.

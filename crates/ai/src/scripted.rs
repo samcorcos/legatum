@@ -790,16 +790,14 @@ impl ScriptedBrain {
     }
 
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
-    /// `OpRankerWeights::ZERO` leaves shipped Hard 100% unchanged.
+    /// `min_margin` is in `weights.score_unit` units; `OpRankerWeights::ZERO` leaves shipped Hard
+    /// 100% unchanged.
     pub fn with_op_ranker(
         mut self,
         weights: crate::op_ranker::OpRankerWeights,
-        min_margin_bps: i32,
+        min_margin: i32,
     ) -> Self {
-        self.op_ranker = Some(crate::op_ranker::OpRankerConfig::new(
-            weights,
-            min_margin_bps,
-        ));
+        self.op_ranker = Some(crate::op_ranker::OpRankerConfig::new(weights, min_margin));
         self
     }
 
@@ -846,13 +844,8 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
-            op_ranker: if self.search.is_some_and(|c| {
-                c.rollout_continuation == crate::search::RolloutContinuation::LegacyPlain
-            }) {
-                None
-            } else {
-                self.op_ranker
-            },
+            // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
+            op_ranker: None,
         }
     }
 
@@ -1271,13 +1264,7 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
-            op_ranker: if self.search.is_some_and(|c| {
-                c.rollout_continuation == crate::search::RolloutContinuation::LegacyPlain
-            }) {
-                None
-            } else {
-                self.op_ranker
-            },
+            op_ranker: self.op_ranker,
         }
     }
 
@@ -1345,6 +1332,7 @@ impl ScriptedBrain {
         copy.planning_campaigns = self.planning_campaigns.clone();
         copy.search = self.search;
         copy.oracle = self.oracle.clone();
+        copy.op_ranker = self.op_ranker;
         copy
     }
 

@@ -119,6 +119,9 @@ pub struct Tuning {
     pub difficulty: Option<AiDifficulty>,
     /// Hard+Search (`--search`): scripted Hard seats decide plan reviews by rollouts.
     pub search: Option<legatum_ai::search::SearchConfig>,
+    /// Optional fitted Phase 2 operation ranker config (`--op-ranker-weights`) applied to Hard
+    /// search seats whose `SearchConfig::op_ranker` (`opr`) is enabled.
+    pub op_ranker: Option<legatum_ai::op_ranker::OpRankerConfig>,
     /// Only one search seat per game (seat = game index mod players), against plain Hard.
     pub search_rotation: bool,
     /// 1v1 schedule over every ordered faction pair (`--duel-matrix`): game i plays cell
@@ -160,15 +163,20 @@ pub fn duel_cell(index: usize) -> (legatum_core::Faction, legatum_core::Faction,
 impl Tuning {
     /// Parameters for each seat of game `index`; None means the built-in AI.
     fn seats(&self, index: usize, players: usize) -> SeatPolicies {
+        let search: [Option<legatum_ai::search::SearchConfig>; 8] = std::array::from_fn(|seat| {
+            self.search
+                .filter(|_| !self.search_rotation || seat == index % players)
+        });
         SeatPolicies {
             legacy_hard: self.legacy_hard,
             params: std::array::from_fn(|seat| match self.opponent {
                 Some(opp) if (seat + index) % 2 == 1 => Some(opp),
                 _ => self.params,
             }),
-            search: std::array::from_fn(|seat| {
-                self.search
-                    .filter(|_| !self.search_rotation || seat == index % players)
+            search,
+            op_ranker: std::array::from_fn(|seat| {
+                self.op_ranker
+                    .filter(|_| search[seat].is_some_and(|cfg| cfg.op_ranker))
             }),
         }
     }
@@ -179,6 +187,7 @@ struct SeatPolicies {
     params: [Option<&'static AiParams>; 8],
     legacy_hard: [bool; 8],
     search: [Option<legatum_ai::search::SearchConfig>; 8],
+    op_ranker: [Option<legatum_ai::op_ranker::OpRankerConfig>; 8],
 }
 
 impl RunOpts {
@@ -416,6 +425,7 @@ fn play_with_brains(
         params,
         legacy_hard,
         search,
+        op_ranker,
     } = policies;
     // A Proxy seat keeps its own policy even if a caller assigns experimental biases.
     if let Some((seat, _)) = proxy {
@@ -472,10 +482,14 @@ fn play_with_brains(
                                 AiDifficulty::Hard,
                             ),
                         };
-                        Box::new(legatum_ai::search::SearchBrain::new(
+                        let mut sb = legatum_ai::search::SearchBrain::new(
                             base,
                             search_seat(p.id).expect("search seat"),
-                        ))
+                        );
+                        if let Some(cfg) = op_ranker[p.id.0 as usize] {
+                            sb = sb.with_op_ranker(cfg);
+                        }
+                        Box::new(sb)
                     }
                     (Some(strategy), _) => Box::new(ScriptedBrain::with_strategy(
                         p.faction, seed, p.id, strategy,

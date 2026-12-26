@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { skipEndFilm } from './turnActions';
 import { postGameSave, type PostGameFixture } from '../src/test/postGameFixture';
@@ -20,9 +20,7 @@ const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 
 async function load(page: Page, f: PostGameFixture) {
   const { game, turn } = postGameSave(f);
-  await seedGame(page, game, { turn, names: ['Player 1'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn, names: ['Player 1'], waitTurn: false });
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await skipEndFilm(page);
 }

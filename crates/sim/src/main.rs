@@ -154,6 +154,16 @@ struct Cli {
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
+    /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
+    /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
+    /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
+    #[arg(long, requires = "search",
+        conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    op_ranker_weights: Option<PathBuf>,
+    /// Minimum score margin over `Continue` (in the weights' `score_unit`) when using
+    /// `--op-ranker-weights` (default 0: any strictly positive score beats `Continue`).
+    #[arg(long, default_value_t = 0, requires = "op_ranker_weights")]
+    op_ranker_margin: i32,
     /// Training mode: every Hard AI seat's battles are searched (`legatum_ai::training`), and
     /// each game's log goes to DIR/game-<seed>.jsonl (the app's format, source `selfplay`).
     #[arg(long, value_name = "DIR")]
@@ -420,6 +430,17 @@ fn load_params(path: &Path) -> Result<&'static legatum_ai::AiParams, String> {
     Ok(Box::leak(Box::new(params)))
 }
 
+/// Read and strictly validate fitted Phase 2 operation ranker weights JSON (file path or inline `{...}`).
+fn load_op_ranker_weights(path: &Path) -> Result<legatum_ai::op_ranker::OpRankerWeights, String> {
+    let inline = path.to_str().filter(|s| s.trim_start().starts_with('{'));
+    let text = match inline {
+        Some(json) => json.to_string(),
+        None => fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?,
+    };
+    legatum_ai::op_ranker::OpRankerWeights::from_json(&text)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Keep labels filename-safe.
 fn sanitize(label: &str) -> String {
     let s: String = label
@@ -537,6 +558,18 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         .as_deref()
         .map(load_params)
         .transpose()?;
+    if cli.op_ranker_weights.is_some() && !cli.search.is_some_and(|s| s.op_ranker) {
+        return Err(
+            "--op-ranker-weights requires `opr` in --search (e.g. --search k=0,jt,vf,wp,opr)"
+                .into(),
+        );
+    }
+    let op_ranker = cli
+        .op_ranker_weights
+        .as_deref()
+        .map(load_op_ranker_weights)
+        .transpose()?
+        .map(|w| legatum_ai::op_ranker::OpRankerConfig::new(w, cli.op_ranker_margin));
     if (!cli.strategies.is_empty() || cli.strategy_matchups) && cli.brain != BrainMode::Scripted {
         return Err("strategy biases require --brain scripted".into());
     }
@@ -612,6 +645,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                 && cli.difficulty != legatum_core::AiDifficulty::Normal)
                 .then_some(cli.difficulty),
             search: cli.search,
+            op_ranker,
             search_rotation: cli.search_rotation,
             duel_matrix: cli.duel_matrix,
             duel_opponent: cli.duel_opponent,
@@ -1374,5 +1408,59 @@ mod tests {
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }
+    }
+
+    #[test]
+    fn cli_op_ranker_weights_validated_and_requires_opr() {
+        let dir = std::env::temp_dir().join(format!("legatum-opr-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("opr.json");
+        let names = serde_json::to_string(&legatum_ai::op_ranker::FEATURE_NAMES).unwrap();
+        let zeros = serde_json::to_string(&[0i32; legatum_ai::op_ranker::NUM_FEATURES]).unwrap();
+        fs::write(
+            &good,
+            format!(
+                r#"{{"score_unit":"bps","feat_scale":1000,"feature_names":{names},"expand":{{"bias":40,"weights":{zeros}}}}}"#
+            ),
+        )
+        .unwrap();
+
+        let loaded = load_op_ranker_weights(&good).unwrap();
+        assert_eq!(loaded.expand.bias, 40);
+        assert_eq!(
+            loaded.score_unit,
+            legatum_ai::op_ranker::ScoreUnit::BasisPoints
+        );
+
+        // Missing --search rejected by clap.
+        assert!(
+            Cli::try_parse_from(["legatum-sim", "--op-ranker-weights", good.to_str().unwrap()])
+                .is_err()
+        );
+        // --search without `opr` rejected by run() before any game.
+        let no_opr = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "k=0,jt,vf,wp",
+            "--op-ranker-weights",
+            good.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(run(&no_opr, 1).unwrap_err().contains("opr"));
+
+        // --search with `opr` and `--op-ranker-margin` parses cleanly.
+        let with_opr = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "k=0,jt,jtd=1,vf,wp,opr",
+            "--op-ranker-weights",
+            good.to_str().unwrap(),
+            "--op-ranker-margin",
+            "25",
+        ])
+        .unwrap();
+        assert!(with_opr.search.unwrap().op_ranker);
+        assert_eq!(with_opr.search.unwrap().joint_tactics_depth, 1);
+        assert_eq!(with_opr.op_ranker_margin, 25);
     }
 }

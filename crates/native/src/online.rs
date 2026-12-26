@@ -2181,7 +2181,7 @@ impl Online {
                 } else {
                     match (&occupant_name, connected) {
                         (Some(n), true) => n.clone(),
-                        (Some(n), false) => format!("{n} · reserved"),
+                        (Some(n), false) => format!("{n} · not connected"),
                         (None, _) => "Waiting for a player".into(),
                     }
                 };
