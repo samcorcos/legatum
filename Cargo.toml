@@ -36,12 +36,6 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 
-# CI/hosted benchmark simulator (`cargo build --profile sim-ci -p legatum-sim --bin legatum-sim`):
-# release plus parallel ThinLTO (~9–11% faster 6p Hard games with much faster builds than fat LTO).
-[profile.sim-ci]
-inherits = "release"
-lto = "thin"
-
 # Shipped browser engine. Keep native release builds and correctness tests separate.
 # Optimize dependencies and glue for size (`opt-level = "s"`, `panic = "abort"`) while keeping
 # `legatum-core` and `legatum-ai` at `opt-level = 3`: global `opt-level = "s"` regressed late-game
