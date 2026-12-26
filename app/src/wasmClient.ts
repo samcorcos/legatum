@@ -80,6 +80,7 @@ interface WasmGameClass {
   new (setupJson: string): WasmGame;
   standard_setup(seed: string, f1: string, f2: string, n1: string, n2: string): string;
   load(json: string): WasmGame;
+  client_call?(view: string, request: string): string;
   settlement_sites(view: string, unit: number, reserved: string): string;
   settlement_site(view: string, unit: number, q: number, r: number, reserved: string): string;
   site_blocker(view: string, q: number, r: number): string;
@@ -109,6 +110,13 @@ let packagePromise: Promise<WasmModule> | null = null;
 let loadedModule: WasmModule | null = null;
 /** Cheap synchronous previews may use the module after the game client has loaded it. */
 export function loadedWasmModule(): WasmModule | null { return loadedModule; }
+/** Call shared Rust client logic (`crates/client`) via the loaded WASM or native engine. */
+export function clientCall<T>(view: PlayerView, request: object): T | null {
+  const call = loadedModule?.Game.client_call
+    ?? (globalThis as { __legatumClientCall?: (view: string, request: string) => string }).__legatumClientCall;
+  if (!call) return null;
+  return JSON.parse(call(JSON.stringify(view), JSON.stringify(request))) as T;
+}
 /**
  * The game engine: native code in the iPhone app (platform/nativeEngine.ts, so the game runs with Lockdown Mode on),
  * the WebAssembly package everywhere else.

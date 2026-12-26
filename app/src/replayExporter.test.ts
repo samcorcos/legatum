@@ -14,14 +14,28 @@ import {
   turnAtElapsedMs,
 } from './replayExporter';
 import type { GameHistory, PlayerView, Terrain } from './types';
+import { Game } from './wasm-pkg/legatum.js';
+
+let cachedReplayBase: PlayerView | null = null;
+function replayBase(): PlayerView {
+  if (!cachedReplayBase) {
+    const setup = JSON.parse(Game.standard_setup('1', 'Switzerland', 'Rome', 'Switzerland', 'Rome'));
+    const g = new Game(JSON.stringify(setup));
+    try { cachedReplayBase = JSON.parse(g.view(0)) as PlayerView; } finally { g.free(); }
+  }
+  return structuredClone(cachedReplayBase);
+}
 
 function makeReplayView(history: GameHistory | undefined, over: Partial<PlayerView> = {}): PlayerView {
+  const base = replayBase();
+  const proto = base.players[0]!;
   const width = 4;
   const height = 3;
   const terrain: Terrain[] = new Array(width * height).fill('Grassland');
   terrain[0] = 'Ocean';
   terrain[11] = 'Mountains';
   return {
+    ...base,
     me: 0,
     team: 0,
     turn: 4,
@@ -31,11 +45,11 @@ function makeReplayView(history: GameHistory | undefined, over: Partial<PlayerVi
     finished: true,
     standings: [],
     players: [
-      { id: 0, team: 0, faction: 'Switzerland', alive: true, name: 'Switzerland' },
-      { id: 1, team: 1, faction: 'Rome', alive: false, name: 'Rome' },
-      { id: 2, team: 2, faction: 'Egypt', alive: true, name: 'Egypt' },
-      { id: 3, team: 3, faction: 'Mongols', alive: true, name: 'Mongols' },
-      { id: 4, team: 4, faction: 'India', alive: true, name: 'India' },
+      { ...proto, id: 0, team: 0, faction: 'Switzerland', alive: true, name: 'Switzerland' },
+      { ...proto, id: 1, team: 1, faction: 'Rome', alive: false, name: 'Rome' },
+      { ...proto, id: 2, team: 2, faction: 'Egypt', alive: true, name: 'Egypt' },
+      { ...proto, id: 3, team: 3, faction: 'Mongols', alive: true, name: 'Mongols' },
+      { ...proto, id: 4, team: 4, faction: 'India', alive: true, name: 'India' },
     ],
     tiles: terrain.map((t) => ({
       explored: true,
@@ -47,7 +61,7 @@ function makeReplayView(history: GameHistory | undefined, over: Partial<PlayerVi
     replay_terrain: terrain,
     history,
     ...over,
-  } as unknown as PlayerView;
+  };
 }
 
 const sampleHistory: GameHistory = {

@@ -136,8 +136,11 @@ enum Request {
         attacker: Option<UnitId>,
         resources: Vec<legatum_core::resources::Resource>,
     },
-    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
-    GameReport,
+    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report_with`).
+    GameReport {
+        #[serde(default)]
+        neutral: bool,
+    },
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
     TeamGifts {
         #[serde(default)]
@@ -390,7 +393,11 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .collect::<Vec<_>>(),
             "cities": legatum_client::look::city_words(&view, &orders, attacker),
         }),
-        Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
+        Request::GameReport { neutral } => json!(legatum_client::postgame::game_report_with(
+            &view,
+            neutral,
+            |_| String::new()
+        )),
         Request::TeamGifts { orders, amount } => json!(
             legatum_client::diplomacy::gift_teammates(&view)
                 .into_iter()

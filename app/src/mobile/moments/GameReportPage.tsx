@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { feel } from '../../feel';
-import { growthMetrics, METRICS, seriesOf, storyOf, type Metric, type PostGame } from '../../postgame';
+import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
 import type { PlayerId, PlayerView } from '../../types';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
@@ -46,7 +46,7 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
 
 function Summary({ pg }: { pg: PostGame }) {
   const final = new Map(pg.stats.map((r) => [r.empire.id, pg.scored ? r.score : r.vp]));
-  const story = storyOf(pg.timeline);
+  const story = pg.story;
   return <>
     <ol className="m-gr-rows" aria-label="Final standings" data-testid="report-standings">
       {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
