@@ -187,47 +187,90 @@ pub(crate) fn validate_deadline(start_turn: u32, turns: u32) -> Result<u32, Stri
     Ok(end_turn)
 }
 
+/// Defensible worst-case `[lo, hi]` value range for `metric` on any valid state reachable from
+/// `start` within `turns` turns, derived from core's map size and state-validation constants.
+fn metric_value_bounds(
+    start: &GameState,
+    seat: PlayerId,
+    turns: u32,
+    metric: &legatum_core::scenario::Metric,
+) -> (i128, i128) {
+    use legatum_core::scenario::Metric;
+    let map_tiles = i128::from(start.map.len() as u64);
+    let max_cities = map_tiles.max(i128::from(start.cities.len() as u64));
+    let max_population = max_cities * i128::from(legatum_core::validation::MAX_POPULATION);
+    // Any single empire's VP in `legatum_core::scoring::vp_total` sums:
+    // - Great Works (at most 1 per landmark tile on the map)
+    // - Era objectives (at most 256 u8 era keys, max 2 VP each)
+    // - Held rival original capitals (at most 1 per city on the map)
+    // - Faction goals (at most 1 per player in the match)
+    let max_vp = map_tiles * i128::from(legatum_core::scoring::GREAT_WORK_VP)
+        + 256 * 2
+        + max_cities * i128::from(legatum_core::scoring::CAPITAL_VP)
+        + i128::from(start.players.len() as u64) * i128::from(legatum_core::data::FACTION_GOAL_VP);
+
+    match metric {
+        Metric::ObjectiveMet | Metric::OwnCity(_) => (0, 1),
+        Metric::TurnsLeft => (0, i128::from(turns)),
+        Metric::StartingCitiesHeld => (0, i128::from(start.cities_of(seat).count() as u64)),
+        Metric::Cities
+        | Metric::CitiesFounded
+        | Metric::CitiesCaptured
+        | Metric::RivalCities(_)
+        | Metric::RivalCitiesGained(_) => (0, max_cities),
+        Metric::RivalCitiesLost(rival) => (0, i128::from(start.cities_of(*rival).count() as u64)),
+        Metric::Population => (0, max_population),
+        Metric::CombatUnits | Metric::RivalCombatUnits(_) => (0, map_tiles),
+        Metric::CityDamage(city_id) => {
+            let start_hp = start
+                .cities
+                .get(city_id)
+                .map_or(0, |c| i128::from(c.hp.max(0)));
+            (0, start_hp.max(i128::from(legatum_core::data::CITY_HP)))
+        }
+        Metric::Vp => (0, max_vp),
+        Metric::VpGained | Metric::RivalVpGained(_) => (-max_vp, max_vp),
+    }
+}
+
 /// Validate both the scenario deadline and that the objective's score terms cannot wrap
-/// `turns_left as i32` or overflow the `i32` score sum in `legatum_core::scenario::evaluate`.
+/// `turns_left as i32` or overflow the `i32` score sum (including intermediate left-to-right
+/// running sums) in `legatum_core::scenario::evaluate`.
 pub(crate) fn validate_objective_window(
-    start_turn: u32,
+    start: &GameState,
+    seat: PlayerId,
     objective: &legatum_core::scenario::Objective,
 ) -> Result<u32, String> {
-    use legatum_core::scenario::Metric;
-    let end_turn = validate_deadline(start_turn, objective.turns)?;
-    const MAX_COUNT_METRIC: i128 = 10_000;
+    let end_turn = validate_deadline(start.turn, objective.turns)?;
+    let min_i32 = i128::from(i32::MIN);
+    let max_i32 = i128::from(i32::MAX);
     let mut max_pos: i128 = 0;
     let mut min_neg: i128 = 0;
     for term in &objective.score {
         let w = i128::from(term.weight);
-        let (lo, hi) = match term.metric {
-            Metric::TurnsLeft => (0, i128::from(objective.turns)),
-            Metric::ObjectiveMet | Metric::OwnCity(_) => (0, 1),
-            Metric::VpGained | Metric::RivalVpGained(_) => (-MAX_COUNT_METRIC, MAX_COUNT_METRIC),
-            _ => (0, MAX_COUNT_METRIC),
-        };
+        let (lo, hi) = metric_value_bounds(start, seat, objective.turns, &term.metric);
         let p1 = lo * w;
         let p2 = hi * w;
         let term_min = p1.min(p2);
         let term_max = p1.max(p2);
-        if term_min < i128::from(i32::MIN) || term_max > i128::from(i32::MAX) {
+        if term_min < min_i32 || term_max > max_i32 {
             return Err(format!(
-                "objective score term {:?} (weight {}) with {} turns overflows i32 scoring",
+                "objective score term {:?} (weight {}, value bounds {lo}..={hi}) with {} turns overflows i32 scoring",
                 term.metric, term.weight, objective.turns
             ));
         }
         if term_max > 0 {
-            max_pos += term_max;
+            max_pos = max_pos.saturating_add(term_max);
         }
         if term_min < 0 {
-            min_neg += term_min;
+            min_neg = min_neg.saturating_add(term_min);
         }
-    }
-    if max_pos > i128::from(i32::MAX) || min_neg < i128::from(i32::MIN) {
-        return Err(format!(
-            "objective score sum with {} turns can overflow i32 scoring (bounds {min_neg}..={max_pos})",
-            objective.turns
-        ));
+        if max_pos > max_i32 || min_neg < min_i32 {
+            return Err(format!(
+                "objective score sum with {} turns can overflow i32 scoring (bounds {min_neg}..={max_pos})",
+                objective.turns
+            ));
+        }
     }
     Ok(end_turn)
 }
@@ -241,7 +284,7 @@ pub fn play(
     opts: SeatOptions,
 ) -> Result<RunResult, String> {
     let mut start = file.prepare()?;
-    let end_turn = validate_objective_window(start.turn, &file.objective)?;
+    let end_turn = validate_objective_window(&start, file.seat, &file.objective)?;
     start.setup.seed = run_seed(start.setup.seed, run);
     start.setup.players[file.seat.0 as usize].difficulty = difficulty;
     let active = ActiveScenario::new(file.clone(), start.clone());
@@ -684,7 +727,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         std::fs::read_to_string(&cli.file).map_err(|e| format!("{}: {e}", cli.file.display()))?;
     let file = ScenarioFile::parse(&text)?;
     let start = file.prepare()?;
-    validate_objective_window(start.turn, &file.objective)?;
+    validate_objective_window(&start, file.seat, &file.objective)?;
     if cli.runs == 0 {
         return Err("--runs must be at least 1".into());
     }
@@ -1117,9 +1160,66 @@ mod tests {
         }
 
         // Even within MAX_SCENARIO_TURNS, extreme TurnsLeft weights that would overflow i32 are rejected.
+        let start = file.prepare().unwrap();
         file.objective.turns = MAX_SCENARIO_TURNS;
         file.objective.score[1].weight = 30_000;
-        let weight_err = validate_objective_window(132, &file.objective).unwrap_err();
+        let weight_err = validate_objective_window(&start, file.seat, &file.objective).unwrap_err();
         assert!(weight_err.contains("overflows i32"), "{weight_err}");
+
+        // Regression test: empire-wide Population across multiple cities (e.g. 11 cities x pop
+        // 1,000 = 11,000) with ObjectiveMet(57_483_648) + Population(190_000) must be rejected
+        // rather than overflowing i32 during evaluation.
+        file.objective.turns = 1;
+        file.objective.score = vec![
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::ObjectiveMet,
+                weight: 57_483_648,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::Population,
+                weight: 190_000,
+            },
+        ];
+        let pop_err = validate_objective_window(&start, file.seat, &file.objective).unwrap_err();
+        assert!(pop_err.contains("overflows i32"), "{pop_err}");
+
+        // Sum overflow across individually valid terms (including left-to-right running sum before
+        // a later negative term) must also be rejected.
+        file.objective.score = vec![
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::ObjectiveMet,
+                weight: 2_147_000_000,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::Population,
+                weight: 1,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::Cities,
+                weight: -1_000,
+            },
+        ];
+        let sum_err = validate_objective_window(&start, file.seat, &file.objective).unwrap_err();
+        assert!(sum_err.contains("overflow i32"), "{sum_err}");
+
+        // Reasonable Population card passes cleanly and evaluates without overflow.
+        file.objective.score = vec![
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::ObjectiveMet,
+                weight: 300,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::Population,
+                weight: 10,
+            },
+        ];
+        assert!(validate_objective_window(&start, file.seat, &file.objective).is_ok());
+        let ok_pop = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap();
+        assert_eq!(ok_pop.outcome, super::Outcome::Won);
+        assert!(
+            ok_pop.score > 300,
+            "unexpected population score {}",
+            ok_pop.score
+        );
     }
 }

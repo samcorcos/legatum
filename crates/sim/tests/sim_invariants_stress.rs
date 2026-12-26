@@ -865,7 +865,8 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         vec!["--difficulty-rotation", "0", "--difficulty", "hard"],
         vec!["--difficulty-rotation", "0", "--brain", "random"],
         vec!["--difficulty-rotation", "3"],
-        // Regression tests: --search-rotation with zero eligible scripted Hard seats must fail.
+        // Regression tests: --search-rotation with zero eligible scripted Hard seats or an
+        // ineligible --duel-matrix side A in orientation 1 must fail up front.
         vec![
             "--players",
             "2",
@@ -883,6 +884,86 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             "--search",
             "k=2,h=4,d=1",
             "--search-rotation",
+        ],
+        vec![
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "2",
+            "--seed",
+            "552001",
+            "--duel-matrix",
+            "--duel-opponent",
+            "proxy7",
+            "--difficulty-rotation",
+            "2",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+            "--safety-cap",
+            "1",
+        ],
+        vec![
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "2",
+            "--seed",
+            "552001",
+            "--duel-matrix",
+            "--difficulty-rotation",
+            "2",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+            "--safety-cap",
+            "1",
+        ],
+        vec![
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "2",
+            "--seed",
+            "552001",
+            "--brain",
+            "mixed",
+            "--difficulty",
+            "hard",
+            "--duel-matrix",
+            "--duel-opponent",
+            "proxy7",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+            "--safety-cap",
+            "1",
+        ],
+        vec![
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "2",
+            "--seed",
+            "552001",
+            "--brain",
+            "mixed",
+            "--difficulty",
+            "hard",
+            "--duel-matrix",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+            "--safety-cap",
+            "1",
         ],
         vec!["--diversity-check", "--diversity-basis", "assigned"],
         // Bad --ai-params / --opponent-params / tape / replay / retrain paths
@@ -1033,16 +1114,19 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         "expected malformed line to be skipped cleanly, got:\n{skip_stderr}"
     );
 
-    // Regression tests: --retrain must refuse direct, hard-link, and symlink aliasing without
-    // truncating or modifying the source file.
+    // Regression tests: --retrain must refuse direct aliasing everywhere, plus hard-link and
+    // symlink aliasing on Unix (matching `paths_refer_to_same_file`'s Unix `(dev, ino)` check),
+    // without truncating or modifying the source file.
     let alias_src = tmp.path().join("alias-source.jsonl");
     let alias_bytes = b"{\"kind\":\"sentinel\",\"seq\":1}\n{\"kind\":\"sentinel\",\"seq\":2}\n";
     fs::write(&alias_src, alias_bytes).unwrap();
-    let alias_hard = tmp.path().join("alias-hard.jsonl");
-    fs::hard_link(&alias_src, &alias_hard).unwrap();
-    let mut alias_targets = vec![alias_src.clone(), alias_hard];
+    let mut alias_targets = vec![alias_src.clone()];
     #[cfg(unix)]
     {
+        let alias_hard = tmp.path().join("alias-hard.jsonl");
+        fs::hard_link(&alias_src, &alias_hard).unwrap();
+        alias_targets.push(alias_hard);
+
         let alias_sym = tmp.path().join("alias-sym.jsonl");
         std::os::unix::fs::symlink(&alias_src, &alias_sym).unwrap();
         alias_targets.push(alias_sym);
@@ -1217,6 +1301,190 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         loop_json["hard_mean"].as_f64().unwrap() > 2_000_000.0,
         "unexpected boundary card-loop score: {loop_json}"
     );
+
+    // Regression tests: empire-wide Population overflow across 11 cities x pop 1,000 (= 11,000)
+    // with ObjectiveMet(57_483_648) + Population(190_000) must be rejected cleanly across
+    // scenario-check, scenario, and card-loop (without panicking in debug or wrapping in release),
+    // while a safe Population card passes cleanly.
+    let mut max_pop_state = swiss_state.clone();
+    let mut seat0_cities = 0usize;
+    for city in max_pop_state.cities.values_mut() {
+        if city.owner == legatum_core::PlayerId(0) {
+            city.population = legatum_core::validation::MAX_POPULATION;
+            seat0_cities += 1;
+        }
+    }
+    assert_eq!(
+        seat0_cities, 11,
+        "expected 11 seat-0 cities in Swiss Biel fixture"
+    );
+    let max_pop_state_path = tmp.path().join("swiss-max-pop-state.json");
+    fs::write(
+        &max_pop_state_path,
+        legatum_wasm::json::state_to_json(&max_pop_state),
+    )
+    .unwrap();
+    let pop_cut_dir = tmp.path().join("cut-pop-probe");
+    run_sim_ok(
+        &[
+            "scenario-cut",
+            "--state",
+            max_pop_state_path.to_str().unwrap(),
+            "--seat",
+            "0",
+            "--title",
+            "Probe",
+            "--id",
+            "pop",
+            "--objective",
+            "cities:1",
+            "--turns",
+            "1",
+            "--out",
+            pop_cut_dir.to_str().unwrap(),
+        ],
+        &[],
+    );
+    let pop_card_path = pop_cut_dir.join("pop.json");
+    let mut pop_card: Value =
+        serde_json::from_str(&fs::read_to_string(&pop_card_path).unwrap()).unwrap();
+    pop_card["objective"]["score"] = json!([
+        {"metric": "ObjectiveMet", "weight": 57_483_648},
+        {"metric": "Population", "weight": 190_000},
+    ]);
+    fs::write(
+        &pop_card_path,
+        serde_json::to_string_pretty(&pop_card).unwrap(),
+    )
+    .unwrap();
+    run_sim_err(&["scenario-check", pop_card_path.to_str().unwrap()]);
+    let pop_scen_out = tmp.path().join("pop-overflow-scen");
+    run_sim_err(&[
+        "scenario",
+        pop_card_path.to_str().unwrap(),
+        "--runs",
+        "1",
+        "--threads",
+        "1",
+        "--out",
+        pop_scen_out.to_str().unwrap(),
+    ]);
+    assert!(!pop_scen_out.exists());
+    let pop_loop_out = tmp.path().join("pop-overflow-loop");
+    run_sim_err(&[
+        "card-loop",
+        pop_card_path.to_str().unwrap(),
+        "--score-only",
+        "--fresh",
+        "1",
+        "--threads",
+        "1",
+        "--out",
+        pop_loop_out.to_str().unwrap(),
+    ]);
+    assert!(!pop_loop_out.exists());
+
+    // Safe Population weights on the same 11 x 1,000 population state pass cleanly.
+    pop_card["objective"]["score"] = json!([
+        {"metric": "ObjectiveMet", "weight": 300},
+        {"metric": "Population", "weight": 10},
+    ]);
+    let safe_pop_card_path = tmp.path().join("pop-safe.json");
+    fs::write(
+        &safe_pop_card_path,
+        serde_json::to_string_pretty(&pop_card).unwrap(),
+    )
+    .unwrap();
+    run_sim_ok(
+        &["scenario-check", safe_pop_card_path.to_str().unwrap()],
+        &[],
+    );
+    let safe_pop_scen_out = tmp.path().join("pop-safe-scen");
+    run_sim_ok(
+        &[
+            "scenario",
+            safe_pop_card_path.to_str().unwrap(),
+            "--runs",
+            "1",
+            "--threads",
+            "1",
+            "--out",
+            safe_pop_scen_out.to_str().unwrap(),
+        ],
+        &[],
+    );
+    let safe_pop_json: Value = serde_json::from_str(
+        &fs::read_to_string(safe_pop_scen_out.join("pop-baseline.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(safe_pop_json["scores"]["median"], json!(300 + 11_000 * 10));
+
+    // Passing CLI controls for uniform-Hard --duel-matrix --search-rotation (both with and without
+    // --duel-opponent proxy7): search moves with side A (seat 0 in game 0, seat 1 in game 1).
+    for (tag, extra, expected_b) in [
+        ("duel-hard-scripted", &[][..], "scripted"),
+        (
+            "duel-hard-proxy7",
+            &["--duel-opponent", "proxy7"][..],
+            "proxy",
+        ),
+    ] {
+        let out_dir = tmp.path().join(tag);
+        let mut args = vec![
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "2",
+            "--seed",
+            "552001",
+            "--duel-matrix",
+            "--difficulty",
+            "hard",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+            "--safety-cap",
+            "1",
+            "--threads",
+            "1",
+            "--label",
+            tag,
+            "--out-dir",
+            out_dir.to_str().unwrap(),
+        ];
+        args.extend_from_slice(extra);
+        run_sim_ok(&args, &[]);
+        let (report, _) = find_report_files(&out_dir, tag);
+        assert_eq!(report["games"].as_array().unwrap().len(), 2);
+        let g0 = &report["games"][0]["players"];
+        let g1 = &report["games"][1]["players"];
+        assert!(
+            g0[0]["brain"]
+                .as_str()
+                .unwrap()
+                .starts_with("scripted+search:"),
+            "{tag} game 0 seat 0: {g0}"
+        );
+        assert_eq!(
+            g0[1]["brain"],
+            json!(expected_b),
+            "{tag} game 0 seat 1: {g0}"
+        );
+        assert_eq!(
+            g1[0]["brain"],
+            json!(expected_b),
+            "{tag} game 1 seat 0: {g1}"
+        );
+        assert!(
+            g1[1]["brain"]
+                .as_str()
+                .unwrap()
+                .starts_with("scripted+search:"),
+            "{tag} game 1 seat 1: {g1}"
+        );
+    }
 }
 
 #[test]

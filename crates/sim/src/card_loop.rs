@@ -312,7 +312,7 @@ enum Keep {
 
 fn start_state(file: &ScenarioFile, index: u32) -> Result<GameState, String> {
     let mut start = file.prepare()?;
-    crate::scenario::validate_objective_window(start.turn, &file.objective)?;
+    crate::scenario::validate_objective_window(&start, file.seat, &file.objective)?;
     start.setup.seed = crate::scenario::run_seed(start.setup.seed, index);
     start.setup.players[file.seat.0 as usize].difficulty = AiDifficulty::Hard;
     Ok(start)
@@ -842,7 +842,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         ScenarioFile::parse(&std::fs::read_to_string(&cli.card).map_err(|e| e.to_string())?)?;
     {
         let start = file.prepare()?;
-        crate::scenario::validate_objective_window(start.turn, &file.objective)?;
+        crate::scenario::validate_objective_window(&start, file.seat, &file.objective)?;
     }
     if !cli.score_only {
         let split = std::fs::read_to_string(&cli.split)

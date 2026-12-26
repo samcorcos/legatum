@@ -19,7 +19,7 @@ pub fn main(args: Vec<String>) -> Result<(), String> {
                 let checked = check_file(&text)?;
                 let parsed = ScenarioFile::parse(&text)?;
                 let start = parsed.prepare()?;
-                crate::scenario::validate_objective_window(start.turn, &parsed.objective)?;
+                crate::scenario::validate_objective_window(&start, parsed.seat, &parsed.objective)?;
                 Ok(checked)
             });
         match result {

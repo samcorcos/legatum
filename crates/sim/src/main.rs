@@ -1237,15 +1237,15 @@ mod tests {
         assert_eq!(retrain(&src, Some(&src), 16, false), ExitCode::FAILURE);
         assert_eq!(fs::read(&src).unwrap(), payload);
 
-        // Hard-link aliasing.
-        let hard = dir.join("battle-hard.jsonl");
-        fs::hard_link(&src, &hard).unwrap();
-        assert_eq!(retrain(&src, Some(&hard), 16, false), ExitCode::FAILURE);
-        assert_eq!(fs::read(&src).unwrap(), payload);
-
-        // Symlink aliasing.
+        // Hard-link and symlink aliasing (hard-link identity uses Unix `(dev, ino)` in
+        // `paths_refer_to_same_file`).
         #[cfg(unix)]
         {
+            let hard = dir.join("battle-hard.jsonl");
+            fs::hard_link(&src, &hard).unwrap();
+            assert_eq!(retrain(&src, Some(&hard), 16, false), ExitCode::FAILURE);
+            assert_eq!(fs::read(&src).unwrap(), payload);
+
             let sym = dir.join("battle-sym.jsonl");
             std::os::unix::fs::symlink(&src, &sym).unwrap();
             assert_eq!(retrain(&src, Some(&sym), 16, false), ExitCode::FAILURE);
