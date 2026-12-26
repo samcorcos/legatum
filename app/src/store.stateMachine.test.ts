@@ -491,11 +491,11 @@ describe('Turn resolution, training driver, observer race, and hostRefusal lifec
     const refusal = new RelayRefusal('too_many', 'Too many open rooms', null);
     capturedHostingEvents!.refused!(refusal);
     expect(useGame.getState().hostRefusal).toBe(refusal);
-    expect(useGame.getState().error).toBe('Too many open rooms');
+    expect(useGame.getState().error).toBe(refusal.message);
 
     // Reconnecting while refused keeps showing the refusal message.
     capturedHostingEvents!.tunnel!('reconnecting');
-    expect(useGame.getState().error).toBe('Too many open rooms');
+    expect(useGame.getState().error).toBe(refusal.message);
 
     // Tunnel opens: clears BOTH error and store hostRefusal (previously store hostRefusal stayed stuck).
     capturedHostingEvents!.tunnel!('open');
