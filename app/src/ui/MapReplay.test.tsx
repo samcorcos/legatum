@@ -29,9 +29,21 @@ vi.mock('../timelapseRecorder', async (original) => {
   };
 });
 
+import { Game } from '../wasm-pkg/legatum.js';
 import { MapReplay } from './MapReplay';
 
+let cachedReplayBase: PlayerView | null = null;
+function replayBase(): PlayerView {
+  if (!cachedReplayBase) {
+    const setup = JSON.parse(Game.standard_setup('1', 'Switzerland', 'Rome', 'Switzerland', 'Rome'));
+    const g = new Game(JSON.stringify(setup));
+    try { cachedReplayBase = JSON.parse(g.view(0)) as PlayerView; } finally { g.free(); }
+  }
+  return structuredClone(cachedReplayBase);
+}
+
 function makeReplayView(): PlayerView {
+  const base = replayBase();
   const width = 4;
   const height = 3;
   const terrain: Terrain[] = new Array(width * height).fill('Grassland');
@@ -51,7 +63,9 @@ function makeReplayView(): PlayerView {
       { kind: 'Won', turn: 3, team: 0, reason: 'Held 5 VP' },
     ],
   };
+  const proto = base.players[0]!;
   return {
+    ...base,
     me: 0,
     team: 0,
     turn: 3,
@@ -61,13 +75,13 @@ function makeReplayView(): PlayerView {
     finished: true,
     standings: [],
     players: [
-      { id: 0, team: 0, faction: 'Switzerland', alive: true, name: 'Switzerland' },
-      { id: 1, team: 1, faction: 'Rome', alive: true, name: 'Rome' },
+      { ...proto, id: 0, team: 0, faction: 'Switzerland', alive: true, name: 'Switzerland' },
+      { ...proto, id: 1, team: 1, faction: 'Rome', alive: true, name: 'Rome' },
     ],
     tiles: terrain.map((t) => ({ explored: true, visible: true, terrain: t, ruin: false, owner: null })),
     replay_terrain: terrain,
     history,
-  } as unknown as PlayerView;
+  };
 }
 
 beforeEach(() => {

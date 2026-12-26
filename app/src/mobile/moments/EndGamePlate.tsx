@@ -12,7 +12,7 @@ import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
 import { canKeepPlaying, endTurn, finalPlace, gameWonReason, outcomeFor, winnerFirst } from '../../gameOutcome';
 import { pluralName, upperFirst } from '../../plural';
-import { postGame } from '../../postgame';
+import { hasPostGame, postGame } from '../../postgame';
 import { hostingHere } from '../../remote';
 import { withThe } from '../../resources';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
@@ -60,7 +60,8 @@ export default function EndGamePlate() {
   const myId = view ? seatPlayerId(view, spectator) : null;
   const defeated = !watching && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
-  const pg = useMemo(() => (view?.finished ? postGame(view, { neutral: watching }) : null), [view, watching]);
+  const hasReport = Boolean(view?.finished && hasPostGame(view));
+  const pg = useMemo(() => (hasReport && stage === 'report' && view ? postGame(view, { neutral: watching }) : null), [hasReport, stage, view, watching]);
   const filmKind: MomentFilm | null = !visible || !view || watching ? null : defeated ? 'defeat' : view.winner !== null ? (view.winner === view.team ? 'victory' : 'defeat') : null;
   // One film token per game & outcome: dismissing and reopening in the same game never replays, while a new game replays cleanly.
   const filmId = useMemo(() => ({}), [filmScope, filmKind]);
@@ -109,10 +110,10 @@ export default function EndGamePlate() {
           <PlateLink onClick={go(toTitle)}>{leave}</PlateLink>
         </div>
       </div> : <div className="m-end-acts">
-        {pg ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
+        {hasReport ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
           : <PlateButton testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateButton>}
         <div className="m-end-links">
-          {pg && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
+          {hasReport && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
           {canContinue && <PlateLink testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateLink>}
           <PlateLink testId="end-title" onClick={go(toTitle)}>{leave}</PlateLink>
         </div>

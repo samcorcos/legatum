@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GameOver, winReason } from './GameOver';
+import { eraAt, postGame, timelineByEra } from '../postgame';
 import { eraArt } from '../celebrate/eraArt';
 import type { TeamTrack } from '../vp';
 import { saveFile, useGame } from '../store';
@@ -875,4 +876,35 @@ it('lists the winner above you when the win was not on VP', () => {
   act(() => useGame.setState({ views: [{ ...v, standings, winner: rival }], outcomeDismissed: false }));
   expect(names()[1]).toBe('You');
   expect(host.querySelector('.gr-table .go-row')!.classList.contains('win')).toBe(true);
+});
+
+it('groups the timeline by era with each era\'s exact turn bounds', () => {
+  const base = useGame.getState().views![0]!;
+  const players = base.players.slice(0, 3);
+  const sample = (vp: number[], era: number[]) => ({
+    vp, cities: vp.map(() => 2), population: vp.map(() => 5), science: vp.map(() => 3),
+    gold: vp.map(() => 50), army: vp.map((_, i) => 10 + i), techs: vp.map(() => 4), era,
+  });
+  const pg = postGame({
+    ...base,
+    players,
+    finished: true,
+    winner: players[0]!.team,
+    history: {
+      first_turn: 1,
+      empires: [
+        sample([0, 1, 2, 4, 8, 10], [1, 1, 2, 2, 3, 3]),
+        sample([0, 1, 2, 3, 3, 4], [1, 1, 1, 2, 2, 3]),
+        sample([0, 0, 1, 1, 0, 0], [1, 1, 1, 2, 2, 2]),
+      ],
+      chronicle: [
+        { kind: 'Founded', turn: 1, player: players[0]!.id, city: 'Bern' },
+        { kind: 'Era', turn: 3, player: players[0]!.id, era: 2, first: true },
+        { kind: 'Won', turn: 6, team: players[0]!.team, reason: 'Player 1 held 10 of 10 VP for 10 turns' },
+      ],
+    },
+  })!;
+  expect(eraAt(pg.eras, 2)).toBe(1);
+  expect(eraAt(pg.eras, 4)).toBe(2);
+  expect(timelineByEra(pg, pg.timeline).map((g) => [g.era, g.from, g.to])).toEqual([[1, 1, 2], [2, 3, 4], [3, 5, 6]]);
 });
