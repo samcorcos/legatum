@@ -500,8 +500,6 @@ export interface State {
   /** Whether pings can go to a teammate in this game: a human teammate, and (online) a host that relays them. */
   canPing(): boolean;
   setPingMode(on: boolean): void;
-  /** Transition the active map tool atomically (entering any tool clears all others). */
-  setMapTool(tool: MapTool): void;
   /** Mark a tile for your team. Returns false when pings are unavailable or you pinged a moment ago. */
   sendPing(hex: Hex): boolean;
   /** `toPromote`: a garrison held in a captured city is refused unless it is picked only to choose its promotion. */
@@ -588,6 +586,13 @@ export type MapTool =
   | { kind: 'air'; air: AirState & { what: AirPick } }
   | { kind: 'improve'; improve: ImproveState };
 
+/** True when an explicit targeting/placement map tool is currently armed. */
+function hasExplicitMapTool(
+  s: Pick<State, 'pingMode' | 'mode' | 'place' | 'air'>,
+): boolean {
+  return s.pingMode || s.place !== null || s.air.what !== null || s.mode === 'ranged' || s.mode === 'move';
+}
+
 /** Derives the single active map tool from the backwards-compatible store fields. */
 export function activeMapTool(
   s: Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'>,
@@ -596,7 +601,7 @@ export function activeMapTool(
   if (s.place) return { kind: 'place', place: s.place };
   if (s.air.what !== null) return { kind: 'air', air: s.air as AirState & { what: AirPick } };
   if (s.mode === 'ranged' || s.mode === 'move') return { kind: s.mode };
-  if (s.improve.hover !== null || s.improve.pick !== null) return { kind: 'improve', improve: s.improve };
+  if (s.improve.pick !== null) return { kind: 'improve', improve: s.improve };
   return { kind: 'idle' };
 }
 
@@ -623,18 +628,28 @@ export function mapToolFields(
 }
 
 /**
- * Enforces `MapTool` mutual exclusion on any `store.set(patch)` call: entering any non-idle map tool
- * clears all other map tool fields so legacy callers never leave two tools active simultaneously.
+ * Enforces `MapTool` mutual exclusion on any `store.set(patch)` call: entering any explicit map tool
+ * or intentional improvement pick clears all other map tool fields, while passive improvement hover
+ * previews are ignored whenever an explicit map tool is already armed.
  */
-export function normalizeMapToolPatch(patch: Partial<State>): Partial<State> {
+export function normalizeMapToolPatch(
+  patch: Partial<State>,
+  current?: Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'>,
+): Partial<State> {
   if (patch.pingMode === true) return { ...patch, ...mapToolFields({ kind: 'ping' }) };
   if (patch.place != null) return { ...patch, ...mapToolFields({ kind: 'place', place: patch.place }) };
   if (patch.air != null && patch.air.what !== null) {
     return { ...patch, ...mapToolFields({ kind: 'air', air: patch.air as AirState & { what: AirPick } }) };
   }
   if (patch.mode === 'ranged' || patch.mode === 'move') return { ...patch, ...mapToolFields({ kind: patch.mode }) };
-  if (patch.improve != null && (patch.improve.hover !== null || patch.improve.pick !== null)) {
-    return { ...patch, ...mapToolFields({ kind: 'improve', improve: patch.improve }) };
+  if (patch.improve != null) {
+    if (patch.improve.pick !== null) {
+      return { ...patch, ...mapToolFields({ kind: 'improve', improve: patch.improve }) };
+    }
+    if (patch.improve.hover !== null && current && hasExplicitMapTool(current)) {
+      const { improve: _ignored, ...rest } = patch;
+      return rest;
+    }
   }
   return patch;
 }
@@ -697,6 +712,10 @@ export function resetSessionUi(): Partial<State> {
     eliminationRanks: {},
     introSeats: [],
     training: null,
+    // Live game feedback belongs to one game: startGame and local autosave resume/rewind restore it after this.
+    liveFeedbackEnabled: false,
+    liveFeedbackConsented: false,
+    liveFeedback: [],
   };
 }
 
@@ -1024,12 +1043,37 @@ export const useGame = create<State>((set, get) => {
   let lastGood: string | null = null;
   // How many times in a row this same turn, from this same state, failed to resolve.
   let failedTurn: { key: string; count: number } | null = null;
-  /** Training mode: the search behind this turn's AI orders, and its result for the report. */
+  /** Training mode: the search behind this turn's AI orders, its owning client/turn, and its result for the report. */
   let trainingDriver: TrainingDriver | null = null;
+  let trainingOwner: { client: GameClient; turn: number } | null = null;
+  let pausedTraining: { client: GameClient; turn: number } | null = null;
   let trainedThisTurn: TrainingProgress | null = null;
+  /** Permanently discard the active/paused training search (on game replacement, teardown, or new turn). */
   const stopTraining = () => {
     trainingDriver?.cancel();
     trainingDriver = null;
+    trainingOwner = null;
+    pausedTraining = null;
+    trainedThisTurn = null;
+    if (get().training) set({ training: null });
+  };
+  /**
+   * Pause unfinished training when hiding a resumable game or attempting an async replacement that may fail.
+   * Preserves an already-settled driver (no timers left, result already applied to the engine) so Resume or
+   * a rejected load never loses the applied search or restarts it unnecessarily.
+   */
+  const pauseTraining = () => {
+    if (!trainingDriver) return;
+    if (trainingDriver.done) {
+      const t = get().training;
+      if (t?.waiting) set({ training: { ...t, waiting: false } });
+      return;
+    }
+    const owner = trainingOwner;
+    trainingDriver.cancel();
+    trainingDriver = null;
+    trainingOwner = null;
+    pausedTraining = owner;
     trainedThisTurn = null;
     if (get().training) set({ training: null });
   };
@@ -1188,10 +1232,6 @@ export const useGame = create<State>((set, get) => {
       seat: 0,
       ...seats,
       ...(restored ?? {}),
-      // Live game feedback belongs to one game: startGame and autosave resume/rewind restore it after this.
-      liveFeedbackEnabled: false,
-      liveFeedbackConsented: false,
-      liveFeedback: [],
       busy: null,
       error: null,
       focus: hex ? { hex, seq: ++focusSeq } : null,
@@ -1221,17 +1261,19 @@ export const useGame = create<State>((set, get) => {
     } = {},
   ) => {
     const { forkHistory = false, resume = null, rewind = null, restoreOrders = false, baseRevision } = opts;
+    const wasWaitingForTraining = Boolean(get().training?.waiting);
     turnSeq++;
     stopPlanningAhead();
     stopResolving();
-    stopTraining();
-    set({ busy: 'Loading…', error: null });
+    pauseTraining();
+    set({ busy: 'Loading…', error: null, ...(wasWaitingForTraining ? { ready: get().humans.map(() => false) } : {}) });
     markGameStart();
     try {
       checkSaveText(save.game);
       if (!saveHasCurrentRules(save.game)) {
         // The site may still serve the build that made it: the game continues there, on its own rules.
         if (await openInOwnBuild(save, resume, baseRevision)) {
+          stopTraining();
           markGameStartEnded();
           set({ busy: 'Opening the version this game started on…' });
           return;
@@ -1289,6 +1331,10 @@ export const useGame = create<State>((set, get) => {
       const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
       markGameStartEnded();
       set({ busy: null, error: get().screen === 'game' ? `${refusal} Your current game is unchanged.` : refusal });
+      if (get().screen === 'game') {
+        resumeTraining();
+        if (!get().observer.active) startPlanningAhead();
+      }
     }
   };
 
@@ -1425,7 +1471,21 @@ export const useGame = create<State>((set, get) => {
       if (trainingDriver === driver && t) set({ training: { ...t, progress: p } });
     });
     trainingDriver = driver;
+    trainingOwner = { client, turn: get().views?.[0]?.turn ?? progress.turn };
     set({ training: { progress, startedAt: driver.started, capMs, waiting: false } });
+  };
+
+  /** Restart a paused unfinished search for the retained client and turn (no-op if already applied or non-training). */
+  const resumeTraining = () => {
+    const s = get();
+    if (s.screen !== 'game' || s.observer.active || !s.client || s.client.kind !== 'wasm') return;
+    const view0 = s.views?.[0];
+    if (!view0 || view0.finished) return;
+    if (trainingDriver && trainingOwner?.client === s.client && trainingOwner.turn === view0.turn) return;
+    if (pausedTraining && pausedTraining.client === s.client && pausedTraining.turn === view0.turn) {
+      pausedTraining = null;
+      startTraining();
+    }
   };
 
   /** Build a single turn's report for an Observer perspective without falling back to omniscient events. */
@@ -1715,7 +1775,7 @@ export const useGame = create<State>((set, get) => {
 
   const connectRemote = (seat: Seat, name: string, token?: string) => {
     stopResolving();
-    stopTraining();
+    pauseTraining();
     clearObserverTimer();
     remote?.disconnect(false);
     const rc = new RemoteClient(seat, name);
@@ -1843,6 +1903,7 @@ export const useGame = create<State>((set, get) => {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
           hostedIntroHistory = null;
+          stopTraining();
           clearObserverTimer();
           setNet({ mySeat: rc.seat });
           const hex = capitalOrUnit(view);
@@ -1920,7 +1981,9 @@ export const useGame = create<State>((set, get) => {
     set({ busy: 'Resolving turn…' });
     // Training mode: the AI's searched orders must be in before the turn resolves. The search
     // has run while he planned; the progress card covers whatever is left (at most the cap).
-    const driver = trainingDriver;
+    const driver = trainingDriver && trainingOwner?.client === client && trainingOwner.turn === views[0]?.turn
+      ? trainingDriver
+      : null;
     if (driver && !driver.done) {
       const t = get().training;
       if (t) set({ training: { ...t, waiting: true } });
@@ -2207,15 +2270,23 @@ export const useGame = create<State>((set, get) => {
 
     goto: (screen) => {
       if (screen !== 'game') {
+        const s = get();
+        const unwindingTurn = Boolean(s.training?.waiting) || s.busy === 'Resolving turn…';
+        if (unwindingTurn) {
+          turnSeq++;
+          s.client?.cancelPending?.('Left game screen');
+        }
         stopResolving();
         stopObserverPlayback();
-        stopTraining();
+        pauseTraining();
+        if (unwindingTurn) set({ busy: null, ready: s.humans.map(() => false) });
       }
       if (screen === 'title') {
         endHosting();
         endRelaySession();
       }
       set({ screen, ...(screen !== 'game' ? { introSeats: [] } : {}) });
+      if (screen === 'game') resumeTraining();
     },
     openMultiplayer: (titleMenu) => {
       set({ titleMenu });
@@ -2471,7 +2542,6 @@ export const useGame = create<State>((set, get) => {
       turnSeq++;
       stopPlanningAhead();
       stopResolving();
-      stopTraining();
       // A join owns a socket before its first view installs the remote client.
       if (remote || get().client?.kind === 'remote') get().leaveOnline();
       else {
@@ -2560,19 +2630,22 @@ export const useGame = create<State>((set, get) => {
       if (!staging?.leave()) set({ error: connectionFirst('leave') });
     },
 
-    set: (p) => set(normalizeMapToolPatch(p)),
+    set: (p) => {
+      const normalized = normalizeMapToolPatch(p, get());
+      if (Object.keys(normalized).length > 0) set(normalized);
+    },
 
     startGame: async (setup, options) => {
-      turnSeq++;
-      stopPlanningAhead();
-      stopResolving();
-      stopObserverPlayback();
-      stopTraining();
       const humanCount = setup.players.filter((player) => player.is_human).length;
       if (humanCount > 1) {
         set({ error: 'Play with other people through Multiplayer, then Host Game.' });
         return;
       }
+      turnSeq++;
+      stopPlanningAhead();
+      stopResolving();
+      stopObserverPlayback();
+      pauseTraining();
       const startedAtPhoneWidth = humanCount === 1 && typeof window !== 'undefined' ? phoneWidth() : undefined;
       const archivePlaytest = isAstraPlaytestPage();
       set({ busy: 'Surveying the map…', error: null });
@@ -2612,6 +2685,10 @@ export const useGame = create<State>((set, get) => {
         const message = e instanceof Error ? e.message : String(e);
         markGameStartEnded();
         set({ busy: null, error: isMissingWasmError(message) ? message : `Could not start the game: ${message}` });
+        if (get().screen === 'game') {
+          resumeTraining();
+          if (!get().observer.active) startPlanningAhead();
+        }
       }
     },
 
@@ -2647,16 +2724,6 @@ export const useGame = create<State>((set, get) => {
     setPingMode: (on) => {
       if (on && get().canPing()) set(mapToolFields({ kind: 'ping' }));
       else if (get().pingMode) set({ pingMode: false });
-    },
-
-    setMapTool: (tool) => {
-      if (tool.kind === 'ping') {
-        if (get().canPing()) set(mapToolFields(tool));
-        else if (get().pingMode) set({ pingMode: false });
-        return;
-      }
-      if (tool.kind !== 'idle' && isReadOnlyObserver(get())) return;
-      set(mapToolFields(tool));
     },
 
     sendPing: (hex) => {
@@ -2782,7 +2849,7 @@ export const useGame = create<State>((set, get) => {
       // Arriving by the move-on looks the same as arriving by Return: an aircraft opens with its strike picker.
       if (u?.kind === 'air') openAircraft(u.id);
       else if (u) get().select({ kind: u.kind, id: u.id }, true);
-      else set({ selection: null });
+      else get().select(null);
     },
 
     airAnswered: (plane) => {
@@ -2884,7 +2951,7 @@ export const useGame = create<State>((set, get) => {
       }
       else if (decision.kind === 'siege') get().select({ kind: 'city', id: decision.id }, true);
       else if (decision.kind === 'air') openAircraft(decision.id);
-      else if (decision.kind === 'treasury') { if (decision.target) get().select(decision.target, true); else set({ selection: null }); }
+      else if (decision.kind === 'treasury') { if (decision.target) get().select(decision.target, true); else get().select(null); }
       else {
         get().select({ kind: decision.kind, id: decision.id }, true);
         if (decision.kind === 'unit') {
@@ -2924,7 +2991,7 @@ export const useGame = create<State>((set, get) => {
           const firstUnchosen = plan.unchosen_cities[0];
           if (firstUnchosen !== undefined) {
             // The same loaded WASM chooser now exposes these cities to pendingDecisions.
-            set({ selection: { kind: 'city', id: firstUnchosen } });
+            get().select({ kind: 'city', id: firstUnchosen });
             return;
           }
         } catch (error) {

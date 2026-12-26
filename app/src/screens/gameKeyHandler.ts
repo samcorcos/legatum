@@ -88,9 +88,9 @@ export function handleAircraftKey(e: KeyboardEvent) {
 /**
  * Unified bubble-phase Escape dismissal across active, observer, and spectator modes:
  * 1. Observer clean HUD restores chrome first.
- * 2. Focused controls hand focus back to the map so Return works again.
- * 3. Top open overlay closes in the canonical `OVERLAY_DISMISS_ORDER` (matching capture-phase `handleOverlayKey`).
- * 4. Active targeting map tool (`ping | place | air | ranged | move`) returns to idle (active players only).
+ * 2. Top open overlay closes in the canonical `OVERLAY_DISMISS_ORDER` (matching capture-phase `handleOverlayKey`).
+ * 3. Active targeting map tool (`ping | place | air | ranged | move`) returns to idle (active players only).
+ * 4. Focused controls hand focus back to the map so Return works again before deselecting.
  * 5. Selection clears.
  */
 function handleEscapeKey(s: State, e: KeyboardEvent, readOnly: boolean): void {
@@ -98,22 +98,25 @@ function handleEscapeKey(s: State, e: KeyboardEvent, readOnly: boolean): void {
     s.observerSetCleanHud(false);
     return;
   }
-  const map = document.querySelector<HTMLElement>('[data-game-map]');
-  if (map && e.target !== map && e.target !== document.body) {
-    map.focus({ preventScroll: true });
-    return;
-  }
   const overlay = topOpenOverlay(s);
   if (overlay) {
+    e.preventDefault();
     closeDismissibleOverlay(overlay);
     return;
   }
+  const map = document.querySelector<HTMLElement>('[data-game-map]');
   if (!readOnly) {
     const tool = activeMapTool(s);
     if (tool.kind !== 'idle' && tool.kind !== 'improve') {
+      e.preventDefault();
       s.set(mapToolFields({ kind: 'idle' }));
+      if (map && e.target !== map && e.target !== document.body) map.focus({ preventScroll: true });
       return;
     }
+  }
+  if (map && e.target !== map && e.target !== document.body) {
+    map.focus({ preventScroll: true });
+    return;
   }
   s.select(null);
 }

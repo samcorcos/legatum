@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, render } from '@testing-library/react';
 import type { GameClient } from './client';
 import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
@@ -7,7 +9,9 @@ import { FakeSocket } from './test/fakeSocket';
 import { RelayRefusal } from './net/browserHost';
 import { HOST_OFFLINE } from './platform/relayLobby';
 import type { PlayerView, TurnResult } from './types';
-import type { TrainingEngine, TrainingProgress } from './training';
+import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
+import type { SpeechRecognitionLike } from './liveFeedback';
+import { LiveFeedbackPill } from './ui/LiveFeedbackPill';
 import {
   IDLE_AIR,
   IDLE_IMPROVE,
@@ -62,9 +66,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   useGame.getState().stopResolving();
   useGame.getState().leaveOnline();
   useGame.setState(useGame.getInitialState(), true);
+  delete (window as unknown as Record<string, unknown>).SpeechRecognition;
+  delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -102,10 +109,11 @@ const dirtyOverlayPatch = {
 };
 
 describe('MapTool mutual exclusion and transitions', () => {
-  it('enforces exclusive tool projection across all MapTool variants', () => {
+  it('enforces exclusive tool projection across all MapTool variants and ignores passive hover over explicit tools', () => {
     const place = { city: 1, building: 'MaribDam' as const, intent: 'build' as const, pick: null };
     const air = { plane: 9, what: 'strike' as const, hover: null };
-    const improve = { hover: { q: 2, r: 2 }, pick: null };
+    const improvePick = { hover: null, pick: { q: 2, r: 2 } };
+    const improveHover = { hover: { q: 2, r: 2 }, pick: null };
 
     expect(activeMapTool(mapToolFields({ kind: 'idle' }))).toEqual({ kind: 'idle' });
     expect(activeMapTool(mapToolFields({ kind: 'ping' }))).toEqual({ kind: 'ping' });
@@ -113,9 +121,11 @@ describe('MapTool mutual exclusion and transitions', () => {
     expect(activeMapTool(mapToolFields({ kind: 'move' }))).toEqual({ kind: 'move' });
     expect(activeMapTool(mapToolFields({ kind: 'place', place }))).toEqual({ kind: 'place', place });
     expect(activeMapTool(mapToolFields({ kind: 'air', air }))).toEqual({ kind: 'air', air });
-    expect(activeMapTool(mapToolFields({ kind: 'improve', improve }))).toEqual({ kind: 'improve', improve });
+    expect(activeMapTool(mapToolFields({ kind: 'improve', improve: improvePick }))).toEqual({ kind: 'improve', improve: improvePick });
+    // Passive hover without a pick is not an armed map tool.
+    expect(activeMapTool({ ...mapToolFields({ kind: 'idle' }), improve: improveHover })).toEqual({ kind: 'idle' });
 
-    // normalizeMapToolPatch clears every competing tool when entering a new tool.
+    // normalizeMapToolPatch clears every competing tool when entering a new explicit tool or intentional pick.
     expect(normalizeMapToolPatch({ place })).toEqual({
       pingMode: false,
       mode: 'normal',
@@ -130,15 +140,39 @@ describe('MapTool mutual exclusion and transitions', () => {
       air,
       improve: IDLE_IMPROVE,
     });
+    expect(normalizeMapToolPatch({ improve: improvePick })).toEqual({
+      pingMode: false,
+      mode: 'normal',
+      place: null,
+      air: IDLE_AIR,
+      improve: improvePick,
+    });
+
+    // Passive improvement hover is ignored whenever an explicit tool is armed, preserving the armed tool.
+    for (const armed of [
+      mapToolFields({ kind: 'ping' }),
+      mapToolFields({ kind: 'ranged' }),
+      mapToolFields({ kind: 'move' }),
+      mapToolFields({ kind: 'place', place }),
+      mapToolFields({ kind: 'air', air }),
+    ]) {
+      expect(normalizeMapToolPatch({ improve: improveHover }, armed)).toEqual({});
+    }
+    // Without an explicit tool, passive hover passes through cleanly.
+    expect(normalizeMapToolPatch({ improve: improveHover }, mapToolFields({ kind: 'idle' }))).toEqual({ improve: improveHover });
   });
 
-  it('entering any map tool through store actions clears all others, and select() clears pingMode', async () => {
+  it('entering any map tool through store actions clears all others, passive hover preserves Ping, and select/auto-selection clears tools', async () => {
     await useGame.getState().startGame(coopVsAiSetup('11', [{ name: 'Ann', faction: 'India' }]));
     const s = () => useGame.getState();
 
     // Activate pingMode (via set() to simulate online teammate availability)
     s().set({ pingMode: true });
     expect(activeMapTool(s())).toEqual({ kind: 'ping' });
+
+    // Passive improvement hover while Ping is armed is ignored and keeps Ping armed.
+    s().set({ improve: { hover: { q: 1, r: 2 }, pick: null } });
+    expect(s()).toMatchObject({ pingMode: true, improve: IDLE_IMPROVE });
 
     // Entering ranged clears pingMode
     s().setMode('ranged');
@@ -154,8 +188,8 @@ describe('MapTool mutual exclusion and transitions', () => {
     s().set({ air });
     expect(s()).toMatchObject({ pingMode: false, mode: 'normal', place: null, air, improve: IDLE_IMPROVE });
 
-    // Entering improve clears air
-    const improve = { hover: { q: 1, r: 2 }, pick: null };
+    // Intentional improve.pick clears air
+    const improve = { hover: null, pick: { q: 1, r: 2 } };
     s().set({ improve });
     expect(s()).toMatchObject({ pingMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve });
 
@@ -175,6 +209,20 @@ describe('MapTool mutual exclusion and transitions', () => {
       air: IDLE_AIR,
       improve: IDLE_IMPROVE,
     });
+
+    // Empty nextUnit() clears armed tools alongside selection.
+    const view = s().views![0];
+    useGame.setState({ views: [{ ...view, units: [], aircraft: [] }], selection: { kind: 'city', id: 1 } });
+    s().setMode('ranged');
+    expect(s().mode).toBe('ranged');
+    s().nextUnit();
+    expect(s()).toMatchObject({ selection: null, mode: 'normal', pingMode: false, place: null, air: IDLE_AIR, improve: IDLE_IMPROVE });
+
+    // Targetless treasury openDecision() clears armed tools alongside selection.
+    s().setMode('move');
+    expect(s().mode).toBe('move');
+    s().openDecision({ kind: 'treasury', id: -1, label: 'Treasury low', target: null } as never);
+    expect(s()).toMatchObject({ selection: null, mode: 'normal', pingMode: false, place: null, air: IDLE_AIR, improve: IDLE_IMPROVE });
   });
 });
 
@@ -217,7 +265,7 @@ describe('Centralized session & transient UI resets', () => {
     });
   });
 
-  it('connectRemote (first view and resetOrders reconnect) and leaveOnline clear all stale UI state', () => {
+  it('connectRemote (first view, same-turn preserve, changed-turn resetOrders) and leaveOnline manage UI state cleanly', () => {
     const sockets: FakeSocket[] = [];
     vi.stubGlobal('WebSocket', class extends FakeSocket {
       constructor(url: string) {
@@ -254,6 +302,43 @@ describe('Centralized session & transient UI resets', () => {
       training: null,
     });
 
+    // Same-turn view update (no turn report, resetOrders=false) must preserve open overlays, selection, and armed tool.
+    useGame.setState({
+      techOpen: true,
+      citiesOpen: true,
+      diplomacyOpen: true,
+      mode: 'ranged',
+      selection: { kind: 'city', id: 1 },
+    });
+    sockets[0].push({ type: 'view', view: remoteView(1) });
+    expect(useGame.getState()).toMatchObject({
+      techOpen: true,
+      citiesOpen: true,
+      diplomacyOpen: true,
+      mode: 'ranged',
+      selection: { kind: 'city', id: 1 },
+    });
+
+    // Changed-turn view with no turn report (reconnect skipping turn report -> resetOrders=true) must reset session UI.
+    useGame.setState(dirtyOverlayPatch);
+    sockets[0].push({ type: 'view', view: remoteView(2) });
+    expect(useGame.getState()).toMatchObject({
+      techOpen: false,
+      citiesOpen: false,
+      diplomacyOpen: false,
+      vpExpanded: false,
+      goalDialog: null,
+      freeTechsOpen: false,
+      promotionModalOpen: false,
+      pingMode: false,
+      mode: 'normal',
+      place: null,
+      air: IDLE_AIR,
+      improve: IDLE_IMPROVE,
+      selection: null,
+      training: null,
+    });
+
     // Dirty UI again before leaveOnline
     useGame.setState(dirtyOverlayPatch);
     useGame.getState().leaveOnline();
@@ -276,6 +361,71 @@ describe('Centralized session & transient UI resets', () => {
       selection: null,
       training: null,
     });
+  });
+
+  it('joining an online game after solo play resets live feedback opt-in, consent, and notes so no mic controller starts', async () => {
+    const startSpy = vi.fn();
+    let created = 0;
+    class FakeRecognition implements SpeechRecognitionLike {
+      continuous = false;
+      interimResults = false;
+      lang = '';
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((ev: { error?: string }) => void) | null = null;
+      onspeechstart: (() => void) | null = null;
+      onspeechend: (() => void) | null = null;
+      onresult: SpeechRecognitionLike['onresult'] = null;
+      start = startSpy;
+      stop = vi.fn();
+      abort = vi.fn();
+      constructor() { created++; }
+    }
+    (window as unknown as Record<string, unknown>).SpeechRecognition = FakeRecognition;
+
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal('WebSocket', class extends FakeSocket {
+      constructor(url: string) {
+        super(url);
+        sockets.push(this);
+      }
+    });
+
+    await useGame.getState().startGame(coopVsAiSetup('19', [{ name: 'Ann', faction: 'India' }]));
+    useGame.setState({
+      liveFeedbackEnabled: true,
+      liveFeedbackConsented: true,
+      liveFeedback: [{ turn: 1, ts: '2026-01-01T00:00:00.000Z', text: 'Solo note should not leak' }],
+    });
+
+    // Exit to title and join a remote room as an active player.
+    useGame.getState().goto('title');
+    useGame.setState({
+      net: { status: { mode: 'server', has_game: true, turn: 1, seats: [], is_local: false }, mySeat: null, seats: [], conn: 'closed' },
+    });
+    useGame.getState().joinSeat(0, 'Ann');
+    sockets[0].open();
+    sockets[0].push({ type: 'welcome', seat: 0, game_id: 'g-online', orders: [] });
+    sockets[0].push({
+      type: 'view',
+      view: {
+        turn: 1, me: 0, team: 0, units: [], cities: [],
+        players: [{ id: 0, team: 0, alive: true, is_human: true, faction: 'India', name: 'Ann' }],
+        finished: false,
+      } as unknown as PlayerView,
+    });
+
+    expect(useGame.getState()).toMatchObject({
+      liveFeedbackEnabled: false,
+      liveFeedbackConsented: false,
+      liveFeedback: [],
+    });
+
+    // Mounting LiveFeedbackPill (as GameScreen does for an active player) must render nothing and start no controller.
+    const { container } = render(createElement(LiveFeedbackPill));
+    expect(container.firstChild).toBeNull();
+    expect(created).toBe(0);
+    expect(startSpy).not.toHaveBeenCalled();
   });
 
   it('openGameReport and watchAsSpectator clear all transient overlays and active map tools', async () => {
@@ -346,7 +496,7 @@ describe('Turn resolution, training driver, observer race, and hostRefusal lifec
     expect(endTurnSpy).toHaveBeenCalledWith({ 0: [order] });
   });
 
-  it('cancels trainingDriver and clears training on exitToTitle, loadSave, and startGame', async () => {
+  it('cancels trainingDriver on valid loadSave and startGame replacement', async () => {
     vi.useFakeTimers();
     const p0: TrainingProgress = {
       turn: 1,
@@ -364,28 +514,169 @@ describe('Turn resolution, training driver, observer race, and hostRefusal lifec
       return client;
     };
 
-    nextClientFactory = makeTrainingClient;
+    // Create a valid non-training save to load later.
     await useGame.getState().startGame(coopVsAiSetup('15', [{ name: 'Ann', faction: 'India' }]));
-    expect(useGame.getState().training).not.toBeNull();
+    const plainSave = saveFile(useGame.getState().client!, useGame.getState().views!);
 
-    // exitToTitle must cancel the driver and clear `training` immediately.
-    useGame.getState().exitToTitle();
-    expect(useGame.getState().training).toBeNull();
-    stepSpy.mockClear();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(stepSpy).not.toHaveBeenCalled();
-
-    // Replacing with a non-training game via startGame also cancels any active training driver.
+    // Start a training game, then replace it via loadSave(plainSave).
     nextClientFactory = makeTrainingClient;
     await useGame.getState().startGame(coopVsAiSetup('16', [{ name: 'Ann', faction: 'India' }]));
     expect(useGame.getState().training).not.toBeNull();
 
     nextClientFactory = () => new FixtureClient();
-    await useGame.getState().startGame(coopVsAiSetup('17', [{ name: 'Ann', faction: 'India' }]));
+    await useGame.getState().loadSave(plainSave);
+    expect(useGame.getState().error).toBeNull();
     expect(useGame.getState().training).toBeNull();
     stepSpy.mockClear();
     await vi.advanceTimersByTimeAsync(500);
     expect(stepSpy).not.toHaveBeenCalled();
+
+    // Replacing a training game via startGame also cancels the old driver.
+    nextClientFactory = makeTrainingClient;
+    await useGame.getState().startGame(coopVsAiSetup('17', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().training).not.toBeNull();
+
+    nextClientFactory = () => new FixtureClient();
+    await useGame.getState().startGame(coopVsAiSetup('18', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().training).toBeNull();
+    stepSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(stepSpy).not.toHaveBeenCalled();
+  });
+
+  it('preserves and restarts Training search across Title -> Resume (unfinished, waiting, and applied) and rejected loadSave', async () => {
+    vi.useFakeTimers();
+    const makeProgress = (turn: number, done: boolean, changed = false): TrainingProgress => ({
+      turn,
+      battles: [{ seat: 1, name: 'Lugano', at: { q: 1, r: 1 }, kind: 'attack', done, changed }],
+      current: done ? null : 0,
+      done,
+      rollouts: done ? 4 : 1,
+    });
+
+    const createTrackedTrainingClient = (stepsToFinish: number) => {
+      const client = new FixtureClient() as FixtureClient & TrainingEngine;
+      const stepsByTurn = new Map<number, number>();
+      const finishedTurns: number[] = [];
+      const beginSpy = vi.fn(() => {
+        const turn = client.view(0).turn;
+        // Only turn 1 has a training battle in these tests so resolving to turn 2 doesn't start a second finish in the same timer tick.
+        if (turn > 1) return null;
+        return makeProgress(turn, false);
+      });
+      const stepSpy = vi.fn(() => {
+        const turn = client.view(0).turn;
+        const steps = (stepsByTurn.get(turn) ?? 0) + 1;
+        stepsByTurn.set(turn, steps);
+        return makeProgress(turn, steps >= stepsToFinish, steps >= stepsToFinish);
+      });
+      const finishSpy = vi.fn((): TrainingFinish => {
+        const turn = client.view(0).turn;
+        finishedTurns.push(turn);
+        return { turn, progress: makeProgress(turn, true, true), lines: [] };
+      });
+      const endTurnSpy = vi.spyOn(client, 'endTurn');
+      // Expose a worker endTurnAsync spy to prove Training turns never bypass trainingFinish via the worker path.
+      const endTurnAsyncSpy = vi.fn();
+      Object.defineProperty(client, 'usesWorker', { value: true, configurable: true });
+      Object.defineProperty(client, 'endTurnAsync', { value: endTurnAsyncSpy, configurable: true });
+      client.trainingBegin = beginSpy;
+      client.trainingStep = stepSpy;
+      client.trainingFinish = finishSpy;
+      return { client, beginSpy, stepSpy, finishSpy, endTurnSpy, endTurnAsyncSpy, finishedTurns };
+    };
+
+    // 1) Unfinished search: Title (goto('title')) pauses timers; Resume (goto('game')) restarts; End Turn resolves once via finish().
+    const t1 = createTrackedTrainingClient(2);
+    nextClientFactory = () => t1.client;
+    await useGame.getState().startGame(coopVsAiSetup('21', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().training).not.toBeNull();
+    expect(t1.beginSpy).toHaveBeenCalledTimes(1);
+
+    useGame.getState().goto('title');
+    expect(useGame.getState().training).toBeNull();
+    t1.stepSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t1.stepSpy).not.toHaveBeenCalled();
+
+    useGame.getState().goto('game');
+    expect(t1.beginSpy).toHaveBeenCalledTimes(2);
+    expect(useGame.getState().training).not.toBeNull();
+
+    await useGame.getState().toggleReady();
+    expect(useGame.getState().training?.waiting).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(t1.finishSpy).toHaveBeenCalledTimes(1);
+    expect(t1.endTurnSpy).toHaveBeenCalledTimes(1);
+    expect(t1.endTurnAsyncSpy).not.toHaveBeenCalled();
+    expect(useGame.getState().views![0].turn).toBe(2);
+
+    // 2) Leaving to Title while waiting on training unwinds busy & ready, drops the pending turn, and Resume + End Turn resolves once.
+    const t2 = createTrackedTrainingClient(5);
+    nextClientFactory = () => t2.client;
+    await useGame.getState().startGame(coopVsAiSetup('22', [{ name: 'Ann', faction: 'India' }]));
+    await useGame.getState().toggleReady();
+    expect(useGame.getState().busy).toBe('Resolving turn…');
+    expect(useGame.getState().ready).toEqual([true]);
+    expect(useGame.getState().training?.waiting).toBe(true);
+
+    useGame.getState().goto('title');
+    expect(useGame.getState().busy).toBeNull();
+    expect(useGame.getState().ready).toEqual([false]);
+    expect(useGame.getState().training).toBeNull();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t2.endTurnSpy).not.toHaveBeenCalled();
+    expect(useGame.getState().views![0].turn).toBe(1);
+
+    useGame.getState().goto('game');
+    expect(useGame.getState().training).not.toBeNull();
+    await useGame.getState().toggleReady();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t2.finishSpy).toHaveBeenCalledTimes(1);
+    expect(t2.endTurnSpy).toHaveBeenCalledTimes(1);
+    expect(t2.endTurnAsyncSpy).not.toHaveBeenCalled();
+    expect(useGame.getState().views![0].turn).toBe(2);
+
+    // 3) Already-finished (applied) search: Title -> Resume preserves applied result without calling trainingBegin again.
+    const t3 = createTrackedTrainingClient(1);
+    nextClientFactory = () => t3.client;
+    await useGame.getState().startGame(coopVsAiSetup('23', [{ name: 'Ann', faction: 'India' }]));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(t3.finishSpy).toHaveBeenCalledTimes(1);
+    expect(t3.beginSpy).toHaveBeenCalledTimes(1);
+
+    useGame.getState().goto('title');
+    useGame.getState().goto('game');
+    // Preserves already-applied search: trainingBegin is NOT called a second time for turn 1.
+    expect(t3.beginSpy).toHaveBeenCalledTimes(1);
+
+    await useGame.getState().toggleReady();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(t3.endTurnSpy).toHaveBeenCalledTimes(1);
+    expect(t3.endTurnAsyncSpy).not.toHaveBeenCalled();
+    expect(useGame.getState().views![0].turn).toBe(2);
+    expect(useGame.getState().report?.lines[0].some((l) => l.text.startsWith('Training:'))).toBe(true);
+
+    // 4) Rejected loadSave with a pending search restores training and resolves cleanly once.
+    const t4 = createTrackedTrainingClient(2);
+    nextClientFactory = () => t4.client;
+    await useGame.getState().startGame(coopVsAiSetup('24', [{ name: 'Ann', faction: 'India' }]));
+    const rejectedSave = {
+      ...saveFile(useGame.getState().client!, useGame.getState().views!),
+      client: 'mock' as unknown as 'wasm',
+    };
+    await useGame.getState().loadSave(rejectedSave);
+    expect(useGame.getState().error).toContain('retired TypeScript engine');
+    expect(useGame.getState().client).toBe(t4.client);
+    expect(useGame.getState().training).not.toBeNull();
+    expect(t4.beginSpy).toHaveBeenCalledTimes(2);
+
+    await useGame.getState().toggleReady();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(t4.finishSpy).toHaveBeenCalledTimes(1);
+    expect(t4.endTurnSpy).toHaveBeenCalledTimes(1);
+    expect(t4.endTurnAsyncSpy).not.toHaveBeenCalled();
+    expect(useGame.getState().views![0].turn).toBe(2);
   });
 
   it('observerStepBack invalidates an in-flight worker observerStepForward so late results cannot clobber the rewind', async () => {
