@@ -1919,6 +1919,7 @@ impl Planner<'_> {
 
     fn hold_or_upgrade_inner(&mut self, u: &UnitView, owned_by_active_op: bool) {
         self.mil_dest.insert(u.pos);
+        let defend_min = self.defend_protected_gold_min();
         let reserve = if owned_by_active_op
             && let Some((_, explicit_reserve, _)) = self.active_defend_operation()
             && !self.defend_unwalled_needs_emergency_buy_active()
@@ -1935,6 +1936,7 @@ impl Planner<'_> {
         if let Some(cost) = u.upgrade_cost
             && !blocked_by_protection
             && self.gold_floor_allows(cost)
+            && self.gold_left - cost >= defend_min
             && (self.mongol_keshig_upgrade(u) && self.gold_left >= cost
                 || self.gold_left - cost >= reserve)
             && (self.mongol_keshig_upgrade(u) || self.affordable_beyond_runway(cost))

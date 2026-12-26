@@ -693,6 +693,17 @@ impl<'a> Planner<'a> {
         (base - spent).max(0).min(remaining_gold)
     }
 
+    /// Protected Gold minimum that non-buy upgrade shortcuts (such as Mongol Keshig upgrades or
+    /// Byzantium capital upgrades) must never spend below while an active `OperationKind::Defend`
+    /// is protecting an emergency defender reserve or explicit `Defend { reserve }`. Returns `0`
+    /// outside an active `Defend` operation so ordinary non-`Defend` play is unchanged.
+    pub(crate) fn defend_protected_gold_min(&self) -> i32 {
+        let Some((_, explicit_reserve, _)) = self.active_defend_operation() else {
+            return 0;
+        };
+        self.operation_reserve().max(explicit_reserve)
+    }
+
     /// Populate and refresh the defensive roster for `OperationKind::Defend`.
     pub(crate) fn defend_city_update_roster(&mut self, city_id: CityId, radius: i32, auto: bool) {
         let Some(city) = self
@@ -3572,6 +3583,139 @@ mod tests {
                 .any(|o| matches!(o, Order::UpgradeUnit { .. })),
             "unwalled city saving for emergency buy must not spend scarce gold on upgrades: {:?}",
             p_save.orders
+        );
+
+        // Case 3: Hard Mongols (`mongol_horde >= 2`) lone melee Horseman holding an unwalled city
+        // with available Iron, a 50g Keshig upgrade, a 100g emergency buy, and 80g treasury MUST
+        // NOT bypass the Defend emergency buy reserve via the Keshig shortcut in `execute_operation`
+        // (`hold_or_upgrade_for_operation`) or `plan_modernization`.
+        let make_mongol_view = |gold: i32| {
+            let mut v = at_war_view(
+                ViewBuilder::new(24, 16)
+                    .faction(Faction::Mongols)
+                    .known_techs(&[TechId::IronWorking])
+                    .gold(gold)
+                    .city(1, ME, home, 3)
+                    .unit(1, ME, UnitKind::Horseman, home)
+                    .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                    .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                    .unit(12, ENEMY, UnitKind::Archer, off(11, 6))
+                    .build(),
+            );
+            v.economy.gold_per_turn.total = 20;
+            v.supply = vec![legatum_core::resources::SupplyView {
+                resource: legatum_core::resources::Resource::Iron,
+                revealed_by: None,
+                revealed: true,
+                supplied: Default::default(),
+                deposits: vec![],
+                used: Default::default(),
+                idle: vec![],
+                held: vec![],
+                spare: 4,
+            }]
+            .into();
+            for opt in &mut v.cities[0].detail.as_mut().unwrap().options {
+                if let ProductionItem::Unit { unit } = opt.item
+                    && composition::is_combat(unit)
+                {
+                    opt.buy_cost = Some(100);
+                }
+            }
+            if let Some(u) = v.units.iter_mut().find(|u| u.id == UnitId(1)) {
+                u.upgrade_cost = Some(50);
+                u.upgrade_to = Some(UnitKind::Cataphract);
+                u.upgrade_need = Some(legatum_core::resources::Resource::Iron);
+                u.upgrade_breakdown = Some(
+                    legatum_core::Breakdown {
+                        total: 50,
+                        parts: vec![("upgrade".into(), 50)],
+                    }
+                    .into(),
+                );
+            }
+            v
+        };
+
+        fn make_mongol_defend_planner(v: &PlayerView, reserve: i32) -> Planner<'_> {
+            let mut p = Planner::new(v, Knobs::for_faction(Faction::Mongols), Faction::Mongols, 7);
+            p.difficulty = AiDifficulty::Hard;
+            p.plan_routing = true;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Hard);
+            p.decisions.operations = 1;
+            p.campaigns.operation = Some(Operation::new(
+                OperationKind::Defend {
+                    city: CityId(1),
+                    reserve,
+                },
+                v.turn,
+                15,
+                6,
+            ));
+            p.review_operation();
+            p.update_roster();
+            p.reconcile_campaign();
+            p.choose_plan();
+            p.note_operation_took();
+            p
+        }
+
+        let v_mongol_save = make_mongol_view(80);
+        let mut p_mongol = make_mongol_defend_planner(&v_mongol_save, 0);
+        assert!(p_mongol.decisions.mongol_horde >= 2);
+        assert!(p_mongol.mongol_keshig_upgrade(p_mongol.ctx.own_units[0]));
+        assert_eq!(p_mongol.operation_reserve(), 80);
+        p_mongol.operation_buys();
+        p_mongol.plan_modernization();
+        p_mongol.execute_operation();
+        assert!(
+            !p_mongol
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { .. })),
+            "Mongol Keshig shortcut must not drain unwalled Defend 80g emergency savings: {:?}",
+            p_mongol.orders
+        );
+        assert_eq!(p_mongol.gold_left, 80);
+        assert_eq!(p_mongol.operation_reserve(), 80);
+
+        // Case 4: Explicit `Defend { reserve: 150 }` with 160g treasury and 50g Keshig upgrade
+        // MUST also block the Keshig shortcut.
+        let v_mongol_exp = make_mongol_view(160);
+        let mut p_mongol_exp = make_mongol_defend_planner(&v_mongol_exp, 150);
+        p_mongol_exp.plan_modernization();
+        p_mongol_exp.execute_operation();
+        assert!(
+            !p_mongol_exp
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { .. })),
+            "Mongol Keshig shortcut must honor explicit Defend reserve: {:?}",
+            p_mongol_exp.orders
+        );
+        assert_eq!(p_mongol_exp.gold_left, 160);
+
+        // Control: Outside an active Defend operation, the same Hard Mongols Horseman with 80g
+        // treasury and a 50g Keshig upgrade STILL takes its Keshig shortcut normally.
+        let mut p_ctrl = Planner::new(
+            &v_mongol_save,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            1,
+        );
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Hard);
+        assert!(p_ctrl.mongol_keshig_upgrade(p_ctrl.ctx.own_units[0]));
+        p_ctrl.hold_or_upgrade(p_ctrl.ctx.own_units[0]);
+        assert!(
+            p_ctrl
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit: UnitId(1) })),
+            "outside Defend, Mongol Keshig shortcut must still upgrade normally: {:?}",
+            p_ctrl.orders
         );
     }
 

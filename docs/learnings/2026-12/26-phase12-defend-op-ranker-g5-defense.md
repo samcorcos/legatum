@@ -27,11 +27,11 @@ After `#3301` (`OperationKind::Defend` Step 1d), `#3280` (`OperationAllocation`)
   - Walled garrisoned non-falling cities upgrade existing frontline defenders before buying redundant fresh units (while empty or garrison-losing walled cities buy/fill garrison first, and `military_upgrade_hold` preserves the Gold reserve). Unwalled threatened cities prioritize emergency defender buys and reserve Gold before upgrading.
   - Surviving-order spend derivation: `defend_reserve_initial` locks the reserve target once before `defend_city_buys`, while `defend_city_reserve_for` deducts surviving `BuyItem` orders in `defend_buy_cities` plus surviving `UpgradeUnit` orders in `defend_upgrade_units`, capped at `remaining_gold` — immune to `enforce_purchase_generation` mutations and guaranteed never to breach `OperationAllocation::gold_floor`.
 - **G5 Bench Ranker Metadata (`crates/sim/examples/g5_human_bench.rs`):**
-  - Added `--op-ranker-weights`, `--op-ranker-margin`, `--op-ranker-op-turns`, `--op-ranker-cooldown`, deterministic `op_ranker_weights_hash`, and Markdown `--diff` display (without rejecting ranker-off vs ranker-on comparisons) plus `--self-test` coverage.
+  - Added `--op-ranker-weights` and `--op-ranker-margin` CLI options, reported `OpRankerConfig::new` defaults (`op_turns = 24`, `cooldown = 5`) plus deterministic `op_ranker_weights_hash` and `op_ranker_score_unit` in JSON reports and Markdown `--diff` output (without rejecting ranker-off vs ranker-on comparisons), and added `--self-test` coverage.
 
 ## Benchmark Evidence
 
-All measurements below were collected on pre-merge `21ecb3b2c` vs `91b14718d` / `a7a3dae0c` (prior to merging `#3301`'s Round 7 air-upgrade fix and the `3c7fa26a1` selection-veto delta; Hard-only `scripted_hard_city_fire_tape` refreshes `12796370634315224581 -> 7763336810831442205`, identical to `21ecb3b2c` and `3c7fa26a1`, while Easy/Normal `default_ai_tapes` and `12/12` `determinism` pins remain unchanged):
+All measurements below were collected on pre-merge `21ecb3b2c` vs `91b14718d` / `a7a3dae0c` (prior to merging `#3301`'s Round 7 air-upgrade fix, the `3c7fa26a1` selection-veto delta, and the Keshig/Byzantium `defend_protected_gold_min` reserve guard; Hard-only `scripted_hard_city_fire_tape` refreshes `12796370634315224581 -> 14128923365938929079`, while Easy/Normal `default_ai_tapes` and `12/12` `determinism` pins remain unchanged):
 
 - **`tools/sim/human_bench.py run --mode all` (`91b14718d` vs `21ecb3b2c`): `Gate: PASS`**
   - **Proxy-vs-Hard:** `16/16 -> 16/16` stops (`0/0` panics), VP holds broken `18.2% -> 29.6%`.

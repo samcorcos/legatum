@@ -525,6 +525,7 @@ impl Planner<'_> {
                 if self.has_acted(u.id)
                     || self.unit_protected_by_allocation(u.id)
                     || self.gold_left < cost
+                    || self.gold_left - cost < self.defend_protected_gold_min()
                     || !self.gold_floor_allows(cost)
                 {
                     continue;
@@ -586,7 +587,10 @@ impl Planner<'_> {
             if self.has_acted(u.id)
                 || self.unit_protected_by_allocation(u.id)
                 || self.bomber_oil_blocks_upgrade(u)
-                || (byz_cap && (self.gold_left < immediate || !self.gold_floor_allows(immediate)))
+                || (byz_cap
+                    && (self.gold_left < immediate
+                        || self.gold_left - immediate < self.defend_protected_gold_min()
+                        || !self.gold_floor_allows(immediate)))
                 || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
