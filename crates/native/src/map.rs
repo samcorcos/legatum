@@ -40,8 +40,11 @@ pub struct NativeMap {
     land: Land,
     /// The turn's marks over the land, read from the native session that plays the shown game, if any.
     overlay: Overlay,
-    /// The version of the session's marks the overlay shows, and what of the last turn was still playing.
-    marks_seen: Option<(u64, Playing)>,
+    /// The version of the session's marks the overlay shows, and what was holding marks back.
+    marks_seen: Option<(u64, HoldBack)>,
+    /// The screens are hiding the advisor's tip (turn summary, Lens sheet, World map, tile look, ...): hide the map's
+    /// advisor ring too, so tip and rings show and hide together.
+    advisor_hidden: bool,
     /// The last turn's fights, while they play.
     stage: Stage,
     /// What the stage's seconds count from.
@@ -151,6 +154,7 @@ impl NativeMap {
             land: Land::None,
             overlay: Overlay::new(None, 1.0),
             marks_seen: None,
+            advisor_hidden: false,
             stage: Stage::default(),
             clock: Instant::now(),
             covered: (0.0, 0.0),
@@ -457,13 +461,12 @@ impl NativeMap {
     /// new marks costs one lookup.
     fn sync_marks(&mut self, now: f64) {
         let handle = self.session();
-        let playing = Playing {
+        let hold = HoldBack {
             moves: self.stage.moving(now),
             fights: handle.is_some_and(|h| self.stage.ahead(h, now) > 0.0),
+            advisor_hidden: self.advisor_hidden,
         };
-        let version = handle
-            .and_then(session::marks_version)
-            .map(|v| (v, playing));
+        let version = handle.and_then(session::marks_version).map(|v| (v, hold));
         if version == self.marks_seen {
             return;
         }
@@ -472,7 +475,7 @@ impl NativeMap {
             .and_then(session::marks)
             .map(|(_, m)| m)
             .unwrap_or_default();
-        playing.hold_back(&mut marks);
+        hold.hold_back(&mut marks);
         self.overlay.set(marks);
         let subject = handle.map(session::subject).unwrap_or_default();
         if subject != self.subject.0 {
@@ -563,22 +566,25 @@ impl NativeMap {
     }
 }
 
-/// What of the last turn is still playing on the map.
+/// What holds marks back on the map: the last turn's moves or fights, or the screens hiding the advisor's tip.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Playing {
+struct HoldBack {
     /// Units on their way.
     moves: bool,
     /// Fights one after another, as `legatum_map_fights` counts them.
     fights: bool,
+    /// The screens are hiding the advisor's tip (turn summary, Lens sheet, World map, tile look, Guide, ...).
+    advisor_hidden: bool,
 }
 
-impl Playing {
-    /// Take off the marks that wait for it: the reach for the moves, the advisor's ring for the fights, as its tip does.
+impl HoldBack {
+    /// Take off the marks that wait for it: the reach for the moves, and the advisor's ring for the fights or a hidden
+    /// tip.
     fn hold_back(self, marks: &mut Marks) {
         if self.moves {
             marks.reach.clear();
         }
-        if self.fights {
+        if self.fights || self.advisor_hidden {
             marks.advisor = None;
         }
     }
@@ -941,6 +947,13 @@ pub extern "C" fn legatum_map_set_still(map: *mut NativeMap, still: i32) {
     with_map(map, |m| m.stage.set_still(still != 0));
 }
 
+/// Hide the advisor's ring on the map (nonzero: hidden) whenever the screens hide its tip (turn summary, Lens sheet,
+/// World map, tile look, Guide, or another sheet), so the tip and both rings show and hide together.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_set_advisor_hidden(map: *mut NativeMap, hidden: i32) {
+    with_map(map, |m| m.advisor_hidden = hidden != 0);
+}
+
 /// The screens' panels cover the top `top` and the bottom `foot` pixels of the map: the camera brings a fight into the
 /// part between them.
 #[unsafe(no_mangle)]
@@ -1197,6 +1210,8 @@ mod tests {
         legatum_map_pan(map, 1.0, 1.0);
         legatum_map_touch(map);
         legatum_map_set_still(map, 1);
+        legatum_map_set_advisor_hidden(map, 1);
+        legatum_map_set_advisor_hidden(map, 0);
         legatum_map_cover(map, 10.0, 10.0);
         assert_eq!(legatum_map_fights(map), 0.0);
         legatum_map_zoom(map, 2.0, 0.0, 0.0);
@@ -1338,23 +1353,41 @@ mod tests {
         }
     }
 
-    /// The advisor's tip waits for the turn's fights, moves or none, and its ring on the map waits with it.
+    /// The advisor's ring waits for the turn's fights and hides whenever the screens hide the tip (turn summary, Lens
+    /// sheet, World map, tile look, Guide), returning as soon as both clear; the reach waits for the moves.
     #[test]
     fn the_advisors_ring_waits_for_the_fights_and_the_reach_for_the_moves() {
         let tile = legatum_core::Hex::new(4, 4);
-        let shown = |moves, fights| {
+        let shown = |moves, fights, advisor_hidden| {
             let mut marks = Marks {
                 reach: vec![tile],
                 advisor: Some(tile),
                 ..Marks::default()
             };
-            Playing { moves, fights }.hold_back(&mut marks);
+            HoldBack {
+                moves,
+                fights,
+                advisor_hidden,
+            }
+            .hold_back(&mut marks);
             (!marks.reach.is_empty(), marks.advisor.is_some())
         };
-        assert_eq!(shown(false, false), (true, true));
-        assert_eq!(shown(false, true), (true, false), "a turn with only shots");
-        assert_eq!(shown(true, false), (false, true));
-        assert_eq!(shown(true, true), (false, false));
+        assert_eq!(shown(false, false, false), (true, true));
+        assert_eq!(
+            shown(false, true, false),
+            (true, false),
+            "a turn with only shots"
+        );
+        assert_eq!(shown(true, false, false), (false, true));
+        assert_eq!(shown(true, true, false), (false, false));
+        assert_eq!(
+            shown(false, false, true),
+            (true, false),
+            "hidden while tip is hidden (Lens, World map, summary, look)"
+        );
+        assert_eq!(shown(true, false, true), (false, false));
+        assert_eq!(shown(false, true, true), (true, false));
+        assert_eq!(shown(true, true, true), (false, false));
     }
 
     /// 60 refreshes a second for `seconds`, each submitting a frame if `submits(i)`.

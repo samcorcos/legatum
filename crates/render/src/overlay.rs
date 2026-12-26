@@ -2518,31 +2518,44 @@ fn paint_roundel(
     Painted { pixels, origin }
 }
 
-/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft gilt halo, the web's
-/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change).
+/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft graduated outer gilt halo, the web's
+/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change). The halo stays
+/// strictly outside the line so it never covers the selection's white hex or the Settle lens's top-three ink ring, and
+/// both line and halo thin smoothly at far zoom.
 fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
     let r = hex_px * 1.04;
-    // Big and unmissable (the user): about the web's 6 px line at a close zoom, thinner only far out.
-    let line = (hex_px * 0.14).clamp(3.0, 6.0);
-    let halo = line * 3.0;
-    let reach = r + halo;
+    // Big and unmissable at close zoom (~6 px, matching the web), thinning down to 1.5 px at far zoom.
+    let line = (hex_px * 0.14).clamp(1.5, 6.0);
+    // Graduated outer halo extending strictly outside the solid line, scaled with the hex.
+    let spread = line * 1.1;
+    let reach = r + (line * 0.5 + spread) * 1.2 + 2.0;
     let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
-    let hex: Vec<(f64, f64)> = (0..6)
-        .map(|k| {
-            let d = geom::corner_dir(k);
-            (d[0] as f64 * r, d[1] as f64 * r)
-        })
-        .collect();
+    let ring = |radius: f64| -> Vec<(f64, f64)> {
+        (0..6)
+            .map(|k| {
+                let d = geom::corner_dir(k);
+                (d[0] as f64 * radius, d[1] as f64 * radius)
+            })
+            .collect()
+    };
+    let inv_sqrt3 = 1.0 / 3.0_f64.sqrt();
+    // Each halo band is stroked with width `w` at circumradius `r + w / sqrt(3)` so its inner edge sits right on the
+    // solid line's centerline `r` (covered by the opaque gilt stroke on top), never extending inward into the tile.
+    for &(frac, alpha) in &[(1.0, 0.10), (0.6, 0.16), (0.25, 0.24)] {
+        let w = line * 0.5 + spread * frac;
+        let pts = ring(r + w * inv_sqrt3);
+        pen.stroke_dashed(
+            ink::polygon(&pts),
+            inks::GILT.alpha(alpha),
+            w,
+            None,
+            LineJoin::Round,
+            LineCap::Butt,
+        );
+    }
+    let pts = ring(r);
     pen.stroke_dashed(
-        ink::polygon(&hex),
-        inks::GILT.alpha(0.45),
-        halo,
-        None,
-        LineJoin::Round,
-        LineCap::Butt,
-    );
-    pen.stroke_dashed(
-        ink::polygon(&hex),
+        ink::polygon(&pts),
         inks::GILT,
         line,
         None,
@@ -3416,5 +3429,85 @@ mod tests {
             .filter(|p| p.alpha() == 255)
             .count();
         assert!(gilt > 100, "a solid gilt line ({gilt} opaque pixels)");
+    }
+
+    #[test]
+    fn advisor_ring_halo_stays_outside_the_line() {
+        let hex_px = 36.0;
+        let dpr = 2.0;
+        let p = paint_advisor_ring(hex_px, dpr);
+        let alpha_at = |x_css: f64| -> u8 {
+            let px = (x_css * dpr + p.origin.0).round() as u32;
+            let py = p.origin.1.round() as u32;
+            p.pixels.pixel(px, py).expect("in bounds").alpha()
+        };
+        let apothem = hex_px * (3.0_f64.sqrt() / 2.0);
+        // Settle's top-three ink ring (0.93 * hex) and the selection's interior (0.90 * hex) must stay completely clear
+        // of the halo.
+        assert_eq!(
+            alpha_at(apothem * 0.90),
+            0,
+            "interior of tile must have no inward halo"
+        );
+        assert_eq!(
+            alpha_at(apothem * 0.93),
+            0,
+            "Settle top-three ink ring must have no inward halo"
+        );
+        // The solid gilt line sits at 1.04 * apothem.
+        assert_eq!(
+            alpha_at(apothem * 1.04),
+            255,
+            "solid gilt line at 1.04 * hex"
+        );
+        // Outside the solid line (apothem * 1.04 + line / 2), a soft graduated outer halo fades outward.
+        let line = (hex_px * 0.14).clamp(1.5, 6.0);
+        let outer_edge = apothem * 1.04 + line * 0.5;
+        let near = alpha_at(outer_edge + 1.0);
+        let far = alpha_at(outer_edge + line * 0.85);
+        assert!(
+            near > 0 && near < 255,
+            "near outer halo should be translucent, got {near}"
+        );
+        assert!(
+            far > 0 && far < near,
+            "outer halo should fade outward (near={near}, far={far})"
+        );
+    }
+
+    #[test]
+    fn advisor_ring_thins_at_far_zoom() {
+        let dpr = 2.0;
+        let measure_band = |hex_px: f64| -> (f64, f64) {
+            let p = paint_advisor_ring(hex_px, dpr);
+            let py = p.origin.1.round() as u32;
+            let cx = p.origin.0.round() as u32;
+            let mut opaque = 0usize;
+            let mut non_zero = 0usize;
+            for px in cx..p.pixels.width() {
+                let a = p.pixels.pixel(px, py).unwrap().alpha();
+                if a == 255 {
+                    opaque += 1;
+                }
+                if a > 0 {
+                    non_zero += 1;
+                }
+            }
+            (opaque as f64 / dpr, non_zero as f64 / dpr)
+        };
+        let (far_solid, far_total) = measure_band(10.0);
+        let (close_solid, close_total) = measure_band(40.0);
+        assert!(
+            far_solid <= 2.2,
+            "far-zoom solid line should thin toward 1.5 px floor, got {far_solid:.2} px"
+        );
+        assert!(
+            far_total < 4.5,
+            "far-zoom total ring + outer halo should scale with hex, got {far_total:.2} px"
+        );
+        assert!(
+            close_solid > far_solid * 2.0 && close_total > far_total * 2.0,
+            "ring should scale down at far zoom: far=({far_solid:.2}, {far_total:.2}), close=({close_solid:.2}, {close_total:.2})"
+        );
     }
 }

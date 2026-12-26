@@ -321,3 +321,57 @@ fn settings_turn_the_advisor_off_and_show_every_step_again() {
     assert!(snap["advisor"].is_null());
     assert_eq!(snap["advisor_memory"]["enabled"], false);
 }
+
+#[test]
+fn opening_a_look_hides_both_the_tip_and_the_maps_advisor_ring_and_closing_restores_them() {
+    let setup = serde_json::to_string(&solo_setup(11, Faction::Switzerland)).unwrap();
+    let mut s = ClientSession::new(&setup).unwrap();
+    call(&mut s, json!({"m": "plan_ahead", "on": false}));
+    call(&mut s, json!({"m": "advisor_memory", "memory": {}}));
+    s.wait_for_advice();
+    // Advance until the advisor points at a map tile (e.g. moving a unit or selecting a unit/city).
+    let mut tile_hex: Option<Hex> = None;
+    for _ in 0..30 {
+        let snap = call(&mut s, json!({"m": "snapshot"}));
+        let card = &snap["advisor"];
+        if card.is_null() {
+            break;
+        }
+        let step = &card["steps"][card["current"].as_u64().unwrap() as usize];
+        if step["target"]["kind"] == "tile" {
+            tile_hex = Some(hex(&step["target"]["hex"]));
+            break;
+        }
+        follow(&mut s, &snap);
+    }
+    let at = tile_hex.expect("expected a tile-targeted advisor step on turn 1");
+    let (_, marks_before) = legatum_native::session::marks(s.handle()).unwrap();
+    assert_eq!(marks_before.advisor, Some(at), "ring shown before look");
+
+    // Long-press a tile to open a look card: both the tip and the map's advisor ring hide together.
+    let looked = call(&mut s, json!({"m": "look", "hex": at}));
+    assert!(looked["look"]["tile"].is_object(), "{looked}");
+    assert!(
+        looked["advisor"].is_null(),
+        "tip hidden while look is open: {looked}"
+    );
+    let (_, marks_during) = legatum_native::session::marks(s.handle()).unwrap();
+    assert_eq!(
+        marks_during.advisor, None,
+        "map advisor ring hidden while look is open"
+    );
+
+    // Closing the look restores both the tip and the map's advisor ring cleanly.
+    let closed = call(&mut s, json!({"m": "close_look"}));
+    assert!(closed["look"]["tile"].is_null(), "{closed}");
+    assert!(
+        !closed["advisor"].is_null(),
+        "tip restored after look closes: {closed}"
+    );
+    let (_, marks_after) = legatum_native::session::marks(s.handle()).unwrap();
+    assert_eq!(
+        marks_after.advisor,
+        Some(at),
+        "map advisor ring restored after look closes"
+    );
+}
