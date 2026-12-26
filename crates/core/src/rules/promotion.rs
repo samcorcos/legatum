@@ -148,7 +148,7 @@ pub fn perk_summary(perk: VeteranPerk) -> &'static str {
         Raider => "+1 move",
         HeavyArmour => "+15% defence",
         Breakthrough => "+20% attack against cities",
-        Pursuit => "+15% attack against wounded units",
+        Pursuit => "+25% attack against wounded units",
         Outflank => "+15% attack",
         Dogfighter => "+15% in interceptions",
         DiveBomber => "+15% strike against units",
@@ -347,7 +347,7 @@ pub fn attack_perk_bonuses(
             Bombardment if ranged => 15,
             Charge if !ranged && !vs_city => 15,
             Breakthrough if !ranged && vs_city => 20,
-            Pursuit if !ranged && !vs_city && target_wounded => 15,
+            Pursuit if !ranged && !vs_city && target_wounded => 25,
             Outflank if !ranged => 15,
             // Air perks: an aircraft's only melee fight is an air duel; its shots are strikes.
             Dogfighter | Ace if !ranged => 15,
@@ -1642,5 +1642,69 @@ mod tests {
             .collect();
         assert_eq!(failed.len(), 1);
         assert_eq!(next.units[&a].name.as_deref(), Some("Iron Wolves"));
+    }
+
+    #[test]
+    fn pursuit_gives_25_percent_against_wounded_units_only() {
+        assert_eq!(
+            perk_summary(VeteranPerk::Pursuit),
+            "+25% attack against wounded units"
+        );
+        assert_eq!(perk_summary(VeteranPerk::Outflank), "+15% attack");
+
+        // Pursuit (+25%) beats Outflank (+15%) against wounded units in melee,
+        // and does not apply against full-HP units, cities, or ranged shots.
+        assert_eq!(
+            attack_perk_bonuses(20, &[VeteranPerk::Pursuit], false, false, true),
+            vec![("Pursuit (+25%)".into(), 5)]
+        );
+        assert!(attack_perk_bonuses(20, &[VeteranPerk::Pursuit], false, false, false).is_empty());
+        assert!(attack_perk_bonuses(20, &[VeteranPerk::Pursuit], false, true, true).is_empty());
+        assert!(attack_perk_bonuses(20, &[VeteranPerk::Pursuit], true, false, true).is_empty());
+
+        // Outflank (+15%) applies to all melee attacks (full-HP, wounded, and cities).
+        assert_eq!(
+            attack_perk_bonuses(20, &[VeteranPerk::Outflank], false, false, false),
+            vec![("Outflank (+15%)".into(), 3)]
+        );
+        assert_eq!(
+            attack_perk_bonuses(20, &[VeteranPerk::Outflank], false, false, true),
+            vec![("Outflank (+15%)".into(), 3)]
+        );
+        assert_eq!(
+            attack_perk_bonuses(20, &[VeteranPerk::Outflank], false, true, true),
+            vec![("Outflank (+15%)".into(), 3)]
+        );
+        assert!(attack_perk_bonuses(20, &[VeteranPerk::Outflank], true, false, true).is_empty());
+
+        // Forecast and battle resolution agree on Pursuit (+25%) vs wounded defender.
+        let mut s = game(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Horseman, hex(3, 3));
+        let d = unit(&mut s, 1, UnitKind::Spearman, hex(3, 4));
+        s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
+        s.units.get_mut(&a).unwrap().promotions = vec![VeteranPerk::Pursuit];
+        s.units.get_mut(&d).unwrap().hp = 70;
+
+        let view = crate::view::player_view(&s, PlayerId(0));
+        let f = crate::forecast::forecast_attack_mode(
+            &view,
+            a,
+            hex(3, 4),
+            crate::forecast::AttackMode::Melee,
+        )
+        .expect("forecast");
+        let base = data::unit_stats(UnitKind::Horseman).strength;
+        let expected_bonus = base * 25 / 100;
+        assert!(
+            f.attacker_strength
+                .parts
+                .iter()
+                .any(|(l, v)| l == "Pursuit (+25%)" && *v == expected_bonus),
+            "{:?}",
+            f.attacker_strength.parts
+        );
+
+        let fight = super::super::battle::plan_fight(&s, a, Target::Unit(d), FightKind::Melee);
+        assert_eq!(fight.attacker_strength.total, f.attacker_strength.total);
     }
 }
