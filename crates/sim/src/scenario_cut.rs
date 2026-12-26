@@ -230,7 +230,7 @@ fn objective(
     seat: PlayerId,
     turns: u32,
 ) -> Result<Objective, String> {
-    let end = state.turn + turns;
+    let end = crate::scenario::validate_deadline(state.turn, turns)?;
     let (kind, arg) = spec.split_once(':').unwrap_or((spec, ""));
     let names = || arg.split('+').map(str::trim).filter(|s| !s.is_empty());
     let own = state.cities_of(seat).count();
@@ -347,6 +347,7 @@ fn objective(
             ));
         }
     };
+    crate::scenario::validate_objective_window(state.turn, &objective)?;
     Ok(objective)
 }
 
@@ -819,6 +820,11 @@ mod tests {
         );
         assert!(objective("cities:many", &s, seat, 5).is_err());
         assert!(objective("take:", &s, seat, 5).is_err());
+        assert!(
+            objective("hold", &s, seat, u32::MAX)
+                .unwrap_err()
+                .contains("overflow")
+        );
     }
 
     #[test]

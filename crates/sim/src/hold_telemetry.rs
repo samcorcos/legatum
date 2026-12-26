@@ -169,6 +169,9 @@ pub struct TurnStats {
 
 impl TurnStats {
     pub fn of(mut v: Vec<u32>) -> Option<Self> {
+        if v.is_empty() {
+            return None;
+        }
         v.sort_unstable();
         Some(Self {
             n: v.len(),

@@ -735,7 +735,7 @@ impl Collector {
             let start = self.sieges.remove(&tile).map_or(turn, |(start, _)| start);
             self.city_combat
                 .siege_turns
-                .push((captor.0, turn + 1 - start));
+                .push((captor.0, turn.saturating_sub(start).saturating_add(1)));
         };
         match event {
             Event::WarDeclared { relation } => {

@@ -298,7 +298,8 @@ pub fn percentile(sorted: &[u32], p: usize) -> Option<u32> {
     if sorted.is_empty() {
         return None;
     }
-    let idx = (p * (sorted.len() - 1) + 50) / 100;
+    let p = p.min(100) as u128;
+    let idx = ((p * (sorted.len() - 1) as u128 + 50) / 100) as usize;
     Some(sorted[idx.min(sorted.len() - 1)])
 }
 
@@ -576,7 +577,7 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
         s.total_turns += r.turns as u64;
         s.total_game_ms += r.wall_ms;
         elims += r.eliminations.len() as u64;
-        let mut team_vp = 0;
+        let mut team_vp = 0u32;
         for p in &r.players {
             let won = r.winner_team == Some(p.team);
             let f = s.by_faction.entry(p.faction).or_default();
@@ -638,7 +639,7 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
             cities += p.cities as u64;
             techs += p.techs as u64;
             if won {
-                team_vp += p.vp;
+                team_vp = team_vp.saturating_add(p.vp);
             }
         }
         if r.winner_team.is_some() {
@@ -660,12 +661,12 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
         c.work_started_turn = Dist::of(work);
     }
     s.by_faction.values_mut().for_each(rate);
-    let winning_seats: u32 = s.by_faction.values().map(|w| w.wins).sum();
+    let winning_seats: u64 = s.by_faction.values().map(|w| u64::from(w.wins)).sum();
     if winning_seats > 0 {
         s.win_share_by_faction = s
             .by_faction
             .iter()
-            .map(|(f, w)| (*f, f64::from(w.wins) / f64::from(winning_seats)))
+            .map(|(f, w)| (*f, f64::from(w.wins) / winning_seats as f64))
             .collect();
     }
     s.length_by_outcome = lengths_by_outcome
@@ -1066,10 +1067,23 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
     );
 
     if let Some(offset) = meta.difficulty_rotation {
-        o += &format!(
-            "Difficulty rotation offset {offset}: seat `s` uses `[Easy, Normal, Hard][(s + {offset}) % 3]`. \
-             Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
-        );
+        let mirrored =
+            records.iter().any(|r| r.mirrored) || meta.command.iter().any(|a| a == "--mirror");
+        if mirrored {
+            let last_seat = meta.first_setup.players.len().saturating_sub(1);
+            o += &format!(
+                "Difficulty rotation offset {offset} (mirrored): in unmirrored games seat `s` uses \
+                 `[Easy, Normal, Hard][(s + {offset}) % 3]`; in mirrored games (`mirrored: true`), \
+                 seat `s` uses `[Easy, Normal, Hard][({last_seat} - s + {offset}) % 3]` (reversing \
+                 seat difficulties alongside policies while keeping map and factions fixed). \
+                 Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
+            );
+        } else {
+            o += &format!(
+                "Difficulty rotation offset {offset}: seat `s` uses `[Easy, Normal, Hard][(s + {offset}) % 3]`. \
+                 Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
+            );
+        }
     }
     if let Some(proxy) = &s.proxy {
         o += &crate::proxy_benchmark::render(proxy, meta.proxy);
@@ -1766,5 +1780,85 @@ mod tests {
         value["max_era"] = serde_json::json!(6);
         let r: GameRecord = serde_json::from_value(value).unwrap();
         assert_eq!(r.max_era, Some(6));
+    }
+
+    #[test]
+    fn percentile_and_summarize_handle_extreme_edge_cases_without_overflow_or_nan() {
+        assert_eq!(percentile(&[5, 10, 20], usize::MAX), Some(20));
+        assert_eq!(percentile(&[42], 0), Some(42));
+        assert_eq!(percentile(&[42], 50), Some(42));
+        assert_eq!(percentile(&[42], 100), Some(42));
+
+        // All-panic, single-game, tied/eliminated, and huge-VP edge cases must summarize with finite JSON.
+        let mut huge = game(0, Some(0), Outcome::Vp, u32::MAX);
+        huge.players[0].team = 0;
+        huge.players[0].vp = u32::MAX;
+        huge.players[1].team = 0;
+        huge.players[1].vp = u32::MAX;
+        huge.players[1].alive = false;
+        let all_panics = vec![GameRecord::panicked(0, 1, "boom".into(), 0)];
+        for records in [vec![], all_panics, vec![huge]] {
+            let s = summarize(&records);
+            let json = serde_json::to_string(&s).unwrap();
+            assert!(
+                !json.contains("NaN") && !json.contains("Infinity"),
+                "{json}"
+            );
+            assert!(s.avg_turns.is_finite());
+            assert!(s.avg_cities.is_finite());
+            assert!(s.avg_techs.is_finite());
+            assert!(s.avg_eliminations.is_finite());
+            assert!(s.world_war_share.is_finite());
+        }
+    }
+
+    #[test]
+    fn difficulty_rotation_markdown_reflects_mirrored_seats() {
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        let meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-26".into(),
+            started_at: "2026-12-26T00:00:00Z".into(),
+            games: 2,
+            first_seed: "552001".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            difficulty_rotation: Some(1),
+            proxy: None,
+            proxy_version: None,
+            safety_cap: 1,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: SourceRevision::default(),
+            command: vec![],
+            first_setup: setup,
+        };
+        let unmirrored_recs = vec![game(0, Some(0), Outcome::Stalled, 1)];
+        let unmirrored_md = render_markdown(&meta, &summarize(&unmirrored_recs), &unmirrored_recs);
+        assert!(
+            unmirrored_md.contains(
+                "Difficulty rotation offset 1: seat `s` uses `[Easy, Normal, Hard][(s + 1) % 3]`"
+            ),
+            "{unmirrored_md}"
+        );
+        assert!(!unmirrored_md.contains("mirrored: true"));
+
+        let mut mirrored_game = game(1, Some(0), Outcome::Stalled, 1);
+        mirrored_game.mirrored = true;
+        let mirrored_recs = vec![game(0, Some(0), Outcome::Stalled, 1), mirrored_game];
+        let mirrored_md = render_markdown(&meta, &summarize(&mirrored_recs), &mirrored_recs);
+        assert!(
+            mirrored_md.contains("Difficulty rotation offset 1 (mirrored):"),
+            "{mirrored_md}"
+        );
+        assert!(
+            mirrored_md.contains("[Easy, Normal, Hard][(1 - s + 1) % 3]"),
+            "{mirrored_md}"
+        );
     }
 }
