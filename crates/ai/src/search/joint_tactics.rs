@@ -49,10 +49,8 @@ const MAX_THEATERS: usize = 2;
 const MAX_THEATER_UNITS: usize = 7;
 /// Default total arena rollout budget per turn.
 const DEFAULT_BUDGET: usize = 140;
-/// Screening CRN samples during coordinate descent (1 Hard-foe + 1 Sortie-foe).
+/// CRN samples for squad restarts and coordinate descent (1 Hard-foe + 1 Sortie-foe).
 const SCREEN_SAMPLES: usize = 2;
-/// Search CRN samples for squad restarts and descent confirmation (2 Hard-foe + 2 Sortie-foe).
-const SEARCH_SAMPLES: usize = 4;
 /// Disjoint out-of-sample confirmation samples (6 Hard-foe + 6 Sortie-foe) to eliminate
 /// winner's curse when deciding whether to override Hard's orders.
 const CONFIRM_SAMPLES: usize = 12;
@@ -1494,164 +1492,154 @@ fn squad_restarts(
             .collect()
     };
 
+    let unit_moves = |u: &UnitView| data::unit_moves_for(faction, u.kind).max(1);
+    let can_charge = |u: &UnitView| {
+        !pinned_units.contains(&u.id) && (u.ranged == 0 || crate::composition::charges(u.kind))
+    };
+    let shot = |u: &UnitView, pos: Hex| {
+        (u.ranged > 0 && pos.distance(u.pos) <= u.range)
+            .then(|| forecast_attack_mode_quiet(arena_view, u.id, pos, AttackMode::Ranged))
+            .flatten()
+    };
+    let melee = |u: &UnitView, pos: Hex| {
+        (can_charge(u) && pos.distance(u.pos) <= unit_moves(u))
+            .then(|| forecast_attack_mode_quiet(arena_view, u.id, pos, AttackMode::Melee))
+            .flatten()
+    };
+    let mut push_restart = |name, cand: Vec<Order>| {
+        if !restarts.iter().any(|(_, r)| *r == cand) {
+            restarts.push((name, cand));
+        }
+    };
+
     // 1. Breach / Storm (Attack only).
     if theater.kind == TheaterKind::Attack
         && let Some(c) = enemy_city
     {
-        let mut expected_ranged = 0i32;
-        for id in &theater.units {
-            if let Some(u) = by_id.get(id)
-                && u.ranged > 0
-                && u.pos.distance(c.pos) <= u.range
-                && let Some(f) =
-                    forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Ranged)
-            {
-                expected_ranged += f.expected_damage_to_defender;
-            }
-        }
-        let breachable = expected_ranged >= c.hp;
-        let storm = build(&|u, hard_o| {
-            let moves = data::unit_moves_for(faction, u.kind).max(1);
-            let can_charge = !pinned_units.contains(&u.id)
-                && (u.ranged == 0 || crate::composition::charges(u.kind));
-            if u.ranged > 0
-                && u.pos.distance(c.pos) <= u.range
-                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Ranged).is_some()
-            {
-                Order::RangedAttack {
-                    unit: u.id,
-                    target: c.pos,
+        let expected_dmg: i32 = theater
+            .units
+            .iter()
+            .filter_map(|id| by_id.get(id).copied())
+            .filter_map(|u| {
+                shot(u, c.pos)
+                    .or_else(|| melee(u, c.pos).filter(|f| f.loss_chance == 0))
+                    .map(|f| f.expected_damage_to_defender)
+            })
+            .sum();
+        let breachable = expected_dmg >= c.hp;
+        push_restart(
+            "storm",
+            build(&|u, hard_o| {
+                if shot(u, c.pos).is_some() {
+                    Order::RangedAttack {
+                        unit: u.id,
+                        target: c.pos,
+                    }
+                } else if melee(u, c.pos).is_some_and(|f| {
+                    breachable
+                        || f.win_chance >= 35
+                        || (f.loss_chance == 0
+                            && f.expected_damage_to_defender >= f.expected_damage_to_attacker)
+                }) {
+                    Order::MoveUnit {
+                        unit: u.id,
+                        to: c.pos,
+                    }
+                } else {
+                    hard_o.clone()
                 }
-            } else if can_charge
-                && u.pos.distance(c.pos) <= moves
-                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Melee)
-                    .is_some_and(|f| breachable || f.win_chance >= 35)
-            {
-                Order::MoveUnit {
-                    unit: u.id,
-                    to: c.pos,
-                }
-            } else {
-                hard_o.clone()
-            }
-        });
-        if storm != hard_unit_orders {
-            restarts.push(("storm", storm));
-        }
+            }),
+        );
 
         // 2. Siege: ranged hits city, melee holds/protects unless city is at 0 HP.
-        let siege = build(&|u, hard_o| {
-            let moves = data::unit_moves_for(faction, u.kind).max(1);
-            let can_charge = !pinned_units.contains(&u.id)
-                && (u.ranged == 0 || crate::composition::charges(u.kind));
-            if u.ranged > 0
-                && u.pos.distance(c.pos) <= u.range
-                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Ranged).is_some()
-            {
-                Order::RangedAttack {
-                    unit: u.id,
-                    target: c.pos,
+        push_restart(
+            "siege",
+            build(&|u, hard_o| {
+                if shot(u, c.pos).is_some() {
+                    Order::RangedAttack {
+                        unit: u.id,
+                        target: c.pos,
+                    }
+                } else if c.hp == 0 && melee(u, c.pos).is_some() {
+                    Order::MoveUnit {
+                        unit: u.id,
+                        to: c.pos,
+                    }
+                } else {
+                    hard_o.clone()
                 }
-            } else if c.hp == 0
-                && can_charge
-                && u.pos.distance(c.pos) <= moves
-                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Melee).is_some()
-            {
-                Order::MoveUnit {
-                    unit: u.id,
-                    to: c.pos,
-                }
-            } else {
-                hard_o.clone()
-            }
-        });
-        if siege != hard_unit_orders && !restarts.iter().any(|(_, r)| *r == siege) {
-            restarts.push(("siege", siege));
-        }
+            }),
+        );
     }
 
     // 3. FocusKill: focus-fire lowest-HP enemy unit in range/reach.
     if !foes.is_empty() {
-        let focus_kill = build(&|u, hard_o| {
-            let moves = data::unit_moves_for(faction, u.kind).max(1);
-            let can_charge = !pinned_units.contains(&u.id)
-                && (u.ranged == 0 || crate::composition::charges(u.kind));
-            if u.ranged > 0
-                && let Some(t) = foes
+        push_restart(
+            "focus_kill",
+            build(&|u, hard_o| {
+                if let Some(t) = foes
                     .iter()
-                    .filter(|e| e.pos.distance(u.pos) <= u.range)
+                    .filter(|e| shot(u, e.pos).is_some())
+                    .min_by_key(|e| (e.hp, e.id))
+                {
+                    return Order::RangedAttack {
+                        unit: u.id,
+                        target: t.pos,
+                    };
+                }
+                if let Some(t) = foes
+                    .iter()
                     .filter(|e| {
-                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Ranged)
-                            .is_some()
+                        melee(u, e.pos).is_some_and(|f| {
+                            f.win_chance >= 25
+                                || (f.loss_chance == 0 && f.expected_damage_to_defender >= 25)
+                        })
                     })
                     .min_by_key(|e| (e.hp, e.id))
-            {
-                return Order::RangedAttack {
-                    unit: u.id,
-                    target: t.pos,
-                };
-            }
-            if can_charge
-                && let Some(t) = foes
-                    .iter()
-                    .filter(|e| e.pos.distance(u.pos) <= moves)
-                    .filter(|e| {
-                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Melee)
-                            .is_some_and(|f| f.win_chance >= 25)
-                    })
-                    .min_by_key(|e| (e.hp, e.id))
-            {
-                return Order::MoveUnit {
-                    unit: u.id,
-                    to: t.pos,
-                };
-            }
-            hard_o.clone()
-        });
-        if focus_kill != hard_unit_orders && !restarts.iter().any(|(_, r)| *r == focus_kill) {
-            restarts.push(("focus_kill", focus_kill));
-        }
+                {
+                    return Order::MoveUnit {
+                        unit: u.id,
+                        to: t.pos,
+                    };
+                }
+                hard_o.clone()
+            }),
+        );
 
         // 4. FocusThreat: focus-fire highest-threat enemy unit (Siege/ranged/city-attacker).
-        let focus_threat = build(&|u, hard_o| {
-            let moves = data::unit_moves_for(faction, u.kind).max(1);
-            let can_charge = !pinned_units.contains(&u.id)
-                && (u.ranged == 0 || crate::composition::charges(u.kind));
-            if u.ranged > 0
-                && let Some(t) = foes
+        push_restart(
+            "focus_threat",
+            build(&|u, hard_o| {
+                if let Some(t) = foes
                     .iter()
-                    .filter(|e| e.pos.distance(u.pos) <= u.range)
+                    .filter(|e| shot(u, e.pos).is_some())
+                    .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
+                {
+                    return Order::RangedAttack {
+                        unit: u.id,
+                        target: t.pos,
+                    };
+                }
+                if let Some(t) = foes
+                    .iter()
                     .filter(|e| {
-                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Ranged)
-                            .is_some()
+                        melee(u, e.pos).is_some_and(|f| {
+                            f.win_chance >= 30
+                                || (f.loss_chance == 0
+                                    && f.expected_damage_to_defender * 100
+                                        >= f.expected_damage_to_attacker * 75)
+                        })
                     })
                     .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
-            {
-                return Order::RangedAttack {
-                    unit: u.id,
-                    target: t.pos,
-                };
-            }
-            if can_charge
-                && let Some(t) = foes
-                    .iter()
-                    .filter(|e| e.pos.distance(u.pos) <= moves)
-                    .filter(|e| {
-                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Melee)
-                            .is_some_and(|f| f.win_chance >= 30)
-                    })
-                    .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
-            {
-                return Order::MoveUnit {
-                    unit: u.id,
-                    to: t.pos,
-                };
-            }
-            hard_o.clone()
-        });
-        if focus_threat != hard_unit_orders && !restarts.iter().any(|(_, r)| *r == focus_threat) {
-            restarts.push(("focus_threat", focus_threat));
-        }
+                {
+                    return Order::MoveUnit {
+                        unit: u.id,
+                        to: t.pos,
+                    };
+                }
+                hard_o.clone()
+            }),
+        );
     }
 
     restarts
@@ -1751,7 +1739,7 @@ pub(crate) fn choose(
         let arena_view = legatum_core::tactical_view(&arena.state, view.me, &public);
         let foes = precompute_foes(&arena.state, &public, view.me, theater, base_seed);
 
-        let search_seeds: Vec<u64> = (0..SEARCH_SAMPLES as u64)
+        let search_seeds: Vec<u64> = (0..SCREEN_SAMPLES as u64)
             .map(|k| Rng::derive(base_seed, &[JOINT_STREAM, 99, k]).next_u64())
             .collect();
         let confirm_seeds: Vec<u64> = (0..CONFIRM_SAMPLES as u64)
@@ -1792,7 +1780,7 @@ pub(crate) fn choose(
             known: Vec::new(),
         };
 
-        // Stage 1: Evaluate squad restarts on SEARCH_SAMPLES.
+        // Stage 1: Evaluate squad restarts on SCREEN_SAMPLES (Hard + Sortie foes).
         let mut restarts: Vec<(&'static str, Vec<Order>)> = Vec::new();
         for (name, cand) in squad_restarts(
             &arena,
@@ -1818,16 +1806,16 @@ pub(crate) fn choose(
                 restarts.push((name, cand));
             }
         }
-        let hard_score = rollouts.eval(&restarts[0].1, &search_seeds, SEARCH_SAMPLES, &mut budget);
+        let hard_score = rollouts.eval(&restarts[0].1, &search_seeds, SCREEN_SAMPLES, &mut budget);
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
         let mut best_name = restarts[0].0;
 
         for (name, cand) in restarts.iter().skip(1) {
-            if budget < SEARCH_SAMPLES {
+            if budget < SCREEN_SAMPLES {
                 break;
             }
-            let sc = rollouts.eval(cand, &search_seeds, SEARCH_SAMPLES, &mut budget);
+            let sc = rollouts.eval(cand, &search_seeds, SCREEN_SAMPLES, &mut budget);
             if sc > best_score {
                 best_score = sc;
                 best_orders = cand.clone();
@@ -1835,7 +1823,7 @@ pub(crate) fn choose(
             }
         }
 
-        // Stage 2: Per-unit coordinate descent (up to 2 passes) with 2-stage CRN screening.
+        // Stage 2: Per-unit coordinate descent (up to 2 passes) on SCREEN_SAMPLES.
         let portfolios: Vec<Vec<Order>> = theater
             .units
             .iter()
@@ -1864,14 +1852,12 @@ pub(crate) fn choose(
         for _pass in 0..2 {
             let mut improved_pass = false;
             for (u_idx, opts) in portfolios.iter().enumerate() {
-                if budget < SCREEN_SAMPLES + SEARCH_SAMPLES {
+                if budget < SCREEN_SAMPLES {
                     break;
                 }
                 if opts.len() <= 1 {
                     continue;
                 }
-                let current_screen =
-                    rollouts.eval(&best_orders, &search_seeds, SCREEN_SAMPLES, &mut budget);
                 let mut best_u_opt: Option<(i64, Order)> = None;
                 let mut trial = best_orders.clone();
                 for opt in opts {
@@ -1883,21 +1869,14 @@ pub(crate) fn choose(
                     }
                     trial[u_idx] = opt.clone();
                     let sc = rollouts.eval(&trial, &search_seeds, SCREEN_SAMPLES, &mut budget);
-                    if sc > current_screen && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
+                    if sc > best_score && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                         best_u_opt = Some((sc, opt.clone()));
                     }
                 }
-                if let Some((_, cand_opt)) = best_u_opt
-                    && budget >= SEARCH_SAMPLES
-                {
-                    trial[u_idx] = cand_opt.clone();
-                    let confirmed =
-                        rollouts.eval(&trial, &search_seeds, SEARCH_SAMPLES, &mut budget);
-                    if confirmed > best_score {
-                        best_score = confirmed;
-                        best_orders[u_idx] = cand_opt;
-                        improved_pass = true;
-                    }
+                if let Some((sc, cand_opt)) = best_u_opt {
+                    best_score = sc;
+                    best_orders[u_idx] = cand_opt;
+                    improved_pass = true;
                 }
             }
             if !improved_pass {
