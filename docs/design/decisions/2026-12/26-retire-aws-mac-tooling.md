@@ -4,7 +4,7 @@
 
 Current compute and gating workflow:
 - **CI and verification:** GitHub Actions (`.github/workflows/ci.yml`, Chromium) and `tools/ci/local-ci.sh` replace the AWS build box, `verify-branch.sh`, and Mac Docker WebKit container. For WebKit checks on Linux after building `app/`, run `npx playwright install --with-deps webkit` followed by `LEGATUM_E2E_BROWSER=webkit npx playwright test` or `LEGATUM_E2E_BROWSERS=webkit npm run e2e:hosted`.
-- **Retired AWS Terraform modules:** `infra/cloud-box/` and `infra/cloud-sims/` are retired and unusable (for example, `infra/cloud-box/main.tf` references the deleted `idle-watch.sh`) until maintainer PR D removes `infra/cloud-*` under the hard governance fence.
+- **Retired AWS Terraform modules:** `infra/cloud-box/` and `infra/cloud-sims/` are removed under maintainer-merged PR D (`#3161`).
 - **Large paired AI proofs and censuses:** GitHub Actions (`.github/workflows/ai-bench.yml`, `.claude/skills/legatum-ai-bench/SKILL.md`) and prepaid Google Colab compute ([26-colab-compute-preapproved.md](26-colab-compute-preapproved.md)) replace AWS spot batches and the cloud-box idle filler.
 - **AI quality gate:** `tools/sim/human_bench.py` (`docs/sim-results/human-bench/README.md`) plus paired `ai-bench.yml` censuses replace the human-seat benchmark, war suite, scenario gate, card loop, nightly battery, and designer-seat score.
 
