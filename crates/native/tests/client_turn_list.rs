@@ -4,7 +4,7 @@ use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 
 mod press;
-use press::press;
+use press::{choose_promotions, press};
 
 fn load(name: &str) -> ClientSession {
     let path = format!("../wasm/tests/fixtures/saves/{name}.current.legatum");
@@ -146,10 +146,12 @@ fn opened_all(kinds: &std::collections::BTreeSet<String>) -> bool {
 #[test]
 fn an_order_is_listed_undone_and_cancelled() {
     let mut s = load("p892-blue-rects-t117");
+    let snap = call(&mut s, json!({ "m": "snapshot" }));
+    assert!(snap["turn_list"]["undo"].is_null());
+    choose_promotions(|request| call(&mut s, request));
     let snap = call(&mut s, json!({ "m": "next_decision" }));
     let unit = snap["selected"]["id"].clone();
     let given = snap["orders"].clone();
-    assert!(snap["turn_list"]["undo"].is_null());
 
     // An order the map draws no mark for can be undone.
     let skip = press(&snap, "skip");
@@ -266,6 +268,7 @@ fn the_tour_s_saves_reach_a_city_and_research() {
         ("p892-blue-rects-t117", "research"),
     ] {
         let mut s = load(save);
+        choose_promotions(|request| call(&mut s, request));
         let snap = call(&mut s, json!({ "m": "next_decision" }));
         let mut snap = call(&mut s, press(&snap, "skip"));
         if kind == "research" {

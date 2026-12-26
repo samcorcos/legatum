@@ -6,9 +6,9 @@
 //! the dock's bottom-right slot, the research button at the top, the city page and the pickers.
 //!
 //! Not ported yet (the web still teaches them): strategy tips (`advisorTips.ts`), optional
-//! lessons (`advisorDiscovery.ts`), the new-era card, supporting a city, occupation locks,
-//! barbarian guns, research queues, and orders the native screens cannot give yet (ranged
-//! attacks, pillage, promotions, automation): for those the advisor falls back to the plain
+//! lessons (`advisorDiscovery.ts`) other than promotion, the new-era card, supporting a city,
+//! occupation locks, barbarian guns, research queues, and orders the card has no steps for
+//! (pillage, disband, auto-fire, automation): for those the advisor falls back to the plain
 //! "Give your unit an order" step, as the web does for an order it cannot teach.
 //!
 //! The plan is the caller's (the native session asks the Hard brain for this seat, as the web's
@@ -1222,7 +1222,9 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         Decision::City { id, .. } => {
             screen.production_picker == Some(*id) || (!picker_open && screen.city_page == Some(*id))
         }
-        Decision::Unit { id, .. } => !covered && screen.selected_unit == Some(*id),
+        Decision::Unit { id, .. } | Decision::Promotion { id, .. } => {
+            !covered && screen.selected_unit == Some(*id)
+        }
         Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
     };
     let ordered = decisions
@@ -1317,6 +1319,32 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                 if let Some(s) = unit_suggestion(input, unit, choice) {
                     return Some(pan_hint(s));
                 }
+            }
+            // Taught once, while the turn button asks for it: a tap on the map skips a unit held in a captured city. With
+            // the unit in hand its tray is the choice, and says so.
+            Decision::Promotion { id, .. } => {
+                if memory.seen("promotion")
+                    || orders
+                        .iter()
+                        .any(|o| matches!(o, Order::PromoteUnit { .. }))
+                    || screen.selected_unit == Some(*id)
+                    || !first_decision(&decisions, d)
+                {
+                    continue;
+                }
+                let Some(unit) = own_units(view).find(|u| u.id == *id) else {
+                    continue;
+                };
+                let name = unit_name(view, unit.owner, unit.kind);
+                return Some(Suggestion {
+                    id: "promotion".into(),
+                    title: format!("Promote your {name}"),
+                    why: "Choose one of two promotions. It is free.".into(),
+                    detail: None,
+                    steps: vec![step(format!("Tap Promote {name}."), control(Control::Turn))],
+                    current: 0,
+                    acknowledge: true,
+                });
             }
             // Answering an offer is not taught on the native screens yet: the race page asks.
             Decision::Diplomacy { .. } => continue,
