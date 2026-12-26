@@ -10,7 +10,7 @@ import { itemName } from '../data';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/targetTags';
 import type { DiplomaticAction } from '../types';
-import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
 async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
@@ -1207,5 +1207,49 @@ it('names enemy units using the enemy owner faction rather than the viewer facti
     [],
   );
   expect(athensRangedCard?.steps[2].instruction).toBe('Click the Spartan Hoplite.');
+});
+
+describe('turn-scoped advisor state & new-game resets', () => {
+  it('pairs skipped and practised items with their turn and expires them on other turns', () => {
+    let scope = addTurnItems(EMPTY_TURN_SCOPE, 4, ['a', 'a']);
+    expect(scope).toEqual({ kind: 'active', turn: 4, items: ['a'] });
+    expect(itemsForTurn(scope, 4)).toEqual(['a']);
+    expect(itemsForTurn(scope, 5)).toEqual([]);
+    scope = addTurnItems(scope, 4, ['b']);
+    expect(itemsForTurn(scope, 4)).toEqual(['a', 'b']);
+    // Moving to a new turn replaces prior turn items atomically.
+    scope = addTurnItems(scope, 5, ['c']);
+    expect(scope).toEqual({ kind: 'active', turn: 5, items: ['c'] });
+  });
+
+  it('resets discoveryTurn, turnSkipped, and turnPractised on turn regression or client switch', async () => {
+    const { view } = await opening();
+    const clientA = { id: 'a' };
+    const clientB = { id: 'b' };
+    useAdvisor.setState({ seen: [], discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE, turnPractised: EMPTY_TURN_SCOPE, gameSession: null, lastObservedTurn: null });
+    useAdvisor.getState().observeGame({ ...view, turn: 6 }, clientA);
+    useAdvisor.getState().markSeen('cities', 6);
+    useAdvisor.getState().skip('city:1', 6);
+    useAdvisor.getState().practise(['move'], 6);
+    expect(useAdvisor.getState().discoveryTurn).toBe(6);
+    expect(itemsForTurn(useAdvisor.getState().turnSkipped, 6)).toEqual(['city:1']);
+    expect(itemsForTurn(useAdvisor.getState().turnPractised, 6)).toEqual(['move']);
+
+    // Advancing within the same game keeps discoveryTurn intact.
+    useAdvisor.getState().observeGame({ ...view, turn: 7 }, clientA);
+    expect(useAdvisor.getState().discoveryTurn).toBe(6);
+
+    // Regressing to an earlier turn (new game on same client / reload) resets discoveryTurn and turn scopes.
+    useAdvisor.getState().observeGame({ ...view, turn: 1 }, clientA);
+    expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+    expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+    expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+
+    // Switching client even on the same turn (turn 1 -> turn 1) also resets discoveryTurn.
+    useAdvisor.getState().markSeen('mapYields', 1);
+    expect(useAdvisor.getState().discoveryTurn).toBe(1);
+    useAdvisor.getState().observeGame({ ...view, turn: 1 }, clientB);
+    expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+  });
 });
 

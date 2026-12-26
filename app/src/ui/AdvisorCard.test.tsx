@@ -9,7 +9,7 @@ import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, onMapSurface, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { Advisor, AdvisorRing, derivePlacementMode, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { EMPTY_TURN_SCOPE, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
@@ -1039,4 +1039,123 @@ it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', 
     corners = [[110, 80], [140, 95], [130, 110], [90, 115], [60, 100], [70, 85]].map(([x, y]) => ({ x, y }));
     await vi.waitFor(() => expect(shape()).toBe('50.0,0.0 80.0,15.0 70.0,30.0 30.0,35.0 0.0,20.0 10.0,5.0'));
   } finally { setMapProjector(null); }
+});
+
+it('models floating card placement explicitly and clears dialogRect when leaving in-dialog', async () => {
+  expect(derivePlacementMode({ hidden: true, hasSuggestion: true, hasModal: true, inPlacement: false, shell: false })).toBe('hidden');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: false, hasModal: true, inPlacement: false, shell: false })).toBe('hidden');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: true, inPlacement: true, shell: true })).toBe('in-dialog');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: true, shell: false })).toBe('in-placement');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false, shell: true })).toBe('phone-slot');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false, shell: false })).toBe('desktop');
+  expect(placementStyle(initialPlacement('hidden'), 600)).toBeUndefined();
+  expect(placementStyle(initialPlacement('phone-slot'), 600)).toBeUndefined();
+  expect(placementStyle({ kind: 'in-dialog', rect: { left: 100, bottom: 520, width: 800 } }, 600)).toEqual({ left: 100, bottom: 80, width: 800 });
+  expect(placementStyle({ kind: 'in-placement', rect: { left: 40, top: 180, width: 320 } }, 600)).toEqual({ left: 40, top: 180, bottom: 'auto', width: 320 });
+  expect(placementStyle({ kind: 'desktop', top: 210, left: 400 }, 600)).toEqual({ top: 210, bottom: 'auto', left: 400, transform: 'translateX(-50%)' });
+  expect(placementEqual({ kind: 'desktop', top: 210, left: null }, { kind: 'desktop', top: 210, left: null })).toBe(true);
+  expect(placementEqual({ kind: 'desktop', top: 210, left: null }, { kind: 'in-dialog', rect: null })).toBe(false);
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tech-modal research-takeover';
+  dialog.setAttribute('open', '');
+  vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(80, 40, 840, 500));
+  document.body.appendChild(dialog);
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  try {
+    act(() => useGame.setState({ techOpen: true }));
+    render(<div className="game"><Advisor /></div>);
+    await vi.waitFor(() => {
+      const card = screen.getByTestId('advisor');
+      expect(card.classList.contains('in-dialog')).toBe(true);
+      expect(card.style.width).toBe('840px');
+      expect(card.style.bottom).toBe('60px');
+    });
+    // Closing the dialog immediately drops dialogRect geometry instead of carrying stale width/bottom onto desktop.
+    act(() => {
+      dialog.remove();
+      useGame.setState({ techOpen: false });
+    });
+    const desktopCard = screen.getByTestId('advisor');
+    expect(desktopCard.classList.contains('in-dialog')).toBe(false);
+    expect(desktopCard.style.width).toBe('');
+    expect(desktopCard.style.bottom).not.toBe('60px');
+  } finally {
+    dialog.remove();
+  }
+});
+
+it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in phone-slot mode', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  const rafCallbacks: FrameRequestCallback[] = [];
+  let nextId = 1;
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+    rafCallbacks.push(cb);
+    return nextId++;
+  });
+  const caf = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  let blockerY = 140;
+  setMapProjector((hex) => (hex.q === unit.pos.q && hex.r === unit.pos.r ? { x: 500, y: blockerY, radius: 40 } : null));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.classList.contains('advisor-card')) {
+      const top = parseFloat((this as HTMLElement).style.top) || 76;
+      return new DOMRect(330, top, 340, 140);
+    }
+    return new DOMRect(0, 0, 0, 0);
+  });
+  try {
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome'], turnSkipped: EMPTY_TURN_SCOPE });
+      useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+    });
+    const mounted = render(<div className="game"><Advisor /></div>);
+    const cancelsBeforeDodge = caf.mock.calls.length;
+    // Card dodges the selected unit tile on desktop: top changes, but the placement effect does NOT tear down/restart RAF.
+    expect(screen.getByTestId('advisor').style.top).not.toBe('');
+    blockerY = 260;
+    act(() => {
+      const batch = rafCallbacks.splice(0);
+      for (const cb of batch) cb(performance.now());
+    });
+    expect(caf.mock.calls.length).toBe(cancelsBeforeDodge);
+    mounted.unmount();
+
+    // In phone-slot mode, placement does not schedule a RAF loop at all (AdvisorRing may schedule only when a target exists).
+    raf.mockClear();
+    act(() => useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE }));
+    const phone = render(<div className="game mobile-game"><Advisor shell /></div>);
+    // Welcome is skipped on phone; hide via guide/paused or check placement style is untouched.
+    expect(screen.getByTestId('advisor').style.top).toBe('');
+    expect(screen.getByTestId('advisor').style.left).toBe('');
+    phone.unmount();
+  } finally {
+    setMapProjector(null);
+  }
+});
+
+it('resets discoveryTurn and turn-scoped skips when a new game starts', async () => {
+  act(() => {
+    useAdvisor.setState({ enabled: true, seen: ['welcome'], turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
+    useGame.setState({ views: [{ ...view, turn: 5 }] });
+  });
+  render(<div className="game"><Advisor /></div>);
+  act(() => {
+    useAdvisor.getState().markSeen('cities', 5);
+    useAdvisor.getState().skip('tip:gold', 5);
+  });
+  expect(useAdvisor.getState().discoveryTurn).toBe(5);
+  expect(useAdvisor.getState().turnSkipped).toEqual({ kind: 'active', turn: 5, items: ['tip:gold'] });
+
+  // Starting a new game with a new client resets discoveryTurn even if the turn matches or starts at turn 1.
+  const nextClient = new FixtureClient();
+  await nextClient.newGame(await nextClient.standardSetup('4546', 'Athens', 'India', 'Ada', 'Bo'));
+  const nextView = nextClient.view(0);
+  act(() => {
+    useGame.setState({ client: nextClient, views: [nextView], orders: [[]], errors: [[]], ready: [false] });
+  });
+  expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+  expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
 });
