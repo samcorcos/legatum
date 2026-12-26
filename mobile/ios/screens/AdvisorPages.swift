@@ -21,7 +21,8 @@ private enum AdvisorCases {
 private extension NativeGame {
     /// Advance past one-time lessons to a map-tile advisor step and centre the map on the ringed tile.
     func openAdvisedTile() async -> HexPos? {
-        await wait { !self.busy && !self.isSettling && self.snapshot?.advisorPending != true }
+        deselect()
+        await wait { !self.busy && !self.isSettling && self.snapshot?.selected == nil && self.snapshot?.advisorPending != true }
         if snapshot?.advisor?.id == "report" {
             advisorSeen("report")
             await wait { !self.busy && self.snapshot?.advisor?.id != "report" }
@@ -32,6 +33,10 @@ private extension NativeGame {
         }
         for _ in 0..<12 {
             await wait { !self.busy && !self.isSettling && self.snapshot?.advisorPending != true }
+            if snapshot?.selected?.promotion?.open == true {
+                deselect()
+                await wait { !self.busy && !self.isSettling && self.snapshot?.selected == nil && self.snapshot?.advisorPending != true }
+            }
             if let tile = advice?.step?.target?.hex {
                 focus(tile)
                 return tile
