@@ -393,6 +393,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       canvas.dataset.mapStatus = status;
       dirty.current = true;
       renderer?.dispose();
+      layer.width = layer.height = 0;
     }
     const lost = (reason: unknown) => {
       if (disposed) return;

@@ -73,4 +73,7 @@ export class TablePage {
     this.painted++;
     return true;
   }
+
+  /** The canvas can hold 64 MB, so it goes back at once, and does not wait for the browser to tidy up. */
+  dispose() { this.canvas.width = this.canvas.height = 0; }
 }

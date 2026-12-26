@@ -2,26 +2,12 @@
 // is better than what it replaces"). The faction picker's sheet at the user's laptop size and a large one: every
 // faction's piece card shows the standard item's numbers beside its own, fits without pushing the sheet into a
 // scroll, and keeps its text inside the card. Screenshots of two factions go to PIECE_SHOTS (default test-results/piece-compare).
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 
 const out = process.env.PIECE_SHOTS ? path.resolve(process.env.PIECE_SHOTS) : path.resolve('test-results/piece-compare');
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 // What each faction's card must say about its piece (the standard item's number, or the plain note).
 const SAYS: Record<(typeof FACTIONS)[number], string[]> = {

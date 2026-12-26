@@ -2710,16 +2710,20 @@ dialog.settings-modal {
   text-overflow: ellipsis;
 }
 .seat-meta {
-  grid-column: 2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  grid-column: 2 / -1;
   grid-row: 2;
   align-self: start;
   margin-top: 4px;
   font-size: 11px;
   color: var(--ink-2);
 }
+/* Beside the name, so the line below keeps the whole width. */
 .seat-ready {
   grid-column: 3;
-  grid-row: 1 / 3;
+  grid-row: 1;
   min-height: 24px;
   padding: 4px 6px 2px;
   font: 600 12px/1 var(--sans);
@@ -2733,7 +2737,7 @@ dialog.settings-modal {
   border-color: color-mix(in srgb, var(--good) 45%, transparent);
 }
 .open-seat {
-  padding: 4px 6px;
+  padding: 4px 8px;
   font-size: 11px;
 }
 .seat > .open-seat {

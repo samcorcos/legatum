@@ -8,21 +8,17 @@ mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
 mod lobby;
-mod openings;
-mod primitive_telemetry;
 mod proxy_benchmark;
 mod replay;
 mod runner;
 mod scenario;
-mod scenario_build;
 mod scenario_check;
 mod scenario_cut;
-mod scenario_reveal;
 mod scenario_told;
+mod seat_record;
 mod stats;
 mod telemetry;
 mod vp_race;
-mod war_build;
 
 use clap::Parser;
 
@@ -105,37 +101,10 @@ struct Cli {
         value_parser = parse_rule_off,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     rule_off: Vec<legatum_core::experiments::FactionRule>,
-    /// Opening policy by zero-based seat; repeat or use all=Opening (left-to-right overrides).
-    #[arg(long, conflicts_with_all = ["proxy", "strategies", "strategy_matchups", "replay", "replay_export", "tape_in"])]
-    seat_opening: Vec<String>,
-    /// Enable composable behaviour primitives for Default scripted seats as well.
-    #[arg(long, conflicts_with_all = ["proxy", "strategies", "strategy_matchups", "replay", "replay_export", "tape_in"])]
-    ai_primitives: bool,
-    /// Hard seats that keep the scripted Hard AI under --hard-v2: `all` or seat numbers (comma
-    /// list). Scripted Hard is the default; Default seats in --seat-opening runs always are.
+    /// Hard seats that play the scripted Hard without the shipped search: `all` or seat numbers
+    /// (comma list).
     #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     legacy_hard: Vec<String>,
-    /// Every Hard seat plays Hard v2 (league-tuned openings; the `hard-v2-ai` setup switch).
-    /// --legacy-hard seats stay scripted Hard.
-    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
-    hard_v2: bool,
-    /// Every Hard seat plays its tuned opening, then permanently switches to scripted Hard.
-    /// Simulator only; --legacy-hard seats and the --challenger retain their own policies.
-    #[arg(long, conflicts_with_all = ["hard_v2", "hard_v2_rotation", "seat_opening", "ai_primitives", "strategies", "strategy_matchups", "ai_params", "opponent_params", "replay", "replay_export", "tape_in"])]
-    hard_v2_handoff: bool,
-    /// One Hard v2 seat per game (seat = game index mod 8) against scripted Hard everywhere else.
-    #[arg(long, conflicts_with_all = ["legacy_hard", "seat_opening", "proxy", "replay", "replay_export", "tape_in"])]
-    hard_v2_rotation: bool,
-    /// One challenger seat per game (seat = game index mod 8) plays this opening with its
-    /// Hard v2 tuned genome against the lobby's AIs (Hard v2, or pre-v2 with --legacy-hard all).
-    #[arg(long, conflicts_with_all = ["hard_v2_rotation", "seat_opening", "proxy", "replay", "replay_export", "tape_in"])]
-    challenger: Option<String>,
-    /// Flat integer genome JSON for one opening, Opening=path.json (repeatable).
-    #[arg(long, requires = "seat_opening")]
-    opening_genome: Vec<String>,
-    /// Print opening genome bounds, built-in policies and vectors as JSON, then exit.
-    #[arg(long)]
-    opening_schema: bool,
     /// Number of games (seeds with --mirror, which produces twice this many games).
     #[arg(long, default_value_t = 10)]
     games: usize,
@@ -165,16 +134,12 @@ struct Cli {
     /// Rotate the Proxy's seat and faction in a balanced 64-game cycle.
     #[arg(long, requires = "proxy")]
     rotate_proxy: bool,
-    /// Policy: 2 for legacy combat, 4 for alliances, 5/6/7 for versioned human playbooks (opt-in).
-    /// Legacy proxy protocol version retained for a clear compatibility error.
-    #[arg(long, default_value_t = legatum_ai::PROXY_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
+    /// Policy: 6 or 7 for versioned human playbooks (default 7).
+    /// Retired proxy protocol versions (2-5) return a clear compatibility error.
+    #[arg(long, default_value_t = legatum_ai::PROXY_V7_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
     proxy_version: u32,
-    /// Run a tuned opening in the Proxy harness for matched seeds, factions and telemetry.
-    #[arg(long, requires = "proxy", conflicts_with = "proxy_version")]
-    proxy_opening: Option<legatum_ai::openings::Opening>,
-    /// How Proxy benchmark games start: `war` (legacy all-war, as Proxy v2 was calibrated)
-    /// or `peace` (current diplomacy). Recorded in every report.
-    /// Defaults to Peace for v3/v4/v5/v6/v7, legacy all-war for v2.
+    /// How Proxy benchmark games start: `war` (legacy all-war) or `peace` (current diplomacy).
+    /// Recorded in every report. Defaults to Peace.
     #[arg(long, value_enum, requires = "proxy")]
     proxy_start: Option<proxy_benchmark::ProxyStart>,
     /// Barbarian camps (true/false). Default: on, except Proxy benchmarks, which stay
@@ -214,16 +179,13 @@ struct Cli {
     /// (i / 2) mod 64 on seed + i / 2, side A (the --search-rotation seat) in seat i mod 2.
     #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups"])]
     duel_matrix: bool,
-    /// With --duel-matrix: side B plays this opponent instead of plain Hard: a full-game
-    /// opening policy on Hard (e.g. rush) or a human-playbook proxy (proxy8o, proxy8g,
-    /// proxy7, proxy6, proxy5), an
-    /// opponent that exploits plain Hard.
-    #[arg(long, requires = "duel_matrix", conflicts_with = "seat_opening")]
+    /// With --duel-matrix: side B plays this opponent instead of plain Hard: a
+    /// human-playbook proxy (proxy8o, proxy8g, proxy7, proxy6).
+    #[arg(long, requires = "duel_matrix")]
     duel_opponent: Option<runner::DuelOpponent>,
     /// Tuned AI decision parameters (JSON, see docs/ai-evolution.md) for scripted seats.
     /// Knobs only: the file cannot express rules, yields, costs or vision (pillar 6).
-    /// Hard seats still play the shipped Hard, search included, except under --legacy-hard,
-    /// --seat-opening or --ai-primitives.
+    /// Hard seats still play the shipped Hard, search included, except under --legacy-hard.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     ai_params: Option<PathBuf>,
     /// Parameters for half the seats (seat s of game i when s + i is odd); the rest use
@@ -306,9 +268,9 @@ fn parse_experiment(flag: &str) -> Result<String, String> {
 
 fn parse_proxy_version(value: &str) -> Result<u32, String> {
     match value.parse::<u32>() {
-        Ok(v @ (2 | 4 | 5 | 6 | 7)) => Ok(v),
-        Ok(3) => Err("proxy protocol version 3 is no longer supported".into()),
-        _ => Err(format!("expected 2, 4, 5, 6 or 7, got {value}")),
+        Ok(v @ (6 | 7)) => Ok(v),
+        Ok(v @ 2..=5) => Err(format!("proxy protocol version {v} is no longer supported")),
+        _ => Err(format!("expected 6 or 7, got {value}")),
     }
 }
 
@@ -337,11 +299,8 @@ fn main() -> ExitCode {
     let sub: Option<Subcommand> = match args.get(1).map(String::as_str) {
         Some("scenario") => Some(scenario::main),
         Some("card-loop") => Some(card_loop::main),
-        Some("scenario-build") => Some(scenario_build::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
-        Some("scenario-reveal-migrate") => Some(scenario_reveal::main),
-        Some("war-build") => Some(war_build::main),
         _ => None,
     };
     if let Some(sub) = sub {
@@ -372,14 +331,6 @@ fn main() -> ExitCode {
                 ..Default::default()
             },
         });
-    }
-    if cli.opening_schema {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&legatum_ai::openings::OpeningPolicy::schema())
-                .expect("schema JSON")
-        );
-        return ExitCode::SUCCESS;
     }
     if cli.print_ai_genes {
         println!(
@@ -531,16 +482,6 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     if cli.mirror && cli.brain != BrainMode::Scripted {
         return Err("--mirror requires --brain scripted".into());
     }
-    for value in &cli.seat_opening {
-        let (seat, _) = value
-            .split_once('=')
-            .ok_or("expected <seat|all>=<Opening>")?;
-        if seat != "all" && seat.parse::<usize>().map_or(true, |s| s >= players) {
-            return Err(format!(
-                "opening seat {seat} outside this {players}-player lobby"
-            ));
-        }
-    }
     for seat in &cli.legacy_hard {
         if seat != "all" && seat.parse::<usize>().map_or(true, |s| s >= players) {
             return Err(format!(
@@ -566,9 +507,6 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
 }
 
 fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
-    if cli.hard_v2_handoff && cli.brain != BrainMode::Scripted {
-        return Err("--hard-v2-handoff requires --brain scripted".into());
-    }
     let lobby = lobby_options(cli)?;
     if cli.all_factions
         && (lobby.players != runner::CENSUS_SEATS
@@ -617,20 +555,6 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     {
         return Err("assigned diversity checks require --strategies or --strategy-matchups".into());
     }
-    let openings = openings::Config {
-        ai_primitives: cli.ai_primitives,
-        seats: openings::seats(&cli.seat_opening)?,
-        policies: Some(openings::genomes(&cli.opening_genome)?),
-        legacy_hard: openings::legacy_seats(&cli.legacy_hard)?,
-        hard_v2: [false; 8],
-        hard_v2_rotation: cli.hard_v2_rotation,
-        hard_v2_handoff: cli.hard_v2_handoff,
-        challenger: cli
-            .challenger
-            .as_deref()
-            .map(str::parse::<legatum_ai::openings::Opening>)
-            .transpose()?,
-    };
     let mut rule_experiments = legatum_core::experiments::RuleExperiments::default();
     for flag in &cli.rules_experiment {
         rule_experiments.apply(flag)?;
@@ -641,7 +565,6 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.blitz {
         legatum_core::blitz::rules(&mut rule_experiments);
     }
-    rule_experiments.hard_v2_ai |= cli.hard_v2;
     let label = sanitize(&cli.label);
     let started_secs = clock::unix_secs();
     let started_at = clock::timestamp(started_secs);
@@ -665,13 +588,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             seat,
             rotate: cli.rotate_proxy,
             difficulty: cli.difficulty,
-            start: cli.proxy_start.unwrap_or(if cli.proxy_version == 2 {
-                proxy_benchmark::ProxyStart::War
-            } else {
-                proxy_benchmark::ProxyStart::Peace
-            }),
+            start: cli
+                .proxy_start
+                .unwrap_or(proxy_benchmark::ProxyStart::Peace),
             version: cli.proxy_version,
-            opening: cli.proxy_opening,
         }),
         difficulty_rotation: cli.difficulty_rotation,
         strategies: std::array::from_fn(|seat| {
@@ -684,7 +604,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         strategy_matchups: cli.strategy_matchups,
         rule_experiments,
         tuning: runner::Tuning {
-            openings,
+            legacy_hard: seat_record::legacy_seats(&cli.legacy_hard)?,
             params,
             opponent,
             difficulty: (cli.proxy.is_none()
@@ -871,10 +791,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         }
         .into(),
         proxy: opts.proxy,
-        proxy_version: opts
-            .proxy
-            .filter(|p| p.opening.is_none())
-            .map(|p| p.version),
+        proxy_version: opts.proxy.map(|p| p.version),
         difficulty_rotation: cli.difficulty_rotation,
         strategies: cli.strategies.clone(),
         strategy_matchups: cli.strategy_matchups,
@@ -907,8 +824,6 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         "ai_analysis": analysis,
         "diversity_classifier_version": legatum_sim::diversity::CLASSIFIER_VERSION,
         "ai_params": { "params": params, "opponent": opponent },
-        "opening_policies": openings.policies,
-        "ai_primitives": cli.ai_primitives,
     });
     fs::write(
         &json_path,
@@ -1167,7 +1082,6 @@ mod tests {
         }
         for args in [
             vec!["sim", "--players", "2", "--factions", "India"],
-            vec!["sim", "--players", "2", "--seat-opening", "2=Rush"],
             vec!["sim", "--players", "2", "--legacy-hard", "3"],
             vec!["sim", "--players", "2", "--proxy", "0"],
             vec!["sim", "--mirror", "--brain", "mixed"],
@@ -1237,49 +1151,19 @@ mod tests {
     }
 
     #[test]
-    fn opening_cli_exports_schema_and_validates_genomes_before_play() {
+    fn rules_experiments_split_on_commas_and_reject_bad_values() {
         let cli = super::Cli::try_parse_from([
             "legatum-sim",
-            "--seat-opening",
-            "all=Rush",
-            "--seat-opening",
-            "1=Economic",
             "--rules-experiment",
-            "objective-scale=125,start-settlers=1",
+            "tech-cost-percent=65,start-settlers=1",
         ])
         .unwrap();
-        assert_eq!(
-            super::openings::seats(&cli.seat_opening).unwrap()[1],
-            legatum_ai::openings::Opening::Economic
-        );
         assert_eq!(cli.rules_experiment.len(), 2);
-        assert!(
-            super::Cli::try_parse_from(["legatum-sim", "--opening-schema"])
-                .unwrap()
-                .opening_schema
-        );
         for flag in ["tech-cost-percent=101", "start-settlers=9", "unknown"] {
             assert!(
                 super::Cli::try_parse_from(["legatum-sim", "--rules-experiment", flag]).is_err()
             );
         }
-        let dir =
-            std::env::temp_dir().join(format!("legatum-opening-genome-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("rush.json");
-        let genome =
-            legatum_ai::openings::OpeningPolicy::builtin(legatum_ai::openings::Opening::Rush)
-                .genome();
-        std::fs::write(&path, serde_json::to_string(&genome).unwrap()).unwrap();
-        let argument = format!("Rush={}", path.display());
-        let policies = super::openings::genomes(std::slice::from_ref(&argument)).unwrap();
-        assert_eq!(
-            policies[&legatum_ai::openings::Opening::Rush].genome(),
-            genome
-        );
-        assert!(super::openings::genomes(&[argument.clone(), argument.clone()]).is_err());
-        std::fs::write(&path, "[0.5]").unwrap();
-        assert!(super::openings::genomes(&[argument]).is_err());
     }
 
     use super::*;
@@ -1323,7 +1207,6 @@ mod tests {
         let cli = Cli::try_parse_from(["legatum-sim"]).unwrap();
         assert_eq!((cli.games, cli.seed), (10, 1));
         assert_eq!(cli.brain, BrainMode::Scripted);
-        assert!(!cli.hard_v2_handoff);
         assert_eq!(cli.difficulty_rotation, None);
         assert_eq!((cli.turn_limit, cli.safety_cap), (None, None));
         assert!(!cli.determinism && cli.tape_in.is_none() && cli.status_file.is_none());
@@ -1469,14 +1352,17 @@ mod tests {
         assert_eq!(cli.proxy, Some(7));
         assert!(cli.rotate_proxy);
         assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Hard);
-        assert_eq!(cli.proxy_version, 4);
+        assert_eq!(cli.proxy_version, 7);
         assert_eq!(cli.proxy_start, None);
         let peace =
             Cli::try_parse_from(["legatum-sim", "--proxy", "0", "--proxy-start", "peace"]).unwrap();
         assert_eq!(peace.proxy_start, Some(proxy_benchmark::ProxyStart::Peace));
         for args in [
-            vec!["legatum-sim", "--proxy-version", "2"],
+            vec!["legatum-sim", "--proxy-version", "7"],
             vec!["legatum-sim", "--proxy", "0", "--proxy-version", "1"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "2"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "4"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "5"],
             vec!["legatum-sim", "--proxy", "0", "--proxy-version", "8"],
             vec!["legatum-sim", "--proxy-start", "war"],
             vec!["legatum-sim", "--proxy", "8"],

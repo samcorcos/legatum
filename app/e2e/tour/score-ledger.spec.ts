@@ -240,7 +240,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.setViewportSize({ width: size.width, height: 899 });
     await expect(page.getByTestId('siege-alerts')).toHaveCount(0);
     await expect(page.locator('.race-headline .vhc-hold-meter').filter({ visible: true })).toHaveCount(2);
-    for (const [cities, open] of [[1, 1], [1, 2], [3, 0]]) for (const holders of [0, 1, 2]) {
+    for (const [cities, open] of [[1, 1], [1, 2], [3, 0], [3, 1]]) for (const holders of [0, 1, 2]) {
       const view = structuredClone(base);
       view.standings.filter((r) => r.team !== view.team).slice(0, holders).forEach((r, i) => { r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 }; });
       for (const e of view.eras) if (eras.slice(0, open).includes(e.era)) e.scored_by = e.scored_by.filter((x) => x.player !== view.me);
@@ -248,8 +248,8 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await show(view);
       await expect(page.locator('.right-sidebar :is(.agc, .agc-tab)')).toHaveCount(open);
       await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
-      // Two open cards don't fit under a countdown much below 899 px: the column scrolls.
-      for (const height of open === 2 ? [899, 900, 960] : [781, 821, 899, 900, 961, 1199, 1200]) {
+      // Two open cards, or one with three alerts, don't fit under a countdown much below 899 px: the column scrolls.
+      for (const height of open === 2 || (open && cities > 1) ? [899, 900, 960, 961, 1000, 1080] : [781, 821, 899, 900, 961, 1199, 1200]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
           const cut = (sel: string) => { const el = bar.querySelector(sel)!; return Math.max(0, el.scrollHeight - el.clientHeight - 1); };
@@ -291,6 +291,12 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         if (holders !== 1) continue;
         await page.getByTestId('age-card-tab').click();
         await expect(page.locator('.right-sidebar .agc-rule')).toBeVisible();
+        // The column scrolls to the card, and the countdown stays pinned above it.
+        await expect(page.locator('.right-sidebar .agc')).toBeInViewport({ ratio: 1 });
+        expect(await page.locator('.right-sidebar').evaluate((bar) => {
+          const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
+          return { above: box('.race-headline').top >= box('.sidebar-scroll').top, clear: box('.race-headline').bottom <= box('.agc').top };
+        }), 'the countdown is whole above the card').toEqual({ above: true, clear: true });
         await shot(page, size, '80l-age-card-opened');
         // By keyboard: its top line folds it, and the focus stays with the card both ways.
         await page.getByTestId('age-card-fold').press('Enter');
@@ -299,6 +305,35 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         await page.keyboard.press('Enter');
         await expect(page.locator('.right-sidebar .agc')).toBeFocused();
         await shot(page, size, '80m-age-card-opened-by-keyboard');
+        // The pinned countdown never covers the focused control, or, with more cities under attack and less room, the opened card's top.
+        const uncovered = (sel: string) => page.locator(sel).evaluate((el) => { const b = el.getBoundingClientRect(); return [3, b.height / 2].every((y) => el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + y))); });
+        for (const cities of [1, 2, 3]) for (const strips of [1, 2]) for (const cards of [1, 2]) {
+          const crowded = structuredClone(view);
+          crowded.standings.filter((r) => r.team !== crowded.team).slice(0, strips).forEach((r) => { r.vp = r.target; r.victory_hold = { turns_held: 3, turns_needed: 10 }; });
+          crowded.cities.filter((c) => c.owner === crowded.me && c.detail && !c.detail.attacked_last_turn).slice(0, cities - 1).forEach((c) => { c.detail!.attacked_last_turn = true; });
+          if (cards === 2) {
+            for (const e of crowded.eras) if (e.era === paid) e.scored_by = e.scored_by.filter((x) => x.player !== crowded.me);
+            crowded.objective_progress = [...crowded.objective_progress.filter((x) => x.era !== paid), { era: paid, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false }];
+          }
+          await show(crowded);
+          await expect(page.locator('.siege-row')).toHaveCount(cities - 1);
+          await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(strips);
+          if (await page.getByTestId('age-card-fold').count()) await page.getByTestId('age-card-fold').click();
+          await expect(page.getByTestId('age-card-tab')).toHaveCount(cards);
+          await page.getByTestId('age-card-tab').first().click();
+          const at = `${cities} attacked, ${strips} holding, ${cards} open`;
+          for (const part of ['.agc-fold', '.agc-name']) expect(await uncovered(`.right-sidebar ${part}`), `${part}: ${at}`).toBe(true);
+          if (cards === 2) {
+            await page.getByTestId('age-card-tab').focus();
+            await page.keyboard.press('Shift+Tab');
+            await expect(page.getByTestId('age-card-fold')).toBeFocused();
+            expect(await uncovered(':focus'), `the focused fold line: ${at}`).toBe(true);
+          }
+          await page.getByTestId('age-card-fold').focus();
+          await page.keyboard.press('Shift+Tab');
+          await expect(page.locator('.sidebar-goal:focus, .sidebar-goal :focus')).toHaveCount(1);
+          expect(await uncovered(':focus'), `the focused goal chip: ${at}`).toBe(true);
+        }
         // With the attack over there is room again, and the card is up without a click.
         const calm = structuredClone(view);
         calm.units = calm.units.filter((u) => u.owner === calm.me);

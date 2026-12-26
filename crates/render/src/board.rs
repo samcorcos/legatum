@@ -349,6 +349,8 @@ impl Board {
             self.burnt.clear();
             self.landmarks.clear();
             self.bare.clear();
+            // Without known land no ground is laid, and nothing would set the bridges out again.
+            (self.bridges, self.bridges_changed, self.gaits) = Default::default();
         }
         self.hexes_changed |= another || !changed.is_empty();
         for (tile, new) in changed {
@@ -812,11 +814,15 @@ impl Board {
             }
             self.hexes_changed = true;
         }
-        let place = pack.manifest.get("place").cloned();
+        // Read before the models go in: a pack without its place is no pack, and stays wanted.
+        let place = if name.starts_with("landmark-") {
+            let place = pack.manifest.get("place").cloned().unwrap_or_default();
+            Some(serde_json::from_value(place).map_err(|e| format!("{name}: {e}"))?)
+        } else {
+            None
+        };
         self.models.install(d, q, name, pack, pictures)?;
-        if name.starts_with("landmark-") {
-            let place = serde_json::from_value(place.unwrap_or_default())
-                .map_err(|e| format!("{name}: {e}"))?;
+        if let Some(place) = place {
             self.places.insert(name.into(), place);
             let here = self.landmarks.iter().filter(|l| l.pack() == name);
             self.found(here.map(|l| l.0).collect());
@@ -1824,6 +1830,38 @@ mod tests {
         gait.step(330., 20., 0.);
         gait.step(5., 20., 1.);
         assert_eq!((gait.rounds, gait.rolled), (2.5, 5.));
+    }
+
+    #[test]
+    fn another_seat_that_knows_no_land_sees_no_bridge_of_the_last() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let land = |seat: u32, tile: Option<(&str, bool, u8)>| {
+            serde_json::json!({"format": packets::FORMAT, "seat": seat, "size": [4, 4], "tiles": vec![tile; 16], "wonders": []})
+                .to_string()
+        };
+        board
+            .update(d, &land(0, Some(("Plains", true, 0))))
+            .unwrap();
+        board.prepare(d, q);
+        board.bridges.push(bridges::Bridge {
+            tile: 5,
+            at: [90., 54.],
+            turn: 0.,
+            model: "bridge0",
+        });
+        let set_off = Gait {
+            rolled: 0.,
+            rounds: 0.,
+        };
+        board.gaits.insert(1, set_off);
+        board.update(d, &land(1, None)).unwrap();
+        board.prepare(d, q);
+        assert!(board.bridges.is_empty() && board.gaits.is_empty());
     }
 
     #[test]

@@ -1,6 +1,6 @@
-//! Regression (gene `storm_fallen`): a fallen (0 HP) coastal enemy city whose only land approach
+//! Regression: a fallen (0 HP) coastal enemy city whose only land approach
 //! is held by our own Archer, with our Spearman behind it. Every Hard staging search wants a free
-//! tile beside the city and finds none, so without the gene the Spearman holds forever. The pattern
+//! tile beside the city and finds none, so without `storm_fallen` the Spearman holds forever. The pattern
 //! of the rules-50 all-Hard base game 21999, where Egypt held the Mongols' Karakorum at 0 HP for
 //! 888 turns with its own CombatDrone on the city's only land neighbour on its side.
 use legatum_ai::{Brain, ScriptedBrain};
@@ -57,10 +57,9 @@ fn spit() -> (GameState, UnitId) {
 }
 
 /// Plays our Hard seat (the enemy skips) up to `turns` turns; the turn the city fell, if it did.
-fn play(storm: i32, turns: u32) -> Option<u32> {
+fn play(turns: u32) -> Option<u32> {
     let (mut state, _) = spit();
     let mut brain = ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, AiDifficulty::Hard);
-    brain.decisions.storm_fallen = storm;
     for _ in 0..turns {
         let ours = brain.orders(&player_view(&state, ME));
         assert!(validate_orders(&state, ME, &ours).is_empty());
@@ -78,13 +77,8 @@ fn play(storm: i32, turns: u32) -> Option<u32> {
 }
 
 #[test]
-fn a_fallen_city_behind_our_own_archer_is_stormed_only_with_the_gene() {
-    assert_eq!(
-        play(0, 12),
-        None,
-        "gene off: the Spearman holds behind the Archer"
-    );
-    let taken = play(1, 12).expect("gene on: the city falls");
+fn a_fallen_city_behind_our_own_archer_is_stormed() {
+    let taken = play(12).expect("the city falls");
     // T300 the Spearman and the Archer swap places; T301 the Spearman storms the city.
     assert!(taken <= 302, "taken on turn {taken}");
 }

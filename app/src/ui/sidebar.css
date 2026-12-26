@@ -367,12 +367,12 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
-/* ...and with a city alert below them, up to 960px whatever Age cards are open: a second open card, or a met one, needs the room (#2462). */
-@media (max-height: 960px) {
-  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
-  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
-  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
-  .right-sidebar:has(.siege-alerts) .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
+/* ...and with a city alert below them, up to 1080px while an Age card is open or there is a second city alert: they need the room (#2462). */
+@media (max-height: 1080px) {
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
 /* Narrow desktop (700-960px): compact Turn Action width so plenty of map stays open beside minimap */

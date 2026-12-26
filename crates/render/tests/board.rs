@@ -1147,6 +1147,27 @@ fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     ])
 }
 
+/// A wonder's pack that doesn't say where the wonder stands is refused whole, so the board goes on asking for it.
+#[test]
+fn a_wonder_pack_without_its_place_stays_wanted() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let (packet, known) = land(|_| true);
+    board.update(&gpu.device, &packet).unwrap();
+    let tile = known.iter().position(|&k| k).unwrap();
+    let sites = serde_json::json!([0, [[tile, "Fab18", 0]]]);
+    board.update_landmarks(&sites.to_string()).unwrap();
+    let name = "landmark-fab18";
+    let wanted = |board: &Board| board.packs_wanted().iter().any(|n| n == name);
+    assert!(wanted(&board));
+    let files = pole(10., 20.);
+    let put = board.install_pack(&gpu.device, &gpu.queue, name, &files, &|_, _, _| Ok(()));
+    assert!(put.is_err());
+    assert!(wanted(&board));
+}
+
 /// The shadow of something as thin as a spear fades along its length but never breaks up.
 #[test]
 fn a_thin_shadow_is_one_unbroken_line() {

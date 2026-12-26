@@ -4,10 +4,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS, RULES, UNIT_KINDS } from '../data';
 import { canEnter } from '../diplomacy';
 import { damage } from '../combat';
-import { distance, fromOffset, neighbors, within } from '../hex';
+import { distance, fromOffset, hexEq, neighbors, within } from '../hex';
 import type { CityView, Faction, Order, PlayerView, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
-import { idxOf, productionCost, loadFixturePair, type FixtureClient } from './fixtureEngine';
+import { idxOf, productionCost, loadFixturePair } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -56,7 +56,7 @@ function hallCity(s: MState, of: number, owner: number, col: number, row: number
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+const load = (s: MState) => loadFixturePair(s, makeCore).core;
 
 const goalEvents = (events: { type: string }[]) => events.filter((e) => e.type.startsWith('FactionGoal'));
 const cityOf = (view: { cities: CityView[] }, id: number) => view.cities.find((c) => c.id === id)!;
@@ -83,28 +83,21 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('greys out Mongols Walls and upgrades with core-matching reasons', () => {
+  it('greys out Mongols Walls and upgrades with the reason', () => {
     const s = fixture('Mongols', 'India', 200);
     const home = city(s, 0, 4, 4); city(s, 1, 16, 16);
     s.players[0].techs.push('Masonry', 'Feudalism', 'Chivalry', 'Mathematics');
     s.players[0].gold = 5000;
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
     for (const item of [
       { kind: 'Building', building: 'Walls' },
       { kind: 'Building', building: 'UpgradeWalls' },
     ] as ProductionItem[]) {
-      const listingOf = (client: FixtureClient | WasmClient) => {
-        const detail = cityOf(client.view(0), home.id).detail!;
-        return {
-          options: detail.options.filter((o) => JSON.stringify(o.item) === JSON.stringify(item)),
-          unavailable: detail.unavailable.filter((o) => JSON.stringify(o.item) === JSON.stringify(item)),
-        };
-      };
-      (expect(listingOf(fixtureClient)).toMatchSnapshot(), void (listingOf(core)));
-      expect(listingOf(core).options).toEqual([]);
-      expect(listingOf(core).unavailable[0]?.reason).toContain('The Mongols never build Walls');
+      const detail = cityOf(core.view(0), home.id).detail!;
+      const same = (o: { item: ProductionItem }) => JSON.stringify(o.item) === JSON.stringify(item);
+      expect(detail.options.filter(same)).toEqual([]);
+      expect(detail.unavailable.find(same)?.reason).toContain('The Mongols never build Walls');
       for (const order of [{ type: 'SetProduction', city: home.id, item }, { type: 'BuyItem', city: home.id, item }] as Order[]) {
-        (expect(fixtureClient.validate(0, [order])).toMatchSnapshot(), void (core.validate(0, [order])));
         expect(core.validate(0, [order])).not.toEqual([]);
       }
     }
@@ -115,38 +108,35 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     city(s, 0, 4, 4); const target = city(s, 1, 10, 8);
     const attacker = spawnUnit(s, 0, kind, fromOffset(kind === 'Archer' ? 8 : 9, 8), false);
     for (const relation of s.diplomacy!.relations) relation.state = 'War';
-    const { fixtureClient, core } = pair(s);
-    const mode = kind === 'Archer' ? 'Ranged' : 'Melee';
-    (expect(fixtureClient.forecast(0, attacker.id, target.pos, mode)).toMatchSnapshot(), void (core.forecast(0, attacker.id, target.pos, mode)));
+    const core = load(s);
     const order: Order = kind === 'Archer'
       ? { type: 'RangedAttack', unit: attacker.id, target: target.pos }
       : { type: 'MoveUnit', unit: attacker.id, to: target.pos };
-    const a = fixtureClient.endTurn({ 0: [order] }), b = core.endTurn({ 0: [order] });
-    const hits = (events: typeof a.events) => events.filter((e) => e.type === 'Battle' && e.attacker === attacker.id);
-    (expect(hits(a.events)).toMatchSnapshot(), void (hits(b.events)));
-    const hit = hits(b.events)[0];
+    const b = core.endTurn({ 0: [order] });
+    const hit = b.events.find((e) => e.type === 'Battle' && e.attacker === attacker.id);
     expect(hit?.type).toBe('Battle');
-    if (hit?.type === 'Battle') expect(hit.damage_to_defender).toBe(damage(hit.attacker_strength.total, hit.defender_strength.total, hit.attacker_roll));
-    (expect(cityOf(fixtureClient.view(0), target.id).hp).toMatchSnapshot(), void (cityOf(core.view(0), target.id).hp));
+    if (hit?.type === 'Battle') {
+      expect(hit.damage_to_defender).toBe(damage(hit.attacker_strength.total, hit.defender_strength.total, hit.attacker_roll));
+      expect(cityOf(core.view(0), target.id).hp).toBe(target.hp - hit.damage_to_defender);
+    }
   });
 
   describe('production', () => {
-    it.each(FACTIONS.filter((f) => f !== 'Egypt'))('is offered to Mongols only, with the same wording (%s)', (faction) => {
+    it.each(FACTIONS.filter((f) => f !== 'Egypt'))('is offered to Mongols only, and says so to the others (%s)', (faction) => {
       const s = fixture(faction, faction === 'Mongols' ? 'India' : 'Mongols', 200);
       const a = city(s, 0, 4, 4); city(s, 1, 16, 16);
       s.players[0].gold = 5000;
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const l = listing(core.view(0), a.id);
-      (expect(listing(fixtureClient.view(0), a.id)).toMatchSnapshot(), void (l));
       const errors = core.validate(0, hallOrders(a));
-      (expect(fixtureClient.validate(0, hallOrders(a))).toMatchSnapshot(), void (errors));
       const buy: Order[] = [{ type: 'BuyItem', city: a.id, item: hallItem(a) }];
-      (expect(fixtureClient.validate(0, buy)).toMatchSnapshot(), void (core.validate(0, buy)));
       if (faction === 'Mongols') {
         expect(l.options.length).toBeGreaterThan(0);
         expect(errors).toEqual([]);
+        expect(core.validate(0, buy)).toEqual([]);
       } else {
         expect(l.options).toEqual([]);
+        expect(core.validate(0, buy)).not.toEqual([]);
         expect(errors.map((e) => e.message)).toEqual([`${a.name} cannot produce Yam Relay Station: Only Mongols can build the Yam Relay Station`]);
       }
     });
@@ -155,12 +145,11 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const s = fixture('Mongols', 'India', 200);
       const a = city(s, 0, 4, 4); city(s, 1, 16, 16);
       s.players[0].gold = 5000;
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const [option] = listing(core.view(0), a.id).options;
       expect(option.cost).toBe(600);
       expect(productionCost(s, 0, HALL)).toBe(600);
       expect(option.buy_cost).toBe(600 * 2);
-      expect(listing(fixtureClient.view(0), a.id).options).toMatchSnapshot();
     });
 
     it('no faction price modifier touches it', () => {
@@ -185,10 +174,8 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
         const a = city(s, 0, 4, 4);
         c.build(s);
         city(s, 1, 17, 17);
-        const { fixtureClient, core } = pair(s);
+        const core = load(s);
         const l = listing(core.view(0), a.id);
-        (expect(listing(fixtureClient.view(0), a.id), c.name).toMatchSnapshot(), void (l));
-        (expect(fixtureClient.validate(0, hallOrders(a))).toMatchSnapshot(), void (core.validate(0, hallOrders(a))));
         if (c.reason) {
           expect(l.options, c.name).toEqual([]);
           expect(core.validate(0, hallOrders(a)).map((e) => e.message), c.name).toEqual([`${a.name} cannot produce Yam Relay Station: ${c.reason}`]);
@@ -202,9 +189,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     it('a Hall already in the city is not offered again', () => {
       const s = fixture('Mongols', 'India');
       const a = hallCity(s, 0, 0, 4, 4); city(s, 1, 16, 16);
-      const { fixtureClient, core } = pair(s);
-      (expect(listing(fixtureClient.view(0), a.id)).toMatchSnapshot(), void (listing(core.view(0), a.id)));
-      (expect(fixtureClient.validate(0, hallOrders(a))).toMatchSnapshot(), void (core.validate(0, hallOrders(a))));
+      const core = load(s);
       expect(core.validate(0, hallOrders(a))).not.toEqual([]);
     });
   });
@@ -215,38 +200,29 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const a = city(s, 0, 4, 4); a.producing = hallItem(a);
       a.prod = productionCost(s, 0, HALL);
       city(s, 1, 16, 16);
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       expect(core.view(0).faction_goal).toMatchObject({ value: 0, target: 1, label: 'The Yam Relay Station is not built', live: false, done: false });
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
       expect(core.view(1).courier_halls ?? []).toEqual([]);
-      const x = fixtureClient.endTurn({}), y = core.endTurn({});
-      (expect(x.events).toMatchSnapshot(), void (y.events));
+      const y = core.endTurn({});
       expect(y.events.some((e) => e.type === 'ProductionCompleted')).toBe(true);
       expect(goalEvents(y.events)).toEqual([completed(0)]);
       for (const p of [0, 1]) {
         expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 0, city: a.id }]);
-        (expect(fixtureClient.view(p).courier_halls).toMatchSnapshot(), void (core.view(p).courier_halls));
       }
       expect(core.view(0).faction_goal).toMatchObject({ value: 1, target: 1, label: `The Yam Relay Station stands in ${a.name}`, done: true });
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
       expect(goalSources(core.view(0), 0)).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
-      (expect(goalSources(fixtureClient.view(0), 0)).toMatchSnapshot(), void (goalSources(core.view(0), 0)));
-      (expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot(), void (core.view(0).players[0].vp_sources));
     });
 
-    it('buying it with Gold completes it the next turn, with the same events', () => {
+    it('buying it with Gold completes it the next turn', () => {
       const s = fixture('Mongols', 'India', 200);
       const a = city(s, 0, 4, 4); a.producing = hallItem(a); city(s, 1, 16, 16);
       s.players[0].gold = 5000;
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const buy: Order[] = [{ type: 'BuyItem', city: a.id, item: hallItem(a) }];
-      expect(fixtureClient.validate(0, buy)).toEqual([]);
       expect(core.validate(0, buy)).toEqual([]);
-      const x = fixtureClient.endTurn({ 0: buy }), y = core.endTurn({ 0: buy });
-      (expect(x.events).toMatchSnapshot(), void (y.events));
-      (expect(cityOf(fixtureClient.view(0), a.id).detail!.buildings).toMatchSnapshot(), void (cityOf(core.view(0), a.id).detail!.buildings));
+      const y = core.endTurn({ 0: buy });
+      expect(y.events).toContainEqual(expect.objectContaining({ type: 'ProductionCompleted', city: a.id }));
       expect(cityOf(core.view(0), a.id).detail!.buildings).toContain('YamRelayStation');
-      (expect(fixtureClient.view(1).courier_halls).toMatchSnapshot(), void (core.view(1).courier_halls));
       expect(core.view(1).courier_halls).toHaveLength(1);
     });
 
@@ -271,23 +247,16 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
         s.players[0].hallCity = c.id;
       } else s.players[0].hallCity = 77;
       s.players[0].goalHolder = phase.held; s.players[0].factionGoalReachedBefore = phase.before;
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const name = phase.owner === 0 ? 'C3' : far.name;
       const label = { stands: `The Yam Relay Station stands in ${name}`, rival: `A rival holds the Yam Relay Station in ${name}`, none: 'The Yam Relay Station is not built' }[phase.label]!;
       expect(core.view(0).faction_goal).toMatchObject({ value: Number(phase.owner === 0), target: 1, label, live: false });
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
-      for (const p of [0, 1]) (expect(fixtureClient.view(p).courier_halls).toMatchSnapshot(), void (core.view(p).courier_halls));
-      const a = fixtureClient.endTurn({}), b = core.endTurn({});
-      (expect(goalEvents(a.events)).toMatchSnapshot(), void (goalEvents(b.events)));
-      (expect(goalEvents(b.events)).toMatchSnapshot(), void (phase.expected));
+      const b = core.endTurn({});
+      expect(goalEvents(b.events)).toEqual(phase.expected);
       for (const p of [0, 1]) {
         expect(goalSources(core.view(p), p), `empire ${p}`).toEqual(phase.scorer === p ? [[{ kind: 'FactionGoal', of: 0 }, 2]] : []);
-        (expect(fixtureClient.view(p).players[p].vp_sources).toMatchSnapshot(), void (core.view(p).players[p].vp_sources));
-        (expect(fixtureClient.view(p).courier_halls).toMatchSnapshot(), void (core.view(p).courier_halls));
       }
       expect(core.view(0).players[0].faction_goal_done).toBe(phase.owner === 0);
-      (expect(fixtureClient.view(0).players[0].faction_goal_done).toMatchSnapshot(), void (core.view(0).players[0].faction_goal_done));
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
     });
 
     it('a rival captures the Hall city by taking it, and retaking it returns the VP', () => {
@@ -298,29 +267,23 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       for (const relation of s.diplomacy!.relations) relation.state = 'War';
       const spearman = spawnUnit(s, 1, 'Spearman', fromOffset(9, 10), false);
       s.players[0].goalHolder = 0; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const capture: Order[] = [{ type: 'MoveUnit', unit: spearman.id, to: hall.pos }];
-      let a = fixtureClient.endTurn({ 1: capture }), b = core.endTurn({ 1: capture });
-      (expect(a.events).toMatchSnapshot(), void (b.events));
+      const b = core.endTurn({ 1: capture });
       expect(b.events.some((e) => e.type === 'CityCaptured')).toBe(true);
       expect(goalEvents(b.events)).toEqual([lost(0), completed(1, true)]);
       for (const p of [0, 1]) {
         expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 1, city: hall.id }]);
-        (expect(fixtureClient.view(p).courier_halls).toMatchSnapshot(), void (core.view(p).courier_halls));
-        (expect(fixtureClient.view(p).players[p].vp_sources).toMatchSnapshot(), void (core.view(p).players[p].vp_sources));
       }
       expect(goalSources(core.view(1), 1)).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
       expect(goalSources(core.view(0), 0)).toEqual([]);
       expect(core.view(0).faction_goal).toMatchObject({ value: 0, label: `A rival holds the Yam Relay Station in ${hall.name}`, done: false });
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
       // The Mongols may not build another while the captured one stands.
       const own = cityOf(core.view(0), 1);
-      (expect(listing(fixtureClient.view(0), own.id)).toMatchSnapshot(), void (listing(core.view(0), own.id)));
       expect(listing(core.view(0), own.id).options).toEqual([]);
       expect(core.validate(0, hallOrders({ id: own.id, pos: own.pos })).map((e) => e.message)).toEqual([
         `${own.name} cannot produce Yam Relay Station: The Yam Relay Station stands in ${hall.name}; retake the city instead`,
       ]);
-      (expect(fixtureClient.validate(0, hallOrders(own))).toMatchSnapshot(), void (core.validate(0, hallOrders(own))));
     });
 
     it('a Celtic capture sacks the Hall: the VP is lost, the Mongols can rebuild, and the new Hall scores again', () => {
@@ -332,31 +295,22 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const celts = spawnUnit(s, 1, 'Spearman', fromOffset(9, 10), false);
       s.players[0].goalHolder = 0; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
       s.players[0].gold = 5000;
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const capture: Order[] = [{ type: 'MoveUnit', unit: celts.id, to: hall.pos }];
-      const a = fixtureClient.endTurn({ 1: capture }), b = core.endTurn({ 1: capture });
-      (expect(a.events).toMatchSnapshot(), void (b.events));
+      const b = core.endTurn({ 1: capture });
       expect(b.events.some((e) => e.type === 'CityRazed')).toBe(true);
       expect(goalEvents(b.events)).toEqual([lost(0)]);
       for (const p of [0, 1]) {
         expect(core.view(p).courier_halls ?? []).toEqual([]);
-        (expect(fixtureClient.view(p).courier_halls ?? []).toMatchSnapshot(), void (core.view(p).courier_halls ?? []));
-        (expect(fixtureClient.view(p).players[p].vp_sources).toMatchSnapshot(), void (core.view(p).players[p].vp_sources));
       }
       expect(core.view(0).faction_goal).toMatchObject({ value: 0, label: 'The Yam Relay Station is not built', done: false });
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
       // Rebuild: offered again, bought, and it scores "again".
-      (expect(listing(fixtureClient.view(0), home.id)).toMatchSnapshot(), void (listing(core.view(0), home.id)));
       expect(listing(core.view(0), home.id).options.length).toBeGreaterThan(0);
       const rebuild: Order[] = [{ type: 'SetProduction', city: home.id, item: hallItem(home) }, { type: 'BuyItem', city: home.id, item: hallItem(home) }];
-      (expect(fixtureClient.validate(0, rebuild)).toMatchSnapshot(), void (core.validate(0, rebuild)));
       expect(core.validate(0, rebuild)).toEqual([]);
-      const c = fixtureClient.endTurn({ 0: rebuild }), d = core.endTurn({ 0: rebuild });
-      expect(c.events).toMatchSnapshot();
+      const d = core.endTurn({ 0: rebuild });
       expect(goalEvents(d.events)).toEqual([completed(0, true)]);
       expect(core.view(0).courier_halls).toMatchObject([{ of: 0, holder: 0, city: home.id }]);
-      (expect(fixtureClient.view(0).courier_halls).toMatchSnapshot(), void (core.view(0).courier_halls));
-      (expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot(), void (core.view(0).players[0].vp_sources));
     });
 
     it('two Mongols empires each have their own Hall; one holder scores both goals', () => {
@@ -364,15 +318,10 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       city(s, 0, 4, 4);
       const h0 = hallCity(s, 0, 1, 12, 12);
       const h1 = hallCity(s, 1, 1, 16, 4);
-      const { fixtureClient, core } = pair(s);
-      const a = fixtureClient.endTurn({}), b = core.endTurn({});
-      (expect(a.events).toMatchSnapshot(), void (b.events));
+      const core = load(s);
+      const b = core.endTurn({});
       expect(goalEvents(b.events)).toEqual([completed(1), completed(1)]);
-      expect(core.view(1).courier_halls).toMatchObject([{ of: 0, holder: 1, city: h0.id }, { of: 1, holder: 1, city: h1.id }]);
-      for (const p of [0, 1]) {
-        (expect(fixtureClient.view(p).courier_halls).toMatchSnapshot(), void (core.view(p).courier_halls));
-        (expect(fixtureClient.view(p).players[p].vp_sources).toMatchSnapshot(), void (core.view(p).players[p].vp_sources));
-      }
+      for (const p of [0, 1]) expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 1, city: h0.id }, { of: 1, holder: 1, city: h1.id }]);
       expect(goalSources(core.view(1), 1)).toHaveLength(2);
     });
   });
@@ -395,18 +344,14 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
 
     function cross(holder: 'Mongols' | 'India', kind: UnitKind, hall: boolean) {
       const { s, unit, target } = crossing(holder, kind, hall);
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const order: Order[] = [{ type: 'MoveUnit', unit: unit.id, to: target }];
-      const a = fixtureClient.endTurn({ 1: order }), b = core.endTurn({ 1: order });
-      (expect(a.events).toMatchSnapshot(), void (b.events));
-      const at = (c: FixtureClient | WasmClient) => c.view(1).units.find((u) => u.id === unit.id)!.pos;
-      (expect(at(fixtureClient)).toMatchSnapshot(), void (at(core)));
-      const entered = JSON.stringify(at(core)) === JSON.stringify(target);
-      // The view-side rule (diplomacy.canEnter) reads courier_halls and agrees with what the core did, from either engine's view.
-      // The core refuses a move order into closed land up front (the fixtureClient's order check does not look at borders).
+      core.endTurn({ 1: order });
+      const entered = hexEq(core.view(1).units.find((u) => u.id === unit.id)!.pos, target);
+      // The view-side rule (diplomacy.canEnter) reads courier_halls and agrees with what the core did.
+      // The core refuses a move order into closed land up front.
       expect(core.validate(1, order).length === 0, `${kind} hall=${hall}`).toBe(entered);
       expect(canEnter(core.view(1), kind, 0), `view ${kind} hall=${hall}`).toBe(entered);
-      expect(canEnter(fixtureClient.view(1), kind, 0), `fixtureClient view ${kind} hall=${hall}`).toBe(entered);
       return entered;
     }
 
@@ -424,16 +369,14 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const s = fixture('Mongols', 'India');
       city(s, 0, 3, 3);
       const hall = hallCity(s, 0, 1, 14, 14);
-      const { fixtureClient, core } = pair(s);
-      for (const client of [fixtureClient, core]) {
-        const v = client.view(1);
-        expect(canEnter(v, 'Spearman', 0)).toBe(false);
-        expect(canEnter(v, 'Spearman', 1)).toBe(true);
-        const w = client.view(0);
-        expect(canEnter(w, 'Spearman', 0)).toBe(true);
-        expect(canEnter(w, 'Spearman', 1)).toBe(true);
-        expect(w.courier_halls).toMatchObject([{ of: 0, holder: 1, city: hall.id }]);
-      }
+      const core = load(s);
+      const v = core.view(1);
+      expect(canEnter(v, 'Spearman', 0)).toBe(false);
+      expect(canEnter(v, 'Spearman', 1)).toBe(true);
+      const w = core.view(0);
+      expect(canEnter(w, 'Spearman', 0)).toBe(true);
+      expect(canEnter(w, 'Spearman', 1)).toBe(true);
+      expect(w.courier_halls).toMatchObject([{ of: 0, holder: 1, city: hall.id }]);
     });
   });
 });

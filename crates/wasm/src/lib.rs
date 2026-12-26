@@ -633,18 +633,6 @@ impl Game {
 
     /// The combined fight at an enemy city (`CityAssaultForecast`): `alongside_json` lists the
     /// viewer's other attacks queued on the same tile, `[{"unit":7,"mode":"Melee"}]`.
-    pub fn assault_json(
-        &self,
-        player: u8,
-        unit: u32,
-        q: i32,
-        r: i32,
-        mode: &str,
-        alongside_json: &str,
-    ) -> Result<String, String> {
-        self.assault_json_with_promotions(player, unit, q, r, mode, alongside_json, None, None)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn assault_json_with_promotions(
         &self,
@@ -678,25 +666,6 @@ impl Game {
 
     /// Wave-based combined forecast (`CombinedUnitForecast`) against a visible hostile field unit.
     /// `attacks_json` lists the viewer's attacks targeting `(q, r)`, e.g. `[{"unit":7,"kind":"Ranged"}]`.
-    pub fn combined_forecast_json(
-        &self,
-        player: u8,
-        q: i32,
-        r: i32,
-        attacks_json: &str,
-        departing_json: Option<&str>,
-    ) -> Result<String, String> {
-        self.combined_forecast_json_with_promotions(
-            player,
-            q,
-            r,
-            attacks_json,
-            departing_json,
-            None,
-            None,
-        )
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn combined_forecast_json_with_promotions(
         &self,
@@ -3525,16 +3494,12 @@ struct AdvisorSeat {
 /// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
 /// what a Hard seat would do (the web's `advisor_orders`; the native session keeps its own).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
-    if view.rule_experiments.hard_v2_ai {
-        legatum_ai::hard_v2::brain(faction, 0, view.me)
-    } else {
-        Box::new(legatum_ai::ScriptedBrain::with_difficulty(
-            faction,
-            0,
-            view.me,
-            legatum_core::AiDifficulty::Hard,
-        ))
-    }
+    Box::new(legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    ))
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {

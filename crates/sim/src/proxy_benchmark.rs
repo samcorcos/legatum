@@ -25,8 +25,6 @@ pub struct Config {
     pub difficulty: AiDifficulty,
     pub start: ProxyStart,
     pub version: u32,
-    /// Run a tuned opening through the identical seat/faction schedule and observer.
-    pub opening: Option<legatum_ai::openings::Opening>,
 }
 
 impl Config {
@@ -597,14 +595,8 @@ pub fn render(s: &Summary, config: Option<Config>) -> String {
         s.win_rate_wilson_95[0] * 100.0,
         s.win_rate_wilson_95[1] * 100.0
     );
-    if let Some(opening) = config.and_then(|c| c.opening) {
-        out += &format!(
-            "Benchmark seat uses tuned {} (no Proxy policy version).\n\n",
-            opening.name()
-        );
-    }
     out += &format!(
-        "Policy versions (version: games): `{:?}`; unversioned or named-opening games: {}.\n\n",
+        "Policy versions (version: games): `{:?}`; unversioned games: {}.\n\n",
         s.proxy_versions, s.unversioned_games
     );
     if let Some(c) = config {
@@ -712,26 +704,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_comparator_has_identical_rotation_and_a_turn_136_snapshot() {
-        let config = Config {
-            seat: 0,
-            rotate: true,
-            difficulty: AiDifficulty::Hard,
-            start: ProxyStart::Peace,
-            version: 5,
-            opening: None,
-        };
-        for index in 0..64 {
-            let mut proxy = GameSetup::all_ai(3600001 + index as u64);
-            let mut opening = proxy.clone();
-            config.configure(&mut proxy, index);
-            Config {
-                opening: Some(legatum_ai::openings::Opening::GreedyExpand),
-                ..config
-            }
-            .configure(&mut opening, index);
-            assert_eq!(proxy, opening);
-        }
+    fn records_a_turn_136_snapshot() {
         let state = legatum_core::new_game(&GameSetup::all_ai(3600001));
         let mut game = Game::new(0, &state, 5);
         game.observe(136, &state, &[]);
@@ -746,8 +719,7 @@ mod tests {
                 rotate: true,
                 difficulty: AiDifficulty::Hard,
                 start,
-                version: legatum_ai::PROXY_VERSION,
-                opening: None,
+                version: legatum_ai::PROXY_V7_VERSION,
             };
             let mut setup = GameSetup::all_ai(700001);
             c.configure(&mut setup, 5);
@@ -775,8 +747,7 @@ mod tests {
             rotate: true,
             difficulty: AiDifficulty::Hard,
             start: ProxyStart::War,
-            version: legatum_ai::PROXY_VERSION,
-            opening: None,
+            version: legatum_ai::PROXY_V7_VERSION,
         };
         let mut pairs = BTreeMap::new();
         let mut seats = BTreeMap::new();
@@ -816,7 +787,7 @@ mod tests {
     #[test]
     fn founding_capture_gold_and_snapshot_use_observed_events_only() {
         let mut state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut p = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut p = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         state.player_mut(PlayerId(1)).gold = 181;
         let before = state.hash();
         p.observe(
@@ -847,7 +818,7 @@ mod tests {
         assert_eq!(p.ai_cities_founded[&1], 1);
         assert_eq!(p.proxy_captures, 1);
         assert_eq!(p.diagnostics.as_ref().unwrap().first_capture, Some(99));
-        assert_eq!(p.proxy_version, Some(legatum_ai::PROXY_VERSION));
+        assert_eq!(p.proxy_version, Some(legatum_ai::PROXY_V7_VERSION));
         assert_eq!(p.proxy_cities_founded, 0);
         assert_eq!(p.ai_gold_at_elimination, BTreeMap::from([(1, 181)]));
         p.observe(150, &state, &[]);
@@ -866,7 +837,7 @@ mod tests {
         r.turns = 99;
         r.winner_players = vec![0];
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
-        telemetry.proxy = Some(Game::new(0, &state, legatum_ai::PROXY_VERSION));
+        telemetry.proxy = Some(Game::new(0, &state, legatum_ai::PROXY_V7_VERSION));
         r.telemetry = Some(telemetry);
         let mut later = r.clone();
         later.turns = 150;
@@ -890,7 +861,7 @@ mod tests {
         assert_eq!(s.ai_incidents, None);
         assert_eq!(
             s.proxy_versions,
-            BTreeMap::from([(legatum_ai::PROXY_VERSION, 2)])
+            BTreeMap::from([(legatum_ai::PROXY_V7_VERSION, 2)])
         );
         assert_eq!(s.unversioned_games, 0);
         assert_eq!(s.proxy_tech_lead[&150].observations, 1);
@@ -900,7 +871,7 @@ mod tests {
     #[test]
     fn historical_reports_stay_unversioned_and_missing_diagnostics_stay_missing() {
         let state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         game.observe(150, &state, &[]);
         let mut value = serde_json::to_value(game).unwrap();
         let fields = value.as_object_mut().unwrap();
@@ -921,7 +892,7 @@ mod tests {
         use legatum_core::TeamId;
         use legatum_core::diplomacy::{Betrayal, RelationState};
         let state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         let relation_of = |a: u8, b: u8| {
             state
                 .diplomacy
@@ -984,7 +955,7 @@ mod tests {
             .extend(techs[..2].iter().copied());
         state.player_mut(PlayerId(1)).alive = false;
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         game.observe(150, &state, &[]);
         telemetry.proxy = Some(game);
         let mut record = GameRecord::panicked(0, 12, "unused outcome".into(), 0);

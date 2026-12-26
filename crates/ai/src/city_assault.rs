@@ -23,9 +23,6 @@ impl Planner<'_> {
         only: Option<Hex>,
         any_campaign: bool,
     ) {
-        if self.takes_no_cities() {
-            return;
-        }
         let mut targets: Vec<_> = self
             .targets(false)
             .into_iter()

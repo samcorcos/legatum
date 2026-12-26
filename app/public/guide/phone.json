@@ -284,7 +284,7 @@
     },
     {
      "k": "p",
-     "t": "Production shows stored Production against the cost, and the turns left. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. When a city grows, the turn report says so."
+     "t": "Production shows the Production so far against the cost, and the turns left. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. When a city grows, the turn report says so."
     },
     {
      "k": "p",
@@ -336,7 +336,7 @@
     },
     {
      "k": "p",
-     "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
+     "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any progress kept for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its kept progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
     },
     {
      "k": "p",
@@ -356,7 +356,7 @@
     },
     {
      "k": "p",
-     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. On a city’s page, Buy beside the build buys what it is making, and shows the price or why not. A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its saved progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
+     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. On a city’s page, Buy beside the build buys what it is making, and shows the price or why not. A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its kept progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
     },
     {
      "k": "p",

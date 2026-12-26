@@ -3,10 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { BuildingKind, Faction } from '../types';
-import { fromOffset, within } from '../hex';
+import { fromOffset, neighbors, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { idxOf, loadFixturePair } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { coreFixture } from './coreFixture';
+import { idxOf, refreshVision } from './fixtureEngine';
+import { createState, makeStandardSetup, newBarbarians } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -33,9 +34,23 @@ function city(s: MState, owner: number, col: number, row: number, population: nu
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
 
-const FACTIONS: Faction[] = ['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens'];
+/** Each goal's [value, target] for an empty empire and for one part-way there, and whether it can be lost. */
+const FACTIONS: [Faction, [number, number], [number, number], boolean][] = [
+  ['Switzerland', [60, 5000], [123, 5000], true], // counts its Gold
+  ['India', [0, 1], [0, 1], false],
+  ['Byzantium', [0, 1], [0, 1], true],
+  ['Germany', [0, 4], [2, 4], true],
+  ['Celts', [0, 1], [1, 3], true], // one camp per city
+  ['Mongols', [0, 1], [0, 1], false],
+  ['Sparta', [0, 3], [2, 3], false],
+  ['Athens', [0, 1], [0, 1], false],
+];
 
 describe.skipIf(!available)('faction goal progress: core behavior', () => {
   beforeAll(async () => {
@@ -44,14 +59,11 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  for (const faction of FACTIONS) {
-    it(`${faction}: an empty empire and a part-way one report the same progress`, () => {
+  for (const [faction, atStart, partWay, live] of FACTIONS) {
+    it(`${faction}: reports its progress for an empty empire and a part-way one`, () => {
       const s = fixture(faction);
       city(s, 1, 36, 36, 2, [], true);
-      let { fixtureClient, core } = pair(s);
-      const empty = core.view(0).faction_goal!;
-      expect(empty.value).toBeLessThan(empty.target); // (Switzerland start with Gold)
-      expect(fixtureClient.view(0).faction_goal).toMatchSnapshot();
+      expect(load(s).view(0).faction_goal).toMatchObject({ value: atStart[0], target: atStart[1], live, done: false });
       // Part-way: cities with the buildings the goal asks about, spread out and walled where it matters.
       const all: BuildingKind[] = ['Granary', 'Workshop', 'Market', 'Library', 'Walls'];
       const own = fixture(faction);
@@ -59,14 +71,20 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
       city(own, 0, 4, 4, 8, all, true);
       city(own, 0, 14, 4, 5, ['Granary', 'Market', 'Library', 'Walls']);
       city(own, 0, 4, 14, 5, ['Granary', 'Market']);
-      if (faction === 'Sparta') spawnUnit(own, 0, 'Spearman', fromOffset(4, 4), false);
+      const mine = own.cities.filter((c) => c.owner === 0);
+      if (faction === 'Germany') for (const c of mine.slice(0, 2)) c.buildings.push('Forge');
+      if (faction === 'Celts') {
+        own.barbarians = newBarbarians();
+        own.barbarians.camps.push({ id: 0, pos: neighbors(mine[0].pos)[0], founded_turn: 1, guard: null, scout: null, raiders: [], scout_report: null, raid: null, next_raid_turn: 99, next_spawn_turn: 99 });
+        own.barbarians.next_camp_id = 1;
+      }
+      if (faction === 'Sparta') own.players[0].veteransRetired = 2;
       if (faction === 'Athens') own.players[0].techs = ['Philosophy'];
       own.players[0].gold = 123;
-      ({ fixtureClient, core } = pair(own));
+      const core = load(own);
       const part = core.view(0).faction_goal!;
-      expect(part.target).toBeGreaterThan(0);
+      expect(part).toMatchObject({ value: partWay[0], target: partWay[1], live, done: false });
       expect(part.label.length).toBeGreaterThan(5);
-      expect(fixtureClient.view(0).faction_goal).toMatchSnapshot();
       // A rival's progress is never in your view: only your own goal is.
       expect(core.view(1).faction_goal?.label).not.toBe(part.label);
     });
@@ -82,12 +100,8 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
     s.owner[workTile] = 0;
     s.landmark = Array(s.terrain.length).fill(null);
     s.landmark[workTile] = { building: 'GreatLibrary', city: 1, of: 0 };
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
     expect(core.view(0).faction_goal ?? null).toBeNull();
-    expect(fixtureClient.view(0).faction_goal ?? null).toBeNull();
-    const sources = core.view(0).players[0].vp_sources;
-    expect(sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
-    expect(sources).toContainEqual([{ kind: 'FactionGoal', of: 0 }, expect.any(Number)]);
-    expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot();
+    expect(core.view(0).players[0].vp_sources).toEqual([[{ kind: 'GreatWork', of: 0 }, 1], [{ kind: 'FactionGoal', of: 0 }, 2]]);
   });
 });

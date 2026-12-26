@@ -39,8 +39,7 @@ it.skipIf(!available).each([0, 4, 9])('core forecast starvation and population u
   const forecast = detail(core, id).turns_to_starve;
   expect(forecast).toBeGreaterThan(0);
   expect(detail(fixtureClient, id).turns_to_starve).toBe(forecast);
-  (expect(detail(fixtureClient, id).population_unlocks).toMatchSnapshot(), void (detail(core, id).population_unlocks));
-  expect(detail(core, id).population_unlocks).toContainEqual({ population: 2, item: { kind: 'Unit', unit: 'Settler' } });
+  for (const client of [fixtureClient, core]) expect(detail(client, id).population_unlocks).toEqual([{ population: 2, item: { kind: 'Unit', unit: 'Settler' } }]);
   for (const client of [fixtureClient, core]) {
     let turns = 0;
     while (client.view(0).cities.find((c) => c.id === id)!.population === 3) {

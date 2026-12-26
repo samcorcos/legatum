@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import { alarmsForTurn, type Alarm } from '../src/celebrate/alarms';
 import { momentsForTurn, type Moment } from '../src/celebrate/moments';
 import { setMapSeed } from './mapSeed';
@@ -23,11 +24,7 @@ const late = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-r
 const DESKTOP = 'dialog.age-pay, dialog.free-tech-picker, [data-testid="free-techs-prompt"], [data-testid="alarm-screen"], [data-testid="people-intro"], [data-testid="era-notice"], [data-testid="point-notice"], .moment-card, .vp-takeover, .era-takeover, .moment-more';
 
 async function boot(page: Page) {
-  await page.addInitScript((autosave) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', autosave);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, late());
+  await seedSave(page, late());
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

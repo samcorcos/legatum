@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame, seedSave } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
@@ -64,13 +65,7 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
   // Saves are validated: aircraft ids may not exceed the next unit id.
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
   const game = save.replace(/^\{/, planes.length ? `{"aircraft":${aircraft},` : '{');
-  await page.addInitScript((g) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game: g,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, game);
+  await seedGame(page, game, { turn: 2 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -510,11 +505,7 @@ test.describe('the 8.9.2 save', () => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const text = SAVE;
-      await page.addInitScript((t) => {
-        if (!location.protocol.startsWith('http')) return;
-        localStorage.setItem('legatum.autosave.v1', t);
-        localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      }, text);
+      await seedSave(page, text);
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });
@@ -556,11 +547,7 @@ test.describe('the 8.9.5 Bomber save', () => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const text = SAVE_BOMBER;
-      await page.addInitScript((t) => {
-        if (!location.protocol.startsWith('http')) return;
-        localStorage.setItem('legatum.autosave.v1', t);
-        localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      }, text);
+      await seedSave(page, text);
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });

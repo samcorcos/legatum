@@ -873,12 +873,6 @@ impl ScriptedBrain {
 }
 
 impl ScriptedBrain {
-    /// One planning pass. Call `assess_opponents` for the view first: the planner reads the
-    /// opponent and threat model.
-    pub(crate) fn planner<'a>(&'a self, view: &'a PlayerView) -> Planner<'a> {
-        self.planner_with(view, false)
-    }
-
     pub(crate) fn planner_decisions(&self) -> crate::DecisionParams {
         let mut decisions = self.decisions;
         // Easy and Normal preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
@@ -1421,13 +1415,13 @@ impl ScriptedBrain {
         crate::air::FrontPolicy {
             avoid,
             by_era: self.decisions.air_front_era.clamp(0, 2) as u8,
-            rebase: guards && self.decisions.air_front_rebase != 0,
+            rebase: guards,
             hold: if guards {
                 self.decisions.air_front_hold.clamp(0, 2) as u8
             } else {
                 0
             },
-            upgrade: guards && self.decisions.air_guard_upgrade != 0,
+            upgrade: guards,
             bomber_split: hard && (self.decisions.air_offense_v2 & 1) != 0,
         }
     }
@@ -1474,12 +1468,12 @@ impl ScriptedBrain {
                 projected_attack_view(&affordable, &orders, self.decisions.declare_and_strike > 0);
             let air = crate::air::air_orders_with_offense(
                 &attack_view,
-                self.decisions.fighter_strike != 0,
-                self.decisions.air_marginal_strikes != 0,
+                true,
+                true,
                 &orders,
                 self.decisions.air_defense,
-                self.decisions.air_rebase != 0,
-                self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+                true,
+                self.difficulty == AiDifficulty::Hard,
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
                 self.front_policy(view),
             );
@@ -1678,12 +1672,12 @@ impl Brain for ScriptedBrain {
             projected_attack_view(view, orders, self.decisions.declare_and_strike > 0);
         let air = crate::air::air_orders_with_offense(
             &attack_view,
-            self.decisions.fighter_strike != 0,
-            self.decisions.air_marginal_strikes != 0,
+            true,
+            true,
             orders,
             self.decisions.air_defense,
-            self.decisions.air_rebase != 0,
-            self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+            true,
+            self.difficulty == AiDifficulty::Hard,
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
         );
@@ -1931,7 +1925,7 @@ pub(crate) struct Planner<'a> {
     pub settle_targets: Vec<Hex>,
     /// Sites settlers are walking to (not founding at this turn): candidates for an escort.
     pub escort_sites: Vec<Hex>,
-    /// Gene `roman_found_first`: the Roman veteran sent to found a city this turn.
+    /// The Roman veteran sent to found a city this turn.
     pub(crate) roman_founder: Option<UnitId>,
     /// Gene `rome_found_now`: the Roman veterans founding or walking to their site this turn.
     pub(crate) rome_founders_now: BTreeSet<UnitId>,
@@ -2489,7 +2483,7 @@ impl<'a> Planner<'a> {
     /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
     /// spending while enemy aircraft are known.
     fn air_guard_upgrade_gold(&self) -> i32 {
-        if self.decisions.air_guard_upgrade == 0 || self.difficulty == AiDifficulty::Easy {
+        if self.difficulty == AiDifficulty::Easy {
             return 0;
         }
         *self.air_guard_savings.get_or_init(|| {
@@ -2505,15 +2499,11 @@ impl<'a> Planner<'a> {
         })
     }
 
-    /// Gene `hoard_at_war`: the plan fights a war we are in, and the not-yet-held hoard is not
+    /// Swiss hoard: the plan fights a war we are in, and the not-yet-held hoard is not
     /// what wins the game, so the Gold saved toward it is spendable.
     /// `swiss_hoard_any_war` also releases it when an actual war lacks that plan.
     pub(crate) fn hoard_spent_at_war(&self) -> bool {
-        if self.decisions.hoard_at_war == 0
-            || !self.hard_defense()
-            || self.hoard_held()
-            || self.saving_wins()
-        {
+        if !self.hard_defense() || self.hoard_held() || self.saving_wins() {
             return false;
         }
         let v = self.view();

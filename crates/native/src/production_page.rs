@@ -1836,7 +1836,20 @@ mod tests {
     /// A building whose first stage is missing is queued behind it.
     #[test]
     fn an_upgrade_brings_the_building_it_needs() {
-        let (mut s, city) = session(Faction::Switzerland);
+        let mut setup = solo_setup(7, Faction::Switzerland);
+        for p in setup.players.iter_mut().filter(|p| !p.is_human) {
+            p.difficulty = legatum_core::AiDifficulty::Easy;
+        }
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
+        let city = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .id;
+        call(&mut s, json!({ "m": "open_production", "city": city }));
         let mill = ProductionItem::Building {
             building: BuildingKind::Mill,
         };

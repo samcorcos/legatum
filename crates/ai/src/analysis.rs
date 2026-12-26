@@ -45,12 +45,6 @@ impl<'a> LazySites<'a> {
         }
     }
 
-    /// Replace the scores without computing them (fixed benchmark policies).
-    pub(crate) fn set(&mut self, scores: Vec<Option<i32>>) {
-        self.scores = std::cell::OnceCell::from(scores);
-        self.sparse.get_mut().clear();
-    }
-
     /// This view's settlement facts (`SiteBasics`), built on first use.
     pub fn basics(&self) -> &legatum_core::settlement::SiteBasics {
         self.basics
@@ -58,7 +52,7 @@ impl<'a> LazySites<'a> {
     }
 
     /// Score of a single tile `i`, computing and memoizing only that tile unless the full
-    /// `scores` vector was already materialized (or replaced via `set`).
+    /// `scores` vector was already materialized.
     #[inline]
     pub fn get(&self, i: usize) -> Option<i32> {
         if let Some(scores) = self.scores.get() {
@@ -175,26 +169,17 @@ pub struct Ctx<'a> {
 
 impl<'a> Ctx<'a> {
     pub fn new(view: &'a PlayerView) -> Self {
-        Self::with_city_fire(view, true)
-    }
-
-    /// Versioned Proxy policies remain a fixed benchmark opponent.
-    pub(crate) fn for_proxy(view: &'a PlayerView) -> Self {
-        Self::with_city_fire(view, false)
-    }
-
-    fn with_city_fire(view: &'a PlayerView, city_fire: bool) -> Self {
-        Self::build(view, city_fire, None)
+        Self::build(view, None)
     }
 
     /// A context for a prospective view of `parent`'s (the same tiles, only diplomatic
     /// relations changed): the frontier is the parent's, and so are the land regions
     /// wherever passability came out the same.
     pub(crate) fn prospective(view: &'a PlayerView, parent: &Ctx<'_>) -> Self {
-        Self::build(view, true, Some(parent))
+        Self::build(view, Some(parent))
     }
 
-    fn build(view: &'a PlayerView, city_fire: bool, parent: Option<&Ctx<'_>>) -> Self {
+    fn build(view: &'a PlayerView, parent: Option<&Ctx<'_>>) -> Self {
         let me = view.me;
         let mut hostile = [true; 256];
         let mut friendly_rel = [false; 256];
@@ -295,7 +280,7 @@ impl<'a> Ctx<'a> {
             if let Some(i) = view.index(c.pos) {
                 hostile_at[i] = true;
                 occupied[i] = true;
-                if city_fire && legatum_core::city_fires(c) {
+                if legatum_core::city_fires(c) {
                     legatum_core::settlement::for_each_within(w, h, i, 2, |j| {
                         danger[j] = true;
                     });

@@ -2,6 +2,7 @@
 // "move into this city" order. They must come back as ready for orders, with no arrow left.
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { CAPTURE_AT, captureOrdersFixture } from '../src/test/captureOrdersFixture';
@@ -11,14 +12,7 @@ type GameWindow = Window & { legatum: typeof useGame };
 test('units outside a just-captured city are ready for orders, without stale move arrows', async ({ page }) => {
   const { state, attackers } = captureOrdersFixture();
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 1,
-      names: ['Player 1'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(state));
+  await seedGame(page, coreFixture(state), { turn: 1, names: ['Player 1'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');

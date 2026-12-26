@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expectSidebarGlance, expectSidebarReachable, expectSlimRail } from '../sidebarAssertions';
+import { seedGame, seedSave } from '../autosave';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
 import type { ReportLine } from '../../src/format';
@@ -25,10 +26,7 @@ for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.
   for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
   for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
   await page.setViewportSize(size);
-  await page.addInitScript(({ game, turn }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(fixture), turn: fixture.turn });
+  await seedGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
@@ -53,10 +51,7 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     await page.setViewportSize(size);
     const file = state === 'early' ? 'p892-alliance-loop-t20' : state === 'mid' ? 'sidebar-mid-t117' : 'p892-race-panel-t203';
     const save = gunzipSync(readFileSync(new URL(`../saves/${file}.current.legatum.gz`, import.meta.url))).toString();
-    await page.addInitScript((save) => {
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save);
+    await seedSave(page, save);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText(state === 'early' ? '20' : state === 'mid' ? '117' : '203', { timeout: 90000 });

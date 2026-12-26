@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { useGame } from '../src/store';
 import type { PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -14,11 +15,7 @@ const SHOTS = process.env.SIDEBAR_MORE_SHOTS;
 
 test('focus and scrollIntoView reveal whole Rivals drawer controls at 1000x600', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save());
+  await seedSave(page, save());
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 90_000 });

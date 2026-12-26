@@ -420,7 +420,7 @@ fn whose(mate: Option<&str>) -> String {
     mate.map_or("Your".into(), |m| cap(&possessive_of(m)))
 }
 
-/// The plan that ends a call to arms before you can join it (the `ended` case of TS `callOutlook`): a few words for a
+/// The War or exit that ends a call to arms before you can join it: a few words for a
 /// list's row (TS `joinLapse`), and a sentence.
 fn call_ended(view: &PlayerView, team_plan: &[&Order], call: &WarCall) -> Option<(String, String)> {
     let target = names(view, &[call.target]);
@@ -454,7 +454,7 @@ fn call_ended(view: &PlayerView, team_plan: &[&Order], call: &WarCall) -> Option
     })
 }
 
-/// Why a Join queued on `call` would do nothing (the `lapses` case of TS `callOutlook`), in a few words and in a
+/// Why a Join queued on `call` would do nothing (the `ended` case of TS `callOutlook`), in a few words and in a
 /// sentence as `call_ended`: a plan ends the call, or another call your team plans to join brings that War first.
 pub(crate) fn join_lapse(
     view: &PlayerView,
@@ -955,19 +955,16 @@ pub fn empire_page(
             }),
     );
     let team_plan = team_orders(view, orders);
-    // An offer or call that a queued War or exit ends needs no answer. A Join it ends, or that another Join settles,
-    // won't happen.
+    // An offer or call that a queued War or exit ends, or a call that an earlier Join settles, needs no answer; a Join
+    // queued on such a call won't happen.
     for card in answers
         .iter_mut()
         .filter(|c| c.answered.is_none() || (c.call && c.answered == Some(true)))
     {
         let why = if card.call {
             let call = view.diplomacy.calls.iter().find(|c| c.id == card.id);
-            call.and_then(|c| match card.answered {
-                Some(_) => join_lapse(view, orders, c),
-                None => call_ended(view, &team_plan, c),
-            })
-            .map(|(_, why)| why)
+            call.and_then(|c| join_lapse(view, orders, c))
+                .map(|(_, why)| why)
         } else {
             let offer = view.diplomacy.proposals.iter().find(|p| p.id == card.id);
             offer

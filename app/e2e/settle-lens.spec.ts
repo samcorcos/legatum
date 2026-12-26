@@ -1,8 +1,8 @@
 // The Settle lens shows every legal city site on an absolute five-band scale (user, 2026-10-11, playtest 8.8.1),
 // with the relative top-three markers on top. The busy art-review map (eight empires, borders, fog, wonders and
 // resources) is the stage; the real WASM core scores it. Shots: SETTLE_SHOTS=<dir>, default test-results/settle-lens.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -17,19 +17,6 @@ type Tile = { index: number; band?: string; rank?: number };
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; lensTiles: Tile[]; toScreen(h: { q: number; r: number }): { x: number; y: number } } };
 const out = process.env.SETTLE_SHOTS ? path.resolve(process.env.SETTLE_SHOTS) : path.resolve('test-results/settle-lens');
 const BANDS = ['Poor', 'Fair', 'Good', 'Great', 'Exceptional'];
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const { rich, indiaThreeHexSite, ...setup } = settleLensFixture();
 

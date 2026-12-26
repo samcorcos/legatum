@@ -1,5 +1,7 @@
 # Resource art directions
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 The original exploration compared three directions for wheat, cattle, stone, copper, iron, and coal. The painted-medallion direction was adopted for the shipped set; the other directions remain visual explorations. Each direction has a 256 × 256 master and 64 × 64 and 32 × 32 derivatives under its own directory. The source sheets and the Pillow extraction/layout script are retained beside them.
 
 [View the portrait comparison sheet](resource-art-variants.png)

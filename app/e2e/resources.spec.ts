@@ -1,23 +1,10 @@
 // From the Classical era, strategic supply has an era resource: the era's supply chip with its breakdown, and the
 // Classical and Medieval units that use 1 Iron (one line under the unit the city can build, with the core's reason, when no Iron is supplied), in the real WASM engine.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdirSync } from 'node:fs';
 import { endPlanning } from './turnActions';
 import { skipPeopleIntro } from './fixtures';
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const SHOTS = process.env.LEGATUM_SHOTS_DIR;
 

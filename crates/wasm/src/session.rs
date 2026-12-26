@@ -23,7 +23,6 @@ pub enum BrainKind {
     Scripted,
     Random,
     Proxy,
-    ProxyV2,
 }
 
 impl BrainKind {
@@ -31,7 +30,7 @@ impl BrainKind {
         match self {
             BrainKind::Scripted => "scripted",
             BrainKind::Random => "random",
-            BrainKind::Proxy | BrainKind::ProxyV2 => "proxy",
+            BrainKind::Proxy => "proxy",
         }
     }
 }
@@ -44,9 +43,7 @@ fn shipped_hard(base: ScriptedBrain) -> Box<dyn Brain> {
     ))
 }
 
-/// Scripted seats play the scripted brain at their difficulty. Hard v2 (league-tuned openings,
-/// `legatum_ai::hard_v2`) replaces Hard only when the setup opts in (`hard_v2_ai`), which the
-/// app never does: it made Hard easier for a strong player (2026-09-30 validation).
+/// Scripted seats play the scripted brain at their difficulty; Hard adds the search.
 pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<dyn Brain> {
     let seed = brain_seed(state.setup.seed, player);
     let faction = state.player(player).faction;
@@ -56,9 +53,6 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
             let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
             let training = setup.is_some_and(|p| p.search);
             match difficulty {
-                AiDifficulty::Hard if state.setup.rule_experiments.hard_v2_ai => {
-                    legatum_ai::hard_v2::brain(faction, seed, player)
-                }
                 // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
                 AiDifficulty::Hard if !training => shipped_hard(ScriptedBrain::with_difficulty(
                     faction,
@@ -74,18 +68,16 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
         #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Random => Box::new(legatum_ai::RandomBrain::new(seed, player)),
         #[cfg(not(target_arch = "wasm32"))]
-        BrainKind::Proxy => Box::new(legatum_ai::ProxyBrain),
-        #[cfg(not(target_arch = "wasm32"))]
-        BrainKind::ProxyV2 => Box::new(legatum_ai::ProxyV2Brain),
+        BrainKind::Proxy => Box::new(legatum_ai::HumanPlaybookV7Brain::default()),
         #[cfg(target_arch = "wasm32")]
-        BrainKind::Random | BrainKind::Proxy | BrainKind::ProxyV2 => {
+        BrainKind::Random | BrainKind::Proxy => {
             unreachable!("non-scripted AI brains are native-only")
         }
     }
 }
 
 /// The brain `make_brain` gives a scripted seat, with tuned parameters (`--ai-params`) as its
-/// base: an empty file changes nothing (Hard v2 setups aside: a params seat never plays it).
+/// base: an empty file changes nothing.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn make_tuned_brain(
     state: &GameState,
@@ -858,28 +850,6 @@ mod tests {
         )]));
         assert_eq!(shots(&events), 0);
         assert_eq!(session.state.units[&bow].standing_order, None);
-    }
-
-    #[test]
-    fn app_hard_is_the_scripted_brain_and_hard_v2_needs_the_setup_switch() {
-        let mut setup = GameSetup::all_ai(11);
-        for p in &mut setup.players {
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-        }
-        let s = Session::new(&setup, |_| BrainKind::Scripted);
-        assert!(
-            s.state
-                .players
-                .iter()
-                .all(|p| s.brain(p.id).unwrap().opening().is_none())
-        );
-        setup.rule_experiments.hard_v2_ai = true;
-        let s = Session::new(&setup, |_| BrainKind::Scripted);
-        for p in &s.state.players {
-            let drawn = legatum_ai::hard_v2::draw_opening(brain_seed(setup.seed, p.id));
-            let expected = (drawn != legatum_ai::openings::Opening::Default).then_some(drawn);
-            assert_eq!(s.brain(p.id).unwrap().opening(), expected);
-        }
     }
 
     /// A 1v1 on a small map: seat 0 plain Hard, seat 1 Hard (+Search when `search`). The seed is

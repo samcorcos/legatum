@@ -126,7 +126,7 @@ Use a short template: broken rule, flavour-linked constraint, path to 10 VP, vis
 - The National Academy to rescue Tall (Tall is dropped instead).
 - A "+50% unit cost until Steam era" Germany drawback; a flat +30 unit cost.
 - Skip-resistance as the Sparta bonus ("weak, flavourless").
-- Hard v2 full-game openings as the app's Hard (easier and stalls); the hand-off version is opt-in only.
+- Hard v2 full-game openings as the app's Hard (easier and stalls). Hard v2, its hand-off version and the opening league are retired (2026-12-25).
 
 - Suggesting VP routes to the player ("fastest route", "buy 2 Soldiers to win", near-victory prompts). User, 2026-10-06: "I don't need the suggested way to get more VPs, I should be able to figure that out myself." Show the sources, their rules and their ownership; the player plans.
 

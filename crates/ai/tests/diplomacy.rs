@@ -1208,3 +1208,56 @@ fn joined_coalition_wars_offer_peace_after_the_old_target_falls_behind() {
     }
     assert!(!peace(&v), "Only a war an ally brought us into is let go");
 }
+
+#[test]
+fn hard_answers_both_calls_from_one_ally() {
+    let mut setup = GameSetup::all_ai(44);
+    setup.width = 24;
+    setup.height = 18;
+    setup.players.truncate(4);
+    setup.players[0].faction = Faction::India;
+    let mut s = blank_game(&setup, Map::new(24, 18, Terrain::Grassland));
+    for (player, pos) in [(0, h(4, 6)), (1, h(10, 6)), (2, h(16, 6)), (3, h(16, 12))] {
+        let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+    }
+    visibility::update_explored(&mut s);
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    let propose = Order::ProposeTreaty {
+        to: TeamId(0),
+        kind: TreatyKind::Alliance,
+        gold: 0,
+        gold_per_turn: 0,
+        resources: Vec::new(),
+    };
+    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(2), vec![propose])]));
+    let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
+    let accept = Order::RespondToProposal {
+        proposal: id,
+        accept: true,
+        explanation: None,
+    };
+    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), vec![accept])]));
+    let wars = [1, 3].map(|target| Order::DeclareWar {
+        against: TeamId(target),
+        breach: false,
+    });
+    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(2), wars.to_vec())]));
+    let view = player_view(&s, PlayerId(0));
+    assert_eq!(view.diplomacy.calls.len(), 2);
+    let mut hard =
+        ScriptedBrain::with_difficulty(Faction::India, 44, PlayerId(0), AiDifficulty::Hard);
+    let orders = hard.orders(&view);
+    let errors = validate_orders(&s, PlayerId(0), &orders);
+    assert!(errors.is_empty(), "{errors:?}");
+    for call in &view.diplomacy.calls {
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, .. } if *proposal == call.id
+            )),
+            "Hard missed {call:?}: {orders:?}"
+        );
+    }
+}

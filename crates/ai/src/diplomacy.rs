@@ -667,15 +667,13 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard (gene `coalition_alliance`): the leader both we and `other` are at war with, as
+    /// Hard: the leader both we and `other` are at war with, as
     /// its victory progress (100 for a team counting down to victory). A leader is a team
     /// counting down, our diplomatic target, or the strict public VP leader at half its target
     /// or more. Playtest 8.4: two AIs at war with the same 6-VP leader refused each other an
     /// Alliance eight times on the 20-turn treasury test and allied 49 turns later.
     pub(crate) fn shared_leader_war(&self, other: TeamId) -> Option<u32> {
-        if self.difficulty != legatum_core::AiDifficulty::Hard
-            || self.decisions.coalition_alliance == 0
-        {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
             return None;
         }
         let v = self.view();
@@ -3847,10 +3845,9 @@ mod tests {
             gold_per_turn: 0,
             resources: Vec::new(),
         };
-        let score = |v: &PlayerView, gene| {
+        let score = |v: &PlayerView| {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.coalition_alliance = gene;
             p.treaty_score(
                 TeamId(3),
                 TreatyKind::Alliance,
@@ -3858,8 +3855,7 @@ mod tests {
                 &TreatyBudget::of(v),
             )
         };
-        assert!(score(&v, 1).is_some_and(|s| s >= 0));
-        assert_eq!(score(&v, 0), None);
+        assert!(score(&v).is_some_and(|s| s >= 0));
         // A partner at 70% (the leave threshold) is too close to winning itself.
         let mut close = v.clone();
         close.standings = [(0, 1), (2, 9), (3, 7)]
@@ -3872,7 +3868,7 @@ mod tests {
             })
             .to_vec()
             .into();
-        assert_eq!(score(&close, 1), None);
+        assert_eq!(score(&close), None);
     }
 
     /// During an active rival VP hold, a Hard AI not yet at war with the holder still refuses

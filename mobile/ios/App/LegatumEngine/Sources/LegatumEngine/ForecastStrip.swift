@@ -8,7 +8,7 @@ import SwiftUI
 /// button (or a second tap on the same tile) gives the order.
 struct ForecastStrip: View {
     let preview: Preview
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
 
     private var forecast: Forecast? { preview.forecast }
 

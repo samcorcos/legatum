@@ -199,11 +199,7 @@ pub fn play(
     let trace_slot: Option<crate::scenario_told::TraceSlot> = opts.trace.then(Default::default);
     // The seat plays its own scripted brain inside a wrapper that logs plan switches (and
     // tells the objective or traces orders when asked); the orders are those of the brain alone.
-    let hard_v2 = session.state.setup.rule_experiments.hard_v2_ai;
-    if hard_v2 && (opts.tell_objective || opts.trace) {
-        return Err("--tell-objective and --trace-run need the scripted seat brain".into());
-    }
-    if session.brain_kind(seat) == Some(BrainKind::Scripted) && !hard_v2 {
+    if session.brain_kind(seat) == Some(BrainKind::Scripted) {
         let faction = session.state.player(seat).faction;
         let seed = legatum_wasm::session::brain_seed(session.state.setup.seed, seat);
         let inner = match opts.params {

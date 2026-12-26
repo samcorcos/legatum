@@ -14,7 +14,8 @@ function pending() {
 }
 
 // The page has its own tests (tablePage.test.ts), and no painted ground is loaded unless a test hands one over.
-vi.mock('./tablePage', () => ({ TablePage: class { update() {} } }));
+const pageGone = vi.hoisted(() => vi.fn());
+vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() { pageGone(); } } }));
 const paintings = vi.hoisted(() => new Set<string>());
 vi.mock('./groundTerrain', async (load) => {
   const ready = (kind: string) => paintings.has(kind) ? { kind } : undefined;
@@ -54,7 +55,7 @@ const frame = (surface: Surface, view: RenderInput['view'], more: object = {}) =
 }) as unknown as RenderInput;
 const sent = (call: { mock: { lastCall?: unknown[] } }) => JSON.parse(call.mock.lastCall![0] as string);
 
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); paintings.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); paintings.clear(); pageGone.mockClear(); });
 
 it('fails, for the 2D map to take over, in a build without the renderer', async () => {
   activation();
@@ -518,6 +519,56 @@ it('fetches the files a pack lists, its pictures unpacked with their numbers as 
   expect(name).toBe('trees');
   expect(Object.keys(files)).toEqual(['manifest.json', 'mesh.v', 'paint.webp']);
   expect(files['paint.webp']).toBe(picture);
+  surface.dispose();
+});
+
+/** A pack with one picture, which counts how often it is given back. */
+const pictured = () => { const close = vi.fn(); return { close, files: { 'mesh.v': new Uint8Array(1), 'paint.webp': { close } as unknown as ImageBitmap } }; };
+
+it('gives back the pictures of packs it never installed when 3D is left, and the page of marks', async () => {
+  const waiting = pictured(), late = pictured(), slow = pending();
+  const boot = activation(async (name) => { if (name === 'late') { await slow.wait; return late.files; } return waiting.files; });
+  boot.map.packs_wanted.mockReturnValue(['waiting', 'late']);
+  const surface = await boot.start();
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  expect(waiting.close).not.toHaveBeenCalled();
+  surface.dispose();
+  expect(waiting.close).toHaveBeenCalledOnce();
+  expect(pageGone).toHaveBeenCalledOnce();
+  slow.finish();
+  await vi.waitFor(() => expect(late.close).toHaveBeenCalledOnce());
+  expect(boot.map.install_pack).not.toHaveBeenCalled();
+});
+
+it('gives back the pictures of a pack the renderer refuses', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const bad = pictured(), boot = activation(async () => bad.files), surface = await boot.start();
+  boot.map.packs_wanted.mockReturnValue(['bad']);
+  boot.map.install_pack.mockImplementation(() => { throw 'Invalid pack'; });
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  surface.draw(frame(surface, land()));
+  expect(boot.map.install_pack).toHaveBeenCalledOnce();
+  expect(bad.close).toHaveBeenCalledOnce();
+  surface.dispose();
+});
+
+it('gives back the pictures of a pack with a file missing, the ones still on their way too', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const boot = activation(), slow = pending(), close = vi.fn();
+  vi.stubGlobal('createImageBitmap', async () => ({ close }));
+  vi.stubGlobal('fetch', async ({ pathname }: URL) => {
+    if (pathname.endsWith('late.webp')) await slow.wait;
+    if (pathname.endsWith('mesh.v')) return new Response(null, { status: 404 });
+    return new Response(pathname.endsWith('.json') ? JSON.stringify({ sha256: { 'paint.webp': '', 'mesh.v': '', 'late.webp': '' } }) : new Uint8Array(2));
+  });
+  boot.map.packs_wanted.mockReturnValue(['trees']);
+  const surface = await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, boot.lost, boot.owner.signal, { redraw: boot.redraw, runtime: { load: boot.load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  slow.finish();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(2));
   surface.dispose();
 });
 

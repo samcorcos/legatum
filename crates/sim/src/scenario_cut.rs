@@ -10,7 +10,10 @@
 //! The save is only read.
 
 use legatum_core::scenario::{Condition, Metric, Objective, ScoreTerm};
-use legatum_core::{AiDifficulty, CityId, Faction, GameState, PlayerId, UnitKind, resolve_turn};
+use legatum_core::{
+    AiDifficulty, CityId, Faction, GameState, Hex, PlayerId, UnitKind, resolve_turn,
+    rules::is_military,
+};
 use legatum_wasm::rusher::{Rusher, RusherWar};
 use legatum_wasm::scenario::{
     FORMAT, Predictions, ScenarioFile, ScorePrediction, VERSION, encode_state,
@@ -449,6 +452,140 @@ fn inspect(cli: &Cli) -> Result<(), String> {
     Ok(())
 }
 
+/// The nearest free tile where `owner`'s unit may stand under the current rules.
+fn legal_tile(state: &GameState, owner: PlayerId, kind: UnitKind, from: Hex) -> Option<Hex> {
+    (1..=6).flat_map(|r| from.ring(r)).find(|h| {
+        state.map.get(*h).is_some_and(|t| {
+            t.terrain.move_cost().is_some() && state.passage_allowed(owner, kind, t.owner)
+        }) && state
+            .city_at(*h)
+            .is_none_or(|c| state.same_team(c.owner, owner))
+            && !state.units_at(*h).any(|u| {
+                is_military(u.kind) == is_military(kind) || !state.same_team(u.owner, owner)
+            })
+    })
+}
+
+/// Bring a replayed state up to the current rules; returns what was edited.
+fn modernize(state: &mut GameState, seat: PlayerId) -> Vec<String> {
+    let mut edits = vec![];
+    state.setup.rule_experiments = Default::default();
+    for p in &mut state.setup.players {
+        p.is_human = false;
+        p.difficulty = AiDifficulty::Hard;
+    }
+    for p in &mut state.players {
+        p.is_human = false;
+    }
+    for u in state.units.values_mut().filter(|u| u.owner == seat) {
+        u.goto = None;
+        u.path.clear();
+        u.path_stop_on_block = false;
+        u.automation = None;
+        u.standing_order = None;
+        u.attack_target = None;
+        u.needs_orders = false;
+    }
+    // Units the current rules would not let stand where they are.
+    let misplaced: Vec<_> = state
+        .units
+        .values()
+        .filter(|u| {
+            !u.owner.is_barbarian()
+                && state
+                    .map
+                    .get(u.pos)
+                    .is_some_and(|t| !state.passage_allowed(u.owner, u.kind, t.owner))
+        })
+        .map(|u| (u.id, u.owner, u.kind, u.pos))
+        .collect();
+    for (id, owner, kind, pos) in misplaced {
+        match legal_tile(state, owner, kind, pos) {
+            Some(to) => {
+                let u = state.units.get_mut(&id).expect("unit");
+                u.pos = to;
+                u.goto = None;
+                u.path.clear();
+                edits.push(format!(
+                    "moved {} #{} of player {} from ({},{}) to ({},{}): it stood in foreign land at Peace, which the current rules forbid",
+                    legatum_core::data::unit_name(kind),
+                    id.0,
+                    owner.0,
+                    pos.q,
+                    pos.r,
+                    to.q,
+                    to.r
+                ));
+            }
+            None => {
+                state.units.remove(&id);
+                edits.push(format!(
+                    "removed {} #{} of player {} at ({},{}): it stood in foreign land at Peace with no legal tile nearby",
+                    legatum_core::data::unit_name(kind),
+                    id.0,
+                    owner.0,
+                    pos.q,
+                    pos.r
+                ));
+            }
+        }
+    }
+    legatum_core::visibility::update_explored(state);
+    edits
+}
+
+/// One line per living empire, printed after a cut.
+fn describe(state: &GameState, seat: PlayerId) -> Vec<String> {
+    let mut notes = vec![format!("turn {}", state.turn)];
+    for p in state.players.iter().filter(|p| p.alive) {
+        let cities: Vec<String> = state
+            .cities_of(p.id)
+            .map(|c| {
+                format!(
+                    "{} (id {}, pop {}, hp {}{})",
+                    c.name,
+                    c.id.0,
+                    c.population,
+                    c.hp,
+                    if legatum_core::data::has_building(
+                        &c.buildings,
+                        legatum_core::BuildingKind::Walls
+                    ) {
+                        ", walls"
+                    } else {
+                        ""
+                    }
+                )
+            })
+            .collect();
+        let mut units: std::collections::BTreeMap<&str, u32> = Default::default();
+        for u in state.units_of(p.id) {
+            *units
+                .entry(legatum_core::data::unit_name(u.kind))
+                .or_default() += 1;
+        }
+        let wars: Vec<u8> = state
+            .players
+            .iter()
+            .filter(|q| q.alive && q.id != p.id && state.at_war(p.id, q.id))
+            .map(|q| q.id.0)
+            .collect();
+        notes.push(format!(
+            "{}player {} {:?}: gold {}, techs {}, decadence {}%, wars {:?}; cities {}; units {:?}",
+            if p.id == seat { "SEAT " } else { "" },
+            p.id.0,
+            p.faction,
+            p.gold,
+            p.techs.len(),
+            p.decadence_percent,
+            wars,
+            cities.join(", "),
+            units
+        ));
+    }
+    notes
+}
+
 pub fn run(cli: &Cli) -> Result<(), String> {
     if cli.inspect {
         return inspect(cli);
@@ -490,23 +627,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         .ok_or(format!("the save has no turn {turn}"))?;
     let turn = state.turn;
     let seat = player_named(&state, &seat_name)?;
-    let mut edits = crate::war_build::modernize(&mut state, Some(seat), false);
-    // --state is an extracted old-engine position. For --save, inspect the recorded
-    // rules version; replay compatibility alone does not establish reveal semantics.
-    let old_save = if let Some(path) = &cli.save {
-        let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let outer: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-        outer["game"]
-            .as_str()
-            .and_then(|game| serde_json::from_str::<serde_json::Value>(game).ok())
-            .and_then(|game| game["save_version"].as_u64())
-            .is_some_and(|version| version < 25)
-    } else {
-        cli.state.is_some()
-    };
-    if old_save {
-        edits.extend(crate::scenario_reveal::migrate(&mut state));
-    }
+    let edits = modernize(&mut state, seat);
     let errors = legatum_core::scenario::validate_state(&state);
     if !errors.is_empty() {
         return Err(format!("illegal position: {}", errors.join("; ")));
@@ -612,7 +733,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
     text.push('\n');
     std::fs::write(&out, text).map_err(|e| e.to_string())?;
     println!("== {id} (revision {revision}) -> {}", out.display());
-    for line in crate::war_build::describe(&state, seat) {
+    for line in describe(&state, seat) {
         println!("{line}");
     }
     Ok(())

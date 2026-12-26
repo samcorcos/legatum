@@ -114,8 +114,8 @@ function members(view: PlayerView, plan: CombatPlan | undefined): Member[] {
   };
   for (const u of view.units) add(u);
   const living = new Set(view.units.map(u => u.id));
-  // Only a fight built from this seat's own events can add someone the view no longer lists.
-  if (plan?.seat === view.me) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d.t);
+  // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
+  if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d.t);
   return out;
 }
 
