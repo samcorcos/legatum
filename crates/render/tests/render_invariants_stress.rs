@@ -14,6 +14,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -23,7 +24,7 @@ use legatum_client::lens::yield_tiles;
 use legatum_client::marks::{OrderMark, StrengthMark, TagTone, TargetTag, UnitMark};
 use legatum_core::hex::Hex;
 use legatum_core::settlement::SiteBand;
-use legatum_core::types::{PlayerId, StandingOrder, Terrain, UnitId, UnitKind};
+use legatum_core::types::{Faction, PlayerId, StandingOrder, TeamId, Terrain, UnitId, UnitKind};
 use legatum_core::view::PlayerView;
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
@@ -239,14 +240,16 @@ fn hash_pixmap(pm: &tiny_skia::Pixmap) -> u64 {
 }
 
 /// A realistic dense late-game view built from `p892-sea-rect-t141-air`:
-/// empires across all eras, dozens of cities (walled, Constantinople, hurt, exposed, razing,
-/// fogged), 160+ units with multi-unit stacks, embarked, fortified, promoted, barbarian, and
-/// aircraft wings.
+/// multi-era empires (8 players in this save), dozens of cities (walled, Constantinople, hurt,
+/// exposed, razing, fogged), 160+ units with multi-unit stacks, embarked, fortified, promoted,
+/// barbarian, and aircraft wings. Used directly by `benchmark_dense_lategame_hot_paths` to keep
+/// baseline hashes stable; see [`all_eras_dense_view`] for guaranteed visible cities across all
+/// nine eras (`1..=9`).
 fn dense_lategame_view() -> PlayerView {
     let mut v = common::view("p892-sea-rect-t141-air");
     let (w, h) = (v.width, v.height);
 
-    // Spread player eras across all 9 eras (1..=9).
+    // Assign distinct eras 1..=N across the save's players (8 in this fixture).
     for (i, p) in v.players.iter_mut().enumerate() {
         p.era = ((i % 9) + 1) as u8;
     }
@@ -380,6 +383,93 @@ fn dense_lategame_view() -> PlayerView {
             u.hp = 80;
             v.units.push(u);
         }
+    }
+
+    v
+}
+
+/// Extends [`dense_lategame_view`] with a 9th empire in Era 9 and ensures every era `1..=9` owns
+/// at least one visible city on an explored, visible tile so all 9 city-art eras are rendered.
+fn all_eras_dense_view() -> PlayerView {
+    let mut v = dense_lategame_view();
+    if v.players.len() < 9
+        && let Some(mut extra) = v.players.last().cloned()
+    {
+        let next_id = v.players.iter().map(|p| p.id.0).max().unwrap_or(0) + 1;
+        let next_team = v.players.iter().map(|p| p.team.0).max().unwrap_or(0) + 1;
+        let used: Vec<Faction> = v.players.iter().map(|p| p.faction).collect();
+        let free_faction = Faction::ALL
+            .iter()
+            .copied()
+            .find(|f| !used.contains(f))
+            .unwrap_or(extra.faction);
+        extra.id = PlayerId(next_id);
+        extra.team = TeamId(next_team);
+        extra.name = "Era Nine Empire".into();
+        extra.faction = free_faction;
+        extra.alive = true;
+        extra.era = 9;
+        v.players.push(extra);
+        if !v.diplomacy.met.is_empty() && !v.diplomacy.met.contains(&TeamId(next_team)) {
+            v.diplomacy.met.push(TeamId(next_team));
+        }
+    }
+    for (i, p) in v.players.iter_mut().enumerate() {
+        p.era = ((i % 9) + 1) as u8;
+    }
+
+    let era_players: Vec<(u8, PlayerId)> = (1u8..=9)
+        .map(|era| {
+            let pid = v
+                .players
+                .iter()
+                .find(|p| p.era == era)
+                .expect("player for every era 1..=9")
+                .id;
+            (era, pid)
+        })
+        .collect();
+    for (era, pid) in era_players {
+        if v.cities.iter().any(|c| c.visible && c.owner == pid) {
+            continue;
+        }
+        if let Some(c) = v.cities.iter_mut().find(|c| c.owner == pid) {
+            c.visible = true;
+        } else {
+            // Reassign a non-me city from an owner that already has at least 2 visible cities so
+            // no other era loses its visible city.
+            let candidate_idx = v.cities.iter().enumerate().rev().find_map(|(idx, c)| {
+                if c.owner == v.me || c.owner == pid {
+                    return None;
+                }
+                let vis_count = v
+                    .cities
+                    .iter()
+                    .filter(|other| other.visible && other.owner == c.owner)
+                    .count();
+                (vis_count >= 2).then_some(idx)
+            });
+            let idx = candidate_idx.expect("donor city for missing era");
+            let c = &mut v.cities[idx];
+            c.owner = pid;
+            c.visible = true;
+            c.detail = None;
+            c.name = format!("Era {era} Citadel");
+        }
+    }
+
+    let w = v.width;
+    let visible_city_hexes: Vec<Hex> = v
+        .cities
+        .iter()
+        .filter(|c| c.visible)
+        .map(|c| c.pos)
+        .collect();
+    for hex in visible_city_hexes {
+        let (col, row) = hex.to_offset();
+        let tile = &mut v.tiles[(row * w + col) as usize];
+        tile.explored = true;
+        tile.visible = true;
     }
 
     v
@@ -881,7 +971,26 @@ fn overlay_all_lenses_marks_and_extreme_zoom_invariants() {
 #[test]
 fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
     let art = common::art();
-    let dense = dense_lategame_view();
+    let dense = all_eras_dense_view();
+    // Explicitly assert that visible cities span every single era (1..=9).
+    let visible_city_eras: BTreeSet<u8> = dense
+        .cities
+        .iter()
+        .filter(|c| c.visible)
+        .filter_map(|c| {
+            dense
+                .players
+                .iter()
+                .find(|p| p.id == c.owner)
+                .map(|p| p.era)
+        })
+        .collect();
+    assert_eq!(
+        visible_city_eras,
+        (1u8..=9).collect(),
+        "visible cities must cover all 9 eras (1..=9)"
+    );
+
     let marks = full_marks(&dense);
     let focus = Focus::of_marks(&marks);
     let city_center = geom::hex_center(dense.cities[0].pos);
@@ -978,6 +1087,41 @@ fn dense_lategame_fog_unmet_all_eras_and_combat_fx_invariants() {
                             p.rect
                         );
                     }
+                }
+            }
+        }
+
+        // Render chunks & pieces directly centered on a visible city of every era (1..=9) so
+        // every era's city art and banners are exercised and verified finite.
+        if name == "dense" {
+            for era in 1u8..=9 {
+                let city = view
+                    .cities
+                    .iter()
+                    .find(|c| {
+                        c.visible && view.players.iter().any(|p| p.id == c.owner && p.era == era)
+                    })
+                    .unwrap_or_else(|| panic!("missing visible city for era {era}"));
+                let pos = geom::hex_center(city.pos);
+                for zoom in [0.9_f32, 2.4_f32] {
+                    let cam = Camera { center: pos, zoom };
+                    let ctx = format!("era {era} city '{}' zoom={zoom}", city.name);
+                    let painted = chunks.visible(&cam, 1000.0, 600.0);
+                    assert!(
+                        !painted.is_empty(),
+                        "{ctx}: expected painted terrain chunks"
+                    );
+                    for (i, p) in painted.iter().enumerate() {
+                        assert!(
+                            p.rect.iter().all(|v| v.is_finite()),
+                            "{ctx}: non-finite chunk[{i}].rect = {:?}",
+                            p.rect
+                        );
+                    }
+                    let (q, t) = pieces.visible_layers(&cam, 1000.0, 600.0);
+                    assert!(!q.is_empty(), "{ctx}: expected rendered city piece quads");
+                    assert_finite_quads(&q, &ctx);
+                    assert_finite_quads(&t, &format!("{ctx} tags"));
                 }
             }
         }
@@ -1183,6 +1327,290 @@ fn campaign_arrow_unclipped_both_directions_at_max_zoom() {
             has_opaque_in_col(&q.pixels, pw - 2),
             "{name}: missing painted pixels at right end"
         );
+    }
+}
+
+/// Regression (Review 8090230322, Finding 1): oversized campaign arrows whose padded canvas exceeds
+/// `Pen`'s area or side limit (including when only padding pushes it over the limit) must paint in
+/// bounded sections without clipping either endpoint in either direction.
+#[test]
+fn campaign_arrow_oversized_tiled_matches_endpoints_all_reproducers() {
+    let dpr = 2.0_f64;
+
+    let has_opaque_in_col = |pm: &tiny_skia::Pixmap, x: u32| -> bool {
+        let w = pm.width() as usize;
+        let x = x as usize;
+        (0..pm.height() as usize).any(|y| pm.data()[4 * (y * w + x) + 3] != 0)
+    };
+    let has_opaque_in_row = |pm: &tiny_skia::Pixmap, y: u32| -> bool {
+        let w = pm.width() as usize;
+        let row = &pm.data()[4 * y as usize * w..4 * (y as usize + 1) * w];
+        row.as_chunks::<4>().0.iter().any(|p| p[3] != 0)
+    };
+
+    // All three reproducers from review 8090230322, checked in BOTH forward and reverse directions:
+    // 1. Padding-only area overflow: (2,1) -> (33,37) at zoom 4.25 (master 8121x8167, end (2072.36, 1981.53))
+    // 2. Area overflow: (1,1) -> (46,30) at zoom 4.78 (master 13116x7438, end x=2847.71)
+    // 3. Side-limit overflow: (2,2) -> (58,2) at zoom 4.8 (master 16571x152)
+    struct Case {
+        name: &'static str,
+        from: (i32, i32),
+        to: (i32, i32),
+        zoom: f32,
+        expect_size: (u32, u32),
+        expect_max_x: Option<f32>,
+        expect_max_y: Option<f32>,
+    }
+
+    let cases = [
+        Case {
+            name: "padding-only overflow forward (2,1)->(33,37) @ 4.25",
+            from: (2, 1),
+            to: (33, 37),
+            zoom: 4.25,
+            expect_size: (8121, 8167),
+            expect_max_x: Some(2072.36),
+            expect_max_y: Some(1981.53),
+        },
+        Case {
+            name: "padding-only overflow reverse (33,37)->(2,1) @ 4.25",
+            from: (33, 37),
+            to: (2, 1),
+            zoom: 4.25,
+            expect_size: (8121, 8167),
+            expect_max_x: None,
+            expect_max_y: None,
+        },
+        Case {
+            name: "area overflow forward (1,1)->(46,30) @ 4.78",
+            from: (1, 1),
+            to: (46, 30),
+            zoom: 4.78,
+            expect_size: (13116, 7438),
+            expect_max_x: Some(2847.71),
+            expect_max_y: None,
+        },
+        Case {
+            name: "area overflow reverse (46,30)->(1,1) @ 4.78",
+            from: (46, 30),
+            to: (1, 1),
+            zoom: 4.78,
+            expect_size: (13116, 7438),
+            expect_max_x: None,
+            expect_max_y: None,
+        },
+        Case {
+            name: "side limit overflow forward (2,2)->(58,2) @ 4.8",
+            from: (2, 2),
+            to: (58, 2),
+            zoom: 4.8,
+            expect_size: (16571, 152),
+            expect_max_x: None,
+            expect_max_y: None,
+        },
+        Case {
+            name: "side limit overflow reverse (58,2)->(2,2) @ 4.8",
+            from: (58, 2),
+            to: (2, 2),
+            zoom: 4.8,
+            expect_size: (16571, 152),
+            expect_max_x: None,
+            expect_max_y: None,
+        },
+    ];
+
+    for c in &cases {
+        let from_hex = Hex::from_offset(c.from.0, c.from.1);
+        let to_hex = Hex::from_offset(c.to.0, c.to.1);
+        let arrow = CampaignArrow {
+            from: vec![from_hex],
+            to: to_hex,
+            label: "March".into(),
+            tag: "Marching".into(),
+        };
+        let mut ov = Overlay::new(None, dpr);
+        ov.set(Marks {
+            campaign_arrows: vec![arrow.clone()],
+            ..Marks::default()
+        });
+        let (_m, quads) = ov.build(c.zoom);
+        assert!(
+            quads.len() > 1,
+            "{}: expected bounded tiled quads, got {}",
+            c.name,
+            quads.len()
+        );
+        assert_finite_quads(&quads, c.name);
+
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut left_idx = 0usize;
+        let mut right_idx = 0usize;
+        let mut top_idx = 0usize;
+        let mut bottom_idx = 0usize;
+
+        for (i, q) in quads.iter().enumerate() {
+            // Every emitted tile must stay strictly bounded well within GPU/Pen limits.
+            assert!(
+                q.pixels.width() <= 2050 && q.pixels.height() <= 2050,
+                "{}: tile[{i}] exceeded bounded tile size ({}x{})",
+                c.name,
+                q.pixels.width(),
+                q.pixels.height()
+            );
+            if q.rect[0] < min_x {
+                min_x = q.rect[0];
+                left_idx = i;
+            }
+            if q.rect[1] < min_y {
+                min_y = q.rect[1];
+                top_idx = i;
+            }
+            if q.rect[2] > max_x {
+                max_x = q.rect[2];
+                right_idx = i;
+            }
+            if q.rect[3] > max_y {
+                max_y = q.rect[3];
+                bottom_idx = i;
+            }
+        }
+
+        // Verify no two tile interiors overlap in world space.
+        let px_world = 1.0 / c.zoom;
+        for i in 0..quads.len() {
+            let a = [
+                quads[i].rect[0] + px_world,
+                quads[i].rect[1] + px_world,
+                quads[i].rect[2] - px_world,
+                quads[i].rect[3] - px_world,
+            ];
+            for (j, qb) in quads.iter().enumerate().skip(i + 1) {
+                let b = [
+                    qb.rect[0] + px_world,
+                    qb.rect[1] + px_world,
+                    qb.rect[2] - px_world,
+                    qb.rect[3] - px_world,
+                ];
+                let overlap_x = a[0] < b[2] - 0.1 * px_world && a[2] > b[0] + 0.1 * px_world;
+                let overlap_y = a[1] < b[3] - 0.1 * px_world && a[3] > b[1] + 0.1 * px_world;
+                assert!(
+                    !(overlap_x && overlap_y),
+                    "{}: tile[{i}] interior {a:?} overlaps tile[{j}] interior {b:?}",
+                    c.name
+                );
+            }
+        }
+
+        // Check exact stitched dimensions against unclipped origin/master sprite dimensions.
+        let stitched_w = ((max_x - min_x) * c.zoom).round() as u32;
+        let stitched_h = ((max_y - min_y) * c.zoom).round() as u32;
+        assert!(
+            stitched_w.abs_diff(c.expect_size.0) <= 1 && stitched_h.abs_diff(c.expect_size.1) <= 1,
+            "{}: stitched size {stitched_w}x{stitched_h} missed expected {}x{}",
+            c.name,
+            c.expect_size.0,
+            c.expect_size.1
+        );
+
+        // Verify both endpoints are covered in world space (army start a and city tip b).
+        let army = geom::hex_center(from_hex);
+        let city = geom::hex_center(to_hex);
+        let dx = (city[0] - army[0]) as f64;
+        let dy = (city[1] - army[1]) as f64;
+        let len = dx.hypot(dy);
+        let (ux, uy) = (dx / len, dy / len);
+        let start_pt = [
+            army[0] + (ux * geom::HEX_SIZE as f64 * 0.45) as f32,
+            army[1] + (uy * geom::HEX_SIZE as f64 * 0.45) as f32,
+        ];
+        let tip_pt = [
+            city[0] - (ux * geom::HEX_SIZE as f64 * 0.7) as f32,
+            city[1] - (uy * geom::HEX_SIZE as f64 * 0.7) as f32,
+        ];
+        for (label, pt) in [("start", start_pt), ("tip", tip_pt)] {
+            assert!(
+                pt[0] >= min_x && pt[0] <= max_x && pt[1] >= min_y && pt[1] <= max_y,
+                "{}: {label} endpoint {pt:?} fell outside stitched bounds [{min_x}, {min_y}, {max_x}, {max_y}]",
+                c.name
+            );
+        }
+        if let Some(ex) = c.expect_max_x {
+            assert!(
+                (max_x - ex).abs() < 0.25,
+                "{}: max_x {max_x:.2} missed expected {ex:.2}",
+                c.name
+            );
+        }
+        if let Some(ey) = c.expect_max_y {
+            assert!(
+                (max_y - ey).abs() < 0.25,
+                "{}: max_y {max_y:.2} missed expected {ey:.2}",
+                c.name
+            );
+        }
+
+        // Verify actual non-zero painted pixels at all four outer edges of the stitched bounds.
+        assert!(
+            has_opaque_in_col(&quads[left_idx].pixels, 1),
+            "{}: missing painted pixels at leftmost edge",
+            c.name
+        );
+        assert!(
+            has_opaque_in_col(
+                &quads[right_idx].pixels,
+                quads[right_idx].pixels.width() - 2
+            ),
+            "{}: missing painted pixels at rightmost edge",
+            c.name
+        );
+        assert!(
+            has_opaque_in_row(&quads[top_idx].pixels, 1),
+            "{}: missing painted pixels at topmost edge",
+            c.name
+        );
+        assert!(
+            has_opaque_in_row(
+                &quads[bottom_idx].pixels,
+                quads[bottom_idx].pixels.height() - 2
+            ),
+            "{}: missing painted pixels at bottommost edge",
+            c.name
+        );
+
+        // Hover-only mark update reuses every cached tile pixmap; clearing evicts every tile.
+        ov.set(Marks {
+            campaign_arrows: vec![arrow],
+            hover: Some(HoverMark {
+                hex: Hex::from_offset(5, 5),
+                select: None,
+            }),
+            ..Marks::default()
+        });
+        let (_m2, quads2) = ov.build(c.zoom);
+        assert_eq!(quads.len(), quads2.len());
+        for (a, b) in quads.iter().zip(&quads2) {
+            assert!(
+                Arc::ptr_eq(&a.pixels, &b.pixels),
+                "{}: hover update should reuse cached tiled arrow pixmap",
+                c.name
+            );
+        }
+        let weaks: Vec<_> = quads.iter().map(|q| Arc::downgrade(&q.pixels)).collect();
+        drop(quads);
+        drop(quads2);
+        ov.set(Marks::default());
+        let (_m3, quads3) = ov.build(c.zoom);
+        assert!(quads3.is_empty());
+        for (i, w) in weaks.iter().enumerate() {
+            assert!(
+                w.upgrade().is_none(),
+                "{}: tile[{i}] leaked after clearing marks",
+                c.name
+            );
+        }
     }
 }
 
