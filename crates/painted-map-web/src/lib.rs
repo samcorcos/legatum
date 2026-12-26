@@ -13,11 +13,12 @@ mod wasm {
     use std::sync::Arc;
 
     use legatum_render::terrain::TerrainArt;
-    use legatum_render::{Chunks, MapRenderer, Pieces, build_with, files, work};
+    use legatum_render::{Chunks, MapRenderer, Mesh, Pieces, build_with, files, work};
     use wasm_bindgen::prelude::*;
 
     use crate::state::{
-        MapSession, PieceUpdate, clamp_surface_size, format_banners, validate_camera, validate_dpr,
+        MapSession, PieceUpdate, format_banners, validate_camera, validate_dpr,
+        validate_surface_size,
     };
 
     /// The folder the art is offered under (`app/src/rustmap/art.ts`).
@@ -109,7 +110,8 @@ mod wasm {
                 let _ = lost.call1(&JsValue::NULL, &why.into());
             });
             let (width, height) =
-                clamp_surface_size(raw_w, raw_h, device.limits().max_texture_dimension_2d);
+                validate_surface_size(raw_w, raw_h, device.limits().max_texture_dimension_2d)
+                    .map_err(js)?;
             let caps = surface.get_capabilities(&adapter);
             // Blend in gamma space, as a browser canvas does (legatum_render::gpu): a plain, non-sRGB target.
             let format = caps
@@ -165,6 +167,14 @@ mod wasm {
             self.renderer.set_mesh(&self.device, &mesh);
             if update.reset_land {
                 self.land = None;
+                let empty = Mesh::default();
+                self.renderer.set_chunks(&self.device, &self.queue, &[]);
+                self.renderer.set_sprites(&self.device, &self.queue, &[]);
+                self.renderer
+                    .set_overlay(&self.device, &self.queue, &empty, &[]);
+                self.renderer.set_top_mesh(&self.device, &empty);
+                self.renderer
+                    .set_top_sprites(&self.device, &self.queue, &[]);
             }
             match &mut self.land {
                 Some((chunks, pieces)) => {
@@ -236,15 +246,18 @@ mod wasm {
             }
         }
 
-        /// The canvas changed size (device px).
-        pub fn resize(&mut self, width: u32, height: u32) {
+        /// The canvas changed size (device px). Rejects zero or oversized surfaces explicitly
+        /// so the app falls back rather than silently distorting CSS-to-canvas picking.
+        pub fn resize(&mut self, width: u32, height: u32) -> Result<(), JsError> {
             let (w, h) =
-                clamp_surface_size(width, height, self.device.limits().max_texture_dimension_2d);
+                validate_surface_size(width, height, self.device.limits().max_texture_dimension_2d)
+                    .map_err(js)?;
             if (self.config.width, self.config.height) != (w, h) {
                 self.config.width = w;
                 self.config.height = h;
                 self.surface.configure(&self.device, &self.config);
             }
+            Ok(())
         }
 
         /// Draw one frame centred on world point (`x`, `y`) at `zoom` device px per world px. True once everything on

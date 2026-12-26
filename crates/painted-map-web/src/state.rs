@@ -42,8 +42,26 @@ pub const MAX_ZOOM: f32 = 24.0;
 pub const MAX_WORLD_COORD: f32 = 1_000_000.0;
 
 /// Maximum JSON byte sizes accepted across the FFI boundary.
-pub const MAX_VIEW_JSON_BYTES: usize = 32 * 1024 * 1024;
+/// 128 MiB accommodates worst-case 128x128 300-city late-game observer payloads (~37 MiB)
+/// with generous headroom while bounding memory against multi-GB DoS.
+pub const MAX_VIEW_JSON_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_SMALL_JSON_BYTES: usize = 4 * 1024 * 1024;
+
+/// Maximum axial coordinate magnitude (`|q|`, `|r|`) accepted across FFI (even before a view is loaded).
+/// Covers every tile on a 128x128 map (`q in -64..=127`, `r in 0..=127`) plus generous pointer-margin slack.
+pub const MAX_HEX_COORD: i32 = MAX_MAP_DIM * 2;
+/// Maximum character length for target tags and wing icons (prevents multi-thousand-px tag pixmaps).
+pub const MAX_TAG_CHARS: usize = 64;
+/// Maximum character length for city/unit display names.
+pub const MAX_LABEL_CHARS: usize = 128;
+/// Maximum target tags, path hexes, pending lines, route steps, campaign arrows, and aggregate
+/// dashed-line hex distance drawn in a single overlay rebuild.
+pub const MAX_TARGET_TAGS: usize = 256;
+pub const MAX_TOTAL_PATH_HEXES: usize = 4_096;
+pub const MAX_PENDING_LINES: usize = 512;
+pub const MAX_OVERLAY_DASH_HEXES: usize = 2_048;
+pub const MAX_ROUTE_STEPS: usize = 256;
+pub const MAX_CAMPAIGN_ARROWS: usize = 64;
 
 /// Maximum UI avoid-rectangles (page panels over the map) and coordinate magnitude.
 pub const MAX_AVOID_RECTS: usize = 256;
@@ -148,26 +166,56 @@ pub fn validate_dpr(dpr: f64) -> Result<f64, String> {
     Ok(dpr)
 }
 
-/// Clamp requested surface dimensions (device px) to `[1, cap]` per side and within [`MAX_SURFACE_PIXELS`],
-/// using 64-bit arithmetic so `w * h` can never overflow.
-pub fn clamp_surface_size(width: u32, height: u32, device_max_dim: u32) -> (u32, u32) {
+/// Validate requested surface dimensions (device px) against `[1, cap]` per side and
+/// [`MAX_SURFACE_PIXELS`], using 64-bit arithmetic so `w * h` can never overflow.
+/// Rejects zero or oversized surfaces explicitly instead of clamping width/height independently
+/// (which would distort CSS-to-canvas picking while the page keeps its original DPR).
+pub fn validate_surface_size(
+    width: u32,
+    height: u32,
+    device_max_dim: u32,
+) -> Result<(u32, u32), String> {
     let cap = device_max_dim.clamp(1, MAX_SURFACE_DIM);
-    let mut w = width.clamp(1, cap);
-    let mut h = height.clamp(1, cap);
-    let pixels = u64::from(w) * u64::from(h);
-    if pixels > MAX_SURFACE_PIXELS {
-        let scale = (MAX_SURFACE_PIXELS as f64 / pixels as f64).sqrt();
-        w = ((w as f64 * scale).floor() as u32).clamp(1, cap);
-        h = ((h as f64 * scale).floor() as u32).clamp(1, cap);
-        while u64::from(w) * u64::from(h) > MAX_SURFACE_PIXELS && (w > 1 || h > 1) {
-            if w >= h {
-                w -= 1;
-            } else {
-                h -= 1;
-            }
-        }
+    if width == 0 || height == 0 {
+        return Err(format!(
+            "invalid surface size {width}x{height}: dimensions must be non-zero"
+        ));
     }
-    (w, h)
+    if width > cap || height > cap {
+        return Err(format!(
+            "surface size {width}x{height} exceeds max texture dimension {cap}"
+        ));
+    }
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > MAX_SURFACE_PIXELS {
+        return Err(format!(
+            "surface size {width}x{height} ({pixels} px) exceeds {MAX_SURFACE_PIXELS}-pixel budget"
+        ));
+    }
+    Ok((width, height))
+}
+
+/// Whether `hex`'s axial coordinates lie within [`-MAX_HEX_COORD..=MAX_HEX_COORD`].
+pub fn is_bounded_hex(hex: Hex) -> bool {
+    (-MAX_HEX_COORD..=MAX_HEX_COORD).contains(&hex.q)
+        && (-MAX_HEX_COORD..=MAX_HEX_COORD).contains(&hex.r)
+}
+
+fn check_hex(hex: Hex, what: &str) -> Result<(), String> {
+    if !is_bounded_hex(hex) {
+        return Err(format!(
+            "{what} hex ({}, {}) exceeds +/-{MAX_HEX_COORD} coordinate bound",
+            hex.q, hex.r
+        ));
+    }
+    Ok(())
+}
+
+fn check_text(text: &str, max_chars: usize, what: &str) -> Result<(), String> {
+    if text.len() > max_chars * 4 || text.chars().count() > max_chars {
+        return Err(format!("{what} exceeds {max_chars}-char limit"));
+    }
+    Ok(())
 }
 
 /// Validate and clamp a camera passed to `draw(x, y, zoom)`.
@@ -228,6 +276,62 @@ pub fn validate_view(view: &PlayerView) -> Result<(), String> {
             return Err(format!("duplicate player id {}", p.id.0));
         }
     }
+    if view.units.len() > MAX_MAP_TILES {
+        return Err(format!(
+            "too many units: {} exceeds {MAX_MAP_TILES}",
+            view.units.len()
+        ));
+    }
+    if view.cities.len() > MAX_MAP_TILES {
+        return Err(format!(
+            "too many cities: {} exceeds {MAX_MAP_TILES}",
+            view.cities.len()
+        ));
+    }
+    if view.barbarian_camps.len() > MAX_MAP_TILES {
+        return Err(format!(
+            "too many barbarian camps: {} exceeds {MAX_MAP_TILES}",
+            view.barbarian_camps.len()
+        ));
+    }
+    if view.aircraft.len() > MAX_MAP_TILES {
+        return Err(format!(
+            "too many aircraft: {} exceeds {MAX_MAP_TILES}",
+            view.aircraft.len()
+        ));
+    }
+    for u in view.units.iter() {
+        if view.index(u.pos).is_none() {
+            return Err("unit position is outside map bounds".into());
+        }
+        if let Some(goto) = u.goto
+            && view.index(goto).is_none()
+        {
+            return Err("unit goto target is outside map bounds".into());
+        }
+        if u.path.len() > MAX_MAP_TILES {
+            return Err("unit path exceeds map tile limit".into());
+        }
+        for &h in &u.path {
+            if view.index(h).is_none() {
+                return Err("unit path step is outside map bounds".into());
+            }
+        }
+        if let Some(name) = &u.name {
+            check_text(name, MAX_LABEL_CHARS, "unit name")?;
+        }
+    }
+    for c in view.cities.iter() {
+        if view.index(c.pos).is_none() {
+            return Err("city position is outside map bounds".into());
+        }
+        check_text(&c.name, MAX_LABEL_CHARS, "city name")?;
+    }
+    for c in view.barbarian_camps.iter() {
+        if view.index(c.pos).is_none() {
+            return Err("barbarian camp position is outside map bounds".into());
+        }
+    }
     Ok(())
 }
 
@@ -245,6 +349,9 @@ pub fn parse_lens(json: &str) -> Result<Lens, String> {
             lens.settle.len()
         ));
     }
+    for s in &lens.settle {
+        check_hex(s.hex, "settle mark")?;
+    }
     Ok(lens)
 }
 
@@ -261,14 +368,59 @@ pub fn parse_turn(json: &str) -> Result<Turn, String> {
 }
 
 pub fn validate_turn(turn: &Turn) -> Result<(), String> {
+    if let Some(h) = turn.hover {
+        check_hex(h, "hover")?;
+    }
+    if let Some(h) = turn.drag {
+        check_hex(h, "drag")?;
+    }
+    if let Some(tap) = turn.tap {
+        check_hex(tap.target, "tap target")?;
+    }
+    if let Some(h) = turn.air.hover {
+        check_hex(h, "air hover")?;
+    }
     if turn.orders.len() > MAX_MAP_TILES {
         return Err("too many orders in turn payload".into());
     }
+    let mut total_path_hexes = 0usize;
     for order in &turn.orders {
-        if let Order::MoveUnitPath { path, .. } | Order::SetAutomation { path, .. } = order
-            && path.len() > MAX_MAP_TILES
-        {
-            return Err("order path exceeds map tile limit".into());
+        match order {
+            Order::MoveUnit { to, .. } => check_hex(*to, "order target")?,
+            Order::MoveUnitPath { to, path, .. } => {
+                check_hex(*to, "order target")?;
+                if path.len() > MAX_MAP_TILES {
+                    return Err("order path exceeds map tile limit".into());
+                }
+                total_path_hexes = total_path_hexes.saturating_add(path.len());
+                if total_path_hexes > MAX_TOTAL_PATH_HEXES {
+                    return Err("aggregate order path length exceeds limit".into());
+                }
+                for &h in path {
+                    check_hex(h, "order path step")?;
+                }
+            }
+            Order::SetAutomation { path, .. } => {
+                if path.len() > MAX_MAP_TILES {
+                    return Err("order path exceeds map tile limit".into());
+                }
+                total_path_hexes = total_path_hexes.saturating_add(path.len());
+                if total_path_hexes > MAX_TOTAL_PATH_HEXES {
+                    return Err("aggregate order path length exceeds limit".into());
+                }
+                for &h in path {
+                    check_hex(h, "automation path step")?;
+                }
+            }
+            Order::SetAutoFire {
+                target: Some(h), ..
+            } => check_hex(*h, "auto-fire target")?,
+            Order::BuyTile { tile, .. } => check_hex(*tile, "buy-tile target")?,
+            Order::RangedAttack { target, .. } => check_hex(*target, "ranged target")?,
+            Order::AirStrike { target, .. } => check_hex(*target, "air-strike target")?,
+            Order::AirRecon { target, .. } => check_hex(*target, "air-recon target")?,
+            Order::RenameUnit { name, .. } => check_text(name, MAX_LABEL_CHARS, "unit rename")?,
+            _ => {}
         }
     }
     if turn.errors.len() > MAX_MAP_TILES {
@@ -277,27 +429,64 @@ pub fn validate_turn(turn: &Turn) -> Result<(), String> {
     if turn.buys.len() > MAX_MAP_TILES {
         return Err("too many queued buys in turn payload".into());
     }
-    if turn.tags.len() > MAX_MAP_TILES {
+    for b in &turn.buys {
+        check_hex(b.tile, "queued buy tile")?;
+    }
+    if turn.tags.len() > MAX_TARGET_TAGS {
         return Err("too many target tags in turn payload".into());
+    }
+    for tag in &turn.tags {
+        check_hex(tag.hex, "target tag")?;
+        check_text(&tag.text, MAX_TAG_CHARS, "target tag text")?;
     }
     if turn.wings.len() > MAX_MAP_TILES {
         return Err("too many wing marks in turn payload".into());
     }
-    if let Some(improve) = &turn.improve
-        && (improve.candidates.len() > MAX_MAP_TILES
+    for (_, icon) in &turn.wings {
+        check_text(icon, MAX_TAG_CHARS, "wing icon")?;
+    }
+    if let Some(improve) = &turn.improve {
+        if improve.candidates.len() > MAX_MAP_TILES
             || improve.building.len() > MAX_MAP_TILES
-            || improve.sites.len() > MAX_MAP_TILES)
-    {
-        return Err("too many improve picker tiles in turn payload".into());
+            || improve.sites.len() > MAX_MAP_TILES
+        {
+            return Err("too many improve picker tiles in turn payload".into());
+        }
+        for &h in improve
+            .candidates
+            .iter()
+            .chain(&improve.building)
+            .chain(&improve.sites)
+        {
+            check_hex(h, "improve picker tile")?;
+        }
+        if let Some(h) = improve.hover {
+            check_hex(h, "improve hover")?;
+        }
+        if let Some(h) = improve.pick {
+            check_hex(h, "improve pick")?;
+        }
     }
     if let Some(place) = &turn.place {
         if place.candidates.len() > MAX_MAP_TILES {
             return Err("too many place candidates in turn payload".into());
         }
-        if let Some(prices) = &place.prices
-            && prices.len() > MAX_MAP_TILES
-        {
-            return Err("too many place price marks in turn payload".into());
+        for &h in &place.candidates {
+            check_hex(h, "place candidate")?;
+        }
+        if let Some(h) = place.hover {
+            check_hex(h, "place hover")?;
+        }
+        if let Some(prices) = &place.prices {
+            if prices.len() > MAX_MAP_TILES {
+                return Err("too many place price marks in turn payload".into());
+            }
+            for p in prices {
+                check_hex(p.tile, "place price tile")?;
+            }
+        }
+        if let Some(mark) = place.mark {
+            check_hex(mark.tile, "place confirm tile")?;
         }
     }
     Ok(())
@@ -384,13 +573,18 @@ impl MapSession {
     }
 
     /// Validate and install a new `PlayerView` JSON. Leaves prior state untouched on error.
+    /// On map-dimension or seat change, clears all prior turn, lens, and overlay state so nothing
+    /// from the previous seat can leak across transitions.
     pub fn show_view(&mut self, json: &str) -> Result<(ViewUpdate, Option<PieceUpdate>), String> {
         let view = parse_view(json)?;
         let reset_land = self.view.as_ref().is_some_and(|prev| {
             prev.width != view.width || prev.height != view.height || prev.me != view.me
         });
         if reset_land {
+            self.turn = Turn::default();
+            self.lens = Lens::default();
             self.top.clear();
+            self.overlay.set(Marks::default());
         }
         self.view = Some(view.clone());
         self.yield_tiles = None;
@@ -542,6 +736,85 @@ impl MapSession {
             && let Some(h) = &mut marks.hover
         {
             h.select = None;
+        }
+        // Bound every drawable endpoint to the loaded map and cap aggregate dashed/path work.
+        let on_map = |h: Hex| view.index(h).is_some();
+        let mut dash_hexes: usize = 0;
+        if let Some(route) = &mut marks.route {
+            if !on_map(route.from) || route.steps.is_empty() {
+                marks.route = None;
+            } else {
+                let mut prev = route.from;
+                let mut kept = Vec::with_capacity(route.steps.len().min(MAX_ROUTE_STEPS));
+                for step in route.steps.iter().take(MAX_ROUTE_STEPS) {
+                    if !on_map(step.hex) {
+                        break;
+                    }
+                    let seg = prev.distance(step.hex).max(1) as usize;
+                    if dash_hexes.saturating_add(seg) > MAX_OVERLAY_DASH_HEXES {
+                        break;
+                    }
+                    dash_hexes += seg;
+                    prev = step.hex;
+                    kept.push(*step);
+                }
+                if kept.is_empty() {
+                    marks.route = None;
+                } else {
+                    route.steps = kept;
+                }
+            }
+        }
+        let mut kept_pending = Vec::with_capacity(marks.pending.len().min(MAX_PENDING_LINES));
+        for line in marks.pending {
+            if kept_pending.len() >= MAX_PENDING_LINES {
+                break;
+            }
+            if !on_map(line.from) || !on_map(line.to) {
+                continue;
+            }
+            let dist = line.from.distance(line.to).max(1) as usize;
+            if dash_hexes.saturating_add(dist) > MAX_OVERLAY_DASH_HEXES {
+                continue;
+            }
+            dash_hexes += dist;
+            kept_pending.push(line);
+        }
+        marks.pending = kept_pending;
+        marks.shot = marks.shot.filter(|&h| on_map(h));
+        marks.selected = marks.selected.filter(|&h| on_map(h));
+        marks.reach.retain(|&h| on_map(h));
+        marks.reach_from = marks.reach_from.filter(|&h| on_map(h));
+        marks.air_targets.retain(|t| on_map(t.hex));
+        marks.air_targets.truncate(MAX_PENDING_LINES);
+        marks.settle.retain(|s| on_map(s.hex));
+        marks.tags.retain(|t| on_map(t.hex));
+        marks.tags.truncate(MAX_TARGET_TAGS);
+        marks.campaign_arrows.retain_mut(|c| {
+            if !on_map(c.to) {
+                return false;
+            }
+            c.from.retain(|&h| on_map(h));
+            !c.from.is_empty()
+        });
+        marks.campaign_arrows.truncate(MAX_CAMPAIGN_ARROWS);
+        if let Some(pickers) = &mut marks.pickers {
+            if let Some(improve) = &mut pickers.improve {
+                improve.candidates.retain(|&h| on_map(h));
+                improve.building.retain(|&h| on_map(h));
+                improve.sites.retain(|&h| on_map(h));
+                improve.hover = improve.hover.filter(|&h| on_map(h));
+                improve.pick = improve.pick.filter(|&h| on_map(h));
+            }
+            if let Some(place) = &mut pickers.place {
+                place.candidates.retain(|&h| on_map(h));
+                place.hover = place.hover.filter(|&h| on_map(h));
+                if let Some(prices) = &mut place.prices {
+                    prices.retain(|p| on_map(p.tile));
+                }
+                place.mark = place.mark.filter(|m| on_map(m.tile));
+            }
+            pickers.buys.retain(|b| on_map(b.tile));
         }
         let on_units = Focus::of_marks(&marks);
         self.overlay.set(marks);

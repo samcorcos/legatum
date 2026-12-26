@@ -4,7 +4,7 @@ pub mod guard;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm {
-    use legatum_render::Board;
+    use legatum_render::{Board, View};
     use std::collections::BTreeMap;
     use std::sync::Arc;
     use wasm_bindgen::prelude::*;
@@ -14,11 +14,13 @@ mod wasm {
         DrawDecision, PendingFrames, check_pack_budget, clamp_initial_surface,
         sanitize_aim_for_input, sanitize_aim_output, sanitize_ground_output, sanitize_pick_output,
         sanitize_pose_rows, sanitize_screen_point, sanitize_stand_output, sanitize_world_point,
-        validate_draw_frame, validate_ground_size, validate_pack_name, validate_packet_json,
-        validate_page, validate_shores, validate_tile_bytes, validate_view_params,
+        validate_draw_frame, validate_ground_size, validate_pack_manifest, validate_pack_name,
+        validate_pack_picture_size, validate_packet_json, validate_page, validate_shores,
+        validate_tile_bytes, validate_view_matrices, validate_view_params,
     };
 
-    /// RAII guard that closes every extracted `ImageBitmap` on normal return, error, or panic.
+    /// RAII guard that closes every extracted `ImageBitmap` on normal and error returns
+    /// (shipped WASM builds abort on panic).
     struct CloseBitmaps(BTreeMap<String, web_sys::ImageBitmap>);
 
     impl Drop for CloseBitmaps {
@@ -125,14 +127,19 @@ mod wasm {
         ) -> Result<Vec<f32>, JsValue> {
             validate_view_params(aim_x, aim_y, zoom, lean, turn, width, height)
                 .map_err(JsValue::from_str)?;
+            // Validate both the forward projection and its inverse (`back` uniform in `Board::draw`)
+            // on a candidate `View` BEFORE mutating `self.board`.
+            let candidate = View::new([aim_x, aim_y], zoom, lean, turn, [width, height])
+                .ok_or_else(|| JsValue::from_str("Invalid view"))?;
+            let mat = candidate.matrix();
+            let forward = mat.to_cols_array();
+            let back = mat.inverse().to_cols_array();
+            validate_view_matrices(&forward, &back).map_err(JsValue::from_str)?;
             let cols = self
                 .board
                 .set_view([aim_x, aim_y], zoom, lean, turn, [width, height])
                 .map(|m| m.to_cols_array().to_vec())
                 .ok_or_else(|| JsValue::from_str("Invalid view"))?;
-            if !cols.iter().all(|v| v.is_finite()) {
-                return Err("Invalid view".into());
-            }
             Ok(cols)
         }
 
@@ -327,6 +334,7 @@ mod wasm {
         pub fn install_pack(&mut self, name: &str, files: &js_sys::Object) -> Result<(), JsValue> {
             use js_sys::{Object, Reflect, Uint8Array};
             validate_pack_name(name).map_err(JsValue::from_str)?;
+            let device_max_dim = self.device.limits().max_texture_dimension_2d;
             let mut data = BTreeMap::new();
             let mut pictures = CloseBitmaps(BTreeMap::new());
             let mut total_bytes = 0usize;
@@ -337,9 +345,9 @@ mod wasm {
                     Ok(picture) => {
                         let w = picture.width();
                         let h = picture.height();
-                        if w == 0 || h == 0 {
+                        if let Err(msg) = validate_pack_picture_size(w, h, device_max_dim) {
                             picture.close();
-                            return Err("Invalid pack picture size".into());
+                            return Err(msg.into());
                         }
                         let approx_bytes =
                             usize::try_from(u64::from(w) * u64::from(h) * 4).unwrap_or(usize::MAX);
@@ -364,6 +372,12 @@ mod wasm {
                     }
                 }
             }
+            let manifest = data
+                .get("manifest.json")
+                .ok_or_else(|| JsValue::from_str("No manifest.json"))?;
+            let poses_len = data.get("poses.f32").map(Vec::len);
+            validate_pack_manifest(manifest, poses_len, device_max_dim)
+                .map_err(JsValue::from_str)?;
             let copy = |file: &str, size: [u32; 2], to: wgpu::TexelCopyTextureInfo| {
                 let picture = pictures.0.get(file).ok_or_else(|| format!("No {file}"))?;
                 if [picture.width(), picture.height()] != size {

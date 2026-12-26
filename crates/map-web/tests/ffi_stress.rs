@@ -2,14 +2,15 @@
 //! `legatum-map-web`.
 
 use legatum_map_web::guard::{
-    DrawDecision, GROUND_SIDE, MAX_MAP_TILES, MAX_PACK_BYTES, MAX_PACK_FILES, MAX_PACK_NAME_BYTES,
-    MAX_PACKET_JSON_BYTES, MAX_POSE_UNITS, MAX_SCREEN_COORD, MAX_SHORE_DIM, MAX_SURFACE_DIM,
-    MAX_SURFACE_PIXELS, MAX_VIEWPORT_CSS, MAX_WORLD_COORD, MAX_ZOOM, MIN_ZOOM, POSE_STRIDE,
-    PendingFrames, check_pack_budget, clamp_initial_surface, sanitize_aim_for_input,
-    sanitize_aim_output, sanitize_ground_output, sanitize_pick_output, sanitize_pose_rows,
-    sanitize_screen_point, sanitize_stand_output, sanitize_world_point, validate_draw_frame,
-    validate_ground_size, validate_pack_name, validate_packet_json, validate_page, validate_shores,
-    validate_tile_bytes, validate_view_params,
+    DrawDecision, GROUND_SIDE, MAX_MAP_TILES, MAX_PACK_BONES, MAX_PACK_BYTES, MAX_PACK_FILES,
+    MAX_PACK_NAME_BYTES, MAX_PACKET_JSON_BYTES, MAX_POSE_UNITS, MAX_SCREEN_COORD, MAX_SHORE_DIM,
+    MAX_SURFACE_DIM, MAX_SURFACE_PIXELS, MAX_VIEWPORT_CSS, MAX_WORLD_COORD, MAX_ZOOM,
+    MIN_SHORE_DIM, MIN_ZOOM, POSE_BYTES_PER_BONE, POSE_STRIDE, PendingFrames, check_pack_budget,
+    clamp_initial_surface, sanitize_aim_for_input, sanitize_aim_output, sanitize_ground_output,
+    sanitize_pick_output, sanitize_pose_rows, sanitize_screen_point, sanitize_stand_output,
+    sanitize_world_point, validate_draw_frame, validate_ground_size, validate_pack_manifest,
+    validate_pack_name, validate_pack_picture_size, validate_packet_json, validate_page,
+    validate_shores, validate_tile_bytes, validate_view_matrices, validate_view_params,
 };
 
 struct Rng(u64);
@@ -139,6 +140,44 @@ fn set_view_validation_blocks_matrix_overflow_and_nan() {
     assert!(
         validate_view_params(0.0, -MAX_WORLD_COORD * 2.0, 1.0, 50.0, 0.0, 800.0, 600.0).is_err()
     );
+
+    // Regression (Finding 5): singular view whose forward matrix is finite but whose inverse (`back`
+    // uniform in `Board::draw`) contains NaN/inf due to f32 near-plane precision loss.
+    assert!(
+        validate_view_params(1e6, 1e6, 1000.0, 20.0, 0.0, 1.0, 1.0).is_err(),
+        "singular view (1e6, 1e6, 1000, 20, 0, 1, 1) must be rejected"
+    );
+    assert!(validate_view_params(-1e6, 1e6, 1000.0, 20.0, 90.0, 1.0, 1.0).is_err());
+
+    // Matrix pair guard rejects any non-finite forward or inverse entry.
+    let id = [
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    assert!(validate_view_matrices(&id, &id).is_ok());
+    let mut bad_inv = id;
+    bad_inv[15] = f32::NAN;
+    assert!(validate_view_matrices(&id, &bad_inv).is_err());
+    bad_inv[15] = f32::INFINITY;
+    assert!(validate_view_matrices(&id, &bad_inv).is_err());
+
+    // Normal tabletop views across leans, turns, zooms, and viewport sizes stay accepted.
+    for lean in [20.0, 35.0, 50.0, 90.0] {
+        for turn in [0.0, 45.0, 180.0, 315.0] {
+            for (vw, vh) in [
+                (390.0, 844.0),
+                (1000.0, 600.0),
+                (1440.0, 900.0),
+                (3840.0, 2160.0),
+            ] {
+                for zoom in [0.12, 0.28, 0.8, 1.25, 2.4] {
+                    assert!(
+                        validate_view_params(900.0, 700.0, zoom, lean, turn, vw, vh).is_ok(),
+                        "rejected normal view zoom={zoom} lean={lean} turn={turn} size={vw}x{vh}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -162,6 +201,24 @@ fn shore_rectangle_validation_blocks_wasm32_overflow_wraparound() {
     assert!(validate_shores(&[16, 16], &[15, 0, 2, 1], 8).is_err());
     assert!(validate_shores(&[16, 16], &[0, 0, 4, 4], 60).is_err());
     assert!(validate_shores(&[16, 16], &[0, 0, 4, 4], 68).is_err());
+
+    // Regression (Finding 1): `Shores::texel`/`Shores::dry` requires bilinear sampling (>= 2 texels
+    // per axis), so 1x1, 1x8, and 8x1 full textures panic and must be rejected.
+    assert!(validate_shores(&[1, 1], &[0, 0, 1, 1], 4).is_err());
+    assert!(validate_shores(&[1, 8], &[0, 0, 1, 8], 32).is_err());
+    assert!(validate_shores(&[1, 8], &[0, 0, 1, 1], 4).is_err());
+    assert!(validate_shores(&[8, 1], &[0, 0, 8, 1], 32).is_err());
+    assert!(validate_shores(&[8, 1], &[0, 0, 1, 1], 4).is_err());
+
+    // 1x1 patches inside a >= 2x2 full texture remain valid.
+    assert_eq!(
+        validate_shores(&[2, 2], &[0, 0, 1, 1], 4).unwrap(),
+        ([2, 2], [0, 0, 1, 1])
+    );
+    assert_eq!(
+        validate_shores(&[2, 2], &[1, 1, 1, 1], 4).unwrap(),
+        ([2, 2], [1, 1, 1, 1])
+    );
 
     // Valid full and partial rectangles (including 8192x8192 without allocating).
     assert_eq!(
@@ -287,6 +344,84 @@ fn ground_page_packet_tile_and_pack_guards() {
     assert!(check_pack_budget(MAX_PACK_FILES, 0, 1).is_err());
     assert!(check_pack_budget(0, MAX_PACK_BYTES, 1).is_err());
     assert!(check_pack_budget(0, 10, usize::MAX).is_err());
+}
+
+#[test]
+fn pack_derived_texture_dimensions_are_validated_before_upload() {
+    // Regression (Finding 6): a 393,512-byte pack with 1 bone and 8,193 poses fits the byte budget
+    // but derives a 3x8193 Rgba32Float pose texture that exceeds WebGPU's 8192 limit.
+    let manifest_8193 = br#"{"format":1,"paint":{"size":[256,256]},"bones":1,"poses":8193}"#;
+    let poses_8193_bytes = 8193 * POSE_BYTES_PER_BONE; // 393,264 bytes
+    assert!(check_pack_budget(0, manifest_8193.len(), poses_8193_bytes).is_ok());
+    assert!(
+        validate_pack_manifest(manifest_8193, Some(poses_8193_bytes), 8192).is_err(),
+        "1-bone 8193-pose pack must be rejected before GPU upload"
+    );
+
+    // Boundary: 1 bone with 8,192 poses fits an 8192-limit device but is rejected on a 4096-limit device.
+    let manifest_8192 = br#"{"format":1,"paint":{"size":[256,256]},"bones":1,"poses":8192}"#;
+    let poses_8192_bytes = 8192 * POSE_BYTES_PER_BONE;
+    assert!(validate_pack_manifest(manifest_8192, Some(poses_8192_bytes), 8192).is_ok());
+    assert!(validate_pack_manifest(manifest_8192, Some(poses_8192_bytes), 4096).is_err());
+
+    // Derived pose texture width (`bones * 3`) also obeys device limit and MAX_PACK_BONES.
+    let manifest_128_bones = br#"{"format":1,"paint":{"size":[64,64]},"bones":128,"poses":1}"#;
+    assert!(
+        validate_pack_manifest(manifest_128_bones, Some(128 * POSE_BYTES_PER_BONE), 8192).is_ok()
+    );
+    assert!(
+        validate_pack_manifest(manifest_128_bones, Some(128 * POSE_BYTES_PER_BONE), 256).is_err()
+    );
+    let manifest_too_many_bones = format!(
+        r#"{{"format":1,"paint":{{"size":[64,64]}},"bones":{},"poses":1}}"#,
+        MAX_PACK_BONES + 1
+    );
+    assert!(
+        validate_pack_manifest(
+            manifest_too_many_bones.as_bytes(),
+            Some((MAX_PACK_BONES as usize + 1) * POSE_BYTES_PER_BONE),
+            8192
+        )
+        .is_err()
+    );
+
+    // Paint sheet dimensions obey device limit and pixel budget.
+    assert!(validate_pack_picture_size(2048, 2048, 8192).is_ok());
+    assert!(validate_pack_picture_size(0, 64, 8192).is_err());
+    assert!(validate_pack_picture_size(4096, 1024, 2048).is_err());
+    assert!(validate_pack_picture_size(8192, 8192, 8192).is_err());
+    assert!(
+        validate_pack_manifest(br#"{"format":1,"paint":{"size":[8192,8192]}}"#, None, 8192)
+            .is_err()
+    );
+
+    // Every shipped tabletop pack under assets/tabletop/ must pass validation cleanly.
+    let packs_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop");
+    let mut checked = 0usize;
+    for entry in std::fs::read_dir(&packs_dir).expect("read assets/tabletop") {
+        let dir = entry.expect("dir entry").path();
+        let manifest_path = dir.join("manifest.json");
+        if !manifest_path.is_file() {
+            continue;
+        }
+        let manifest = std::fs::read(&manifest_path).expect("read manifest.json");
+        let poses_path = dir.join("poses.f32");
+        let poses_len = poses_path.is_file().then(|| {
+            std::fs::metadata(&poses_path)
+                .expect("stat poses.f32")
+                .len() as usize
+        });
+        assert!(
+            validate_pack_manifest(&manifest, poses_len, 8192).is_ok(),
+            "shipped pack {:?} failed validation",
+            dir.file_name()
+        );
+        checked += 1;
+    }
+    assert!(
+        checked >= 80,
+        "expected at least 80 shipped tabletop packs, found {checked}"
+    );
 }
 
 #[test]
@@ -457,6 +592,7 @@ fn deterministic_adversarial_churn_stress() {
         if let Ok(([rsw, rsh], [rx, ry, rpw, rph])) =
             validate_shores(&[sw, sh], &[sx, sy, pw, ph], len)
         {
+            assert!(rsw >= MIN_SHORE_DIM && rsh >= MIN_SHORE_DIM);
             assert!(u64::from(rx) + u64::from(rpw) <= u64::from(rsw));
             assert!(u64::from(ry) + u64::from(rph) <= u64::from(rsh));
         }

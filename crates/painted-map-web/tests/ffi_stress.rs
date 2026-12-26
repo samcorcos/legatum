@@ -1,16 +1,18 @@
 //! Deterministic adversarial FFI, viewport, DPR, and memory-safety stress suite for
 //! `legatum-painted-map-web`.
 
-use legatum_core::game::new_game;
+use legatum_core::game::{blank_game, new_game, spawn_unit};
 use legatum_core::hex::Hex;
-use legatum_core::state::GameSetup;
-use legatum_core::types::{Faction, PlayerId};
-use legatum_core::view::{PlayerView, player_view};
+use legatum_core::rules::cities::found_city;
+use legatum_core::state::{GameSetup, Map};
+use legatum_core::types::{Faction, PlayerId, TechId, Terrain, UnitKind};
+use legatum_core::view::{PlayerView, observer_view_for, player_view};
 use legatum_painted_map_web::state::{
-    MAX_AVOID_RECTS, MAX_DPR, MAX_MAP_DIM, MAX_MAP_TILES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES,
-    MAX_SURFACE_DIM, MAX_SURFACE_PIXELS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR,
-    MIN_ZOOM, MapSession, clamp_surface_size, format_banners, parse_avoid, parse_lens, parse_turn,
-    parse_view, validate_camera, validate_dpr,
+    MAX_AVOID_RECTS, MAX_DPR, MAX_HEX_COORD, MAX_MAP_DIM, MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES,
+    MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES, MAX_SURFACE_DIM, MAX_SURFACE_PIXELS,
+    MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession,
+    format_banners, parse_avoid, parse_lens, parse_turn, parse_view, validate_camera, validate_dpr,
+    validate_surface_size,
 };
 use legatum_render::build_with;
 
@@ -81,7 +83,9 @@ fn dpr_validation_rejects_degenerate_and_extreme_values() {
 }
 
 #[test]
-fn surface_size_clamping_prevents_zero_overflow_and_oom() {
+fn surface_size_validation_rejects_zero_and_oversized_without_distorting_picking() {
+    // Regression (Finding 7): zero and oversized surfaces are rejected explicitly so the app's
+    // fallback handles them instead of clamping width/height independently and distorting picking.
     for (w, h, max_dim) in [
         (0, 0, 8192),
         (0, 600, 8192),
@@ -90,28 +94,19 @@ fn surface_size_clamping_prevents_zero_overflow_and_oom() {
         (u32::MAX, 1, 8192),
         (1, u32::MAX, 8192),
         (100_000, 100_000, 16384),
-        (8192, 8192, 16384),
-        (4096, 4096, 2048),
-        (100, 100, 0),
-        (u32::MAX, u32::MAX, u32::MAX),
+        (MAX_SURFACE_DIM + 1, 100, 16384),
+        (100, MAX_SURFACE_DIM + 1, 16384),
+        (8192, 8192, 16384), // 67M px exceeds MAX_SURFACE_PIXELS
+        (4096, 4096, 2048),  // exceeds device limit
+        (100, 100, 0),       // cap clamps to 1 -> 100x100 rejected
     ] {
-        let (cw, ch) = clamp_surface_size(w, h, max_dim);
-        let cap = max_dim.clamp(1, MAX_SURFACE_DIM);
         assert!(
-            (1..=cap).contains(&cw),
-            "w={w}, h={h}, max_dim={max_dim} -> ({cw}, {ch})"
-        );
-        assert!(
-            (1..=cap).contains(&ch),
-            "w={w}, h={h}, max_dim={max_dim} -> ({cw}, {ch})"
-        );
-        assert!(
-            u64::from(cw) * u64::from(ch) <= MAX_SURFACE_PIXELS,
-            "pixel budget exceeded for ({w}, {h}) -> ({cw}, {ch})"
+            validate_surface_size(w, h, max_dim).is_err(),
+            "expected ({w}, {h}, max_dim={max_dim}) to be rejected"
         );
     }
 
-    // Standard display resolutions up through 8K UHD are preserved untouched.
+    // Standard display resolutions up through 8K UHD pass untouched (exact 1:1 picking).
     for (w, h) in [
         (1000, 600),
         (1440, 900),
@@ -120,7 +115,8 @@ fn surface_size_clamping_prevents_zero_overflow_and_oom() {
         (5120, 2880),
         (7680, 4320),
     ] {
-        assert_eq!(clamp_surface_size(w, h, 8192), (w, h));
+        assert_eq!(validate_surface_size(w, h, 8192).unwrap(), (w, h));
+        assert!(u64::from(w) * u64::from(h) <= MAX_SURFACE_PIXELS);
     }
 }
 
@@ -313,12 +309,64 @@ fn show_view_requests_land_reset_on_dimension_or_seat_change() {
         .unwrap();
     assert!(u4.reset_land);
 
-    // Switching viewer seat on the same map size must also reset land.
+    // Switching viewer seat on the same map size must reset land AND clear ALL prior turn, lens,
+    // picker, and overlay state so nothing from seat 0 leaks into seat 1 (Finding 3 regression).
+    let seat0_unit = larger.units.first().map(|u| u.id.0).unwrap_or(1);
+    session
+        .set_turn(
+            &serde_json::json!({
+                "selected": {"kind": "unit", "id": seat0_unit},
+                "improve": {
+                    "candidates": [{"q": 1, "r": 1}],
+                    "hover": {"q": 1, "r": 1}
+                },
+                "tags": [{"hex": {"q": 1, "r": 1}, "text": "−40 ✕", "tone": "kill"}],
+                "wings": [[1, "strike"]]
+            })
+            .to_string(),
+        )
+        .unwrap();
+    session
+        .set_lens(
+            &serde_json::json!({
+                "yields": true,
+                "settle": [{"hex": {"q": 2, "r": 2}, "band": "Exceptional", "rank": 1}]
+            })
+            .to_string(),
+        )
+        .unwrap();
+    assert!(
+        session.picks_json().contains("\"q\":1"),
+        "expected seat 0 improve candidate in picks_json before switch"
+    );
+    assert!(!session.overlay.marks().settle.is_empty());
+
     let other_seat = sample_view(24, 16, 13, PlayerId(1));
-    let (u5, _) = session
+    let (u5, piece_update) = session
         .show_view(&serde_json::to_string(&other_seat).unwrap())
         .unwrap();
     assert!(u5.reset_land);
+    assert_eq!(
+        session.picks_json(),
+        "[]",
+        "seat 0 improve candidates must not leak into seat 1 picks_json"
+    );
+    assert!(
+        session.overlay.marks().settle.is_empty(),
+        "seat 0 Settle marks must not leak into seat 1"
+    );
+    assert!(!session.lens.yields);
+    assert!(session.lens.settle.is_empty());
+    assert!(session.turn.improve.is_none());
+    assert!(session.turn.orders.is_empty());
+    assert!(session.turn.selected.is_none());
+    assert!(session.turn.tags.is_empty());
+    assert!(session.turn.wings.is_empty());
+    let pu = piece_update.expect("piece update after show_view");
+    assert!(pu.focus.selected_unit.is_none());
+    assert!(pu.focus.selected_city.is_none());
+    assert!(pu.focus.tags.is_empty());
+    assert!(pu.wings.is_empty());
 }
 
 #[test]
@@ -414,25 +462,115 @@ fn avoid_turn_lens_and_tap_reject_hostile_and_oversized_payloads() {
     );
     assert!(parse_turn(&oversized_path).is_err());
 
-    // Hostile but bounded turn payloads (unknown IDs, OOB error indices, extreme Hex) must not panic.
+    // Regression (Finding 2): extreme hex coordinates in MoveUnit / orders / pickers / tags / lens
+    // must be rejected both post-view AND pre-view, never reaching marks.pending or dashes().
+    let real_unit = view.units.first().expect("view has at least one unit").id.0;
+    for bad_q in [i32::MAX, i32::MIN, 10_000, -10_000, MAX_HEX_COORD + 1] {
+        let bad_move = serde_json::json!({
+            "orders": [{"type": "MoveUnit", "unit": real_unit, "to": {"q": bad_q, "r": 0}}]
+        })
+        .to_string();
+        assert!(
+            session.set_turn(&bad_move).is_err(),
+            "MoveUnit with q={bad_q} must be rejected"
+        );
+        let mut pre_view = MapSession::new(None, 1.0).unwrap();
+        assert!(
+            pre_view.set_turn(&bad_move).is_err(),
+            "pre-view MoveUnit with q={bad_q} must be rejected"
+        );
+    }
+
+    // Regression (Finding 2): 1,024 'W' tag text must be rejected before painting a 13,042 px texture.
+    let huge_tag = "W".repeat(1024);
+    let huge_tag_turn = serde_json::json!({
+        "tags": [{"hex": {"q": 0, "r": 0}, "text": huge_tag, "tone": "hit"}]
+    })
+    .to_string();
+    assert!(session.set_turn(&huge_tag_turn).is_err());
+    let over_limit_tag = "W".repeat(MAX_TAG_CHARS + 1);
+    assert!(
+        parse_turn(
+            &serde_json::json!({
+                "tags": [{"hex": {"q": 0, "r": 0}, "text": over_limit_tag, "tone": "hit"}]
+            })
+            .to_string()
+        )
+        .is_err()
+    );
+    // Realistic tags within MAX_TAG_CHARS pass.
+    let valid_tag = "W".repeat(MAX_TAG_CHARS);
+    assert!(
+        parse_turn(
+            &serde_json::json!({
+                "tags": [{"hex": {"q": 0, "r": 0}, "text": valid_tag, "tone": "kill"}]
+            })
+            .to_string()
+        )
+        .is_ok()
+    );
+
+    // Pre-view turn with in-bound-but-off-map order target (q=200) is filtered out when a 16x12 view loads.
+    {
+        let mut pre = MapSession::new(None, 1.0).unwrap();
+        let pre_turn = serde_json::json!({
+            "orders": [{"type": "MoveUnit", "unit": real_unit, "to": {"q": 200, "r": 0}}]
+        })
+        .to_string();
+        pre.set_turn(&pre_turn).unwrap();
+        pre.show_view(&serde_json::to_string(&view).unwrap())
+            .unwrap();
+        assert!(
+            pre.overlay.marks().pending.is_empty(),
+            "off-map pre-view MoveUnit must not enter marks.pending"
+        );
+        let cam = validate_camera(0.0, 0.0, 1.0).unwrap();
+        if let Some((mesh, _)) = pre.overlay.frame(&cam) {
+            assert!(mesh.vertices.len() < 10_000);
+        }
+    }
+
+    // Hostile view with off-map unit goto or oversized city name is rejected by show_view.
+    {
+        let mut bad_goto = view.clone();
+        bad_goto.units[0].goto = Some(Hex::new(10_000, 0));
+        assert!(
+            session
+                .show_view(&serde_json::to_string(&bad_goto).unwrap())
+                .is_err()
+        );
+        if !view.cities.is_empty() {
+            let mut bad_city = view.clone();
+            bad_city.cities[0].name = "W".repeat(1024);
+            assert!(
+                session
+                    .show_view(&serde_json::to_string(&bad_city).unwrap())
+                    .is_err()
+            );
+        }
+    }
+
+    // Hostile but bounded turn payloads (unknown IDs, OOB error indices, bounded off-map Hex) must not panic
+    // and must filter off-map endpoints out of marks.
     let hostile_turn = serde_json::json!({
         "selected": {"kind": "unit", "id": 999_999},
-        "hover": {"q": i32::MAX, "r": i32::MIN},
-        "drag": {"q": i32::MIN, "r": i32::MAX},
+        "hover": {"q": MAX_HEX_COORD, "r": -MAX_HEX_COORD},
+        "drag": {"q": -MAX_HEX_COORD, "r": MAX_HEX_COORD},
         "errors": [0, 1, 999_999, usize::MAX],
         "improve": {
-            "candidates": [{"q": i32::MAX, "r": 0}],
-            "building": [{"q": 0, "r": i32::MIN}],
-            "sites": [{"q": -10000, "r": 10000}],
-            "hover": {"q": i32::MAX, "r": 0},
-            "pick": {"q": i32::MAX, "r": 0}
+            "candidates": [{"q": 200, "r": 0}],
+            "building": [{"q": 0, "r": -200}],
+            "sites": [{"q": -200, "r": 200}],
+            "hover": {"q": 200, "r": 0},
+            "pick": {"q": 200, "r": 0}
         },
-        "buys": [{"tile": {"q": 1000, "r": -1000}, "price": i32::MAX, "affordable": false}],
+        "buys": [{"tile": {"q": 200, "r": -200}, "price": i32::MAX, "affordable": false}],
         "tags": [{"hex": {"q": 0, "r": 0}, "text": "−99", "tone": "kill"}],
         "wings": [[999_999, "strike"]]
     })
     .to_string();
     session.set_turn(&hostile_turn).unwrap();
+    assert_eq!(session.picks_json(), "[]");
     let cam = validate_camera(0.0, 0.0, 1.0).unwrap();
     let _ = session.overlay.frame(&cam);
     let _ = session.overlay.top();
@@ -453,18 +591,127 @@ fn avoid_turn_lens_and_tap_reject_hostile_and_oversized_payloads() {
 }
 
 #[test]
+fn overlay_aggregate_dash_work_is_bounded_across_many_cross_map_orders() {
+    // Build a 128x128 map with 600 units all ordered across the entire map diagonal.
+    let mut setup = GameSetup::standard(2026, [Faction::Athens, Faction::Sparta]);
+    setup.players.truncate(2);
+    setup.width = 128;
+    setup.height = 128;
+    setup.barbarians = false;
+    let mut state = blank_game(&setup, Map::new(128, 128, Terrain::Grassland));
+    let mut orders = Vec::new();
+    let far_corner = Hex::from_offset(127, 127);
+    for i in 0..600i32 {
+        let pos = Hex::from_offset(i % 30, i / 30);
+        let id = spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, pos);
+        orders.push(serde_json::json!({
+            "type": "MoveUnit",
+            "unit": id.0,
+            "to": {"q": far_corner.q, "r": far_corner.r}
+        }));
+    }
+    let view = observer_view_for(&state, PlayerId(0));
+    let mut session = MapSession::new(None, 1.0).unwrap();
+    session
+        .show_view(&serde_json::to_string(&view).unwrap())
+        .unwrap();
+    session
+        .set_turn(&serde_json::json!({ "orders": orders }).to_string())
+        .unwrap();
+
+    let pending = &session.overlay.marks().pending;
+    assert!(pending.len() <= MAX_PENDING_LINES);
+    let total_hexes: usize = pending
+        .iter()
+        .map(|l| l.from.distance(l.to).max(1) as usize)
+        .sum();
+    assert!(
+        total_hexes <= MAX_OVERLAY_DASH_HEXES,
+        "aggregate dash hex distance {total_hexes} exceeded {MAX_OVERLAY_DASH_HEXES}"
+    );
+    let cam = validate_camera(0.0, 0.0, 1.0).unwrap();
+    if let Some((mesh, _)) = session.overlay.frame(&cam) {
+        assert!(
+            mesh.vertices.len() < 100_000,
+            "expected bounded overlay vertices, got {}",
+            mesh.vertices.len()
+        );
+    }
+}
+
+#[test]
+fn large_dense_observer_payload_above_32_mib_is_accepted() {
+    // Regression (Finding 4): a real 128x128 late-game observer_view_for with 300 cities and full
+    // production options exceeds the old 32 MiB cap (~37+ MiB) and must be accepted cleanly.
+    let mut setup = GameSetup::standard(2026, [Faction::Athens, Faction::Sparta]);
+    setup.players.truncate(2);
+    setup.width = 128;
+    setup.height = 128;
+    setup.barbarians = false;
+    let mut state = blank_game(&setup, Map::new(128, 128, Terrain::Grassland));
+    state.player_mut(PlayerId(0)).techs.extend(TechId::ALL);
+    state.player_mut(PlayerId(1)).techs.extend(TechId::ALL);
+    state.turn = 180;
+
+    let mut founded = 0usize;
+    'outer: for row in (2..126).step_by(6) {
+        for col in (2..126).step_by(6) {
+            if founded >= 300 {
+                break 'outer;
+            }
+            let owner = PlayerId((founded % 2) as u8);
+            let settler = spawn_unit(
+                &mut state,
+                owner,
+                UnitKind::Settler,
+                Hex::from_offset(col, row),
+            );
+            if found_city(&mut state, settler, &mut Vec::new()).is_ok() {
+                founded += 1;
+            }
+        }
+    }
+    assert_eq!(founded, 300, "expected 300 founded cities on 128x128 map");
+
+    let view = observer_view_for(&state, PlayerId(0));
+    assert_eq!(view.tiles.len(), 128 * 128);
+    assert!(
+        view.tiles.iter().all(|t| t.explored && t.terrain.is_some()),
+        "observer_view_for must mark every tile explored with terrain"
+    );
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(
+        json.len() > 32 * 1024 * 1024,
+        "expected 300-city late-game observer JSON > 32 MiB, got {} bytes",
+        json.len()
+    );
+    let parsed = parse_view(&json).expect("valid large observer payload must be accepted");
+    assert_eq!(parsed.cities.len(), 300);
+    assert_eq!(parsed.width, 128);
+    assert_eq!(parsed.height, 128);
+}
+
+#[test]
 fn deterministic_rapid_churn_and_dense_map_stress() {
     let mut rng = Rng(0x3310_cafe_beef_0001);
     let mut session = MapSession::new(None, 2.0).unwrap();
 
-    // Dense multi-player map view with full exploration so overlays, yields, and mesh builders work hard.
-    let mut dense = sample_view(36, 24, 2026, PlayerId(0));
-    for t in &mut dense.tiles {
-        if t.terrain.is_some() {
-            t.explored = true;
-            t.visible = true;
-        }
-    }
+    // Dense multi-player observer view with 100% explored tiles + terrain so overlays, yields, and
+    // mesh builders exercise the full map (Finding 4).
+    let mut setup = GameSetup::standard(2026, [Faction::Athens, Faction::Sparta]);
+    setup.players.truncate(2);
+    setup.width = 36;
+    setup.height = 24;
+    let dense_state = new_game(&setup);
+    let dense = observer_view_for(&dense_state, PlayerId(0));
+    assert_eq!(dense.tiles.len(), 36 * 24);
+    assert!(
+        dense
+            .tiles
+            .iter()
+            .all(|t| t.explored && t.terrain.is_some()),
+        "dense observer view must have 100% explored tiles with terrain"
+    );
     let dense_json = serde_json::to_string(&dense).unwrap();
     let small = sample_view(16, 12, 2027, PlayerId(1));
     let small_json = serde_json::to_string(&small).unwrap();
@@ -536,11 +783,13 @@ fn deterministic_rapid_churn_and_dense_map_stress() {
         .to_string();
         session.set_lens(&lens_json).unwrap();
 
-        // Churn viewport resize clamping and camera zoom/pan.
+        // Churn viewport resize validation and camera zoom/pan.
         let rw = (rng.next_u64() as u32) % 20_000;
         let rh = (rng.next_u64() as u32) % 20_000;
-        let (cw, ch) = clamp_surface_size(rw, rh, 8192);
-        assert!(u64::from(cw) * u64::from(ch) <= MAX_SURFACE_PIXELS);
+        if let Ok((cw, ch)) = validate_surface_size(rw, rh, 8192) {
+            assert_eq!((cw, ch), (rw, rh));
+            assert!(cw >= 1 && ch >= 1 && u64::from(cw) * u64::from(ch) <= MAX_SURFACE_PIXELS);
+        }
 
         let cx = rng.next_f32(-5000.0, 5000.0);
         let cy = rng.next_f32(-5000.0, 5000.0);
