@@ -289,6 +289,7 @@ struct UnitOrderPromotionTray: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
+        .padding(.top, 8)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()

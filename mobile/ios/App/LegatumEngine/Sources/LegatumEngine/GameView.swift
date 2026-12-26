@@ -8,6 +8,17 @@ struct GameView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     /// The Lens or world map sheet open over the map (NativeMapTools.swift).
     @State var mapTool: MapTool? = nil
+    /// The Undo notice whose timer has finished: `turnList.undo` stays set in the snapshot for the rest of the turn,
+    /// so tracking dismissal here lets the news strip wait while Undo is on screen and then appear once it hides.
+    @State private var undoGone: Int? = nil
+
+    /// Whether the Undo notice is currently visible over the map.
+    private func undoVisible(_ snapshot: Snapshot) -> Bool {
+        guard let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true else {
+            return false
+        }
+        return undoGone != undo.id
+    }
 
     /// A page covers the map: everything under it leaves VoiceOver's reach. (In parts, which the compiler checks fast.)
     private var pageOpen: Bool {
@@ -70,9 +81,9 @@ struct GameView: View {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
                         if bar.shown { bar.coversMap() }
                     }
-                    // After the turn's summary: both at once, with the supply coins and an alarm, push a small screen's
-                    // top bar and turn button off it.
-                    if let strip = game.strip, game.summary.isEmpty, !pageOpen, !game.fighting {
+                    // After the turn's summary and any visible Undo notice: stacking them with the supply coins and an
+                    // alarm pushes a small screen's top bar and turn button off it, or overlaps the Undo line.
+                    if let strip = game.strip, game.summary.isEmpty, !undoVisible(snapshot), !pageOpen, !game.fighting {
                         MomentStrip(strip: strip, more: game.stripsMore, game: game)
                             .coversMap()
                             .transition(.opacity)
@@ -87,7 +98,7 @@ struct GameView: View {
                     }
                     if let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true {
                         // What the last order did, with Undo (NativeTurnList.swift).
-                        UndoNoticeLine(notice: undo, covered: pageOpen || game.guideOpen, game: game)
+                        UndoNoticeLine(notice: undo, covered: pageOpen || game.guideOpen, gone: $undoGone, game: game)
                     }
                     // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
                     // the lower third of the screen.
@@ -161,6 +172,7 @@ struct GameView: View {
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
         .onChange(of: pageOpen) { if $0 { mapTool = nil } }
+        .onChange(of: game.snapshot?.turnList?.undo?.id) { if $0 == nil { undoGone = nil } }
         .modifier(SettlesUnderPages(game: game, covers: [pageOpen, game.guideOpen, mapTool != nil]))
         .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
         .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }

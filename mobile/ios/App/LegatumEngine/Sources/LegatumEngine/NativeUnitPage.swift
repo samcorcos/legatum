@@ -325,10 +325,11 @@ struct UnitPageView: View {
     // MARK: Figures
 
     private var figures: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+        let five = page.tiles.count >= 5
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: five ? 4 : 6) {
                 ForEach(page.tiles, id: \.key) { tile in
-                    figure(tile)
+                    figure(tile, compact: five)
                 }
             }
             if let key = open, let tile = page.tiles.first(where: { $0.key == key }) {
@@ -344,30 +345,30 @@ struct UnitPageView: View {
         }
     }
 
-    private func figure(_ tile: UnitPageTile) -> some View {
+    private func figure(_ tile: UnitPageTile, compact: Bool) -> some View {
         let selected = open == tile.key
         return Button {
             Feel.select()
             open = selected ? nil : tile.key
         } label: {
             VStack(spacing: 2) {
-                // Five of these fit 288 pt with the icon: "100" beside it is 46 pt of a tile's 52.
+                // Five tiles fit 288 pt at 320 pt with inner padding so "+100" and "strength" stay clear of the box.
                 HStack(spacing: 2) {
-                    GameIcon(name: tile.icon, size: 14)
+                    GameIcon(name: tile.icon, size: compact ? 12 : 14)
                         .foregroundColor(Atlas.ink)
                     Text(tile.value)
-                        .font(Atlas.number(17))
+                        .font(Atlas.number(compact ? 15 : 17))
                         .foregroundColor(tile.bad ? Atlas.bad : Atlas.ink)
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.8)
                 }
-                // Five of these fit 288 pt at 12 pt ("strength" is the widest).
                 Text(tile.word)
                     .font(Atlas.body(12))
                     .foregroundColor(Atlas.muted)
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.8)
             }
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
             .overlay(

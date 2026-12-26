@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // This turn (#2731), as the web phone's (app/src/mobile/sheets/ThisTurnSheet.tsx), opened by the turn's number: what
 // still needs you, what is worth a look, and every order given with its ×. And the notice after an order, with Undo.
@@ -214,7 +217,20 @@ struct TurnListPageView: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        if snapshot.finished || ready {
+        if snapshot.finished {
+            filled("Back to the map") {
+                Feel.select()
+                game.closePage()
+            }
+        } else if ready {
+            // Outlined above the filled button at the bottom right, matching End turn anyway above Next.
+            Button { game.endTurn() } label: {
+                Text("Keep planning")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .buttonStyle(AtlasButtonStyle())
+            .disabled(game.busy || offline)
             filled("Back to the map") {
                 Feel.select()
                 game.closePage()
@@ -315,9 +331,11 @@ struct UndoNoticeLine: View {
     let notice: UndoNotice
     /// A page covers it: its time has not begun.
     let covered: Bool
+    /// The notice whose time is up, shared with `GameView` so the news strip waits while Undo is on screen.
+    @Binding var gone: Int?
     @ObservedObject var game: NativeGame
-    /// The notice whose time is up.
-    @State private var gone: Int?
+    /// The notice already spoken to VoiceOver.
+    @State private var announced: Int? = nil
 
     private struct Showing: Equatable {
         let id: Int
@@ -351,10 +369,19 @@ struct UndoNoticeLine: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        // A new notice starts its own 6 seconds, once the player can see it.
+        // A new notice starts its own 6 seconds once the player can see it (longer for VoiceOver).
         .task(id: Showing(id: notice.id, covered: covered)) {
-            guard !covered else { return }
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !covered, gone != notice.id else { return }
+            #if canImport(UIKit)
+            if announced != notice.id {
+                announced = notice.id
+                UIAccessibility.post(notification: .announcement, argument: "\(notice.text). Undo available.")
+            }
+            let seconds: UInt64 = UIAccessibility.isVoiceOverRunning ? 12 : 6
+            #else
+            let seconds: UInt64 = 6
+            #endif
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             if !Task.isCancelled { gone = notice.id }
         }
     }

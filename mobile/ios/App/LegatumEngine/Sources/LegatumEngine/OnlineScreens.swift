@@ -742,6 +742,7 @@ struct OnlineRoomPage: View {
                                 .disabled(room.needCode && code.isEmpty)
                         }
                         .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                         .frame(minHeight: 56)
                     }
                 }
@@ -855,22 +856,30 @@ struct OnlineSeatsPage: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(seat.me ? "You" : seat.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
                                 .lineLimit(2).minimumScaleFactor(0.8)
-                            Text("\(seat.people) · \(seat.status)").font(Atlas.body(13))
+                            Text(seat.people)
+                                .font(Atlas.body(13))
+                                .foregroundColor(Atlas.muted)
+                            Text(seat.status)
+                                .font(Atlas.body(13))
                                 .foregroundColor(seat.connected ? Atlas.muted : Atlas.accent)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: 8)
                         if seat.canRemove {
                             Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name, empire: seat.peopleAdjective) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .fixedSize()
                                 .accessibilityLabel("Remove \(seat.name)")
                         } else if seat.canOpen {
                             Button("Open seat") { game.onlineSeat(seat.seat, name: seat.name, remove: false) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .fixedSize()
                                 .accessibilityLabel("Open \(seat.name)’s seat")
                         }
                     }
                     .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
                     .frame(minHeight: 56)
                 }
             }

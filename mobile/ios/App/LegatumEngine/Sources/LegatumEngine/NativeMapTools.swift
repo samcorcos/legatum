@@ -219,7 +219,7 @@ struct SettleTrayKey: View {
 /// The five bands, each a swatch over its name.
 struct SettleScale: View {
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: 4) {
             ForEach(settleBands, id: \.name) { band in
                 VStack(alignment: .leading, spacing: 2) {
                     Rectangle()
@@ -230,8 +230,9 @@ struct SettleScale: View {
                         .font(Atlas.body(12))
                         .foregroundColor(Atlas.ink)
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.75)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -307,6 +308,7 @@ struct LensSheet: View {
             .padding(.trailing, 10)
             if lens.settle {
                 SettleScale()
+                    .padding(.trailing, 10)
                 if lens.best.isEmpty {
                     // Known Colonia sites are already ringed: the way on is to walk toward one, not to explore.
                     note(lens.coloniaKnown
@@ -355,6 +357,7 @@ struct LensSheet: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
+        .padding(.top, 6)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
@@ -366,6 +369,7 @@ struct LensSheet: View {
             .font(Atlas.body(13))
             .foregroundColor(Atlas.muted)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.trailing, 10)
     }
 }
 
