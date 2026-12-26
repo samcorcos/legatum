@@ -72,7 +72,7 @@ npx wrangler r2 bucket create legatum-games    # once
 npx wrangler deploy
 ```
 
-The URL is `https://games.playlegatum.com` (the `routes` entry in `wrangler.jsonc`; a fork changes it to a domain in its own Cloudflare account, or removes it and sets `"workers_dev": true` to get `https://legatum-games.<your-subdomain>.workers.dev`). The zone's rate-limiting rule covers it (`infra/relay/README.md`, "Edge rule"). Set it as the repository variable
+The primary URL is `https://archive.playlegatum.com` (`games.playlegatum.com` also stays attached in `wrangler.jsonc` as a legacy fallback for open tabs and cloud proxy allowlists, while `archive.*` avoids router/ISP SafeBrowse filters that block `games.*` subdomains; a fork changes the `routes` entries to a domain in its own Cloudflare account, or removes them and sets `"workers_dev": true` to get `https://legatum-games.<your-subdomain>.workers.dev`). Before switching uploads to `archive.playlegatum.com`, add `archive.playlegatum.com` to the existing zone rate-limiting rule and verify that all three hosts (`relay.playlegatum.com`, `archive.playlegatum.com`, `games.playlegatum.com`) are included (`infra/relay/README.md`, "Edge rule"). Set it as the repository variable
 `LEGATUM_GAMES_URL` (or the environment variable of the same name for `scripts/build-web.sh`): the web build
 then uploads games there and allows the page to connect to it. Without it the web build uploads nothing.
 

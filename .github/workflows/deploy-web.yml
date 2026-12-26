@@ -20,11 +20,15 @@ on:
       - 'crates/core/**'
       - 'crates/ai/**'
       - 'crates/wasm/**'
+      - 'crates/render/**'
+      - 'crates/map-web/**'
+      - 'assets/tabletop/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - '.nvmrc'
       - 'scripts/build-wasm.sh'
+      - 'scripts/build-map-web.sh'
       - 'scripts/build-web.sh'
       - 'tools/release/**'
       - 'docs/media/legatum-teaser.mp4'
@@ -39,6 +43,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # The optional 3D map (Settings > Map view). 0 takes it out of the site again.
+  LEGATUM_WEB_MAP: 1
   PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'legatum-game' }}
   # Optional: the public address for the link-preview tags, when it is not the one in app/package.json (`homepage`).
   LEGATUM_SITE_URL: ${{ vars.LEGATUM_SITE_URL }}

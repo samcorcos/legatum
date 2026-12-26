@@ -5,8 +5,13 @@
   "name": "legatum-games",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
-  // The public address. A custom domain puts the Worker behind the zone's rate-limiting rule (README "Edge rule").
-  "routes": [{ "pattern": "games.playlegatum.com", "custom_domain": true }],
+  // The public addresses. Custom domains put the Worker behind the zone's rate-limiting rule (README "Edge rule").
+  // archive.playlegatum.com is the primary origin (some router/ISP SafeBrowse filters block games.* subdomains);
+  // games.playlegatum.com stays attached for existing open tabs and older clients.
+  "routes": [
+    { "pattern": "archive.playlegatum.com", "custom_domain": true },
+    { "pattern": "games.playlegatum.com", "custom_domain": true }
+  ],
   // No workers.dev address: it would sit outside the edge rule, and no kept build calls it.
   "workers_dev": false,
   "r2_buckets": [{ "binding": "GAMES", "bucket_name": "legatum-games" }],

@@ -281,9 +281,9 @@ for (const scenario of ['generated', 'continued']) {
 }
 
 test.describe('optional Rust map surface', () => {
-  test.beforeEach(({ browserName }) => {
+  test.beforeEach(({ browserName }, { tags }) => {
     test.skip(!built, 'Requires a build with 3D');
-    test.skip(!gpu, 'Needs a real GPU');
+    test.skip(!gpu && !tags.includes('@no-gpu'), 'Needs a real GPU');
     test.skip(browserName !== 'chromium', 'Requires Chromium');
   });
 
@@ -350,7 +350,7 @@ test.describe('optional Rust map surface', () => {
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
 
-    test('neither Settings, the address nor a saved choice offers 3D', async ({ page, baseURL }) => {
+    test('neither Settings, the address nor a saved choice offers 3D', { tag: '@no-gpu' }, async ({ page, baseURL }) => {
       const { requests, errors } = await watch(page, baseURL!);
       await page.addInitScript(skipPeopleIntro);
       await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
@@ -521,7 +521,7 @@ test.describe('optional Rust map surface', () => {
 
   // Settings offers another try, and a browser may remember a failed import. So block each file of the 3D map in turn.
   for (const file of [...parts, undefined]) {
-    test((file?.replace(/-.*\./, '.') ?? 'no GPU') + ' failure restores the late game in 2D', async ({ page, baseURL }) => {
+    test((file?.replace(/-.*\./, '.') ?? 'no GPU') + ' failure restores the late game in 2D', { tag: file ? [] : '@no-gpu' }, async ({ page, baseURL }) => {
       const { requests, errors } = await watch(page, baseURL!);
       const warnings: string[] = [];
       page.on('console', m => { if (m.text().startsWith('3D map: back to 2D.')) warnings.push(m.type()); });
