@@ -141,15 +141,9 @@ fn set_view_validation_blocks_matrix_overflow_and_nan() {
         validate_view_params(0.0, -MAX_WORLD_COORD * 2.0, 1.0, 50.0, 0.0, 800.0, 600.0).is_err()
     );
 
-    // Regression (Finding 5): singular view whose forward matrix is finite but whose inverse (`back`
-    // uniform in `Board::draw`) contains NaN/inf due to f32 near-plane precision loss.
-    assert!(
-        validate_view_params(1e6, 1e6, 1000.0, 20.0, 0.0, 1.0, 1.0).is_err(),
-        "singular view (1e6, 1e6, 1000, 20, 0, 1, 1) must be rejected"
-    );
-    assert!(validate_view_params(-1e6, 1e6, 1000.0, 20.0, 90.0, 1.0, 1.0).is_err());
-
-    // Matrix pair guard rejects any non-finite forward or inverse entry.
+    // Matrix pair guard rejects any non-finite forward or inverse entry (used on wasm32 against
+    // the real `legatum_render::View` forward and inverse matrices to block singular views such as
+    // `(1e6, 1e6, 1000, 20, 0, 1, 1)` without duplicating projection math in `guard.rs`).
     let id = [
         1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
     ];
@@ -159,6 +153,9 @@ fn set_view_validation_blocks_matrix_overflow_and_nan() {
     assert!(validate_view_matrices(&id, &bad_inv).is_err());
     bad_inv[15] = f32::INFINITY;
     assert!(validate_view_matrices(&id, &bad_inv).is_err());
+    let mut bad_fwd = id;
+    bad_fwd[0] = f32::NEG_INFINITY;
+    assert!(validate_view_matrices(&bad_fwd, &id).is_err());
 
     // Normal tabletop views across leans, turns, zooms, and viewport sizes stay accepted.
     for lean in [20.0, 35.0, 50.0, 90.0] {

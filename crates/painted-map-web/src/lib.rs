@@ -17,8 +17,8 @@ mod wasm {
     use wasm_bindgen::prelude::*;
 
     use crate::state::{
-        MapSession, PieceUpdate, format_banners, validate_camera, validate_dpr,
-        validate_surface_size,
+        MapSession, PieceUpdate, filter_upload_sprites, format_banners, validate_camera,
+        validate_dpr, validate_surface_size,
     };
 
     /// The folder the art is offered under (`app/src/rustmap/art.ts`).
@@ -109,9 +109,8 @@ mod wasm {
                 let why = format!("graphics device lost ({reason:?}): {message}");
                 let _ = lost.call1(&JsValue::NULL, &why.into());
             });
-            let (width, height) =
-                validate_surface_size(raw_w, raw_h, device.limits().max_texture_dimension_2d)
-                    .map_err(js)?;
+            let max_tex_dim = device.limits().max_texture_dimension_2d;
+            let (width, height) = validate_surface_size(raw_w, raw_h, max_tex_dim).map_err(js)?;
             let caps = surface.get_capabilities(&adapter);
             // Blend in gamma space, as a browser canvas does (legatum_render::gpu): a plain, non-sRGB target.
             let format = caps
@@ -135,7 +134,8 @@ mod wasm {
             let mut renderer = MapRenderer::new(&device, &queue, format);
             renderer.set_chunk_budget(Some(CHUNK_UPLOADS_PER_FRAME));
             let art = Arc::new(TerrainArt::load(Path::new(TERRAIN)).map_err(js)?);
-            let session = MapSession::new(Some(art.clone()), dpr).map_err(js)?;
+            let session =
+                MapSession::with_max_tex_dim(Some(art.clone()), dpr, max_tex_dim).map_err(js)?;
             Ok(RustMap {
                 surface,
                 device,
@@ -268,17 +268,19 @@ mod wasm {
                 return Ok(true);
             };
             let (w, h) = (self.config.width as f32, self.config.height as f32);
-            if let Some((mesh, quads)) = self.session.overlay.frame(&camera) {
+            let max_tex_dim = self.device.limits().max_texture_dimension_2d;
+            if let Some((mesh, quads)) = self.session.overlay_frame(&camera, max_tex_dim) {
                 self.renderer
                     .set_overlay(&self.device, &self.queue, &mesh, &quads);
                 if let Some((mesh, quads)) = self.session.overlay.top() {
                     self.renderer.set_top_mesh(&self.device, &mesh);
-                    self.session.top = quads;
+                    self.session.top = filter_upload_sprites(quads, max_tex_dim);
                 }
             }
             let land = chunks.visible(&camera, w, h);
             self.renderer.set_chunks(&self.device, &self.queue, &land);
             let (quads, tags) = pieces.visible_layers(&camera, w, h);
+            let quads = filter_upload_sprites(quads, max_tex_dim);
             self.renderer.set_sprites(&self.device, &self.queue, &quads);
             // The marks over the pieces, and the air rings' labels on screen, clear of the banners just drawn.
             let mut top = self.session.top.clone();
@@ -287,6 +289,7 @@ mod wasm {
             top.extend(self.session.overlay.ring_labels(&camera, w, h, &avoid));
             // The phone's target tags go over the picker marks, so a reticle never covers one (render.ts).
             top.extend(tags);
+            let top = filter_upload_sprites(top, max_tex_dim);
             self.renderer
                 .set_top_sprites(&self.device, &self.queue, &top);
             let settled =

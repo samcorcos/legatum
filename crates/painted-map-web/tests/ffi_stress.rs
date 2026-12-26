@@ -1,20 +1,37 @@
 //! Deterministic adversarial FFI, viewport, DPR, and memory-safety stress suite for
 //! `legatum-painted-map-web`.
 
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+use legatum_core::campaigns;
+use legatum_core::diplomacy::RelationState;
 use legatum_core::game::{blank_game, new_game, spawn_unit};
 use legatum_core::hex::Hex;
 use legatum_core::rules::cities::found_city;
 use legatum_core::state::{GameSetup, Map};
-use legatum_core::types::{Faction, PlayerId, TechId, Terrain, UnitKind};
+use legatum_core::types::{Faction, PlayerId, TeamId, TechId, Terrain, UnitKind};
 use legatum_core::view::{PlayerView, observer_view_for, player_view};
 use legatum_painted_map_web::state::{
     MAX_AVOID_RECTS, MAX_DPR, MAX_HEX_COORD, MAX_MAP_DIM, MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES,
     MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES, MAX_SURFACE_DIM, MAX_SURFACE_PIXELS,
     MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession,
-    format_banners, parse_avoid, parse_lens, parse_turn, parse_view, validate_camera, validate_dpr,
-    validate_surface_size,
+    bound_banner_label, campaign_arrow_fits, campaign_arrow_pixmap_size, filter_upload_sprites,
+    format_banners, parse_avoid, parse_lens, parse_turn, parse_view, sprite_fits_gpu,
+    validate_camera, validate_dpr, validate_surface_size,
 };
-use legatum_render::build_with;
+use legatum_render::terrain::TerrainArt;
+use legatum_render::{Pieces, build_with};
+
+fn shipped_art() -> Arc<TerrainArt> {
+    static ART: OnceLock<Arc<TerrainArt>> = OnceLock::new();
+    ART.get_or_init(|| {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
+        Arc::new(TerrainArt::load(&dir).expect("load shipped terrain art and fonts"))
+    })
+    .clone()
+}
 
 struct Rng(u64);
 
@@ -826,5 +843,294 @@ fn deterministic_rapid_churn_and_dense_map_stress() {
             )
             .unwrap();
         let _: serde_json::Value = serde_json::from_str(&tap_out).unwrap();
+    }
+}
+
+#[test]
+fn campaign_arrows_respect_gpu_texture_limit_and_restore_on_zoom_out() {
+    // Regression (R2 Blocker 1): 80x32 grassland map with Spearman at (4, 12) campaigning against
+    // a known enemy city at (75, 12) during war. At DPR 2 and CSS zoom 1 (device zoom 2),
+    // Overlay::frame would allocate an ~8780x74 pixmap (and ~17552x133 at CSS zoom 2), exceeding
+    // an 8192 px GPU texture limit. Pre-checking projected dimensions before rasterization must
+    // substitute a safe target-ring fallback at over-budget zooms and restore the arrow on zoom-out.
+    let mut setup = GameSetup::standard(3313, [Faction::Athens, Faction::Sparta]);
+    setup.players.truncate(2);
+    setup.players[1].team = TeamId(1);
+    setup.width = 80;
+    setup.height = 32;
+    setup.barbarians = false;
+    let mut state = blank_game(&setup, Map::new(80, 32, Terrain::Grassland));
+
+    let spearman = spawn_unit(
+        &mut state,
+        PlayerId(0),
+        UnitKind::Spearman,
+        Hex::from_offset(4, 12),
+    );
+    let enemy_city_hex = Hex::from_offset(75, 12);
+    let settler = spawn_unit(&mut state, PlayerId(1), UnitKind::Settler, enemy_city_hex);
+    let city_id = found_city(&mut state, settler, &mut Vec::new()).expect("found enemy city");
+
+    // Put the two sides at war and mark the enemy city explored for seat 0.
+    let (t0, t1) = (state.team_of(PlayerId(0)), state.team_of(PlayerId(1)));
+    if let Some(d) = &mut state.diplomacy {
+        d.meet(t0, t1);
+        if let Some(r) = d.relations.iter_mut().find(|r| r.between(t0, t1)) {
+            r.state = RelationState::War;
+        }
+    }
+    let idx = state.map.index(enemy_city_hex).expect("city tile index");
+    state.player_mut(PlayerId(0)).explored.set(idx);
+
+    campaigns::check(
+        &state,
+        PlayerId(0),
+        spearman,
+        Some(city_id),
+        &BTreeSet::new(),
+    )
+    .expect("campaign order must be valid under game rules");
+    campaigns::apply(&mut state, PlayerId(0), spearman, Some(city_id));
+
+    let view = player_view(&state, PlayerId(0));
+    let view_json = serde_json::to_string(&view).unwrap();
+    let art = shipped_art();
+    let sans = art.pieces.faces.as_ref().map(|f| &f.sans);
+
+    let dpr = 2.0;
+    let max_tex_dim = 8192u32;
+    let mut session = MapSession::with_max_tex_dim(Some(art.clone()), dpr, max_tex_dim).unwrap();
+    session.show_view(&view_json).unwrap();
+
+    assert_eq!(
+        session.overlay.marks().campaign_arrows.len(),
+        1,
+        "expected one campaign arrow in base marks"
+    );
+    let arrow = session.overlay.marks().campaign_arrows[0].clone();
+
+    // Confirm the pre-check catches CSS zoom 1 (device zoom 2) and CSS zoom 2 (device zoom 4)
+    // BEFORE Overlay::frame ever allocates a giant pixmap.
+    let (w_z1, _) = campaign_arrow_pixmap_size(&arrow, sans, 2.0, dpr).expect("arrow size at z1");
+    let (w_z2, _) = campaign_arrow_pixmap_size(&arrow, sans, 4.0, dpr).expect("arrow size at z2");
+    assert!(w_z1 > u64::from(max_tex_dim), "expected w_z1={w_z1} > 8192");
+    assert!(w_z2 > u64::from(max_tex_dim), "expected w_z2={w_z2} > 8192");
+    assert!(!campaign_arrow_fits(&arrow, sans, 2.0, dpr, max_tex_dim));
+    assert!(!campaign_arrow_fits(&arrow, sans, 4.0, dpr, max_tex_dim));
+
+    let center = legatum_render::geom::hex_center(Hex::from_offset(40, 12));
+
+    // CSS zoom 1 (device zoom 2): over-budget arrow is replaced by lightweight target ring;
+    // zero emitted sprites exceed 8192 px.
+    let cam_z1 = validate_camera(center[0], center[1], 2.0).unwrap();
+    let (mesh_z1, quads_z1) = session
+        .overlay_frame(&cam_z1, max_tex_dim)
+        .expect("overlay built at CSS zoom 1");
+    assert!(
+        quads_z1.iter().all(|q| sprite_fits_gpu(q, max_tex_dim)),
+        "no emitted overlay sprite may exceed 8192 px at CSS zoom 1"
+    );
+    assert!(
+        session.overlay.marks().campaign_arrows.is_empty(),
+        "over-budget arrow must not be rasterized at CSS zoom 1"
+    );
+    assert_eq!(
+        session.overlay.marks().campaigns,
+        vec![enemy_city_hex],
+        "over-budget arrow must fall back to target city ring"
+    );
+    assert!(
+        !mesh_z1.vertices.is_empty(),
+        "target ring fallback must produce vector mesh geometry"
+    );
+
+    // CSS zoom 2 (device zoom 4): still over-budget, still zero oversized sprites.
+    let cam_z2 = validate_camera(center[0], center[1], 4.0).unwrap();
+    let (mesh_z2, quads_z2) = session
+        .overlay_frame(&cam_z2, max_tex_dim)
+        .expect("overlay built at CSS zoom 2");
+    assert!(
+        quads_z2.iter().all(|q| sprite_fits_gpu(q, max_tex_dim)),
+        "no emitted overlay sprite may exceed 8192 px at CSS zoom 2"
+    );
+    assert!(session.overlay.marks().campaign_arrows.is_empty());
+    assert_eq!(session.overlay.marks().campaigns, vec![enemy_city_hex]);
+    assert!(!mesh_z2.vertices.is_empty());
+
+    // Zoom back out to CSS zoom 0.5 (device zoom 1): full campaign arrow is restored!
+    assert!(campaign_arrow_fits(&arrow, sans, 1.0, dpr, max_tex_dim));
+    let cam_z05 = validate_camera(center[0], center[1], 1.0).unwrap();
+    let (_mesh_z05, quads_z05) = session
+        .overlay_frame(&cam_z05, max_tex_dim)
+        .expect("overlay rebuilt at CSS zoom 0.5");
+    assert_eq!(
+        session.overlay.marks().campaign_arrows.len(),
+        1,
+        "zooming back out must restore the campaign arrow"
+    );
+    assert!(
+        session.overlay.marks().campaigns.is_empty(),
+        "target ring fallback must clear once the campaign arrow fits again"
+    );
+    assert!(
+        !quads_z05.is_empty(),
+        "restored campaign arrow must emit a rendered sprite quad"
+    );
+    for q in &quads_z05 {
+        let (w, h) = (q.pixels.width(), q.pixels.height());
+        assert!(
+            w > 0 && h > 0 && w <= max_tex_dim && h <= max_tex_dim,
+            "restored campaign arrow quad {w}x{h} must fit within {max_tex_dim}"
+        );
+    }
+}
+
+#[test]
+fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_upload() {
+    // Regression (R2 Blocker 2): an accepted 128-'W' city name with the shipped display font at
+    // DPR 4 and CSS zoom 2.4 previously produced an 8278x168 banner (> 8192 px wgpu limit).
+    // Bounding rendered labels by (dpr, max_tex_dim) keeps actual Pieces::visible_layers output
+    // strictly <= 8192 px at BOTH DPR 4 and DPR 8 while leaving real Legatum city names untouched,
+    // and filter_upload_sprites enforces the final GPU dimension/pixel budget before upload.
+    let art = shipped_art();
+    let display_face = art.pieces.faces.as_ref().map(|f| &f.display);
+    assert!(
+        display_face.is_some(),
+        "shipped terrain art must include display font faces"
+    );
+
+    // Real Legatum city names remain 100% untouched even at DPR 8 on an 8192 px device.
+    for real_name in [
+        "Constantinople",
+        "Augusta Taurinorum",
+        "Herakleia Trachinia",
+    ] {
+        for dpr in [1.0, 2.0, 4.0, 8.0] {
+            assert_eq!(
+                bound_banner_label(real_name, display_face, dpr, 8192),
+                real_name,
+                "real city name {real_name:?} must stay untouched at dpr={dpr}"
+            );
+        }
+    }
+
+    let mut setup = GameSetup::standard(3314, [Faction::Athens, Faction::Sparta]);
+    setup.players.truncate(2);
+    setup.width = 24;
+    setup.height = 16;
+    setup.barbarians = false;
+    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+
+    let long_pos = Hex::from_offset(8, 8);
+    let s1 = spawn_unit(&mut state, PlayerId(0), UnitKind::Settler, long_pos);
+    let long_city_id = found_city(&mut state, s1, &mut Vec::new()).expect("found city 1");
+    let normal_pos = Hex::from_offset(14, 8);
+    let s2 = spawn_unit(&mut state, PlayerId(0), UnitKind::Settler, normal_pos);
+    let normal_city_id = found_city(&mut state, s2, &mut Vec::new()).expect("found city 2");
+
+    let mut view = observer_view_for(&state, PlayerId(0));
+    for c in &mut view.cities {
+        if c.id == long_city_id {
+            c.name = "W".repeat(128);
+            // Worst-case banner chrome: original capital star + level 9 walls + 5 upgrades + siege.
+            c.original_capital = true;
+            c.walls = true;
+            c.walls_level = 9;
+            c.walls_upgrades = 5;
+            c.population = 12;
+        } else if c.id == normal_city_id {
+            c.name = "Herakleia Trachinia".into();
+        }
+    }
+    let view_json = serde_json::to_string(&view).unwrap();
+    let center = legatum_render::geom::hex_center(long_pos);
+    let max_tex_dim = 8192u32;
+
+    for dpr in [4.0f64, 8.0f64] {
+        let mut session = MapSession::with_max_tex_dim(Some(art.clone()), dpr, max_tex_dim)
+            .expect("create session");
+        let (update, _) = session
+            .show_view(&view_json)
+            .expect("128-W city view must be accepted and bounded");
+
+        let bounded_long = update
+            .view
+            .cities
+            .iter()
+            .find(|c| c.id == long_city_id)
+            .expect("long city present");
+        let bounded_normal = update
+            .view
+            .cities
+            .iter()
+            .find(|c| c.id == normal_city_id)
+            .expect("normal city present");
+        assert_eq!(
+            bounded_normal.name, "Herakleia Trachinia",
+            "normal city name must stay intact at dpr={dpr}"
+        );
+        assert!(
+            bounded_long.name.ends_with('…') && bounded_long.name.chars().count() < 128,
+            "128-W city name must be cleanly truncated at dpr={dpr}, got len={}",
+            bounded_long.name.chars().count()
+        );
+
+        // Also attach a max-length 64-'W' target tag to exercise tag bounding at high DPR.
+        let tag_turn = serde_json::json!({
+            "tags": [{
+                "hex": {"q": long_pos.q, "r": long_pos.r},
+                "text": "W".repeat(MAX_TAG_CHARS),
+                "tone": "kill"
+            }]
+        })
+        .to_string();
+        let piece_update = session
+            .set_turn(&tag_turn)
+            .expect("max-length tag accepted")
+            .expect("piece update");
+
+        // Synchronous Pieces renderer at CSS zoom 2.4 (`device zoom = 2.4 * dpr`).
+        let mut pieces = Pieces::new(art.clone(), dpr, false);
+        pieces.update_shared(update.view);
+        pieces.set_focus(piece_update.focus);
+        pieces.set_air(piece_update.air, piece_update.wings);
+
+        let device_zoom = (2.4 * dpr) as f32;
+        let cam = validate_camera(center[0], center[1], device_zoom).unwrap();
+        // Keep a consistent 1000x600 CSS px viewport at both DPR 4 and DPR 8 so city banners and
+        // target tags are on screen.
+        let (vp_w, vp_h) = ((1000.0 * dpr) as f32, (600.0 * dpr) as f32);
+        let (quads, tags) = pieces.visible_layers(&cam, vp_w, vp_h);
+        assert!(
+            !quads.is_empty(),
+            "expected city banner sprites rendered at dpr={dpr}"
+        );
+        assert!(
+            !tags.is_empty(),
+            "expected target tag sprite rendered at dpr={dpr}"
+        );
+
+        for quad in quads.iter().chain(tags.iter()) {
+            let (w, h) = (quad.pixels.width(), quad.pixels.height());
+            assert!(
+                sprite_fits_gpu(quad, max_tex_dim),
+                "rendered sprite {w}x{h} at dpr={dpr} exceeded {max_tex_dim} px or pixel budget"
+            );
+        }
+
+        // Verify the final GPU upload filter keeps all valid sprites at max_tex_dim = 8192 and
+        // drops sprites exceeding a tighter device limit (e.g. 256 px).
+        let kept_all = filter_upload_sprites(quads.clone(), max_tex_dim);
+        assert_eq!(kept_all.len(), quads.len());
+
+        let tight_cap = 256u32;
+        let filtered = filter_upload_sprites(quads.clone(), tight_cap);
+        assert!(
+            filtered.len() < quads.len(),
+            "expected final upload filter to drop >256 px banner sprites at dpr={dpr}"
+        );
+        for q in &filtered {
+            assert!(q.pixels.width() <= tight_cap && q.pixels.height() <= tight_cap);
+        }
     }
 }

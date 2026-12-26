@@ -107,6 +107,28 @@ mod wasm {
         (source, size)
     }
 
+    /// Validate scalar parameters and the real `legatum_render::View` forward + inverse matrices
+    /// before mutating `Board`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn validate_candidate_view(
+        aim_x: f32,
+        aim_y: f32,
+        zoom: f32,
+        lean: f32,
+        turn: f32,
+        width: f32,
+        height: f32,
+    ) -> Result<[f32; 16], &'static str> {
+        validate_view_params(aim_x, aim_y, zoom, lean, turn, width, height)?;
+        let candidate =
+            View::new([aim_x, aim_y], zoom, lean, turn, [width, height]).ok_or("Invalid view")?;
+        let mat = candidate.matrix();
+        let forward = mat.to_cols_array();
+        let back = mat.inverse().to_cols_array();
+        validate_view_matrices(&forward, &back)?;
+        Ok(forward)
+    }
+
     #[wasm_bindgen]
     impl WebMap {
         /// Where the tabletop is seen from. The aim is the board's point in the middle of the screen, `zoom` the CSS pixels
@@ -125,16 +147,8 @@ mod wasm {
             width: f32,
             height: f32,
         ) -> Result<Vec<f32>, JsValue> {
-            validate_view_params(aim_x, aim_y, zoom, lean, turn, width, height)
+            validate_candidate_view(aim_x, aim_y, zoom, lean, turn, width, height)
                 .map_err(JsValue::from_str)?;
-            // Validate both the forward projection and its inverse (`back` uniform in `Board::draw`)
-            // on a candidate `View` BEFORE mutating `self.board`.
-            let candidate = View::new([aim_x, aim_y], zoom, lean, turn, [width, height])
-                .ok_or_else(|| JsValue::from_str("Invalid view"))?;
-            let mat = candidate.matrix();
-            let forward = mat.to_cols_array();
-            let back = mat.inverse().to_cols_array();
-            validate_view_matrices(&forward, &back).map_err(JsValue::from_str)?;
             let cols = self
                 .board
                 .set_view([aim_x, aim_y], zoom, lean, turn, [width, height])
@@ -475,7 +489,19 @@ mod wasm {
             self.device.destroy();
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::validate_candidate_view;
+
+        #[test]
+        fn singular_view_is_rejected_against_real_renderer_view() {
+            assert!(validate_candidate_view(1e6, 1e6, 1000.0, 20.0, 0.0, 1.0, 1.0).is_err());
+            assert!(validate_candidate_view(-1e6, 1e6, 1000.0, 20.0, 90.0, 1.0, 1.0).is_err());
+            assert!(validate_candidate_view(900.0, 700.0, 1.25, 50.0, 0.0, 1440.0, 900.0).is_ok());
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wasm::{WebMap, open_map};
+pub use wasm::{WebMap, open_map, validate_candidate_view};

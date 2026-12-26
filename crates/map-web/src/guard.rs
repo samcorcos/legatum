@@ -50,11 +50,6 @@ pub const MAX_PACK_TEX_DIM: u32 = MAX_SURFACE_DIM;
 pub const POSE_TEXELS_PER_BONE: u32 = 3;
 pub const POSE_BYTES_PER_BONE: usize = 12 * 4;
 
-/// Camera constants matching `crates/render/src/view.rs`.
-const VIEW_LOWEST_LEAN: f32 = 20.0;
-const VIEW_STRAIGHT_DOWN: f32 = 90.0;
-const VIEW_LENS_DEG: f32 = 39.6;
-
 /// What `draw_view` should do after validating viewport dimensions and clock time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawDecision {
@@ -116,115 +111,8 @@ pub fn validate_view_matrices(
     Ok(())
 }
 
-/// Pure-Rust mirror of `legatum_render::View::matrix()` (column-major) so native tests and guards
-/// detect singular or overflowing projections before mutating the board.
-fn candidate_view_matrix(
-    aim_x: f32,
-    aim_y: f32,
-    zoom: f32,
-    lean: f32,
-    turn: f32,
-    width: f32,
-    height: f32,
-) -> Option<[f32; 16]> {
-    let lean = lean.clamp(VIEW_LOWEST_LEAN, VIEW_STRAIGHT_DOWN);
-    let turn = turn.rem_euclid(360.0);
-    let (sin, cos) = if lean >= VIEW_STRAIGHT_DOWN {
-        (1.0_f32, 0.0_f32)
-    } else {
-        lean.to_radians().sin_cos()
-    };
-    let (east, north) = turn.to_radians().sin_cos();
-    let depth = width.max(height) / 2.0 / (VIEW_LENS_DEG / 2.0).to_radians().tan();
-    let ahead = [east * cos, -north * cos, -sin];
-    let away = depth / zoom;
-    let at = [
-        aim_x - ahead[0] * away,
-        aim_y - ahead[1] * away,
-        -ahead[2] * away,
-    ];
-    if !depth.is_finite() || depth <= 0.0 || !away.is_finite() || !at.iter().all(|v| v.is_finite())
-    {
-        return None;
-    }
-    let right = [north, east, 0.0];
-    let up = [east * sin, -north * sin, cos];
-    let near = away * 0.1;
-    let far = away * 4.0 + 12_000.0;
-    let deep = far / (far - near);
-    let dot3 = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let row = |axis: [f32; 3], by: f32| -> [f32; 4] {
-        [
-            axis[0] * by,
-            axis[1] * by,
-            axis[2] * by,
-            -dot3(axis, at) * by,
-        ]
-    };
-    let r0 = row(right, 2.0 * depth / width);
-    let r1 = row(up, 2.0 * depth / height);
-    let r3 = row(ahead, 1.0);
-    let r2 = [
-        r3[0] * deep,
-        r3[1] * deep,
-        r3[2] * deep,
-        r3[3] * deep - near * deep,
-    ];
-    // Transpose rows into column-major order, matching `Mat4::from_cols(r0, r1, r2, r3).transpose()`.
-    let cols = [
-        r0[0], r1[0], r2[0], r3[0], r0[1], r1[1], r2[1], r3[1], r0[2], r1[2], r2[2], r3[2], r0[3],
-        r1[3], r2[3], r3[3],
-    ];
-    cols.iter().all(|v| v.is_finite()).then_some(cols)
-}
-
-/// Invert a column-major 4x4 `f32` matrix via 2x2 minors, returning `None` if singular or non-finite.
-fn invert_mat4(m: &[f32; 16]) -> Option<[f32; 16]> {
-    let s0 = m[0] * m[5] - m[4] * m[1];
-    let s1 = m[0] * m[6] - m[4] * m[2];
-    let s2 = m[0] * m[7] - m[4] * m[3];
-    let s3 = m[1] * m[6] - m[5] * m[2];
-    let s4 = m[1] * m[7] - m[5] * m[3];
-    let s5 = m[2] * m[7] - m[6] * m[3];
-
-    let c5 = m[10] * m[15] - m[14] * m[11];
-    let c4 = m[9] * m[15] - m[13] * m[11];
-    let c3 = m[9] * m[14] - m[13] * m[10];
-    let c2 = m[8] * m[15] - m[12] * m[11];
-    let c1 = m[8] * m[14] - m[12] * m[10];
-    let c0 = m[8] * m[13] - m[12] * m[9];
-
-    let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
-    if !det.is_finite() || det == 0.0 {
-        return None;
-    }
-    let inv_det = 1.0 / det;
-    if !inv_det.is_finite() {
-        return None;
-    }
-    let inv = [
-        (m[5] * c5 - m[6] * c4 + m[7] * c3) * inv_det,
-        (-m[1] * c5 + m[2] * c4 - m[3] * c3) * inv_det,
-        (m[13] * s5 - m[14] * s4 + m[15] * s3) * inv_det,
-        (-m[9] * s5 + m[10] * s4 - m[11] * s3) * inv_det,
-        (-m[4] * c5 + m[6] * c2 - m[7] * c1) * inv_det,
-        (m[0] * c5 - m[2] * c2 + m[3] * c1) * inv_det,
-        (-m[12] * s5 + m[14] * s2 - m[15] * s1) * inv_det,
-        (m[8] * s5 - m[10] * s2 + m[11] * s1) * inv_det,
-        (m[4] * c4 - m[5] * c2 + m[7] * c0) * inv_det,
-        (-m[0] * c4 + m[1] * c2 - m[3] * c0) * inv_det,
-        (m[12] * s4 - m[13] * s2 + m[15] * s0) * inv_det,
-        (-m[8] * s4 + m[9] * s2 - m[11] * s0) * inv_det,
-        (-m[4] * c3 + m[5] * c1 - m[6] * c0) * inv_det,
-        (m[0] * c3 - m[1] * c1 + m[2] * c0) * inv_det,
-        (-m[12] * s3 + m[13] * s1 - m[14] * s0) * inv_det,
-        (m[8] * s3 - m[9] * s1 + m[10] * s0) * inv_det,
-    ];
-    inv.iter().all(|v| v.is_finite()).then_some(inv)
-}
-
-/// Validate `set_view` arguments so neither `View::matrix()` nor its inverse (`back` uniform)
-/// can overflow or become singular (`NaN`/`inf`).
+/// Validate scalar `set_view` parameters before building the renderer's `View` and checking
+/// its forward/inverse matrices via [`validate_view_matrices`].
 #[allow(clippy::too_many_arguments)]
 pub fn validate_view_params(
     aim_x: f32,
@@ -248,10 +136,7 @@ pub fn validate_view_params(
     if !(1.0..=MAX_VIEWPORT_CSS).contains(&width) || !(1.0..=MAX_VIEWPORT_CSS).contains(&height) {
         return Err("Invalid view");
     }
-    let forward = candidate_view_matrix(aim_x, aim_y, zoom, lean, turn, width, height)
-        .ok_or("Invalid view")?;
-    let inverse = invert_mat4(&forward).ok_or("Invalid view")?;
-    validate_view_matrices(&forward, &inverse)
+    Ok(())
 }
 
 /// Validate `ground(x, y)` coordinates. Returns `None` for non-finite inputs so the caller returns `0.0`.
