@@ -285,6 +285,75 @@ describe('WasmWorkerBridge', () => {
     disposeBridge.disable(new Error('late error'));
     expect(disposeBridge.phase).toBe('disposed');
   });
+
+  it('rechecks idle ownership after the worker factory returns and terminates workers created during re-entrant dispose/disable', async () => {
+    // 1. Factory disposes the bridge re-entrantly, then still returns a WorkerLike.
+    let disposedFactoryTerminates = 0;
+    const disposedFactoryWorker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage() {},
+      terminate() { disposedFactoryTerminates++; },
+    };
+    const disposedBridge = new WasmWorkerBridge(() => {
+      disposedBridge.dispose();
+      return disposedFactoryWorker;
+    });
+    expect(disposedBridge.ensureStarted()).toBe(false);
+    expect(disposedBridge.phase).toBe('disposed');
+    expect(disposedBridge.available).toBe(false);
+    expect(disposedBridge.active).toBe(false);
+    expect(disposedFactoryTerminates).toBe(1);
+    expect(disposedFactoryWorker.onmessage).toBeNull();
+    // Subsequent dispose/call keep disposed terminal and never terminate twice.
+    disposedBridge.dispose();
+    expect(disposedFactoryTerminates).toBe(1);
+    await expect(disposedBridge.call('save', undefined)).rejects.toThrow('WASM worker is unavailable');
+
+    // 2. Factory disposes the bridge during bridge.call() and returns a worker: promise settles rejected.
+    let callFactoryTerminates = 0;
+    const callFactoryWorker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage() {},
+      terminate() { callFactoryTerminates++; },
+    };
+    const callDisposedBridge = new WasmWorkerBridge(() => {
+      callDisposedBridge.dispose();
+      return callFactoryWorker;
+    });
+    await expect(callDisposedBridge.call('load', { saveJson: '{}' })).rejects.toThrow('WASM worker is unavailable');
+    expect(callDisposedBridge.phase).toBe('disposed');
+    expect(callFactoryTerminates).toBe(1);
+
+    // 3. Factory disables the bridge re-entrantly and returns a worker: terminates once, stays failed.
+    let failedFactoryTerminates = 0;
+    const failedFactoryWorker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage() {},
+      terminate() { failedFactoryTerminates++; },
+    };
+    const failedBridge = new WasmWorkerBridge(() => {
+      failedBridge.disable(new Error('disabled in factory'));
+      return failedFactoryWorker;
+    });
+    await expect(failedBridge.call('load', { saveJson: '{}' })).rejects.toThrow('WASM worker is unavailable');
+    expect(failedBridge.phase).toBe('failed');
+    expect(failedBridge.available).toBe(false);
+    expect(failedFactoryTerminates).toBe(1);
+
+    // 4. Factory disposes the bridge and then throws: stays disposed (not overwritten by failed).
+    const disposeThenThrowBridge = new WasmWorkerBridge(() => {
+      disposeThenThrowBridge.dispose();
+      throw new Error('factory boom after dispose');
+    });
+    expect(disposeThenThrowBridge.ensureStarted()).toBe(false);
+    expect(disposeThenThrowBridge.phase).toBe('disposed');
+  });
 });
 
 describe('WasmClient state machine: perf invalidation & syncMainNow failure recovery', () => {
@@ -428,16 +497,16 @@ describe('WasmClient state machine: perf invalidation & syncMainNow failure reco
     },
   );
 
-  it('recovers coherently when Game.load() throws in syncMainNow() without leaving generation or cached save ahead of this.game', async () => {
+  it('keeps the published deferred snapshot authoritative when warm-up Game.load() fails, and retries before allowing main-thread ops', async () => {
     const mainSide = makeFakeGameClass();
     const workerSide = makeFakeGameClass();
-    let failTurn11Load = false;
+    const failingTurns = new Set<number>();
 
     class FlakyMainGame extends mainSide.FakeGame {
       static override load(json: string) {
         const parsed = JSON.parse(json) as { turn?: number };
-        if (failTurn11Load && parsed.turn === 11) {
-          throw new Error('WASM OOM during main sync');
+        if (parsed.turn !== undefined && failingTurns.has(parsed.turn)) {
+          throw new Error(`WASM OOM during main sync for turn ${parsed.turn}`);
         }
         mainSide.counts.loads++;
         return new FlakyMainGame(parsed.turn ?? 1);
@@ -451,53 +520,83 @@ describe('WasmClient state machine: perf invalidation & syncMainNow failure reco
     client.load(JSON.stringify({ turn: 10 }));
 
     // Resolve Turn 10 -> Turn 11 in the Worker; main remains deferred at Turn 10.
-    const res = await client.endTurnAsync({}, {
+    const turn11 = await client.endTurnAsync({}, {
       viewsFor: [0],
       includeArchive: true,
       includePublicArchive: true,
     });
-    expect(res.views[0].turn).toBe(11);
+    expect(turn11.views[0].turn).toBe(11);
     expect(client.syncPhase).toBe('main-deferred');
     expect(client.saveCacheKind).toBe('saved');
-    expect(liveEngineFor(res.views[0])).not.toBeNull();
+    expect(liveEngineFor(turn11.views[0])).not.toBeNull();
 
-    // Trigger syncMainNow() while Game.load(turn11Save) fails.
-    failTurn11Load = true;
+    // Scheduled warm-up fails to load Turn 11: must NOT silently rewind to Turn 10.
+    failingTurns.add(11);
     const epochBeforeFailure = bridge.requestEpoch;
-    expect(() => client.validate(0, [])).toThrow('WASM OOM during main sync');
-    failTurn11Load = false;
+    expect(() => client.warm()).toThrow('WASM OOM during main sync for turn 11');
 
-    // Intact Turn 10 main game is kept (not freed), generation/liveViews for Turn 11 are invalidated,
-    // cached Turn 11 save/archives are cleared, and worker is invalidated for reload from Turn 10.
+    // Old Turn 10 game is retained (not freed), Turn 11 remains authoritative in main-deferred,
+    // cached save/archives stay on Turn 11, and worker stays synced on Turn 11.
     expect(mainSide.counts.freed).toBe(0);
-    expect(client.syncPhase).toBe('main-ahead');
-    expect(client.saveCacheKind).toBe('empty');
-    expect(client.cachedSave()).toBeNull();
-    expect(bridge.requestEpoch).toBeGreaterThan(epochBeforeFailure);
-    expect(liveEngineFor(res.views[0])).toBeNull();
+    expect(client.syncPhase).toBe('main-deferred');
+    expect(client.saveCacheKind).toBe('saved');
+    expect(client.cachedSave()).toBe(turn11.save);
+    expect(JSON.parse(client.save()).turn).toBe(11);
+    expect(JSON.parse(client.archive()).turn).toBe(11);
+    expect(JSON.parse(client.publicArchive()).turn).toBe(11);
+    expect(bridge.requestEpoch).toBe(epochBeforeFailure);
+    expect(liveEngineFor(turn11.views[0])).not.toBeNull();
 
-    // All synchronous reads now coherently reflect Turn 10 and warm() does not retry the failed snapshot.
-    client.warm();
-    expect(client.hash()).toBe('10');
-    expect(client.view(0).turn).toBe(10);
-    expect(JSON.parse(client.save()).turn).toBe(10);
-    expect(JSON.parse(client.archive()).turn).toBe(10);
-    expect(JSON.parse(client.publicArchive()).turn).toBe(10);
+    // Main-thread validation must retry Turn 11 and fail rather than validating against stale Turn 10.
+    expect(() => client.validate(0, [])).toThrow('WASM OOM during main sync for turn 11');
+    expect(mainSide.counts.validates).toBe(0);
+
+    // Once main-thread Game.load(Turn 11) succeeds, validation retries Turn 11, frees Turn 10, and advances cleanly.
+    failingTurns.delete(11);
     expect(client.validate(0, [])).toEqual([]);
-    expect(mainSide.counts.lastValidatedTurn).toBe(10);
-
-    // Subsequent endTurnAsync reloads Turn 10 into the Worker and cleanly resolves Turn 10 -> Turn 11.
-    const workerLoadsBeforeRetry = workerSide.counts.loads;
-    const retry = await client.endTurnAsync({}, { viewsFor: [0] });
-    expect(workerSide.counts.loads).toBe(workerLoadsBeforeRetry + 1);
-    expect(retry.result.turn).toBe(10);
-    expect(retry.views[0].turn).toBe(11);
+    expect(mainSide.counts.lastValidatedTurn).toBe(11);
+    expect(mainSide.counts.freed).toBe(1);
+    expect(client.syncPhase).toBe('in-sync');
+    expect(client.hash()).toBe('11');
     expect(client.view(0).turn).toBe(11);
+
+    // Next End Turn resolves Turn 11 -> Turn 12 (never re-running Turn 10).
+    const turn12 = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(turn12.result.turn).toBe(11);
+    expect(turn12.views[0].turn).toBe(12);
+    expect(client.syncPhase).toBe('main-deferred');
+
+    // Multiple deferred turns with failed warm-ups: Turn 12 warm-up fails, player immediately ends turn to Turn 13,
+    // Turn 13 warm-up also fails; save/validation/next-turn stay strictly on Turn 13.
+    failingTurns.add(12);
+    expect(() => client.warm()).toThrow('WASM OOM during main sync for turn 12');
+    expect(JSON.parse(client.save()).turn).toBe(12);
+    expect(client.syncPhase).toBe('main-deferred');
+
+    const turn13 = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(turn13.result.turn).toBe(12);
+    expect(turn13.views[0].turn).toBe(13);
+    expect(client.syncPhase).toBe('main-deferred');
+
+    failingTurns.add(13);
+    expect(() => client.warm()).toThrow('WASM OOM during main sync for turn 13');
+    expect(JSON.parse(client.save()).turn).toBe(13);
+    expect(() => client.validate(0, [])).toThrow('WASM OOM during main sync for turn 13');
+    expect(() => client.endTurn({})).toThrow('WASM OOM during main sync for turn 13');
+
+    // Recovery after multiple deferred turns loads Turn 13 directly (never Turn 11 or 12).
+    failingTurns.delete(13);
+    expect(client.validate(0, [])).toEqual([]);
+    expect(mainSide.counts.lastValidatedTurn).toBe(13);
+    expect(client.syncPhase).toBe('in-sync');
+    const turn14 = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(turn14.result.turn).toBe(13);
+    expect(turn14.views[0].turn).toBe(14);
 
     client.dispose();
   });
 
-  it('recovers cleanly if syncMainNow() fails while worker-syncing a deferred save', async () => {
+  it('keeps pendingSave authoritative if warm() fails while worker-syncing a deferred save', async () => {
     const mainSide = makeFakeGameClass();
     const workerSide = makeFakeGameClass();
     let failTurn6Load = false;
@@ -523,26 +622,285 @@ describe('WasmClient state machine: perf invalidation & syncMainNow failure reco
       await mockWorker.flushAll();
       expect(client.syncPhase).toBe('main-deferred');
     });
-    await firstTurn;
+    const turn6 = await firstTurn;
 
     // Cancel pending so worker needs resync while main is still deferred on Turn 6.
     client.cancelPending('Paused');
     expect(client.syncPhase).toBe('main-deferred');
 
     // Start planAheadAsync -> enters worker-syncing with pendingSave = Turn 6.
-    const pendingPlan = client.planAheadAsync();
+    let planLeft: number | null = null;
+    const pendingPlan = client.planAheadAsync().then((left) => { planLeft = left; return left; });
     expect(client.syncPhase).toBe('worker-syncing');
 
-    // Triggering warm() while worker-syncing fails Game.load(Turn 6): recovers to Turn 5 and cancels pendingPlan.
+    // Triggering warm() while worker-syncing fails Game.load(Turn 6): stays in worker-syncing
+    // without rewinding to Turn 5 or cancelling the in-flight Turn 6 worker sync.
     failTurn6Load = true;
     expect(() => client.warm()).toThrow('Deferred load failed during worker-syncing');
-    failTurn6Load = false;
+    expect(client.syncPhase).toBe('worker-syncing');
+    expect(client.cachedSave()).toBe(turn6.save);
+    expect(JSON.parse(client.save()).turn).toBe(6);
 
-    await expect(pendingPlan).rejects.toSatisfy(isWorkerCancelledError);
-    await mockWorker.flushAll();
+    await vi.waitFor(async () => {
+      await mockWorker.flushAll();
+      expect(planLeft).not.toBeNull();
+    });
+    expect(await pendingPlan).toBe(1);
+    expect(client.syncPhase).toBe('main-deferred');
+    expect(JSON.parse(client.save()).turn).toBe(6);
+
+    // Once Game.load(Turn 6) succeeds, validation/view load Turn 6 and enter in-sync.
+    failTurn6Load = false;
+    expect(client.validate(0, [])).toEqual([]);
+    expect(mainSide.counts.lastValidatedTurn).toBe(6);
+    expect(client.syncPhase).toBe('in-sync');
+    expect(client.view(0).turn).toBe(6);
+
+    client.dispose();
+  });
+
+  it('rechecks ownership after the final await in endTurnAsync and saveAsync so microtask replacements cannot be overwritten', async () => {
+    const mainSide = makeFakeGameClass();
+    const workerSide = makeFakeGameClass();
+    const dispatcher = createWorkerDispatcher(async () => ({ Game: workerSide.FakeGame as unknown as WorkerWasmModule['Game'] }));
+    let onNextReply: (() => void) | null = null;
+    let terminated = false;
+    const queued: (() => Promise<void>)[] = [];
+
+    const hookWorker: WorkerLike & { flushNext: () => Promise<void> } = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage(message: unknown) {
+        const req = message as WorkerRequest;
+        queued.push(async () => {
+          if (terminated) return;
+          const res = await dispatcher.dispatch(req);
+          if (terminated) return;
+          hookWorker.onmessage?.({ data: res });
+          const hook = onNextReply;
+          onNextReply = null;
+          hook?.();
+        });
+      },
+      terminate() { terminated = true; },
+      async flushNext() {
+        const next = queued.shift();
+        if (next) await next();
+      },
+    };
+
+    const bridge = new WasmWorkerBridge(() => hookWorker);
+    const client = new WasmClient(mainSide.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 5 }));
+
+    // 1. endTurnAsync without prepare: queue client.load(turn 99) in the microtask gap after endTurn reply.
+    const endTurnPromise = client.endTurnAsync({}, { viewsFor: [0] });
+    const endTurnRejection = expect(endTurnPromise).rejects.toSatisfy(isWorkerCancelledError);
+    await vi.waitFor(() => expect(queued.length).toBe(1));
+    await hookWorker.flushNext(); // load
+    await vi.waitFor(() => expect(queued.length).toBe(1));
+    onNextReply = () => {
+      queueMicrotask(() => {
+        client.load(JSON.stringify({ turn: 99 }));
+      });
+    };
+    await hookWorker.flushNext(); // endTurn reply -> first continuation passes RPC check -> microtask loads turn 99 -> share() yields
+    await endTurnRejection;
+
     expect(client.syncPhase).toBe('main-ahead');
+    expect(client.saveCacheKind).toBe('empty');
     expect(client.cachedSave()).toBeNull();
+    expect(client.view(0).turn).toBe(99);
+
+    // 2. saveAsync: replace game immediately after save reply resolves the RPC promise, before saveAsync resumes.
+    const savePromise = client.saveAsync();
+    const saveRejection = expect(savePromise).rejects.toSatisfy(isWorkerCancelledError);
+    await vi.waitFor(() => expect(queued.length).toBe(1));
+    await hookWorker.flushNext(); // load turn 99
+    await vi.waitFor(() => expect(queued.length).toBe(1));
+    onNextReply = () => {
+      // Runs synchronously right after worker.onmessage resolves the RPC promise (before saveAsync's continuation microtask).
+      client.load(JSON.stringify({ turn: 120 }));
+    };
+    await hookWorker.flushNext(); // save reply
+    await saveRejection;
+
+    expect(client.syncPhase).toBe('main-ahead');
+    expect(client.saveCacheKind).toBe('empty');
+    expect(client.cachedSave()).toBeNull();
+    expect(client.view(0).turn).toBe(120);
+
+    client.dispose();
+  });
+
+  it('gates endTurnAsync catch on both generation and epoch so an old cancellation cannot clear a newer same-generation reload', async () => {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('document', { hidden: false });
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f));
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+
+    try {
+      const mainSide = makeFakeGameClass();
+      const workerSide = makeFakeGameClass();
+      const mockWorker = makeMockWorker({ Game: workerSide.FakeGame as unknown as WorkerWasmModule['Game'] });
+      const bridge = new WasmWorkerBridge(() => mockWorker);
+      const client = new WasmClient(mainSide.FakeGame as never, bridge);
+      client.load(JSON.stringify({ turn: 5 }));
+
+      // Start endTurnAsync with prepare so it pauses at afterNextFrame().
+      const staleTurn = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+      const staleRejection = expect(staleTurn).rejects.toSatisfy(isWorkerCancelledError);
+      await vi.waitFor(() => expect(frames.length).toBe(1));
+
+      // Cancel at the SAME generation (bumping epoch only), then re-sync the worker via planAheadAsync.
+      client.cancelPending('Paused');
+      expect(await client.planAheadAsync()).toBe(1);
+      expect(client.syncPhase).toBe('in-sync');
+      const loadsAfterResync = workerSide.counts.loads;
+
+      // Resume the old frame so staleTurn wakes up, throws WasmWorkerCancelledError, and enters catch.
+      frames.pop()!();
+      await staleRejection;
+
+      // Newer same-generation in-sync state must remain intact (no spurious worker reload on next call).
+      expect(client.syncPhase).toBe('in-sync');
+      expect(await client.planAheadAsync()).toBe(0);
+      expect(workerSide.counts.loads).toBe(loadsAfterResync);
+
+      client.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('cannot resurrect a freed game when worker postMessage or disable/terminate calls client.dispose() re-entrantly', async () => {
+    // 1. Worker postMessage calls client.dispose() synchronously during startWorkerSync('load').
+    const mainA = makeFakeGameClass();
+    let terminateA = 0;
+    let clientA!: WasmClient;
+    const reentrantPostWorker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage() {
+        clientA.dispose();
+      },
+      terminate() { terminateA++; },
+    };
+    const bridgeA = new WasmWorkerBridge(() => reentrantPostWorker);
+    clientA = new WasmClient(mainA.FakeGame as never, bridgeA);
+    clientA.load(JSON.stringify({ turn: 5 }));
+
+    const planA = clientA.planAheadAsync();
+    await expect(planA).rejects.toSatisfy(isWorkerCancelledError);
+    expect(clientA.syncPhase).toBe('disposed');
+    expect(bridgeA.phase).toBe('disposed');
+    expect(mainA.counts.freed).toBe(1);
+    expect(terminateA).toBe(1);
+    // Second dispose must not double-free or double-terminate.
+    clientA.dispose();
+    expect(clientA.syncPhase).toBe('disposed');
+    expect(mainA.counts.freed).toBe(1);
+    expect(terminateA).toBe(1);
+
+    // 2. Worker load RPC fails, triggering worker.disable() -> worker.terminate() which calls client.dispose().
+    const mainB = makeFakeGameClass();
+    let terminateB = 0;
+    let clientB!: WasmClient;
+    const reentrantTerminateWorker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage(message: unknown) {
+        const req = message as WorkerRequest;
+        queueMicrotask(() => {
+          reentrantTerminateWorker.onmessage?.({ data: { id: req.id, ok: false, error: 'WASM init failed' } });
+        });
+      },
+      terminate() {
+        terminateB++;
+        clientB.dispose();
+      },
+    };
+    const bridgeB = new WasmWorkerBridge(() => reentrantTerminateWorker);
+    clientB = new WasmClient(mainB.FakeGame as never, bridgeB);
+    clientB.load(JSON.stringify({ turn: 7 }));
+
+    const planB = clientB.planAheadAsync();
+    await expect(planB).rejects.toSatisfy(isWorkerCancelledError);
+    expect(clientB.syncPhase).toBe('disposed');
+    expect(bridgeB.phase).toBe('disposed');
+    expect(mainB.counts.freed).toBe(1);
+    expect(terminateB).toBe(1);
+    clientB.dispose();
+    expect(mainB.counts.freed).toBe(1);
+    expect(terminateB).toBe(1);
+  });
+
+  it('marks the worker desynced when endTurn RPC rejects after advancing the game so retry reloads the last accepted snapshot', async () => {
+    const mainSide = makeFakeGameClass();
+    const workerSide = makeFakeGameClass();
+    const workerLoadedTurns: number[] = [];
+    let failViewOnce = true;
+    let failObserverViewOnce = true;
+
+    class FlakyViewWorkerGame extends workerSide.FakeGame {
+      static override load(json: string) {
+        workerSide.counts.loads++;
+        const parsed = JSON.parse(json) as { turn?: number };
+        workerLoadedTurns.push(parsed.turn ?? 1);
+        return new FlakyViewWorkerGame(parsed.turn ?? 1);
+      }
+      override view(p: number) {
+        if (failViewOnce && this.turnNum === 6) {
+          failViewOnce = false;
+          throw new Error('transient view failure on turn 6');
+        }
+        return super.view(p);
+      }
+      override observer_view() {
+        if (failObserverViewOnce && this.turnNum === 7) {
+          failObserverViewOnce = false;
+          throw new Error('transient observer_view failure on turn 7');
+        }
+        return super.observer_view();
+      }
+    }
+
+    const mockWorker = makeMockWorker({ Game: FlakyViewWorkerGame as unknown as WorkerWasmModule['Game'] });
+    const bridge = new WasmWorkerBridge(() => mockWorker);
+    const client = new WasmClient(mainSide.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 5 }));
+
+    // Turn 5 -> Turn 6 advances worker to Turn 6, then view() throws once while bridge stays active.
+    await expect(client.endTurnAsync({}, { viewsFor: [0] })).rejects.toThrow('transient view failure on turn 6');
+    expect(bridge.phase).toBe('active');
+    expect(client.usesWorker).toBe(true);
+    expect(client.syncPhase).toBe('main-ahead');
     expect(client.view(0).turn).toBe(5);
+    expect(workerLoadedTurns).toEqual([5]);
+
+    // Retry must reload Turn 5 into the worker and resolve Turn 5 -> Turn 6 (never skipping to Turn 7).
+    const retryTurn6 = await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(workerLoadedTurns).toEqual([5, 5]);
+    expect(retryTurn6.result.turn).toBe(5);
+    expect(retryTurn6.views[0].turn).toBe(6);
+    expect(client.syncPhase).toBe('main-deferred');
+
+    // Now in main-deferred on Turn 6: Turn 6 -> Turn 7 advances worker to Turn 7, then observer_view() throws once.
+    await expect(client.endTurnAsync({}, { observerView: true })).rejects.toThrow('transient observer_view failure on turn 7');
+    expect(bridge.phase).toBe('active');
+    expect(client.syncPhase).toBe('main-deferred');
+    expect(JSON.parse(client.save()).turn).toBe(6);
+
+    // Retry from main-deferred must reload Turn 6 (the last accepted snapshot) and resolve Turn 6 -> Turn 7.
+    const retryTurn7 = await client.endTurnAsync({}, { observerView: true });
+    expect(workerLoadedTurns).toEqual([5, 5, 6]);
+    expect(retryTurn7.result.turn).toBe(6);
+    expect(retryTurn7.views[0].turn).toBe(7);
 
     client.dispose();
   });

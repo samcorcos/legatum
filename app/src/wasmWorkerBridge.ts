@@ -156,6 +156,13 @@ export class WasmWorkerBridge {
     } catch (err) {
       factoryError = err instanceof Error ? err : new Error(String(err));
     }
+    const phaseAfterFactory = this.phase;
+    if (phaseAfterFactory !== 'idle') {
+      if (worker) {
+        try { worker.terminate(); } catch { /* ignore */ }
+      }
+      return phaseAfterFactory === 'active';
+    }
     if (!worker) {
       const error = factoryError ?? new Error('WASM worker is unavailable');
       this.teardown({ phase: 'failed', error }, error, false);
