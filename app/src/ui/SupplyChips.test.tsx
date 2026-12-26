@@ -486,9 +486,9 @@ it('explains both enemy occupation and missing garrison when a contested deposit
   expect(rows.parts[0][0]).toContain('(occupied by the enemy; outpost needs a garrison)');
 
   // Without demand: hover summary and spare advice name clearing the enemy and garrisoning Lausanne.
-  const expectedAdvice = 'Clear the enemy from the Iron deposit and garrison Lausanne with one of your military units.';
+  const expectedAdvice = 'Clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units.';
   expect(supplySummary(contested, null, baseView)).toBe(
-    'Iron: clear the enemy from the Iron deposit and garrison Lausanne with one of your military units',
+    'Iron: clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units',
   );
   expect(spareText(contested, 2, 'Switzerland', null, baseView)).toBe(expectedAdvice);
   const idleTipHtml = renderToStaticMarkup(<SupplyTip s={contested} view={baseView} era={2} />);
@@ -508,6 +508,7 @@ it('explains both enemy occupation and missing garrison when a contested deposit
   expect(chip.missing).toBe(true);
   expect(chip.summary).toContain(expectedAdvice);
   expect(chip.summary).not.toContain('You have seen no Iron deposit yet');
+  expect(chip.tip.props.missing?.target).toEqual(minePos);
   const tipHtml = renderToStaticMarkup(chip.tip);
   expect(tipHtml).toContain(expectedAdvice);
   expect(tipHtml).toContain('occupied by the enemy; outpost needs a garrison');
@@ -525,4 +526,107 @@ it('explains both enemy occupation and missing garrison when a contested deposit
   expect(spareText(mixed, 2, 'Switzerland', null, baseView)).toBe(
     'Garrison Lausanne with one of your military units to use its Iron.',
   );
+});
+
+it('pairs two contested outposts strictly with the targeted mine city and prefers 1-step recoveries', () => {
+  const lausannePos = { q: 1, r: 10 };
+  const lausanneMine = { q: -2, r: 10 };
+  const genevaPos = { q: 8, r: 4 };
+  const genevaMine = { q: 9, r: 5 };
+  const twoCityView = {
+    me: 0,
+    team: 0,
+    width: 16,
+    height: 16,
+    players: [{ id: 0, team: 0, faction: 'Switzerland' }],
+    tiles: [],
+    cities: [
+      { id: 2, owner: 0, name: 'Lausanne', pos: lausannePos, detail: { options: [] } },
+      { id: 3, owner: 0, name: 'Geneva', pos: genevaPos, detail: { options: [] } },
+    ],
+    units: [],
+    aircraft: [],
+    research: { era: 2, known: ['IronWorking'] },
+  } as unknown as PlayerView;
+
+  const twoContested = iron({
+    deposits: [
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: genevaMine, city: 3, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+    ],
+    supplied: {
+      total: 0,
+      parts: [
+        ['Iron near Lausanne (enemy on tile)', 0],
+        ['Iron near Geneva (enemy on tile)', 0],
+      ],
+    },
+    used: { total: 0, parts: [] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+
+  // Without demand: pairs strictly with Lausanne (never "Lausanne or Geneva").
+  const expectedPaired = 'Clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units.';
+  expect(supplySummary(twoContested, null, twoCityView)).toBe(
+    'Iron: clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units',
+  );
+  expect(spareText(twoContested, 2, 'Switzerland', null, twoCityView)).toBe(expectedPaired);
+  expect(spareText(twoContested, 2, 'Switzerland', null, twoCityView)).not.toContain('Geneva');
+
+  // With demand: chip summary, expanded tip, and Show on map all target Lausanne's mine specifically.
+  const shortTwoContested: SupplyView = {
+    ...twoContested,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  };
+  const chipContested = supplyChip(twoCityView, shortTwoContested);
+  expect(chipContested.missing).toBe(true);
+  expect(chipContested.summary).toContain(expectedPaired);
+  expect(chipContested.summary).not.toContain('Geneva');
+  expect(chipContested.tip.props.missing?.target).toEqual(lausanneMine);
+  expect(renderToStaticMarkup(chipContested.tip)).toContain(expectedPaired);
+
+  // When Lausanne is already garrisoned (enemy-only blocked) while Geneva is contested + unguarded,
+  // prefer the 1-step enemy-only deposit at Lausanne (both with and without demand).
+  const oneStepBlocked: SupplyView = {
+    ...twoContested,
+    deposits: [
+      { hex: genevaMine, city: 3, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: false, supply: 0 },
+    ],
+  };
+  const expectedBlockedOnly = 'Clear the enemy from the Iron deposit near Lausanne to use its Iron.';
+  expect(supplySummary(oneStepBlocked, null, twoCityView)).toBe(
+    'Iron: clear the enemy from the Iron deposit near Lausanne to use its Iron',
+  );
+  expect(spareText(oneStepBlocked, 2, 'Switzerland', null, twoCityView)).toBe(expectedBlockedOnly);
+  const chipBlocked = supplyChip(twoCityView, {
+    ...oneStepBlocked,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  });
+  expect(chipBlocked.summary).toContain(expectedBlockedOnly);
+  expect(chipBlocked.tip.props.missing?.target).toEqual(lausanneMine);
+
+  // When Geneva is an unblocked unguarded outpost and Lausanne is contested, prefer 1-step Geneva
+  // and point Show on map at Geneva's centre.
+  const unblockedPreferred: SupplyView = {
+    ...twoContested,
+    deposits: [
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: genevaMine, city: 3, mined: true, blocked: false, unguarded_outpost: true, supply: 0 },
+    ],
+  };
+  const chipUnblocked = supplyChip(twoCityView, {
+    ...unblockedPreferred,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  });
+  expect(chipUnblocked.summary).toContain('Garrison Geneva with one of your military units to use its Iron.');
+  expect(chipUnblocked.tip.props.missing?.target).toEqual(genevaPos);
 });

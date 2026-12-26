@@ -60,21 +60,24 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
 /** "1/6": free supply over total supply. Negative spare is shown as zero; the idle count explains the shortage. */
 export const supplyFraction = (s: SupplyView): string => `${Math.max(0, s.spare)}/${s.supplied.total}`;
 
-/** Advice naming an ungarrisoned occupied outpost whose deposit is dormant until garrisoned (and cleared if enemy-held). */
-function unguardedOutpostAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>): { text: string; target: Hex } | null {
-  const unblocked = s.deposits?.filter((d) => !d.blocked && d.unguarded_outpost) ?? [];
-  const contested = unblocked.length ? [] : (s.deposits?.filter((d) => d.blocked && d.unguarded_outpost) ?? []);
-  const deposits = unblocked.length ? unblocked : contested;
-  const first = deposits[0];
-  if (!first) return null;
+/**
+ * Advice naming an owned deposit currently supplying 0 (ungarrisoned outpost, enemy-occupied, or both),
+ * preferring 1-step recoveries (unblocked outpost, then enemy-only) over 2-step contested outposts,
+ * and always pairing a contested deposit with its own city and hex so Show on map matches the instruction.
+ */
+function inactiveDepositAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>): { text: string; target: Hex } | null {
+  const deposits = s.deposits ?? [];
   const name = RESOURCE_INFO[s.resource].name;
-  const cityNames = [...new Set(
-    deposits
-      .map((d) => (d.city != null ? view?.cities.find((c) => c.id === d.city)?.name : undefined))
-      .filter((n): n is string => !!n),
-  )];
-  if (unblocked.length) {
-    const target = (first.city != null ? view?.cities.find((c) => c.id === first.city)?.pos : undefined) ?? first.hex;
+  const cityNameOf = (cityId: number | null) =>
+    cityId != null ? view?.cities.find((c) => c.id === cityId)?.name : undefined;
+
+  const unblockedOutposts = deposits.filter((d) => !d.blocked && d.unguarded_outpost);
+  const firstOutpost = unblockedOutposts[0];
+  if (firstOutpost) {
+    const cityNames = [...new Set(
+      unblockedOutposts.map((d) => cityNameOf(d.city)).filter((n): n is string => !!n),
+    )];
+    const target = (firstOutpost.city != null ? view?.cities.find((c) => c.id === firstOutpost.city)?.pos : undefined) ?? firstOutpost.hex;
     const text = cityNames.length === 1
       ? `Garrison ${cityNames[0]} with one of your military units to use its ${name}.`
       : cityNames.length > 1
@@ -82,15 +85,29 @@ function unguardedOutpostAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>
         : `Garrison your occupied outpost with one of your military units to use its ${name}.`;
     return { text, target };
   }
-  const garrisonTarget = cityNames.length === 1
-    ? cityNames[0]
-    : cityNames.length > 1
-      ? cityNames.join(' or ')
-      : 'your occupied outpost';
-  return {
-    text: `Clear the enemy from the ${name} deposit and garrison ${garrisonTarget} with one of your military units.`,
-    target: first.hex,
-  };
+
+  const blockedOnly = deposits.filter((d) => d.blocked && !d.unguarded_outpost);
+  const firstBlocked = blockedOnly[0];
+  if (firstBlocked) {
+    const cityName = cityNameOf(firstBlocked.city);
+    const where = cityName ? ` near ${cityName}` : '';
+    return {
+      text: `Clear the enemy from the ${name} deposit${where} to use its ${name}.`,
+      target: firstBlocked.hex,
+    };
+  }
+
+  const contestedOutposts = deposits.filter((d) => d.blocked && d.unguarded_outpost);
+  const firstContested = contestedOutposts[0];
+  if (firstContested) {
+    const cityName = cityNameOf(firstContested.city);
+    const text = cityName
+      ? `Clear the enemy from the ${name} deposit near ${cityName} and garrison ${cityName} with one of your military units.`
+      : `Clear the enemy from the ${name} deposit and garrison your occupied outpost with one of your military units.`;
+    return { text, target: firstContested.hex };
+  }
+
+  return null;
 }
 
 /** The one-line hover text: the sum, and what is idle when short. */
@@ -102,8 +119,8 @@ export function supplySummary(s: SupplyView, levy: number | null = null, view?: 
   if (s.supplied.total === 0) {
     if (levy !== null) return `${name}: the Levy takes all your ${name} until turn ${levy}`;
     if (suppliesAny(s)) return `${name}: all of it is leased out`;
-    const outpost = unguardedOutpostAdvice(s, view);
-    if (outpost) return `${name}: ${outpost.text.charAt(0).toLowerCase()}${outpost.text.slice(1).replace(/\.$/, '')}`;
+    const inactive = inactiveDepositAdvice(s, view);
+    if (inactive) return `${name}: ${inactive.text.charAt(0).toLowerCase()}${inactive.text.slice(1).replace(/\.$/, '')}`;
     return `${name}: no deposit inside your borders yet`;
   }
   const spare = Math.max(0, s.spare);
@@ -147,8 +164,8 @@ export function spareText(s: SupplyView, era: number | undefined, faction?: stri
   const list = asChoice(users.replace(/^your /, ''));
   if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
   if (levy !== null) return levyClause(s.resource, levy);
-  const outpost = unguardedOutpostAdvice(s, view);
-  if (outpost) return outpost.text;
+  const inactive = inactiveDepositAdvice(s, view);
+  if (inactive) return inactive.text;
   return fixClause(s.resource, suppliesAny(s), faction);
 }
 
@@ -255,17 +272,17 @@ export const takenText = (view: Pick<PlayerView, 'players' | 'me'>, s: SupplyVie
 function missingNote(view: PlayerView, s: SupplyView): MissingNote {
   const r = s.resource;
   const taken = takenText(view, s);
-  const outpost = taken === null ? unguardedOutpostAdvice(s, view) : null;
+  const inactive = taken === null ? inactiveDepositAdvice(s, view) : null;
   return {
     users: `${(resourceUsers(r, viewerFaction(view)) ?? 'your buildings and units').replace(/^./, (c) => c.toUpperCase())} need it.`,
-    holders: taken ?? outpost?.text ?? holdersText(view, r),
-    target: taken !== null ? null : (outpost?.target ?? depositHolders(view, r).nearest),
+    holders: taken ?? inactive?.text ?? holdersText(view, r),
+    target: taken !== null ? null : (inactive?.target ?? depositHolders(view, r).nearest),
   };
 }
 
 /** The same in one line: "Missing Niter: your gunpowder units and Banks need it. Switzerland holds 1 Niter deposit you have seen." */
 const missingLine = (view: PlayerView, s: SupplyView): string =>
-  `${missingText(s.resource, viewerFaction(view))} ${takenText(view, s) ?? unguardedOutpostAdvice(s, view)?.text ?? holdersText(view, s.resource)}`;
+  `${missingText(s.resource, viewerFaction(view))} ${takenText(view, s) ?? inactiveDepositAdvice(s, view)?.text ?? holdersText(view, s.resource)}`;
 
 /** The viewer's era resource: from the research view's 0-based era, the same era the era chip shows. */
 const eraResourceOf = (view: Pick<PlayerView, 'research'>): Resource | null => eraResource(view.research.era);
