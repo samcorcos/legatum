@@ -404,7 +404,7 @@ fn kind_in(view: &PlayerView, id: UnitId) -> Option<UnitKind> {
 /// player's view as the turn was planned, when there is one; `after` the view now.
 ///
 /// Real observer views (`observer_view` / `observer_view_for`, where `after.observer` is true) and
-/// unseated views automatically format in neutral third-person watcher mode.
+/// unseated views automatically enable watching mode (`format_events_watching`).
 pub fn format_events(
     before: Option<&PlayerView>,
     after: &PlayerView,
@@ -413,10 +413,12 @@ pub fn format_events(
     format_events_watching(before, after, events, after.observer)
 }
 
-/// Same as [`format_events`], with explicit `watching` intent (TS `watcherContext` / `watcherLine`).
+/// Same as [`format_events`], with explicit `watching` intent.
 /// When `watching` is true (or `after.observer` is true, or `after.me` is not a seat in
-/// `after.players`), every empire — including the anchor seat — is named in third person and every
-/// line has [`Tone::Neutral`].
+/// `after.players`), seated-viewer identity is suppressed so player-relative lines (including
+/// `WonderRaceLost` refunds) name every empire — including the anchor seat — instead of `"You"`,
+/// and every line has [`Tone::Neutral`]. Full TS `watcherLine` rewrites for inherently
+/// second-person lines such as `SupplyShortage` are not ported here yet.
 pub fn format_events_watching(
     before: Option<&PlayerView>,
     after: &PlayerView,
