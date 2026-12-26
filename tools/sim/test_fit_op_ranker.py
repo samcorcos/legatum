@@ -1517,6 +1517,16 @@ class TestFitOpRanker(unittest.TestCase):
         w6[2], w6[20] = 2_000_000, 2_000_000
         self.assertEqual(fpr.score_candidate_i32(f6, w6, bias=25), 4_000_025)
 
+        # 7. Exact i64 boundary vector (turn-200 Expand with i32::MAX bias and weights):
+        # 2_147_483_647 + (2_147_483_647 * 1000 + 2_147_483_647 * 1000) / 1000 = 6_442_450_941.
+        f7 = [0] * n
+        w7 = [0] * n
+        f7[2], f7[22] = 1000, 1000
+        w7[2], w7[22] = 2_147_483_647, 2_147_483_647
+        self.assertEqual(
+            fpr.score_candidate_i32(f7, w7, bias=2_147_483_647), 6_442_450_941
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

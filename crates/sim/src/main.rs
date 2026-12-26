@@ -163,7 +163,7 @@ struct Cli {
     /// Minimum score margin over `Continue` (in the weights' `score_unit`) when using
     /// `--op-ranker-weights` (default 0: any strictly positive score beats `Continue`).
     #[arg(long, default_value_t = 0, requires = "op_ranker_weights")]
-    op_ranker_margin: i32,
+    op_ranker_margin: i64,
     /// Training mode: every Hard AI seat's battles are searched (`legatum_ai::training`), and
     /// each game's log goes to DIR/game-<seed>.jsonl (the app's format, source `selfplay`).
     #[arg(long, value_name = "DIR")]

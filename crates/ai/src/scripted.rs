@@ -795,7 +795,7 @@ impl ScriptedBrain {
     pub fn with_op_ranker(
         mut self,
         weights: crate::op_ranker::OpRankerWeights,
-        min_margin: i32,
+        min_margin: i64,
     ) -> Self {
         self.op_ranker = Some(crate::op_ranker::OpRankerConfig::new(weights, min_margin));
         self
@@ -1283,6 +1283,7 @@ impl ScriptedBrain {
             &trace.stages,
             &trace.passes,
             &trace.city_passes,
+            self.campaigns.operation.as_ref(),
         );
         (orders, trace)
     }

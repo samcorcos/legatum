@@ -113,20 +113,42 @@ pub struct OperationLog {
 /// Pillar 5 attribution recorded when an operation is selected by `op_ranker.rs`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OperationAttribution {
-    pub score: i32,
+    pub score: i64,
     pub score_unit: crate::op_ranker::ScoreUnit,
-    pub terms: Vec<(String, i32)>,
+    pub terms: Vec<(String, i64)>,
 }
 
 impl OperationAttribution {
-    /// Format attributed terms for `plan.rs::Candidate.terms` / `PlanEvent::Switch`,
-    /// preserving the exact additive sum invariant (`sum(terms) == score`).
-    pub fn candidate_terms(&self) -> Vec<(String, i32)> {
+    /// Format attributed value and terms for `plan.rs::Candidate` / `PlanEvent::Switch`,
+    /// preserving the exact additive sum invariant (`sum(terms) == value`).
+    ///
+    /// When the exact `i64` score and all per-feature terms fit in `i32`, emits the full 1:1
+    /// breakdown. If any extreme weight configuration exceeds `i32`, emits a single saturated
+    /// summary term carrying the exact `i64` score in its label while `Operation::ranker_attribution`
+    /// retains the full lossless `i64` breakdown.
+    pub fn plan_value_and_terms(&self) -> (i32, Vec<(String, i32)>) {
         let unit = self.score_unit.label();
-        self.terms
-            .iter()
-            .map(|(name, value)| (format!("op_ranker[{unit}]: {name}"), *value))
-            .collect()
+        if let Ok(score_i32) = i32::try_from(self.score)
+            && let Some(terms_i32) = self
+                .terms
+                .iter()
+                .map(|(name, value)| {
+                    i32::try_from(*value)
+                        .ok()
+                        .map(|v| (format!("op_ranker[{unit}]: {name}"), v))
+                })
+                .collect::<Option<Vec<_>>>()
+        {
+            return (score_i32, terms_i32);
+        }
+        let clamped = self.score.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        (
+            clamped,
+            vec![(
+                format!("op_ranker[{unit}]: score={:+}", self.score),
+                clamped,
+            )],
+        )
     }
 }
 
@@ -219,6 +241,8 @@ impl Planner<'_> {
     /// Opt-in Phase 2 operation ranker (`op_ranker.rs`): when configured with non-zero weights,
     /// no operation is running, and the post-operation cooldown has elapsed, evaluate all fog-safe
     /// candidates and commit the winner if it clears `min_margin` above `Continue`.
+    /// When home is endangered (`self.endangered()`), `Expand` is vetoed during candidate selection
+    /// so it never commits, aborts in review, or burns the post-operation cooldown.
     pub(crate) fn start_ranked_operation(&mut self) {
         let Some(cfg) = self.op_ranker else {
             return;
@@ -226,32 +250,62 @@ impl Planner<'_> {
         if self.difficulty != legatum_core::AiDifficulty::Hard || cfg.weights.is_zero() {
             return;
         }
+        let home_endangered = self.endangered();
         let (chosen, ranked) = crate::op_ranker::choose_ranked_operation_detailed(
             self.view(),
             &self.campaigns,
             &self.decisions,
             &cfg,
+            home_endangered,
         );
         if self.decision_trace.is_some() && !ranked.is_empty() {
-            let mut sorted_scores: Vec<i32> = ranked.iter().map(|c| c.score).collect();
-            sorted_scores.sort_unstable_by(|a, b| b.cmp(a));
-            let winner_score = sorted_scores.first().copied();
-            let runner_up_score = sorted_scores.get(1).copied();
             let chosen_spec = chosen.as_ref().map(|(spec, _)| spec);
-            for cand in &ranked {
-                let is_selected = match chosen_spec {
-                    Some(spec) => spec == &cand.spec,
-                    None => matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue),
+            let is_vetoed = |spec: &crate::op_ranker::CandidateSpec| {
+                home_endangered && matches!(spec, crate::op_ranker::CandidateSpec::Expand)
+            };
+            let selected_idx = ranked.iter().position(|cand| match chosen_spec {
+                Some(spec) => spec == &cand.spec,
+                None => matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue),
+            });
+            let winner_score = selected_idx
+                .and_then(|idx| ranked.get(idx))
+                .map(|c| c.score);
+            let runner_up_score = ranked
+                .iter()
+                .enumerate()
+                .filter(|(idx, cand)| Some(*idx) != selected_idx && !is_vetoed(&cand.spec))
+                .map(|(_, cand)| cand.score)
+                .max();
+            for (idx, cand) in ranked.iter().enumerate() {
+                let is_selected = selected_idx == Some(idx);
+                let vetoed = is_vetoed(&cand.spec);
+                let below_margin = !is_selected
+                    && !vetoed
+                    && !matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue)
+                    && cand.score > 0
+                    && cand.score < cfg.min_margin;
+                let outcome = if is_selected {
+                    "selected"
+                } else if vetoed || below_margin {
+                    "refused"
+                } else {
+                    "considered_rejected"
                 };
-                let mut row = crate::DecisionOption::new(
-                    "op_ranker",
-                    cand.format_trace_label(),
-                    if is_selected {
-                        "selected"
-                    } else {
-                        "considered_rejected"
-                    },
-                );
+                let mut row =
+                    crate::DecisionOption::new("op_ranker", cand.format_trace_label(), outcome);
+                if vetoed {
+                    row.gate = Some("home_endangered".into());
+                } else if below_margin {
+                    row.gate = Some(format!(
+                        "below_margin: score {:+} < min_margin {} {}",
+                        cand.score,
+                        cfg.min_margin,
+                        cfg.weights.score_unit.label()
+                    ));
+                }
+                if is_selected {
+                    row.selected_op = chosen.as_ref().map(|(_, op)| op.kind.clone());
+                }
                 row.score = Some(cand.score);
                 row.winner_score = winner_score;
                 row.runner_up_score = runner_up_score;
@@ -363,8 +417,9 @@ impl Planner<'_> {
         if let Some(c) = candidates.iter().find(|c| c.kind.same_objective(&kind)) {
             let mut pick = c.clone();
             if let Some(attr) = &op.ranker_attribution {
-                pick.value = attr.score;
-                pick.terms = attr.candidate_terms();
+                let (value, terms) = attr.plan_value_and_terms();
+                pick.value = value;
+                pick.terms = terms;
             }
             return Some(pick);
         }
@@ -382,7 +437,7 @@ impl Planner<'_> {
             return None;
         }
         let (value, terms) = match &op.ranker_attribution {
-            Some(attr) => (attr.score, attr.candidate_terms()),
+            Some(attr) => attr.plan_value_and_terms(),
             None => (0, vec![("committed operation".into(), 0)]),
         };
         Some(crate::plan::Candidate {

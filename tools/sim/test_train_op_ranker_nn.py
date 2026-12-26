@@ -522,6 +522,18 @@ class TrainOpRankerTests(unittest.TestCase):
         self.assertEqual(s6, 4_000_025)
         self.assertEqual(t6, [("bias", 25), ("f_op_is_expand", 2_000_000), ("f_expand_cities_gap", 2_000_000)])
 
+        # 7. Exact i64 boundary vector (turn-200 Expand with i32::MAX bias and weights):
+        # 2_147_483_647 + (2_147_483_647 * 1000 + 2_147_483_647 * 1000) / 1000 = 6_442_450_941.
+        f7, w7 = [0] * n, [0] * n
+        f7[2], f7[22] = 1000, 1000
+        w7[2], w7[22] = 2_147_483_647, 2_147_483_647
+        s7, t7 = eval_vec(f7, w7, bias=2_147_483_647)
+        self.assertEqual(s7, 6_442_450_941)
+        self.assertEqual(
+            t7,
+            [("bias", 2_147_483_647), ("f_op_is_expand", 2_147_483_647), ("f_expand_turn_phase", 2_147_483_647)],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
