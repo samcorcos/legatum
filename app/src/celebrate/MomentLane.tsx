@@ -86,6 +86,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const reopenedEra = useGame((s) => s.eraReopen);
   const reopenSeq = useGame((s) => s.unlockReopenSeq);
   const dialogOpen = useDialogOpen();
+  const dialogOpenRef = useRef(dialogOpen);
+  dialogOpenRef.current = dialogOpen;
   // Your fights play first (#2097 Part 2): the turn's story waits for the engagement queue, as the Losses card does, so
   // no card covers the map's central frame while a fight plays there. A card reopened from the report is asked for.
   const fightsFirst = useStoryWaits() && !reopened && !reopenedEra;
@@ -205,7 +207,18 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
         // Film, raid combat-wait, and card guards can mount after this listener when the queue advances.
         // Their ownership must not depend on capture-listener registration order.
-        if (document.querySelector('.moment-lane .et-cine, .moment-lane [data-raid-phase="waiting-combat"]')) return;
+        if (document.querySelector('.moment-lane .et-cine')) return;
+        if (active.raid || document.querySelector('.moment-lane [data-raid-phase="waiting-combat"]')) {
+          if (e.key === 'Enter' && !e.isComposing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            const target = e.target instanceof Element ? e.target : null;
+            const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+            if (!typing && !target?.closest('button, a[href], summary')) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          }
+          return;
+        }
         if (postFilmSettlingRef.current && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         if (e.repeat && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         if ((e.key === 'Enter' || e.key === 'Escape') && document.querySelector('.moment-lane [data-settling="true"]')) return;
@@ -230,6 +243,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     }
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
+      // While a modal dialog owns input (or a click originates inside a closing dialog), leave the paused timed story intact.
+      if (dialogOpenRef.current || document.querySelector('dialog[open]') || target?.closest('dialog')) return;
       // A lane piece drawn elsewhere by portal (the phone's timed strip and loss notice, in the shell's notices column) is still the lane.
       // Its own buttons end the card, and that releases the held report. Released on pointerdown, the phone's report sheet
       // opened under the finger and the strip's tap never landed (#2535).
@@ -294,7 +309,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
  * shell on, the Losses card is a short notice in the shell's notices column. */
-export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
+export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; onFilmDone?(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 /** Mutually exclusive presentation variant for the active moment, preventing multi-takeover render collisions. */
 export type MomentPresentation =
@@ -407,7 +422,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
       {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={currentCampaign()} dismiss={dismiss} onFilmDone={markFilmDone} />}
-      {presentation.kind === 'plate' && Plate && <Suspense fallback={null}><Plate key={presentation.card.id} card={presentation.card} dismiss={dismiss} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
+      {presentation.kind === 'plate' && Plate && <Suspense fallback={null}><Plate key={presentation.card.id} card={presentation.card} dismiss={dismiss} onFilmDone={markFilmDone} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
       {presentation.kind === 'meeting' && <MomentFilm key={presentation.card.id} moment={presentation.card}><MeetingTakeover moment={presentation.card} dismiss={dismiss} /></MomentFilm>}
       {(presentation.kind === 'wonder' || presentation.kind === 'card') && renderCard(presentation.card)}
       <FightStrip phone={!!phone} />

@@ -89,12 +89,13 @@ it('waits for your fights, and End turn skips to it instead of ending the turn',
   }
 });
 
-it('preserves holdReopen while stepping pending alarms and jumps cleanly from Coming next Show on map', () => {
+it('preserves holdReopen on ordinary Continue steps, and clears alarms so map jumps and race opens stay visible', () => {
   const view = ageView({ vp: [4, 5, 8] });
   const firstPos = { q: 2, r: 2 };
   const secondPos = { q: 7, r: 4 };
   const alarmA = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Alpha', pos: firstPos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Alpha was captured', details: [], players: [1], weight: 9, category: 'losses', at: firstPos } } as unknown as Alarm;
   const alarmB = { kind: 'cityLost', team: 2, events: [1], city: { name: 'Beta', pos: secondPos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Beta was captured', details: [], players: [2], weight: 8, category: 'losses', at: secondPos } } as unknown as Alarm;
+  const alarmRace = { kind: 'victoryNear', team: 2, events: [2], near: { vp: 8, target: 10, stance: 'rival' }, line: { icon: 'vp', tone: 'bad', text: 'Athens is 2 VP from victory', details: [], players: [2], weight: 7, category: 'victory' } } as unknown as Alarm;
   const holdReopen = { team: 2, vp: 8, target: 10, turnsNeeded: 10, near: true };
   const jumpTo = vi.fn();
   const host = document.body.appendChild(document.createElement('div'));
@@ -109,28 +110,48 @@ it('preserves holdReopen while stepping pending alarms and jumps cleanly from Co
       reportOpen: true,
       jumpTo,
       holdReopen,
-      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[alarmA, alarmB]] } as never,
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[alarmA, alarmB, alarmRace]] } as never,
     }, true);
     act(() => root.render(<AlarmScreen />));
     expect(host.querySelector('h1')?.textContent).toContain('Alpha');
 
-    // Stepping alarmA via primary preserves queued holdReopen and advances to alarmB.
+    // Ordinary Continue step preserves queued holdReopen and advances to alarmB.
     act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
     expect(useGame.getState().holdReopen).toEqual(holdReopen);
     expect(host.querySelector('h1')?.textContent).toContain('Beta');
 
-    // Reset to both pending alarms and test "Show on map" inside "Coming next" (rest).
-    act(() => useGame.setState({ alarmStep: { 0: 0 }, alarmSeen: [] }));
+    // Explicit "Show on map" from Coming next dismisses pending alarms AND clears holdReopen so Beta stays visible on the map.
+    act(() => useGame.setState({ alarmStep: { 0: 0 }, alarmSeen: [], holdReopen, reportOpen: true }));
     expect(host.querySelector('h1')?.textContent).toContain('Alpha');
-    const restShow = host.querySelector<HTMLButtonElement>('.alarm-also .alarm-show')!;
-    expect(restShow.textContent).toBe('Show on map');
+    const restButtons = [...host.querySelectorAll<HTMLButtonElement>('.alarm-also .alarm-show')];
+    const restShow = restButtons.find((b) => b.textContent === 'Show on map')!;
     act(() => restShow.click());
-    // Dismissed the pending queue (no Beta alarm popping up over the map) and jumped to Beta's hex.
     expect(jumpTo).toHaveBeenCalledWith(secondPos);
     expect(useGame.getState().reportOpen).toBe(false);
     expect(useGame.getState().alarmSeen).toContain(0);
-    // holdReopen was still preserved while clearing pending alarms.
-    expect(useGame.getState().holdReopen).toEqual(holdReopen);
+    expect(useGame.getState().holdReopen).toBeNull();
+    expect(host.querySelector('[data-testid="alarm-screen"]')).toBeNull();
+
+    // Explicit "See the race" from Coming next clears alarms/holdReopen and opens Victory Race with no alarm covering it.
+    act(() => useGame.setState({ alarmStep: { 0: 0 }, alarmSeen: [], holdReopen, reportOpen: true, vpExpanded: false }));
+    const restRace = [...host.querySelectorAll<HTMLButtonElement>('.alarm-also .alarm-show')].find((b) => b.textContent === 'See the race')!;
+    act(() => restRace.click());
+    expect(useGame.getState().vpExpanded).toBe(true);
+    expect(useGame.getState().reportOpen).toBe(false);
+    expect(useGame.getState().holdReopen).toBeNull();
+    expect(host.querySelector('[data-testid="alarm-screen"]')).toBeNull();
+
+    // Single remaining pending alarm's primary map jump ("Show Beta") also leaves the map uncovered by holdReopen.
+    jumpTo.mockClear();
+    act(() => useGame.setState({
+      alarmStep: { 0: 0 }, alarmSeen: [], holdReopen, reportOpen: true, vpExpanded: false,
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[alarmB]] } as never,
+    }));
+    expect(host.querySelector('.alarm-primary')?.textContent).toContain('Show Beta');
+    act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
+    expect(jumpTo).toHaveBeenCalledWith(secondPos);
+    expect(useGame.getState().holdReopen).toBeNull();
+    expect(host.querySelector('[data-testid="alarm-screen"]')).toBeNull();
   } finally {
     act(() => root.unmount());
     host.remove();

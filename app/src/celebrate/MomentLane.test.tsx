@@ -695,26 +695,49 @@ describe('the Losses card (#2097)', () => {
 });
 
 describe('celebration lane state machine safety (#3251)', () => {
-  it('pauses timed moment auto-advance while a modal dialog is open and resumes when it closes', async () => {
+  it('pauses timed moment auto-advance and ignores clicks inside a modal dialog, returning to the same card and advancing to the next on resume', async () => {
+    const report = useGame.getState().report!;
+    const cards = report.moments![0].map((m, i) => (
+      i === 0 ? { ...m, id: 'story-1', title: 'First Story Card' }
+        : i === 1 ? { ...m, id: 'story-2', title: 'Second Story Card' }
+        : m
+    ));
+    useGame.setState({ report: { ...report, moments: [cards] } });
     render();
-    expect(card()).not.toBeNull();
-    const firstTitle = card()!.querySelector('h2')!.textContent;
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
 
     const dialog = document.body.appendChild(document.createElement('dialog'));
+    const innerAction = dialog.appendChild(document.createElement('button'));
+    innerAction.textContent = 'Dialog action';
+    const closeBtn = dialog.appendChild(document.createElement('button'));
+    closeBtn.textContent = 'Close dialog';
+    closeBtn.addEventListener('click', () => { dialog.removeAttribute('open'); dialog.remove(); });
     await act(async () => { dialog.setAttribute('open', ''); await Promise.resolve(); });
+
+    // Clicking a real control inside the open modal must NOT interrupt or discard the timed story.
+    act(() => {
+      innerAction.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      innerAction.click();
+    });
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
 
     // Even well past DURATION.notable (3500ms), the timed card does not expire behind the open dialog.
     act(() => vi.advanceTimersByTime(10_000));
-    expect(card()?.querySelector('h2')?.textContent).toBe(firstTitle);
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
 
-    await act(async () => { dialog.removeAttribute('open'); await Promise.resolve(); });
-    dialog.remove();
+    // Clicking the dialog's Close button closes the modal without discarding the queue; the same card returns.
+    await act(async () => {
+      closeBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      closeBtn.click();
+      await Promise.resolve();
+    });
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
 
-    // After the dialog closes, the timed card resumes and advances on schedule.
+    // After the dialog closes, the timed card resumes and advances to the distinct second card on schedule.
     act(() => vi.advanceTimersByTime(3499));
-    expect(card()?.querySelector('h2')?.textContent).toBe(firstTitle);
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
     act(() => vi.advanceTimersByTime(1));
-    expect(host.querySelectorAll('.moment-card')).toHaveLength(1);
+    expect(card()?.querySelector('h2')?.textContent).toBe('Second Story Card');
     expect(useGame.getState().reportOpen).toBe(false);
   });
 

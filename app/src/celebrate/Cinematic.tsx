@@ -22,8 +22,10 @@ function Film({ src, title, kicker, done, started, testId = 'cinematic', loadTim
   const finished = useRef(false);
   const ducking = useRef(false);
   // Live once the first frame plays: until then a phone shows the card under the film, so a film that never loads
-  // (offline, blocked) never blanks the screen.
+  // (offline, blocked) never blanks the screen. Watchdog stays armed until actual playback time advances.
   const [phase, setPhase] = useState<CinematicPhase>('loading');
+  const [live, setLive] = useState(false);
+  const lastTime = useRef(0);
   const autoplayMuted = useRef(false);
   const releaseDucking = useCallback(() => {
     if (!ducking.current) return;
@@ -51,11 +53,13 @@ function Film({ src, title, kicker, done, started, testId = 'cinematic', loadTim
     return () => releaseDucking();
   }, [releaseDucking]);
   // Hung media guard: a film that never starts or stalls indefinitely cannot permanently trap keys or music ducking.
+  // Keyed on `armed` (not `phase`) so loading -> stalled or repeated waiting/stalled events never reset the deadline.
+  const armed = phase === 'loading' || phase === 'stalled';
   useEffect(() => {
-    if (phase !== 'loading' && phase !== 'stalled') return;
+    if (!armed) return;
     const timer = setTimeout(finish, loadTimeoutMs);
     return () => clearTimeout(timer);
-  }, [phase, loadTimeoutMs, finish]);
+  }, [armed, loadTimeoutMs, finish]);
   useEffect(() => {
     let active = true;
     callbacks.current.started?.();
@@ -85,7 +89,20 @@ function Film({ src, title, kicker, done, started, testId = 'cinematic', loadTim
     window.addEventListener('keydown', key, true);
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };
   }, [src, finish]);
-  const live = phase === 'playing' || phase === 'stalled';
+  const noteProgress = () => {
+    if (finished.current) return;
+    const t = video.current?.currentTime ?? 0;
+    if (!Number.isFinite(t) || t <= lastTime.current) return;
+    lastTime.current = t;
+    setLive(true);
+    setPhase((p) => (p === 'done' ? p : 'playing'));
+  };
+  const noteStall = () => {
+    if (finished.current) return;
+    const t = video.current?.currentTime ?? 0;
+    if (Number.isFinite(t) && t > lastTime.current) lastTime.current = t;
+    setPhase((p) => (p === 'done' || p === 'loading' ? p : 'stalled'));
+  };
   return <div className={`et-cine${live ? ' live' : ''}`} data-game-overlay data-testid={testId} data-phase={phase} onClick={finish}>
     {/* Portrait screens (a phone) show the whole landscape film letterboxed, captioned above; landscape hides this. */}
     <div className="et-cine-cap" aria-hidden="true">
@@ -98,9 +115,10 @@ function Film({ src, title, kicker, done, started, testId = 'cinematic', loadTim
       src={src}
       playsInline
       preload="auto"
-      onPlaying={() => setPhase((p) => (p === 'done' ? p : 'playing'))}
-      onStalled={() => setPhase((p) => (p === 'playing' ? 'stalled' : p))}
-      onTimeUpdate={() => setPhase((p) => (p === 'stalled' ? 'playing' : p))}
+      onPlaying={() => { if (finished.current) return; setLive(true); noteProgress(); }}
+      onWaiting={noteStall}
+      onStalled={noteStall}
+      onTimeUpdate={noteProgress}
       onEnded={finish}
       onError={finish}
       aria-label={title}

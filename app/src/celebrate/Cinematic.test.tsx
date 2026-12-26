@@ -136,36 +136,106 @@ it('releases setFilmPlaying(false) on finish() without double-decrementing on un
   expect(spy).not.toHaveBeenCalled();
 });
 
-it('falls through and releases music ducking when media stalls on load or mid-playback', () => {
+it('arms the watchdog on load, waiting, and stalled, requires real currentTime progress to disarm, and releases sound exactly once', () => {
   vi.useFakeTimers();
+  const setTime = (v: HTMLVideoElement, t: number) => {
+    Object.defineProperty(v, 'currentTime', { configurable: true, writable: true, value: t });
+  };
   try {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => new Promise(() => {}));
     const spy = vi.spyOn(sound, 'setFilmPlaying');
-    const { done } = show();
+
+    // 1) Initial load: `playing` and `timeupdate` at unchanged currentTime=0 do not disarm the load timeout.
+    const loadDone = vi.fn();
+    act(() => root.render(<Cinematic src="never-advances.mp4" title="Never advances" done={loadDone} />));
+    const v0 = host.querySelector('video')!;
     expect(spy).toHaveBeenCalledWith(true);
+    spy.mockClear();
+    setTime(v0, 0);
+    act(() => {
+      v0.dispatchEvent(new Event('playing'));
+      v0.dispatchEvent(new Event('timeupdate'));
+    });
+    expect(host.querySelector('[data-testid="cinematic"]')?.classList.contains('live')).toBe(true);
     act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 1));
-    expect(done).not.toHaveBeenCalled();
+    expect(loadDone).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
-    expect(done).toHaveBeenCalledTimes(1);
+    expect(loadDone).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(false);
+    // Late error/ended or unmount must not double-finish or double-release sound.
+    spy.mockClear();
+    act(() => { v0.dispatchEvent(new Event('error')); v0.dispatchEvent(new Event('ended')); });
+    expect(loadDone).toHaveBeenCalledTimes(1);
+    expect(spy).not.toHaveBeenCalled();
+
+    // 2) Mid-playback `waiting` sequence: real progress disarms load watchdog, later `waiting` rearms it,
+    //    and `playing` without currentTime advance does not cancel it.
+    const waitDone = vi.fn();
+    act(() => root.render(<Cinematic src="mid-waiting.mp4" title="Mid waiting" done={waitDone} />));
+    const v1 = host.querySelector('video')!;
+    spy.mockClear();
+    setTime(v1, 1.0);
+    act(() => { v1.dispatchEvent(new Event('playing')); v1.dispatchEvent(new Event('timeupdate')); });
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS * 2));
+    expect(waitDone).not.toHaveBeenCalled();
+
+    act(() => v1.dispatchEvent(new Event('waiting')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS / 2));
+    act(() => v1.dispatchEvent(new Event('playing'))); // unchanged currentTime=1.0
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS / 2 - 1));
+    expect(waitDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(waitDone).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(false);
 
-    // Media that begins playing cancels the load timeout, but an unrecovered stall still times out.
-    const nextDone = vi.fn();
-    act(() => root.render(<Cinematic src="mid-stall.mp4" title="Mid stall" done={nextDone} />));
-    const video = host.querySelector('video')!;
-    act(() => video.dispatchEvent(new Event('playing')));
-    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS * 2));
-    expect(nextDone).not.toHaveBeenCalled();
-
-    act(() => video.dispatchEvent(new Event('stalled')));
+    // 3) Mid-playback `stalled` followed by `timeupdate` at unchanged currentTime does not disarm or refresh deadline.
+    const stallDone = vi.fn();
+    act(() => root.render(<Cinematic src="mid-stalled.mp4" title="Mid stalled" done={stallDone} />));
+    const v2 = host.querySelector('video')!;
+    spy.mockClear();
+    setTime(v2, 2.0);
+    act(() => v2.dispatchEvent(new Event('timeupdate')));
+    act(() => v2.dispatchEvent(new Event('stalled')));
     act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 100));
-    act(() => video.dispatchEvent(new Event('timeupdate')));
-    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS));
-    expect(nextDone).not.toHaveBeenCalled();
+    act(() => v2.dispatchEvent(new Event('timeupdate'))); // unchanged currentTime=2.0
+    act(() => vi.advanceTimersByTime(99));
+    expect(stallDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(stallDone).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(false);
 
-    act(() => video.dispatchEvent(new Event('stalled')));
-    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS));
-    expect(nextDone).toHaveBeenCalledTimes(1);
+    // 4) Real recovery from both `waiting` and `stalled` when currentTime actually advances, then normal `ended`.
+    const recoverDone = vi.fn();
+    act(() => root.render(<Cinematic src="recovers.mp4" title="Recovers" done={recoverDone} />));
+    const v3 = host.querySelector('video')!;
+    spy.mockClear();
+    setTime(v3, 0.5);
+    act(() => v3.dispatchEvent(new Event('timeupdate')));
+    act(() => v3.dispatchEvent(new Event('waiting')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 100));
+    setTime(v3, 1.25);
+    act(() => v3.dispatchEvent(new Event('timeupdate')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS * 2));
+    expect(recoverDone).not.toHaveBeenCalled();
+
+    act(() => v3.dispatchEvent(new Event('stalled')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 100));
+    setTime(v3, 2.0);
+    act(() => v3.dispatchEvent(new Event('timeupdate')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS * 2));
+    expect(recoverDone).not.toHaveBeenCalled();
+
+    act(() => v3.dispatchEvent(new Event('ended')));
+    expect(recoverDone).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(false);
+
+    spy.mockClear();
+    act(() => root.render(null));
+    expect(spy).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }

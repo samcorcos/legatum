@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useLayoutEffect, useRef } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { useGame } from '../store';
 import { CelebrationProvider } from './MomentLane';
 import { MeetingTakeover } from './MeetingTakeover';
 import { PeaceTalks, WarPlate } from './PeaceTalks';
+import { PeaceTalksLayer } from '../mobile/pages/race/RaceLayer';
 import type { Moment } from './moments';
 import type { PlayerView } from '../types';
 
@@ -385,4 +386,86 @@ it('shares meetingPeople music ownership safely between MeetingTakeover and Peac
     hostA.remove();
     hostB.remove();
   }
+});
+
+it('does not auto-reopen an offer that was opened manually and deferred first, while allowing deliberate manual reopening', () => {
+  // Diplomacy is open before the offer can auto-open.
+  useGame.setState({ diplomacyOpen: true });
+  render();
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+  // Player opens peace talks manually from Diplomacy, then presses Decide later.
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+  press('Decide later');
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+  // Closing Diplomacy must NOT immediately auto-open the same manually deferred offer.
+  act(() => useGame.getState().set({ diplomacyOpen: false }));
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+  // Deliberate manual reopening still works.
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+});
+
+it('defers auto-opening when a sibling opens a modal dialog in a layout effect in the same commit, then opens when it closes', async () => {
+  function LayoutModal({ open }: { open: boolean }) {
+    const ref = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+      const el = ref.current;
+      if (!el) return;
+      if (open) el.showModal();
+      else el.close();
+    }, [open]);
+    return <dialog ref={ref} data-testid="sibling-modal" />;
+  }
+
+  act(() => root.render(<CelebrationProvider><LayoutModal open /><PeaceTalks /></CelebrationProvider>));
+  expect(host.querySelector('[data-testid="sibling-modal"]')?.hasAttribute('open')).toBe(true);
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+  await act(async () => {
+    root.render(<CelebrationProvider><LayoutModal open={false} /><PeaceTalks /></CelebrationProvider>);
+    await Promise.resolve();
+  });
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+});
+
+it('applies the same manual-first deferral and same-commit modal guard in phone PeaceTalksLayer via shared usePeaceOffer', async () => {
+  function LayoutModal({ open }: { open: boolean }) {
+    const ref = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+      const el = ref.current;
+      if (!el) return;
+      if (open) el.showModal();
+      else el.close();
+    }, [open]);
+    return <dialog ref={ref} data-testid="phone-sibling-modal" />;
+  }
+
+  const view = useGame.getState().views![0];
+  useGame.setState({ diplomacyOpen: true });
+  act(() => root.render(<PeaceTalksLayer view={view} storyHolds={false} />));
+  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
+
+  // Manual open + Decide later (onLater close button) marks offer seen so closing Diplomacy does not auto-reopen it.
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
+  expect(host.querySelector('[data-testid="peace-plate"]')).not.toBeNull();
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Decide later"]')!.click());
+  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
+  act(() => useGame.getState().set({ diplomacyOpen: false }));
+  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
+
+  // Fresh client/session with a same-commit layout-effect modal holds back the phone plate until the modal closes.
+  act(() => root.render(null));
+  const nextClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client);
+  useGame.setState({ client: nextClient, diplomacyOpen: false, diplomacyTakeover: null });
+  act(() => root.render(<><LayoutModal open /><PeaceTalksLayer view={view} storyHolds={false} /></>));
+  expect(host.querySelector('[data-testid="peace-plate"]')).toBeNull();
+  await act(async () => {
+    root.render(<><LayoutModal open={false} /><PeaceTalksLayer view={view} storyHolds={false} /></>);
+    await Promise.resolve();
+  });
+  expect(host.querySelector('[data-testid="peace-plate"]')).not.toBeNull();
 });

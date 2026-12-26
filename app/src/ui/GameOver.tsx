@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../store';
+import { canResolveToEnd, currentCampaign, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../store';
 import { canStepBack } from '../observer';
 import { hostingHere } from '../remote';
 import { buildTracks } from '../vp';
@@ -71,13 +71,14 @@ export function GameOver() {
   const animationsOn = useCombatFx((s) => s.enabled);
   const [filmDone, setFilmDone] = useState(false);
   const filmEnded = useRef(0);
+  const campaign = currentCampaign();
   const filmKind: MomentFilm | null = observerActive ? null : defeated ? 'defeat' : view?.finished && view.winner !== null
     ? (view.winner === view.team ? 'victory' : 'defeat') : null;
-  const film = visible && !reporting && !motionOff && animationsOn && !filmDone && filmKind ? momentFilm(filmKind) : null;
+  const film = visible && !reporting && !motionOff && animationsOn && !filmDone && filmKind ? momentFilm(filmKind, campaign) : null;
   const endFilm = useCallback(() => {
-    if (filmKind) finishMomentFilm(filmKind);
+    if (filmKind) finishMomentFilm(filmKind, campaign);
     filmEnded.current = performance.now(); setFilmDone(true);
-  }, [filmKind]);
+  }, [filmKind, campaign]);
   const dismiss = () => {
     if (defeated) watchAsSpectator();
     else set({ outcomeDismissed: true });
@@ -104,7 +105,7 @@ export function GameOver() {
     const target = el?.querySelector<HTMLElement>(film ? '.et-skip' : reporting ? '[role="tab"][aria-selected="true"]' : '[data-go-primary]');
     target?.focus({ preventScroll: true });
   }, [visible, reporting, revealKey, !!pg, film]);
-  useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
+  useEffect(() => { setFilmDone(false); if (!visible) setSettled(false); }, [visible, campaign]);
   if (!visible || !view) return null;
   const tracks = buildTracks(view, { neutral: observerActive });
   const scores = isScoreGame(view) ? teamScores(view, { neutral: observerActive, tracks }) : null;

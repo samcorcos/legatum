@@ -125,18 +125,71 @@ describe('campaign-scoped film caches', () => {
     expect(eraFilmPlayed(1, 'campaign-b')).toBe(false);
   });
 
-  it('momentFilms played state does not leak across campaigns', () => {
-    expect(momentFilm('opening', 'campaign-a')).not.toBeNull();
-    finishMomentFilm('opening', 'campaign-a');
-    expect(momentFilm('opening', 'campaign-a')).toBeNull();
-    expect(momentFilm('opening', 'campaign-b')).not.toBeNull();
+  it('momentFilms played state does not leak across campaigns for opening, victory, or defeat', () => {
+    for (const kind of ['opening', 'victory', 'defeat'] as const) {
+      expect(momentFilm(kind, 'campaign-a')).not.toBeNull();
+      finishMomentFilm(kind, 'campaign-a');
+      expect(momentFilm(kind, 'campaign-a')).toBeNull();
+      expect(momentFilm(kind, 'campaign-b')).not.toBeNull();
+    }
+  });
 
-    // Unscoped finishMomentFilm suppresses globally until resetMomentFilms().
-    finishMomentFilm('victory');
-    expect(momentFilm('victory')).toBeNull();
-    expect(momentFilm('victory', 'campaign-b')).toBeNull();
-    resetMomentFilms();
-    expect(momentFilm('victory', 'campaign-b')).not.toBeNull();
+  it('GameOver and EndGamePlate suppress replay on same-game reopen and replay victory and defeat in a new campaign', async () => {
+    vi.useRealTimers();
+    const { FixtureClient } = await import('../test/fixtureEngine');
+    const { coopVsAiSetup } = await import('../gameSetup');
+    const { saveFile } = await import('../store');
+    const { GameOver } = await import('../ui/GameOver');
+    const { default: EndGamePlate } = await import('../mobile/moments/EndGamePlate');
+    const { useCombatFx } = await import('../feel');
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
+    useCombatFx.getState().update({ enabled: true });
+
+    const makeSave = async (winner: number) => {
+      const client = new FixtureClient();
+      await client.newGame(coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]));
+      Object.assign(client.debugState(), { finished: true, winner });
+      return saveFile(client, [client.view(0)]);
+    };
+
+    for (const [kind, winner] of [['victory', 0], ['defeat', 1]] as const) {
+      resetMomentFilms();
+      const saveA = await makeSave(winner);
+      const saveB = await makeSave(winner);
+
+      // Desktop GameOver: plays in campaign A, does not replay on same-game reopen, replays in campaign B.
+      await act(async () => { await useGame.getState().loadSave(saveA); });
+      act(() => root.render(<GameOver />));
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+      act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+
+      act(() => useGame.setState({ outcomeDismissed: true }));
+      act(() => useGame.setState({ outcomeDismissed: false }));
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+
+      await act(async () => { await useGame.getState().loadSave(saveB); });
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+
+      // Phone EndGamePlate: same-game reopen stays suppressed, new campaign replays.
+      resetMomentFilms();
+      await act(async () => { await useGame.getState().loadSave(saveA); });
+      act(() => root.render(<EndGamePlate />));
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+      act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+
+      act(() => useGame.setState({ outcomeDismissed: true }));
+      act(() => useGame.setState({ outcomeDismissed: false }));
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+
+      await act(async () => { await useGame.getState().loadSave(saveB); });
+      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+      act(() => root.render(null));
+    }
   });
 });
 

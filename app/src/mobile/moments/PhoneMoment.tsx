@@ -10,7 +10,7 @@ import { deedStory } from '../../battleRecord';
 import { CrestMedallion, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import { activateEraUp, activateUnlock, asTheirs, chooseResearch, momentPrimary, showMeetingPlace, showNamedUnit, whereLine } from '../../celebrate/momentActions';
 import { momentPicture, vignetteFor } from '../../celebrate/momentArt';
-import { markRaidFilmSeen, RAID_FILM, raidFilmWaitMs } from '../../celebrate/raidFilmModel';
+import { markRaidFilmSeen, useRaidFilm } from '../../celebrate/raidFilmModel';
 import type { UnlockTile } from '../../celebrate/unlockCard';
 import { worldEra } from '../../celebrate/eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/eraCinematic';
@@ -48,7 +48,7 @@ import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Pl
 import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
 import './moments.css';
 
-export interface PhoneMomentProps { card: Moment; dismiss(): void; reduced: boolean; /** Cards folded into the turn report, and the way there. */ more?: { count: number; open(): void } }
+export interface PhoneMomentProps { card: Moment; dismiss(): void; onFilmDone?(): void; reduced: boolean; /** Cards folded into the turn report, and the way there. */ more?: { count: number; open(): void } }
 
 export { eraPic };
 /** The world as the viewer sees it now (0-based): its own era, or the latest Age when the world is further on. */
@@ -59,8 +59,8 @@ const unitPic = (kind: UnitKind, faction?: Faction): (Pic & { kind: 'unit' }) | 
   return mini ? { src: mini, x2: unitPanelUrl(kind, faction), kind: 'unit' } : null;
 };
 
-export default function PhoneMoment({ card, dismiss, reduced, more }: PhoneMomentProps) {
-  if (card.raid) return <RaidPlate key={card.id} card={card} dismiss={dismiss} />;
+export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }: PhoneMomentProps) {
+  if (card.raid) return <RaidPlate key={card.id} card={card} dismiss={dismiss} onFilmDone={onFilmDone} />;
   if (card.unlock) return <UnlockPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.vp && !card.wonder) return <VpPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.scoreCheck) return <AgePlate key={card.id} card={card.scoreCheck} dismiss={dismiss} reduced={reduced} />;
@@ -214,21 +214,14 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
  * the loot has played on the map; then the city's own strip says what was lost. None under reduced motion or with Map
  * animations off (the lane leaves the film out then).
  */
-function RaidPlate({ card, dismiss }: { card: Moment; dismiss(): void }) {
-  const anim = useGame((s) => s.anim);
-  const src = filmUrl(RAID_FILM);
-  const [ready, setReady] = useState(() => raidFilmWaitMs(anim, performance.now()) <= 0);
-  useEffect(() => {
-    const wait = raidFilmWaitMs(anim, performance.now());
-    if (wait === Infinity) { setReady(false); return; }
-    if (wait <= 0) { setReady(true); return; }
-    setReady(false);
-    const timer = setTimeout(() => setReady(true), wait);
-    return () => clearTimeout(timer);
-  }, [anim]);
-  if (!src || !ready) return null;
-  return <div className="moment-film" data-game-overlay="film" role="dialog" aria-modal="true" aria-label={card.title}>
-    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(currentCampaign(), card.owner)} done={dismiss} />
+function RaidPlate({ card, dismiss, onFilmDone }: { card: Moment; dismiss(): void; onFilmDone?(): void }) {
+  const { src, phase, finish } = useRaidFilm(dismiss, onFilmDone);
+  if (!src || phase === 'done') return null;
+  if (phase === 'waiting-combat') {
+    return <span className="sr-only" data-testid="raid-film-waiting" data-raid-phase="waiting-combat" />;
+  }
+  return <div className="moment-film" data-game-overlay="film" role="dialog" aria-modal="true" aria-label={card.title} data-raid-phase="playing">
+    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(currentCampaign(), card.owner)} done={finish} />
   </div>;
 }
 

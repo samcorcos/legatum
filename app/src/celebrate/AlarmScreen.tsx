@@ -17,7 +17,7 @@ import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, keepWhole, threatFrom, type Alarm } from './alarms';
-import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
+import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, dismissAlarmsToMap, openRaceFromAlarm, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
 import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import './alarm.css';
 import './hold.css';
@@ -62,46 +62,14 @@ export function AlarmScreen() {
   // Re-arm only when the set of alarms really changes, not when the view object is replaced.
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
 
-  // Stepping a pending alarm advances only `alarmStep`/`alarmSeen`, preserving any queued `holdReopen`.
-  const close = (to?: Hex | null) => {
-    if (pending.length) {
-      const game = useGame.getState();
-      const seat = game.seat;
-      const step = (game.alarmStep[seat] ?? 0) + 1;
-      const total = game.report?.alarms?.[seat]?.length ?? 0;
-      const alarmSeen = step >= total && !game.alarmSeen.includes(seat) ? [...game.alarmSeen, seat] : game.alarmSeen;
-      game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen });
-      if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
-    } else {
-      closeAlarm(0, to);
-    }
-  };
+  const close = (to?: Hex | null) => closeAlarm(pending.length, to);
   // One Escape always returns the player to the turn, even if several stories queued up.
   const dismissAll = () => dismissAllAlarms(pending.length);
-  // Jumping from an upcoming ("Coming next") alarm dismisses the pending queue so the target hex or race isn't immediately covered by the next alarm.
-  const dismissPendingAndJump = (to?: Hex | null) => {
-    if (pending.length) {
-      const game = useGame.getState();
-      const seat = game.seat;
-      const total = game.report?.alarms?.[seat]?.length ?? 0;
-      const alarmSeen = game.alarmSeen.includes(seat) ? game.alarmSeen : [...game.alarmSeen, seat];
-      game.set({ alarmStep: { ...game.alarmStep, [seat]: total }, alarmSeen });
-      if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
-    } else {
-      closeAlarm(0, to);
-    }
-  };
-  const seeRace = () => { dismissPendingAndJump(); useGame.getState().set({ vpExpanded: true }); };
+  const jumpToMap = (to?: Hex | null) => dismissAlarmsToMap(pending.length, to);
+  const seeRace = () => openRaceFromAlarm(pending.length);
   const primaryAction = useAlarmPrimary(view, alarms, pending.length);
   const canDeclare = !!primaryAction?.hostile;
-  const toArms = () => {
-    if (!primaryAction) return;
-    const savedReopen = pending.length > 0 ? useGame.getState().holdReopen : null;
-    primaryAction.act();
-    if (savedReopen && useGame.getState().holdReopen === null) {
-      useGame.getState().set({ holdReopen: savedReopen });
-    }
-  };
+  const toArms = () => { primaryAction?.act(); };
   const actionsRef = useRef({ dismissAll, toArms });
   actionsRef.current = { dismissAll, toArms };
 
@@ -219,7 +187,7 @@ export function AlarmScreen() {
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
             <AlarmToneMark tone={a.line.tone} />{a.line.text}
             {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
-              : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => dismissPendingAndJump(a.city?.pos ?? a.line.at)}>Show on map</button>}
+              : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => jumpToMap(a.city?.pos ?? a.line.at)}>Show on map</button>}
           </li>)}</ul>
         </section>}
       </div>

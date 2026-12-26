@@ -36,24 +36,58 @@ export function useAlarmQueue(): { alarms: Alarm[]; pending: Alarm[]; view: Play
   return { alarms, pending, view };
 }
 
-/** Close the alarm on top (the next one shows); `to` centres the map there and keeps the turn report shut over it. */
+/**
+ * Close the alarm on top (the next one shows).
+ * - Ordinary Continue step (`to` omitted/nullish) while pending alarms remain: advances `alarmStep`/`alarmSeen`
+ *   and preserves any queued `holdReopen`.
+ * - Explicit map jump (`to` provided): dismisses pending alarms and clears `holdReopen` so the map
+ *   destination stays visible rather than landing behind another full-screen alarm.
+ * - Dismissing a reopened hold card itself (`pendingCount === 0`): clears `holdReopen`.
+ */
 export function closeAlarm(pendingCount: number, to?: Hex | null): void {
+  if (to) {
+    dismissAlarmsToMap(pendingCount, to);
+    return;
+  }
   const game = useGame.getState();
   const seat = game.seat;
   if (pendingCount) {
     const step = (game.alarmStep[seat] ?? 0) + 1;
     const total = game.report?.alarms?.[seat]?.length ?? 0;
-    game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen: step >= total ? [...game.alarmSeen, seat] : game.alarmSeen, holdReopen: null });
-  } else game.set({ holdReopen: null });
-  if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
+    const alarmSeen = step >= total && !game.alarmSeen.includes(seat) ? [...game.alarmSeen, seat] : game.alarmSeen;
+    game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen });
+  } else {
+    game.set({ holdReopen: null });
+  }
 }
 
-/** Close every alarm queued this turn at once: one Escape always returns the player to the turn. */
+/** Close every alarm queued this turn (and any queued `holdReopen`) at once: one Escape always returns the player to the turn. */
 export function dismissAllAlarms(pendingCount: number): void {
   const game = useGame.getState();
   const seat = game.seat;
-  if (pendingCount) game.set({ alarmStep: { ...game.alarmStep, [seat]: game.report?.alarms?.[seat]?.length ?? 0 }, alarmSeen: [...game.alarmSeen, seat], holdReopen: null });
-  else game.set({ holdReopen: null });
+  if (pendingCount) {
+    const total = game.report?.alarms?.[seat]?.length ?? 0;
+    const alarmSeen = game.alarmSeen.includes(seat) ? game.alarmSeen : [...game.alarmSeen, seat];
+    game.set({ alarmStep: { ...game.alarmStep, [seat]: total }, alarmSeen, holdReopen: null });
+  } else {
+    game.set({ holdReopen: null });
+  }
+}
+
+/** Dismiss all queued alarms and `holdReopen`, close any open report, and jump the map to `to`. */
+export function dismissAlarmsToMap(pendingCount: number, to?: Hex | null): void {
+  dismissAllAlarms(pendingCount);
+  if (to) {
+    const game = useGame.getState();
+    game.set({ reportOpen: false });
+    game.jumpTo(to);
+  }
+}
+
+/** Dismiss all queued alarms and `holdReopen`, then open the Victory Race. */
+export function openRaceFromAlarm(pendingCount: number): void {
+  dismissAllAlarms(pendingCount);
+  useGame.getState().set({ vpExpanded: true, reportOpen: false });
 }
 
 export interface AlarmPrimary {
@@ -77,7 +111,7 @@ export function useAlarmPrimary(view: PlayerView | null, alarms: readonly Alarm[
   const orders = useGame((s) => s.orders[s.seat] ?? []) as Order[];
   if (!view || !top) return null;
   const race = top.kind === 'victoryHold' || top.kind === 'victoryNear';
-  const seeRace = () => { closeAlarm(pendingCount); useGame.getState().set({ vpExpanded: true }); };
+  const seeRace = () => openRaceFromAlarm(pendingCount);
   const act = () => {
     if (canDeclare && allies.length) { closeAlarm(pendingCount); return openJoinCoalition(view, top.team, allies); }
     if (canDeclare) { closeAlarm(pendingCount); return openDeclareWar(view, top.team); }
