@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
-import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
+import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
 import { rememberSeat, rememberedSeat } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 
@@ -732,11 +732,40 @@ describe('staging credential persistence', () => {
       expect(client.confirmedRoomId).toBe('r1');
       expect(taken).toEqual([[1, 'r1']]);
 
-      // A malformed snapshot with missing or empty occupants must not throw or wipe the confirmed seat.
+      // A malformed snapshot with missing, empty, falsy, or invalid-config occupants must not throw or wipe the confirmed seat.
       sockets[0].push({ type: 'staging', state: { room_id: 'r1', config: { width: 40, height: 26, turn_limit: null, seats: [] }, occupants: [] } });
       sockets[0].push({ type: 'staging', state: { room_id: 'r1', config: { width: 40, height: 26, turn_limit: null, seats: [] } } as unknown as StagingState });
+      const falsyOccupant = {
+        room_id: 'r1',
+        seed: '77',
+        config: {
+          width: 40, height: 26, turn_limit: null,
+          seats: [
+            { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+            { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+          ],
+        },
+        occupants: [null, false],
+      };
+      expect(isValidStagingSnapshot(falsyOccupant)).toBe(false);
+      sockets[0].push({ type: 'staging', state: falsyOccupant as unknown as StagingState });
+      const malformedConfigNullOccupants = {
+        room_id: 'r1',
+        seed: '77',
+        config: {
+          width: 0, height: 26, turn_limit: null,
+          seats: [
+            { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+            { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+          ],
+        },
+        occupants: [null, null],
+      };
+      expect(isValidStagingSnapshot(malformedConfigNullOccupants)).toBe(false);
+      sockets[0].push({ type: 'staging', state: malformedConfigNullOccupants as unknown as StagingState });
       expect(client.seatPhase).toBe('seated');
       expect(client.confirmedRoomId).toBe('r1');
+      expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'tok-1' });
 
       // Dropping the connection demotes seated -> claiming and clears confirmedRoomId until re-confirmed.
       sockets[0].drop();

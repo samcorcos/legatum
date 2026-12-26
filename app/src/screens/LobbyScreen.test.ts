@@ -468,6 +468,36 @@ it.each([
       },
     },
   },
+  {
+    label: 'falsy occupant entry',
+    state: {
+      room_id: 'corrupt-room',
+      seed: '42',
+      config: {
+        width: 48, height: 32, turn_limit: null,
+        seats: [
+          { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+          { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+        ],
+      },
+      occupants: [false, null],
+    },
+  },
+  {
+    label: 'malformed config with null occupants',
+    state: {
+      room_id: 'corrupt-room',
+      seed: '42',
+      config: {
+        width: 0, height: 32, turn_limit: null,
+        seats: [
+          { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+          { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+        ],
+      },
+      occupants: [null, null],
+    },
+  },
 ])('recovers cleanly into a fresh lobby without throwing when a malformed staging snapshot ($label) arrives during restore', async ({ state }) => {
   const badRoom = state as unknown as StagingState;
   const net = useGame.getState().net!;
