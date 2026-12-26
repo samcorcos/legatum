@@ -23,8 +23,11 @@
 //!
 //! Usage:
 //!   cargo run --release -p legatum-sim --example live_latency_bench -- --players 6,8 --seeds 3
+//!   # G3 throughput check: measure `--baseline-turns-per-sec` on the base build with identical
+//!   # flags on the same quiet machine (use `--repeats 3`+ to keep CPU-time noise below 5%):
 //!   cargo run --release -p legatum-sim --example live_latency_bench -- \
-//!     --players 6,8 --seeds 3 --all-ai-seats --baseline-turns-per-sec 6:137.0,8:110.0
+//!     --players 6,8 --seeds 3 --repeats 3 --all-ai-seats \
+//!     --baseline-turns-per-sec 6:<base_tps>,8:<base_tps>
 
 use clap::Parser;
 use legatum_ai::search::{SearchBrain, SearchConfig};
@@ -106,7 +109,8 @@ struct Cli {
     /// G4 (projected) whole-lobby WASM p95 budget in ms.
     #[arg(long, default_value_t = DEFAULT_G4_BUDGET_MS)]
     g4_budget_ms: f64,
-    /// Explicit G3 baseline CPU turns/sec (requires `--all-ai-seats`): scalar or `6:137.0,8:110.0`.
+    /// Explicit G3 baseline CPU turns/sec from a base build with identical flags on the same
+    /// machine (requires `--all-ai-seats`): scalar or `6:<base_tps>,8:<base_tps>`.
     #[arg(long)]
     baseline_turns_per_sec: Option<String>,
     /// Disable diplomatic deals (ON by default to match live games).
@@ -173,10 +177,8 @@ impl SampleBucket {
     }
 
     fn merge(&mut self, o: &Self) {
-        for (dst, src) in [(&mut self.min_turn, o.min_turn)] {
-            if let Some(v) = src {
-                *dst = Some(dst.map_or(v, |m| m.min(v)));
-            }
+        if let Some(lo) = o.min_turn {
+            self.min_turn = Some(self.min_turn.map_or(lo, |m| m.min(lo)));
         }
         if let Some(hi) = o.max_turn {
             self.max_turn = Some(self.max_turn.map_or(hi, |m| m.max(hi)));
@@ -613,10 +615,10 @@ fn finish_cell(p: usize, spec: String, cfg: SearchConfig, acc: CellAcc, opts: &C
         .iter()
         .filter(|ph| ph.whole_lobby_total.count > 0)
         .all(|ph| ph.whole_lobby_total_wasm_projected.g4_projected_pass);
-    let status = match (covered, ok) {
-        (false, _) => G4Status::Incomplete,
+    let status = match (ok, covered) {
+        (false, _) => G4Status::Fail,
+        (true, false) => G4Status::Incomplete,
         (true, true) => G4Status::Pass,
-        (true, false) => G4Status::Fail,
     };
     let games = opts.seeds * opts.repeats;
     let div = |n: f64, d: f64| if d > 0.0 { n / d } else { 0.0 };
@@ -863,6 +865,12 @@ fn run_cli(cli: Cli) -> Result<(), String> {
     }
     if cli.seeds == 0 || cli.repeats == 0 || cli.max_turns == 0 || cli.rollout_threads == 0 {
         return Err("--seeds, --repeats, --max-turns, and --rollout-threads must be >= 1".into());
+    }
+    if !cli.wasm_factor.is_finite() || cli.wasm_factor <= 0.0 {
+        return Err("--wasm-factor must be finite and > 0".into());
+    }
+    if !cli.g4_budget_ms.is_finite() || cli.g4_budget_ms <= 0.0 {
+        return Err("--g4-budget-ms must be finite and > 0".into());
     }
     let explicit = parse_baselines(
         cli.baseline_turns_per_sec.as_deref(),
