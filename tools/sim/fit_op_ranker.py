@@ -12,11 +12,13 @@ Capabilities:
    incomplete rows (`finished_rate < 1.0`) by default, and excludes refused operations
    (`op_took < 1.0`) from tested opportunities.
 3. Computes the unbiased G2 Opportunity Ceiling metric:
-   - Requires >= 2 confirmation salts (>= 4 total salts).
+   - Requires >= 2 confirmation salts (>= 4 total salts) for split-salt estimation, and
+     >= 8 confirmation salts (>= 16 total salts) to declare a powered NO-GO (`False`).
    - Subtracts the mirrored confirmation rate (`conf_delta_win <= -threshold`) from the
      positive confirmation rate (`conf_delta_win >= +threshold`) so pure noise centers at 0%.
-   - Gates `g2_go_met` on the 95% cluster-bootstrap CI lower bound >= 30% for `all`, `strike`,
-     and `defend` separately (reporting CI as `None` when < 2 clusters are present).
+   - Uses a three-way `g2_go_met` verdict (`True` / `False` / `None` inconclusive) per slice
+     (`all`, `strike`, `defend`): `True` when 95% cluster CI lower bound >= 30%, `False`
+     only when powered (`>= 16` total salts) and CI upper bound < 30%, else `None`.
 4. Fits a compact, readable additive integer ranker (`i32` fixed-point weights matching
    `Candidate.terms` / `value_fn.rs`, `1000 = 1.0`) via L2-regularized pairwise logistic
    ranking loss weighted by `DeltaW(state, op_a) - DeltaW(state, op_b)`.
@@ -70,6 +72,8 @@ G2_DELTA_THRESHOLD = 0.10
 G2_GO_WINDOW_FRACTION = 0.30
 MIN_G2_CONF_SALTS = 2
 MIN_G2_TOTAL_SALTS = MIN_G2_CONF_SALTS * 2
+MIN_G2_NO_GO_CONF_SALTS = 8
+MIN_G2_NO_GO_TOTAL_SALTS = MIN_G2_NO_GO_CONF_SALTS * 2
 NEURAL_REGRET_THRESHOLD = 0.03
 
 
@@ -502,6 +506,7 @@ def compute_g2_opportunity_ceiling(
     confirmed_lifts: list[tuple[str, float]] = []
     naive_hits: list[tuple[str, float]] = []
     naive_lifts: list[tuple[str, float]] = []
+    min_conf_salts: int | None = None
 
     for w in windows:
         alts = _filter_alternatives(w, op_kind_filter)
@@ -516,6 +521,12 @@ def compute_g2_opportunity_ceiling(
         naive_lifts.append((cid, max(0.0, best_overall.delta_win)))
 
         if all(c.has_min_g2_confirmation for c in alts):
+            win_conf_salts = min(c.conf_salts for c in alts)
+            min_conf_salts = (
+                win_conf_salts
+                if min_conf_salts is None
+                else min(min_conf_salts, win_conf_salts)
+            )
             best_disc = max(
                 alts,
                 key=lambda c: (c.disc_delta_win, c.op_kind, -c.target_id, -c.op_buy),
@@ -550,14 +561,29 @@ def compute_g2_opportunity_ceiling(
     naive_hit_ci = cluster_ci_95(naive_hits, n_boot=n_boot)
     naive_lift_ci = cluster_ci_95(naive_lifts, n_boot=n_boot)
 
+    powered_for_no_go = (
+        min_conf_salts is not None
+        and min_conf_salts >= MIN_G2_NO_GO_CONF_SALTS
+        and conf_hit_ci.ci_low is not None
+        and conf_hit_ci.ci_high is not None
+    )
     g2_go_met: bool | None = None
     if unbiased_hits and conf_hit_ci.ci_low is not None:
-        g2_go_met = conf_hit_ci.ci_low >= G2_GO_WINDOW_FRACTION
+        if conf_hit_ci.ci_low >= G2_GO_WINDOW_FRACTION:
+            g2_go_met = True
+        elif (
+            powered_for_no_go
+            and conf_hit_ci.ci_high is not None
+            and conf_hit_ci.ci_high < G2_GO_WINDOW_FRACTION
+        ):
+            g2_go_met = False
 
     return {
         "op_kind_filter": op_kind_filter or "all",
         "threshold": threshold,
         "has_split_salt_confirmation": bool(unbiased_hits),
+        "min_conf_salts": min_conf_salts,
+        "powered_for_no_go": powered_for_no_go,
         "confirmed_hit_rate": conf_hit_ci,
         "raw_confirmed_hit_rate": raw_hit_ci,
         "mirrored_hit_rate": mirrored_hit_ci,
@@ -973,7 +999,12 @@ def analyze_dataset(
     neural_warranted: bool | None = None
     if g2_all["has_split_salt_confirmation"]:
         confirmed_regret = max(0.0, confirmed_lift_ci.estimate - held_out_lift.estimate)
-        neural_warranted = confirmed_regret >= NEURAL_REGRET_THRESHOLD
+        if confirmed_regret >= NEURAL_REGRET_THRESHOLD:
+            neural_warranted = True
+        elif g2_all["powered_for_no_go"]:
+            neural_warranted = False
+        else:
+            neural_warranted = None
 
     return {
         "n_windows": len(windows),
@@ -996,6 +1027,14 @@ def analyze_dataset(
         "remaining_confirmed_regret": confirmed_regret,
         "neural_challenger_warranted": neural_warranted,
     }
+
+
+def _fmt_verdict(flag: bool | None) -> str:
+    if flag is True:
+        return "GO (True)"
+    if flag is False:
+        return "NO-GO (False)"
+    return f"INCONCLUSIVE (None; need >= {MIN_G2_NO_GO_TOTAL_SALTS} salts / tighter CI)"
 
 
 def _serialize_report(report: dict[str, object]) -> dict[str, object]:
@@ -1091,7 +1130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"  {'':<17} Confirmed Mean Lift   : {_fmt_ci_pct(g2['confirmed_lift'], signed=True)}"  # type: ignore[arg-type]
             )
             print(
-                f"  {'':<17} G2 Gate (CI_lo>=30%)  : {g2['g2_go_met']}"
+                f"  {'':<17} G2 Gate (CI_lo>=30%)  : {_fmt_verdict(g2['g2_go_met'])}"  # type: ignore[arg-type]
             )
         print(
             f"  {label:<17} Naive Oracle Hit Rate : {_fmt_ci_pct(g2['naive_hit_rate'])}"  # type: ignore[arg-type]
@@ -1099,7 +1138,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"  {'':<17} Naive Oracle Lift     : {_fmt_ci_pct(g2['naive_lift'], signed=True)}"  # type: ignore[arg-type]
         )
-    print(f"  Overall G2 GO (all & strike & defend CI_lo >= 30%): {report['g2_go_met']}")
+    print(
+        f"  Overall G2 GO (all & strike & defend CI_lo >= 30%): {_fmt_verdict(report['g2_go_met'])}"  # type: ignore[arg-type]
+    )
 
     cv: dict[str, object] = report["cv"]  # type: ignore[assignment]
     print(
@@ -1124,7 +1165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     neural = report["neural_challenger_warranted"]
     neural_str = (
-        "UNAVAILABLE (requires >= 2 confirmation salts / >= 4 total salts)"
+        f"INCONCLUSIVE (requires >= {MIN_G2_NO_GO_TOTAL_SALTS} total salts to rule out headroom)"
         if neural is None
         else (
             "YES (>= +3 pp confirmed regret headroom)"

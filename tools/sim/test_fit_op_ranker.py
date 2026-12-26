@@ -206,82 +206,162 @@ class TestFitOpRanker(unittest.TestCase):
         self.assertEqual(g2["naive_hit_rate"].n_games, 4)
 
     def test_random_null_unbiased_g2_centers_at_zero_and_fails_gate(self) -> None:
-        # Pure i.i.d. Bernoulli(0.25) noise across 60 games, 4 salts (2 disc + 2 conf),
-        # with 3 strike arms and 2 defend arms per window.
-        rng = random.Random(20261225)
-        windows: list[fpr.OpportunityWindow] = []
-        for g in range(60):
-            for turn in (40, 80):
-                inc = [1 if rng.random() < 0.25 else 0 for _ in range(4)]
-                inc_w = sum(inc) / 4.0
-                cands = [
-                    _make_row(
-                        game_id=f"null_{g}",
-                        map_seed=8000 + g,
-                        turn=turn,
-                        seat=0,
-                        op_kind="continue",
-                        target_id=-1,
-                        features=(0, 0, 0),
-                        incumbent_won=inc_w,
-                        cand_won=inc_w,
-                        disc_delta_win=0.0,
-                        conf_delta_win=0.0,
-                        salts=4,
-                    )
-                ]
-                arm_specs = [
-                    ("strike", 1, (1000, 0, 0)),
-                    ("strike", 2, (1000, 0, 0)),
-                    ("strike", 3, (1000, 0, 0)),
-                    ("defend", 10, (0, 1000, 0)),
-                    ("defend", 11, (0, 1000, 0)),
-                    ("expand", -1, (0, 0, 1000)),
-                ]
-                for kind, tid, feats in arm_specs:
-                    cur = [1 if rng.random() < 0.25 else 0 for _ in range(4)]
-                    deltas = [cur[s] - inc[s] for s in range(4)]
-                    disc_dw = (deltas[0] + deltas[2]) / 2.0
-                    conf_dw = (deltas[1] + deltas[3]) / 2.0
-                    cands.append(
+        # Pure i.i.d. Bernoulli(0.25) noise across 60 games:
+        # - At 4 salts (underpowered for NO-GO), unbiased hit centers near 0% and returns None.
+        # - At 16 salts (powered for NO-GO), unbiased hit centers near 0% and returns False.
+        for salts, expected_gate in ((4, None), (16, False)):
+            rng = random.Random(20261225 + salts)
+            half = salts // 2
+            windows: list[fpr.OpportunityWindow] = []
+            for g in range(60):
+                for turn in (40, 80):
+                    inc = [1 if rng.random() < 0.25 else 0 for _ in range(salts)]
+                    inc_w = sum(inc) / float(salts)
+                    cands = [
                         _make_row(
                             game_id=f"null_{g}",
                             map_seed=8000 + g,
                             turn=turn,
                             seat=0,
-                            op_kind=kind,
-                            target_id=tid,
-                            features=feats,
+                            op_kind="continue",
+                            target_id=-1,
+                            features=(0, 0, 0),
                             incumbent_won=inc_w,
-                            cand_won=sum(cur) / 4.0,
-                            disc_delta_win=disc_dw,
-                            conf_delta_win=conf_dw,
-                            salts=4,
+                            cand_won=inc_w,
+                            disc_delta_win=0.0,
+                            conf_delta_win=0.0,
+                            salts=salts,
                         )
+                    ]
+                    arm_specs = [
+                        ("strike", 1, (1000, 0, 0)),
+                        ("strike", 2, (1000, 0, 0)),
+                        ("strike", 3, (1000, 0, 0)),
+                        ("defend", 10, (0, 1000, 0)),
+                        ("defend", 11, (0, 1000, 0)),
+                        ("expand", -1, (0, 0, 1000)),
+                    ]
+                    for kind, tid, feats in arm_specs:
+                        cur = [1 if rng.random() < 0.25 else 0 for _ in range(salts)]
+                        deltas = [cur[s] - inc[s] for s in range(salts)]
+                        disc_dw = sum(deltas[0::2]) / float(half)
+                        conf_dw = sum(deltas[1::2]) / float(half)
+                        cands.append(
+                            _make_row(
+                                game_id=f"null_{g}",
+                                map_seed=8000 + g,
+                                turn=turn,
+                                seat=0,
+                                op_kind=kind,
+                                target_id=tid,
+                                features=feats,
+                                incumbent_won=inc_w,
+                                cand_won=sum(cur) / float(salts),
+                                disc_delta_win=disc_dw,
+                                conf_delta_win=conf_dw,
+                                salts=salts,
+                            )
+                        )
+                    windows.append(
+                        fpr.OpportunityWindow(f"null_{g}", 8000 + g, turn, 0, tuple(cands))
                     )
-                windows.append(
-                    fpr.OpportunityWindow(f"null_{g}", 8000 + g, turn, 0, tuple(cands))
-                )
 
-        report = fpr.analyze_dataset(
-            ["f_op_is_strike", "f_op_is_defend", "f_op_is_expand"],
-            windows,
-            n_folds=5,
-            l2=10.0,
-            n_boot=500,
-        )
-        g2_all = report["g2"]["all"]
-        g2_strike = report["g2"]["strike"]
-        g2_defend = report["g2"]["defend"]
+            report = fpr.analyze_dataset(
+                ["f_op_is_strike", "f_op_is_defend", "f_op_is_expand"],
+                windows,
+                n_folds=5,
+                l2=10.0,
+                n_boot=500,
+            )
+            g2_all = report["g2"]["all"]
+            g2_strike = report["g2"]["strike"]
+            g2_defend = report["g2"]["defend"]
 
-        self.assertTrue(g2_all["has_split_salt_confirmation"])
-        # Raw positive confirmation is inflated by noise, while unbiased (pos - neg) centers near 0%.
-        self.assertGreater(g2_all["raw_confirmed_hit_rate"].estimate, 0.15)
-        self.assertLess(abs(g2_all["confirmed_hit_rate"].estimate), 0.12)
-        self.assertFalse(g2_all["g2_go_met"])
-        self.assertFalse(g2_strike["g2_go_met"])
-        self.assertFalse(g2_defend["g2_go_met"])
-        self.assertFalse(report["g2_go_met"])
+            self.assertTrue(g2_all["has_split_salt_confirmation"])
+            self.assertGreater(g2_all["raw_confirmed_hit_rate"].estimate, 0.10)
+            self.assertLess(abs(g2_all["confirmed_hit_rate"].estimate), 0.12)
+            self.assertIs(g2_all["g2_go_met"], expected_gate)
+            self.assertIs(g2_strike["g2_go_met"], expected_gate)
+            self.assertIs(g2_defend["g2_go_met"], expected_gate)
+            self.assertIs(report["g2_go_met"], expected_gate)
+
+    def test_planted_effect_never_false_no_go_at_low_salts_and_passes_when_powered(self) -> None:
+        # Realistic Bernoulli(base=1/6) planted +20 pp true effect in every window
+        # (both strike and defend). At 4 or 16 salts the gate must NEVER return False
+        # (must be inconclusive None or True); at 24 salts it must decisively return True
+        # on all, strike, defend, and overall.
+        for salts, require_true in ((4, False), (16, False), (24, True)):
+            rng = random.Random(9001 + salts)
+            half = salts // 2
+            base_p = 1.0 / 6.0
+            lift = 0.20
+            windows: list[fpr.OpportunityWindow] = []
+            for g in range(120):
+                for turn in (40, 80):
+                    inc = [1 if rng.random() < base_p else 0 for _ in range(salts)]
+                    inc_w = sum(inc) / float(salts)
+                    cands = [
+                        _make_row(
+                            game_id=f"pl_{g}",
+                            map_seed=12000 + g,
+                            turn=turn,
+                            seat=0,
+                            op_kind="continue",
+                            target_id=-1,
+                            features=(0, 0),
+                            incumbent_won=inc_w,
+                            cand_won=inc_w,
+                            disc_delta_win=0.0,
+                            conf_delta_win=0.0,
+                            salts=salts,
+                        )
+                    ]
+                    arm_specs = [
+                        ("strike", 1, (1000, 0), base_p + lift),
+                        ("strike", 2, (1000, 0), base_p),
+                        ("defend", 10, (0, 1000), base_p + lift),
+                        ("defend", 11, (0, 1000), base_p),
+                    ]
+                    for kind, tid, feats, p_arm in arm_specs:
+                        cur = [1 if rng.random() < p_arm else 0 for _ in range(salts)]
+                        deltas = [cur[s] - inc[s] for s in range(salts)]
+                        disc_dw = sum(deltas[0::2]) / float(half)
+                        conf_dw = sum(deltas[1::2]) / float(half)
+                        cands.append(
+                            _make_row(
+                                game_id=f"pl_{g}",
+                                map_seed=12000 + g,
+                                turn=turn,
+                                seat=0,
+                                op_kind=kind,
+                                target_id=tid,
+                                features=feats,
+                                incumbent_won=inc_w,
+                                cand_won=sum(cur) / float(salts),
+                                disc_delta_win=disc_dw,
+                                conf_delta_win=conf_dw,
+                                salts=salts,
+                            )
+                        )
+                    windows.append(
+                        fpr.OpportunityWindow(f"pl_{g}", 12000 + g, turn, 0, tuple(cands))
+                    )
+
+            report = fpr.analyze_dataset(
+                ["f_op_is_strike", "f_op_is_defend"],
+                windows,
+                n_folds=4,
+                l2=10.0,
+                n_boot=400,
+            )
+            for key in ("all", "strike", "defend"):
+                verdict = report["g2"][key]["g2_go_met"]
+                self.assertIsNot(verdict, False)
+                if require_true:
+                    self.assertIs(verdict, True)
+            self.assertIsNot(report["g2_go_met"], False)
+            if require_true:
+                self.assertIs(report["g2_go_met"], True)
 
     def test_g2_gate_requires_ci_lower_bound_on_both_strike_and_defend(self) -> None:
         # 20 games: strong true Strike opportunities (16/20 -> 80%, CI_low >= 30%)
@@ -301,7 +381,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.20,
                 disc_delta_win=0.0,
                 conf_delta_win=0.0,
-                salts=4,
+                salts=16,
             )
             r_strike = _make_row(
                 game_id=f"g{g}",
@@ -315,7 +395,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.50 if strike_good else 0.35,
                 disc_delta_win=0.30,
                 conf_delta_win=0.30 if strike_good else 0.0,
-                salts=4,
+                salts=16,
             )
             r_defend = _make_row(
                 game_id=f"g{g}",
@@ -329,7 +409,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.20,
                 disc_delta_win=0.0,
                 conf_delta_win=0.0,
-                salts=4,
+                salts=16,
             )
             windows.append(
                 fpr.OpportunityWindow(
@@ -363,7 +443,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.50 if def_good else 0.20,
                 disc_delta_win=0.30 if def_good else 0.0,
                 conf_delta_win=0.30 if def_good else 0.0,
-                salts=4,
+                salts=16,
             )
             windows_both.append(
                 fpr.OpportunityWindow(
@@ -492,7 +572,7 @@ class TestFitOpRanker(unittest.TestCase):
                     cand_won=0.30,
                     disc_delta_win=0.0,
                     conf_delta_win=0.0,
-                    salts=4,
+                    salts=16,
                 )
                 cands = [r_cont]
                 for tid in range(3):
@@ -519,7 +599,7 @@ class TestFitOpRanker(unittest.TestCase):
                             cand_won=0.30 + true_dw,
                             disc_delta_win=true_dw,
                             conf_delta_win=true_dw,
-                            salts=4,
+                            salts=16,
                         )
                     )
                 windows.append(
