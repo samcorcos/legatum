@@ -6,7 +6,7 @@ import { NamingCeremony, showNamedUnit } from './NamingCeremony';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { currentCampaign, pendingAlarms, useGame, type TurnReport } from '../store';
+import { pendingAlarms, useGame, type TurnReport } from '../store';
 import type { Event as GameEvent } from '../types';
 import { CrestMedallion } from '../brand/ornaments';
 import { RingMedallion, TreatyEmblem } from '../ui/ringMedallion';
@@ -19,7 +19,7 @@ import { PortraitFrame } from '../ui/premium';
 import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
-import { momentPrimary } from './momentActions';
+import { momentPrimary, FILM_SETTLE_MS } from './momentActions';
 import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
@@ -27,6 +27,7 @@ import { ScoreCheck } from './ScoreCheck';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
+import { useFilmScope } from './filmScope';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
 import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
@@ -42,7 +43,7 @@ export { momentPrimary };
 
 /** After a replay ends, Esc is ignored this long by the story card that came back (the arming time of the alarm and free-technology screens). */
 const ESC_AFTER_REPLAY_MS = 600;
-interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
+interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; /** A raid film just finished: Enter/Escape stay guarded while the next card settles. */ postFilmSettling: boolean; markFilmDone(): void; dismiss(): void; interrupt(): void; more(): void }
 /** A press on Turn report, or a plain L, while no report is on screen: it asks for the report the cards hold back. A plain toggle would cancel it (#2535). */
 function asksForHeldReport(e: Event): boolean {
   if (document.querySelector('.report, dialog[open]')) return false;
@@ -53,7 +54,7 @@ function asksForHeldReport(e: Event): boolean {
 }
 /** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
 const IN_LANE = '.moment-lane, [data-moment-lane]';
-const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
+const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, postFilmSettling: false, markFilmDone() {}, dismiss() {}, interrupt() {}, more() {} };
 const CelebrationContext = createContext<Playback>(idle);
 export const useCelebration = () => useContext(CelebrationContext);
 
@@ -86,12 +87,15 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const reopenedEra = useGame((s) => s.eraReopen);
   const reopenSeq = useGame((s) => s.unlockReopenSeq);
   const dialogOpen = useDialogOpen();
+  const dialogOpenRef = useRef(dialogOpen);
+  dialogOpenRef.current = dialogOpen;
   // Your fights play first (#2097 Part 2): the turn's story waits for the engagement queue, as the Losses card does, so
   // no card covers the map's central frame while a fight plays there. A card reopened from the report is asked for.
   const fightsFirst = useStoryWaits() && !reopened && !reopenedEra;
   // Read once when the turn's report arrives: marking the film seen as it starts must not reshuffle the cards playing.
   const me = view?.me;
-  const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(currentCampaign(), me), [report, me, reduced]);
+  const filmScope = useFilmScope();
+  const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(filmScope, me), [filmScope, report, me, reduced]);
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
@@ -142,6 +146,25 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   if (active && play) seenStart.current = play.started;
   if (aside && play && seenStart.current === play.started) asideStart.current = play.started;
   const unlockUp = useRef(false);
+  const [postFilmSettling, setPostFilmSettling] = useState(false);
+  const postFilmSettlingRef = useRef(false);
+  const markFilmDone = useCallback(() => {
+    postFilmSettlingRef.current = true;
+    setPostFilmSettling(true);
+  }, []);
+  useEffect(() => {
+    if (!postFilmSettling) return;
+    const timer = setTimeout(() => {
+      postFilmSettlingRef.current = false;
+      setPostFilmSettling(false);
+    }, FILM_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [postFilmSettling]);
+  useEffect(() => {
+    if (current) return;
+    postFilmSettlingRef.current = false;
+    setPostFilmSettling(false);
+  }, [current]);
   const dismiss = useCallback(() => {
     // A reopened card stands alone: closing it ends that story, never replays the turn's.
     if (useGame.getState().unlockReopen || useGame.getState().eraReopen) {
@@ -157,10 +180,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   unlockUp.current = heldMoment(active);
   useEffect(() => {
     // An unlock card waits for the player: only its own controls, Return and Esc close it.
-    if (!active || heldMoment(active)) return;
+    // Timed cards pause while a modal dialog covers the screen, resuming cleanly when it closes.
+    if (!active || heldMoment(active) || dialogOpen) return;
     const timer = setTimeout(dismiss, DURATION[active.tier]);
     return () => clearTimeout(timer);
-  }, [active, dismiss]);
+  }, [active, dialogOpen, dismiss]);
   // Derive the initial hold before the playback effect runs, avoiding a one-frame report flash.
   const holding = alarmUp || (current ? !!active && play.index === 0 && !play.released : batch.shown.length > 0);
   useEffect(() => {
@@ -183,18 +207,30 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const eraUp = active.eraUp;
       const held = (e: KeyboardEvent) => {
         if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
-        // Film and card guards can mount after this listener when the queue advances.
+        // Film, raid combat-wait, and card guards can mount after this listener when the queue advances.
         // Their ownership must not depend on capture-listener registration order.
         if (document.querySelector('.moment-lane .et-cine')) return;
+        if (active.raid || document.querySelector('.moment-lane [data-raid-phase="waiting-combat"]')) {
+          if (e.key === 'Enter' && !e.isComposing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            const target = e.target instanceof Element ? e.target : null;
+            const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+            if (!typing && !target?.closest('button, a[href], summary')) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          }
+          return;
+        }
+        if (postFilmSettlingRef.current && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         if (e.repeat && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         if ((e.key === 'Enter' || e.key === 'Escape') && document.querySelector('.moment-lane [data-settling="true"]')) return;
         const target = e.target instanceof Element ? e.target : null;
         const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
         const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
         if (e.key === 'Enter' && target?.closest('[data-unit-intro-guide], [data-wonder-history], a[href], summary')) return;
-        // The naming ceremony's rename form owns its keys (Return saves, Esc cancels), and Return on
-        // its Rename button opens the form rather than closing the ceremony.
-        if (target?.closest('[data-naming-rename]')) return;
+        // The naming ceremony's rename form owns its keys while open (even if focus leaves the form),
+        // and Return on its Rename button opens the form rather than closing the ceremony.
+        if (document.querySelector('.moment-lane [data-naming-rename]')) return;
         if (e.key === 'Enter' && target?.closest('[data-naming-rename-open]')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
@@ -209,6 +245,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     }
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
+      // While a modal dialog owns input (or a click originates inside a closing dialog), leave the paused timed story intact.
+      if (dialogOpenRef.current || document.querySelector('dialog[open]') || target?.closest('dialog')) return;
       // A lane piece drawn elsewhere by portal (the phone's timed strip and loss notice, in the shell's notices column) is still the lane.
       // Its own buttons end the card, and that releases the held report. Released on pointerdown, the phone's report sheet
       // opened under the finger and the strip's tap never landed (#2535).
@@ -225,6 +263,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const key = (e: KeyboardEvent) => {
       // A deferred moment must leave Escape to the open dialog; it resumes afterward.
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (postFilmSettlingRef.current && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       // Out of sight, it leaves Escape to the fight (Skip) and Return to the game; Return takes the player on (a
       // production picker, the next turn), so the story ends there as it does on a map press. Return on the strip's own
       // Skip is only a skip.
@@ -260,7 +299,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const category = event && view ? formatEvent(event, contextFromViews(null, view)).category : undefined;
     useGame.getState().set({ reportOpen: true, reportFocus: category });
   };
-  return <CelebrationContext.Provider value={{ active, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, returned: !!active && asideStart.current === play?.started, reduced, collapsed: active ? batch.collapsed.length : 0, holding, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
+  return <CelebrationContext.Provider value={{ active, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, returned: !!active && asideStart.current === play?.started, reduced, collapsed: active ? batch.collapsed.length : 0, holding, postFilmSettling, markFilmDone, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
 }
 
 export function CounterDelta({ counter }: { counter: Counter }) {
@@ -272,15 +311,49 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
  * shell on, the Losses card is a short notice in the shell's notices column. */
-export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
+export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; onFilmDone?(): void; reduced: boolean; more?: { count: number; open(): void } }> }
+
+/** Mutually exclusive presentation variant for the active moment, preventing multi-takeover render collisions. */
+export type MomentPresentation =
+  | { kind: 'none' }
+  | { kind: 'deferred'; card: Moment }
+  | { kind: 'plate'; card: Moment }
+  | { kind: 'unlock'; card: Moment }
+  | { kind: 'eraUp'; card: Moment }
+  | { kind: 'scoreCheck'; card: Moment }
+  | { kind: 'unitIntro'; card: Moment }
+  | { kind: 'naming'; card: Moment }
+  | { kind: 'raid'; card: Moment }
+  | { kind: 'meeting'; card: Moment }
+  | { kind: 'wonder'; card: Moment }
+  | { kind: 'vp'; card: Moment }
+  | { kind: 'card'; card: Moment };
+
+export function momentPresentation(card: Moment | null, plate: boolean, deferred: boolean): MomentPresentation {
+  if (!card) return { kind: 'none' };
+  if (deferred && heldMoment(card)) return { kind: 'deferred', card };
+  if (plate) return { kind: 'plate', card };
+  if (card.unlock) return { kind: 'unlock', card };
+  if (card.eraUp) return { kind: 'eraUp', card };
+  if (card.scoreCheck) return { kind: 'scoreCheck', card };
+  if (card.unitIntro) return { kind: 'unitIntro', card };
+  if (card.naming) return { kind: 'naming', card };
+  if (card.raid) return { kind: 'raid', card };
+  if (card.meeting) return { kind: 'meeting', card };
+  if (card.wonder || card.naturalWonder) return { kind: 'wonder', card };
+  if (card.vp) return { kind: 'vp', card };
+  return { kind: 'card', card };
+}
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
-  const { active, deferred, reduced, collapsed, dismiss, more } = useCelebration();
+  const { active, deferred, reduced, collapsed, postFilmSettling, markFilmDone, dismiss, more } = useCelebration();
+  const filmScope = useFilmScope();
   const lane = useRef<HTMLDivElement>(null);
   const card = active && active.tier !== 'minor' ? active : null;
   // On the phone shell a plate draws this card in place of its desktop takeover; the lane keeps its keys and timing.
   const plate = !!phone && !!card && phone.draws(card);
   const Plate = phone?.Plate;
+  const presentation = momentPresentation(card, plate && !!Plate, deferred);
   const picture = card ? momentPicture(card) : null;
   const vignette = card && !heldMoment(card) ? vignetteFor(card) : null;
   // Global layout owns the reservations; publish the actual card + overflow-chip height so
@@ -305,55 +378,56 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
     if (ribbon) observer.observe(ribbon);
     return () => { observer.disconnect(); game.style.removeProperty('--moment-lane-height'); game.style.removeProperty('--moment-lane-drop'); };
   }, [card, collapsed]);
-  return <>
-    <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane">
-      {card?.unlock && !plate && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
-      {card?.eraUp && !plate && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
-      {card?.vp && !card.wonder && !plate && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
-      {card?.scoreCheck && !plate && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
-      {card?.unitIntro && !plate && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
-      {card?.naming && !plate && !deferred && <NamingCeremony key={card.id} card={card.naming} dismiss={dismiss} />}
-      {card?.raid && !plate && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
-      {plate && Plate && !deferred && <Suspense fallback={null}><Plate key={card.id} card={card} dismiss={dismiss} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
-      {card?.meeting && !plate && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
-      {card && !plate && (!heldMoment(card) || ((card.wonder || card.naturalWonder) && !deferred)) && <MomentCardFilm key={card.id} card={card} dismiss={dismiss}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder || card.naturalWonder ? 'moment-world-wonder' : ''}`} role={card.wonder || card.naturalWonder ? 'dialog' : undefined} aria-modal={card.wonder || card.naturalWonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder || card.naturalWonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !card.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
+  const renderCard = (c: Moment) => <MomentCardFilm key={c.id} card={c} dismiss={dismiss}><article key={c.id} className={`moment-card ${c.tier} ${c.partner ? 'partner' : ''} ${c.loss ? 'loss' : ''} ${c.wonder || c.naturalWonder ? 'moment-world-wonder' : ''}`} role={c.wonder || c.naturalWonder ? 'dialog' : undefined} aria-modal={c.wonder || c.naturalWonder ? true : undefined} data-tier={c.tier} data-game-overlay={c.wonder || c.naturalWonder ? 'wonder' : undefined} aria-label={c.title} onClick={(e) => { if (!c.wonder && !c.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
-        {(card.kicker ?? (card.partner ? 'From your ally' : null)) && <div className="moment-kicker">{card.kicker ?? 'From your ally'}</div>}
+        {(c.kicker ?? (c.partner ? 'From your ally' : null)) && <div className="moment-kicker">{c.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
         <div className="moment-heading">
           {vignette && <img className="moment-vignette" src={vignette} alt="" />}
-          {card.treaty ? <span className="moment-treaty" data-testid="moment-treaty">
-              <CrestMedallion faction={card.treaty.ours.faction} color={playerColor(card.treaty.ours.id)} size={40} />
-              <span className="moment-treaty-emblem"><TreatyEmblem kind={card.treaty.kind} size={44} /></span>
-              <CrestMedallion faction={card.treaty.theirs.faction} color={playerColor(card.treaty.theirs.id)} size={40} />
+          {c.treaty ? <span className="moment-treaty" data-testid="moment-treaty">
+              <CrestMedallion faction={c.treaty.ours.faction} color={playerColor(c.treaty.ours.id)} size={40} />
+              <span className="moment-treaty-emblem"><TreatyEmblem kind={c.treaty.kind} size={44} /></span>
+              <CrestMedallion faction={c.treaty.theirs.faction} color={playerColor(c.treaty.theirs.id)} size={40} />
             </span>
-            : card.frame ? <span className="moment-frame"><PortraitFrame faction={card.frame} fallen crestSize={30} style={{ ['--pw' as string]: '84px', ['--ph' as string]: '104px' }} />{card.seal ? <VpSeal vp={card.seal} /> : null}</span>
+            : c.frame ? <span className="moment-frame"><PortraitFrame faction={c.frame} fallen crestSize={30} style={{ ['--pw' as string]: '84px', ['--ph' as string]: '104px' }} />{c.seal ? <VpSeal vp={c.seal} /> : null}</span>
             : picture ? <img className="moment-wonder-art" src={picture} alt="" /> :
             <span className="moment-crest"><span className="moment-rays" aria-hidden="true" />
-              {card.goalMark ? <RingMedallion icon={card.goalMark} tone={card.loss ? 'hollow' : 'gilt'} size={card.tier === 'legendary' ? 72 : 56}
-                  badge={(card.unknown ? <EmpireCrest e={{ faction: card.faction, ink: playerColor(card.owner), unmet: true }} size={card.tier === 'legendary' ? 30 : 24} /> : <CrestMedallion faction={card.faction} color={playerColor(card.owner)} size={card.tier === 'legendary' ? 30 : 24} />)} />
-                : card.emblem ? <RewardEmblem kind={card.emblem} color={playerColor(card.owner)} size={card.tier === 'legendary' ? 88 : 68} />
-                : (card.unknown ? <EmpireCrest e={{ faction: card.faction, ink: playerColor(card.owner), unmet: true }} size={card.tier === 'legendary' ? 64 : 40} /> : <CrestMedallion faction={card.faction} color={playerColor(card.owner)} size={card.tier === 'legendary' ? 64 : 40} />)}</span>}
-          <h2>{card.title}</h2>
-          {card.place && <p className="moment-place">{card.place}</p>}
+              {c.goalMark ? <RingMedallion icon={c.goalMark} tone={c.loss ? 'hollow' : 'gilt'} size={c.tier === 'legendary' ? 72 : 56}
+                  badge={(c.unknown ? <EmpireCrest e={{ faction: c.faction, ink: playerColor(c.owner), unmet: true }} size={c.tier === 'legendary' ? 30 : 24} /> : <CrestMedallion faction={c.faction} color={playerColor(c.owner)} size={c.tier === 'legendary' ? 30 : 24} />)} />
+                : c.emblem ? <RewardEmblem kind={c.emblem} color={playerColor(c.owner)} size={c.tier === 'legendary' ? 88 : 68} />
+                : (c.unknown ? <EmpireCrest e={{ faction: c.faction, ink: playerColor(c.owner), unmet: true }} size={c.tier === 'legendary' ? 64 : 40} /> : <CrestMedallion faction={c.faction} color={playerColor(c.owner)} size={c.tier === 'legendary' ? 64 : 40} />)}</span>}
+          <h2>{c.title}</h2>
+          {c.place && <p className="moment-place">{c.place}</p>}
         </div>
-        {card.gains?.length ? <ul className="moment-effect moment-gains" aria-label="You gained">
-          {card.gains.map((g) => <li key={g.text}>{!g.icon.startsWith('yield-') && <Icon name={g.icon} size={24} />}<b><Amounts text={g.text} /></b></li>)}
-        </ul> : <p className="moment-effect plain"><span><Amounts text={card.effect} /></span></p>}
-        {(card.treaty?.gold || card.treaty?.upkeep !== undefined) && <div className="moment-treaty-terms">
-        {card.treaty?.gold && <p className={`moment-treaty-gold ${card.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={card.treaty.gold.text} /></b></p>}
-        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={treatyUpkeep(card.treaty)!} /></b></p>}
+        {c.gains?.length ? <ul className="moment-effect moment-gains" aria-label="You gained">
+          {c.gains.map((g) => <li key={g.text}>{!g.icon.startsWith('yield-') && <Icon name={g.icon} size={24} />}<b><Amounts text={g.text} /></b></li>)}
+        </ul> : <p className="moment-effect plain"><span><Amounts text={c.effect} /></span></p>}
+        {(c.treaty?.gold || c.treaty?.upkeep !== undefined) && <div className="moment-treaty-terms">
+        {c.treaty?.gold && <p className={`moment-treaty-gold ${c.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={c.treaty.gold.text} /></b></p>}
+        {c.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${c.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={treatyUpkeep(c.treaty)!} /></b></p>}
         </div>}
-        {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
-        {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}
-        {card.wonder && <WonderHistory kind={card.wonder} heading={false} />}
+        {c.lore && !c.wonder && <p className="moment-lore">“{c.lore}”</p>}
+        {c.details.length > 0 && <div className="moment-details">{c.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}
+        {c.wonder && <WonderHistory kind={c.wonder} heading={false} />}
         </div>
         <footer>
-          {card.wonder && <button className="btn quiet" data-wonder-history onClick={() => useGuide.getState().show('victory')}>History in How to Play</button>}
-          <button className="btn primary moment-primary" data-primary-action onClick={() => { feel.select(); momentPrimary(card).act(); dismiss(); }}>
-            {momentPrimary(card).label} <span className="kbd">Return</span></button>
+          {c.wonder && <button className="btn quiet" data-wonder-history onClick={() => useGuide.getState().show('victory')}>History in How to Play</button>}
+          <button className="btn primary moment-primary" data-primary-action onClick={() => { feel.select(); momentPrimary(c).act(); dismiss(); }}>
+            {momentPrimary(c).label} <span className="kbd">Return</span></button>
         </footer>
-      </article></MomentCardFilm>}
+      </article></MomentCardFilm>;
+  return <>
+    <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane" data-settling={postFilmSettling || undefined}>
+      {presentation.kind === 'unlock' && <UnlockMomentCard key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
+      {presentation.kind === 'eraUp' && <EraUpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
+      {presentation.kind === 'vp' && <VpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
+      {presentation.kind === 'scoreCheck' && <ScoreCheck key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
+      {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
+      {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
+      {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}
+      {presentation.kind === 'plate' && Plate && <Suspense fallback={null}><Plate key={presentation.card.id} card={presentation.card} dismiss={dismiss} onFilmDone={markFilmDone} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
+      {presentation.kind === 'meeting' && <MomentFilm key={presentation.card.id} moment={presentation.card}><MeetingTakeover moment={presentation.card} dismiss={dismiss} /></MomentFilm>}
+      {(presentation.kind === 'wonder' || presentation.kind === 'card') && renderCard(presentation.card)}
       <FightStrip phone={!!phone} />
       <LossesCard phone={!!phone} />
       {collapsed > 0 && !plate && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}

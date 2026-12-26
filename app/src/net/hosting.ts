@@ -20,7 +20,22 @@ export interface HostingRecord {
   room: RoomKey;
 }
 
-let active: BrowserHost | null = null;
+type HostingState =
+  | { kind: 'idle'; gen: number }
+  | { kind: 'starting'; gen: number; host: BrowserHost | null; resumeKey: string | null; promise: Promise<BrowserHost> }
+  | { kind: 'running'; gen: number; host: BrowserHost; resumeKey: string | null };
+
+let nextGen = 0;
+let hosting: HostingState = { kind: 'idle', gen: 0 };
+
+function resumeIdentity(relay: string, resume: HostingRecord | null, fromSave: string | null, joinCode: string | null): string | null {
+  if (!resume || fromSave !== null || joinCode !== null) return null;
+  return JSON.stringify([relay.replace(/\/+$/, ''), resume.room.room, resume.room.host_key]);
+}
+
+function activeHost(): BrowserHost | null {
+  return hosting.kind === 'running' ? hosting.host : null;
+}
 
 export function hostingRecord(): HostingRecord | null {
   try {
@@ -71,68 +86,116 @@ export interface HostingEvents {
  * Opens a room on the relay and runs the game in this tab. With `resume` (a reloaded host tab), reconnects to
  * that room and resumes the saved game. Rejects when the relay cannot be reached.
  */
-export async function startHosting(relay: string, announce: RoomAnnounce, resume: HostingRecord | null = null, events: HostingEvents = {}, fromSave: string | null = null, joinCode: string | null = null): Promise<BrowserHost> {
+export function startHosting(relay: string, announce: RoomAnnounce, resume: HostingRecord | null = null, events: HostingEvents = {}, fromSave: string | null = null, joinCode: string | null = null): Promise<BrowserHost> {
+  const resumeKey = resumeIdentity(relay, resume, fromSave, joinCode);
+  // Coalesce overlapping tab-reload resumes (e.g. React StrictMode double-mount) onto the same
+  // in-flight startup or live host so an earlier boot never rejects and tears down its replacement.
+  if (resumeKey !== null) {
+    if (hosting.kind === 'starting' && hosting.resumeKey === resumeKey) return hosting.promise;
+    if (hosting.kind === 'running' && hosting.resumeKey === resumeKey) return Promise.resolve(hosting.host);
+  }
   const save = fromSave ?? (resume ? savedGame() : null);
-  if (active) stopHosting();
-  const mod = (await loadWasmPackage()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
-  let engine: HostEngine;
-  if (fromSave) {
-    // A save the player chose: say so when this build cannot host it, never start a different game.
-    engine = new mod.BrowserHost(fromSave);
-    // Guests take their old seats from the list; the host's own seat is taken for it.
-    engine.open_guest_seats();
-  } else {
-    try {
-      engine = new mod.BrowserHost(save);
-    } catch {
-      // A save this build cannot resume: start clean rather than not at all.
-      engine = new mod.BrowserHost(null);
-    }
-  }
-  // A resumed tab gets its code back from the session; a locked game never reopens unlocked.
-  const code = joinCode ?? (resume?.announce.locked ? savedJoinCode() : null);
-  if (resume?.announce.locked && !code) {
-    engine.free?.();
-    throw new Error('The join code was lost');
-  }
-  if (code) engine.set_join_code(code);
-  const host: BrowserHost = new BrowserHost({
-    relay,
-    announce,
-    engine,
-    room: resume?.room ?? null,
-    onSave: keepSave,
-    onRefused: (r) => events.refused?.(r),
-    publicRecordings: uploadsGames(),
-    onRecording: (json) => void recordGameHistory(json).catch((e) => {
-      console.warn('game history', e);
-      events.error?.('Could not save this game to your history.');
-    }),
-    onTunnel: (state, room) => {
-      if (active !== host) return;
-      if (state !== 'closed') remember({ relay, announce, room });
-      events.tunnel?.(state);
-    },
-  });
-  try {
-    await host.start();
-  } catch (e) {
-    host.stop();
+  // Capture the resumed join code before stopping an earlier host clears session storage.
+  const resumeCode = resume?.announce.locked ? savedJoinCode() : null;
+  const prev = hosting;
+  const gen = ++nextGen;
+  // Retire the previous owner before stopping it so any synchronous close listener
+  // cannot observe the old host as still active or share this generation.
+  hosting = { kind: 'idle', gen };
+  const prevHost = prev.kind === 'idle' ? null : prev.host;
+  if (prevHost) {
+    setLocalEndpoint(null);
     remember(null);
-    throw e;
+    prevHost.stop();
   }
-  active = host;
-  keepJoinCode(code);
-  remember({ relay, announce, room: host.room! });
-  // A game chosen from a file is kept right away, so a reload of this tab resumes it too.
-  if (fromSave) keepSave(fromSave);
-  setLocalEndpoint({ fetch: host.fetch, socket: () => host.socket() });
-  return host;
+  if (hosting.gen !== gen) {
+    return Promise.reject(new Error('Hosting was replaced before it finished starting'));
+  }
+  const state: Extract<HostingState, { kind: 'starting' }> = {
+    kind: 'starting',
+    gen,
+    host: null,
+    resumeKey,
+    promise: undefined as unknown as Promise<BrowserHost>,
+  };
+  hosting = state;
+  const promise = (async (): Promise<BrowserHost> => {
+    const mod = (await loadWasmPackage()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
+    if (hosting !== state) throw new Error('Hosting was replaced before it finished starting');
+    let engine: HostEngine;
+    if (fromSave) {
+      // A save the player chose: say so when this build cannot host it, never start a different game.
+      engine = new mod.BrowserHost(fromSave);
+      // Guests take their old seats from the list; the host's own seat is taken for it.
+      engine.open_guest_seats();
+    } else {
+      try {
+        engine = new mod.BrowserHost(save);
+      } catch {
+        // A save this build cannot resume: start clean rather than not at all.
+        engine = new mod.BrowserHost(null);
+      }
+    }
+    // A resumed tab gets its code back from the session; a locked game never reopens unlocked.
+    const code = joinCode ?? resumeCode;
+    if (resume?.announce.locked && !code) {
+      engine.free?.();
+      if (hosting === state) hosting = { kind: 'idle', gen: ++nextGen };
+      throw new Error('The join code was lost');
+    }
+    if (code) engine.set_join_code(code);
+    const host: BrowserHost = new BrowserHost({
+      relay,
+      announce,
+      engine,
+      room: resume?.room ?? null,
+      onSave: (s) => {
+        if (hosting.kind !== 'idle' && hosting.host === host) keepSave(s);
+      },
+      onRefused: (r) => {
+        if (hosting.kind === 'running' && hosting.host === host) events.refused?.(r);
+      },
+      publicRecordings: uploadsGames(),
+      onRecording: (json) => void recordGameHistory(json).catch((e) => {
+        console.warn('game history', e);
+        events.error?.('Could not save this game to your history.');
+      }),
+      onTunnel: (tunnelState, room) => {
+        if (hosting.kind !== 'running' || hosting.host !== host) return;
+        if (tunnelState !== 'closed') remember({ relay, announce, room });
+        events.tunnel?.(tunnelState);
+      },
+    });
+    state.host = host;
+    try {
+      await host.start();
+    } catch (e) {
+      if (hosting === state) {
+        hosting = { kind: 'idle', gen: ++nextGen };
+        remember(null);
+      }
+      host.stop();
+      throw e;
+    }
+    if (hosting !== state) {
+      host.stop();
+      throw new Error('Hosting was replaced before it finished starting');
+    }
+    hosting = { kind: 'running', gen, host, resumeKey };
+    keepJoinCode(code);
+    remember({ relay, announce, room: host.room! });
+    // Keep the hosted save in session storage so a reload resumes it cleanly.
+    if (save) keepSave(save);
+    setLocalEndpoint({ fetch: host.fetch, socket: () => host.socket() });
+    return host;
+  })();
+  state.promise = promise;
+  return promise;
 }
 
 /** The id of the room this tab hosts, or null. The game list names the room from it (roomName.ts). */
 export function hostedRoomId(): string | null {
-  return active?.room?.room ?? hostingRecord()?.room.room ?? null;
+  return activeHost()?.room?.room ?? hostingRecord()?.room.room ?? null;
 }
 
 /** The private code this tab's hosted game is locked with, or null when it is open to anyone. It stays in this tab. */
@@ -142,14 +205,17 @@ export function hostedJoinCode(): string | null {
 
 /** The hosted game's save right now (what "Save to file" writes), or null when this tab hosts no game. */
 export function hostedGameSave(): string | null {
-  return active?.saveGame() ?? null;
+  return activeHost()?.saveGame() ?? null;
 }
 
 /** Closes this tab's room for everyone, if it hosts one. */
 export function stopHosting() {
-  const host = active;
-  active = null;
+  const prev = hosting;
+  hosting = { kind: 'idle', gen: ++nextGen };
   setLocalEndpoint(null);
   remember(null);
-  host?.stop();
+  const prevHost = prev.kind === 'idle' ? null : prev.host;
+  if (prevHost) {
+    prevHost.stop();
+  }
 }

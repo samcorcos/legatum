@@ -188,8 +188,10 @@ export const AUTOSAVE_KEY = 'legatum.autosave.v1';
 const MAP_AT_REST_MS = 300;
 
 // The opt-in app perf run attributes synchronous turn work without changing normal play.
-/** Deciding AI empires ahead of End Turn: when the first one starts after a turn begins, the pause between empires, when to look again if the game is busy, and how long one waits for an idle moment. */
+/** Deciding AI empires ahead of End Turn: the Web Worker starts immediately after yielding for the turn transition, while the synchronous main-thread fallback waits for turn playback to settle before taking idle slices. */
 const PLAN_AHEAD_START_MS = 1200;
+const PLAN_AHEAD_WORKER_START_MS = 0;
+const PLAN_AHEAD_WORKER_GAP_MS = 0;
 const PLAN_AHEAD_GAP_MS = 60;
 const PLAN_AHEAD_RETRY_MS = 500;
 const PLAN_AHEAD_IDLE_TIMEOUT_MS = 1500;
@@ -436,6 +438,7 @@ export interface State {
   /** Room ID confirmed by a server `staging_taken` acknowledgment on the current connection. */
   stagingRoomId: string | null;
   stagingConnected: boolean;
+  stagingClaiming: boolean;
   stagingLeaving: boolean;
   booted: boolean;
   /** Bumped when an async forecast arrives so the map re-asks. */
@@ -483,7 +486,7 @@ export interface State {
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
   exitStaging(): void;
-  takeStagingSeat(seat: number, name: string): void;
+  takeStagingSeat(seat: number, name: string): boolean;
   releaseStagingSeat(seat: number): void;
   /** Host only: take a remote player out of a room seat; the seat stays closed. */
   removeStagingPlayer(seat: number): void;
@@ -1343,44 +1346,76 @@ export const useGame = create<State>((set, get) => {
   // The AI empires decide while the player plans: one empire per step (off the main thread in the WASM Worker when
   // available, or one per idle moment on the main thread otherwise), so End Turn only has to resolve.
   let planAheadTimer: ReturnType<typeof setTimeout> | null = null;
+  let planAheadFrame: number | null = null;
   let planAheadIdle: number | null = null;
   let planAheadSeq = 0;
   const stopPlanningAhead = () => {
     planAheadSeq++;
     if (planAheadTimer !== null) clearTimeout(planAheadTimer);
+    if (planAheadFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(planAheadFrame);
     if (planAheadIdle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(planAheadIdle);
-    planAheadTimer = planAheadIdle = null;
+    planAheadTimer = planAheadFrame = planAheadIdle = null;
   };
   const startPlanningAhead = (immediate = false) => {
     stopPlanningAhead();
     const client = get().client;
     if (!client || client.kind !== 'wasm' || typeof client.planAhead !== 'function') return;
     const mySeq = planAheadSeq;
-    const useWorker = Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
-    if (immediate && !useWorker) return;
-    const next = (delay: number) => {
+    const workerReady = () => Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
+    if (immediate && !workerReady()) return;
+    const schedule = (delay: number, workerPath: boolean) => {
       planAheadTimer = setTimeout(() => {
         planAheadTimer = null;
         if (mySeq !== planAheadSeq) return;
-        if (!useWorker && typeof requestIdleCallback === 'function') {
+        // Re-check Worker availability right before running so a Worker lost mid-turn never runs
+        // synchronous main-thread planning on the 0 ms Worker schedule.
+        const useWorkerNow = workerReady();
+        if (workerPath && !useWorkerNow) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
+        if (!useWorkerNow && typeof requestIdleCallback === 'function') {
           planAheadIdle = requestIdleCallback(() => { planAheadIdle = null; void one(); }, { timeout: PLAN_AHEAD_IDLE_TIMEOUT_MS });
         } else {
           void one();
         }
       }, delay);
     };
+    const scheduleAfterPaint = (workerPath: boolean) => {
+      if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.hidden) {
+        schedule(PLAN_AHEAD_WORKER_START_MS, workerPath);
+        return;
+      }
+      planAheadFrame = requestAnimationFrame(() => {
+        planAheadFrame = null;
+        if (mySeq !== planAheadSeq) return;
+        if (workerPath && !workerReady()) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
+        schedule(PLAN_AHEAD_WORKER_START_MS, workerPath);
+      });
+    };
     const one = async () => {
       if (mySeq !== planAheadSeq) return;
       const s = get();
       if (s.client !== client) return;
       if (immediate && (s.screen !== 'game' || !s.observer.active || !s.observer.playing)) return;
+      const useWorker = workerReady();
+      if (immediate && !useWorker) return;
       // Not now (the game is still opening, or a turn is resolving): look again shortly.
-      if (s.busy || s.screen !== 'game') { next(PLAN_AHEAD_RETRY_MS); return; }
-      let left = 0;
+      if (s.busy || s.screen !== 'game') { schedule(PLAN_AHEAD_RETRY_MS, useWorker); return; }
+      let left: number | null = 0;
       try {
         left = useWorker ? await client.planAheadAsync!() : client.planAhead!();
       } catch (e) {
         if (isWorkerCancelledError(e) || mySeq !== planAheadSeq) return;
+        // Worker crashed/disabled mid-call: the main-thread engine is untouched, so switch cleanly
+        // to the main-thread idle schedule instead of restoring or blocking at 0 ms.
+        if (useWorker && !workerReady()) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
         // A failure here would have been End Turn's: restore the engine and let End Turn meet it, where the
         // player is told and offered a way on. Nothing more is decided ahead this turn.
         console.error('legatum: deciding an AI empire ahead of End Turn failed', e);
@@ -1390,10 +1425,31 @@ export const useGame = create<State>((set, get) => {
       const after = get();
       if (mySeq !== planAheadSeq || after.client !== client) return;
       if (immediate && (after.screen !== 'game' || !after.observer.active || !after.observer.playing)) return;
-      if (left > 0) next(useWorker ? 16 : PLAN_AHEAD_GAP_MS);
+      if (left === null) {
+        // Worker became unavailable before/during sync without running synchronous main-thread work.
+        if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+        return;
+      }
+      if (left > 0) {
+        const stillWorker = workerReady();
+        if (immediate && !stillWorker) return;
+        if (useWorker && !stillWorker) {
+          schedule(PLAN_AHEAD_START_MS, false);
+        } else {
+          schedule(stillWorker ? PLAN_AHEAD_WORKER_GAP_MS : PLAN_AHEAD_GAP_MS, stillWorker);
+        }
+      }
     };
-    // In Observer playback with a Web Worker, pre-plan immediately off the main thread while the current turn animates.
-    next(immediate ? 0 : PLAN_AHEAD_START_MS);
+    // With an already-synced Web Worker, start planning AI seats off the main thread immediately after
+    // yielding for the turn transition. When the Worker still needs its first save sync (`workerSynced === false`),
+    // wait for the next animation frame (like `queueAutosave`) so main-thread `save()` never blocks first paint.
+    // Main-thread fallback waits `PLAN_AHEAD_START_MS` so turn playback animations keep the frames to themselves.
+    if (workerReady()) {
+      if (client.workerSynced === false) scheduleAfterPaint(true);
+      else schedule(PLAN_AHEAD_WORKER_START_MS, true);
+    } else {
+      schedule(PLAN_AHEAD_START_MS, false);
+    }
   };
 
   // The autosave is written in the task after the new turn is drawn, not in End Turn's own: making the save text
@@ -1734,7 +1790,7 @@ export const useGame = create<State>((set, get) => {
     staging = null;
     dropRemote();
     stopHosting();
-    set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingLeaving: false });
+    set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingClaiming: false, stagingLeaving: false });
   };
 
   /** A guest's room on the relay is over: forget it and go back to the app's own state. */
@@ -1747,7 +1803,7 @@ export const useGame = create<State>((set, get) => {
     setServerBase('');
     rememberRoom(null);
     setJoinCode('');
-    set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
+    set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingClaiming: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
   };
 
   /**
@@ -1947,6 +2003,7 @@ export const useGame = create<State>((set, get) => {
             unitIntros,
             spectator: nextSpectator,
             views: next,
+            introSeats: view.turn === 1 && introEnabled() && !orders[0]?.length ? [0] : [],
             ...emptySeats(1),
             orders,
             busy: null,
@@ -2262,6 +2319,7 @@ export const useGame = create<State>((set, get) => {
     stagingSeat: null,
     stagingRoomId: null,
     stagingConnected: false,
+    stagingClaiming: false,
     stagingLeaving: false,
     booted: false,
     forecastTick: 0,
@@ -2565,9 +2623,10 @@ export const useGame = create<State>((set, get) => {
           stagingConnected: connected,
           stagingRoomId: connected ? s.stagingRoomId : null,
         })),
+        claiming: (claiming) => set({ stagingClaiming: claiming, stagingSeat: staging?.seat ?? null }),
         leaving: (leaving) => set({ stagingLeaving: leaving }),
-        left: () => set({ stagingSeat: null, stagingRoomId: null, error: null }),
-        taken: (seat, roomId) => set({ stagingSeat: seat, stagingRoomId: roomId, error: null }),
+        left: () => set({ stagingSeat: null, stagingRoomId: null, stagingClaiming: false, error: null }),
+        taken: (seat, roomId) => set({ stagingSeat: seat, stagingRoomId: roomId, stagingClaiming: false, error: null }),
         state: (state) => set((s) => ({
           staging: state, stagingSeat: staging?.seat ?? null, stagingRoomId: staging?.confirmedRoomId ?? null,
           net: s.net ? { ...s.net, status: { ...s.net.status, staging: state } } : null,
@@ -2575,12 +2634,12 @@ export const useGame = create<State>((set, get) => {
         started: (seat, _gameId, token) => {
           const name = staging?.name ?? `Player ${seat + 1}`;
           staging = null;
-          set({ staging: null, stagingSeat: null, stagingRoomId: null, busy: 'Joining…' });
+          set({ staging: null, stagingSeat: null, stagingRoomId: null, stagingClaiming: false, busy: 'Joining…' });
           connectRemote(seat, name, token);
         },
-        seatLost: (message) => set({ stagingSeat: null, stagingRoomId: null, error: message }),
+        seatLost: (message) => set({ stagingSeat: null, stagingRoomId: null, stagingClaiming: false, error: message }),
         closed: () => set((s) => ({
-          staging: null, stagingSeat: null, stagingRoomId: null, error: 'The host closed the game room.',
+          staging: null, stagingSeat: null, stagingRoomId: null, stagingClaiming: false, error: 'The host closed the game room.',
           net: s.net ? { ...s.net, status: { ...s.net.status, staging: null } } : null,
         })),
         error: (message, code) => set((s) => ({
@@ -2593,19 +2652,21 @@ export const useGame = create<State>((set, get) => {
           net: s.net && (code === 'join_code_needed' || code === 'wrong_join_code') ? { ...s.net, locked: true } : s.net,
         })),
       }, undefined, undefined, host);
+      if (staging.seatPhase === 'claiming') set({ stagingSeat: staging.seat, stagingRoomId: null, stagingClaiming: true });
       staging.connect();
     },
 
     exitStaging: () => {
       staging?.disconnect();
       staging = null;
-      set({ staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingLeaving: false });
+      set({ staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingClaiming: false, stagingLeaving: false });
     },
 
     takeStagingSeat: (seat, name) => {
       rememberPlayerName(name);
-      staging?.take(seat, name);
-      set({ error: null, stagingSeat: seat, stagingRoomId: staging?.confirmedRoomId ?? null });
+      if (!staging?.take(seat, name)) return false;
+      set({ error: null, stagingSeat: staging.seat, stagingRoomId: staging.confirmedRoomId });
+      return true;
     },
 
     releaseStagingSeat: (seat) => {

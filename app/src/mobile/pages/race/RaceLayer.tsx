@@ -10,7 +10,7 @@ import { incomingCalls, incomingOffers, queueDiplomacy } from '../../../diplomac
 import { hiddenEmpire } from '../../../offerStatus';
 import { useGame } from '../../../store';
 import type { PlayerView } from '../../../types';
-import { usePeaceOffer } from '../../../usePeaceOffer';
+import { markPeaceOfferSeen, usePeaceOffer } from '../../../usePeaceOffer';
 import { warAction, warAttackOutcome, warPromptTerms } from '../../../warPlate';
 import { DealPage } from './DealPage';
 import { EmpirePage } from './EmpirePage';
@@ -45,6 +45,9 @@ export function RaceLayer({ view, under }: { view: PlayerView; under?: string })
   // Diplomacy opened with no empire named: the offers awaiting an answer head Quick deals.
   useEffect(() => { if (diplomacy && !met && waiting) setTab('deals'); }, [diplomacy, met, waiting]);
   useEffect(() => { if (!vp && !diplomacy) { setTab('race'); setAnswering(null); } }, [vp, diplomacy]);
+  // A valid incoming Peace offer opened through the phone OfferSheet counts as seen so closing the sheet
+  // and Diplomacy does not immediately auto-open PeaceTalksPlate, while deliberate reopening still works.
+  useEffect(() => { if (answering !== null) markPeaceOfferSeen(answering); }, [answering, view]);
   const deal = takeover?.mode === 'deal' && !view.finished ? takeover : null;
   const warTeam = takeover?.mode === 'war' && !view.finished ? takeover.team : null;
   if (!race && !empire && !deal && !prompt && warTeam === null) return null;

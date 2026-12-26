@@ -13,10 +13,10 @@ Legatum looks like Civ 6 but differs in ways that matter. Recommendations reason
 
 ## Before recommending anything
 
-1. Open `references/index.md`, then read only the system files for the mechanics involved (for example `combat.md`, `economy-and-purchases.md`), and always `references/not-in-game.md` ("Systems that do NOT exist"). Do not load the whole folder: the AI files alone are about 250 KB.
+1. Open `references/index.md`, then read only the system files for the mechanics involved (for example `combat.md`, `economy-and-purchases.md`), and always `references/not-in-game.md` ("Systems that do NOT exist"). Do not load the whole folder at once.
 2. Check feasibility against it:
    - **Order model.** Can a player express this with one order per unit or city per turn, under simultaneous resolution? Does it need a new order type or new UI?
-   - **Availability.** Is every building, unit or tech it relies on available when the plan uses it? Check unlock techs and costs at the relevant speed.
+   - **Availability.** Is every building, unit or tech it relies on available when the plan uses it? Check unlock techs and costs (Standard is the only pace; Blitz halves research costs).
    - **Existing systems.** Does it depend on a system that doesn't exist? If so, it's a new mechanic: say so explicitly and weigh the cost (the user dislikes adding whole mechanics for one faction).
    - **Story fit.** Does it follow from the faction's or system's story? (See the faction-design memory: no arbitrary number tweaks.)
 3. If the reference is silent or unclear, verify in code (crates/core first) before stating it as fact. Never present an assumption as a rule.

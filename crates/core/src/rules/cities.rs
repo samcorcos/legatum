@@ -1259,6 +1259,7 @@ pub(crate) fn found_city_at(
                 t.terrain_improvement = None;
                 t.pillaged = false;
             }
+            crate::landmarks::attach_city(state, h, id);
         }
     }
     events.push(Event::CityFounded {
@@ -2426,19 +2427,28 @@ pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
 /// Gold a bought tile costs before its ring surcharge: `TILE_GOLD_BASE` plus `TILE_GOLD_PER_TILE`
 /// per tile this city has gained since founding (grown or bought).
 pub fn tile_base_price(city: &City) -> i32 {
-    TILE_GOLD_BASE + TILE_GOLD_PER_TILE * city.tiles_claimed
+    i64::from(TILE_GOLD_BASE)
+        .saturating_add(i64::from(TILE_GOLD_PER_TILE).saturating_mul(i64::from(city.tiles_claimed)))
+        .clamp(0, i64::from(i32::MAX)) as i32
 }
 
 /// Percent of the base price a tile costs by its ring (hex distance from the city): 100 at ring
 /// 1, plus `TILE_RING_STEP_PERCENT` per ring beyond.
 pub fn tile_ring_percent(ring: i32) -> i32 {
-    100 + TILE_RING_STEP_PERCENT * (ring - 1).max(0)
+    100i64
+        .saturating_add(
+            i64::from(TILE_RING_STEP_PERCENT)
+                .saturating_mul(i64::from(ring).saturating_sub(1).max(0)),
+        )
+        .clamp(0, i64::from(i32::MAX)) as i32
 }
 
 /// Gold price of buying `tile` for this city: the base price (`tile_base_price`) times the ring
 /// percent (`tile_ring_percent`), one integer division rounding down.
 pub fn tile_price(city: &City, tile: Hex) -> i32 {
-    tile_base_price(city) * tile_ring_percent(tile.distance(city.pos)) / 100
+    let base = i64::from(tile_base_price(city));
+    let pct = i64::from(tile_ring_percent(tile.distance(city.pos)));
+    (base.saturating_mul(pct) / 100).clamp(0, i64::from(i32::MAX)) as i32
 }
 
 /// Unowned tiles this city may buy: claim candidates within its work radius (tiles beyond it
@@ -2544,6 +2554,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
     let t = state.map.get_mut(tile).expect("on map");
     t.owner = Some(owner);
     t.city = Some(id);
+    crate::landmarks::attach_city(state, tile, id);
     events.push(Event::TileClaimed {
         city: id,
         owner,

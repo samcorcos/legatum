@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
-import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
+import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
 import { rememberSeat, rememberedSeat } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 
@@ -227,7 +227,9 @@ describe('StagingClient', () => {
     c.update({ faction: 'Byzantium' });
     c.ready(true);
     expect(sockets[0].types()).toEqual(['staging_watch', 'staging_take', 'staging_update', 'staging_ready']);
-    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: room() }) });
+    const occupied = room();
+    occupied.occupants[2] = { name: 'Ben', faction: 'Byzantium', connected: true, ready: true, is_host: false };
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: occupied }) });
     expect(states).toHaveLength(1);
     sockets[0].drop();
     vi.advanceTimersByTime(1000);
@@ -268,7 +270,9 @@ describe('StagingClient', () => {
       { type: 'staging_update', faction: 'Byzantium' },
     ]);
     c.disconnect();
-    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: room() }) });
+    const occupied = room();
+    occupied.occupants[2] = { name: 'Ben', faction: 'Byzantium', connected: true, ready: true, is_host: false };
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: occupied }) });
     expect(state).not.toHaveBeenCalled();
   });
 
@@ -455,6 +459,333 @@ describe('staging credential persistence', () => {
     expect(client.seat).toBe(0);
     expect(rememberedSeat()).toMatchObject({ seat: 0, roomId: 'r1', token: 'host-token' });
     client.disconnect();
+  });
+
+  it('refuses leave() before staging_taken so leaving cannot deadlock', () => {
+    const leavingEvents: boolean[] = [];
+    const socket = new FakeSocket('ws://h/ws');
+    const client = new StagingClient({ leaving: (v) => leavingEvents.push(v) }, socket.url, () => socket);
+    client.connect();
+    socket.open();
+    client.take(1, 'Alice');
+    expect(client.seatPhase).toBe('claiming');
+    expect(client.leave()).toBe(false);
+    expect(client.seatPhase).toBe('claiming');
+    expect(leavingEvents).not.toContain(true);
+    expect(socket.types()).not.toContain('staging_leave');
+    // Once confirmed, leave() works normally.
+    socket.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'secret' });
+    expect(client.seatPhase).toBe('seated');
+    expect(client.leave()).toBe(true);
+    expect(client.seatPhase).toBe('leaving');
+    expect(leavingEvents.at(-1)).toBe(true);
+    socket.push({ type: 'staging_left', room_id: 'r1' });
+    expect(client.seatPhase).toBe('watching');
+    client.disconnect();
+  });
+
+  it('clears pendingUpdate on forget() and disconnect()', () => {
+    const sockets: FakeSocket[] = [];
+    const client = new StagingClient({}, 'ws://h/ws', (url) => {
+      const s = new FakeSocket(url);
+      sockets.push(s);
+      return s;
+    });
+    // disconnect() clears pendingUpdate before open.
+    client.connect();
+    client.take(1, 'Alice');
+    client.update({ faction: 'Byzantium' });
+    client.disconnect();
+    client.connect();
+    sockets[1].open();
+    expect(sockets[1].types()).not.toContain('staging_update');
+
+    // forget() (e.g. staging_closed while disconnected) clears pendingUpdate.
+    sockets[1].push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'secret' });
+    sockets[1].drop();
+    client.update({ faction: 'India' });
+    sockets[1].open(); // retired, ignored
+    client.connect();
+    sockets[2].open();
+    // Reconnect after drop sent pendingUpdate; now queue another while connecting and forget before open.
+    client.disconnect();
+    client.connect();
+    client.take(1, 'Alice');
+    client.update({ faction: 'Mongols' });
+    sockets[3].push({ type: 'staging_seat_lost', message: 'lost' });
+    sockets[3].open();
+    expect(sockets[3].types()).toEqual(['staging_watch']);
+    client.disconnect();
+  });
+
+  it.each(['join_code_needed', 'wrong_join_code', 'join_code_busy', 'too_many_codes'] as const)(
+    'cleans up roomId, seat phase, and stored room credential on %s',
+    (code) => {
+      rememberSeat({ seat: 1, name: 'Alice', gameId: null, roomId: 'r1', token: 'old-token', room: 'http://h' });
+      const socket = new FakeSocket('ws://h/ws');
+      const client = new StagingClient({}, socket.url, () => socket);
+      client.connect();
+      socket.open();
+      socket.push({ type: 'error', code, message: 'code error' });
+      expect(client.seat).toBeNull();
+      expect(client.seatPhase).toBe('watching');
+      expect(rememberedSeat()).toBeNull();
+      client.disconnect();
+    },
+  );
+
+  it('clears reconnect and ping timers cleanly on disconnect()', () => {
+    vi.useFakeTimers();
+    try {
+      const sockets: FakeSocket[] = [];
+      const client = new StagingClient({}, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      });
+      client.connect();
+      expect(client.socketPhase).toBe('connecting');
+      sockets[0].open();
+      expect(client.socketPhase).toBe('open');
+      sockets[0].drop();
+      expect(client.socketPhase).toBe('reconnecting');
+      client.disconnect();
+      expect(client.socketPhase).toBe('stopped');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores duplicate take() calls while claiming or seated and clears claiming on confirmation or rejection', () => {
+    const claimingEvents: boolean[] = [];
+    const socket = new FakeSocket('ws://h/ws');
+    const client = new StagingClient({ claiming: (v) => claimingEvents.push(v) }, socket.url, () => socket);
+    client.connect();
+    socket.open();
+
+    expect(client.take(1, 'Alice')).toBe(true);
+    expect(client.take(1, 'Alice')).toBe(false);
+    expect(client.take(2, 'Alice')).toBe(false);
+    expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(1);
+    expect(claimingEvents).toEqual([true]);
+
+    // Confirmed: seated and claiming cleared; further take() while seated is also ignored.
+    socket.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'secret' });
+    expect(client.seatPhase).toBe('seated');
+    expect(claimingEvents).toEqual([true, false]);
+    expect(client.take(2, 'Alice')).toBe(false);
+    expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(1);
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'secret' });
+
+    // Leave, then claim again and get rejected: claiming clears so retry works.
+    expect(client.leave()).toBe(true);
+    socket.push({ type: 'staging_left', room_id: 'r1' });
+    expect(client.take(2, 'Alice')).toBe(true);
+    expect(client.seatPhase).toBe('claiming');
+    socket.push({ type: 'error', code: 'seat_occupied', message: 'Taken' });
+    expect(client.seatPhase).toBe('watching');
+    expect(claimingEvents).toEqual([true, false, true, false]);
+    expect(client.take(2, 'Alice')).toBe(true);
+    expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(3);
+    client.disconnect();
+  });
+
+  it('reconciles a confirmed missing occupant back to watching while preserving in-flight claims', () => {
+    const claimingEvents: boolean[] = [];
+    const socket = new FakeSocket('ws://h/ws');
+    const client = new StagingClient({ claiming: (v) => claimingEvents.push(v) }, socket.url, () => socket);
+    client.connect();
+    socket.open();
+
+    // Start claiming seat 1; an empty snapshot before staging_taken must preserve the in-flight claim.
+    expect(client.take(1, 'Alice')).toBe(true);
+    expect(client.seatPhase).toBe('claiming');
+    socket.push({ type: 'staging', state: room() });
+    expect(client.seatPhase).toBe('claiming');
+    expect(client.seat).toBe(1);
+
+    // Confirm seat 1 and deliver a snapshot with seat 1 occupied.
+    socket.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'tok-1' });
+    const occupied = room();
+    occupied.occupants[1] = { name: 'Alice', faction: 'India', connected: true, ready: false, is_host: false };
+    socket.push({ type: 'staging', state: occupied });
+    expect(client.seatPhase).toBe('seated');
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'tok-1' });
+
+    // Deliver a subsequent snapshot of the same room where seat 1's occupant is missing.
+    socket.push({ type: 'staging', state: room() });
+    expect(client.seatPhase).toBe('watching');
+    expect(client.seat).toBeNull();
+    expect(rememberedSeat()).toBeNull();
+
+    // A new claim on another open seat succeeds cleanly without reusing the stale token.
+    expect(client.take(2, 'Alice')).toBe(true);
+    expect(client.seatPhase).toBe('claiming');
+    expect(socket.sent.at(-1)).toEqual({ type: 'staging_take', seat: 2, name: 'Alice' });
+    expect(claimingEvents).toEqual([true, false, true]);
+    client.disconnect();
+  });
+
+  it('does not install a reconnect timer when an onclose listener calls disconnect() or connect()', () => {
+    vi.useFakeTimers();
+    try {
+      // Case 1: connection(false) callback calls disconnect().
+      const sockets1: FakeSocket[] = [];
+      let stopOnDrop = false;
+      const client1 = new StagingClient({
+        connection: (connected) => {
+          if (!connected && stopOnDrop) {
+            stopOnDrop = false;
+            client1.disconnect();
+          }
+        },
+      }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets1.push(s);
+        return s;
+      });
+      client1.connect();
+      sockets1[0].open();
+      stopOnDrop = true;
+      sockets1[0].drop();
+      expect(client1.socketPhase).toBe('stopped');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets1).toHaveLength(1);
+      expect(sockets1[0].types().filter((t) => t === 'ping')).toHaveLength(0);
+
+      // Case 2: leaving(false) callback calls disconnect().
+      const sockets2: FakeSocket[] = [];
+      let stopOnLeaving = false;
+      const client2 = new StagingClient({
+        leaving: (leaving) => {
+          if (!leaving && stopOnLeaving) {
+            stopOnLeaving = false;
+            client2.disconnect();
+          }
+        },
+      }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets2.push(s);
+        return s;
+      });
+      client2.connect();
+      sockets2[0].open();
+      stopOnLeaving = true;
+      sockets2[0].drop();
+      expect(client2.socketPhase).toBe('stopped');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets2).toHaveLength(1);
+
+      // Case 3: connection(false) callback starts a replacement connection.
+      const sockets3: FakeSocket[] = [];
+      let reconnectImmediately = false;
+      const client3 = new StagingClient({
+        connection: (connected) => {
+          if (!connected && reconnectImmediately) {
+            reconnectImmediately = false;
+            client3.connect();
+          }
+        },
+      }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets3.push(s);
+        return s;
+      });
+      client3.connect();
+      sockets3[0].open();
+      reconnectImmediately = true;
+      sockets3[0].drop();
+      expect(sockets3).toHaveLength(2);
+      expect(client3.socketPhase).toBe('connecting');
+      sockets3[1].open();
+      expect(client3.socketPhase).toBe('open');
+      vi.advanceTimersByTime(10_000);
+      expect(sockets3).toHaveLength(2); // Old onclose did not overwrite the replacement connection.
+      client3.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tracks confirmedRoomId and taken() across seat phases, reconnects, disconnect, and malformed snapshots', () => {
+    vi.useFakeTimers();
+    try {
+      const taken: Array<[number, string]> = [];
+      const sockets: FakeSocket[] = [];
+      const client = new StagingClient({ taken: (seat, roomId) => taken.push([seat, roomId]) }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      });
+      client.connect();
+      sockets[0].open();
+      expect(client.confirmedRoomId).toBeNull();
+
+      expect(client.take(1, 'Alice')).toBe(true);
+      expect(client.seatPhase).toBe('claiming');
+      expect(client.confirmedRoomId).toBeNull();
+
+      sockets[0].push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'tok-1' });
+      expect(client.seatPhase).toBe('seated');
+      expect(client.confirmedRoomId).toBe('r1');
+      expect(taken).toEqual([[1, 'r1']]);
+
+      // A malformed snapshot with missing, empty, falsy, or invalid-config occupants must not throw or wipe the confirmed seat.
+      sockets[0].push({ type: 'staging', state: { room_id: 'r1', config: { width: 40, height: 26, turn_limit: null, seats: [] }, occupants: [] } });
+      sockets[0].push({ type: 'staging', state: { room_id: 'r1', config: { width: 40, height: 26, turn_limit: null, seats: [] } } as unknown as StagingState });
+      const falsyOccupant = {
+        room_id: 'r1',
+        seed: '77',
+        config: {
+          width: 40, height: 26, turn_limit: null,
+          seats: [
+            { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+            { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+          ],
+        },
+        occupants: [null, false],
+      };
+      expect(isValidStagingSnapshot(falsyOccupant)).toBe(false);
+      sockets[0].push({ type: 'staging', state: falsyOccupant as unknown as StagingState });
+      const malformedConfigNullOccupants = {
+        room_id: 'r1',
+        seed: '77',
+        config: {
+          width: 0, height: 26, turn_limit: null,
+          seats: [
+            { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+            { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+          ],
+        },
+        occupants: [null, null],
+      };
+      expect(isValidStagingSnapshot(malformedConfigNullOccupants)).toBe(false);
+      sockets[0].push({ type: 'staging', state: malformedConfigNullOccupants as unknown as StagingState });
+      expect(client.seatPhase).toBe('seated');
+      expect(client.confirmedRoomId).toBe('r1');
+      expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'tok-1' });
+
+      // Dropping the connection demotes seated -> claiming and clears confirmedRoomId until re-confirmed.
+      sockets[0].drop();
+      expect(client.seatPhase).toBe('claiming');
+      expect(client.confirmedRoomId).toBeNull();
+
+      vi.advanceTimersByTime(1000);
+      sockets[1].open();
+      sockets[1].push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'tok-1' });
+      expect(client.seatPhase).toBe('seated');
+      expect(client.confirmedRoomId).toBe('r1');
+      expect(taken).toEqual([[1, 'r1'], [1, 'r1']]);
+
+      // disconnect() also clears confirmedRoomId on the inactive socket.
+      client.disconnect();
+      expect(client.seatPhase).toBe('claiming');
+      expect(client.confirmedRoomId).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

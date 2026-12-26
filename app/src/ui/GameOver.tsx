@@ -12,6 +12,7 @@ import { GameReveal } from './GameReveal';
 import { PostGameReport } from './PostGameReport';
 import './gameOver.css';
 import { Cinematic } from '../celebrate/Cinematic';
+import { useFilmScope } from '../celebrate/filmScope';
 import { momentFilm, finishMomentFilm, type MomentFilm } from '../celebrate/momentFilms';
 import { FILM_SETTLE_MS } from '../celebrate/EraUpTakeover';
 import { useReducedMotion } from './useReducedMotion';
@@ -69,15 +70,18 @@ export function GameOver() {
   const [revealKey, setRevealKey] = useState(0);
   const motionOff = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
-  const [filmDone, setFilmDone] = useState(false);
+  const [filmDoneFor, setFilmDoneFor] = useState<string | null>(null);
   const filmEnded = useRef(0);
+  const filmScope = useFilmScope();
   const filmKind: MomentFilm | null = observerActive ? null : defeated ? 'defeat' : view?.finished && view.winner !== null
     ? (view.winner === view.team ? 'victory' : 'defeat') : null;
-  const film = visible && !reporting && !motionOff && animationsOn && !filmDone && filmKind ? momentFilm(filmKind) : null;
+  const filmToken = filmKind ? `${filmScope}:${filmKind}` : null;
+  const filmDone = filmToken !== null && filmDoneFor === filmToken;
+  const film = visible && !reporting && !motionOff && animationsOn && !filmDone && filmKind ? momentFilm(filmKind, filmScope) : null;
   const endFilm = useCallback(() => {
-    if (filmKind) finishMomentFilm(filmKind);
-    filmEnded.current = performance.now(); setFilmDone(true);
-  }, [filmKind]);
+    if (filmKind) finishMomentFilm(filmKind, filmScope);
+    filmEnded.current = performance.now(); setFilmDoneFor(filmToken);
+  }, [filmKind, filmScope, filmToken]);
   const dismiss = () => {
     if (defeated) watchAsSpectator();
     else set({ outcomeDismissed: true });
@@ -104,7 +108,7 @@ export function GameOver() {
     const target = el?.querySelector<HTMLElement>(film ? '.et-skip' : reporting ? '[role="tab"][aria-selected="true"]' : '[data-go-primary]');
     target?.focus({ preventScroll: true });
   }, [visible, reporting, revealKey, !!pg, film]);
-  useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
+  useEffect(() => { if (!visible) { setFilmDoneFor(null); setSettled(false); } }, [visible]);
   if (!visible || !view) return null;
   const tracks = buildTracks(view, { neutral: observerActive });
   const scores = isScoreGame(view) ? teamScores(view, { neutral: observerActive, tracks }) : null;
@@ -143,7 +147,7 @@ export function GameOver() {
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-      {film ? <Cinematic src={film} title={title} kicker={kicker} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
+      {film ? <Cinematic key={filmToken} src={film} title={title} kicker={kicker} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (

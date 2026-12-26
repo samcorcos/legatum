@@ -12,12 +12,12 @@ After selection, `assign_faction_starts` (`crates/core/src/mapgen.rs::pick_start
 - **Mongols:** most flatland (`Grassland`/`Plains`) tiles within radius 5 (cavalry maneuverability).
 No other faction has a start preference; picked starts are only swapped, never regenerated, so map generation cannot fail due to the pass. An earlier broad terrain lean across all factions was measured and left out (`docs/sim-results/start-lean-2026-11-02.md`); rules 163 adds only Rome's frontier and Mongols' flatland swaps alongside India's existing land swap (see `docs/design/decisions/2026-12/18-faction-start-biases.md`).
 
-**Rivers (rules 106, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
+**Rivers (rules 112, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
 
 **Ruins**: trigger on landing for empires, never barbarians (`crates/core/src/rules/units.rs::explore_ruin`).
 The 24 equally likely roll slots pay Gold (9 slots, 40), Science (9 slots, 25), +1 population
 (2 slots, if a city exists), or a free Scout (4 slots, if a spawn tile exists); unavailable
-population or Scout rewards fall back to Gold (`crates/core/src/rules/units.rs::explore_ruin`).
+population or Scout rewards fall back to Gold — or to 25 stored Science (`RUIN_SCIENCE`) for a no-Gold empire such as the Inca (`data::no_gold_rules`), which also takes the 9 Gold slots as Science (`crates/core/src/rules/units.rs::explore_ruin`).
 Since rules 103 each ruin's slot is fixed when the map is made: it is drawn from the game seed and
 the ruin's tile alone (`rules/units.rs::ruin_roll`, `rng::purpose::RUINS`), never the turn, the
 continuation dice stream or which unit enters, so a seed always hides the same rewards. Players
@@ -60,7 +60,7 @@ the exact cost and stored production (`view.rs::player_view_detail`, `app/src/ma
 (no progress; the map draws the era's Walls footings for the whole build, 2026-11-22).
 Walls are public through fog as well (2026-12-11, no `RULES_VERSION` bump: a view change only; hidden Walls led the AI
 to march on remembered open cities that had walled since): `view.rs::player_view_detail` overlays the
-city's current `walls`, `walls_level`, `walls_upgrades`, Citadel, Star Fort and Walls of Constantinople
+city's current `walls`, `walls_level`, `walls_upgrades`, Castle, Star Fort and Walls of Constantinople
 on the remembered observation, and the map draws the Walls ring on fogged cities (`data.ts::wallTierOf`).
 The Walls' damage stays as last seen, but a remembered breach (`walls_breached_by`) ends once the city has no breach now
 (rebuilt Walls are public too). `TileMemory` itself is unchanged (state hashes and saves are not
