@@ -1001,22 +1001,27 @@ impl Planner<'_> {
     /// costliest unit wherever it stands (`rules::cities::bankruptcy_victim`), and a
     /// structural deficit repeats that every turn (campaign funding audit, 2026-10-04: an
     /// AI that deferred to the engine lost 978 of its costliest units to bankruptcy in 100
-    /// games, against 68 on master). Units far from the front go first and committed
-    /// campaign units last. Disbanded units leave `ctx.own_units` immediately so later
-    /// upkeep and army counts this turn see the saving.
+    /// games, against 68 on master). Units far from the front go first, committed campaign
+    /// units next-to-last, and `allocation.protected_units` / active operation roster units
+    /// strictly as an absolute last resort when disbanding every non-protected unit is still
+    /// insufficient to prevent engine bankruptcy (emitting a typed override trace row).
+    /// Disbanded units leave `ctx.own_units` immediately so later upkeep and army counts
+    /// this turn see the saving.
     fn settle_insolvency(&mut self, deficit: i32) {
         if deficit <= 0 {
             return;
         }
         // Least valuable first; at equal value the weaker fighter goes (a Mongols
-        // Wayfinder costs a Spearman's 40 but can't hold anything).
-        let mut candidates: Vec<(bool, bool, bool, i32, i32, legatum_core::UnitId)> = self
+        // Wayfinder costs a Spearman's 40 but can't hold anything). Allocation-protected
+        // units sort strictly last so they are disbanded only when bankruptcy forces it.
+        let mut candidates: Vec<(bool, bool, bool, bool, i32, i32, legatum_core::UnitId)> = self
             .ctx
             .own_units
             .iter()
             .filter(|u| u.military && !self.has_acted(u.id))
             .map(|u| {
                 (
+                    self.unit_protected_by_allocation(u.id),
                     self.campaign_protects(u.id),
                     self.defending(u.pos),
                     self.at_front(u.pos),
@@ -1029,7 +1034,7 @@ impl Planner<'_> {
         candidates.sort();
         let mut units = self.upkeep_unit_count() + self.planned_military_purchases();
         let (mut saved, mut chosen) = (0, Vec::new());
-        for (_, _, _, _, _, id) in candidates {
+        for (alloc_protected, _, _, _, _, _, id) in candidates {
             if saved >= deficit {
                 break;
             }
@@ -1040,15 +1045,28 @@ impl Planner<'_> {
             }
             units -= 1;
             saved += saving;
-            chosen.push(id);
+            chosen.push((id, alloc_protected));
         }
         if saved < deficit {
             // The engine disbands its victim anyway; extra disbands would only add losses.
             return;
         }
-        for id in chosen {
+        for (id, alloc_protected) in chosen {
             if self.unit_order(id, Order::DisbandUnit { unit: id }) {
                 self.remove_own_unit(id);
+                if alloc_protected && let Some(trace) = &self.decision_trace {
+                    let mut row = crate::DecisionOption::new(
+                        "allocation",
+                        format!("protected_unit={id:?}"),
+                        "overridden",
+                    );
+                    row.gate = Some("bankruptcy_insolvency".into());
+                    row.commitment = Some("bankruptcy_override".into());
+                    row.displaced_by = Some(format!(
+                        "bankruptcy deficit ({deficit}g) forced last-resort disband of protected unit {id:?}"
+                    ));
+                    trace.borrow_mut().push(row);
+                }
             }
         }
     }
@@ -1466,12 +1484,12 @@ impl Planner<'_> {
         self.veto_plan_reserve(&defensive_buys);
         self.trim_unfunded_army();
         self.disband_if_this_turn_overspent();
-        self.enforce_reserved_production();
     }
 
-    /// Enforce `self.allocation.reserved_production_cities` so no city pass overrides a
-    /// committed operation's production reservation. No-op when no cities are reserved.
-    fn enforce_reserved_production(&mut self) {
+    /// Enforce `self.allocation.reserved_production_cities` once after the last planner pass
+    /// (including `finish_for_score`) so no city pass overrides a committed operation's
+    /// production reservation. No-op when no cities are reserved.
+    pub(crate) fn enforce_reserved_production(&mut self) {
         if self.allocation.reserved_production_cities.is_empty() {
             return;
         }
@@ -1489,15 +1507,6 @@ impl Planner<'_> {
             let Some(detail) = city.detail.as_ref().filter(|d| d.resistance <= 0) else {
                 continue;
             };
-            let ordered_item = self.orders.iter().rev().find_map(|o| match *o {
-                Order::SetProduction { city, item } if city == city_id => Some(item),
-                _ => None,
-            });
-            let cleared_queue = self.orders.iter().any(|o| {
-                matches!(o, Order::SetProductionQueue { city, queue } if *city == city_id && queue.is_empty())
-            });
-            let effective =
-                ordered_item.or_else(|| (!cleared_queue).then_some(detail.producing).flatten());
             let clear_city_prod = |orders: &mut Vec<Order>| {
                 orders.retain(|o| {
                     !matches!(
@@ -1525,59 +1534,6 @@ impl Planner<'_> {
                         self.orders.push(Order::SetProduction {
                             city: city_id,
                             item: required,
-                        });
-                    }
-                }
-                ProductionConstraint::MilitaryUnit => {
-                    if effective.is_some_and(ProductionConstraint::is_combat_unit_item) {
-                        if ordered_item.is_none() && cleared_queue {
-                            clear_city_prod(&mut self.orders);
-                        }
-                    } else if let Some(best) = detail
-                        .options
-                        .iter()
-                        .filter_map(|o| match o.item {
-                            ProductionItem::Unit { unit }
-                                if ProductionConstraint::is_combat_unit_item(o.item)
-                                    && o.resource_blocker.is_none() =>
-                            {
-                                Some((
-                                    legatum_core::army::fresh_value(self.faction, unit),
-                                    std::cmp::Reverse(o.turns),
-                                    std::cmp::Reverse(unit),
-                                    o.item,
-                                ))
-                            }
-                            _ => None,
-                        })
-                        .max_by_key(|&(val, turns, unit, _)| (val, turns, unit))
-                        .map(|(_, _, _, item)| item)
-                    {
-                        clear_city_prod(&mut self.orders);
-                        self.orders.push(Order::SetProduction {
-                            city: city_id,
-                            item: best,
-                        });
-                    }
-                }
-                ProductionConstraint::Fortification => {
-                    if effective.is_some_and(ProductionConstraint::is_fortification_item) {
-                        if ordered_item.is_none() && cleared_queue {
-                            clear_city_prod(&mut self.orders);
-                        }
-                    } else if let Some(item) = detail
-                        .options
-                        .iter()
-                        .find(|o| {
-                            ProductionConstraint::is_fortification_item(o.item)
-                                && o.resource_blocker.is_none()
-                        })
-                        .map(|o| o.item)
-                    {
-                        clear_city_prod(&mut self.orders);
-                        self.orders.push(Order::SetProduction {
-                            city: city_id,
-                            item,
                         });
                     }
                 }

@@ -3,7 +3,7 @@ use crate::campaign::CampaignRefusal;
 use crate::operation::OperationKind;
 use crate::plan::PlanKind;
 use legatum_core::diplomacy::TreatyKind;
-use legatum_core::{CityId, Order, PlayerView, UnitId};
+use legatum_core::{CityId, Hex, Order, PlayerView, TeamId, UnitId};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]
@@ -36,7 +36,7 @@ pub struct DecisionOption {
 pub(crate) struct PlanResolution {
     pub selected: Option<PlanKind>,
     pub active_campaign: Option<(CityId, Vec<UnitId>)>,
-    pub active_operation: Option<OperationKind>,
+    pub active_operation: Option<(OperationKind, Vec<UnitId>)>,
     pub refusal: Option<CampaignRefusal>,
 }
 
@@ -65,6 +65,134 @@ impl DecisionOption {
 fn is_active_unit_order(order: &Order, unit: UnitId) -> bool {
     legatum_core::rules::units::order_unit(order) == Some(unit)
         && !matches!(order, Order::SkipUnit { .. } | Order::SleepUnit { .. })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RosterAction {
+    /// No roster unit emitted an active order (idle, skipped, or sleeping).
+    None,
+    /// Roster units acted, but only by retreating/drifting away from the objective or refitting.
+    RetreatingOrDrifting,
+    /// At least one roster unit attacked, pillaged, or advanced toward the objective.
+    EngagingOrAdvancing,
+}
+
+fn is_engaging_or_advancing(
+    view: &PlayerView,
+    order: &Order,
+    unit: UnitId,
+    target_pos: Option<Hex>,
+) -> bool {
+    match order {
+        Order::RangedAttack { unit: u, .. } | Order::Pillage { unit: u } if *u == unit => true,
+        Order::MoveUnit { unit: u, to } | Order::MoveUnitPath { unit: u, to, .. } if *u == unit => {
+            let attacks_hostile = view
+                .units
+                .iter()
+                .any(|e| e.pos == *to && !view.same_team(view.me, e.owner))
+                || view
+                    .cities
+                    .iter()
+                    .any(|c| c.pos == *to && !view.same_team(view.me, c.owner));
+            if attacks_hostile {
+                return true;
+            }
+            let Some(city_pos) = target_pos else {
+                return true;
+            };
+            let Some(u_pos) = view.units.iter().find(|v| v.id == unit).map(|v| v.pos) else {
+                return false;
+            };
+            let step_dest = match order {
+                Order::MoveUnitPath { path, .. } => path.first().copied().unwrap_or(*to),
+                _ => *to,
+            };
+            let before = u_pos.distance(city_pos);
+            let after_dest = to.distance(city_pos);
+            let after_step = step_dest.distance(city_pos);
+            after_dest < before || after_step < before || (before <= 2 && after_dest <= before)
+        }
+        _ => false,
+    }
+}
+
+fn classify_roster_action(
+    view: &PlayerView,
+    orders: &[Order],
+    units: &[UnitId],
+    target_pos: Option<Hex>,
+) -> RosterAction {
+    let mut saw_active = false;
+    for &u in units {
+        for o in orders {
+            if !is_active_unit_order(o, u) {
+                continue;
+            }
+            if is_engaging_or_advancing(view, o, u, target_pos) {
+                return RosterAction::EngagingOrAdvancing;
+            }
+            saw_active = true;
+        }
+    }
+    if saw_active {
+        RosterAction::RetreatingOrDrifting
+    } else {
+        RosterAction::None
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reconcile_war_plan(
+    option: &mut DecisionOption,
+    view: &PlayerView,
+    orders: &[Order],
+    against: TeamId,
+    target_pos: Option<Hex>,
+    committed: bool,
+    committed_units: &[UnitId],
+    refusal: Option<CampaignRefusal>,
+    label: &str,
+) {
+    let declared_war = orders
+        .iter()
+        .any(|o| matches!(o, Order::DeclareWar { against: team, .. } if *team == against));
+    let roster_action = if committed {
+        classify_roster_action(view, orders, committed_units, target_pos)
+    } else {
+        RosterAction::None
+    };
+
+    if let Some(refusal) = refusal.filter(|_| !committed && !declared_war) {
+        option.outcome = "refused";
+        option.refusal = Some(refusal);
+        option.gate = Some(refusal.reason().into());
+        option.commitment = Some("refused".into());
+        option.displaced_by = Some(format!("{label} refused: {}", refusal.reason()));
+    } else if committed && roster_action == RosterAction::EngagingOrAdvancing {
+        option.outcome = "executed";
+        option.commitment = Some("committed_with_orders".into());
+    } else if declared_war {
+        option.outcome = "executed";
+        option.commitment = Some("war_declared".into());
+    } else if committed && roster_action == RosterAction::RetreatingOrDrifting {
+        option.outcome = "committed_retreating";
+        option.commitment = Some("retreated".into());
+        option.displaced_by = Some(format!(
+            "{label} committed roster retreated or drifted away from target"
+        ));
+    } else if committed {
+        option.outcome = "committed_no_orders";
+        option.commitment = Some("committed".into());
+        option.displaced_by = Some(format!(
+            "{label} committed but emitted no active orders this turn"
+        ));
+    } else {
+        option.outcome = "selected_not_executed";
+        option.commitment = Some("uncommitted".into());
+        option.displaced_by = Some(format!(
+            "selected {label} neither committed nor declared war"
+        ));
+    }
 }
 
 fn reconcile_plan(
@@ -96,49 +224,28 @@ fn reconcile_plan(
                 .active_campaign
                 .as_ref()
                 .filter(|(id, _)| *id == *target);
-            let committed_operation = matches!(
-                plan.active_operation.as_ref(),
-                Some(OperationKind::Strike { target: op_target, .. }) if *op_target == *target
-            );
-            let declared_war = orders
-                .iter()
-                .any(|o| matches!(o, Order::DeclareWar { against: team, .. } if *team == *against));
-            let emitted_campaign_order = declared_war
-                || committed_campaign.is_some_and(|(_, units)| {
-                    units
-                        .iter()
-                        .any(|&u| orders.iter().any(|o| is_active_unit_order(o, u)))
-                })
-                || (committed_operation
-                    && orders.iter().any(|o| {
-                        legatum_core::rules::units::order_unit(o).is_some()
-                            && !matches!(o, Order::SkipUnit { .. } | Order::SleepUnit { .. })
-                    }));
-            let committed = committed_campaign.is_some() || committed_operation;
-
-            if let Some(refusal) = plan.refusal.filter(|_| !committed && !declared_war) {
-                option.outcome = "refused";
-                option.refusal = Some(refusal);
-                option.gate = Some(refusal.reason().into());
-                option.commitment = Some("refused".into());
-                option.displaced_by = Some(format!("campaign refused: {}", refusal.reason()));
-            } else if committed && emitted_campaign_order {
-                option.outcome = "executed";
-                option.commitment = Some("committed_with_orders".into());
-            } else if declared_war {
-                option.outcome = "executed";
-                option.commitment = Some("war_declared".into());
-            } else if committed {
-                option.outcome = "committed_no_orders";
-                option.commitment = Some("committed".into());
-                option.displaced_by =
-                    Some("campaign committed but emitted no active orders this turn".into());
-            } else {
-                option.outcome = "selected_not_executed";
-                option.commitment = Some("uncommitted".into());
-                option.displaced_by =
-                    Some("selected campaign neither committed nor declared war".into());
+            let committed_operation = plan.active_operation.as_ref().filter(|(kind, _)| {
+                matches!(kind, OperationKind::Strike { target: op_target, .. } if op_target == target)
+            });
+            let mut committed_units = Vec::new();
+            if let Some((_, units)) = committed_campaign {
+                committed_units.extend(units.iter().copied());
             }
+            if let Some((_, roster)) = committed_operation {
+                committed_units.extend(roster.iter().copied());
+            }
+            let target_pos = view.cities.iter().find(|c| c.id == *target).map(|c| c.pos);
+            reconcile_war_plan(
+                option,
+                view,
+                orders,
+                *against,
+                target_pos,
+                committed_campaign.is_some() || committed_operation.is_some(),
+                &committed_units,
+                plan.refusal,
+                "campaign",
+            );
         }
         PlanKind::Contain { against } => {
             let committed_campaign = plan.active_campaign.as_ref().filter(|(id, _)| {
@@ -146,43 +253,36 @@ fn reconcile_plan(
                     .iter()
                     .any(|c| c.id == *id && view.team_of(c.owner) == *against)
             });
-            let declared_war = orders
-                .iter()
-                .any(|o| matches!(o, Order::DeclareWar { against: team, .. } if *team == *against));
-            let committed_orders = committed_campaign.is_some_and(|(_, units)| {
-                units
-                    .iter()
-                    .any(|&u| orders.iter().any(|o| is_active_unit_order(o, u)))
+            let committed_operation = plan.active_operation.as_ref().filter(|(kind, _)| {
+                matches!(kind, OperationKind::Strike { against: op_against, .. } if op_against == against)
             });
-            if let Some(refusal) = plan
-                .refusal
-                .filter(|_| committed_campaign.is_none() && !declared_war)
-            {
-                option.outcome = "refused";
-                option.refusal = Some(refusal);
-                option.gate = Some(refusal.reason().into());
-                option.commitment = Some("refused".into());
-                option.displaced_by = Some(format!(
-                    "containment campaign refused: {}",
-                    refusal.reason()
-                ));
-            } else if committed_campaign.is_some() && committed_orders {
-                option.outcome = "executed";
-                option.commitment = Some("committed_with_orders".into());
-            } else if declared_war {
-                option.outcome = "executed";
-                option.commitment = Some("war_declared".into());
-            } else if committed_campaign.is_some() {
-                option.outcome = "committed_no_orders";
-                option.commitment = Some("committed".into());
-                option.displaced_by =
-                    Some("containment committed but emitted no active orders this turn".into());
-            } else {
-                option.outcome = "selected_not_executed";
-                option.commitment = Some("uncommitted".into());
-                option.displaced_by =
-                    Some("selected containment plan neither committed nor declared war".into());
+            let mut committed_units = Vec::new();
+            if let Some((_, units)) = committed_campaign {
+                committed_units.extend(units.iter().copied());
             }
+            if let Some((_, roster)) = committed_operation {
+                committed_units.extend(roster.iter().copied());
+            }
+            let target_city = committed_campaign.map(|(id, _)| *id).or_else(|| {
+                committed_operation.and_then(|(kind, _)| match kind {
+                    OperationKind::Strike { target, .. } => Some(*target),
+                    OperationKind::Pin { .. } => None,
+                })
+            });
+            let target_pos = target_city
+                .and_then(|cid| view.cities.iter().find(|c| c.id == cid))
+                .map(|c| c.pos);
+            reconcile_war_plan(
+                option,
+                view,
+                orders,
+                *against,
+                target_pos,
+                committed_campaign.is_some() || committed_operation.is_some(),
+                &committed_units,
+                plan.refusal,
+                "containment campaign",
+            );
         }
         PlanKind::Snipe { against, by, .. } => {
             let acted = orders.iter().any(|o| {
@@ -817,5 +917,89 @@ mod tests {
             "{plan_row:?}"
         );
         assert_eq!(plan_row.commitment.as_deref(), Some("refused"));
+    }
+
+    #[test]
+    fn reconcile_ignores_unrelated_unit_and_distinguishes_retreat_from_executed() {
+        let view = ViewBuilder::new(20, 14)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .unit(10, ME, UnitKind::Pikeman, off(8, 5))
+            .unit(99, ME, UnitKind::Scout, off(2, 2))
+            .build();
+        let against = view.team_of(ENEMY);
+        let kind = PlanKind::Campaign {
+            against,
+            target: CityId(2),
+        };
+        let label = format!("{kind:?}");
+        let empty = BTreeMap::new();
+        let op_res = PlanResolution {
+            selected: Some(kind),
+            active_campaign: None,
+            active_operation: Some((
+                OperationKind::Strike {
+                    against,
+                    target: CityId(2),
+                    buy: false,
+                },
+                vec![UnitId(10)],
+            )),
+            refusal: None,
+        };
+
+        // 1. Unrelated Scout(99) moving while Strike roster UnitId(10) has no order:
+        //    must NEVER read as "executed".
+        let mut opts = vec![DecisionOption::new("plan", label.clone(), "selected")];
+        reconcile(
+            &mut opts,
+            &view,
+            &[Order::MoveUnit {
+                unit: UnitId(99),
+                to: off(1, 2),
+            }],
+            &[],
+            &empty,
+            &empty,
+            &op_res,
+        );
+        assert_eq!(opts[0].outcome, "committed_no_orders");
+        assert_eq!(opts[0].commitment.as_deref(), Some("committed"));
+
+        // 2. Roster unit UnitId(10) retreating/drifting away from target CityId(2):
+        //    must be labeled "committed_retreating" / "retreated", NEVER "executed".
+        let mut opts = vec![DecisionOption::new("plan", label.clone(), "selected")];
+        reconcile(
+            &mut opts,
+            &view,
+            &[Order::MoveUnit {
+                unit: UnitId(10),
+                to: off(6, 5),
+            }],
+            &[],
+            &empty,
+            &empty,
+            &op_res,
+        );
+        assert_eq!(opts[0].outcome, "committed_retreating");
+        assert_eq!(opts[0].commitment.as_deref(), Some("retreated"));
+
+        // 3. Roster unit UnitId(10) advancing toward target CityId(2):
+        //    labeled "executed" / "committed_with_orders".
+        let mut opts = vec![DecisionOption::new("plan", label, "selected")];
+        reconcile(
+            &mut opts,
+            &view,
+            &[Order::MoveUnit {
+                unit: UnitId(10),
+                to: off(9, 5),
+            }],
+            &[],
+            &empty,
+            &empty,
+            &op_res,
+        );
+        assert_eq!(opts[0].outcome, "executed");
+        assert_eq!(opts[0].commitment.as_deref(), Some("committed_with_orders"));
     }
 }

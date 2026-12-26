@@ -523,10 +523,9 @@ impl Planner<'_> {
             for u in veterans {
                 let Some(cost) = u.upgrade_cost else { continue };
                 if self.has_acted(u.id)
-                    || self.allocation.protected_units.contains(&u.id)
+                    || self.unit_protected_by_allocation(u.id)
                     || self.gold_left < cost
-                    || (self.allocation.gold_floor > 0
-                        && self.gold_left - cost < self.allocation.gold_floor)
+                    || !self.gold_floor_allows(cost)
                 {
                     continue;
                 }
@@ -585,12 +584,9 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
-                || self.allocation.protected_units.contains(&u.id)
+                || self.unit_protected_by_allocation(u.id)
                 || self.bomber_oil_blocks_upgrade(u)
-                || (byz_cap
-                    && (self.gold_left < immediate
-                        || (self.allocation.gold_floor > 0
-                            && self.gold_left - immediate < self.allocation.gold_floor)))
+                || (byz_cap && (self.gold_left < immediate || !self.gold_floor_allows(immediate)))
                 || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
@@ -638,6 +634,7 @@ impl Planner<'_> {
             .into_iter()
             .filter(|u| {
                 !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
                     && u.occupation_lock.is_none()
                     && !self.in_strike(u)
                     && !self.ctx.enemy_units.iter().any(|e| {

@@ -6,8 +6,8 @@
 //! `gold_floor`, reassign/upgrade `protected_units`, override `reserved_production_cities`,
 //! or clobber `research_priority`.
 
-use legatum_core::types::{BuildingKind, ProductionItem};
-use legatum_core::{CityId, Order, PlayerView, TechId, UnitId, UnitKind, data};
+use legatum_core::types::ProductionItem;
+use legatum_core::{CityId, Order, PlayerView, TechId, UnitId, data};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,34 +20,9 @@ pub enum ProductionConstraint {
     Preserve,
     /// Require this specific item whenever it is legally producible on this turn.
     Item(ProductionItem),
-    /// Require a non-Scout land/naval combat unit (or keep an existing combat unit build).
-    MilitaryUnit,
-    /// Require defensive fortification (`Walls`, `UpgradeWalls`, or `StarFort`) if producible.
-    Fortification,
 }
 
 impl ProductionConstraint {
-    /// Whether `item` is a non-Scout combat unit suitable for `MilitaryUnit`.
-    pub fn is_combat_unit_item(item: ProductionItem) -> bool {
-        matches!(
-            item,
-            ProductionItem::Unit { unit }
-                if legatum_core::rules::is_military(unit)
-                    && unit != UnitKind::Scout
-                    && !data::is_aircraft(unit)
-        )
-    }
-
-    /// Whether `item` is a defensive fortification building suitable for `Fortification`.
-    pub fn is_fortification_item(item: ProductionItem) -> bool {
-        matches!(
-            item,
-            ProductionItem::Building {
-                building: BuildingKind::Walls | BuildingKind::UpgradeWalls | BuildingKind::StarFort
-            }
-        )
-    }
-
     /// Whether `effective_item` satisfies this constraint given `previous` (the city's
     /// pre-turn `detail.producing`).
     pub fn satisfied_by(
@@ -58,8 +33,6 @@ impl ProductionConstraint {
         match self {
             Self::Preserve => previous.is_none() || effective_item == previous,
             Self::Item(required) => effective_item == Some(required),
-            Self::MilitaryUnit => effective_item.is_some_and(Self::is_combat_unit_item),
-            Self::Fortification => effective_item.is_some_and(Self::is_fortification_item),
         }
     }
 }
@@ -69,12 +42,14 @@ impl ProductionConstraint {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OperationAllocation {
-    /// Minimum treasury Gold (after all emitted orders this turn) that downstream passes
-    /// must not spend below. `0` means no operation-specific floor (baseline rules apply).
+    /// Minimum treasury Gold (after all emitted discretionary orders this turn) that downstream
+    /// passes must not spend below. `0` means no operation-specific floor (baseline rules apply).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub gold_floor: i32,
-    /// Units owned by an active operation/commitment that downstream passes must not
-    /// reassign (`joint_tactics`), upgrade-hijack (`modernization`/`win_plan`), or disband.
+    /// Units owned by an active operation/commitment that non-operation passes must not
+    /// reassign (`plan_military`, `execute_hold`, `execute_snipe`, `joint_tactics`),
+    /// upgrade-hijack (`modernization`/`win_plan`/`siege_buy`), or disband (`retire_obsolete`;
+    /// insolvency disband only as an explicitly traced last resort).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub protected_units: BTreeSet<UnitId>,
     /// Cities whose production queue is reserved by an operation/commitment.
@@ -84,6 +59,9 @@ pub struct OperationAllocation {
     /// it is currently researchable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub research_priority: Option<TechId>,
+    /// Optional exclusive expiry turn (`view.turn >= expires_turn` clears the entire allocation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_turn: Option<u32>,
 }
 
 fn is_zero(v: &i32) -> bool {
@@ -97,6 +75,50 @@ impl OperationAllocation {
             && self.protected_units.is_empty()
             && self.reserved_production_cities.is_empty()
             && self.research_priority.is_none()
+            && self.expires_turn.is_none()
+    }
+
+    /// Prune stale entries against the live `view` at the start of each turn:
+    /// - Clears the whole allocation once `expires_turn` is reached (`view.turn >= exp`).
+    /// - Drops dead/captured unit IDs from `protected_units`.
+    /// - Drops lost/razed cities from `reserved_production_cities`.
+    /// - Clears `research_priority` once the tech is already known.
+    /// - Drops `expires_turn` if no commitments remain.
+    pub fn prune_stale(&mut self, view: &PlayerView) {
+        if self.expires_turn.is_some_and(|exp| view.turn >= exp) {
+            *self = Self::default();
+            return;
+        }
+        if !self.protected_units.is_empty() {
+            self.protected_units.retain(|uid| {
+                view.units
+                    .iter()
+                    .any(|u| u.id == *uid && u.owner == view.me)
+                    || view
+                        .aircraft
+                        .iter()
+                        .any(|a| a.id == *uid && a.owner == view.me)
+            });
+        }
+        if !self.reserved_production_cities.is_empty() {
+            self.reserved_production_cities.retain(|cid, _| {
+                view.cities
+                    .iter()
+                    .any(|c| c.id == *cid && c.owner == view.me)
+            });
+        }
+        if let Some(tech) = self.research_priority
+            && view.research.known.contains(&tech)
+        {
+            self.research_priority = None;
+        }
+        if self.gold_floor <= 0
+            && self.protected_units.is_empty()
+            && self.reserved_production_cities.is_empty()
+            && self.research_priority.is_none()
+        {
+            self.expires_turn = None;
+        }
     }
 
     /// Baseline treasury reserve when no operation or faction reserve raises the floor.
@@ -116,6 +138,11 @@ impl OperationAllocation {
         self.gold_floor.max(Self::default_gold_floor(net_gpt))
     }
 
+    /// Whether spending `cost` Gold from `gold_left` stays at or above any explicit `gold_floor`.
+    pub const fn allows_spend(&self, gold_left: i32, cost: i32) -> bool {
+        self.gold_floor <= 0 || gold_left - cost >= self.gold_floor
+    }
+
     /// Return a turn-scoped copy whose `gold_floor` is at least `extra_gold_floor`
     /// (used to carry planner-computed reserves such as Byzantium city-buy banking or
     /// bought-strike reserves into downstream refinements through one unified channel).
@@ -130,29 +157,51 @@ impl OperationAllocation {
         crate::air::planned_gold_spent(view, std::slice::from_ref(order))
     }
 
-    /// Drop the most-recent gold-spending orders if total spend would breach an explicit
-    /// `gold_floor > 0`. No-op when `gold_floor <= 0` or under no-gold faction rules.
-    pub(crate) fn enforce_gold_floor(&self, view: &PlayerView, orders: &mut Vec<Order>) {
+    /// Whether `order` is a discretionary Gold purchase that `enforce_gold_floor` may cancel.
+    /// Non-discretionary orders — diplomacy (`ProposeTreaty`, `RespondToProposal`, `GiveGold`),
+    /// World Age cards (`Action::PayAgeCard`), and `BuyCity` — are never cancelled.
+    pub(crate) fn is_discretionary_gold_order(order: &Order) -> bool {
+        matches!(
+            order,
+            Order::BuyItem { .. }
+                | Order::BuyTile { .. }
+                | Order::UpgradeUnit { .. }
+                | Order::UpgradeSiege { .. }
+                | Order::UpgradeAircraft { .. }
+        )
+    }
+
+    /// Drop the most-recent discretionary Gold purchases (`BuyItem`, `BuyTile`, `UpgradeUnit`,
+    /// `UpgradeSiege`, `UpgradeAircraft`) if total spend would breach an explicit
+    /// `gold_floor > 0`. Returns each dropped `(Order, gold_cost)` so callers can emit trace
+    /// refusal entries. Never cancels diplomacy, gifts, age cards, or `BuyCity`.
+    pub(crate) fn enforce_gold_floor(
+        &self,
+        view: &PlayerView,
+        orders: &mut Vec<Order>,
+    ) -> Vec<(Order, i32)> {
+        let mut dropped = Vec::new();
         if self.gold_floor <= 0
             || data::no_gold_rules(
                 view.rule_experiments.faction_rules_off,
                 view.faction_of(view.me),
             )
         {
-            return;
+            return dropped;
         }
         let mut spent = crate::air::planned_gold_spent(view, orders);
         while spent > 0 && view.economy.gold - spent < self.gold_floor {
-            let Some(idx) = orders
-                .iter()
-                .rposition(|o| Self::order_gold_cost(view, o) > 0)
-            else {
+            let Some(idx) = orders.iter().rposition(|o| {
+                Self::is_discretionary_gold_order(o) && Self::order_gold_cost(view, o) > 0
+            }) else {
                 break;
             };
-            let cost = Self::order_gold_cost(view, &orders[idx]);
-            orders.remove(idx);
+            let order = orders.remove(idx);
+            let cost = Self::order_gold_cost(view, &order);
             spent -= cost;
+            dropped.push((order, cost));
         }
+        dropped
     }
 }
 
@@ -163,7 +212,8 @@ mod tests {
     use crate::search::{SearchConfig, joint_tactics, value_fn, win_plan};
     use crate::{Brain, OpponentMemory, ScriptedBrain};
     use legatum_core::rules::units::order_unit;
-    use legatum_core::{AiDifficulty, Faction, Hex, TechId};
+    use legatum_core::types::BuildingKind;
+    use legatum_core::{AiDifficulty, Faction, Hex, TechId, UnitKind};
 
     fn full_hard(faction: Faction, seed: u64) -> ScriptedBrain {
         ScriptedBrain::with_difficulty(faction, seed, ME, AiDifficulty::Hard)
@@ -234,19 +284,16 @@ mod tests {
             }
         }
 
-        // 2. Protected units invariant (never disbanded or hijacked by downstream upgrade).
+        // 2. Protected units invariant (never disbanded, upgrade-hijacked, or silently reassigned
+        //    by unrelated non-operation passes).
         for &uid in &allocation.protected_units {
-            if orders
+            if let Some(order) = orders
                 .iter()
-                .any(|o| matches!(o, Order::DisbandUnit { unit } if *unit == uid))
+                .find(|o| order_unit(o) == Some(uid) && !matches!(o, Order::PromoteUnit { .. }))
             {
-                violations.push(format!("protected unit {uid:?} was disbanded"));
-            }
-            if orders
-                .iter()
-                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == uid))
-            {
-                violations.push(format!("protected unit {uid:?} was upgrade-hijacked"));
+                violations.push(format!(
+                    "protected unit {uid:?} was silently ordered/reassigned: {order:?}"
+                ));
             }
         }
 
@@ -304,7 +351,7 @@ mod tests {
         );
         alloc
             .reserved_production_cities
-            .insert(CityId(2), ProductionConstraint::Fortification);
+            .insert(CityId(2), ProductionConstraint::Preserve);
         brain.set_allocation(alloc.clone());
 
         let saved = serde_json::to_value(brain.opponent_memory().unwrap()).unwrap();
@@ -625,12 +672,18 @@ mod tests {
                 unit: UnitKind::Archer,
             }),
         );
-        alloc
-            .reserved_production_cities
-            .insert(CityId(2), ProductionConstraint::MilitaryUnit);
-        alloc
-            .reserved_production_cities
-            .insert(CityId(3), ProductionConstraint::Fortification);
+        alloc.reserved_production_cities.insert(
+            CityId(2),
+            ProductionConstraint::Item(ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            }),
+        );
+        alloc.reserved_production_cities.insert(
+            CityId(3),
+            ProductionConstraint::Item(ProductionItem::Building {
+                building: BuildingKind::Walls,
+            }),
+        );
         alloc
             .reserved_production_cities
             .insert(CityId(4), ProductionConstraint::Preserve);
@@ -683,12 +736,18 @@ mod tests {
         };
         alloc.protected_units.insert(UnitId(2));
         alloc.protected_units.insert(UnitId(3));
-        alloc
-            .reserved_production_cities
-            .insert(CityId(1), ProductionConstraint::MilitaryUnit);
-        alloc
-            .reserved_production_cities
-            .insert(CityId(2), ProductionConstraint::Fortification);
+        alloc.reserved_production_cities.insert(
+            CityId(1),
+            ProductionConstraint::Item(ProductionItem::Unit {
+                unit: UnitKind::Archer,
+            }),
+        );
+        alloc.reserved_production_cities.insert(
+            CityId(2),
+            ProductionConstraint::Item(ProductionItem::Building {
+                building: BuildingKind::Walls,
+            }),
+        );
 
         let mut b1 = full_hard(Faction::India, 77);
         b1.set_allocation(alloc.clone());
@@ -858,7 +917,6 @@ mod tests {
             7,
         );
         ctl.difficulty = AiDifficulty::Hard;
-        ctl.decisions.declare_and_strike = 1;
         ctl.plan_egress();
         assert!(
             ctl.orders.iter().any(|o| order_unit(o) == Some(UnitId(16))),
@@ -875,7 +933,6 @@ mod tests {
             7,
         );
         war.difficulty = AiDifficulty::Hard;
-        war.decisions.declare_and_strike = 1;
         war.orders.push(Order::DeclareWar {
             against: enemy_team,
             breach: false,
@@ -1010,5 +1067,379 @@ mod tests {
             ),
             "Cataphract(2) on Strike roster must not be diverted to stalk third-party Settler: {cataphract_order:?}"
         );
+    }
+
+    #[test]
+    fn retire_obsolete_skips_protected_units() {
+        let mut vb = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(4, 6), 4)
+            .city(2, ENEMY, off(20, 6), 4);
+        for i in 0..3 {
+            vb = vb.unit(10 + i, ME, UnitKind::Scout, off(6 + i as i32, 8));
+        }
+        let mut v = vb.build();
+        for u in v.units.iter_mut() {
+            u.kind = UnitKind::Spearman;
+            u.upgrade_to = None;
+            u.military = true;
+        }
+        let me = v.me;
+        for pl in v.players.iter_mut().filter(|p| p.id == me) {
+            pl.era = 6;
+        }
+
+        // Control: unprotected obsolete Spearman gets disbanded.
+        let mut ctl = crate::fixture::planner(&v, 1);
+        ctl.difficulty = AiDifficulty::Hard;
+        ctl.retire_obsolete();
+        assert!(
+            ctl.orders
+                .iter()
+                .any(|o| matches!(o, Order::DisbandUnit { .. })),
+            "control must exercise retire_obsolete disbanding: {:?}",
+            ctl.orders
+        );
+
+        // Protected: none of the protected units may be disbanded.
+        let mut prot = crate::fixture::planner(&v, 1);
+        prot.difficulty = AiDifficulty::Hard;
+        for i in 0..3 {
+            prot.allocation.protected_units.insert(UnitId(10 + i));
+        }
+        prot.retire_obsolete();
+        assert!(
+            !prot
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::DisbandUnit { .. })),
+            "retire_obsolete must skip protected_units: {:?}",
+            prot.orders
+        );
+    }
+
+    #[test]
+    fn finish_for_score_respects_reserved_production() {
+        let spear = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let market = ProductionItem::Building {
+            building: BuildingKind::Market,
+        };
+        let mut v = ViewBuilder::new(14, 14)
+            .city_with_detail(1, ME, off(6, 6), 3)
+            .producing(1, spear, 100)
+            .build();
+        v.turn = 37;
+        v.turn_limit = Some(40);
+        v.rule_experiments.score_victory = true;
+        let d = v.cities[0].detail.as_mut().unwrap();
+        let mut m = d.options[0].clone();
+        m.item = market;
+        m.turns = 4;
+        m.resource_blocker = None;
+        d.options
+            .retain(|o| matches!(o.item, ProductionItem::Unit { .. }));
+        d.options.push(m);
+
+        // Control: finish_for_score switches city 1 from Spearman to Market.
+        let mut ctl = full_hard(Faction::India, 1);
+        let ctl_orders = ctl.orders(&v);
+        assert!(
+            ctl_orders.contains(&Order::SetProduction {
+                city: CityId(1),
+                item: market,
+            }),
+            "control must exercise finish_for_score switching to Market: {ctl_orders:?}"
+        );
+
+        // Reserved Item(Spearman) and Preserve both survive finish_for_score.
+        for constraint in [
+            ProductionConstraint::Item(spear),
+            ProductionConstraint::Preserve,
+        ] {
+            let mut b = full_hard(Faction::India, 1);
+            let mut a = OperationAllocation::default();
+            a.reserved_production_cities.insert(CityId(1), constraint);
+            b.set_allocation(a.clone());
+            let orders = b.orders(&v);
+            assert_eq!(
+                effective_city_production(&v, &orders, CityId(1)),
+                Some(spear),
+                "finish_for_score must not overwrite {constraint:?}: {orders:?}"
+            );
+            assert!(
+                audit_final_order_ownership(&v, &orders, &a).is_empty(),
+                "ownership violations for {constraint:?}: {:?}",
+                audit_final_order_ownership(&v, &orders, &a)
+            );
+        }
+    }
+
+    #[test]
+    fn execute_snipe_and_execute_hold_skip_protected_units() {
+        use crate::plan::{Plan, PlanKind};
+
+        let mut v = ViewBuilder::new(20, 14)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .unit(10, ME, UnitKind::Horseman, off(7, 5))
+            .unit(20, ENEMY, UnitKind::Settler, off(8, 5))
+            .build();
+        v.diplomacy.legacy = true;
+        let against = v.team_of(ENEMY);
+
+        // 1. Snipe control: moves unprotected Horseman(10) onto Settler(20).
+        let mut ctl = crate::fixture::planner(&v, 1);
+        ctl.difficulty = AiDifficulty::Hard;
+        ctl.plan_routing = true;
+        ctl.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Snipe {
+                against,
+                settler: UnitId(20),
+                by: UnitId(10),
+            },
+            start_turn: 1,
+            review_turn: 99,
+            reserve: 0,
+            value: 1,
+            terms: vec![],
+            breach: false,
+            misses: 0,
+        });
+        ctl.execute_snipe();
+        assert!(
+            ctl.orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == UnitId(10))),
+            "control execute_snipe must order unprotected Horseman(10): {:?}",
+            ctl.orders
+        );
+
+        // 2. Snipe protected: Horseman(10) is skipped.
+        let mut prot = crate::fixture::planner(&v, 1);
+        prot.difficulty = AiDifficulty::Hard;
+        prot.plan_routing = true;
+        prot.allocation.protected_units.insert(UnitId(10));
+        prot.campaigns.plan.active = ctl.campaigns.plan.active.clone();
+        prot.execute_snipe();
+        assert!(
+            !prot
+                .orders
+                .iter()
+                .any(|o| order_unit(o) == Some(UnitId(10))),
+            "execute_snipe must skip protected unit: {:?}",
+            prot.orders
+        );
+
+        // 3. Hold protected: Horseman(10) adjacent to CityId(1) is not pulled into Hold.
+        let mut hold_v = ViewBuilder::new(20, 14)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .unit(10, ME, UnitKind::Horseman, off(5, 5))
+            .build();
+        hold_v.diplomacy.legacy = true;
+        let mut hold_p = crate::fixture::planner(&hold_v, 1);
+        hold_p.difficulty = AiDifficulty::Hard;
+        hold_p.plan_routing = true;
+        hold_p.allocation.protected_units.insert(UnitId(10));
+        hold_p.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Hold { city: CityId(1) },
+            start_turn: 1,
+            review_turn: 99,
+            reserve: 0,
+            value: 1,
+            terms: vec![],
+            breach: false,
+            misses: 0,
+        });
+        hold_p.execute_hold();
+        assert!(
+            !hold_p
+                .orders
+                .iter()
+                .any(|o| order_unit(o) == Some(UnitId(10))),
+            "execute_hold must skip protected unit: {:?}",
+            hold_p.orders
+        );
+    }
+
+    #[test]
+    fn enforce_gold_floor_preserves_diplomacy_and_drops_only_discretionary_purchases() {
+        let mut v = ViewBuilder::new(20, 14)
+            .gold(300)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .unit(10, ME, UnitKind::Spearman, off(5, 5))
+            .build();
+        if let Some(u) = v.units.iter_mut().find(|u| u.id == UnitId(10)) {
+            u.upgrade_cost = Some(100);
+            u.upgrade_to = Some(UnitKind::Pikeman);
+        }
+        let (me, en) = (v.team, v.team_of(ENEMY));
+        let id = legatum_core::diplomacy::ProposalId(7);
+        v.diplomacy
+            .proposals
+            .push(legatum_core::diplomacy::PeaceProposal {
+                explanation: None,
+                proposer: ENEMY,
+                respond_by: 99,
+                relation_version: 1,
+                id,
+                from: en,
+                to: me,
+                kind: legatum_core::diplomacy::TreatyKind::Peace,
+                created_turn: 1,
+                gold: -100,
+                gold_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![en],
+                needs: vec![me],
+                required_teams: vec![en, me],
+            });
+
+        let peace_accept = Order::RespondToProposal {
+            proposal: id,
+            accept: true,
+            explanation: None,
+        };
+        let discretionary = Order::UpgradeUnit { unit: UnitId(10) };
+        let mut orders = vec![peace_accept.clone(), discretionary.clone()];
+        let dropped = OperationAllocation {
+            gold_floor: 250,
+            ..Default::default()
+        }
+        .enforce_gold_floor(&v, &mut orders);
+
+        assert!(
+            orders.contains(&peace_accept),
+            "enforce_gold_floor must NEVER drop non-discretionary peace acceptance: {orders:?}"
+        );
+        assert!(
+            !orders.contains(&discretionary),
+            "enforce_gold_floor must drop discretionary upgrade breaching floor: {orders:?}"
+        );
+        assert_eq!(dropped, vec![(discretionary, 100)]);
+    }
+
+    #[test]
+    fn settle_insolvency_disbands_protected_unit_only_as_last_resort_with_trace() {
+        let mut vb = ViewBuilder::new(20, 14)
+            .gold(0)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4);
+        for i in 0..8 {
+            vb = vb.unit(
+                10 + i,
+                ME,
+                UnitKind::Spearman,
+                off(5 + (i % 4) as i32, 5 + (i / 4) as i32),
+            );
+        }
+        let mut v = vb.build();
+        v.economy.gold_per_turn.total = -1;
+        v.economy.bankruptcy = Some(legatum_core::forecast::BankruptcyForecast {
+            gold: legatum_core::Breakdown {
+                total: -1,
+                ..Default::default()
+            },
+            disband: None,
+        });
+
+        // 1. When an unprotected unit is available (UnitId(17)), protected units (10..17)
+        //    must be spared while the unprotected unit covers the deficit.
+        let mut b_mixed = ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard);
+        let mut mixed_alloc = OperationAllocation::default();
+        for id in 10..17 {
+            mixed_alloc.protected_units.insert(UnitId(id));
+        }
+        b_mixed.set_allocation(mixed_alloc);
+        let (mixed_orders, mixed_trace) = b_mixed.order_diagnosis(&v);
+        assert!(
+            mixed_orders.contains(&Order::DisbandUnit { unit: UnitId(17) }),
+            "unprotected unit must be disbanded before any protected unit: {mixed_orders:?}"
+        );
+        for id in 10..17 {
+            assert!(
+                !mixed_orders.contains(&Order::DisbandUnit { unit: UnitId(id) }),
+                "protected UnitId({id}) must be spared while unprotected unit covers deficit: {mixed_orders:?}"
+            );
+        }
+        assert!(
+            !mixed_trace
+                .decisions
+                .iter()
+                .any(|d| d.domain == "allocation" && d.outcome == "overridden"),
+            "no override trace should fire when protected units were spared"
+        );
+
+        // 2. When ALL 8 units are protected, bankruptcy still disbands as absolute last resort
+        //    AND emits a typed `bankruptcy_insolvency` override trace row.
+        let mut b = ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard);
+        let mut alloc = OperationAllocation::default();
+        for id in 10..18 {
+            alloc.protected_units.insert(UnitId(id));
+        }
+        b.set_allocation(alloc);
+        let (orders, trace) = b.order_diagnosis(&v);
+        let disbanded = orders
+            .iter()
+            .filter(|o| matches!(o, Order::DisbandUnit { .. }))
+            .count();
+        assert!(
+            disbanded > 0,
+            "when all units are protected, bankruptcy must still disband as last resort: {orders:?}"
+        );
+        let override_row = trace.decisions.iter().find(|d| {
+            d.domain == "allocation"
+                && d.outcome == "overridden"
+                && d.gate.as_deref() == Some("bankruptcy_insolvency")
+        });
+        assert!(
+            override_row.is_some(),
+            "last-resort bankruptcy disband of protected unit must emit typed override trace: {:?}",
+            trace.decisions
+        );
+    }
+
+    #[test]
+    fn prune_stale_cleans_dead_units_lost_cities_known_tech_and_expired_floor() {
+        let mut v = ViewBuilder::new(20, 14)
+            .known_techs(&[TechId::Masonry])
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .unit(10, ME, UnitKind::Spearman, off(5, 5))
+            .build();
+        v.turn = 25;
+
+        let mut alloc = OperationAllocation {
+            gold_floor: 300,
+            research_priority: Some(TechId::Masonry),
+            expires_turn: Some(30),
+            ..Default::default()
+        };
+        alloc.protected_units.insert(UnitId(10)); // alive
+        alloc.protected_units.insert(UnitId(99)); // dead
+        alloc
+            .reserved_production_cities
+            .insert(CityId(1), ProductionConstraint::Preserve); // owned
+        alloc
+            .reserved_production_cities
+            .insert(CityId(2), ProductionConstraint::Preserve); // enemy city
+
+        alloc.prune_stale(&v);
+        assert_eq!(alloc.gold_floor, 300);
+        assert_eq!(alloc.protected_units, BTreeSet::from([UnitId(10)]));
+        assert_eq!(
+            alloc.reserved_production_cities,
+            BTreeMap::from([(CityId(1), ProductionConstraint::Preserve)])
+        );
+        assert_eq!(alloc.research_priority, None);
+        assert_eq!(alloc.expires_turn, Some(30));
+
+        // Once turn reaches expires_turn, the entire allocation clears.
+        v.turn = 30;
+        alloc.prune_stale(&v);
+        assert!(alloc.is_empty(), "expired allocation must clear: {alloc:?}");
     }
 }

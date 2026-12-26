@@ -472,7 +472,9 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.kind == UnitKind::Settler)
+            .filter(|u| {
+                u.kind == UnitKind::Settler && !self.allocation.protected_units.contains(&u.id)
+            })
             .collect();
         for s in settlers {
             self.plan_settler(s);
@@ -2112,7 +2114,9 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.kind == UnitKind::Scout)
+            .filter(|u| {
+                u.kind == UnitKind::Scout && !self.allocation.protected_units.contains(&u.id)
+            })
             .collect();
         if scouts.is_empty() {
             return;

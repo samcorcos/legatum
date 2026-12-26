@@ -148,7 +148,7 @@ impl Planner<'_> {
         }
         let mut chosen: Vec<_> = veterans
             .into_iter()
-            .filter(|u| !self.has_acted(u.id))
+            .filter(|u| !self.has_acted(u.id) && !self.allocation.protected_units.contains(&u.id))
             .filter_map(|u| {
                 let to = shrines
                     .iter()

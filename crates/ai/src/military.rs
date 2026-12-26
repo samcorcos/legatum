@@ -77,6 +77,15 @@ impl Planner<'_> {
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();
+        // Exclude explicitly protected allocation units from unrelated non-operation passes
+        // so they cannot be silently reassigned after `execute_operation`.
+        let army: Vec<&UnitView> = if self.allocation.protected_units.is_empty() {
+            army
+        } else {
+            army.into_iter()
+                .filter(|u| !self.allocation.protected_units.contains(&u.id))
+                .collect()
+        };
         // The capitals victory: a rival in reach of our capital keeps its garrison home.
         self.pass("secure_capital");
         self.secure_capital(&army);
@@ -1901,9 +1910,8 @@ impl Planner<'_> {
         self.mil_dest.insert(u.pos);
         let reserve = self.gold_reserve();
         if let Some(cost) = u.upgrade_cost
-            && !self.allocation.protected_units.contains(&u.id)
-            && !(self.allocation.gold_floor > 0
-                && self.gold_left - cost < self.allocation.gold_floor)
+            && !self.unit_protected_by_allocation(u.id)
+            && self.gold_floor_allows(cost)
             && (self.mongol_keshig_upgrade(u) && self.gold_left >= cost
                 || self.gold_left - cost >= reserve)
             && (self.mongol_keshig_upgrade(u) || self.affordable_beyond_runway(cost))
@@ -2203,6 +2211,9 @@ impl Planner<'_> {
             let Order::SkipUnit { unit } = self.orders[i] else {
                 continue;
             };
+            if self.allocation.protected_units.contains(&unit) {
+                continue;
+            }
             let Some(u) = self.ctx.own_units.iter().copied().find(|u| u.id == unit) else {
                 continue;
             };

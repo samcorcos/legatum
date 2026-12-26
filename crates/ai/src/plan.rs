@@ -4414,7 +4414,12 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && u.kind != UnitKind::Scout && !self.has_acted(u.id))
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .collect();
         if let Some(u) = army.iter().find(|u| u.pos == c.pos) {
             // A stronger defender next to the city swaps in when the one inside would not hold
@@ -4674,7 +4679,7 @@ impl Planner<'_> {
             return;
         };
         let at_war = v.teams_at_war(v.team, against);
-        if (declared || at_war) && !self.has_acted(by) {
+        if (declared || at_war) && !self.has_acted(by) && !self.unit_protected_by_allocation(by) {
             self.mil_dest.insert(s.pos);
             self.unit_order(
                 by,

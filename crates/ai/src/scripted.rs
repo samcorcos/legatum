@@ -159,6 +159,9 @@ pub struct ScriptedBrain {
     air_memory: std::sync::Mutex<crate::air::AirMemory>,
     /// Persistent operational resource allocation threaded through all downstream refinements.
     pub allocation: crate::OperationAllocation,
+    /// Ephemeral per-turn merged gold floor (`(turn, floor)`) computed by `plan_staged_with_allocation`
+    /// so `Brain::add_air_orders(&self, ...)` honors the same merged reserve as `orders_staged`.
+    last_turn_gold_floor: Option<(u32, i32)>,
 }
 
 #[cfg(test)]
@@ -779,11 +782,19 @@ impl ScriptedBrain {
             win_plan: Default::default(),
             air_memory: Default::default(),
             allocation: Default::default(),
+            last_turn_gold_floor: None,
         }
     }
 
     /// Install an enforceable `OperationAllocation` (gold floor, protected units, reserved
     /// production cities, and research priority) honored end-to-end across all passes.
+    ///
+    /// Live play currently derives the turn's merged `gold_floor` automatically from
+    /// `city_buy_savings` and `operation_reserve` (and protects active `Operation` roster units
+    /// when `decisions.operations > 0`); explicit `set_allocation` is currently wired from tests
+    /// and prepared for Step 1d live-operation ownership. Stale entries (dead units, lost cities,
+    /// already-known `research_priority`, and expired `expires_turn`) are pruned automatically at
+    /// the start of every turn in `plan_staged_with_allocation`.
     pub fn set_allocation(&mut self, allocation: crate::OperationAllocation) {
         self.allocation = allocation;
     }
@@ -846,6 +857,7 @@ impl ScriptedBrain {
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
+            last_turn_gold_floor: self.last_turn_gold_floor,
         }
     }
 
@@ -949,7 +961,27 @@ impl ScriptedBrain {
         p.pass("finish_for_score");
         p.finish_for_score();
         p.release_retiring_units();
-        p.allocation.enforce_gold_floor(view, &mut p.orders);
+        p.enforce_reserved_production();
+        let dropped_for_floor = p.allocation.enforce_gold_floor(view, &mut p.orders);
+        if !dropped_for_floor.is_empty()
+            && let Some(trace) = &p.decision_trace
+        {
+            let mut decisions = trace.borrow_mut();
+            for (order, cost) in dropped_for_floor {
+                let mut row = crate::DecisionOption::new(
+                    "allocation",
+                    format!("gold_floor={}: {order:?}", p.allocation.gold_floor),
+                    "refused",
+                );
+                row.gate = Some("gold_floor".into());
+                row.commitment = Some("gold_floor_enforced".into());
+                row.displaced_by = Some(format!(
+                    "dropped discretionary purchase (cost {cost}g) to hold gold_floor={}",
+                    p.allocation.gold_floor
+                ));
+                decisions.push(row);
+            }
+        }
         p.pass("end");
         p
     }
@@ -1260,6 +1292,7 @@ impl ScriptedBrain {
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
+            last_turn_gold_floor: self.last_turn_gold_floor,
         }
     }
 
@@ -1473,11 +1506,22 @@ fn extend_air(view: &PlayerView, orders: &mut Vec<Order>, air: Vec<Order>, gold_
 }
 
 impl ScriptedBrain {
+    /// Effective gold floor for air upgrades on `view.turn`, combining any explicit
+    /// `self.allocation.gold_floor` with the merged per-turn floor (`city_buy_savings` /
+    /// `operation_reserve`) cached by `plan_staged_with_allocation`.
+    fn effective_air_gold_floor(&self, view: &PlayerView) -> i32 {
+        let cached = self
+            .last_turn_gold_floor
+            .filter(|(turn, _)| *turn == view.turn)
+            .map_or(0, |(_, floor)| floor);
+        self.allocation.gold_floor.max(cached)
+    }
+
     /// The one live order path, optionally traced: plan, goal actions, air, budget, allied-city
     /// filters. `Brain::orders` and the diagnostics both run it.
     fn orders_staged(&mut self, view: &PlayerView, trace: &mut OrderTrace) -> Vec<Order> {
         let affordable = crate::supply::affordable(view);
-        let mut orders = self.plan_staged(&affordable, trace);
+        let (mut orders, turn_allocation) = self.plan_staged_with_allocation(&affordable, trace);
         let before = trace.before(&orders);
         crate::goal_actions::with_goal_actions_for_difficulty(
             &affordable,
@@ -1506,7 +1550,7 @@ impl ScriptedBrain {
                 self.front_policy(view),
             );
             let before = trace.before(&orders);
-            extend_air(&affordable, &mut orders, air, self.allocation.gold_floor);
+            extend_air(&affordable, &mut orders, air, turn_allocation.gold_floor);
             trace.stage("air", "", before, &orders);
         }
         self.remember_strikes(view, &orders);
@@ -1571,9 +1615,18 @@ impl ScriptedBrain {
     /// `Brain::plan`, optionally traced: the planner's orders, the final transform
     /// (`finish_logged`) and searched tactics.
     fn plan_staged(&mut self, view: &PlayerView, trace: &mut OrderTrace) -> Vec<Order> {
+        self.plan_staged_with_allocation(view, trace).0
+    }
+
+    fn plan_staged_with_allocation(
+        &mut self,
+        view: &PlayerView,
+        trace: &mut OrderTrace,
+    ) -> (Vec<Order>, crate::OperationAllocation) {
         if view.finished {
-            return Vec::new();
+            return (Vec::new(), self.allocation.clone());
         }
+        self.allocation.prune_stale(view);
         self.assess_opponents(view);
         let starting_campaigns = self
             .planning_campaigns
@@ -1632,7 +1685,7 @@ impl ScriptedBrain {
                     .operation
                     .as_ref()
                     .filter(|op| op.running())
-                    .map(|op| op.kind.clone()),
+                    .map(|op| (op.kind.clone(), op.roster.clone())),
                 refusal: plan_refusal,
             };
         }
@@ -1640,6 +1693,7 @@ impl ScriptedBrain {
         self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
+        self.last_turn_gold_floor = Some((view.turn, allocation.gold_floor));
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
         let orders = match self
             .search
@@ -1683,7 +1737,7 @@ impl ScriptedBrain {
             None => orders,
         };
         // Hard+Search tactics: the engaged units' orders this turn are searched.
-        match self
+        let orders = match self
             .search
             .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
         {
@@ -1701,7 +1755,8 @@ impl ScriptedBrain {
                 orders
             }
             None => orders,
-        }
+        };
+        (orders, allocation)
     }
 }
 
@@ -1733,7 +1788,7 @@ impl Brain for ScriptedBrain {
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
         );
-        extend_air(view, orders, air, self.allocation.gold_floor);
+        extend_air(view, orders, air, self.effective_air_gold_floor(view));
         self.remember_strikes(view, orders);
     }
 
@@ -2129,6 +2184,10 @@ impl<'a> Planner<'a> {
         if let Some(t) = &mut self.pass_trace {
             t.mark(&self.orders, next);
         }
+    }
+
+    pub(crate) fn gold_floor_allows(&self, cost: i32) -> bool {
+        self.no_gold() || self.allocation.allows_spend(self.gold_left, cost)
     }
 
     pub(crate) fn unit_protected_by_allocation(&self, id: UnitId) -> bool {

@@ -1128,7 +1128,7 @@ fn refine_gold_spending(
                 let collides_reservation = match allocation.reserved_production_cities.get(&c.id) {
                     Some(ProductionConstraint::Item(req)) => *req == opt.item,
                     Some(ProductionConstraint::Preserve) => detail.producing == Some(opt.item),
-                    _ => false,
+                    None => false,
                 };
                 if collides_reservation
                     || (detail.producing == Some(opt.item)
