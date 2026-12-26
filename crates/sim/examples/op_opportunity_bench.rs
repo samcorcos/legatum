@@ -8,14 +8,15 @@
 //! - `defend` (`OperationKind::Pin { plan: PlanKind::Hold { city } }` on threatened own cities)
 //! - `expand` (`OperationKind::Pin { plan: PlanKind::Economy }`)
 //!
-//! Extracts an 18-feature fog-safe fixed-point `i32` vector (`1000 = 1.0`, matching
+//! Extracts a 23-feature fog-safe fixed-point `i32` vector (`1000 = 1.0`, matching
 //! `Candidate.terms` / `value_fn.rs`) per `(position, candidate_op)`, then runs paired
-//! natural-end (`T500`) simulations in parallel via Rayon (flattening all `(position, salt, arm)`
-//! jobs so Hetzner 20-core and GitHub Actions 64-vCPU runners stay saturated).
+//! natural-end (`T500`) simulations in parallel via Rayon (deduplicating the shared `Continue`
+//! rollout across all seats at the same `(game, turn, salt)` and flattening all jobs so
+//! Hetzner 20-core and GitHub Actions 64-vCPU runners stay saturated).
 //!
 //! Usage:
 //!   cargo run --release -p legatum-sim --example op_opportunity_bench -- \
-//!       --games 4 --seeds 2 --out /tmp/op_opportunity.csv
+//!       --games 4 --seeds 4 --out /tmp/op_opportunity.csv
 //!   cargo run --release -p legatum-sim --example op_opportunity_bench -- --self-test
 
 use clap::Parser;
@@ -26,13 +27,14 @@ use legatum_ai::{Brain, OpponentMemory, ScriptedBrain};
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, CityId, Faction, GameSetup, GameState, PlayerId, TeamId, UnitKind, data,
-    player_view, resolve_turn,
+    AiDifficulty, CityId, Faction, GameSetup, GameState, Order, PlayerId, TeamId, UnitKind, army,
+    data, player_view, player_view_cached, public_view, resolve_turn,
 };
-use legatum_wasm::session::{BrainKind, Session, brain_seed};
-use legatum_wasm::tape::Tape;
+use legatum_wasm::session::{BrainKind, OrderMap, Session, brain_seed};
+use legatum_wasm::tape::{Tape, parse_hash};
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::ser::SerializeMap;
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -44,12 +46,11 @@ use std::time::Instant;
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-const NUM_FEATURES: usize = 22;
-
-const FEATURE_NAMES: [&str; NUM_FEATURES] = [
+const FEATURE_NAMES: &[&str] = &[
     "f_op_is_strike",
     "f_op_is_defend",
     "f_op_is_expand",
+    "f_op_buy",
     "f_strike_force_ratio",
     "f_strike_dist",
     "f_strike_walls",
@@ -71,6 +72,8 @@ const FEATURE_NAMES: [&str; NUM_FEATURES] = [
     "f_expand_turn_phase",
 ];
 
+const NUM_FEATURES: usize = FEATURE_NAMES.len();
+
 #[derive(Parser, Debug)]
 #[command(
     name = "op_opportunity_bench",
@@ -87,7 +90,8 @@ struct Cli {
 
     /// Number of paired rollout seeds (salts) per branch position.
     /// Salt 0 uses exact unmodified shipped Hard brain seeds; salts 1..S-1 use shared salted seeds.
-    #[arg(long, alias = "salts", default_value_t = 2)]
+    /// G2 split-salt confirmation requires >= 4 total salts (>= 2 discovery + >= 2 confirmation).
+    #[arg(long, alias = "salts", default_value_t = 4)]
     seeds: usize,
 
     /// Number of players in self-play source games (2..=8).
@@ -142,7 +146,7 @@ struct Cli {
     #[arg(long)]
     format: Option<String>,
 
-    /// Run built-in parity & smoke self-test (verifies uninterrupted Session parity and 0 panics).
+    /// Run built-in 6-player parity, tape-warmup, and smoke self-test.
     #[arg(long, default_value_t = false)]
     self_test: bool,
 }
@@ -251,10 +255,24 @@ struct BranchPosition {
 }
 
 #[derive(Clone, Copy)]
-struct RolloutJob {
-    pos_idx: usize,
-    salt_idx: usize,
-    cand_idx: usize,
+enum RolloutJob {
+    SharedContinue {
+        rep_pos_idx: usize,
+        group_idx: usize,
+        salt_idx: usize,
+    },
+    Candidate {
+        pos_idx: usize,
+        salt_idx: usize,
+        cand_idx: usize,
+    },
+}
+
+#[derive(Clone, Debug)]
+struct ContinueOutcome {
+    winner: Option<TeamId>,
+    finished: bool,
+    end_turn: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -268,7 +286,11 @@ struct RolloutOutcome {
     op_outcome: &'static str,
 }
 
-#[derive(Serialize)]
+enum JobOutcome {
+    SharedContinue(ContinueOutcome),
+    Candidate(RolloutOutcome),
+}
+
 struct OutputRow {
     game_id: String,
     map_seed: u64,
@@ -280,39 +302,51 @@ struct OutputRow {
     target_id: i32,
     op_buy: u8,
     salts: usize,
-    f_op_is_strike: i32,
-    f_op_is_defend: i32,
-    f_op_is_expand: i32,
-    f_strike_force_ratio: i32,
-    f_strike_dist: i32,
-    f_strike_walls: i32,
-    f_strike_era_gap: i32,
-    f_strike_treasury_ratio: i32,
-    f_strike_active_wars: i32,
-    f_strike_target_vp: i32,
-    f_strike_home_threat: i32,
-    f_strike_at_war: i32,
-    f_strike_target_hp_pct: i32,
-    f_strike_mil_ready: i32,
-    f_strike_target_visible: i32,
-    f_strike_turn_phase: i32,
-    f_defend_home_threat: i32,
-    f_defend_force_ratio: i32,
-    f_defend_city_vp: i32,
-    f_expand_cities_gap: i32,
-    f_expand_home_threat: i32,
-    f_expand_turn_phase: i32,
+    features: [i32; NUM_FEATURES],
     incumbent_won: f64,
     cand_won: f64,
     delta_win: f64,
     disc_delta_win: f64,
     conf_delta_win: Option<f64>,
+    finished_rate: f64,
     t20_captured: f64,
     t20_retained: f64,
     incumbent_end_turn: f64,
     cand_end_turn: f64,
     op_took: f64,
     op_outcome: String,
+}
+
+impl Serialize for OutputRow {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(22 + NUM_FEATURES))?;
+        map.serialize_entry("game_id", &self.game_id)?;
+        map.serialize_entry("map_seed", &self.map_seed)?;
+        map.serialize_entry("source_kind", &self.source_kind)?;
+        map.serialize_entry("turn", &self.turn)?;
+        map.serialize_entry("seat", &self.seat)?;
+        map.serialize_entry("faction", &self.faction)?;
+        map.serialize_entry("op_kind", &self.op_kind)?;
+        map.serialize_entry("target_id", &self.target_id)?;
+        map.serialize_entry("op_buy", &self.op_buy)?;
+        map.serialize_entry("salts", &self.salts)?;
+        for (&name, &val) in FEATURE_NAMES.iter().zip(self.features.iter()) {
+            map.serialize_entry(name, &val)?;
+        }
+        map.serialize_entry("incumbent_won", &self.incumbent_won)?;
+        map.serialize_entry("cand_won", &self.cand_won)?;
+        map.serialize_entry("delta_win", &self.delta_win)?;
+        map.serialize_entry("disc_delta_win", &self.disc_delta_win)?;
+        map.serialize_entry("conf_delta_win", &self.conf_delta_win)?;
+        map.serialize_entry("finished_rate", &self.finished_rate)?;
+        map.serialize_entry("t20_captured", &self.t20_captured)?;
+        map.serialize_entry("t20_retained", &self.t20_retained)?;
+        map.serialize_entry("incumbent_end_turn", &self.incumbent_end_turn)?;
+        map.serialize_entry("cand_end_turn", &self.cand_end_turn)?;
+        map.serialize_entry("op_took", &self.op_took)?;
+        map.serialize_entry("op_outcome", &self.op_outcome)?;
+        map.end()
+    }
 }
 
 fn setup_selfplay(seed: u64, players: usize) -> GameSetup {
@@ -392,9 +426,22 @@ fn is_land_combat(u: &UnitView) -> bool {
     u.military && u.kind != UnitKind::Scout && !data::is_aircraft(u.kind)
 }
 
+/// Standing unit power on the canonical `strength^2 / 20` scale (`legatum_core::army::combat_value`),
+/// matching public `PlayerSummary::army` so local forces and public army scores compare on one scale.
 fn unit_combat_power(u: &UnitView) -> i32 {
-    let base = u.strength.max(u.ranged).max(1);
-    (base * u.hp.clamp(1, 100)) / 100
+    army::combat_value(u.strength, u.ranged, u.hp, u.level, u.unsupplied.is_some()).max(1)
+}
+
+/// City defensive power on the same `strength^2 / 20` scale (`legatum_core::army::full_health_value`).
+fn city_defense_power(city: &CityView) -> i32 {
+    let eff_strength = city.strength.max(10)
+        + if city.walls && !city.walls_breached {
+            15
+        } else {
+            0
+        };
+    let full = army::full_health_value(eff_strength);
+    ((i64::from(full) * i64::from(city.hp.max(0))) / i64::from(city.max_hp.max(1))) as i32
 }
 
 fn city_strategic_vp_value(view: &PlayerView, city: &CityView) -> i32 {
@@ -454,15 +501,19 @@ fn compute_home_threat(view: &PlayerView) -> i32 {
     (threat_raw * 10).clamp(0, 2000)
 }
 
+/// Exact war/declaration legality matching `crates/ai/src/opportunity.rs::legal_declaration`.
 fn can_declare_or_at_war(view: &PlayerView, target_team: TeamId) -> bool {
     if view.teams_at_war(view.team, target_team) {
         return true;
     }
-    let blocked = view.diplomacy.relations.iter().any(|r| {
-        ((r.a == view.team && r.b == target_team) || (r.a == target_team && r.b == view.team))
-            && r.guarantee_until > view.turn
-    });
-    !blocked
+    view.diplomacy.actions.iter().any(|a| {
+        a.order
+            == Order::DeclareWar {
+                against: target_team,
+                breach: false,
+            }
+            && a.blocked_reason.is_none()
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -560,7 +611,6 @@ fn enumerate_candidates(view: &PlayerView, cfg: EnumConfig) -> Vec<CandidateWith
         if city.hp < city.max_hp {
             threat += (city.max_hp - city.hp) * 5;
         }
-        // Also count a frontier city adjacent to a neighbor we are currently at war with.
         let war_neighbor_close = view.cities.iter().any(|ec| {
             !ec.owner.is_barbarian()
                 && view.at_war(view.me, ec.owner)
@@ -591,7 +641,7 @@ fn enumerate_candidates(view: &PlayerView, cfg: EnumConfig) -> Vec<CandidateWith
         .collect()
 }
 
-/// Extract 22 strictly fog-safe fixed-point `i32` features (`1000 = 1.0`) from `PlayerView`.
+/// Extract 23 strictly fog-safe fixed-point `i32` features (`1000 = 1.0`) from `PlayerView`.
 ///
 /// `Continue` is the all-zero reference baseline (matching `plan.rs`'s `Candidate.terms`
 /// convention where the reference plan scores 0), and state-context terms are conditioned on
@@ -607,7 +657,6 @@ fn extract_features(
 
     let me = view.me;
     let mut own_era = 1i32;
-    let mut own_army = 0i32;
     let mut own_cities_pub = 0i32;
     let mut own_gold = view.economy.gold.max(0);
     let mut active_wars = 0i32;
@@ -616,7 +665,6 @@ fn extract_features(
     for p in view.players.iter().filter(|p| p.alive) {
         if p.id == me {
             own_era = i32::from(p.era.max(1));
-            own_army = p.army.max(0);
             own_cities_pub = p.cities as i32;
             own_gold = p.gold.max(0);
         } else {
@@ -643,11 +691,12 @@ fn extract_features(
 
     match spec {
         CandidateSpec::Continue => {}
-        CandidateSpec::Strike { target, .. } => {
+        CandidateSpec::Strike { target, buy, .. } => {
             out[0] = 1000; // f_op_is_strike
-            out[8] = active_wars_feat; // f_strike_active_wars
-            out[10] = home_threat; // f_strike_home_threat
-            out[15] = turn_phase; // f_strike_turn_phase
+            out[3] = if *buy { 1000 } else { 0 }; // f_op_buy
+            out[9] = active_wars_feat; // f_strike_active_wars
+            out[11] = home_threat; // f_strike_home_threat
+            out[16] = turn_phase; // f_strike_turn_phase
             if let Some(city) = view.cities.iter().find(|c| c.id == *target) {
                 let target_owner = view.players.iter().find(|p| p.id == city.owner);
                 let target_era = target_owner.map_or(1, |p| i32::from(p.era.max(1)));
@@ -670,16 +719,10 @@ fn extract_features(
                     })
                     .map(unit_combat_power)
                     .sum();
-                let city_def = city.strength.max(10)
-                    + if city.walls && !city.walls_breached {
-                        15
-                    } else {
-                        0
-                    };
+                let city_def = city_defense_power(city);
                 let est_def = (vis_def_power + city_def).max(target_pub_army / 3).max(10);
-                out[3] = ((i64::from(local_own_power.max(own_army / 2)) * 1000)
-                    / i64::from(est_def))
-                .clamp(0, 3000) as i32;
+                out[4] = ((i64::from(local_own_power) * 1000) / i64::from(est_def)).clamp(0, 3000)
+                    as i32;
 
                 let dist_city = own_cities
                     .iter()
@@ -691,22 +734,22 @@ fn extract_features(
                     .map(|u| u.pos.distance(city.pos))
                     .min()
                     .unwrap_or(25);
-                out[4] = (dist_city.min(dist_unit) * 100).clamp(0, 2500);
-                out[5] = city_wall_score(city);
-                out[6] = ((own_era - target_era) * 333).clamp(-1000, 1000);
-                out[7] = ((i64::from(own_gold) * 1000) / i64::from(target_gold + 100))
+                out[5] = (dist_city.min(dist_unit) * 100).clamp(0, 2500);
+                out[6] = city_wall_score(city);
+                out[7] = ((own_era - target_era) * 333).clamp(-1000, 1000);
+                out[8] = ((i64::from(own_gold) * 1000) / i64::from(target_gold + 100))
                     .clamp(0, 2000) as i32;
-                out[9] = city_strategic_vp_value(view, city);
-                out[11] = if view.at_war(me, city.owner) { 1000 } else { 0 };
-                out[12] = ((i64::from(city.hp.max(0)) * 1000) / i64::from(city.max_hp.max(1)))
+                out[10] = city_strategic_vp_value(view, city);
+                out[12] = if view.at_war(me, city.owner) { 1000 } else { 0 };
+                out[13] = ((i64::from(city.hp.max(0)) * 1000) / i64::from(city.max_hp.max(1)))
                     .clamp(0, 1000) as i32;
-                out[13] = ((local_own_units.len() as i32) * 150).clamp(0, 2000);
-                out[14] = if city.visible { 1000 } else { 0 };
+                out[14] = ((local_own_units.len() as i32) * 150).clamp(0, 2000);
+                out[15] = if city.visible { 1000 } else { 0 };
             }
         }
         CandidateSpec::Defend { city: city_id } => {
             out[1] = 1000; // f_op_is_defend
-            out[16] = home_threat; // f_defend_home_threat
+            out[17] = home_threat; // f_defend_home_threat
             if let Some(city) = view.cities.iter().find(|c| c.id == *city_id) {
                 let local_own_power: i32 = own_mil
                     .iter()
@@ -724,17 +767,17 @@ fn extract_features(
                     })
                     .map(unit_combat_power)
                     .sum();
-                out[17] = ((i64::from(local_own_power + city.strength) * 1000)
+                out[18] = ((i64::from(local_own_power + city_defense_power(city)) * 1000)
                     / i64::from(hostile_power.max(10)))
                 .clamp(0, 3000) as i32;
-                out[18] = city_strategic_vp_value(view, city);
+                out[19] = city_strategic_vp_value(view, city);
             }
         }
         CandidateSpec::Expand => {
             out[2] = 1000; // f_op_is_expand
-            out[19] = cities_gap_leader; // f_expand_cities_gap
-            out[20] = home_threat; // f_expand_home_threat
-            out[21] = turn_phase; // f_expand_turn_phase
+            out[20] = cities_gap_leader; // f_expand_cities_gap
+            out[21] = home_threat; // f_expand_home_threat
+            out[22] = turn_phase; // f_expand_turn_phase
         }
     }
 
@@ -805,7 +848,22 @@ fn build_paired_session(
     session
 }
 
-fn run_rollout(
+/// Run the shared unmodified `Continue` rollout once for all seats at `(game, turn, salt)`.
+fn run_continue_rollout(pos: &BranchPosition, salt_idx: usize, turn_cap: u32) -> ContinueOutcome {
+    let mut session = build_paired_session(pos, salt_idx, &CandidateSpec::Continue, 0, 0);
+    while !session.state.finished && session.state.turn <= turn_cap {
+        let orders = session.ai_orders();
+        session.step(&orders);
+    }
+    ContinueOutcome {
+        winner: session.state.winner,
+        finished: session.state.finished,
+        end_turn: session.state.turn,
+    }
+}
+
+/// Run one seat-specific candidate rollout and record exact telemetry for the injected operation.
+fn run_candidate_rollout(
     pos: &BranchPosition,
     salt_idx: usize,
     spec: &CandidateSpec,
@@ -814,14 +872,47 @@ fn run_rollout(
     turn_cap: u32,
 ) -> RolloutOutcome {
     let mut session = build_paired_session(pos, salt_idx, spec, op_turns, strike_radius);
+    let expected_op_kind = spec
+        .to_operation(pos.turn, op_turns, strike_radius)
+        .map(|op| op.kind);
     let target_city = spec.strike_target();
     let t20_deadline = pos.turn.saturating_add(20);
     let mut t20_captured = false;
     let mut t20_retained = false;
     let mut checked_t20 = false;
 
+    let mut op_took = false;
+    let mut op_outcome: &'static str = "none";
+    let mut op_seen = false;
+    let mut op_locked = expected_op_kind.is_none();
+
     while !session.state.finished && session.state.turn <= turn_cap {
         let orders = session.ai_orders();
+
+        // Capture telemetry strictly for our injected operation (`start_turn == pos.turn` and
+        // matching `kind`) right after `ai_orders()` updates `campaigns.operation`, locking in
+        // its final outcome once it ends so a later `start_second_front` can never overwrite it.
+        if !op_locked && let Some(expected_kind) = &expected_op_kind {
+            let cur_op = session
+                .brain(pos.seat)
+                .and_then(|b| b.opponent_memory())
+                .and_then(|m| m.campaigns.operation);
+            match cur_op {
+                Some(op) if op.start_turn == pos.turn && op.kind == *expected_kind => {
+                    op_seen = true;
+                    op_took = op.log.took;
+                    op_outcome = outcome_label(op.outcome);
+                    if !op.running() {
+                        op_locked = true;
+                    }
+                }
+                _ if op_seen => {
+                    op_locked = true;
+                }
+                _ => {}
+            }
+        }
+
         session.step(&orders);
 
         if let Some(cid) = target_city {
@@ -849,14 +940,6 @@ fn run_rollout(
             .get(&cid)
             .is_some_and(|c| session.state.team_of(c.owner) == pos.seat_team);
     }
-
-    let (op_took, op_outcome) = session
-        .brain(pos.seat)
-        .and_then(|b| b.opponent_memory())
-        .and_then(|m| m.campaigns.operation)
-        .map_or((false, "none"), |op| {
-            (op.log.took, outcome_label(op.outcome))
-        });
 
     RolloutOutcome {
         won: session.state.winner == Some(pos.seat_team),
@@ -963,8 +1046,56 @@ fn normalize_all_hard(state: &mut GameState) {
     }
 }
 
+struct TapeSampleCtx<'a> {
+    game_id: &'a str,
+    map_seed: u64,
+    human_seat: Option<PlayerId>,
+    seat_filter: &'a SeatFilter,
+    enum_cfg: EnumConfig,
+}
+
+fn push_tape_turn_positions(
+    positions: &mut Vec<BranchPosition>,
+    state: &GameState,
+    brains: &BTreeMap<PlayerId, (Box<dyn Brain>, legatum_core::ViewCache)>,
+    ctx: &TapeSampleCtx<'_>,
+) {
+    let memories: BTreeMap<PlayerId, OpponentMemory> = brains
+        .iter()
+        .filter_map(|(&pid, (brain, _))| brain.opponent_memory().map(|m| (pid, m)))
+        .collect();
+    let mut branch_state = state.clone();
+    normalize_all_hard(&mut branch_state);
+
+    for p in branch_state.players.iter().filter(|p| p.alive) {
+        if !seat_selected(ctx.seat_filter, p.id, ctx.human_seat) {
+            continue;
+        }
+        let view = player_view(&branch_state, p.id);
+        let candidates = enumerate_candidates(&view, ctx.enum_cfg);
+        if candidates.len() <= 1 {
+            continue;
+        }
+        positions.push(BranchPosition {
+            game_id: ctx.game_id.to_string(),
+            map_seed: ctx.map_seed,
+            source_kind: "tape",
+            turn: branch_state.turn,
+            seat: p.id,
+            seat_team: p.team,
+            faction: p.faction,
+            state: branch_state.clone(),
+            memories: memories.clone(),
+            candidates,
+        });
+    }
+}
+
+/// Replay a tape while verifying `initial_hash` and every `turn.hash`, warming up each seat's
+/// `OpponentMemory` on every pre-branch turn so resumed rollouts match an uninterrupted `Session`.
 fn collect_tape_positions(
     path: &Path,
+    game_id: String,
     sample_turns: &[u32],
     seat_filter: &SeatFilter,
     enum_cfg: EnumConfig,
@@ -976,49 +1107,99 @@ fn collect_tape_positions(
         .iter()
         .position(|p| p.is_human)
         .map(|i| PlayerId(i as u8));
-    let game_id = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("tape")
-        .to_string();
     let map_seed = tape.setup.seed;
     let max_turn = *sample_turns.last().unwrap_or(&100);
+    let sample_ctx = TapeSampleCtx {
+        game_id: &game_id,
+        map_seed,
+        human_seat,
+        seat_filter,
+        enum_cfg,
+    };
 
     let mut state = tape.initial_state();
+    let actual_initial_hash = state.hash();
+    if actual_initial_hash != tape.initial_hash {
+        return Err(format!(
+            "tape {} initial_hash mismatch: expected {}, got {actual_initial_hash}",
+            path.display(),
+            tape.initial_hash
+        ));
+    }
+
+    let mut brains: BTreeMap<PlayerId, (Box<dyn Brain>, legatum_core::ViewCache)> = state
+        .players
+        .iter()
+        .map(|p| {
+            let base = ScriptedBrain::with_difficulty(
+                p.faction,
+                brain_seed(map_seed, p.id),
+                p.id,
+                AiDifficulty::Hard,
+            );
+            let brain: Box<dyn Brain> =
+                Box::new(SearchBrain::new(base, SearchConfig::experimental_full()));
+            (p.id, (brain, legatum_core::ViewCache::default()))
+        })
+        .collect();
+
     let mut positions = Vec::new();
 
-    for turn_entry in &tape.turns {
-        if state.finished || state.turn > max_turn {
-            break;
+    for (idx, turn_entry) in tape.turns.iter().enumerate() {
+        if turn_entry.turn != state.turn {
+            return Err(format!(
+                "tape {} turn sequence mismatch at index {idx}: state is turn {}, tape has turn {}",
+                path.display(),
+                state.turn,
+                turn_entry.turn
+            ));
         }
-        if sample_turns.contains(&state.turn) {
-            let mut branch_state = state.clone();
-            normalize_all_hard(&mut branch_state);
-            for p in branch_state.players.iter().filter(|p| p.alive) {
-                if !seat_selected(seat_filter, p.id, human_seat) {
-                    continue;
+
+        if !state.finished && state.turn <= max_turn {
+            if sample_turns.contains(&state.turn) {
+                push_tape_turn_positions(&mut positions, &state, &brains, &sample_ctx);
+            }
+            // Warm up OpponentMemory on turns strictly before the final sample turn,
+            // matching `Session::plan_seats` (`ViewDetail::Decisions` + `ViewCache`).
+            if state.turn < max_turn {
+                let public = public_view(&state);
+                for p in state.players.iter().filter(|p| p.alive) {
+                    if let Some((brain, cache)) = brains.get_mut(&p.id) {
+                        let view = player_view_cached(
+                            &state,
+                            p.id,
+                            &public,
+                            legatum_core::ViewDetail::Decisions,
+                            cache,
+                        );
+                        let _ = brain.orders(&view);
+                    }
                 }
-                let view = player_view(&branch_state, p.id);
-                let candidates = enumerate_candidates(&view, enum_cfg);
-                if candidates.len() <= 1 {
-                    continue;
-                }
-                positions.push(BranchPosition {
-                    game_id: game_id.clone(),
-                    map_seed,
-                    source_kind: "tape",
-                    turn: branch_state.turn,
-                    seat: p.id,
-                    seat_team: p.team,
-                    faction: p.faction,
-                    state: branch_state.clone(),
-                    memories: BTreeMap::new(),
-                    candidates,
-                });
             }
         }
+
+        let expected_hash = parse_hash(&turn_entry.hash).map_err(|e| {
+            format!(
+                "tape {} turn {} invalid hash: {e}",
+                path.display(),
+                turn_entry.turn
+            )
+        })?;
         let (next, _) = resolve_turn(&state, &turn_entry.orders);
+        let actual_hash = next.hash();
+        if actual_hash != expected_hash {
+            return Err(format!(
+                "tape {} turn {} hash mismatch: expected {expected_hash}, got {actual_hash}",
+                path.display(),
+                turn_entry.turn
+            ));
+        }
         state = next;
+    }
+
+    // Handle a sample turn that falls right after the final replayed turn of the tape.
+    if !state.finished && state.turn <= max_turn && sample_turns.contains(&state.turn) {
+        push_tape_turn_positions(&mut positions, &state, &brains, &sample_ctx);
     }
 
     Ok(positions)
@@ -1050,7 +1231,7 @@ fn write_csv(path: &Path, rows: &[OutputRow]) -> Result<(), String> {
     }
     writeln!(
         w,
-        ",incumbent_won,cand_won,delta_win,disc_delta_win,conf_delta_win,t20_captured,t20_retained,incumbent_end_turn,cand_end_turn,op_took,op_outcome"
+        ",incumbent_won,cand_won,delta_win,disc_delta_win,conf_delta_win,finished_rate,t20_captured,t20_retained,incumbent_end_turn,cand_end_turn,op_took,op_outcome"
     )
     .map_err(|e| e.to_string())?;
 
@@ -1058,9 +1239,9 @@ fn write_csv(path: &Path, rows: &[OutputRow]) -> Result<(), String> {
         let conf_str = r
             .conf_delta_win
             .map_or_else(String::new, |v| format!("{v:.6}"));
-        writeln!(
+        write!(
             w,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.6},{:.6},{:.6},{:.6},{},{:.6},{:.6},{:.2},{:.2},{:.6},{}",
+            "{},{},{},{},{},{},{},{},{},{}",
             csv_escape(&r.game_id),
             r.map_seed,
             r.source_kind,
@@ -1071,33 +1252,20 @@ fn write_csv(path: &Path, rows: &[OutputRow]) -> Result<(), String> {
             r.target_id,
             r.op_buy,
             r.salts,
-            r.f_op_is_strike,
-            r.f_op_is_defend,
-            r.f_op_is_expand,
-            r.f_strike_force_ratio,
-            r.f_strike_dist,
-            r.f_strike_walls,
-            r.f_strike_era_gap,
-            r.f_strike_treasury_ratio,
-            r.f_strike_active_wars,
-            r.f_strike_target_vp,
-            r.f_strike_home_threat,
-            r.f_strike_at_war,
-            r.f_strike_target_hp_pct,
-            r.f_strike_mil_ready,
-            r.f_strike_target_visible,
-            r.f_strike_turn_phase,
-            r.f_defend_home_threat,
-            r.f_defend_force_ratio,
-            r.f_defend_city_vp,
-            r.f_expand_cities_gap,
-            r.f_expand_home_threat,
-            r.f_expand_turn_phase,
+        )
+        .map_err(|e| e.to_string())?;
+        for &val in &r.features {
+            write!(w, ",{val}").map_err(|e| e.to_string())?;
+        }
+        writeln!(
+            w,
+            ",{:.6},{:.6},{:.6},{:.6},{},{:.6},{:.6},{:.6},{:.2},{:.2},{:.6},{}",
             r.incumbent_won,
             r.cand_won,
             r.delta_win,
             r.disc_delta_win,
             conf_str,
+            r.finished_rate,
             r.t20_captured,
             r.t20_retained,
             r.incumbent_end_turn,
@@ -1125,6 +1293,13 @@ fn write_jsonl(path: &Path, rows: &[OutputRow]) -> Result<(), String> {
     w.flush().map_err(|e| e.to_string())
 }
 
+fn majority_outcome(counts: &BTreeMap<&'static str, usize>) -> &'static str {
+    counts
+        .iter()
+        .max_by(|(la, ca), (lb, cb)| ca.cmp(cb).then_with(|| lb.cmp(la)))
+        .map_or("none", |(&label, _)| label)
+}
+
 fn evaluate_positions(
     positions: &[BranchPosition],
     salts: usize,
@@ -1133,11 +1308,48 @@ fn evaluate_positions(
     turn_cap: u32,
 ) -> Vec<OutputRow> {
     let t0 = Instant::now();
+
+    // Deduplicate `Continue` rollouts across all seats sharing `(game_id, map_seed, turn, state_hash)`.
+    let mut continue_groups: BTreeMap<(String, u64, u32, u64), usize> = BTreeMap::new();
+    let mut continue_reps: Vec<usize> = Vec::new();
+    let mut pos_continue_group: Vec<usize> = Vec::with_capacity(positions.len());
+
+    for (pos_idx, pos) in positions.iter().enumerate() {
+        assert!(
+            matches!(
+                pos.candidates.first().map(|c| &c.spec),
+                Some(CandidateSpec::Continue)
+            ),
+            "every BranchPosition must have CandidateSpec::Continue at index 0"
+        );
+        let key = (
+            pos.game_id.clone(),
+            pos.map_seed,
+            pos.turn,
+            pos.state.hash(),
+        );
+        let group_idx = *continue_groups.entry(key).or_insert_with(|| {
+            let idx = continue_reps.len();
+            continue_reps.push(pos_idx);
+            idx
+        });
+        pos_continue_group.push(group_idx);
+    }
+
     let mut jobs = Vec::new();
+    for (group_idx, &rep_pos_idx) in continue_reps.iter().enumerate() {
+        for salt_idx in 0..salts {
+            jobs.push(RolloutJob::SharedContinue {
+                rep_pos_idx,
+                group_idx,
+                salt_idx,
+            });
+        }
+    }
     for (pos_idx, pos) in positions.iter().enumerate() {
         for salt_idx in 0..salts {
-            for cand_idx in 0..pos.candidates.len() {
-                jobs.push(RolloutJob {
+            for cand_idx in 1..pos.candidates.len() {
+                jobs.push(RolloutJob::Candidate {
                     pos_idx,
                     salt_idx,
                     cand_idx,
@@ -1147,22 +1359,46 @@ fn evaluate_positions(
     }
 
     let total_jobs = jobs.len();
+    let saved_continue = positions.len().saturating_sub(continue_reps.len()) * salts;
+    if saved_continue > 0 {
+        eprintln!(
+            "op_opportunity_bench: deduplicated Continue rollouts across seats ({total_jobs} jobs, saved {saved_continue} redundant rollouts)"
+        );
+    }
+
     let done = AtomicUsize::new(0);
     let progress_step = (total_jobs / 10).max(1);
 
-    let outcomes: Vec<RolloutOutcome> = jobs
+    let outcomes: Vec<JobOutcome> = jobs
         .par_iter()
-        .map(|job| {
-            let pos = &positions[job.pos_idx];
-            let cand = &pos.candidates[job.cand_idx];
-            let res = run_rollout(
-                pos,
-                job.salt_idx,
-                &cand.spec,
-                op_turns,
-                strike_radius,
-                turn_cap,
-            );
+        .map(|&job| {
+            let res = match job {
+                RolloutJob::SharedContinue {
+                    rep_pos_idx,
+                    salt_idx,
+                    ..
+                } => JobOutcome::SharedContinue(run_continue_rollout(
+                    &positions[rep_pos_idx],
+                    salt_idx,
+                    turn_cap,
+                )),
+                RolloutJob::Candidate {
+                    pos_idx,
+                    salt_idx,
+                    cand_idx,
+                } => {
+                    let pos = &positions[pos_idx];
+                    let cand = &pos.candidates[cand_idx];
+                    JobOutcome::Candidate(run_candidate_rollout(
+                        pos,
+                        salt_idx,
+                        &cand.spec,
+                        op_turns,
+                        strike_radius,
+                        turn_cap,
+                    ))
+                }
+            };
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
             if n.is_multiple_of(progress_step) || n == total_jobs {
                 eprintln!(
@@ -1175,19 +1411,48 @@ fn evaluate_positions(
         })
         .collect();
 
-    let total_finished = outcomes.iter().filter(|o| o.finished).count();
+    let mut total_finished = 0usize;
+    let mut continue_lookup: BTreeMap<(usize, usize), &ContinueOutcome> = BTreeMap::new();
+    let mut cand_lookup: BTreeMap<(usize, usize, usize), &RolloutOutcome> = BTreeMap::new();
+    for (job, out) in jobs.iter().zip(outcomes.iter()) {
+        match (job, out) {
+            (
+                RolloutJob::SharedContinue {
+                    group_idx,
+                    salt_idx,
+                    ..
+                },
+                JobOutcome::SharedContinue(co),
+            ) => {
+                if co.finished {
+                    total_finished += 1;
+                }
+                continue_lookup.insert((*group_idx, *salt_idx), co);
+            }
+            (
+                RolloutJob::Candidate {
+                    pos_idx,
+                    salt_idx,
+                    cand_idx,
+                },
+                JobOutcome::Candidate(ro),
+            ) => {
+                if ro.finished {
+                    total_finished += 1;
+                }
+                cand_lookup.insert((*pos_idx, *salt_idx, *cand_idx), ro);
+            }
+            _ => unreachable!("mismatched job and outcome variant"),
+        }
+    }
+
     eprintln!(
         "op_opportunity_bench: {total_finished}/{total_jobs} rollouts reached natural game end (<= T{turn_cap})"
     );
 
-    // Index outcomes by (pos_idx, salt_idx, cand_idx).
-    let mut lookup: BTreeMap<(usize, usize, usize), &RolloutOutcome> = BTreeMap::new();
-    for (job, out) in jobs.iter().zip(outcomes.iter()) {
-        lookup.insert((job.pos_idx, job.salt_idx, job.cand_idx), out);
-    }
-
     let mut rows = Vec::new();
     for (pos_idx, pos) in positions.iter().enumerate() {
+        let group_idx = pos_continue_group[pos_idx];
         for (cand_idx, cand) in pos.candidates.iter().enumerate() {
             let mut inc_wins = 0usize;
             let mut cand_wins = 0usize;
@@ -1195,18 +1460,33 @@ fn evaluate_positions(
             let mut disc_count = 0usize;
             let mut conf_delta_sum = 0.0f64;
             let mut conf_count = 0usize;
+            let mut finished_sum = 0usize;
             let mut t20_cap_sum = 0usize;
             let mut t20_ret_sum = 0usize;
             let mut inc_end_sum = 0u64;
             let mut cand_end_sum = 0u64;
             let mut op_took_sum = 0usize;
-            let mut last_outcome = "none";
+            let mut outcome_counts: BTreeMap<&'static str, usize> = BTreeMap::new();
 
             for salt_idx in 0..salts {
-                let inc = lookup[&(pos_idx, salt_idx, 0)];
-                let cur = lookup[&(pos_idx, salt_idx, cand_idx)];
-                let iw = usize::from(inc.won);
-                let cw = usize::from(cur.won);
+                let inc = continue_lookup[&(group_idx, salt_idx)];
+                let iw = usize::from(inc.winner == Some(pos.seat_team));
+                let (cw, cur_finished, cur_end_turn, cur_t20_cap, cur_t20_ret, cur_took, cur_out) =
+                    if cand_idx == 0 {
+                        (iw, inc.finished, inc.end_turn, false, false, false, "none")
+                    } else {
+                        let cur = cand_lookup[&(pos_idx, salt_idx, cand_idx)];
+                        (
+                            usize::from(cur.won),
+                            cur.finished,
+                            cur.end_turn,
+                            cur.t20_captured,
+                            cur.t20_retained,
+                            cur.op_took,
+                            cur.op_outcome,
+                        )
+                    };
+
                 inc_wins += iw;
                 cand_wins += cw;
                 let dw = cw as f64 - iw as f64;
@@ -1217,12 +1497,13 @@ fn evaluate_positions(
                     conf_delta_sum += dw;
                     conf_count += 1;
                 }
-                t20_cap_sum += usize::from(cur.t20_captured);
-                t20_ret_sum += usize::from(cur.t20_retained);
+                finished_sum += usize::from(inc.finished && cur_finished);
+                t20_cap_sum += usize::from(cur_t20_cap);
+                t20_ret_sum += usize::from(cur_t20_ret);
                 inc_end_sum += u64::from(inc.end_turn);
-                cand_end_sum += u64::from(cur.end_turn);
-                op_took_sum += usize::from(cur.op_took);
-                last_outcome = cur.op_outcome;
+                cand_end_sum += u64::from(cur_end_turn);
+                op_took_sum += usize::from(cur_took);
+                *outcome_counts.entry(cur_out).or_insert(0) += 1;
             }
 
             let denom = salts.max(1) as f64;
@@ -1235,7 +1516,6 @@ fn evaluate_positions(
                 0.0
             };
             let conf_delta_win = (conf_count > 0).then(|| conf_delta_sum / conf_count as f64);
-            let f = cand.features;
 
             rows.push(OutputRow {
                 game_id: pos.game_id.clone(),
@@ -1248,39 +1528,19 @@ fn evaluate_positions(
                 target_id: cand.spec.target_id(),
                 op_buy: cand.spec.op_buy(),
                 salts,
-                f_op_is_strike: f[0],
-                f_op_is_defend: f[1],
-                f_op_is_expand: f[2],
-                f_strike_force_ratio: f[3],
-                f_strike_dist: f[4],
-                f_strike_walls: f[5],
-                f_strike_era_gap: f[6],
-                f_strike_treasury_ratio: f[7],
-                f_strike_active_wars: f[8],
-                f_strike_target_vp: f[9],
-                f_strike_home_threat: f[10],
-                f_strike_at_war: f[11],
-                f_strike_target_hp_pct: f[12],
-                f_strike_mil_ready: f[13],
-                f_strike_target_visible: f[14],
-                f_strike_turn_phase: f[15],
-                f_defend_home_threat: f[16],
-                f_defend_force_ratio: f[17],
-                f_defend_city_vp: f[18],
-                f_expand_cities_gap: f[19],
-                f_expand_home_threat: f[20],
-                f_expand_turn_phase: f[21],
+                features: cand.features,
                 incumbent_won,
                 cand_won,
                 delta_win,
                 disc_delta_win,
                 conf_delta_win,
+                finished_rate: finished_sum as f64 / denom,
                 t20_captured: t20_cap_sum as f64 / denom,
                 t20_retained: t20_ret_sum as f64 / denom,
                 incumbent_end_turn: inc_end_sum as f64 / denom,
                 cand_end_turn: cand_end_sum as f64 / denom,
                 op_took: op_took_sum as f64 / denom,
-                op_outcome: last_outcome.to_string(),
+                op_outcome: majority_outcome(&outcome_counts).to_string(),
             });
         }
     }
@@ -1288,23 +1548,54 @@ fn evaluate_positions(
     rows
 }
 
-/// Built-in self-test verifying:
-/// 1. Exact uninterrupted `Session` parity when branching from `(state, memories)` on `Continue` (`salt=0`).
-/// 2. Zero panics across enumeration, fog-safe feature extraction, and paired natural-end rollouts.
-/// 3. Exact `delta_win == 0.0` invariant on every `Continue` row.
-fn run_self_test() -> Result<(), String> {
-    eprintln!("=== op_opportunity_bench --self-test ===");
-    let seed = 9001u64;
-    let branch_turn = 25u32;
-    let check_until = 60u32;
+fn assign_tape_game_ids(paths: &[PathBuf]) -> Vec<String> {
+    let stems: Vec<String> = paths
+        .iter()
+        .map(|p| {
+            p.file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("tape")
+                .to_string()
+        })
+        .collect();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for s in &stems {
+        *counts.entry(s.clone()).or_insert(0) += 1;
+    }
+    stems
+        .into_iter()
+        .enumerate()
+        .map(|(idx, stem)| {
+            if counts[&stem] > 1 {
+                format!("{stem}_{idx}")
+            } else {
+                stem
+            }
+        })
+        .collect()
+}
 
-    // 1. Run uninterrupted control Session to `check_until`, taking snapshot at `branch_turn`.
-    let setup = setup_selfplay(seed, 4);
+/// Built-in 6-player self-test verifying:
+/// 1. Exact uninterrupted 6-player `Session` parity on `Continue` (`salt=0`):
+///    matching per-turn `OrderMap`s across all 6 seats, matching `OpponentMemory` for all 6 seats,
+///    and bit-for-bit identical final `GameState::hash()`.
+/// 2. Tape replay parity: `initial_hash` and every `turn.hash` verified, corrupted hashes fail
+///    loudly, and warmed-up `OpponentMemory` matches uninterrupted `Session` bit-for-bit.
+/// 3. Deduplicated shared `Continue` across multiple seats + paired natural-end smoke with
+///    `Continue delta_win == 0.0` and `finished_rate` emitted.
+fn run_self_test() -> Result<(), String> {
+    eprintln!("=== op_opportunity_bench --self-test (6-player parity + tape warmup + smoke) ===");
+    let seed = 9001u64;
+    let branch_turn = 20u32;
+    let check_until = 45u32;
+
+    // 1. Run uninterrupted 6-player control Session with recording enabled to `check_until`.
+    let setup = setup_selfplay(seed, 6);
     let mut control = Session::new(&setup, |_| BrainKind::Scripted);
-    control.history = None;
 
     let mut snap_state: Option<GameState> = None;
     let mut snap_memories: BTreeMap<PlayerId, OpponentMemory> = BTreeMap::new();
+    let mut control_orders_after: Vec<(u32, OrderMap)> = Vec::new();
 
     while !control.state.finished && control.state.turn <= check_until {
         if control.state.turn == branch_turn {
@@ -1315,47 +1606,93 @@ fn run_self_test() -> Result<(), String> {
                 }
             }
         }
+        let cur_turn = control.state.turn;
         let orders = control.ai_orders();
+        if cur_turn >= branch_turn {
+            control_orders_after.push((cur_turn, orders.clone()));
+        }
         control.step(&orders);
     }
     let control_hash = control.state.hash();
     let control_turn = control.state.turn;
     let control_winner = control.state.winner;
+    let control_end_memories: BTreeMap<PlayerId, OpponentMemory> = control
+        .state
+        .players
+        .iter()
+        .filter_map(|p| {
+            control
+                .brain(p.id)
+                .and_then(|b| b.opponent_memory())
+                .map(|m| (p.id, m))
+        })
+        .collect();
+    let recorded_tape = control
+        .history
+        .as_ref()
+        .ok_or("control Session missing recording")?
+        .tape
+        .clone();
 
-    let state = snap_state.ok_or("control game ended before branch_turn")?;
-    let seat = PlayerId(0);
-    let view = player_view(&state, seat);
-    let candidates = enumerate_candidates(
-        &view,
-        EnumConfig {
-            max_strikes: 3,
-            max_defends: 1,
-            strike_range: 16,
-            strike_radius: 18,
-            include_buy_strike: false,
-        },
-    );
-    if candidates.is_empty() {
-        return Err("expected at least Continue candidate".into());
-    }
-    let pos = BranchPosition {
-        game_id: format!("selftest_{seed}"),
-        map_seed: seed,
-        source_kind: "selfplay",
-        turn: branch_turn,
-        seat,
-        seat_team: state.player(seat).team,
-        faction: state.player(seat).faction,
-        state,
-        memories: snap_memories,
-        candidates,
+    let state = snap_state.ok_or("6p control game ended before branch_turn")?;
+    let enum_cfg = EnumConfig {
+        max_strikes: 2,
+        max_defends: 1,
+        strike_range: 16,
+        strike_radius: 18,
+        include_buy_strike: false,
     };
 
-    // Replay Continue arm with salt 0 to `check_until` and assert bit-for-bit hash identity.
-    let mut resumed = build_paired_session(&pos, 0, &CandidateSpec::Continue, 20, 18);
+    let mut test_positions = Vec::new();
+    for seat_id in 0..2u8 {
+        let seat = PlayerId(seat_id);
+        if !state.player(seat).alive {
+            continue;
+        }
+        let view = player_view(&state, seat);
+        let candidates = enumerate_candidates(&view, enum_cfg);
+        if candidates.is_empty() {
+            return Err("expected at least Continue candidate".into());
+        }
+        test_positions.push(BranchPosition {
+            game_id: format!("selftest_{seed}"),
+            map_seed: seed,
+            source_kind: "selfplay",
+            turn: branch_turn,
+            seat,
+            seat_team: state.player(seat).team,
+            faction: state.player(seat).faction,
+            state: state.clone(),
+            memories: snap_memories.clone(),
+            candidates,
+        });
+    }
+    if test_positions.is_empty() {
+        return Err("no alive seats at branch_turn".into());
+    }
+
+    // Replay Continue arm with salt 0 to `check_until`: verify orders, OpponentMemory, and hash.
+    let mut resumed = build_paired_session(&test_positions[0], 0, &CandidateSpec::Continue, 20, 18);
+    let mut step_idx = 0usize;
     while !resumed.state.finished && resumed.state.turn <= check_until {
+        let cur_turn = resumed.state.turn;
         let orders = resumed.ai_orders();
+        let (exp_turn, exp_orders) = control_orders_after
+            .get(step_idx)
+            .ok_or_else(|| format!("resumed ran past control step count at turn {cur_turn}"))?;
+        if cur_turn != *exp_turn || orders != *exp_orders {
+            return Err(format!(
+                "6p Continue orders mismatch at turn {cur_turn} (expected turn {exp_turn})"
+            ));
+        }
         resumed.step(&orders);
+        step_idx += 1;
+    }
+    if step_idx != control_orders_after.len() {
+        return Err(format!(
+            "6p Continue step count mismatch: resumed {step_idx} vs control {}",
+            control_orders_after.len()
+        ));
     }
     let resumed_hash = resumed.state.hash();
     if resumed_hash != control_hash
@@ -1363,21 +1700,114 @@ fn run_self_test() -> Result<(), String> {
         || resumed.state.winner != control_winner
     {
         return Err(format!(
-            "Continue parity mismatch! control=(turn={control_turn}, winner={control_winner:?}, hash={control_hash}) vs resumed=(turn={}, winner={:?}, hash={resumed_hash})",
+            "6p Continue hash mismatch! control=(turn={control_turn}, winner={control_winner:?}, hash={control_hash}) vs resumed=(turn={}, winner={:?}, hash={resumed_hash})",
             resumed.state.turn, resumed.state.winner
         ));
     }
+    for (pid, exp_mem) in &control_end_memories {
+        let got_mem = resumed
+            .brain(*pid)
+            .and_then(|b| b.opponent_memory())
+            .ok_or_else(|| format!("missing resumed OpponentMemory for seat {}", pid.0))?;
+        if got_mem != *exp_mem {
+            return Err(format!(
+                "6p Continue OpponentMemory mismatch for seat {} at turn {check_until}",
+                pid.0
+            ));
+        }
+    }
     eprintln!(
-        "  [PASS] Uninterrupted Session parity: turn={control_turn}, winner={control_winner:?}, hash={control_hash}"
+        "  [PASS] 6p uninterrupted Session parity: {} turns matched orders + OpponentMemory (6 seats) + hash={control_hash}",
+        control_orders_after.len()
     );
 
-    // 2. Run paired rollouts across all enumerated candidates with 2 salts to natural end (T500).
-    let rows = evaluate_positions(&[pos], 2, 20, 18, 500);
-    let continue_rows: Vec<&OutputRow> = rows.iter().filter(|r| r.op_kind == "continue").collect();
-    if continue_rows.is_empty() {
-        return Err("missing continue row".into());
+    // 2. Verify tape replay hash validation + OpponentMemory warmup parity on the 6p tape.
+    let tmp_dir = std::env::temp_dir().join(format!("op_opp_selftest_{}", std::process::id()));
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir temp dir: {e}"))?;
+    let tape_path = tmp_dir.join("selftest_6p.tape.json");
+    std::fs::write(&tape_path, recorded_tape.to_json())
+        .map_err(|e| format!("write temp tape: {e}"))?;
+
+    let tape_positions = collect_tape_positions(
+        &tape_path,
+        "selftest_tape".to_string(),
+        &[branch_turn],
+        &SeatFilter::List(vec![0]),
+        enum_cfg,
+    )?;
+    if tape_positions.len() != 1 {
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        return Err(format!(
+            "expected 1 tape position at turn {branch_turn}, got {}",
+            tape_positions.len()
+        ));
     }
-    for r in continue_rows {
+    for (pid, exp_mem) in &snap_memories {
+        let got_mem = tape_positions[0]
+            .memories
+            .get(pid)
+            .ok_or_else(|| format!("missing warmed OpponentMemory for seat {}", pid.0))?;
+        if got_mem != exp_mem {
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            return Err(format!(
+                "6p tape warmup OpponentMemory mismatch for seat {} at turn {branch_turn}",
+                pid.0
+            ));
+        }
+    }
+
+    // Corrupted initial_hash and corrupted turn.hash must both fail loudly.
+    let mut bad_init = recorded_tape.clone();
+    bad_init.initial_hash ^= 1;
+    let bad_init_path = tmp_dir.join("bad_init.tape.json");
+    std::fs::write(&bad_init_path, bad_init.to_json()).map_err(|e| e.to_string())?;
+    if collect_tape_positions(
+        &bad_init_path,
+        "bad_init".to_string(),
+        &[branch_turn],
+        &SeatFilter::All,
+        enum_cfg,
+    )
+    .is_ok()
+    {
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        return Err("corrupted initial_hash was not rejected".into());
+    }
+
+    let mut bad_turn = recorded_tape;
+    if let Some(last) = bad_turn.turns.last_mut() {
+        last.hash = "0".to_string();
+    }
+    let bad_turn_path = tmp_dir.join("bad_turn.tape.json");
+    std::fs::write(&bad_turn_path, bad_turn.to_json()).map_err(|e| e.to_string())?;
+    if collect_tape_positions(
+        &bad_turn_path,
+        "bad_turn".to_string(),
+        &[branch_turn],
+        &SeatFilter::All,
+        enum_cfg,
+    )
+    .is_ok()
+    {
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        return Err("corrupted turn.hash was not rejected".into());
+    }
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    eprintln!(
+        "  [PASS] 6p tape replay parity: OpponentMemory warmup matched all 6 seats + corrupted hashes rejected"
+    );
+
+    // 3. Run paired natural-end smoke across 2 seats (verifies deduplicated Continue + finished_rate).
+    let rows = evaluate_positions(&test_positions, 2, 20, 18, 500);
+    let continue_rows: Vec<&OutputRow> = rows.iter().filter(|r| r.op_kind == "continue").collect();
+    if continue_rows.len() != test_positions.len() {
+        return Err(format!(
+            "expected {} continue rows, got {}",
+            test_positions.len(),
+            continue_rows.len()
+        ));
+    }
+    for r in &continue_rows {
         if r.delta_win.abs() > 1e-12 || (r.cand_won - r.incumbent_won).abs() > 1e-12 {
             return Err(format!(
                 "Continue row had non-zero delta_win: {}",
@@ -1390,9 +1820,15 @@ fn run_self_test() -> Result<(), String> {
             return Err(format!("Continue row had non-zero conf_delta_win: {conf}"));
         }
     }
+    if continue_rows.len() == 2
+        && (continue_rows[0].incumbent_end_turn - continue_rows[1].incumbent_end_turn).abs() > 1e-9
+    {
+        return Err("deduplicated Continue end_turn diverged across seats".into());
+    }
     eprintln!(
-        "  [PASS] Paired natural-end smoke: {} candidate rows, 0 panics, Continue delta_win == 0.0",
-        rows.len()
+        "  [PASS] Paired natural-end smoke: {} rows across {} seats, deduplicated Continue verified",
+        rows.len(),
+        test_positions.len()
     );
     Ok(())
 }
@@ -1443,8 +1879,9 @@ fn main() {
         })
         .collect();
 
-    for tape_path in &cli.tape {
-        match collect_tape_positions(tape_path, &sample_turns, &seat_filter, enum_cfg) {
+    let tape_game_ids = assign_tape_game_ids(&cli.tape);
+    for (tape_path, game_id) in cli.tape.iter().zip(tape_game_ids) {
+        match collect_tape_positions(tape_path, game_id, &sample_turns, &seat_filter, enum_cfg) {
             Ok(mut tape_pos) => positions.append(&mut tape_pos),
             Err(e) => {
                 eprintln!("Error loading tape {}: {e}", tape_path.display());
@@ -1458,9 +1895,8 @@ fn main() {
 
     let total_cands: usize = positions.iter().map(|p| p.candidates.len()).sum();
     eprintln!(
-        "Collected {} branch positions ({total_cands} candidates, {} paired rollouts) in {:.1}s",
+        "Collected {} branch positions ({total_cands} candidate rows, {salts} salts) in {:.1}s",
         positions.len(),
-        total_cands * salts,
         t0.elapsed().as_secs_f64()
     );
 
@@ -1469,7 +1905,7 @@ fn main() {
         std::process::exit(1);
     }
 
-    // Phase B: evaluate all (position, salt, candidate) rollouts in parallel.
+    // Phase B: evaluate all deduplicated Continue + candidate rollouts in parallel.
     let rows = evaluate_positions(
         &positions,
         salts,
@@ -1478,7 +1914,6 @@ fn main() {
         cli.turn_cap,
     );
 
-    // Sanity-check Continue arm parity before writing output.
     for r in rows.iter().filter(|r| r.op_kind == "continue") {
         assert!(
             r.delta_win.abs() < 1e-12,

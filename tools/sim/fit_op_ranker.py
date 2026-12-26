@@ -5,23 +5,24 @@ Stdlib-only (no numpy/scipy/torch required). Reads counterfactual CSV or JSONL p
     cargo run --release -p legatum-sim --example op_opportunity_bench -- ...
 
 Capabilities:
-1. Enforces leak-free cross-validation splits strictly grouped by `(game_id, map_seed, seat)`
-   (or coarser `(game_id, map_seed)` via `--group-by game`).
-2. Computes the exact G2 Opportunity Ceiling metric:
-   - Fraction of prespecified opportunity windows where an independently confirmed alternative
-     operation beats incumbent (`continue`) by >= +10 pp terminal WR, with 95% confidence
-     interval clustered by `game_id`.
-   - Reports split-salt independent confirmation (when `salts >= 2` / `conf_delta_win` present),
-     held-out out-of-fold ranker confirmation (always available), and naive in-sample oracle
-     side-by-side, broken down across All / Offense (`strike`) / Defense (`defend`) / `expand`.
-3. Fits a compact, readable additive integer ranker (`i32` fixed-point weights matching
-   `Candidate.terms`, `1000 = 1.0`) via L2-regularized pairwise logistic ranking loss weighted
-   by `DeltaW(state, op_a) - DeltaW(state, op_b)`.
-4. Evaluates strictly out-of-fold using exact quantized `i32` integer scoring:
-   - Held-out pairwise accuracy
-   - Held-out expected win-rate lift vs incumbent (with 95% cluster CI by `game_id`)
-   - Remaining held-out regret vs confirmed & oracle ceilings (signals whether a Colab GPU
-     neural challenger is warranted under the Consensus RFC's >= +3 pp rule).
+1. Enforces leak-free cross-validation splits AND cluster-bootstrap CIs strictly grouped by
+   connected components over `(game_id, map_seed)` (never splitting seats from the same game
+   or two saves of the same map seed across train/val or bootstrap clusters).
+2. Validates dataset integrity: rejects windows without exact 1 `continue` row, rejects
+   incomplete rows (`finished_rate < 1.0`) by default, and excludes refused operations
+   (`op_took < 1.0`) from tested opportunities.
+3. Computes the unbiased G2 Opportunity Ceiling metric:
+   - Requires >= 2 confirmation salts (>= 4 total salts).
+   - Subtracts the mirrored confirmation rate (`conf_delta_win <= -threshold`) from the
+     positive confirmation rate (`conf_delta_win >= +threshold`) so pure noise centers at 0%.
+   - Gates `g2_go_met` on the 95% cluster-bootstrap CI lower bound >= 30% for `all`, `strike`,
+     and `defend` separately (reporting CI as `None` when < 2 clusters are present).
+4. Fits a compact, readable additive integer ranker (`i32` fixed-point weights matching
+   `Candidate.terms` / `value_fn.rs`, `1000 = 1.0`) via L2-regularized pairwise logistic
+   ranking loss weighted by `DeltaW(state, op_a) - DeltaW(state, op_b)`.
+5. Evaluates strictly out-of-fold using exact `i64` sum-then-divide integer scoring
+   matching `crates/ai/src/search/value_fn.rs`, and reports `neural_challenger_warranted`
+   only when >= 2 confirmation salts are available (never falling back to biased oracle regret).
 """
 
 from __future__ import annotations
@@ -35,12 +36,13 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Sequence
 
 DEFAULT_FEATURE_NAMES: tuple[str, ...] = (
     "f_op_is_strike",
     "f_op_is_defend",
     "f_op_is_expand",
+    "f_op_buy",
     "f_strike_force_ratio",
     "f_strike_dist",
     "f_strike_walls",
@@ -66,6 +68,8 @@ FEAT_SCALE = 1000
 WEIGHT_SCALE = 1000
 G2_DELTA_THRESHOLD = 0.10
 G2_GO_WINDOW_FRACTION = 0.30
+MIN_G2_CONF_SALTS = 2
+MIN_G2_TOTAL_SALTS = MIN_G2_CONF_SALTS * 2
 NEURAL_REGRET_THRESHOLD = 0.03
 
 
@@ -89,6 +93,23 @@ class CandidateRow:
     conf_delta_win: float | None
     t20_captured: float
     t20_retained: float
+    finished_rate: float = 1.0
+    op_took: float = 1.0
+
+    @property
+    def conf_salts(self) -> int:
+        return self.salts // 2
+
+    @property
+    def has_min_g2_confirmation(self) -> bool:
+        return (
+            self.conf_delta_win is not None
+            and self.conf_salts >= MIN_G2_CONF_SALTS
+        )
+
+    @property
+    def is_tested_alternative(self) -> bool:
+        return self.op_kind != "continue" and self.op_took >= 1.0 - 1e-9
 
 
 @dataclass(frozen=True)
@@ -104,29 +125,40 @@ class OpportunityWindow:
         return (self.game_id, self.map_seed, self.turn, self.seat)
 
     @property
-    def game_seat_group(self) -> tuple[str, int, int]:
-        return (self.game_id, self.map_seed, self.seat)
-
-    @property
     def game_group(self) -> tuple[str, int]:
         return (self.game_id, self.map_seed)
 
     @property
+    def continue_row(self) -> CandidateRow:
+        cont = [c for c in self.candidates if c.op_kind == "continue"]
+        if len(cont) != 1:
+            raise ValueError(
+                f"Window {self.window_key} must have exactly 1 'continue' row (found {len(cont)})"
+            )
+        return cont[0]
+
+    @property
     def alternatives(self) -> list[CandidateRow]:
-        return [c for c in self.candidates if c.op_kind != "continue"]
+        """Tested non-continue alternatives (refused operations with op_took < 1.0 excluded)."""
+        return [c for c in self.candidates if c.is_tested_alternative]
+
+    @property
+    def tested_candidates(self) -> list[CandidateRow]:
+        """The unique continue baseline plus all tested alternatives."""
+        return [self.continue_row, *self.alternatives]
 
     @property
     def has_split_salt_confirmation(self) -> bool:
         alts = self.alternatives
-        return bool(alts) and all(c.conf_delta_win is not None for c in alts)
+        return bool(alts) and all(c.has_min_g2_confirmation for c in alts)
 
 
 @dataclass(frozen=True)
 class ClusterCI:
     estimate: float
-    ci_low: float
-    ci_high: float
-    se_cluster: float
+    ci_low: float | None
+    ci_high: float | None
+    se_cluster: float | None
     n_windows: int
     n_games: int
 
@@ -135,7 +167,8 @@ def _parse_optional_float(raw: object) -> float | None:
     if raw is None:
         return None
     if isinstance(raw, (int, float)):
-        return float(raw)
+        v = float(raw)
+        return None if math.isnan(v) else v
     s = str(raw).strip()
     if not s or s.lower() in ("none", "null", "nan"):
         return None
@@ -146,10 +179,16 @@ def _row_from_mapping(
     mapping: dict[str, object], feature_names: Sequence[str]
 ) -> CandidateRow:
     feats = tuple(int(round(float(mapping[name]))) for name in feature_names)
+    op_kind = str(mapping["op_kind"]).strip().lower()
     delta_win = float(mapping["delta_win"])
     disc_raw = mapping.get("disc_delta_win")
     disc_delta = float(disc_raw) if disc_raw not in (None, "") else delta_win
     conf_delta = _parse_optional_float(mapping.get("conf_delta_win"))
+    finished_raw = mapping.get("finished_rate")
+    finished_rate = float(finished_raw) if finished_raw not in (None, "") else 1.0
+    took_raw = mapping.get("op_took")
+    default_took = 0.0 if op_kind == "continue" else 1.0
+    op_took = float(took_raw) if took_raw not in (None, "") else default_took
     return CandidateRow(
         game_id=str(mapping["game_id"]),
         map_seed=int(mapping.get("map_seed", 0)),
@@ -157,7 +196,7 @@ def _row_from_mapping(
         turn=int(mapping["turn"]),
         seat=int(mapping["seat"]),
         faction=str(mapping.get("faction", "")),
-        op_kind=str(mapping["op_kind"]).strip().lower(),
+        op_kind=op_kind,
         target_id=int(mapping.get("target_id", -1)),
         op_buy=int(mapping.get("op_buy", 0)),
         salts=int(mapping.get("salts", 1)),
@@ -169,13 +208,93 @@ def _row_from_mapping(
         conf_delta_win=conf_delta,
         t20_captured=float(mapping.get("t20_captured", 0.0)),
         t20_retained=float(mapping.get("t20_retained", 0.0)),
+        finished_rate=finished_rate,
+        op_took=op_took,
     )
 
 
+def validate_windows(
+    windows: Sequence[OpportunityWindow], *, allow_incomplete: bool = False
+) -> None:
+    """Validate every window has exact 1 continue row and (unless allowed) finished_rate == 1.0."""
+    incomplete_count = 0
+    min_finished = 1.0
+    for w in windows:
+        n_cont = sum(1 for c in w.candidates if c.op_kind == "continue")
+        if n_cont != 1:
+            raise ValueError(
+                f"Window {w.window_key} must have exactly 1 'continue' row (found {n_cont})"
+            )
+        for c in w.candidates:
+            if c.finished_rate < 1.0 - 1e-9:
+                incomplete_count += 1
+                min_finished = min(min_finished, c.finished_rate)
+    if not allow_incomplete and incomplete_count > 0:
+        raise ValueError(
+            f"Rejected {incomplete_count} incomplete row(s) with finished_rate < 1.0 "
+            f"(min={min_finished:.4f}); re-run with a higher --turn-cap or pass --allow-incomplete"
+        )
+
+
+def build_cluster_map(
+    windows: Sequence[OpportunityWindow],
+) -> dict[tuple[str, int], str]:
+    """Assign each `(game_id, map_seed)` pair its connected-component cluster ID.
+
+    Two windows belong to the same cluster if they share a `game_id` OR a `map_seed`
+    (transitively), so multiple seats of a game and multiple saves/files of the same map
+    never split across CV folds or bootstrap clusters.
+    """
+    parent: dict[tuple[str, object], tuple[str, object]] = {}
+
+    def find(node: tuple[str, object]) -> tuple[str, object]:
+        root = node
+        while parent.get(root, root) != root:
+            root = parent[root]
+        cur = node
+        while parent.get(cur, cur) != cur:
+            nxt = parent[cur]
+            parent[cur] = root
+            cur = nxt
+        return root
+
+    def union(a: tuple[str, object], b: tuple[str, object]) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            if ra < rb:
+                parent[rb] = ra
+            else:
+                parent[ra] = rb
+
+    pairs = sorted({(w.game_id, w.map_seed) for w in windows})
+    for gid, seed in pairs:
+        g_node: tuple[str, object] = ("g", gid)
+        s_node: tuple[str, object] = ("s", seed)
+        parent.setdefault(g_node, g_node)
+        parent.setdefault(s_node, s_node)
+        union(g_node, s_node)
+
+    comp_members: dict[tuple[str, object], list[tuple[str, int]]] = defaultdict(list)
+    for pair in pairs:
+        comp_members[find(("g", pair[0]))].append(pair)
+
+    cluster_map: dict[tuple[str, int], str] = {}
+    for members in comp_members.values():
+        members.sort()
+        canon_gid, canon_seed = members[0]
+        cid = f"{canon_gid}#{canon_seed}"
+        for pair in members:
+            cluster_map[pair] = cid
+    return cluster_map
+
+
 def load_dataset(
-    path: str | Path, fmt: str | None = None
+    path: str | Path,
+    fmt: str | None = None,
+    *,
+    allow_incomplete: bool = False,
 ) -> tuple[list[str], list[OpportunityWindow]]:
-    """Load CSV or JSONL counterfactual dataset and group into OpportunityWindows."""
+    """Load CSV or JSONL counterfactual dataset, validate, and group into OpportunityWindows."""
     p = Path(path)
     use_jsonl = (
         fmt == "jsonl"
@@ -223,7 +342,12 @@ def load_dataset(
     for key in sorted(grouped.keys()):
         cands = sorted(
             grouped[key],
-            key=lambda c: (0 if c.op_kind == "continue" else 1, c.op_kind, c.target_id, c.op_buy),
+            key=lambda c: (
+                0 if c.op_kind == "continue" else 1,
+                c.op_kind,
+                c.target_id,
+                c.op_buy,
+            ),
         )
         windows.append(
             OpportunityWindow(
@@ -234,41 +358,46 @@ def load_dataset(
                 candidates=tuple(cands),
             )
         )
+
+    validate_windows(windows, allow_incomplete=allow_incomplete)
     return feature_names, windows
 
 
 def make_grouped_folds(
     windows: Sequence[OpportunityWindow],
     n_folds: int = 5,
-    group_by: str = "game_seat",
+    *,
+    allow_incomplete: bool = False,
 ) -> list[tuple[list[OpportunityWindow], list[OpportunityWindow]]]:
-    """Create deterministic leak-free CV folds strictly grouped by group_by.
+    """Create deterministic leak-free CV folds grouped strictly by connected `(game_id, map_seed)` clusters.
 
-    - `game_seat` (default): strictly grouped by `(game_id, map_seed, seat)`.
-    - `game`: strictly grouped by `(game_id, map_seed)` (stronger cross-seat isolation).
+    Never splits seats from the same game or two saves/files sharing a `map_seed` across train/val.
     """
-    if group_by not in ("game_seat", "game"):
-        raise ValueError(f"Unknown group_by={group_by!r}; expected 'game_seat' or 'game'")
-
-    def key_fn(w: OpportunityWindow) -> tuple:
-        return w.game_seat_group if group_by == "game_seat" else w.game_group
-
-    groups = sorted({key_fn(w) for w in windows})
-    k = min(max(n_folds, 2), len(groups))
+    validate_windows(windows, allow_incomplete=allow_incomplete)
+    cluster_map = build_cluster_map(windows)
+    clusters = sorted(set(cluster_map.values()))
+    k = min(max(n_folds, 2), len(clusters))
     if k < 2:
         raise ValueError(
-            f"Need at least 2 distinct {group_by} groups for leak-free CV (found {len(groups)})"
+            f"Need at least 2 distinct connected (game_id, map_seed) clusters for leak-free CV "
+            f"(found {len(clusters)})"
         )
 
-    group_to_fold = {g: idx % k for idx, g in enumerate(groups)}
+    cluster_to_fold = {cid: idx % k for idx, cid in enumerate(clusters)}
     folds: list[tuple[list[OpportunityWindow], list[OpportunityWindow]]] = []
     for fold in range(k):
-        train = [w for w in windows if group_to_fold[key_fn(w)] != fold]
-        val = [w for w in windows if group_to_fold[key_fn(w)] == fold]
-        # Hard anti-leakage assertion.
-        train_keys = {key_fn(w) for w in train}
-        val_keys = {key_fn(w) for w in val}
-        assert train_keys.isdisjoint(val_keys), "Leakage detected between train and val folds!"
+        train = [w for w in windows if cluster_to_fold[cluster_map[w.game_group]] != fold]
+        val = [w for w in windows if cluster_to_fold[cluster_map[w.game_group]] == fold]
+        # Hard anti-leakage assertions on clusters, game_ids, and map_seeds.
+        assert {cluster_map[w.game_group] for w in train}.isdisjoint(
+            {cluster_map[w.game_group] for w in val}
+        ), "Cluster leakage detected between train and val folds!"
+        assert {w.game_id for w in train}.isdisjoint(
+            {w.game_id for w in val}
+        ), "game_id leakage detected between train and val folds!"
+        assert {w.map_seed for w in train}.isdisjoint(
+            {w.map_seed for w in val}
+        ), "map_seed leakage detected between train and val folds!"
         folds.append((train, val))
     return folds
 
@@ -278,36 +407,39 @@ def cluster_ci_95(
     n_boot: int = 2000,
     seed: int = 42,
 ) -> ClusterCI:
-    """Compute mean estimate, analytical cluster-robust SE, and 95% cluster-bootstrap CI by game_id."""
+    """Compute mean estimate, cluster-robust SE, and 95% cluster-bootstrap CI by cluster ID.
+
+    With fewer than 2 clusters, CI bounds and SE are reported as `None` (unavailable) rather
+    than returning degenerate zero-width intervals.
+    """
     n_win = len(observations)
     if n_win == 0:
-        return ClusterCI(0.0, 0.0, 0.0, 0.0, 0, 0)
+        return ClusterCI(0.0, None, None, None, 0, 0)
 
-    by_game: dict[str, list[float]] = defaultdict(list)
-    for gid, val in observations:
-        by_game[gid].append(float(val))
-    game_ids = sorted(by_game.keys())
-    g_count = len(game_ids)
+    by_cluster: dict[str, list[float]] = defaultdict(list)
+    for cid, val in observations:
+        by_cluster[cid].append(float(val))
+    cluster_ids = sorted(by_cluster.keys())
+    g_count = len(cluster_ids)
     estimate = sum(val for _, val in observations) / n_win
 
+    if g_count < 2:
+        return ClusterCI(estimate, None, None, None, n_win, g_count)
+
     # Analytical cluster-robust SE for ratio estimator sum(y) / sum(n_g).
-    if g_count > 1:
-        n_bar = n_win / g_count
-        sq_sum = 0.0
-        for gid in game_ids:
-            vals = by_game[gid]
-            resid = sum(vals) - estimate * len(vals)
-            sq_sum += resid * resid
-        var_est = (g_count / (g_count - 1)) * sq_sum / ((g_count * n_bar) ** 2)
-        se_cluster = math.sqrt(max(var_est, 0.0))
-    else:
-        se_cluster = 0.0
+    n_bar = n_win / g_count
+    sq_sum = 0.0
+    for cid in cluster_ids:
+        vals = by_cluster[cid]
+        resid = sum(vals) - estimate * len(vals)
+        sq_sum += resid * resid
+    var_est = (g_count / (g_count - 1)) * sq_sum / ((g_count * n_bar) ** 2)
+    se_cluster = math.sqrt(max(var_est, 0.0))
 
-    # Deterministic seeded cluster bootstrap over games.
-    if g_count <= 1 or n_boot <= 0:
-        return ClusterCI(estimate, estimate, estimate, se_cluster, n_win, g_count)
+    if n_boot <= 0:
+        return ClusterCI(estimate, None, None, se_cluster, n_win, g_count)
 
-    cluster_sums = [(sum(by_game[gid]), len(by_game[gid])) for gid in game_ids]
+    cluster_sums = [(sum(by_cluster[cid]), len(by_cluster[cid])) for cid in cluster_ids]
     rng = random.Random(seed)
     boot_means: list[float] = []
     for _ in range(n_boot):
@@ -336,7 +468,7 @@ def _filter_alternatives(
 ) -> list[CandidateRow]:
     if op_kind_filter is None:
         return window.alternatives
-    return [c for c in window.candidates if c.op_kind == op_kind_filter]
+    return [c for c in window.alternatives if c.op_kind == op_kind_filter]
 
 
 def compute_g2_opportunity_ceiling(
@@ -344,19 +476,29 @@ def compute_g2_opportunity_ceiling(
     threshold: float = G2_DELTA_THRESHOLD,
     op_kind_filter: str | None = None,
     n_boot: int = 2000,
+    *,
+    allow_incomplete: bool = False,
 ) -> dict[str, object]:
-    """Compute exact G2 Opportunity Ceiling metrics (split-salt confirmed & naive oracle).
+    """Compute unbiased G2 Opportunity Ceiling metrics (split-salt confirmed & naive oracle).
 
-    For each prespecified opportunity window containing at least one eligible alternative:
-    - Split-salt independent confirmation (when `conf_delta_win` is available):
+    For each prespecified opportunity window containing at least one tested alternative:
+    - Split-salt independent confirmation (requires >= 2 confirmation salts, i.e. salts >= 4):
         1. Select `best = argmax_{op} disc_delta_win` on discovery salts.
-        2. Confirmed G2 hit = 1 iff `best.disc_delta_win >= threshold` AND `best.conf_delta_win >= threshold`.
-        3. Unbiased confirmed lift = `best.conf_delta_win` if `best.disc_delta_win > 0` else `0.0`.
-    - Naive in-sample oracle (for comparison only — subject to selection bias):
+        2. Positive hit = 1 iff `best.disc_delta_win >= threshold` AND `best.conf_delta_win >= threshold`.
+        3. Mirrored hit = 1 iff `best.disc_delta_win >= threshold` AND `best.conf_delta_win <= -threshold`.
+        4. Unbiased G2 hit = `pos_hit - neg_hit` (centers at exactly 0% under pure noise).
+        5. Unbiased confirmed lift = `best.conf_delta_win` if `best.disc_delta_win > 0` else `0.0`.
+        6. `g2_go_met` requires valid CI (`ci_low is not None`) AND `ci_low >= G2_GO_WINDOW_FRACTION`.
+    - Naive in-sample oracle (for comparison only — subject to winner's-curse selection bias):
         1. Naive hit = 1 iff `max_{op} delta_win >= threshold`.
         2. Naive oracle lift = `max(0.0, max_{op} delta_win)`.
     """
-    confirmed_hits: list[tuple[str, float]] = []
+    validate_windows(windows, allow_incomplete=allow_incomplete)
+    cluster_map = build_cluster_map(windows)
+
+    unbiased_hits: list[tuple[str, float]] = []
+    raw_hits: list[tuple[str, float]] = []
+    mirrored_hits: list[tuple[str, float]] = []
     confirmed_lifts: list[tuple[str, float]] = []
     naive_hits: list[tuple[str, float]] = []
     naive_lifts: list[tuple[str, float]] = []
@@ -365,17 +507,21 @@ def compute_g2_opportunity_ceiling(
         alts = _filter_alternatives(w, op_kind_filter)
         if not alts:
             continue
+        cid = cluster_map[w.game_group]
 
-        best_overall = max(alts, key=lambda c: (c.delta_win, c.op_kind, -c.target_id))
-        naive_hits.append((w.game_id, 1.0 if best_overall.delta_win >= threshold else 0.0))
-        naive_lifts.append((w.game_id, max(0.0, best_overall.delta_win)))
+        best_overall = max(
+            alts, key=lambda c: (c.delta_win, c.op_kind, -c.target_id, -c.op_buy)
+        )
+        naive_hits.append((cid, 1.0 if best_overall.delta_win >= threshold else 0.0))
+        naive_lifts.append((cid, max(0.0, best_overall.delta_win)))
 
-        if all(c.conf_delta_win is not None for c in alts):
+        if all(c.has_min_g2_confirmation for c in alts):
             best_disc = max(
-                alts, key=lambda c: (c.disc_delta_win, c.op_kind, -c.target_id)
+                alts,
+                key=lambda c: (c.disc_delta_win, c.op_kind, -c.target_id, -c.op_buy),
             )
             assert best_disc.conf_delta_win is not None
-            hit = (
+            pos_hit = (
                 1.0
                 if (
                     best_disc.disc_delta_win >= threshold
@@ -383,28 +529,42 @@ def compute_g2_opportunity_ceiling(
                 )
                 else 0.0
             )
+            neg_hit = (
+                1.0
+                if (
+                    best_disc.disc_delta_win >= threshold
+                    and best_disc.conf_delta_win <= -threshold
+                )
+                else 0.0
+            )
             lift = best_disc.conf_delta_win if best_disc.disc_delta_win > 0.0 else 0.0
-            confirmed_hits.append((w.game_id, hit))
-            confirmed_lifts.append((w.game_id, lift))
+            unbiased_hits.append((cid, pos_hit - neg_hit))
+            raw_hits.append((cid, pos_hit))
+            mirrored_hits.append((cid, neg_hit))
+            confirmed_lifts.append((cid, lift))
 
-    conf_hit_ci = cluster_ci_95(confirmed_hits, n_boot=n_boot)
+    conf_hit_ci = cluster_ci_95(unbiased_hits, n_boot=n_boot)
+    raw_hit_ci = cluster_ci_95(raw_hits, n_boot=n_boot)
+    mirrored_hit_ci = cluster_ci_95(mirrored_hits, n_boot=n_boot)
     conf_lift_ci = cluster_ci_95(confirmed_lifts, n_boot=n_boot)
     naive_hit_ci = cluster_ci_95(naive_hits, n_boot=n_boot)
     naive_lift_ci = cluster_ci_95(naive_lifts, n_boot=n_boot)
 
+    g2_go_met: bool | None = None
+    if unbiased_hits and conf_hit_ci.ci_low is not None:
+        g2_go_met = conf_hit_ci.ci_low >= G2_GO_WINDOW_FRACTION
+
     return {
         "op_kind_filter": op_kind_filter or "all",
         "threshold": threshold,
-        "has_split_salt_confirmation": bool(confirmed_hits),
+        "has_split_salt_confirmation": bool(unbiased_hits),
         "confirmed_hit_rate": conf_hit_ci,
+        "raw_confirmed_hit_rate": raw_hit_ci,
+        "mirrored_hit_rate": mirrored_hit_ci,
         "confirmed_lift": conf_lift_ci,
         "naive_hit_rate": naive_hit_ci,
         "naive_lift": naive_lift_ci,
-        "g2_go_met": (
-            conf_hit_ci.estimate >= G2_GO_WINDOW_FRACTION
-            if confirmed_hits
-            else None
-        ),
+        "g2_go_met": g2_go_met,
     }
 
 
@@ -442,10 +602,10 @@ def solve_linear(a: list[list[float]], b: list[float]) -> list[float]:
 def extract_pairwise_examples(
     windows: Sequence[OpportunityWindow], min_gap: float = 1e-6
 ) -> list[tuple[list[float], float]]:
-    """Build weighted within-window pairwise comparisons (x_better - x_worse, gap)."""
+    """Build weighted within-window pairwise comparisons (x_better - x_worse, gap) over tested ops."""
     pairs: list[tuple[list[float], float]] = []
     for w in windows:
-        cands = w.candidates
+        cands = w.tested_candidates
         n = len(cands)
         for i in range(n):
             for j in range(i + 1, n):
@@ -499,7 +659,6 @@ def fit_pairwise_ranker(
         for dx, weight in pairs:
             z = sum(w[k] * dx[k] for k in range(n_features))
             p = sigmoid(z)
-            # d/dw [weight * log(1 + exp(-z))] = -weight * (1 - p) * dx
             g_scale = -weight * (1.0 - p)
             h_scale = weight * max(p * (1.0 - p), 1e-6)
             for k in range(n_features):
@@ -517,13 +676,11 @@ def fit_pairwise_ranker(
                         if j != k:
                             hess[j][k] += v
 
-        # Newton step solves H * step = -grad
         step = solve_linear(hess, [-g for g in grad])
         max_step = max((abs(s) for s in step), default=0.0)
         if max_step < 1e-7:
             break
 
-        # Backtracking line search for guaranteed monotone descent.
         cur_obj = objective(w)
         alpha = 1.0 if max_step <= 3.0 else 3.0 / max_step
         accepted = False
@@ -545,23 +702,29 @@ def quantize_weights(weights: Sequence[float], scale: int = WEIGHT_SCALE) -> lis
     return [int(round(v * scale)) for v in weights]
 
 
+def rust_div_i64(num: int, den: int) -> int:
+    """Exact Rust `i64` integer division truncating toward zero (no float precision loss)."""
+    if den == 0:
+        raise ZeroDivisionError("division by zero")
+    q = abs(num) // abs(den)
+    return -q if (num < 0) ^ (den < 0) else q
+
+
 def score_candidate_i32(features: Sequence[int], weights_i32: Sequence[int]) -> int:
-    """Exact deterministic fixed-point integer dot product matching Rust `Candidate.terms`."""
-    total = 0
+    """Exact deterministic i64 sum-then-divide dot product matching Rust `value_fn.rs:304-310`."""
+    acc = 0
     for f, w in zip(features, weights_i32):
-        # Match Rust integer truncation toward zero `(w as i64 * f as i64) / 1000`.
-        prod = w * f
-        total += int(prod / FEAT_SCALE)
-    return total
+        acc += int(w) * int(f)
+    return rust_div_i64(acc, FEAT_SCALE)
 
 
 def select_candidate_i32(
     window: OpportunityWindow, weights_i32: Sequence[int]
 ) -> CandidateRow:
-    """Select the highest-scoring candidate in a window (ties prefer incumbent `continue`)."""
-    best = window.candidates[0]
+    """Select the highest-scoring tested candidate in a window (ties prefer incumbent `continue`)."""
+    best = window.continue_row
     best_score = score_candidate_i32(best.features, weights_i32)
-    for c in window.candidates[1:]:
+    for c in window.alternatives:
         s = score_candidate_i32(c.features, weights_i32)
         if s > best_score:
             best = c
@@ -569,12 +732,12 @@ def select_candidate_i32(
     return best
 
 
-def evaluate_ranker_on_windows(
-    windows: Sequence[OpportunityWindow],
-    weights_i32: Sequence[int],
+def _evaluate_window_predictions(
+    window_weights: Sequence[tuple[OpportunityWindow, Sequence[int]]],
+    cluster_map: dict[tuple[str, int], str],
     n_boot: int = 2000,
 ) -> dict[str, object]:
-    """Evaluate quantized i32 ranker on a set of windows (pairwise acc, WR lift, regret)."""
+    """Shared evaluation loop for both in-sample and out-of-fold quantized i32 predictions."""
     correct_pairs = 0.0
     total_pairs = 0
     weighted_correct = 0.0
@@ -582,10 +745,11 @@ def evaluate_ranker_on_windows(
 
     lift_obs: list[tuple[str, float]] = []
     oracle_regret_obs: list[tuple[str, float]] = []
-    oof_confirmed_hits: list[tuple[str, float]] = []
+    oof_g2_hits: list[tuple[str, float]] = []
 
-    for w in windows:
-        cands = w.candidates
+    for w, weights_i32 in window_weights:
+        cid = cluster_map[w.game_group]
+        cands = w.tested_candidates
         scores = [score_candidate_i32(c.features, weights_i32) for c in cands]
 
         for i in range(len(cands)):
@@ -606,11 +770,11 @@ def evaluate_ranker_on_windows(
 
         chosen = select_candidate_i32(w, weights_i32)
         oracle_best = max(c.delta_win for c in cands)
-        lift_obs.append((w.game_id, chosen.delta_win))
-        oracle_regret_obs.append((w.game_id, oracle_best - chosen.delta_win))
-        oof_confirmed_hits.append(
+        lift_obs.append((cid, chosen.delta_win))
+        oracle_regret_obs.append((cid, oracle_best - chosen.delta_win))
+        oof_g2_hits.append(
             (
-                w.game_id,
+                cid,
                 1.0
                 if (chosen.op_kind != "continue" and chosen.delta_win >= G2_DELTA_THRESHOLD)
                 else 0.0,
@@ -623,9 +787,32 @@ def evaluate_ranker_on_windows(
             weighted_correct / total_weight if total_weight > 0 else 0.0
         ),
         "n_pairs": total_pairs,
-        "expected_wr_lift": cluster_ci_95(lift_obs, n_boot=n_boot),
+        "wr_lift": cluster_ci_95(lift_obs, n_boot=n_boot),
         "oracle_regret": cluster_ci_95(oracle_regret_obs, n_boot=n_boot),
-        "oof_ranker_g2_hit_rate": cluster_ci_95(oof_confirmed_hits, n_boot=n_boot),
+        "oof_ranker_g2_hit_rate": cluster_ci_95(oof_g2_hits, n_boot=n_boot),
+    }
+
+
+def evaluate_ranker_on_windows(
+    windows: Sequence[OpportunityWindow],
+    weights_i32: Sequence[int],
+    n_boot: int = 2000,
+    *,
+    allow_incomplete: bool = False,
+) -> dict[str, object]:
+    """Evaluate quantized i32 ranker on a set of windows (pairwise acc, WR lift, regret)."""
+    validate_windows(windows, allow_incomplete=allow_incomplete)
+    cluster_map = build_cluster_map(windows)
+    metrics = _evaluate_window_predictions(
+        [(w, weights_i32) for w in windows], cluster_map, n_boot=n_boot
+    )
+    return {
+        "pairwise_accuracy": metrics["pairwise_accuracy"],
+        "weighted_pairwise_accuracy": metrics["weighted_pairwise_accuracy"],
+        "n_pairs": metrics["n_pairs"],
+        "expected_wr_lift": metrics["wr_lift"],
+        "oracle_regret": metrics["oracle_regret"],
+        "oof_ranker_g2_hit_rate": metrics["oof_ranker_g2_hit_rate"],
     }
 
 
@@ -633,68 +820,34 @@ def cross_validate_ranker(
     windows: Sequence[OpportunityWindow],
     n_features: int,
     n_folds: int = 5,
-    group_by: str = "game_seat",
     l2: float = 10.0,
     n_boot: int = 2000,
+    *,
+    allow_incomplete: bool = False,
 ) -> dict[str, object]:
-    """Run leak-free grouped CV and evaluate exact i32 quantized predictions out-of-fold."""
-    folds = make_grouped_folds(windows, n_folds=n_folds, group_by=group_by)
-
-    correct_pairs = 0.0
-    total_pairs = 0
-    weighted_correct = 0.0
-    total_weight = 0.0
-    lift_obs: list[tuple[str, float]] = []
-    oracle_regret_obs: list[tuple[str, float]] = []
-    oof_g2_hits: list[tuple[str, float]] = []
-
+    """Run leak-free connected-cluster CV and evaluate exact i32 quantized predictions out-of-fold."""
+    folds = make_grouped_folds(
+        windows, n_folds=n_folds, allow_incomplete=allow_incomplete
+    )
+    cluster_map = build_cluster_map(windows)
+    oof_predictions: list[tuple[OpportunityWindow, list[int]]] = []
     for train_w, val_w in folds:
         w_float = fit_pairwise_ranker(train_w, n_features=n_features, l2=l2)
         w_i32 = quantize_weights(w_float)
         for w in val_w:
-            cands = w.candidates
-            scores = [score_candidate_i32(c.features, w_i32) for c in cands]
-            for i in range(len(cands)):
-                for j in range(i + 1, len(cands)):
-                    dy = cands[i].delta_win - cands[j].delta_win
-                    if abs(dy) <= 1e-9:
-                        continue
-                    total_pairs += 1
-                    w_pair = abs(dy)
-                    total_weight += w_pair
-                    ds = scores[i] - scores[j]
-                    if (dy > 0 and ds > 0) or (dy < 0 and ds < 0):
-                        correct_pairs += 1.0
-                        weighted_correct += w_pair
-                    elif ds == 0:
-                        correct_pairs += 0.5
-                        weighted_correct += 0.5 * w_pair
+            oof_predictions.append((w, w_i32))
 
-            chosen = select_candidate_i32(w, w_i32)
-            oracle_best = max(c.delta_win for c in cands)
-            lift_obs.append((w.game_id, chosen.delta_win))
-            oracle_regret_obs.append((w.game_id, oracle_best - chosen.delta_win))
-            oof_g2_hits.append(
-                (
-                    w.game_id,
-                    1.0
-                    if (chosen.op_kind != "continue" and chosen.delta_win >= G2_DELTA_THRESHOLD)
-                    else 0.0,
-                )
-            )
-
+    metrics = _evaluate_window_predictions(oof_predictions, cluster_map, n_boot=n_boot)
     return {
         "n_folds": len(folds),
-        "group_by": group_by,
+        "group_by": "connected_game_seed",
         "l2": l2,
-        "pairwise_accuracy": correct_pairs / total_pairs if total_pairs > 0 else 0.0,
-        "weighted_pairwise_accuracy": (
-            weighted_correct / total_weight if total_weight > 0 else 0.0
-        ),
-        "n_pairs": total_pairs,
-        "held_out_wr_lift": cluster_ci_95(lift_obs, n_boot=n_boot),
-        "held_out_oracle_regret": cluster_ci_95(oracle_regret_obs, n_boot=n_boot),
-        "oof_ranker_g2_hit_rate": cluster_ci_95(oof_g2_hits, n_boot=n_boot),
+        "pairwise_accuracy": metrics["pairwise_accuracy"],
+        "weighted_pairwise_accuracy": metrics["weighted_pairwise_accuracy"],
+        "n_pairs": metrics["n_pairs"],
+        "held_out_wr_lift": metrics["wr_lift"],
+        "held_out_oracle_regret": metrics["oracle_regret"],
+        "oof_ranker_g2_hit_rate": metrics["oof_ranker_g2_hit_rate"],
     }
 
 
@@ -713,10 +866,16 @@ def format_rust_weights(
 
 def _fmt_ci_pct(ci: ClusterCI, signed: bool = False) -> str:
     fmt = "{:+.2f}%" if signed else "{:.2f}%"
+    if ci.ci_low is None or ci.ci_high is None:
+        return (
+            f"{fmt.format(ci.estimate * 100.0)} "
+            f"[95% cluster CI: unavailable] "
+            f"(n={ci.n_windows} windows, {ci.n_games} clusters)"
+        )
     return (
         f"{fmt.format(ci.estimate * 100.0)} "
-        f"[95% game-cluster CI: {fmt.format(ci.ci_low * 100.0)}, {fmt.format(ci.ci_high * 100.0)}] "
-        f"(n={ci.n_windows} windows, {ci.n_games} games)"
+        f"[95% cluster CI: {fmt.format(ci.ci_low * 100.0)}, {fmt.format(ci.ci_high * 100.0)}] "
+        f"(n={ci.n_windows} windows, {ci.n_games} clusters)"
     )
 
 
@@ -731,63 +890,97 @@ def _ci_to_dict(ci: ClusterCI) -> dict[str, object]:
     }
 
 
+def _combine_g2_go_flags(flags: Sequence[bool | None]) -> bool | None:
+    if any(f is False for f in flags):
+        return False
+    if all(f is True for f in flags):
+        return True
+    return None
+
+
 def analyze_dataset(
     feature_names: Sequence[str],
     windows: Sequence[OpportunityWindow],
     *,
     n_folds: int = 5,
-    group_by: str = "game_seat",
     l2: float = 10.0,
     threshold: float = G2_DELTA_THRESHOLD,
     n_boot: int = 2000,
+    allow_incomplete: bool = False,
 ) -> dict[str, object]:
-    """Run full G2 Opportunity Ceiling + leak-free G3 Additive Ranker analysis."""
+    """Run full unbiased G2 Opportunity Ceiling + leak-free G3 Additive Ranker analysis."""
+    validate_windows(windows, allow_incomplete=allow_incomplete)
+    cluster_map = build_cluster_map(windows)
+    n_clusters = len(set(cluster_map.values()))
+
     g2_all = compute_g2_opportunity_ceiling(
-        windows, threshold=threshold, op_kind_filter=None, n_boot=n_boot
+        windows,
+        threshold=threshold,
+        op_kind_filter=None,
+        n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
     )
     g2_strike = compute_g2_opportunity_ceiling(
-        windows, threshold=threshold, op_kind_filter="strike", n_boot=n_boot
+        windows,
+        threshold=threshold,
+        op_kind_filter="strike",
+        n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
     )
     g2_defend = compute_g2_opportunity_ceiling(
-        windows, threshold=threshold, op_kind_filter="defend", n_boot=n_boot
+        windows,
+        threshold=threshold,
+        op_kind_filter="defend",
+        n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
     )
     g2_expand = compute_g2_opportunity_ceiling(
-        windows, threshold=threshold, op_kind_filter="expand", n_boot=n_boot
+        windows,
+        threshold=threshold,
+        op_kind_filter="expand",
+        n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
+    )
+
+    # Gate overall G2 GO on the CI lower bound for ALL, STRIKE, and DEFEND separately.
+    g2_go_met = _combine_g2_go_flags(
+        (
+            g2_all["g2_go_met"],  # type: ignore[arg-type]
+            g2_strike["g2_go_met"],  # type: ignore[arg-type]
+            g2_defend["g2_go_met"],  # type: ignore[arg-type]
+        )
     )
 
     cv = cross_validate_ranker(
         windows,
         n_features=len(feature_names),
         n_folds=n_folds,
-        group_by=group_by,
         l2=l2,
         n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
     )
 
     full_w_float = fit_pairwise_ranker(windows, n_features=len(feature_names), l2=l2)
     full_w_i32 = quantize_weights(full_w_float)
-    full_eval = evaluate_ranker_on_windows(windows, full_w_i32, n_boot=n_boot)
+    full_eval = evaluate_ranker_on_windows(
+        windows, full_w_i32, n_boot=n_boot, allow_incomplete=allow_incomplete
+    )
 
     held_out_lift: ClusterCI = cv["held_out_wr_lift"]  # type: ignore[assignment]
-    held_out_oracle_regret: ClusterCI = cv["held_out_oracle_regret"]  # type: ignore[assignment]
     confirmed_lift_ci: ClusterCI = g2_all["confirmed_lift"]  # type: ignore[assignment]
 
     confirmed_regret: float | None = None
+    neural_warranted: bool | None = None
     if g2_all["has_split_salt_confirmation"]:
         confirmed_regret = max(0.0, confirmed_lift_ci.estimate - held_out_lift.estimate)
-
-    neural_signal_gap = (
-        confirmed_regret
-        if confirmed_regret is not None
-        else held_out_oracle_regret.estimate
-    )
-    neural_warranted = neural_signal_gap >= NEURAL_REGRET_THRESHOLD
+        neural_warranted = confirmed_regret >= NEURAL_REGRET_THRESHOLD
 
     return {
         "n_windows": len(windows),
-        "n_games": len({w.game_id for w in windows}),
-        "n_game_seat_groups": len({w.game_seat_group for w in windows}),
+        "n_games": n_clusters,
+        "n_clusters": n_clusters,
         "feature_names": list(feature_names),
+        "g2_go_met": g2_go_met,
         "g2": {
             "all": g2_all,
             "strike": g2_strike,
@@ -820,7 +1013,7 @@ def _serialize_report(report: dict[str, object]) -> dict[str, object]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Analyze G2 Opportunity Ceiling and fit readable additive i32 op ranker."
+        description="Analyze unbiased G2 Opportunity Ceiling and fit readable additive i32 op ranker."
     )
     ap.add_argument("input_path", help="Counterfactual CSV or JSONL from op_opportunity_bench")
     ap.add_argument(
@@ -829,13 +1022,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Input format (auto-detected from extension if omitted)",
     )
-    ap.add_argument(
-        "--group-by",
-        choices=("game_seat", "game"),
-        default="game_seat",
-        help="Leak-free CV grouping key: game_seat=(game_id,map_seed,seat) or game=(game_id,map_seed)",
-    )
-    ap.add_argument("--folds", type=int, default=5, help="Number of grouped CV folds")
+    ap.add_argument("--folds", type=int, default=5, help="Number of connected-cluster CV folds")
     ap.add_argument("--l2", type=float, default=10.0, help="L2 regularization strength")
     ap.add_argument(
         "--g2-threshold",
@@ -847,7 +1034,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--boot",
         type=int,
         default=2000,
-        help="Cluster bootstrap resamples for 95%% CIs (by game_id)",
+        help="Cluster bootstrap resamples for 95%% CIs (by connected (game_id, map_seed) cluster)",
+    )
+    ap.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help="Allow rows with finished_rate < 1.0 (rejected by default to avoid turn-cap loss bias)",
     )
     ap.add_argument(
         "--json-out",
@@ -856,7 +1048,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    feature_names, windows = load_dataset(args.input_path, fmt=args.format)
+    feature_names, windows = load_dataset(
+        args.input_path, fmt=args.format, allow_incomplete=args.allow_incomplete
+    )
     if not windows:
         print("No opportunity windows loaded!", file=sys.stderr)
         return 1
@@ -865,18 +1059,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         feature_names,
         windows,
         n_folds=args.folds,
-        group_by=args.group_by,
         l2=args.l2,
         threshold=args.g2_threshold,
         n_boot=args.boot,
+        allow_incomplete=args.allow_incomplete,
     )
 
     print(
         f"Loaded {report['n_windows']} opportunity windows across "
-        f"{report['n_games']} games ({report['n_game_seat_groups']} (game,seed,seat) groups)"
+        f"{report['n_clusters']} connected (game_id, map_seed) clusters"
     )
 
-    print("\n=== G2 Opportunity Ceiling (Threshold >= +{:.0f} pp terminal WR) ===".format(args.g2_threshold * 100.0))
+    print(
+        "\n=== G2 Opportunity Ceiling (Unbiased pos-neg, Threshold >= +{:.0f} pp, >= {} conf salts) ===".format(
+            args.g2_threshold * 100.0, MIN_G2_CONF_SALTS
+        )
+    )
     g2_map: dict[str, dict[str, object]] = report["g2"]  # type: ignore[assignment]
     for label, key in (
         ("All Ops", "all"),
@@ -887,10 +1085,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         g2 = g2_map[key]
         if g2["has_split_salt_confirmation"]:
             print(
-                f"  {label:<17} Confirmed G2 Hit Rate : {_fmt_ci_pct(g2['confirmed_hit_rate'])}"  # type: ignore[arg-type]
+                f"  {label:<17} Unbiased G2 Hit Rate  : {_fmt_ci_pct(g2['confirmed_hit_rate'], signed=True)}"  # type: ignore[arg-type]
             )
             print(
                 f"  {'':<17} Confirmed Mean Lift   : {_fmt_ci_pct(g2['confirmed_lift'], signed=True)}"  # type: ignore[arg-type]
+            )
+            print(
+                f"  {'':<17} G2 Gate (CI_lo>=30%)  : {g2['g2_go_met']}"
             )
         print(
             f"  {label:<17} Naive Oracle Hit Rate : {_fmt_ci_pct(g2['naive_hit_rate'])}"  # type: ignore[arg-type]
@@ -898,6 +1099,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"  {'':<17} Naive Oracle Lift     : {_fmt_ci_pct(g2['naive_lift'], signed=True)}"  # type: ignore[arg-type]
         )
+    print(f"  Overall G2 GO (all & strike & defend CI_lo >= 30%): {report['g2_go_met']}")
 
     cv: dict[str, object] = report["cv"]  # type: ignore[assignment]
     print(
@@ -920,9 +1122,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"  Remaining Confirmed Regret  : {report['remaining_confirmed_regret'] * 100.0:.2f} pp"
         )
-    print(
-        f"  Neural Challenger Warranted : {'YES (>= +3 pp regret headroom)' if report['neural_challenger_warranted'] else 'NO (< +3 pp regret headroom)'}"
+    neural = report["neural_challenger_warranted"]
+    neural_str = (
+        "UNAVAILABLE (requires >= 2 confirmation salts / >= 4 total salts)"
+        if neural is None
+        else (
+            "YES (>= +3 pp confirmed regret headroom)"
+            if neural
+            else "NO (< +3 pp confirmed regret headroom)"
+        )
     )
+    print(f"  Neural Challenger Warranted : {neural_str}")
 
     full_fit: dict[str, object] = report["full_fit"]  # type: ignore[assignment]
     weights_i32: list[int] = full_fit["weights_i32"]  # type: ignore[assignment]

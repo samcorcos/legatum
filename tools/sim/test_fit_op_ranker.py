@@ -7,12 +7,11 @@ import csv
 import io
 import json
 import random
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-
-import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fit_op_ranker as fpr  # noqa: E402
@@ -31,9 +30,12 @@ def _make_row(
     cand_won: float,
     disc_delta_win: float | None = None,
     conf_delta_win: float | None = None,
-    salts: int = 2,
+    salts: int = 4,
+    finished_rate: float = 1.0,
+    op_took: float | None = None,
 ) -> fpr.CandidateRow:
     delta = cand_won - incumbent_won
+    took = (0.0 if op_kind == "continue" else 1.0) if op_took is None else op_took
     return fpr.CandidateRow(
         game_id=game_id,
         map_seed=map_seed,
@@ -53,6 +55,8 @@ def _make_row(
         conf_delta_win=conf_delta_win,
         t20_captured=0.0,
         t20_retained=0.0,
+        finished_rate=finished_rate,
+        op_took=took,
     )
 
 
@@ -74,8 +78,10 @@ def _write_csv(path: Path, feature_names: list[str], windows: list[fpr.Opportuni
         "delta_win",
         "disc_delta_win",
         "conf_delta_win",
+        "finished_rate",
         "t20_captured",
         "t20_retained",
+        "op_took",
     ]
     with path.open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
@@ -100,13 +106,17 @@ def _write_csv(path: Path, feature_names: list[str], windows: list[fpr.Opportuni
                         f"{c.delta_win:.6f}",
                         f"{c.disc_delta_win:.6f}",
                         "" if c.conf_delta_win is None else f"{c.conf_delta_win:.6f}",
+                        f"{c.finished_rate:.6f}",
                         f"{c.t20_captured:.6f}",
                         f"{c.t20_retained:.6f}",
+                        f"{c.op_took:.6f}",
                     ]
                 )
 
 
-def _write_jsonl(path: Path, feature_names: list[str], windows: list[fpr.OpportunityWindow]) -> None:
+def _write_jsonl(
+    path: Path, feature_names: list[str], windows: list[fpr.OpportunityWindow]
+) -> None:
     with path.open("w", encoding="utf-8") as fh:
         for win in windows:
             for c in win.candidates:
@@ -126,8 +136,10 @@ def _write_jsonl(path: Path, feature_names: list[str], windows: list[fpr.Opportu
                     "delta_win": c.delta_win,
                     "disc_delta_win": c.disc_delta_win,
                     "conf_delta_win": c.conf_delta_win,
+                    "finished_rate": c.finished_rate,
                     "t20_captured": c.t20_captured,
                     "t20_retained": c.t20_retained,
+                    "op_took": c.op_took,
                 }
                 for name, val in zip(feature_names, c.features):
                     obj[name] = val
@@ -135,14 +147,23 @@ def _write_jsonl(path: Path, feature_names: list[str], windows: list[fpr.Opportu
 
 
 class TestFitOpRanker(unittest.TestCase):
-    def test_grouped_folds_strictly_leak_free(self) -> None:
+    def test_connected_component_folds_and_clusters_never_split_game_or_seed(self) -> None:
+        # Two different files (save_a, save_b) share map_seed=1000, and each game has 2 seats
+        # across 3 turns. Connected components must keep both files and all seats together.
         windows: list[fpr.OpportunityWindow] = []
-        for g in range(6):
+        specs = [
+            ("save_a", 1000),
+            ("save_b", 1000),
+            ("g1", 1001),
+            ("g2", 1002),
+            ("g3", 1003),
+        ]
+        for gid, seed in specs:
             for seat in (0, 1):
                 for turn in (20, 40, 60):
                     r0 = _make_row(
-                        game_id=f"g{g}",
-                        map_seed=1000 + g,
+                        game_id=gid,
+                        map_seed=seed,
                         turn=turn,
                         seat=seat,
                         op_kind="continue",
@@ -152,8 +173,8 @@ class TestFitOpRanker(unittest.TestCase):
                         cand_won=0.2,
                     )
                     r1 = _make_row(
-                        game_id=f"g{g}",
-                        map_seed=1000 + g,
+                        game_id=gid,
+                        map_seed=seed,
                         turn=turn,
                         seat=seat,
                         op_kind="strike",
@@ -162,35 +183,112 @@ class TestFitOpRanker(unittest.TestCase):
                         incumbent_won=0.2,
                         cand_won=0.4,
                     )
-                    windows.append(
-                        fpr.OpportunityWindow(f"g{g}", 1000 + g, turn, seat, (r0, r1))
-                    )
+                    windows.append(fpr.OpportunityWindow(gid, seed, turn, seat, (r0, r1)))
 
-        # Verify strict (game_id, map_seed, seat) grouping: all 3 turns of a seat stay in one fold.
-        folds_gs = fpr.make_grouped_folds(windows, n_folds=5, group_by="game_seat")
-        self.assertEqual(len(folds_gs), 5)
+        cluster_map = fpr.build_cluster_map(windows)
+        self.assertEqual(cluster_map[("save_a", 1000)], cluster_map[("save_b", 1000)])
+        self.assertEqual(len(set(cluster_map.values())), 4)
+
+        folds = fpr.make_grouped_folds(windows, n_folds=4)
+        self.assertEqual(len(folds), 4)
         seen_val = 0
-        for tr, va in folds_gs:
-            tr_keys = {w.game_seat_group for w in tr}
-            va_keys = {w.game_seat_group for w in va}
-            self.assertTrue(tr_keys.isdisjoint(va_keys))
+        for tr, va in folds:
+            self.assertTrue({w.game_id for w in tr}.isdisjoint({w.game_id for w in va}))
+            self.assertTrue({w.map_seed for w in tr}.isdisjoint({w.map_seed for w in va}))
+            # save_a and save_b must always land on the same side of every split.
+            va_gids = {w.game_id for w in va}
+            self.assertEqual("save_a" in va_gids, "save_b" in va_gids)
             seen_val += len(va)
         self.assertEqual(seen_val, len(windows))
 
-        # Verify coarser (game_id, map_seed) grouping: both seats of a game stay in one fold.
-        folds_g = fpr.make_grouped_folds(windows, n_folds=3, group_by="game")
-        self.assertEqual(len(folds_g), 3)
-        for tr, va in folds_g:
-            tr_games = {w.game_group for w in tr}
-            va_games = {w.game_group for w in va}
-            self.assertTrue(tr_games.isdisjoint(va_games))
+        # Bootstrap CI clusters must also count 4 connected clusters, not 5 game_ids.
+        g2 = fpr.compute_g2_opportunity_ceiling(windows, threshold=0.10, n_boot=200)
+        self.assertEqual(g2["naive_hit_rate"].n_games, 4)
 
-    def test_g2_independent_confirmation_avoids_winners_curse(self) -> None:
-        # 10 games: 4 have a TRUE confirmed >= +10 pp Strike opportunity,
-        # 6 have noisy discovery wins that DO NOT confirm on independent confirmation salts.
+    def test_random_null_unbiased_g2_centers_at_zero_and_fails_gate(self) -> None:
+        # Pure i.i.d. Bernoulli(0.25) noise across 60 games, 4 salts (2 disc + 2 conf),
+        # with 3 strike arms and 2 defend arms per window.
+        rng = random.Random(20261225)
         windows: list[fpr.OpportunityWindow] = []
-        for g in range(10):
-            is_true = g < 4
+        for g in range(60):
+            for turn in (40, 80):
+                inc = [1 if rng.random() < 0.25 else 0 for _ in range(4)]
+                inc_w = sum(inc) / 4.0
+                cands = [
+                    _make_row(
+                        game_id=f"null_{g}",
+                        map_seed=8000 + g,
+                        turn=turn,
+                        seat=0,
+                        op_kind="continue",
+                        target_id=-1,
+                        features=(0, 0, 0),
+                        incumbent_won=inc_w,
+                        cand_won=inc_w,
+                        disc_delta_win=0.0,
+                        conf_delta_win=0.0,
+                        salts=4,
+                    )
+                ]
+                arm_specs = [
+                    ("strike", 1, (1000, 0, 0)),
+                    ("strike", 2, (1000, 0, 0)),
+                    ("strike", 3, (1000, 0, 0)),
+                    ("defend", 10, (0, 1000, 0)),
+                    ("defend", 11, (0, 1000, 0)),
+                    ("expand", -1, (0, 0, 1000)),
+                ]
+                for kind, tid, feats in arm_specs:
+                    cur = [1 if rng.random() < 0.25 else 0 for _ in range(4)]
+                    deltas = [cur[s] - inc[s] for s in range(4)]
+                    disc_dw = (deltas[0] + deltas[2]) / 2.0
+                    conf_dw = (deltas[1] + deltas[3]) / 2.0
+                    cands.append(
+                        _make_row(
+                            game_id=f"null_{g}",
+                            map_seed=8000 + g,
+                            turn=turn,
+                            seat=0,
+                            op_kind=kind,
+                            target_id=tid,
+                            features=feats,
+                            incumbent_won=inc_w,
+                            cand_won=sum(cur) / 4.0,
+                            disc_delta_win=disc_dw,
+                            conf_delta_win=conf_dw,
+                            salts=4,
+                        )
+                    )
+                windows.append(
+                    fpr.OpportunityWindow(f"null_{g}", 8000 + g, turn, 0, tuple(cands))
+                )
+
+        report = fpr.analyze_dataset(
+            ["f_op_is_strike", "f_op_is_defend", "f_op_is_expand"],
+            windows,
+            n_folds=5,
+            l2=10.0,
+            n_boot=500,
+        )
+        g2_all = report["g2"]["all"]
+        g2_strike = report["g2"]["strike"]
+        g2_defend = report["g2"]["defend"]
+
+        self.assertTrue(g2_all["has_split_salt_confirmation"])
+        # Raw positive confirmation is inflated by noise, while unbiased (pos - neg) centers near 0%.
+        self.assertGreater(g2_all["raw_confirmed_hit_rate"].estimate, 0.15)
+        self.assertLess(abs(g2_all["confirmed_hit_rate"].estimate), 0.12)
+        self.assertFalse(g2_all["g2_go_met"])
+        self.assertFalse(g2_strike["g2_go_met"])
+        self.assertFalse(g2_defend["g2_go_met"])
+        self.assertFalse(report["g2_go_met"])
+
+    def test_g2_gate_requires_ci_lower_bound_on_both_strike_and_defend(self) -> None:
+        # 20 games: strong true Strike opportunities (16/20 -> 80%, CI_low >= 30%)
+        # but weak Defend opportunities (0/20 -> 0%, CI_low == 0%).
+        windows: list[fpr.OpportunityWindow] = []
+        for g in range(20):
+            strike_good = g < 16
             r_cont = _make_row(
                 game_id=f"g{g}",
                 map_seed=100 + g,
@@ -203,6 +301,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.20,
                 disc_delta_win=0.0,
                 conf_delta_win=0.0,
+                salts=4,
             )
             r_strike = _make_row(
                 game_id=f"g{g}",
@@ -211,11 +310,12 @@ class TestFitOpRanker(unittest.TestCase):
                 seat=0,
                 op_kind="strike",
                 target_id=7,
-                features=(1000, 1000),
+                features=(1000, 0),
                 incumbent_won=0.20,
-                cand_won=0.45 if is_true else 0.35,
-                disc_delta_win=0.25 if is_true else 0.30,
-                conf_delta_win=0.25 if is_true else 0.00,
+                cand_won=0.50 if strike_good else 0.35,
+                disc_delta_win=0.30,
+                conf_delta_win=0.30 if strike_good else 0.0,
+                salts=4,
             )
             r_defend = _make_row(
                 game_id=f"g{g}",
@@ -229,6 +329,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.20,
                 disc_delta_win=0.0,
                 conf_delta_win=0.0,
+                salts=4,
             )
             windows.append(
                 fpr.OpportunityWindow(
@@ -236,30 +337,142 @@ class TestFitOpRanker(unittest.TestCase):
                 )
             )
 
-        g2_all = fpr.compute_g2_opportunity_ceiling(windows, threshold=0.10, n_boot=500)
-        self.assertTrue(g2_all["has_split_salt_confirmation"])
-        # Naive oracle sees 10/10 (100%), while split-salt confirmation catches the false positives -> 4/10 (40%).
-        self.assertAlmostEqual(g2_all["naive_hit_rate"].estimate, 1.0, places=6)
-        self.assertAlmostEqual(g2_all["confirmed_hit_rate"].estimate, 0.40, places=6)
-        self.assertTrue(g2_all["g2_go_met"])
-        self.assertAlmostEqual(g2_all["confirmed_lift"].estimate, 0.10, places=6)
-        # Cluster CI must bracket estimate cleanly within [0, 1].
-        ci = g2_all["confirmed_hit_rate"]
-        self.assertLessEqual(ci.ci_low, ci.estimate)
-        self.assertGreaterEqual(ci.ci_high, ci.estimate)
-        self.assertGreaterEqual(ci.ci_low, 0.0)
-        self.assertLessEqual(ci.ci_high, 1.0)
-
-        # Defense subset has 0% hits.
-        g2_def = fpr.compute_g2_opportunity_ceiling(
-            windows, threshold=0.10, op_kind_filter="defend", n_boot=200
+        report = fpr.analyze_dataset(
+            ["f_op_is_strike", "f_op_is_defend"], windows, n_folds=5, n_boot=400
         )
-        self.assertAlmostEqual(g2_def["confirmed_hit_rate"].estimate, 0.0, places=6)
+        self.assertTrue(report["g2"]["all"]["g2_go_met"])
+        self.assertTrue(report["g2"]["strike"]["g2_go_met"])
+        self.assertFalse(report["g2"]["defend"]["g2_go_met"])
+        # Overall gate must fail when defend misses CI_low >= 30%.
+        self.assertFalse(report["g2_go_met"])
+
+        # Now make defend also meet CI_low >= 30% across the same 20 games -> overall gate passes.
+        windows_both: list[fpr.OpportunityWindow] = []
+        for g, w in enumerate(windows):
+            r_cont, _, r_strike = w.candidates
+            def_good = g < 16
+            r_def_strong = _make_row(
+                game_id=w.game_id,
+                map_seed=w.map_seed,
+                turn=w.turn,
+                seat=w.seat,
+                op_kind="defend",
+                target_id=2,
+                features=(0, 1000),
+                incumbent_won=0.20,
+                cand_won=0.50 if def_good else 0.20,
+                disc_delta_win=0.30 if def_good else 0.0,
+                conf_delta_win=0.30 if def_good else 0.0,
+                salts=4,
+            )
+            windows_both.append(
+                fpr.OpportunityWindow(
+                    w.game_id, w.map_seed, w.turn, w.seat, (r_cont, r_def_strong, r_strike)
+                )
+            )
+
+        report_both = fpr.analyze_dataset(
+            ["f_op_is_strike", "f_op_is_defend"], windows_both, n_folds=5, n_boot=400
+        )
+        self.assertTrue(report_both["g2"]["strike"]["g2_go_met"])
+        self.assertTrue(report_both["g2"]["defend"]["g2_go_met"])
+        self.assertTrue(report_both["g2_go_met"])
+
+    def test_validation_rejects_bad_continue_incomplete_and_refused_ops(self) -> None:
+        r_strike = _make_row(
+            game_id="bad",
+            map_seed=1,
+            turn=20,
+            seat=0,
+            op_kind="strike",
+            target_id=1,
+            features=(1000,),
+            incumbent_won=0.2,
+            cand_won=0.6,
+            disc_delta_win=0.4,
+            conf_delta_win=0.4,
+        )
+        # 0 continue rows -> ValueError.
+        with self.assertRaises(ValueError):
+            fpr.validate_windows([fpr.OpportunityWindow("bad", 1, 20, 0, (r_strike,))])
+
+        # 2 continue rows -> ValueError.
+        r_cont = _make_row(
+            game_id="bad",
+            map_seed=1,
+            turn=20,
+            seat=0,
+            op_kind="continue",
+            target_id=-1,
+            features=(0,),
+            incumbent_won=0.2,
+            cand_won=0.2,
+            disc_delta_win=0.0,
+            conf_delta_win=0.0,
+        )
+        with self.assertRaises(ValueError):
+            fpr.validate_windows([fpr.OpportunityWindow("bad", 1, 20, 0, (r_cont, r_cont))])
+
+        # Incomplete row (finished_rate < 1.0) -> ValueError by default, allowed with flag.
+        r_inc = _make_row(
+            game_id="inc",
+            map_seed=2,
+            turn=20,
+            seat=0,
+            op_kind="strike",
+            target_id=1,
+            features=(1000,),
+            incumbent_won=0.2,
+            cand_won=0.6,
+            disc_delta_win=0.4,
+            conf_delta_win=0.4,
+            finished_rate=0.75,
+        )
+        w_inc = fpr.OpportunityWindow("inc", 2, 20, 0, (r_cont, r_inc))
+        with self.assertRaises(ValueError):
+            fpr.validate_windows([w_inc])
+        fpr.validate_windows([w_inc], allow_incomplete=True)
+
+        # Refused alternative (op_took=0.0) must not count as a tested opportunity.
+        refused_windows: list[fpr.OpportunityWindow] = []
+        for g in range(4):
+            rc = _make_row(
+                game_id=f"ref_{g}",
+                map_seed=400 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(0,),
+                incumbent_won=0.2,
+                cand_won=0.2,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+            )
+            rs_refused = _make_row(
+                game_id=f"ref_{g}",
+                map_seed=400 + g,
+                turn=40,
+                seat=0,
+                op_kind="strike",
+                target_id=1,
+                features=(1000,),
+                incumbent_won=0.2,
+                cand_won=0.9,
+                disc_delta_win=0.7,
+                conf_delta_win=0.7,
+                op_took=0.0,
+            )
+            refused_windows.append(
+                fpr.OpportunityWindow(f"ref_{g}", 400 + g, 40, 0, (rc, rs_refused))
+            )
+        g2_ref = fpr.compute_g2_opportunity_ceiling(refused_windows, threshold=0.10, n_boot=100)
+        self.assertEqual(g2_ref["naive_hit_rate"].n_windows, 0)
+        self.assertFalse(g2_ref["has_split_salt_confirmation"])
 
     def test_linear_ranker_recovers_separable_ground_truth_low_regret(self) -> None:
-        # Synthetic ground truth:
-        #   true_delta = 0.30 * (force_ratio - 1.0) - 0.25 * walls + 0.15 * vp_value
-        # (Continue has all zero features and delta = 0.0.)
+        # Synthetic linearly separable ground truth over force ratio, walls, and city VP.
+        # Continue uses all-zero features and zero win-rate delta.
         rng = random.Random(12345)
         feature_names = ["f_op_is_strike", "f_force_ratio", "f_target_walls", "f_target_vp_value"]
         windows: list[fpr.OpportunityWindow] = []
@@ -279,6 +492,7 @@ class TestFitOpRanker(unittest.TestCase):
                     cand_won=0.30,
                     disc_delta_win=0.0,
                     conf_delta_win=0.0,
+                    salts=4,
                 )
                 cands = [r_cont]
                 for tid in range(3):
@@ -305,6 +519,7 @@ class TestFitOpRanker(unittest.TestCase):
                             cand_won=0.30 + true_dw,
                             disc_delta_win=true_dw,
                             conf_delta_win=true_dw,
+                            salts=4,
                         )
                     )
                 windows.append(
@@ -312,26 +527,21 @@ class TestFitOpRanker(unittest.TestCase):
                 )
 
         report = fpr.analyze_dataset(
-            feature_names, windows, n_folds=5, group_by="game", l2=1.0, n_boot=300
+            feature_names, windows, n_folds=5, l2=1.0, n_boot=300
         )
         cv = report["cv"]
-        # Held-out pairwise accuracy on linearly separable data should be very high (> 92%).
         self.assertGreater(cv["pairwise_accuracy"], 0.92)
-        # Held-out expected WR lift should be strongly positive (> +15 pp).
         self.assertGreater(cv["held_out_wr_lift"].estimate, 0.15)
-        # Remaining held-out regret should be tiny (< 2 pp), so neural challenger is NOT warranted.
         self.assertLess(cv["held_out_oracle_regret"].estimate, 0.02)
         self.assertFalse(report["neural_challenger_warranted"])
 
-        # Sign check on learned quantized i32 weights: force_ratio > 0, walls < 0, vp > 0.
         w_i32 = report["full_fit"]["weights_i32"]
         self.assertGreater(w_i32[1], 0)
         self.assertLess(w_i32[2], 0)
         self.assertGreater(w_i32[3], 0)
 
     def test_nonlinear_xor_triggers_high_regret_neural_signal(self) -> None:
-        # Pure XOR interaction cannot be captured by an additive linear ranker:
-        # delta_win = +0.40 when (x1 XOR x2), else -0.20.
+        # Pure XOR interaction cannot be separated by an additive linear ranker.
         feature_names = ["f_x1", "f_x2"]
         windows: list[fpr.OpportunityWindow] = []
         combos = [(0, 0, -0.20), (1000, 0, 0.40), (0, 1000, 0.40), (1000, 1000, -0.20)]
@@ -348,6 +558,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.25,
                 disc_delta_win=0.0,
                 conf_delta_win=0.0,
+                salts=4,
             )
             cands = [r_cont]
             for idx, (x1, x2, dw) in enumerate(combos):
@@ -364,14 +575,14 @@ class TestFitOpRanker(unittest.TestCase):
                         cand_won=0.25 + dw,
                         disc_delta_win=dw,
                         conf_delta_win=dw,
+                        salts=4,
                     )
                 )
             windows.append(fpr.OpportunityWindow(f"xor_{g}", 7000 + g, 40, 0, tuple(cands)))
 
         report = fpr.analyze_dataset(
-            feature_names, windows, n_folds=4, group_by="game", l2=1.0, n_boot=200
+            feature_names, windows, n_folds=4, l2=1.0, n_boot=200
         )
-        # Confirmed oracle lift is +40 pp, linear ranker cannot separate XOR -> high regret -> neural warranted!
         self.assertGreater(report["remaining_confirmed_regret"], 0.10)
         self.assertTrue(report["neural_challenger_warranted"])
 
@@ -391,6 +602,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=0.5,
                 disc_delta_win=0.0,
                 conf_delta_win=0.0,
+                salts=4,
             )
             r1 = _make_row(
                 game_id=f"rt_{g}",
@@ -404,6 +616,7 @@ class TestFitOpRanker(unittest.TestCase):
                 cand_won=1.0,
                 disc_delta_win=0.5,
                 conf_delta_win=0.5,
+                salts=4,
             )
             windows.append(fpr.OpportunityWindow(f"rt_{g}", 900 + g, 20, 0, (r0, r1)))
 
@@ -442,22 +655,34 @@ class TestFitOpRanker(unittest.TestCase):
             self.assertIn("OP_RANKER_WEIGHTS", out_text)
             saved = json.loads(json_out.read_text(encoding="utf-8"))
             self.assertEqual(saved["n_windows"], 4)
-            self.assertEqual(saved["n_games"], 4)
+            self.assertEqual(saved["n_clusters"], 4)
 
-    def test_single_salt_mode_and_i32_truncation_toward_zero(self) -> None:
-        # Verify exact Rust integer truncation toward zero `(w * f) / 1000`.
-        # (-1500 * 500) / 1000 = -750; (-1 * 999) / 1000 = 0 (NOT -1 as in Python //).
+    def test_weak_inputs_and_exact_i64_sum_then_divide(self) -> None:
+        # Exact i64 sum-then-divide matching Rust value_fn.rs:304-310.
         self.assertEqual(fpr.score_candidate_i32((999,), (-1,)), 0)
         self.assertEqual(fpr.score_candidate_i32((500,), (-1500,)), -750)
         self.assertEqual(fpr.score_candidate_i32((-999,), (1,)), 0)
+        # Sum-then-divide accumulates (-500 + -500) / 1000 = -1 (NOT 0 + 0 = 0).
+        self.assertEqual(fpr.score_candidate_i32((500, 500), (-1, -1)), -1)
+        self.assertEqual(fpr.score_candidate_i32((600, 600), (1, 1)), 1)
+        # Large integer values divide accurately without float rounding loss.
+        self.assertEqual(fpr.rust_div_i64(-(10**18 + 999), 1000), -(10**15))
 
-        # Single-salt dataset (conf_delta_win=None): split-salt confirmation is False,
-        # but OOF ranker confirmation and oracle metrics still run cleanly.
+        # Fewer than 2 clusters -> CI bounds and SE must be None.
+        single_ci = fpr.cluster_ci_95([("only_cluster", 0.5), ("only_cluster", 1.0)], n_boot=200)
+        self.assertAlmostEqual(single_ci.estimate, 0.75, places=6)
+        self.assertIsNone(single_ci.ci_low)
+        self.assertIsNone(single_ci.ci_high)
+        self.assertIsNone(single_ci.se_cluster)
+
+        # Fewer than 2 confirmation salts (salts=2 -> only 1 confirmation salt):
+        # G2 confirmation and neural_challenger_warranted must both be unavailable (None),
+        # never falling back to biased oracle regret.
         feature_names = ["f_op_is_strike", "f_force_ratio"]
         windows: list[fpr.OpportunityWindow] = []
         for g in range(6):
             r0 = _make_row(
-                game_id=f"s1_{g}",
+                game_id=f"s2_{g}",
                 map_seed=300 + g,
                 turn=40,
                 seat=0,
@@ -467,11 +692,11 @@ class TestFitOpRanker(unittest.TestCase):
                 incumbent_won=0.0,
                 cand_won=0.0,
                 disc_delta_win=0.0,
-                conf_delta_win=None,
-                salts=1,
+                conf_delta_win=0.0,
+                salts=2,
             )
             r1 = _make_row(
-                game_id=f"s1_{g}",
+                game_id=f"s2_{g}",
                 map_seed=300 + g,
                 turn=40,
                 seat=0,
@@ -481,17 +706,19 @@ class TestFitOpRanker(unittest.TestCase):
                 incumbent_won=0.0,
                 cand_won=1.0 if g < 4 else 0.0,
                 disc_delta_win=1.0 if g < 4 else 0.0,
-                conf_delta_win=None,
-                salts=1,
+                conf_delta_win=1.0 if g < 4 else 0.0,
+                salts=2,
             )
-            windows.append(fpr.OpportunityWindow(f"s1_{g}", 300 + g, 40, 0, (r0, r1)))
+            windows.append(fpr.OpportunityWindow(f"s2_{g}", 300 + g, 40, 0, (r0, r1)))
 
         report = fpr.analyze_dataset(
-            feature_names, windows, n_folds=3, group_by="game_seat", l2=1.0, n_boot=200
+            feature_names, windows, n_folds=3, l2=1.0, n_boot=200
         )
         self.assertFalse(report["g2"]["all"]["has_split_salt_confirmation"])
         self.assertIsNone(report["g2"]["all"]["g2_go_met"])
+        self.assertIsNone(report["g2_go_met"])
         self.assertIsNone(report["remaining_confirmed_regret"])
+        self.assertIsNone(report["neural_challenger_warranted"])
         self.assertAlmostEqual(
             report["g2"]["all"]["naive_hit_rate"].estimate, 4.0 / 6.0, places=6
         )
