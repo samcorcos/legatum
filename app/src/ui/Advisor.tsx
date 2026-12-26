@@ -461,6 +461,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
     let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumps = 0, jumpedAt = -Infinity;
     let bring: (() => void) | null = null, brings = 0, broughtAt = performance.now();
+    let revealed: HTMLElement | null = null;
     const askedAt = performance.now();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
@@ -488,7 +489,12 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
         useGame.getState().jumpTo(target.hex, true);
       }
       // A control still without a ring (its sheet slid in after the first tries, or its row scrolls sideways) is brought into view again, a few times at most.
-      if (target.kind === 'control' && !next && bring && brings < 6 && performance.now() - broughtAt > 500) { brings++; broughtAt = performance.now(); bring(); }
+      // Once it has had its ring, the scroll belongs to the player: opening Raze below it must not be pulled back up.
+      if (target.kind === 'control' && bring) {
+        const control = targetElement(target);
+        if (next) revealed = control;
+        else if (control !== revealed && brings < 6 && performance.now() - broughtAt > 500) { brings++; broughtAt = performance.now(); bring(); }
+      }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
       if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
       // The map camera can glide and pan; follow it on every frame.
