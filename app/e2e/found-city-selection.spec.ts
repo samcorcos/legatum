@@ -1,7 +1,7 @@
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { explorationFixture } from '../src/test/explorationFixture';
 
@@ -18,9 +18,7 @@ test('Found City clears selection before the next click on a tile shared with an
   const settler = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Settler')!;
   const escort = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Scout')!;
   escort.pos = { ...settler.pos };
-  await seedGame(page, coreFixture(fixture), { turn: 1 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: 1, waitTurn: false });
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   // The game selects its first unit once it has loaded; choose the Settler only after that, or it replaces the choice.
   await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).not.toBeNull();

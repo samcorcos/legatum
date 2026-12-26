@@ -2,7 +2,7 @@
 // end of the turn, and the unlock card announces it.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { auditLayout } from './layoutAudit';
 import { coreFixture } from '../src/test/coreFixture';
@@ -20,9 +20,7 @@ async function startOnTheLastResearchTurn(page: Page, settler = false) {
   if (settler) { spawnUnit(state, 0, 'Settler', fromOffset(7, 6), false); refreshVision(state); }
   state.players[0].research = 'Currency';
   state.players[0].science = 5000;
-  await seedGame(page, coreFixture(state), { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(state), { turn: 2, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
@@ -37,9 +35,7 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     state.players[0].techs = TECHS.filter((tech) => TECH_ERA[tech] < 3);
     state.players[0].research = 'Gunpowder';
     state.players[0].science = 5000;
-    await seedGame(page, coreFixture(state), { turn: 2 });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, coreFixture(state), { turn: 2, waitTurn: false });
     await endPlanning(page);
     const unlock = card(page);
     await expect(unlock).toBeVisible();

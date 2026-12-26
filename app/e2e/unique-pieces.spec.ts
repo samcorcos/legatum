@@ -3,7 +3,7 @@
 // At 1000x600 and 1440x900. UNIQUE_PIECE_SHOTS=<dir> picks where the shots go.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -15,9 +15,7 @@ type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoo
 const out = process.env.UNIQUE_PIECE_SHOTS ? path.resolve(process.env.UNIQUE_PIECE_SHOTS) : path.resolve('test-results/unique-pieces');
 
 async function open(page: Page, game: string, turn: number, names: [string, string]) {
-  await seedGame(page, game, { turn, names });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn, names, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   // Leave the veteran unpromoted so the forecast uses its original strength.

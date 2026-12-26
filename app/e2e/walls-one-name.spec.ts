@@ -4,14 +4,11 @@
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const shots = path.resolve('../.progress/ui/walls-one-name');
 
 async function open(page: Page) {

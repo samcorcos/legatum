@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 import { laterAttackFixture } from '../src/test/laterAttackFixture';
@@ -16,9 +16,7 @@ const shots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/forecast-c
 
 async function open(page: Page, game: string) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await seedGame(page, game, { turn: 18 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn: 18, waitTurn: false });
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
 }

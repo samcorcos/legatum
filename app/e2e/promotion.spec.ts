@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { promotionFixture } from '../src/test/promotionFixture';
 
@@ -34,9 +34,7 @@ async function hexPoint(page: Page, id: number, centered: number) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
 });
 

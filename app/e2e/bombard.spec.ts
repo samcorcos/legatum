@@ -9,7 +9,7 @@ import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { tileIndex } from '../src/hex';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { bombardFixture } from '../src/test/bombardFixture';
 
@@ -18,9 +18,7 @@ const fx = bombardFixture();
 const shots = process.env.BOMBARD_SHOTS ? path.resolve(process.env.BOMBARD_SHOTS) : path.resolve('../.progress/art/bombard');
 
 test.beforeEach(async ({ page }) => {
-  await seedGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await mkdir(shots, { recursive: true });
 });

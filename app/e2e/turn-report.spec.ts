@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Event, Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { turnReportFixture } from '../src/test/turnReportFixture';
@@ -18,9 +18,7 @@ const setup = turnReportFixture();
 const shots = process.env.REPORT_SHOTS;
 
 async function start(page: Page) {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
 }
 

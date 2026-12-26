@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex, Order } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { pathDetourFixture } from '../src/test/pathDetourFixture';
 
@@ -12,9 +12,7 @@ const shots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/path-detou
 
 test('Tessitura attack previews and confirms the direct shared hex', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
-  await seedGame(page, coreFixture(setup.fixture), { turn: 38, names: ['Player 1'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(setup.fixture), { turn: 38, names: ['Player 1'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('38');
   const pending: Order[] = [
     { type: 'MoveUnitPath', unit: setup.upper, to: { q: 22, r: 13 }, path: [setup.gap, { q: 22, r: 13 }] },

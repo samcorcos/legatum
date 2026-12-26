@@ -6,7 +6,7 @@
 // off units out of reach; the rest is shots for review.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -21,9 +21,7 @@ const setup = unitEraFixture();
 setup.fixture.players.forEach((p, i) => { p.isHuman = i === 0; setup.fixture.setup.players[i].is_human = i === 0; });
 
 async function open(page: Page) {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 60, names: ['Leonidas'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(setup.fixture), { turn: 60, names: ['Leonidas'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('60');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   // Leave the veteran unpromoted so the forecast uses its original strength.

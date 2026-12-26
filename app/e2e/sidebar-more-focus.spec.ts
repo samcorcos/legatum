@@ -1,16 +1,13 @@
 // With the Rivals drawer open on a real turn-20 save, a control revealed by focus or `scrollIntoView`
 // must fit inside the drawer and stay clear of the "+N more empires" indicator (issue #901, item 4).
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import type { useGame } from '../src/store';
 import type { PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-alliance-loop-t20.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-alliance-loop-t20.current.legatum.gz');
 const SHOTS = process.env.SIDEBAR_MORE_SHOTS;
 
 test('focus and scrollIntoView reveal whole Rivals drawer controls at 1000x600', async ({ page }) => {

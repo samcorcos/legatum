@@ -3,7 +3,7 @@ import { AUTOMATION_NO_CHOICE } from '../src/automation';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -28,9 +28,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
     const startingTurn = fixture.turn;
     await page.setViewportSize(size);
-    await seedGame(page, coreFixture(fixture), { turn: startingTurn });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, coreFixture(fixture), { turn: startingTurn, waitTurn: false });
     await expect(page.getByTestId('turn-number')).toHaveText(String(startingTurn));
     // One Automate toggle per city (no focus picker): automation develops the economy.
     for (const id of [own, walled]) {
@@ -67,9 +65,7 @@ test('Ready returns an unchosen delegated city to Choose production', async ({ p
   for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
   for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
   await page.setViewportSize({ width: 1000, height: 600 });
-  await seedGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), own);
   await page.getByRole('button', { name: /^Automate / }).click();

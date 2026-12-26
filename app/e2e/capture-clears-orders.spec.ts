@@ -2,7 +2,7 @@
 // "move into this city" order. They must come back as ready for orders, with no arrow left.
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { CAPTURE_AT, captureOrdersFixture } from '../src/test/captureOrdersFixture';
@@ -12,9 +12,7 @@ type GameWindow = Window & { legatum: typeof useGame };
 test('units outside a just-captured city are ready for orders, without stale move arrows', async ({ page }) => {
   const { state, attackers } = captureOrdersFixture();
   await page.setViewportSize({ width: 1000, height: 600 });
-  await seedGame(page, coreFixture(state), { turn: 1, names: ['Player 1'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(state), { turn: 1, names: ['Player 1'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');

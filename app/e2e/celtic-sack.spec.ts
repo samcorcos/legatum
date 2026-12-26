@@ -1,7 +1,7 @@
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { captureOrdersFixture } from '../src/test/captureOrdersFixture';
@@ -25,9 +25,7 @@ async function hoverForecast(page: import('@playwright/test').Page, hex: Hex) {
 test('a Celtic capture reports the sack and Gold carried off', async ({ page }) => {
   const { state, attackers } = captureOrdersFixture();
   state.players[0].faction = 'Celts';
-  await seedGame(page, coreFixture(state), { turn: 1, names: ['Player 1'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(state), { turn: 1, names: ['Player 1'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), attackers[0]);
   const forecast = await hoverForecast(page, state.cities[0].pos);

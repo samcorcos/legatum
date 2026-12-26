@@ -1,8 +1,6 @@
 // One set of states for both sides of the design review. Render staging never resolves a turn.
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { expectSidebarGlance, expectSidebarReachable, expectSlimRail } from '../sidebarAssertions';
-import { seedGame, seedSave } from '../autosave';
+import { openGame, openSave, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
 import type { ReportLine } from '../../src/format';
@@ -26,9 +24,7 @@ for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.
   for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
   for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
   await page.setViewportSize(size);
-  await seedGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), own);
   await page.getByRole('button', { name: /^Automate / }).click();
@@ -50,10 +46,8 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     test.setTimeout(120_000);
     await page.setViewportSize(size);
     const file = state === 'early' ? 'p892-alliance-loop-t20' : state === 'mid' ? 'sidebar-mid-t117' : 'p892-race-panel-t203';
-    const save = gunzipSync(readFileSync(new URL(`../saves/${file}.current.legatum.gz`, import.meta.url))).toString();
-    await seedSave(page, save);
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    const save = readSaveFile(`${file}.current.legatum.gz`);
+    await openSave(page, save);
     await expect(page.getByTestId('turn-number')).toHaveText(state === 'early' ? '20' : state === 'mid' ? '117' : '203', { timeout: 90000 });
     if (state === 'holding' || state === 'rival') {
       const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; });

@@ -3,7 +3,7 @@
 // DOM visibility), with the buttons pinned in view, at the user's 1000x600 laptop and at 1440x900.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
@@ -18,9 +18,7 @@ async function finishTech(page: Page, faction: Faction, tech: TechId) {
   state.players[0].techs = TECHS.filter((t) => t !== tech && TECH_ERA[t] <= TECH_ERA[tech]);
   state.players[0].research = tech;
   state.players[0].science = 5000;
-  await seedGame(page, coreFixture(state), { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(state), { turn: 2, waitTurn: false });
   await endPlanning(page);
 }
 

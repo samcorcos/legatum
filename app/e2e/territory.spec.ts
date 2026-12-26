@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { diplomacyState } from '../src/test/diplomacyFixture';
 import { ring, within } from '../src/hex';
@@ -58,9 +58,7 @@ function youngCity() {
 }
 
 async function open(page: Page, fixture: ReturnType<typeof grownCity>) {
-  await seedGame(page, coreFixture(fixture), { turn: 12 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: 12, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('12');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => {

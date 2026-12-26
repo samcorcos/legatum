@@ -4,7 +4,7 @@ import type { Hex } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
 import { hallFixture } from '../src/test/hallFixture';
 import { setMapSeed } from './mapSeed';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { overlayBox } from './overlayHelpers';
 import { testWithFailingRequests as test, expect, skipPeopleIntro } from './fixtures';
 
@@ -207,9 +207,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     page.on('pageerror', (e) => errors.push(e.message));
     // Mid-game fixture: the whole island explored, three cities of yours, no Settler anywhere.
     const game = coreFixture(hallFixture('buildable').fixture);
-    await seedGame(page, game, { turn: 12 });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, game, { turn: 12, waitTurn: false });
     await expect(page.getByTestId('turn-number')).toHaveText('12');
     await expect(page.locator('.loading-screen')).toHaveCount(0);
     const hasSettler = await page.evaluate(() => {

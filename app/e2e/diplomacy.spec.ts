@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { diplomacyCoreSave, diplomacyState } from '../src/test/diplomacyFixture';
 import { coreFixture } from '../src/test/coreFixture';
@@ -19,9 +19,7 @@ function incomingOfferBadge(page: Page) {
 
 /** Continue a saved game at `turn` (advisor off). */
 async function loadSave(page: Page, game: string, turn: number) {
-  await seedGame(page, game, { turn });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn, waitTurn: false });
 }
 
 /** Turn 16 in the Standard save: the Swiss Alliance offer awaits our reply. */

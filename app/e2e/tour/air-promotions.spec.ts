@@ -2,7 +2,7 @@
 // its card shows the picker, perks and battle record, and its third perk earns a name in the naming ceremony.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { seedGame } from '../autosave';
+import { openGame } from '../autosave';
 import { coreFixture } from '../../src/test/coreFixture';
 import { siegeFixture } from '../../src/test/siegeFixture';
 import { endPlanning } from '../turnActions';
@@ -20,9 +20,7 @@ async function start(page: Page, planes: Plane[]) {
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":910');
   const game = save.replace(/^\{/, `{"aircraft":${aircraft},`);
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await seedGame(page, game, { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn: 2, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   return setup;

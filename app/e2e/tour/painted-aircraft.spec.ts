@@ -3,7 +3,7 @@
 // Run alone: `npx playwright test e2e/tour/painted-aircraft`. Shots land in test-results/screen-tour/<size>/painted-aircraft/.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { seedGame } from '../autosave';
+import { openGame } from '../autosave';
 import { endPlanning } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
 import { siegeFixture } from '../../src/test/siegeFixture';
@@ -34,9 +34,7 @@ async function start(page: Page, kind: string) {
     game = save.replace(/^\{/, `{"aircraft":${aircraft},`);
   }
   await page.clock.install();
-  await seedGame(page, game, { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn: 2, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.clock.runFor(800);

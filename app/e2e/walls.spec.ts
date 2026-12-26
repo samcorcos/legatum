@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame, seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { spawnUnit } from '../src/test/fixtureEngine';
@@ -59,9 +59,7 @@ async function hoverForecast(page: Page, id: number, shown: ReturnType<Page['loc
 }
 
 test.beforeEach(async ({ page }) => {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await mkdir(shots, { recursive: true });
 });
@@ -186,9 +184,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     // The same board with the Spearman at 20 health: Berea's shot destroys it.
     const weak = structuredClone(setup.fixture);
     weak.units.find((u) => u.id === setup.nearWalled)!.hp = 20;
-    await page.addInitScript((game) => {
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    }, coreFixture(weak));
+    await seedGame(page, coreFixture(weak), { turn: 2, names: ['Explorer'], hints: 'keep' });
     await page.reload();
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -244,9 +240,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       const own = board.cities.find((c) => c.id === setup.own)!;
       spawnUnit(board, berea.owner, 'Spearman', neighbors(own.pos).find((h) => !board.units.some((u) => hexEq(u.pos, h))
         && board.terrain[toOffset(h)[1] * board.width + toOffset(h)[0]] === 'Plains')!, false);
-      await page.addInitScript((game) => {
-        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-      }, coreFixture(board));
+      await seedGame(page, coreFixture(board), { turn: 2, names: ['Explorer'], hints: 'keep' });
       await page.reload();
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -295,9 +289,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       const weak = structuredClone(setup.fixture);
       const u = spawnUnit(weak, 0, 'Spearman', fromOffset(8, 6), false);
       u.hp = 20;
-      await page.addInitScript((game) => {
-        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-      }, coreFixture(weak));
+      await seedGame(page, coreFixture(weak), { turn: 2, names: ['Explorer'], hints: 'keep' });
       await page.reload();
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('2');

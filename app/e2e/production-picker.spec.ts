@@ -3,6 +3,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { neighbors, tileIndex } from '../src/hex';
@@ -16,15 +17,8 @@ async function openCity(page: Page, edit: (city: ReturnType<typeof wallsFixture>
   editState?.(setup.fixture);
   setup.fixture.turn = turn;
   const game = coreFixture(setup.fixture);
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
+  await openGame(page, game, { turn });
   await page.evaluate((id) => {
     const s = (window as unknown as GameWindow).legatum.getState();
     s.set({ techOpen: false });
@@ -120,15 +114,8 @@ test('turn 1: the Improvements group comes after Buildings, and the Units cards 
   const near = neighbors(city.pos)[0];
   f.resource[tileIndex(near, f.width, f.height)] = 'Wheat';
   f.turn = 1;
-  await page.addInitScript(({ game }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(f) });
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await openGame(page, coreFixture(f), { turn: 1 });
   await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ techOpen: false }); s.select({ kind: 'city', id }, true); }, setup.own);
   const panel = page.locator('.city-panel');
   const group = page.getByTestId('improvements-group');

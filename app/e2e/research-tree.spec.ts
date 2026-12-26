@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { dismissInterstitials, endPlanning } from './turnActions';
 import { TECHS } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
@@ -23,16 +24,8 @@ async function load(page: Page, known: TechId[] = KNOWN) {
   f.players[0].research = null as never;
   f.players[0].research_queue = [] as never;
   for (const c of f.cities) c.population = 6;
-  const game = coreFixture(f);
-  await page.addInitScript(({ game }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    // The default view: no remembered choice.
-  }, { game });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  // The default view: no remembered choice.
+  await openGame(page, coreFixture(f), { turn: 2, waitTurn: false });
   await dismissInterstitials(page);
   await page.locator('.topbar .research-chip').click();
   await expect(page.locator('dialog.tech-modal')).toBeVisible();

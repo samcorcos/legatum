@@ -1,14 +1,11 @@
 // The phone unit tray's stats explain themselves on a tap (docs/design/phone-native/02-spec.md, "Slip"): the slip is
 // at most 280 px wide and never covers the tray's orders, and a bonus move is drawn in gilt. A city's long breakdowns
 // scroll between the top row and the tray, with the × in reach, and a tip outside a tray leaves the turn button clear.
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 
-const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = readSaveFile('p892-race-panel-t203.current.legatum.gz');
 
 for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`${size.width}x${size.height}`, () => {
   test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

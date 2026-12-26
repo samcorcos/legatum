@@ -5,12 +5,9 @@
 // 320x568 go to test-results/phone-moments-dialogs/.
 import type { Locator, Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { alarmsForTurn, type Alarm } from '../src/celebrate/alarms';
 import { momentsForTurn, type Moment } from '../src/celebrate/moments';
 import { setMapSeed } from './mapSeed';
@@ -19,7 +16,7 @@ import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
 const out = path.resolve('test-results/phone-moments-dialogs');
-const late = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const late = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 /** The desktop surfaces this lane replaced: none may mount under the shell. */
 const DESKTOP = 'dialog.age-pay, dialog.free-tech-picker, [data-testid="free-techs-prompt"], [data-testid="alarm-screen"], [data-testid="people-intro"], [data-testid="era-notice"], [data-testid="point-notice"], .moment-card, .vp-takeover, .era-takeover, .moment-more';
 

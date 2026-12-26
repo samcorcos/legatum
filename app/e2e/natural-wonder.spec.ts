@@ -1,5 +1,5 @@
 import { expect, test } from './devServer';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
@@ -19,9 +19,7 @@ for (const size of SIZES) {
   test(`natural wonder on the strategic map at ${size.name}`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     expect(wonderIndex).toBeGreaterThanOrEqual(0);
-    await seedGame(page, coreFixture(setup.fixture), { turn: 12 });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, coreFixture(setup.fixture), { turn: 12, waitTurn: false });
     await expect(page.getByTestId('turn-number')).toHaveText('12');
     await page.evaluate((at) => {
       const w = window as unknown as MapWindow;
@@ -44,9 +42,7 @@ test('all eight natural wonders on the map at 1440x900', async ({ page }) => {
   const wonder = fx.fixture.wonder!.map(() => null) as (typeof all[number] | null)[];
   all.forEach((w, k) => { wonder[wonderIndex + (k % 4) * 3 + Math.floor(k / 4) * 3 * W] = w; });
   fx.fixture.wonder = wonder;
-  await seedGame(page, coreFixture(fx.fixture), { turn: 12 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fx.fixture), { turn: 12, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('12');
   await page.evaluate((at) => {
     const w = window as unknown as MapWindow;

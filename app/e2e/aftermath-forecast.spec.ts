@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { classBonusStrength } from '../src/combat';
 import { unitStatsFor } from '../src/data';
@@ -19,9 +19,7 @@ const shots = path.resolve('../.progress/art/aftermath');
 
 async function open(page: Page, variant: P881Variant) {
   const scene = p881Scene(variant);
-  await seedGame(page, coreFixture(scene.fixture), { turn: 29, names: ['Sam'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(scene.fixture), { turn: 29, names: ['Sam'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText(/\d+/);
   await mkdir(shots, { recursive: true });
   return scene;

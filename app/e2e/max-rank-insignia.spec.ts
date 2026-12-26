@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -62,9 +62,7 @@ for (const c of cases) for (const [width, height] of [[1000, 600], [1440, 900]])
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height });
     const { game, id, pos } = staged(c.faction, c.xp);
-    await seedGame(page, game, { turn: 12 });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, game, { turn: 12, waitTurn: false });
     await expect(page.getByTestId('turn-number')).toHaveText('12');
     await expect(page.locator('.loading-screen')).toHaveCount(0);
     // The staged veteran has a pending promotion, which covers the map until dismissed.

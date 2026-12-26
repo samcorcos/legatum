@@ -1,15 +1,13 @@
 // The score ledger keeps its heading and rows readable while its body scrolls.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { progressFixture } from '../src/test/progressFixture';
 import { stageHold, stageHoldings } from './vpStage';
 
 async function loadSave(page: Page, game: string, turn: number) {
-  await seedGame(page, game, { turn });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
 }
 

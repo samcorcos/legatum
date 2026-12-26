@@ -5,17 +5,14 @@
 // busy. The quiet City link opens the city page: 44 px rows in the sheet's language, nothing sideways, no tracked
 // capitals.
 import type { Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
 // The 390 px column is the gate (half the map clear with a city's tray up); 320 px may fall at most 8 points below it.
 const SIZES = [{ width: 390, height: 664, clear: 50 }, { width: 320, height: 568, clear: 42 }] as const;
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 
 /** The shell's chrome over the map (as mobile-shell.spec.ts measures it). */
 const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';

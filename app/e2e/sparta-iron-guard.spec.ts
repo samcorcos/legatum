@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { promotionFixture } from '../src/test/promotionFixture';
 import { thresholdsFor } from '../src/promotion';
@@ -10,9 +10,7 @@ setup.fixture.units.find((unit) => unit.id === setup.pikeman)!.xp =
   thresholdsFor('Sparta')[5];
 
 test('Spartan Veteran shows its crest, six-part insignia and rank at desktop sizes', async ({ page }, testInfo) => {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
 
   for (const size of [{ width: 1000, height: 600 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {

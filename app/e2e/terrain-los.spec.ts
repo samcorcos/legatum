@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Hex } from '../src/types';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { createState, makeStandardSetup, spawnUnit } from '../src/test/fixtureEngine';
 import { idxOf, refreshVision } from '../src/test/fixtureEngine';
@@ -31,9 +31,7 @@ function save() {
 
 async function start(page: Page) {
   const { game, shooter } = save();
-  await seedGame(page, game, { turn: 1 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn: 1, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   await page.evaluate(({ id, at }) => {
     const s = (window as unknown as GameWindow).legatum.getState();

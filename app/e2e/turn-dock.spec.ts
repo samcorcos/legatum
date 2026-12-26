@@ -1,5 +1,5 @@
 import { expectSidebarReachable } from './sidebarAssertions';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { revealSidebar } from './sidebarAssertions';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
@@ -52,9 +52,7 @@ for (const teammates of [0, 1, 2]) {
         fixture.setup.players[i].team = fixture.setup.players[0].team;
       }
     });
-    await seedGame(page, coreFixture(fixture), { turn: 2 });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, coreFixture(fixture), { turn: 2, waitTurn: false });
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     await expect(page.locator('.seatbar .local-seat')).toHaveCount(0);
     const whole = async (selector: string) => {

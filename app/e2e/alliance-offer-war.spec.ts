@@ -4,19 +4,16 @@
 // so the war replaced the decline and the offer came back as the primary; answering it replaced the war, and the
 // attacks failed at Peace. A gzipped copy of his save (~/LegatumRuns/bug-saves/p892-alliance-loop-t20.legatum) is
 // committed beside this spec and loaded as the autosave.
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-alliance-loop-t20.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-alliance-loop-t20.current.legatum.gz');
 // The Spearman beside Neuchâtel, which strikes the city's tile this turn.
 const SPEARMAN = 3;
 const SWISS_SPEARMAN: Hex = { q: 29, r: 22 };

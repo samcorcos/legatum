@@ -2,7 +2,7 @@
 // Screenshots are the review artifact for the newly founded and large-city cases.
 import { mkdir } from 'node:fs/promises';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
@@ -28,9 +28,7 @@ for (const size of SIZES) test.describe(`city yields ${size.width}x${size.height
         city.producing = { kind: 'Unit', unit: 'Spearman' };
       }
       const game = coreFixture(fixture);
-      await seedGame(page, game, { turn: 2 });
-      await page.goto('/?client=wasm');
-      await page.getByRole('button', { name: /^Continue/ }).click();
+      await openGame(page, game, { turn: 2, waitTurn: false });
       await expect(page.getByTestId('turn-number')).toHaveText('2');
       await page.evaluate((id) => {
         const s = (window as unknown as GameWindow).legatum.getState();

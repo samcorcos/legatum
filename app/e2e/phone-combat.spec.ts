@@ -4,11 +4,9 @@
 // city's aircraft as rows; Strike aims on the map, with a target list for targets off screen.
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
-import { seedGame, seedSave } from './autosave';
+import { seedSave, readSaveFile, openGame } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
@@ -20,7 +18,7 @@ import { warPromptCoreSave } from '../src/test/warPromptFixture';
 // The shell's floors (02-spec.md, section 4): a unit selected leaves at least 65% of the map clear at 390 while aiming, and
 // 57% at 320 (the floor phone-promotion-tray.spec.ts holds the unit tray to there).
 const SIZES = [{ width: 390, height: 664, floor: 65 }, { width: 320, height: 568, floor: 57 }] as const;
-const load = (name: string) => gunzipSync(readFileSync(fileURLToPath(new URL(`./saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
+const load = (name: string) => readSaveFile(`${name}.current.legatum.gz`);
 const out = fileURLToPath(new URL('../test-results/phone-combat/', import.meta.url));
 
 type MapWindow = GameWindow & { legatumMap: { targetTags: { hex: Hex; text: string; tone: string }[] | null; camera: { x: number; y: number; zoom: number }; redraw(): void; perf: { frames: number; drawMs: number; measureFrames: boolean; reset(): void } } };
@@ -39,10 +37,7 @@ async function open(page: Page, save: string, turn: number) {
 /** A fixture game (a core save) on the phone shell, nothing selected. */
 async function openFixture(page: Page, game: string, turn: number) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await seedGame(page, game, { turn: 1 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await openGame(page, game, {  turn: 1 , phone: true, waitTurn: false, waitLoaded: false });
   await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ techOpen: false }); s.select(null); });

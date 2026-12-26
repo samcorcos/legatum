@@ -4,7 +4,7 @@
 // sheet. Shots only.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -24,9 +24,7 @@ const maps = [
 ];
 
 async function open(page: Page, f: ReturnType<typeof bordersFixture>) {
-  await seedGame(page, coreFixture(f.fixture), { turn: 90 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(f.fixture), { turn: 90, waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText('90');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

@@ -3,6 +3,7 @@
 // resources) is the stage; the real WASM core scores it. Shots: SETTLE_SHOTS=<dir>, default test-results/settle-lens.
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -34,12 +35,7 @@ function settlerAwayFixture() {
 }
 
 async function open(page: Page, advisor = false, fixture = setup.fixture) {
-  await page.addInitScript(({ game, advisor }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: [] }));
-  }, { game: coreFixture(fixture), advisor });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: 12, hints: advisor, waitTurn: false, waitLoaded: false });
   await expectGameTurn(page, 12);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

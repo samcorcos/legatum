@@ -5,11 +5,8 @@
 // Cities row opens a sheet of one row per city or unit, icons and numbers, with one quiet sort control and no
 // checkboxes or select boxes; a tap on a row selects it on the map and puts the sheet away.
 import type { Page, TestInfo } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { PlayerView } from '../src/types';
 import { setMapSeed } from './mapSeed';
@@ -17,7 +14,7 @@ import { setMapSeed } from './mapSeed';
 // The 390 px column is the gate; 320 px may fall at most 8 points below it. Aiming keeps the aim floor (65%), well over
 // the city tray's 50%.
 const SIZES = [{ width: 390, height: 664, aim: 65 }, { width: 320, height: 568, aim: 57 }] as const;
-const save = (name = 'p892-race-panel-t203') => gunzipSync(readFileSync(fileURLToPath(new URL(`./saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
+const save = (name = 'p892-race-panel-t203') => readSaveFile(`${name}.current.legatum.gz`);
 
 const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
 const clearMap = (page: Page) => page.evaluate((selector) => {

@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { seedGame } from '../autosave';
+import { openGame } from '../autosave';
 import { coreFixture } from '../../src/test/coreFixture';
 import { refreshVision } from '../../src/test/fixtureEngine';
 import { siegeFixture } from '../../src/test/siegeFixture';
@@ -26,9 +26,7 @@ async function start(page: Page, kind = 'Bomber'): Promise<number> {
   // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
   const game = coreFixture(f).replace(/"next_unit_id":\d+/, '"next_unit_id":910').replace(/^\{/, `{"aircraft":${aircraft},`);
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await seedGame(page, game, { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn: 2, waitTurn: false });
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; })).toBe(2);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));

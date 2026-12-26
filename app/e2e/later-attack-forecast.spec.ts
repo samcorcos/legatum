@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { laterAttackFixture } from '../src/test/laterAttackFixture';
 
@@ -14,9 +14,7 @@ const shots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/later-atta
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`a far attacker's card says no attack this turn; an adjacent one keeps the fight (${size.width})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await seedGame(page, coreFixture(setup.fixture), { turn: 18, names: ['Player 1'] });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
+    await openGame(page, coreFixture(setup.fixture), { turn: 18, names: ['Player 1'], waitTurn: false });
     await expect(page.getByTestId('turn-number')).toHaveText('18');
     const point = async (hex: Hex) => page.evaluate((h) => {
       const p = (window as unknown as GameWindow).legatumMap.toScreen(h);

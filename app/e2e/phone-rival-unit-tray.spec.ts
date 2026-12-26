@@ -1,14 +1,11 @@
 // A rival's unit in the phone tray: a long name wraps instead of being cut, and the class is a tag whose slip holds the
 // rule (docs/design/phone-native/02-spec.md, "Icon and number, tap to explain").
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 
-const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = readSaveFile('p892-race-panel-t203.current.legatum.gz');
 
 async function openSave(page: Page) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
