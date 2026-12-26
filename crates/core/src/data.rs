@@ -604,8 +604,8 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             Some(TechId::AirPower),
             Some(UnitKind::JetFighter),
         ),
-        // The jets: the Fighter's design numbers one era step up, with more reach
-        // (`JET_FIGHTER_STRIKE_RANGE`, `JET_BOMBER_RANGE`).
+        // The jets: one era step up, with more reach (`JET_FIGHTER_STRIKE_RANGE`,
+        // `JET_BOMBER_RANGE`); each strike has its own number.
         //
         // A Bomber's strike strength (61, 57 and 62 for the Bomber, Jet Bomber and Stealth
         // Bomber) is the highest at which a level-3 one does not destroy a full-health level-1

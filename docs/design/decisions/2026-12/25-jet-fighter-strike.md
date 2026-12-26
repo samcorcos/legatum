@@ -24,3 +24,5 @@ Strikes on Mechanised Infantry, full health, open ground (combat has no roll):
 - Against infantry of its own era the Jet Fighter now strikes softer than the Fighter did (34 against 45, new on new).
 
 **Not changed.** The Fighter and the Stealth Fighter: at level 3 they deal 82 and 69 to level-1 infantry of their era.
+
+**Supersedes** the note in `20-air-counterplay-and-bomber-veterans.md` that left a level-3 Jet Fighter's 100 damage as it was.
