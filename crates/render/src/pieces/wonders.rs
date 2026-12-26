@@ -136,6 +136,9 @@ pub(super) fn place(
     fx: Option<&PieceFx>,
 ) -> (Vec<Placed>, Vec<Placed>) {
     let (mut under, mut over) = (Vec::new(), Vec::new());
+    if view.width <= 0 || view.height <= 0 {
+        return (under, over);
+    }
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let w = width(art);

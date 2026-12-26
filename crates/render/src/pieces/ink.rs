@@ -422,19 +422,52 @@ pub fn svg_path(d: &str) -> Option<Path> {
     pb.finish()
 }
 
+/// Maximum offscreen canvas side (device px) for a painted piece or mark; prevents OOM/panics at extreme zooms.
+const MAX_PEN_DIM: u32 = 8192;
+
 impl Pen {
     /// A canvas covering CSS `x0..x1`, `y0..y1` around the origin, at `dpr`. The origin falls on a whole device
     /// pixel, so a piece drawn at a whole device pixel lands where the web's does.
     pub fn new(x0: f64, y0: f64, x1: f64, y1: f64, dpr: f64) -> Pen {
+        let dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
         let ox = (-x0 * dpr).ceil().max(0.0);
         let oy = (-y0 * dpr).ceil().max(0.0);
-        let w = (ox + x1 * dpr).ceil().max(1.0) as u32;
-        let h = (oy + y1 * dpr).ceil().max(1.0) as u32;
+        let w = ((ox + x1 * dpr).ceil().clamp(1.0, MAX_PEN_DIM as f64)) as u32;
+        let h = ((oy + y1 * dpr).ceil().clamp(1.0, MAX_PEN_DIM as f64)) as u32;
         Pen {
             pm: Pixmap::new(w, h).expect("piece size"),
             origin: (ox, oy),
             dpr,
         }
+    }
+
+    /// Like [`Pen::new`], returning `None` when the canvas would exceed [`MAX_PEN_DIM`] or be non-finite.
+    pub fn try_new(x0: f64, y0: f64, x1: f64, y1: f64, dpr: f64) -> Option<Pen> {
+        if !x0.is_finite()
+            || !y0.is_finite()
+            || !x1.is_finite()
+            || !y1.is_finite()
+            || !dpr.is_finite()
+            || dpr <= 0.0
+        {
+            return None;
+        }
+        let ox = (-x0 * dpr).ceil().max(0.0);
+        let oy = (-y0 * dpr).ceil().max(0.0);
+        let wf = (ox + x1 * dpr).ceil().max(1.0);
+        let hf = (oy + y1 * dpr).ceil().max(1.0);
+        if wf > MAX_PEN_DIM as f64 || hf > MAX_PEN_DIM as f64 {
+            return None;
+        }
+        Some(Pen {
+            pm: Pixmap::new(wf as u32, hf as u32)?,
+            origin: (ox, oy),
+            dpr,
+        })
     }
 
     /// CSS px to device px.

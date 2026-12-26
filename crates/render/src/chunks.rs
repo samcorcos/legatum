@@ -171,6 +171,19 @@ impl Chunks {
         self.frame += 1;
         self.take_update();
         self.collect();
+        let mut out: Vec<Painted> = self.standin.iter().map(|(_, p)| p.clone()).collect();
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+        {
+            self.evict();
+            return out;
+        }
         let level = level_for(camera.zoom as f64);
         let a = camera.screen_to_world(0.0, 0.0, w, h);
         let b = camera.screen_to_world(w, h, w, h);
@@ -187,7 +200,6 @@ impl Chunks {
             view[2].min(bounds[2]),
             view[3].min(bounds[3]),
         ];
-        let mut out: Vec<Painted> = self.standin.iter().map(|(_, p)| p.clone()).collect();
         let mut wanted = Vec::new();
         if clip[0] < clip[2] && clip[1] < clip[3] {
             for (cx, cy) in grid(level, clip) {

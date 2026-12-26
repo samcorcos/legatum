@@ -421,6 +421,19 @@ impl Pieces {
     }
 
     fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Default::default();
+        }
         let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
             return Default::default();
         };
@@ -448,6 +461,19 @@ impl Pieces {
         w: f32,
         h: f32,
     ) -> (Vec<Standing>, layout::Spots) {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Default::default();
+        }
         let (placed, spots) = self.lay_out(camera, w, h);
         let mut placed: Vec<Standing> = placed.into_iter().map(|p| (p, None)).collect();
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {

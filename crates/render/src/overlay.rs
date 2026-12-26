@@ -366,8 +366,8 @@ pub struct Overlay {
     /// The marks over the units and banners from the last build, until [`Overlay::top`] takes them.
     top: Option<(Mesh, Vec<SpriteQuad>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
-    /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
-    badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
+    /// The Settle badges by (rank, Colonia, compact, where the badge sits and its leader in CSS px).
+    badges: HashMap<(u8, bool, bool, i32, i32, Option<(i32, i32)>), Arc<Painted>>,
     /// The Yields overlay's clusters by (yields, Settle's heavier rim), for the zoom in `yields_zoom`.
     yield_clusters: HashMap<([i32; 4], bool), Option<Arc<Painted>>>,
     yields_zoom: u32,
@@ -437,6 +437,10 @@ impl Overlay {
     /// Build the overlay for a camera zoom of `zoom` device px per world px: the marks under the pieces. Those over
     /// them wait in [`Overlay::top`].
     pub fn build(&mut self, zoom: f32) -> (Mesh, Vec<SpriteQuad>) {
+        if !zoom.is_finite() || zoom <= 0.0 || !self.dpr.is_finite() || self.dpr <= 0.0 {
+            self.top = Some((Mesh::default(), Vec::new()));
+            return (Mesh::default(), Vec::new());
+        }
         let marks = self.marks.clone();
         // World px per CSS px.
         let k = (self.dpr / zoom as f64) as f32;
@@ -738,6 +742,7 @@ impl Overlay {
             self.labels_zoom = zoom_key;
             self.confirm.clear();
             self.chips.clear();
+            self.badges.clear();
         }
         if let Some(p) = &marks.pickers {
             if let Some(mark) = p.place.as_ref().and_then(|pl| pl.mark) {
@@ -790,6 +795,7 @@ impl Overlay {
                 compact,
                 (x * 4.0).round() as i32,
                 (y * 4.0).round() as i32,
+                leader.map(|(lx, ly)| ((lx * 4.0).round() as i32, (ly * 4.0).round() as i32)),
             );
             let (art, dpr) = (self.art.clone(), self.dpr);
             let p = self
@@ -864,6 +870,19 @@ impl Overlay {
         h: f32,
         avoid: &[(f64, f64, f64, f64)],
     ) -> Vec<SpriteQuad> {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Vec::new();
+        }
         let marks = self.marks.clone();
         let Some(air) = &marks.air else {
             return Vec::new();
@@ -1867,7 +1886,11 @@ fn stroke(
 /// The "on" pieces of a dashed polyline.
 fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
     let mut out = Vec::new();
-    if pattern.iter().sum::<f32>() <= 0.0 {
+    if pts.is_empty() || pattern.is_empty() || !pattern.iter().all(|v| v.is_finite() && *v > 0.0) {
+        return out;
+    }
+    let period: f32 = pattern.iter().sum();
+    if !period.is_finite() || period <= 0.0 {
         return out;
     }
     let (mut k, mut left, mut on) = (0usize, pattern[0], true);
@@ -1875,9 +1898,21 @@ fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
         let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if !len.is_finite() || len <= 0.0 {
+            continue;
+        }
+        // Guard against pathological dash counts at extreme zooms (period << segment length).
+        if len / period > 4096.0 {
+            out.push(vec![a, b]);
+            continue;
+        }
         let mut t = 0.0;
         while len - t > left {
-            t += left;
+            let next_t = t + left;
+            if next_t <= t {
+                break;
+            }
+            t = next_t;
             let p = [
                 a[0] + (b[0] - a[0]) * t / len,
                 a[1] + (b[1] - a[1]) * t / len,

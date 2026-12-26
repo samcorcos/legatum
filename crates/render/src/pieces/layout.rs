@@ -1289,7 +1289,8 @@ fn units_into(
             let tile = {
                 let (c, r) = u.pos.to_offset();
                 (c >= 0 && r >= 0 && c < view.width && r < view.height)
-                    .then(|| &view.tiles[(r * view.width + c) as usize])
+                    .then(|| view.tiles.get((r * view.width + c) as usize))
+                    .flatten()
             };
             Piece::Unit(UnitLook {
                 q2: js_round(tw * 2.0) as u32,

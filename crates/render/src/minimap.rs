@@ -44,9 +44,19 @@ impl Layout {
     pub fn fit(width: i32, height: i32, max_w: f32, max_h: f32) -> Layout {
         let hw = HEX_SIZE * SQRT3;
         let (min_x, min_y) = (-HEX_SIZE, -HEX_SIZE);
-        let max_x = hw * (width as f32 - 0.5) + HEX_SIZE;
-        let max_y = HEX_SIZE * 1.5 * (height as f32 - 1.0) + HEX_SIZE;
+        let max_x = hw * (width.max(1) as f32 - 0.5) + HEX_SIZE;
+        let max_y = HEX_SIZE * 1.5 * (height.max(1) as f32 - 1.0) + HEX_SIZE;
         let (ww, wh) = (max_x - min_x, max_y - min_y);
+        let max_w = if max_w.is_finite() {
+            max_w.max(0.0)
+        } else {
+            0.0
+        };
+        let max_h = if max_h.is_finite() {
+            max_h.max(0.0)
+        } else {
+            0.0
+        };
         let scale = (max_w / ww).min(max_h / wh);
         Layout {
             scale,
@@ -63,7 +73,19 @@ impl Layout {
 
     /// TS `miniToWorld`, the point clamped to the minimap first (as the web's pointer handler does).
     pub fn to_world(&self, mx: f32, my: f32) -> [f32; 2] {
-        let (mx, my) = (mx.clamp(0.0, self.w), my.clamp(0.0, self.h));
+        if !self.scale.is_finite() || self.scale <= 0.0 {
+            return [self.min_x, self.min_y];
+        }
+        let mx = if mx.is_finite() {
+            mx.clamp(0.0, self.w)
+        } else {
+            0.0
+        };
+        let my = if my.is_finite() {
+            my.clamp(0.0, self.h)
+        } else {
+            0.0
+        };
         [mx / self.scale + self.min_x, my / self.scale + self.min_y]
     }
 }
@@ -152,6 +174,15 @@ impl Minimap {
     /// Paint the base of `view` fitted into `max_w` x `max_h` CSS px at `dpr` device px per CSS px. None if the
     /// image would be empty.
     pub fn new(view: Arc<PlayerView>, max_w: f32, max_h: f32, dpr: f32) -> Option<Minimap> {
+        if !dpr.is_finite()
+            || dpr <= 0.0
+            || !max_w.is_finite()
+            || !max_h.is_finite()
+            || max_w <= 0.0
+            || max_h <= 0.0
+        {
+            return None;
+        }
         let layout = Layout::fit(view.width, view.height, max_w, max_h);
         let (pw, ph) = (
             (layout.w * dpr).round() as u32,
