@@ -11,10 +11,11 @@
 //
 // Usage:
 //   node tools/sim/wasm_latency_bench.mjs --players 6,8 --seeds 3 --max-turns 250
-//   node tools/sim/wasm_latency_bench.mjs --wasm-dir /tmp/legatum-wasm-bench-pkg --json-out /tmp/g4.json
+//   node tools/sim/wasm_latency_bench.mjs --strict --players 6,8 --json-out /tmp/g4.json
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -22,11 +23,35 @@ import { fileURLToPath } from 'node:url';
 
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_G4_THRESHOLD_MS = 2000;
+export const DEFAULT_MIN_LATE_TURNS = 20;
 export const DEFAULT_MAX_TURNS = 250;
 export const DEFAULT_SEEDS = 3;
 export const DEFAULT_START_SEED = 7000001;
 export const DEFAULT_WARMUP_TURNS = 10;
-export const DEFAULT_WASM_DIR = '/tmp/legatum-wasm-bench-pkg';
+export const DEFAULT_PROFILE = 'wasm-release';
+export const BUILD_STAMP_FILENAME = '.build-stamp.json';
+
+function repoRootFromHere() {
+  const here = dirname(fileURLToPath(import.meta.url));
+  return resolve(here, '..', '..');
+}
+
+/**
+ * Derive a worktree-specific default WASM output directory so sibling worktrees
+ * never collide or silently reuse another branch's binary.
+ */
+export function defaultWasmDir(repoRoot) {
+  let canonical;
+  try {
+    canonical = realpathSync(repoRoot);
+  } catch {
+    canonical = resolve(repoRoot);
+  }
+  const shortHash = createHash('sha256').update(canonical).digest('hex').slice(0, 12);
+  return `/tmp/legatum-wasm-bench-${shortHash}`;
+}
+
+export const DEFAULT_WASM_DIR = defaultWasmDir(repoRootFromHere());
 
 export const FACTIONS = Object.freeze([
   'Switzerland',
@@ -95,6 +120,32 @@ export function summarizeSamples(values) {
 }
 
 /**
+ * Compute min / avg / max distribution over a list of numeric counts (e.g. alive AI seats per turn).
+ */
+export function summarizeDistribution(values) {
+  if (!Array.isArray(values) || values.length === 0) {
+    return { count: 0, min: null, avg: null, max: null };
+  }
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  let sum = 0;
+  for (const v of values) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new TypeError(`expected finite numeric value, got ${v}`);
+    }
+    if (v < min) min = v;
+    if (v > max) max = v;
+    sum += v;
+  }
+  return {
+    count: values.length,
+    min,
+    avg: sum / values.length,
+    max,
+  };
+}
+
+/**
  * Map a 1-indexed game turn to its Gate G4 phase key, or null if outside T1-T250.
  */
 export function phaseForTurn(turn) {
@@ -106,12 +157,41 @@ export function phaseForTurn(turn) {
 }
 
 /**
- * Evaluate RFC #3236 Gate G4:
- * - INCOMPLETE if any of early/mid/late has 0 samples (or null p95)
- * - PASS iff all 3 phases have samples AND every phase p95 <= thresholdMs
- * - FAIL otherwise
+ * Honest baseline labeling. `GameSetup` (`crates/core/src/state.rs`) has no search challenger
+ * override: Hard (`difficulty: "Hard"`, `search: false`) runs shipped `SearchBrain`
+ * (`SearchConfig::experimental_full()`).
  */
-export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS) {
+export function profileMetadataForDifficulty(difficulty) {
+  if (difficulty === 'Hard') {
+    return {
+      profileKind: 'shipped_hard_baseline',
+      profileLabel: 'Shipped Hard baseline',
+    };
+  }
+  return {
+    profileKind: `shipped_${String(difficulty).toLowerCase()}`,
+    profileLabel: `Shipped ${difficulty} (non-gating)`,
+  };
+}
+
+/**
+ * Evaluate RFC #3236 Gate G4:
+ * - Gating spec requires: deals === true && difficulty === "Hard" && players >= 6 &&
+ *   thresholdMs === 2000 && late.turns >= minLateTurns (default 20).
+ * - FAIL beats INCOMPLETE: if ANY populated phase already exceeds thresholdMs, report FAIL
+ *   even if another phase has 0 samples.
+ * - Off-spec runs (deals/difficulty/players/thresholdMs or late.turns < minLateTurns) report
+ *   NON_GATING with explicit `nonGatingReasons` instead of printing G4 PASS.
+ * - On-spec runs with 0 samples in any phase (and no populated phase failing) report INCOMPLETE.
+ * - PASS iff on-spec, all 3 phases have samples, late.turns >= minLateTurns, and every phase
+ *   p95 <= thresholdMs.
+ */
+export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS, spec = {}) {
+  const deals = spec.deals ?? true;
+  const difficulty = spec.difficulty ?? 'Hard';
+  const players = spec.players ?? 6;
+  const minLateTurns = spec.minLateTurns ?? DEFAULT_MIN_LATE_TURNS;
+
   const missingPhases = [];
   const failingPhases = [];
   const phaseP95Ms = {};
@@ -130,20 +210,50 @@ export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS
     }
   }
 
+  const configOffSpecReasons = [];
+  if (deals !== true) {
+    configOffSpecReasons.push('deals is OFF (G4 requires deals=true)');
+  }
+  if (difficulty !== 'Hard') {
+    configOffSpecReasons.push(`difficulty is ${difficulty} (G4 requires Hard)`);
+  }
+  if (!(typeof players === 'number' && players >= 6)) {
+    configOffSpecReasons.push(`players is ${players} (G4 requires >= 6)`);
+  }
+  if (thresholdMs !== DEFAULT_G4_THRESHOLD_MS) {
+    configOffSpecReasons.push(`thresholdMs is ${thresholdMs} (G4 requires ${DEFAULT_G4_THRESHOLD_MS})`);
+  }
+
+  const lateTurns = phaseStats?.late?.count ?? 0;
+  const lateTurnsReasons = [];
+  if (lateTurns < minLateTurns) {
+    lateTurnsReasons.push(`late phase has ${lateTurns} turns (G4 requires >= ${minLateTurns})`);
+  }
+
+  const nonGatingReasons = [...configOffSpecReasons, ...lateTurnsReasons];
+  const gating = nonGatingReasons.length === 0;
+
   let verdict;
-  if (missingPhases.length > 0) {
-    verdict = 'INCOMPLETE';
-  } else if (failingPhases.length > 0) {
+  if (failingPhases.length > 0) {
     verdict = 'FAIL';
+  } else if (configOffSpecReasons.length > 0) {
+    verdict = 'NON_GATING';
+  } else if (missingPhases.length > 0) {
+    verdict = 'INCOMPLETE';
+  } else if (lateTurnsReasons.length > 0) {
+    verdict = 'NON_GATING';
   } else {
     verdict = 'PASS';
   }
 
   return {
     verdict,
+    gating,
     thresholdMs,
+    minLateTurns,
     missingPhases,
     failingPhases,
+    nonGatingReasons,
     phaseP95Ms,
     worstP95Ms,
   };
@@ -151,45 +261,91 @@ export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS
 
 /**
  * Aggregate per-lobby Gate G4 verdicts across multiple player counts.
- * Any confirmed FAIL fails the overall gate; otherwise any INCOMPLETE yields INCOMPLETE.
+ * Priority: FAIL > INCOMPLETE > NON_GATING > PASS.
  */
 export function aggregateG4Verdicts(lobbyVerdicts, thresholdMs = DEFAULT_G4_THRESHOLD_MS) {
   if (!Array.isArray(lobbyVerdicts) || lobbyVerdicts.length === 0) {
     return {
       verdict: 'INCOMPLETE',
+      gating: false,
       thresholdMs,
       worstP95Ms: null,
+      nonGatingReasons: [],
       lobbyVerdicts: [],
     };
   }
   let hasFail = false;
   let hasIncomplete = false;
+  let hasNonGating = false;
   let worstP95Ms = null;
+  const nonGatingReasons = [];
+
   for (const item of lobbyVerdicts) {
     if (item.verdict === 'FAIL') hasFail = true;
     else if (item.verdict === 'INCOMPLETE') hasIncomplete = true;
+    else if (item.verdict === 'NON_GATING') hasNonGating = true;
+
     if (typeof item.worstP95Ms === 'number' && (worstP95Ms === null || item.worstP95Ms > worstP95Ms)) {
       worstP95Ms = item.worstP95Ms;
     }
+    if (Array.isArray(item.nonGatingReasons)) {
+      for (const reason of item.nonGatingReasons) {
+        nonGatingReasons.push(`${item.players}p: ${reason}`);
+      }
+    }
   }
-  const verdict = hasFail ? 'FAIL' : hasIncomplete ? 'INCOMPLETE' : 'PASS';
+
+  const verdict = hasFail
+    ? 'FAIL'
+    : hasIncomplete
+      ? 'INCOMPLETE'
+      : hasNonGating
+        ? 'NON_GATING'
+        : 'PASS';
+
   return {
     verdict,
+    gating: nonGatingReasons.length === 0,
     thresholdMs,
     worstP95Ms,
+    nonGatingReasons,
     lobbyVerdicts: lobbyVerdicts.map((v) => ({
       players: v.players,
       verdict: v.verdict,
+      gating: v.gating ?? (Array.isArray(v.nonGatingReasons) ? v.nonGatingReasons.length === 0 : true),
       worstP95Ms: v.worstP95Ms,
-      missingPhases: v.missingPhases,
-      failingPhases: v.failingPhases,
+      missingPhases: v.missingPhases ?? [],
+      failingPhases: v.failingPhases ?? [],
+      nonGatingReasons: v.nonGatingReasons ?? [],
     })),
   };
+}
+
+/**
+ * Compute process exit code for a Gate G4 verdict.
+ * When `strict` is false, exits 0; when `strict` is true:
+ *   PASS -> 0, FAIL -> 1, INCOMPLETE -> 2, NON_GATING -> 3.
+ */
+export function exitCodeForVerdict(verdict, strict = false) {
+  if (!strict) return 0;
+  switch (verdict) {
+    case 'PASS':
+      return 0;
+    case 'FAIL':
+      return 1;
+    case 'INCOMPLETE':
+      return 2;
+    case 'NON_GATING':
+      return 3;
+    default:
+      return 2;
+  }
 }
 
 function emptyBucket() {
   return {
     turns: 0,
+    aliveAiSeats: [],
     singleSeatPlanWall: [],
     singleSeatPlanCpu: [],
     wholeLobbyPlanWall: [],
@@ -203,6 +359,7 @@ function emptyBucket() {
 
 function pushRecordToBucket(bucket, record) {
   bucket.turns += 1;
+  bucket.aliveAiSeats.push(record.aiSeatsPlanned);
   for (const ms of record.singleSeatPlanWallMs) bucket.singleSeatPlanWall.push(ms);
   for (const ms of record.singleSeatPlanCpuMs) bucket.singleSeatPlanCpu.push(ms);
   bucket.wholeLobbyPlanWall.push(record.wholeLobbyPlanWallMs);
@@ -217,6 +374,7 @@ function summarizeBucket(bucket) {
   return {
     turns: bucket.turns,
     seatPlans: bucket.singleSeatPlanWall.length,
+    aliveAiSeats: summarizeDistribution(bucket.aliveAiSeats),
     singleSeatPlan: {
       wall: summarizeSamples(bucket.singleSeatPlanWall),
       cpu: summarizeSamples(bucket.singleSeatPlanCpu),
@@ -240,7 +398,7 @@ function summarizeBucket(bucket) {
  * Bucket per-turn measurement records into Early, Mid, Late, and Overall summaries,
  * and evaluate Gate G4 on whole-lobby total wall-clock p95 across Early/Mid/Late.
  */
-export function aggregateTurnRecords(turnRecords, thresholdMs = DEFAULT_G4_THRESHOLD_MS) {
+export function aggregateTurnRecords(turnRecords, thresholdMs = DEFAULT_G4_THRESHOLD_MS, spec = {}) {
   const buckets = {
     early: emptyBucket(),
     mid: emptyBucket(),
@@ -269,6 +427,7 @@ export function aggregateTurnRecords(turnRecords, thresholdMs = DEFAULT_G4_THRES
       late: phases.late.wholeLobbyTotal.wall,
     },
     thresholdMs,
+    spec,
   );
 
   return { phases, overall, gateG4 };
@@ -286,7 +445,8 @@ export function defaultMapDimensions(players) {
 /**
  * Build a deterministic `GameSetup` JSON payload for `legatum_wasm.Game`.
  * Uses all 13 factions rotated deterministically by seed, deals ON by default,
- * barbarians ON by default, and shipped Hard (`difficulty: "Hard"`, `search: false`).
+ * barbarians ON by default, and shipped Hard (`difficulty: "Hard"`, `search: false`;
+ * `GameSetup` has no separate search challenger override).
  */
 export function buildGameSetup({
   seed,
@@ -339,9 +499,11 @@ export function buildGameSetup({
 export function parseArgs(argv) {
   const opts = {
     wasmDir: DEFAULT_WASM_DIR,
+    explicitWasmDir: false,
     forceBuild: false,
     allowAutoBuild: true,
-    profile: 'release',
+    allowStale: false,
+    profile: DEFAULT_PROFILE,
     cargoTargetDir: process.env.CARGO_TARGET_DIR || null,
     noOpt: process.env.LEGATUM_WASM_NO_OPT === '1',
     playersList: [6],
@@ -356,6 +518,8 @@ export function parseArgs(argv) {
     height: null,
     warmupTurns: DEFAULT_WARMUP_TURNS,
     thresholdMs: DEFAULT_G4_THRESHOLD_MS,
+    minLateTurns: DEFAULT_MIN_LATE_TURNS,
+    strict: false,
     jsonOut: null,
     quiet: false,
     help: false,
@@ -395,12 +559,16 @@ export function parseArgs(argv) {
         break;
       case '--wasm-dir':
         opts.wasmDir = readVal();
+        opts.explicitWasmDir = true;
         break;
       case '--build':
         opts.forceBuild = true;
         break;
       case '--no-build':
         opts.allowAutoBuild = false;
+        break;
+      case '--allow-stale':
+        opts.allowStale = true;
         break;
       case '--profile': {
         const val = readVal();
@@ -475,6 +643,12 @@ export function parseArgs(argv) {
         opts.thresholdMs = n;
         break;
       }
+      case '--min-late-turns':
+        opts.minLateTurns = parsePositiveInt(readVal(), '--min-late-turns');
+        break;
+      case '--strict':
+        opts.strict = true;
+        break;
       case '--json-out':
         opts.jsonOut = readVal();
         break;
@@ -496,8 +670,9 @@ export function usageText() {
     'Options:',
     `  --wasm-dir <path>         Path to built nodejs wasm-pack pkg (default: ${DEFAULT_WASM_DIR})`,
     '  --build                   Force wasm-pack rebuild before running',
-    '  --no-build                Fail instead of auto-building if --wasm-dir is missing',
-    '  --profile <name>          Build profile: release | wasm-release | wasm-playtest (default: release)',
+    '  --no-build                Refuse to auto-build if pkg is missing or .build-stamp.json is stale',
+    '  --allow-stale             Allow reusing a stale stamped pkg when --no-build is set',
+    `  --profile <name>          Build profile: wasm-release | release | wasm-playtest (default: ${DEFAULT_PROFILE})`,
     '  --cargo-target-dir <path> Override CARGO_TARGET_DIR for wasm-pack build',
     '  --no-opt                  Pass --no-opt to wasm-pack build',
     '  --players <csv>           Comma-separated lobby sizes (default: 6; e.g. 6,8)',
@@ -506,12 +681,14 @@ export function usageText() {
     `  --start-seed <n>          First seed (default: ${DEFAULT_START_SEED})`,
     '  --difficulty <level>      AI difficulty: Easy | Normal | Hard (default: Hard)',
     '  --all-ai-seats            Make all N seats AI (default: N-1 AI seats + 1 active stand-in seat)',
-    '  --no-deals                Disable diplomacy deals (default: deals ON)',
+    '  --no-deals                Disable diplomacy deals (default: deals ON; off-spec -> NON_GATING)',
     '  --no-barbarians           Disable barbarians (default: barbarians ON)',
     '  --width <n>               Override map width',
     '  --height <n>              Override map height',
     `  --warmup-turns <n>        Untimed V8/WASM warmup turns before measuring (default: ${DEFAULT_WARMUP_TURNS})`,
     `  --threshold-ms <n>        Gate G4 whole-lobby p95 threshold in ms (default: ${DEFAULT_G4_THRESHOLD_MS})`,
+    `  --min-late-turns <n>      Minimum Late (T141-T250) turns for G4-gating PASS (default: ${DEFAULT_MIN_LATE_TURNS})`,
+    '  --strict                  Exit non-zero unless Gate G4 is PASS (1=FAIL, 2=INCOMPLETE, 3=NON_GATING)',
     '  --json-out <path>         Write machine-readable JSON report to PATH',
     '  --quiet                   Suppress per-seed progress logs on stderr',
     '  -h, --help                Show this help',
@@ -526,31 +703,152 @@ function resolveWasmEntry(wasmDir) {
   return null;
 }
 
-function findWasmBinaryBytes(wasmDir) {
+function resolveWasmBinary(wasmDir) {
   for (const name of ['legatum_wasm_bg.wasm', 'legatum_bg.wasm']) {
     const candidate = join(wasmDir, name);
-    if (existsSync(candidate)) return statSync(candidate).size;
+    if (existsSync(candidate)) return candidate;
   }
   return null;
 }
 
+/**
+ * Compute exact SHA-256 hex digest of a file on disk.
+ */
+export function computeFileSha256(filePath) {
+  const bytes = readFileSync(filePath);
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * Inspect git HEAD and working-tree dirtiness for binary build provenance.
+ */
+export function getGitProvenance(repoRoot) {
+  try {
+    const gitCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const porcelain = execFileSync('git', ['status', '--porcelain'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const gitDirty = porcelain.trim().length > 0;
+    let dirtyDiffSha256 = null;
+    if (gitDirty) {
+      const hash = createHash('sha256');
+      hash.update(porcelain);
+      try {
+        const diff = execFileSync(
+          'git',
+          ['diff', 'HEAD', '--', 'crates/', 'Cargo.toml', 'Cargo.lock'],
+          {
+            cwd: repoRoot,
+            encoding: 'utf8',
+            maxBuffer: 32 * 1024 * 1024,
+            stdio: ['ignore', 'pipe', 'ignore'],
+          },
+        );
+        hash.update('\0');
+        hash.update(diff);
+      } catch {
+        // Porcelain status is already hashed.
+      }
+      dirtyDiffSha256 = hash.digest('hex');
+    }
+    return { gitCommit, gitDirty, dirtyDiffSha256 };
+  } catch {
+    return { gitCommit: null, gitDirty: null, dirtyDiffSha256: null };
+  }
+}
+
+/**
+ * Verify a `.build-stamp.json` object against expected `{ gitCommit, gitDirty, profile, noOpt, wasmSha256 }`
+ * (and `dirtyDiffSha256` when both sides are dirty and record it).
+ */
+export function validateBuildStamp(stamp, expected) {
+  const mismatches = [];
+  if (!stamp || typeof stamp !== 'object' || Array.isArray(stamp)) {
+    return { ok: false, mismatches: ['invalid .build-stamp.json'] };
+  }
+  if (stamp.gitCommit !== expected.gitCommit) {
+    mismatches.push(`gitCommit mismatch (built=${stamp.gitCommit}, current=${expected.gitCommit})`);
+  }
+  if (stamp.gitDirty !== expected.gitDirty) {
+    mismatches.push(`gitDirty mismatch (built=${stamp.gitDirty}, current=${expected.gitDirty})`);
+  }
+  if (
+    expected.gitDirty === true &&
+    typeof stamp.dirtyDiffSha256 === 'string' &&
+    typeof expected.dirtyDiffSha256 === 'string' &&
+    stamp.dirtyDiffSha256 !== expected.dirtyDiffSha256
+  ) {
+    mismatches.push('working tree changes differ from stamped dirty build');
+  }
+  if (stamp.profile !== expected.profile) {
+    mismatches.push(`profile mismatch (built=${stamp.profile}, requested=${expected.profile})`);
+  }
+  if (stamp.noOpt !== expected.noOpt) {
+    mismatches.push(`noOpt mismatch (built=${stamp.noOpt}, requested=${expected.noOpt})`);
+  }
+  if (stamp.wasmSha256 !== expected.wasmSha256) {
+    mismatches.push(`wasmSha256 mismatch (stamp=${stamp.wasmSha256}, actual=${expected.wasmSha256})`);
+  }
+  return { ok: mismatches.length === 0, mismatches };
+}
+
+function readBuildStamp(absWasmDir) {
+  const stampPath = join(absWasmDir, BUILD_STAMP_FILENAME);
+  if (!existsSync(stampPath)) {
+    return { exists: false, stamp: null, parseError: null };
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(stampPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { exists: true, stamp: null, parseError: 'corrupt .build-stamp.json (not an object)' };
+    }
+    return { exists: true, stamp: parsed, parseError: null };
+  } catch (err) {
+    return {
+      exists: true,
+      stamp: null,
+      parseError: `corrupt .build-stamp.json (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+}
+
+function defaultRunWasmPack({ args, repoRoot, cargoTargetDir, quiet }) {
+  const env = { ...process.env };
+  if (cargoTargetDir) env.CARGO_TARGET_DIR = cargoTargetDir;
+  if (!quiet) {
+    process.stderr.write(`[wasm-bench] building WASM: wasm-pack ${args.join(' ')}\n`);
+  }
+  execFileSync('wasm-pack', args, {
+    cwd: repoRoot,
+    env,
+    stdio: quiet ? 'pipe' : 'inherit',
+  });
+}
+
 export function ensureWasmPackage({
   wasmDir,
+  explicitWasmDir = false,
   forceBuild = false,
   allowAutoBuild = true,
-  profile = 'release',
+  allowStale = false,
+  profile = DEFAULT_PROFILE,
   cargoTargetDir = null,
   noOpt = false,
   repoRoot,
   quiet = false,
+  _getGitProvenance = getGitProvenance,
+  _runWasmPack = defaultRunWasmPack,
 }) {
   const absWasmDir = resolve(wasmDir);
-  let entry = resolveWasmEntry(absWasmDir);
+  const git = _getGitProvenance(repoRoot);
 
-  if (forceBuild || !entry) {
-    if (!forceBuild && !allowAutoBuild) {
-      throw new Error(`No nodejs WASM package found in ${absWasmDir} (pass --build or omit --no-build)`);
-    }
+  const performBuild = () => {
     const args = ['build', 'crates/wasm', '--target', 'nodejs'];
     if (profile === 'release') {
       args.push('--release');
@@ -560,33 +858,192 @@ export function ensureWasmPackage({
     if (noOpt) args.push('--no-opt');
     args.push('--out-dir', absWasmDir);
 
-    const env = { ...process.env };
-    if (cargoTargetDir) env.CARGO_TARGET_DIR = cargoTargetDir;
+    _runWasmPack({ args, repoRoot, cargoTargetDir, quiet });
 
-    if (!quiet) {
-      process.stderr.write(`[wasm-bench] building WASM: wasm-pack ${args.join(' ')}\n`);
-    }
-    execFileSync('wasm-pack', args, {
-      cwd: repoRoot,
-      env,
-      stdio: quiet ? 'pipe' : 'inherit',
-    });
-    entry = resolveWasmEntry(absWasmDir);
-    if (!entry) {
+    const builtEntry = resolveWasmEntry(absWasmDir);
+    if (!builtEntry) {
       throw new Error(`wasm-pack completed but no legatum_wasm.js found in ${absWasmDir}`);
+    }
+    const builtWasmBin = resolveWasmBinary(absWasmDir);
+    if (!builtWasmBin) {
+      throw new Error(`wasm-pack completed but no .wasm binary found in ${absWasmDir}`);
+    }
+    const builtSha256 = computeFileSha256(builtWasmBin);
+    const stamp = {
+      gitCommit: git.gitCommit,
+      gitDirty: git.gitDirty,
+      ...(git.dirtyDiffSha256 ? { dirtyDiffSha256: git.dirtyDiffSha256 } : {}),
+      profile,
+      noOpt,
+      wasmSha256: builtSha256,
+      builtAt: new Date().toISOString(),
+    };
+    writeFileSync(join(absWasmDir, BUILD_STAMP_FILENAME), `${JSON.stringify(stamp, null, 2)}\n`, 'utf8');
+    return {
+      entry: builtEntry,
+      wasmBin: builtWasmBin,
+      wasmSha256: builtSha256,
+      wasmBytes: statSync(builtWasmBin).size,
+      profile: stamp.profile,
+      noOpt: stamp.noOpt,
+      stamp,
+      stale: false,
+      staleReasons: [],
+      rebuilt: true,
+    };
+  };
+
+  let pkg;
+  let entry = resolveWasmEntry(absWasmDir);
+  let wasmBin = resolveWasmBinary(absWasmDir);
+
+  if (forceBuild) {
+    pkg = performBuild();
+  } else if (!entry || !wasmBin) {
+    if (!allowAutoBuild) {
+      throw new Error(`No nodejs WASM package found in ${absWasmDir} (pass --build or omit --no-build)`);
+    }
+    pkg = performBuild();
+  } else {
+    const actualSha256 = computeFileSha256(wasmBin);
+    const actualBytes = statSync(wasmBin).size;
+    const stampRead = readBuildStamp(absWasmDir);
+
+    if (!stampRead.exists) {
+      if (explicitWasmDir) {
+        // External --wasm-dir without a build stamp: reuse without clobbering,
+        // and never misreport the CLI --profile flag as having built this binary.
+        if (!quiet) {
+          process.stderr.write(
+            `[wasm-bench] external --wasm-dir ${absWasmDir} has no ${BUILD_STAMP_FILENAME}; reporting profile="unknown", stamp=null\n`,
+          );
+        }
+        pkg = {
+          entry,
+          wasmBin,
+          wasmSha256: actualSha256,
+          wasmBytes: actualBytes,
+          profile: 'unknown',
+          noOpt: null,
+          stamp: null,
+          stale: false,
+          staleReasons: [],
+          rebuilt: false,
+        };
+      } else if (allowAutoBuild) {
+        if (!quiet) {
+          process.stderr.write(
+            `[wasm-bench] ${absWasmDir} is missing ${BUILD_STAMP_FILENAME}; rebuilding to stamp provenance\n`,
+          );
+        }
+        pkg = performBuild();
+      } else if (allowStale) {
+        if (!quiet) {
+          process.stderr.write(
+            `[wasm-bench] WARNING: reusing unstamped default package at ${absWasmDir} (--allow-stale)\n`,
+          );
+        }
+        pkg = {
+          entry,
+          wasmBin,
+          wasmSha256: actualSha256,
+          wasmBytes: actualBytes,
+          profile: 'unknown',
+          noOpt: null,
+          stamp: null,
+          stale: true,
+          staleReasons: [`missing ${BUILD_STAMP_FILENAME}`],
+          rebuilt: false,
+        };
+      } else {
+        throw new Error(
+          `WASM package at ${absWasmDir} is missing ${BUILD_STAMP_FILENAME} and --no-build was set ` +
+            '(omit --no-build to rebuild, or pass --allow-stale to override)',
+        );
+      }
+    } else {
+      const check = stampRead.parseError
+        ? { ok: false, mismatches: [stampRead.parseError] }
+        : validateBuildStamp(stampRead.stamp, {
+            gitCommit: git.gitCommit,
+            gitDirty: git.gitDirty,
+            dirtyDiffSha256: git.dirtyDiffSha256,
+            profile,
+            noOpt,
+            wasmSha256: actualSha256,
+          });
+
+      if (check.ok) {
+        pkg = {
+          entry,
+          wasmBin,
+          wasmSha256: actualSha256,
+          wasmBytes: actualBytes,
+          profile: stampRead.stamp.profile,
+          noOpt: stampRead.stamp.noOpt,
+          stamp: stampRead.stamp,
+          stale: false,
+          staleReasons: [],
+          rebuilt: false,
+        };
+      } else if (allowAutoBuild) {
+        if (!quiet) {
+          process.stderr.write(
+            `[wasm-bench] stale WASM build in ${absWasmDir} (${check.mismatches.join('; ')}); rebuilding...\n`,
+          );
+        }
+        pkg = performBuild();
+      } else if (allowStale) {
+        if (!quiet) {
+          process.stderr.write(
+            `[wasm-bench] WARNING: reusing stale WASM build in ${absWasmDir} (--allow-stale): ${check.mismatches.join('; ')}\n`,
+          );
+        }
+        pkg = {
+          entry,
+          wasmBin,
+          wasmSha256: actualSha256,
+          wasmBytes: actualBytes,
+          profile: typeof stampRead.stamp?.profile === 'string' ? stampRead.stamp.profile : 'unknown',
+          noOpt: typeof stampRead.stamp?.noOpt === 'boolean' ? stampRead.stamp.noOpt : null,
+          stamp: stampRead.stamp,
+          stale: true,
+          staleReasons: check.mismatches,
+          rebuilt: false,
+        };
+      } else {
+        throw new Error(
+          `Refusing to reuse stale WASM package at ${absWasmDir} with --no-build: ${check.mismatches.join('; ')} ` +
+            '(omit --no-build to auto-rebuild, or pass --allow-stale to override)',
+        );
+      }
     }
   }
 
   const require = createRequire(import.meta.url);
-  const wasmMod = require(entry);
+  try {
+    const resolvedEntry = require.resolve(pkg.entry);
+    delete require.cache[resolvedEntry];
+  } catch {
+    // Best-effort cache clear for rebuilt modules.
+  }
+  const wasmMod = require(pkg.entry);
   if (typeof wasmMod.Game !== 'function') {
-    throw new Error(`WASM module at ${entry} does not export Game`);
+    throw new Error(`WASM module at ${pkg.entry} does not export Game`);
   }
   return {
     wasmMod,
-    entry,
+    entry: pkg.entry,
     wasmDir: absWasmDir,
-    wasmBytes: findWasmBinaryBytes(absWasmDir),
+    wasmBinaryPath: pkg.wasmBin,
+    wasmBytes: pkg.wasmBytes,
+    wasmSha256: pkg.wasmSha256,
+    profile: pkg.profile,
+    noOpt: pkg.noOpt,
+    stamp: pkg.stamp,
+    stale: pkg.stale,
+    staleReasons: pkg.staleReasons,
+    rebuilt: pkg.rebuilt,
   };
 }
 
@@ -595,10 +1052,8 @@ function measureCpuMs(startCpu) {
   return (delta.user + delta.system) / 1000;
 }
 
-function wasmMemoryMb(wasmMod) {
-  const memory = wasmMod?.__wasm?.memory;
-  if (!memory || !memory.buffer) return null;
-  return memory.buffer.byteLength / (1024 * 1024);
+function processRssMb() {
+  return process.memoryUsage().rss / (1024 * 1024);
 }
 
 /**
@@ -618,7 +1073,7 @@ export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
   let winner = null;
   let finalHash = game.hash();
   let turnsPlayed = 0;
-  let peakWasmMb = wasmMemoryMb(wasmMod);
+  let peakRssMb = processRssMb();
 
   try {
     for (let i = 0; i < maxTurns; i++) {
@@ -661,6 +1116,7 @@ export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
       }
 
       // Turn resolution (`end_turn`: step + state hash + history + visibility).
+      // Note: `Game.save()` serialization is outside the Gate G4 planning+resolution window.
       const stepCpu0 = timed ? process.cpuUsage() : null;
       const stepT0 = timed ? performance.now() : 0;
       const reportJson = game.end_turn(allAiSeats ? '' : humanOrdersJson);
@@ -671,9 +1127,9 @@ export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
       turnsPlayed += 1;
       finalHash = report.hash ?? game.hash();
 
-      const memMb = wasmMemoryMb(wasmMod);
-      if (memMb !== null && (peakWasmMb === null || memMb > peakWasmMb)) {
-        peakWasmMb = memMb;
+      const rssMb = processRssMb();
+      if (rssMb > peakRssMb) {
+        peakRssMb = rssMb;
       }
 
       if (timed) {
@@ -711,10 +1167,16 @@ export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
     finished,
     winner,
     finalHash,
-    peakWasmMb,
+    peakRssMb,
     turnRecords,
   };
 }
+
+export const BENCHMARK_NOTES = Object.freeze([
+  'process.cpuUsage() covers the whole Node.js process (including V8 background/GC/JIT threads), so CPU ms can exceed wall-clock ms.',
+  'Game.save() serialization is outside the Gate G4 planning (plan_ahead) + resolution (end_turn) window.',
+  'peakRssMb reports Node.js process RSS (process.memoryUsage().rss), not isolated WASM linear memory.',
+]);
 
 /**
  * Construct the machine-readable JSON report object.
@@ -727,13 +1189,21 @@ export function buildJsonReport({ config, environment, lobbies }) {
     })),
     config.thresholdMs,
   );
+  const meta = profileMetadataForDifficulty(config.difficulty);
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
-    config,
+    profileKind: config.profileKind ?? meta.profileKind,
+    profileLabel: config.profileLabel ?? meta.profileLabel,
+    config: {
+      ...config,
+      profileKind: config.profileKind ?? meta.profileKind,
+      profileLabel: config.profileLabel ?? meta.profileLabel,
+    },
     environment,
     gateG4: overallGateG4,
     lobbies,
+    notes: [...BENCHMARK_NOTES],
   };
 }
 
@@ -746,6 +1216,11 @@ function fmtStatsCell(stat) {
   return `${fmtMs(stat.mean)} / ${fmtMs(stat.p50)} / ${fmtMs(stat.p95)} / ${fmtMs(stat.p99)} / ${fmtMs(stat.max)}`;
 }
 
+function fmtAliveAiCell(dist) {
+  if (!dist || dist.count === 0) return '-';
+  return `${dist.min}/${dist.avg.toFixed(1)}/${dist.max}`;
+}
+
 /**
  * Render a concise, readable summary table for stdout and PR reports.
  */
@@ -756,13 +1231,31 @@ export function formatSummaryTable(report) {
     typeof environment.wasmBytes === 'number'
       ? `${(environment.wasmBytes / (1024 * 1024)).toFixed(2)} MiB`
       : 'unknown';
+  const wasmShaStr = environment.wasmSha256 || 'unknown';
+  const buildProfileStr = environment.wasmProfile ?? config.profile ?? 'unknown';
+  const stamp = environment.buildStamp ?? null;
+  const stampSummary = stamp
+    ? `commit=${stamp.gitCommit ? stamp.gitCommit.slice(0, 10) : 'unknown'}${stamp.gitDirty ? '-dirty' : ''} | noOpt=${Boolean(stamp.noOpt)}`
+    : 'stamp=none (unstamped)';
+  const staleSuffix = environment.wasmStale
+    ? ` | STALE (${(environment.wasmStaleReasons ?? []).join('; ')})`
+    : '';
+  const profileLabel = report.profileLabel ?? config.profileLabel ?? profileMetadataForDifficulty(config.difficulty).profileLabel;
+  const profileKind = report.profileKind ?? config.profileKind ?? profileMetadataForDifficulty(config.difficulty).profileKind;
 
-  lines.push('=== Real WASM Whole-Lobby Latency Benchmark (RFC #3236 Gate G4) ===');
+  lines.push(`=== Real WASM Whole-Lobby Latency Benchmark — ${profileLabel} (RFC #3236 Gate G4) ===`);
   lines.push(
-    `Runtime: Node ${environment.nodeVersion} (${environment.platform}/${environment.arch}, ${environment.cpuModel}) | WASM: ${wasmSizeStr}`,
+    `Runtime: Node ${environment.nodeVersion} (${environment.platform}/${environment.arch}, ${environment.cpuModel})`,
   );
   lines.push(
-    `Config: players=${config.playersList.join(',')} | seeds=${config.seeds} (${config.startSeed}..${config.startSeed + config.seeds - 1}) | maxTurns=${config.maxTurns} | difficulty=${config.difficulty} | mode=${config.allAiSeats ? 'all-AI' : 'N-1 AI + active stand-in'} | deals=${config.deals ? 'ON' : 'OFF'} | warmup=${config.warmupTurns}t | G4<= ${config.thresholdMs} ms`,
+    `WASM: ${wasmSizeStr} | profile=${buildProfileStr} | ${stampSummary}${staleSuffix}`,
+  );
+  lines.push(`WASM SHA-256: ${wasmShaStr}`);
+  lines.push(
+    `Baseline: ${profileLabel} (profileKind=${profileKind}; GameSetup has no search challenger override)`,
+  );
+  lines.push(
+    `Config: players=${config.playersList.join(',')} | seeds=${config.seeds} (${config.startSeed}..${config.startSeed + config.seeds - 1}) | maxTurns=${config.maxTurns} | difficulty=${config.difficulty} | mode=${config.allAiSeats ? 'all-AI' : 'N-1 AI + active stand-in'} | deals=${config.deals ? 'ON' : 'OFF'} | warmup=${config.warmupTurns}t | minLateTurns=${config.minLateTurns ?? DEFAULT_MIN_LATE_TURNS} | G4<= ${config.thresholdMs} ms`,
   );
 
   for (const lobby of lobbies) {
@@ -772,7 +1265,7 @@ export function formatSummaryTable(report) {
     );
     for (const s of lobby.seedSummaries) {
       const outcome = s.finished ? `won by team ${s.winner}` : 'turn cap';
-      const mem = typeof s.peakWasmMb === 'number' ? `, peakWasm=${s.peakWasmMb.toFixed(1)}MiB` : '';
+      const mem = typeof s.peakRssMb === 'number' ? `, peakRss=${s.peakRssMb.toFixed(1)}MiB` : '';
       lines.push(`  seed ${s.seed}: ${s.turnsPlayed} turns (${outcome}), hash=${s.finalHash}${mem}`);
     }
 
@@ -789,6 +1282,7 @@ export function formatSummaryTable(report) {
         label,
         turns: String(b.turns),
         seats: String(b.seatPlans),
+        aliveAi: fmtAliveAiCell(b.aliveAiSeats),
         cells: [
           fmtStatsCell(b.singleSeatPlan[kind]),
           fmtStatsCell(b.wholeLobbyPlan[kind]),
@@ -796,11 +1290,12 @@ export function formatSummaryTable(report) {
           fmtStatsCell(b.wholeLobbyTotal[kind]),
         ],
       }));
+      const aliveColWidth = Math.max('AliveAI'.length, ...rows.map((r) => r.aliveAi.length));
       const widths = headers.map((h, idx) =>
         Math.max(h.length, ...rows.map((r) => r.cells[idx].length)),
       );
       const headerLine =
-        `  ${'Phase'.padEnd(17)} ${'Turns'.padStart(5)} ${'Seats'.padStart(6)} | ` +
+        `  ${'Phase'.padEnd(17)} ${'Turns'.padStart(5)} ${'Seats'.padStart(6)} ${'AliveAI'.padStart(aliveColWidth)} | ` +
         headers.map((h, idx) => h.padEnd(widths[idx])).join(' | ');
       lines.push('');
       lines.push(`  ${title}`);
@@ -808,42 +1303,51 @@ export function formatSummaryTable(report) {
       lines.push(`  ${'-'.repeat(headerLine.length - 2)}`);
       for (const r of rows) {
         lines.push(
-          `  ${r.label.padEnd(17)} ${r.turns.padStart(5)} ${r.seats.padStart(6)} | ` +
+          `  ${r.label.padEnd(17)} ${r.turns.padStart(5)} ${r.seats.padStart(6)} ${r.aliveAi.padStart(aliveColWidth)} | ` +
             r.cells.map((c, idx) => c.padEnd(widths[idx])).join(' | '),
         );
       }
     };
 
-    renderMetricTable('Wall-Clock Latency (ms) — mean / p50 / p95 / p99 / max:', 'wall');
-    renderMetricTable('Process CPU Latency (ms) — mean / p50 / p95 / p99 / max:', 'cpu');
+    renderMetricTable('Wall-Clock Latency (ms) — mean / p50 / p95 / p99 / max (AliveAI = min/avg/max):', 'wall');
+    renderMetricTable('Process CPU Latency (ms) — mean / p50 / p95 / p99 / max (AliveAI = min/avg/max):', 'cpu');
 
     const g4 = lobby.gateG4;
+    const extras = [];
+    if (g4.missingPhases?.length > 0) extras.push(`missing phases: ${g4.missingPhases.join(', ')}`);
+    if (g4.failingPhases?.length > 0) extras.push(`failing phases: ${g4.failingPhases.join(', ')}`);
+    if (g4.nonGatingReasons?.length > 0) extras.push(`non-gating: ${g4.nonGatingReasons.join('; ')}`);
     lines.push('');
     lines.push(
       `  G4 WASM Verdict (${lobby.players}p): ${g4.verdict} (Early p95=${fmtMs(g4.phaseP95Ms.early)} ms, Mid p95=${fmtMs(g4.phaseP95Ms.mid)} ms, Late p95=${fmtMs(g4.phaseP95Ms.late)} ms; threshold <= ${g4.thresholdMs} ms)` +
-        (g4.missingPhases.length > 0 ? ` [missing phases: ${g4.missingPhases.join(', ')}]` : '') +
-        (g4.failingPhases.length > 0 ? ` [failing phases: ${g4.failingPhases.join(', ')}]` : ''),
+        (extras.length > 0 ? ` [${extras.join(' | ')}]` : ''),
     );
   }
 
   lines.push('');
+  const overallExtras = [];
+  if (gateG4.nonGatingReasons?.length > 0) {
+    overallExtras.push(`non-gating: ${gateG4.nonGatingReasons.join('; ')}`);
+  }
   lines.push(
-    `OVERALL G4 WASM VERDICT: ${gateG4.verdict} (worst phase p95=${fmtMs(gateG4.worstP95Ms)} ms, threshold <= ${gateG4.thresholdMs} ms)`,
+    `OVERALL G4 WASM VERDICT: ${gateG4.verdict} (worst phase p95=${fmtMs(gateG4.worstP95Ms)} ms, threshold <= ${gateG4.thresholdMs} ms)` +
+      (overallExtras.length > 0 ? ` [${overallExtras.join(' | ')}]` : ''),
   );
+  lines.push('Notes:');
+  for (const note of report.notes ?? BENCHMARK_NOTES) {
+    lines.push(`  - ${note}`);
+  }
   return lines.join('\n');
-}
-
-function repoRootFromHere() {
-  const here = dirname(fileURLToPath(import.meta.url));
-  return resolve(here, '..', '..');
 }
 
 export function runBenchmark(opts) {
   const repoRoot = repoRootFromHere();
-  const { wasmMod, wasmDir, wasmBytes } = ensureWasmPackage({
+  const wasmPkg = ensureWasmPackage({
     wasmDir: opts.wasmDir,
+    explicitWasmDir: Boolean(opts.explicitWasmDir),
     forceBuild: opts.forceBuild,
     allowAutoBuild: opts.allowAutoBuild,
+    allowStale: Boolean(opts.allowStale),
     profile: opts.profile,
     cargoTargetDir: opts.cargoTargetDir,
     noOpt: opts.noOpt,
@@ -871,7 +1375,7 @@ export function runBenchmark(opts) {
       width: opts.width,
       height: opts.height,
     });
-    runSingleGame(wasmMod, warmupSetup, opts.warmupTurns, { timed: false });
+    runSingleGame(wasmPkg.wasmMod, warmupSetup, opts.warmupTurns, { timed: false });
   }
 
   const lobbies = [];
@@ -902,7 +1406,7 @@ export function runBenchmark(opts) {
         );
       }
       const wallStart = performance.now();
-      const result = runSingleGame(wasmMod, setup, opts.maxTurns, { timed: true });
+      const result = runSingleGame(wasmPkg.wasmMod, setup, opts.maxTurns, { timed: true });
       const elapsedS = (performance.now() - wallStart) / 1000;
       if (!opts.quiet) {
         process.stderr.write(
@@ -919,11 +1423,16 @@ export function runBenchmark(opts) {
         finished: result.finished,
         winner: result.winner,
         finalHash: result.finalHash,
-        peakWasmMb: result.peakWasmMb,
+        peakRssMb: result.peakRssMb,
       });
     }
 
-    const aggregated = aggregateTurnRecords(allTurnRecords, opts.thresholdMs);
+    const aggregated = aggregateTurnRecords(allTurnRecords, opts.thresholdMs, {
+      deals: opts.deals,
+      difficulty: opts.difficulty,
+      players,
+      minLateTurns: opts.minLateTurns,
+    });
     lobbies.push({
       players,
       aiSeats: opts.allAiSeats ? players : players - 1,
@@ -938,10 +1447,13 @@ export function runBenchmark(opts) {
   }
 
   const cpus = os.cpus();
+  const profileMeta = profileMetadataForDifficulty(opts.difficulty);
   const report = buildJsonReport({
     config: {
-      wasmDir,
-      profile: opts.profile,
+      wasmDir: wasmPkg.wasmDir,
+      profile: wasmPkg.profile,
+      profileKind: profileMeta.profileKind,
+      profileLabel: profileMeta.profileLabel,
       playersList: opts.playersList,
       seeds: opts.seeds,
       startSeed: opts.startSeed,
@@ -952,6 +1464,8 @@ export function runBenchmark(opts) {
       barbarians: opts.barbarians,
       warmupTurns: opts.warmupTurns,
       thresholdMs: opts.thresholdMs,
+      minLateTurns: opts.minLateTurns,
+      strict: opts.strict,
     },
     environment: {
       nodeVersion: process.version,
@@ -959,7 +1473,13 @@ export function runBenchmark(opts) {
       arch: process.arch,
       cpuModel: cpus?.[0]?.model?.trim() || 'unknown',
       cpuCount: cpus?.length ?? 0,
-      wasmBytes,
+      wasmBytes: wasmPkg.wasmBytes,
+      wasmSha256: wasmPkg.wasmSha256,
+      wasmProfile: wasmPkg.profile,
+      wasmNoOpt: wasmPkg.noOpt,
+      buildStamp: wasmPkg.stamp,
+      wasmStale: wasmPkg.stale,
+      wasmStaleReasons: wasmPkg.staleReasons,
     },
     lobbies,
   });
@@ -991,6 +1511,10 @@ if (isMainModule()) {
     }
     const report = runBenchmark(opts);
     process.stdout.write(`${formatSummaryTable(report)}\n`);
+    const exitCode = exitCodeForVerdict(report.gateG4.verdict, opts.strict);
+    if (exitCode !== 0) {
+      process.exit(exitCode);
+    }
   } catch (err) {
     process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(2);
