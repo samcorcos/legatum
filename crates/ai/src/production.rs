@@ -6647,7 +6647,7 @@ impl Planner<'_> {
                         .active_defend_operation()
                         .is_some_and(|(cid, _, _)| cid == c.id)
                     {
-                        self.defend_turn_spent += cost;
+                        self.defend_buy_cities.insert(c.id);
                     }
                     return true;
                 }
@@ -6711,7 +6711,7 @@ impl Planner<'_> {
                         .active_defend_operation()
                         .is_some_and(|(cid, _, _)| cid == c.id)
                     {
-                        self.defend_turn_spent += cost;
+                        self.defend_buy_cities.insert(c.id);
                     }
                     return true;
                 }

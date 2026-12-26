@@ -1594,7 +1594,7 @@ impl ScriptedBrain {
         );
         if self.difficulty != AiDifficulty::Easy {
             let attack_view = projected_attack_view(&affordable, &orders);
-            let air = crate::air::air_orders_with_offense(
+            let air = crate::air::air_orders_with_offense_and_floor(
                 &attack_view,
                 true,
                 true,
@@ -1604,6 +1604,7 @@ impl ScriptedBrain {
                 self.difficulty == AiDifficulty::Hard,
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
                 self.front_policy(view),
+                turn_allocation.gold_floor,
             );
             let before = trace.before(&orders);
             extend_air(&affordable, &mut orders, air, &turn_allocation);
@@ -1722,7 +1723,7 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        let turn_gold_floor = p.city_buy_savings.max(p.operation_reserve());
+        let turn_gold_floor = p.city_buy_savings.max(p.operation_reserve_for(&orders));
         let mut allocation = self.allocation.with_min_gold_floor(turn_gold_floor);
         allocation
             .protected_units
@@ -1823,8 +1824,9 @@ impl Brain for ScriptedBrain {
         if self.difficulty == AiDifficulty::Easy {
             return;
         }
+        let turn_allocation = self.effective_turn_allocation(view);
         let attack_view = projected_attack_view(view, orders);
-        let air = crate::air::air_orders_with_offense(
+        let air = crate::air::air_orders_with_offense_and_floor(
             &attack_view,
             true,
             true,
@@ -1834,8 +1836,9 @@ impl Brain for ScriptedBrain {
             self.difficulty == AiDifficulty::Hard,
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
+            turn_allocation.gold_floor,
         );
-        extend_air(view, orders, air, &self.effective_turn_allocation(view));
+        extend_air(view, orders, air, &turn_allocation);
         self.remember_strikes(view, orders);
     }
 
@@ -2136,9 +2139,11 @@ pub(crate) struct Planner<'a> {
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
     pub age_card_savings: i32,
-    /// Gold already spent on emergency defense purchases for the active `Defend` city this turn,
-    /// deducted from `defend_city_reserve` so an emergency buy is not double-reserved.
-    pub(crate) defend_turn_spent: i32,
+    /// Cities where an emergency defense purchase was issued for the active `Defend` operation
+    /// this turn. `defend_city_reserve_for` sums the surviving `BuyItem` costs at these cities so
+    /// post-buy mutations (`enforce_purchase_generation`, `enforce_gold_floor`) can never leave
+    /// the reserve stale.
+    pub(crate) defend_buy_cities: BTreeSet<legatum_core::CityId>,
     /// Forward-stamped enemy-city fire exposure per tile index (computed once on first read).
     pub(crate) city_exposure_grid: std::cell::OnceCell<Vec<(i32, i32)>>,
     /// Forward-stamped enemy-unit exposure per tile index (computed once on first read).
@@ -2439,7 +2444,7 @@ impl<'a> Planner<'a> {
             air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
-            defend_turn_spent: 0,
+            defend_buy_cities: BTreeSet::new(),
             city_exposure_grid: Default::default(),
             enemy_exposure_grid: Default::default(),
             remembered_reach_grid: Default::default(),

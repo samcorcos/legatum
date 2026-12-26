@@ -329,14 +329,17 @@ impl<'a> Planner<'a> {
 
     /// Bounded outstanding emergency Gold reserve for a running `Defend` operation so routine
     /// economic buys and post-plan air upgrades do not drain the treasury needed for an
-    /// emergency defender purchase, deducting any emergency defense purchase already made this
-    /// turn so remaining Gold is not double-reserved.
-    pub(crate) fn defend_city_reserve(&self, city_id: CityId, explicit_reserve: i32) -> i32 {
-        if self.no_gold() {
-            return 0;
-        }
-        let gold = self.gold_left.max(0);
-        if gold == 0 {
+    /// emergency defender purchase, deducting the cost of surviving emergency defense `BuyItem`
+    /// orders (`defend_buy_cities`) so already-made purchases are never double-reserved and
+    /// post-buy mutations (`enforce_purchase_generation`, `enforce_gold_floor`) stay exact.
+    pub(crate) fn defend_city_reserve_for(
+        &self,
+        city_id: CityId,
+        explicit_reserve: i32,
+        orders: &[Order],
+        remaining_gold: i32,
+    ) -> i32 {
+        if self.no_gold() || remaining_gold <= 0 {
             return 0;
         }
         let Some(city) = self
@@ -348,8 +351,18 @@ impl<'a> Planner<'a> {
         else {
             return 0;
         };
+        let spent: i32 = orders
+            .iter()
+            .filter(|o| {
+                matches!(
+                    o,
+                    Order::BuyItem { city, .. } if self.defend_buy_cities.contains(city)
+                )
+            })
+            .map(|o| crate::OperationAllocation::order_gold_cost(self.view(), o))
+            .sum();
         if explicit_reserve > 0 {
-            return (explicit_reserve - self.defend_turn_spent).max(0).min(gold);
+            return (explicit_reserve - spent).max(0).min(remaining_gold);
         }
         let foes = self.defend_visible_foes(city, DEFEND_TRIGGER_RADIUS);
         let risk = self.defense_risk(city, None);
@@ -394,9 +407,7 @@ impl<'a> Planner<'a> {
             })
             .min()
             .unwrap_or(0);
-        (cheapest_defender - self.defend_turn_spent)
-            .max(0)
-            .min(gold)
+        (cheapest_defender - spent).max(0).min(remaining_gold)
     }
 
     /// Populate and refresh the defensive roster for `OperationKind::Defend`.
@@ -579,6 +590,7 @@ impl<'a> Planner<'a> {
                 city: city.id,
                 item,
             });
+            self.defend_buy_cities.insert(city.id);
             bought += 1;
             spent += cost;
         }
@@ -626,6 +638,7 @@ impl<'a> Planner<'a> {
                     city: city.id,
                     item,
                 });
+                self.defend_buy_cities.insert(city.id);
                 bought += 1;
                 spent += cost;
             }
@@ -656,6 +669,7 @@ impl<'a> Planner<'a> {
                         city: helper.id,
                         item,
                     });
+                    self.defend_buy_cities.insert(helper.id);
                     bought += 1;
                     spent += cost;
                     break;
@@ -663,12 +677,11 @@ impl<'a> Planner<'a> {
             }
         }
 
-        if bought > 0 {
-            self.defend_turn_spent += spent;
-            if let Some(op) = self.campaigns.operation.as_mut() {
-                op.log.bought += bought;
-                op.log.gold_spent += spent;
-            }
+        if bought > 0
+            && let Some(op) = self.campaigns.operation.as_mut()
+        {
+            op.log.bought += bought;
+            op.log.gold_spent += spent;
         }
     }
 
@@ -3281,6 +3294,296 @@ mod tests {
                 }
             )),
             "releasing Defend must free the 250g savings for the 100g aircraft upgrade: {cleared_orders:?}"
+        );
+    }
+
+    #[test]
+    fn defend_reserve_recomputes_when_enforce_purchase_generation_removes_obsolete_buy() {
+        use legatum_core::economy::BuyBlock;
+        use legatum_core::view::AircraftUpgradeOption;
+
+        let home = off(8, 6);
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .gold(250)
+                .city(1, ME, home, 3)
+                .city(2, ME, off(2, 6), 4)
+                .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                .build(),
+        );
+        v.turn = 20;
+        v.economy.gold_per_turn.total = 35;
+        let opts = &mut v.cities[0].detail.as_mut().unwrap().options;
+        let template = opts
+            .iter()
+            .find(
+                |o| matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit)),
+            )
+            .expect("combat unit option template")
+            .clone();
+        opts.retain(
+            |o| !matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit)),
+        );
+        // Older cheaper Spearman (180g, affordable) alongside current-generation Phalangite (300g,
+        // unaffordable at 250g).
+        let mut old_opt = template.clone();
+        old_opt.item = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        old_opt.cost = 90;
+        old_opt.buy_cost = Some(180);
+        old_opt.buy_block = None;
+        let mut cur_opt = template;
+        cur_opt.item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        cur_opt.cost = 150;
+        cur_opt.buy_cost = Some(300);
+        cur_opt.buy_block = Some(BuyBlock::NotEnoughGold);
+        opts.push(old_opt);
+        opts.push(cur_opt);
+        let mut biplane = ViewBuilder::new(24, 16)
+            .city(2, ME, off(2, 6), 4)
+            .aircraft(300, UnitKind::Biplane, 2)
+            .build()
+            .aircraft[0]
+            .clone();
+        biplane.id = UnitId(300);
+        biplane.city = CityId(2);
+        biplane.upgrade_cost = Some(100);
+        biplane.upgrade_options = vec![AircraftUpgradeOption {
+            via: UnitKind::Fighter,
+            to: UnitKind::Fighter,
+            cost: 100,
+        }];
+        v.aircraft.push(biplane);
+
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        // Simulate a Defend-tracked purchase of the older 180g Spearman before generation pruning.
+        p.orders.push(Order::BuyItem {
+            city: CityId(1),
+            item: ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        });
+        p.gold_left -= 180;
+        p.defend_buy_cities.insert(CityId(1));
+
+        // `enforce_purchase_generation` removes the obsolete 180g buy and restores `gold_left=250`.
+        p.enforce_purchase_generation();
+        assert!(
+            !p.orders.iter().any(|o| matches!(o, Order::BuyItem { .. })),
+            "obsolete 180g buy must be removed when 300g Phalangite is unaffordable: {:?}",
+            p.orders
+        );
+        assert_eq!(p.gold_left, 250);
+        // Reserve must recompute to the full 250g (NOT stale 300 - 180 = 120g).
+        assert_eq!(p.operation_reserve(), 250);
+        assert_eq!(p.operation_reserve_for(&p.orders), 250);
+
+        let air = crate::air::air_orders_with_offense_and_floor(
+            &v,
+            true,
+            true,
+            &p.orders,
+            p.decisions.air_defense,
+            true,
+            true,
+            true,
+            crate::air::FrontPolicy::default(),
+            p.operation_reserve_for(&p.orders),
+        );
+        assert!(
+            !air.iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "restored 250g floor must block competing 100g aircraft upgrade: {air:?}"
+        );
+    }
+
+    #[test]
+    fn defend_reserve_recomputes_when_enforce_purchase_generation_replaces_obsolete_buy() {
+        use legatum_core::view::AircraftUpgradeOption;
+
+        let home = off(8, 6);
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .gold(450)
+                .city(1, ME, home, 3)
+                .city(2, ME, off(2, 6), 4)
+                .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                .build(),
+        );
+        v.turn = 20;
+        v.economy.gold_per_turn.total = 35;
+        let opts = &mut v.cities[0].detail.as_mut().unwrap().options;
+        let template = opts
+            .iter()
+            .find(
+                |o| matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit)),
+            )
+            .expect("combat unit option template")
+            .clone();
+        opts.retain(
+            |o| !matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit)),
+        );
+        // Older cheaper Spearman (100g) alongside affordable current-generation Phalangite (300g).
+        let mut old_opt = template.clone();
+        old_opt.item = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        old_opt.cost = 50;
+        old_opt.buy_cost = Some(100);
+        old_opt.buy_block = None;
+        let mut cur_opt = template;
+        cur_opt.item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        cur_opt.cost = 150;
+        cur_opt.buy_cost = Some(300);
+        cur_opt.buy_block = None;
+        opts.push(old_opt);
+        opts.push(cur_opt);
+        let mut biplane = ViewBuilder::new(24, 16)
+            .city(2, ME, off(2, 6), 4)
+            .aircraft(300, UnitKind::Biplane, 2)
+            .build()
+            .aircraft[0]
+            .clone();
+        biplane.id = UnitId(300);
+        biplane.city = CityId(2);
+        biplane.upgrade_cost = Some(100);
+        biplane.upgrade_options = vec![AircraftUpgradeOption {
+            via: UnitKind::Fighter,
+            to: UnitKind::Fighter,
+            cost: 100,
+        }];
+        v.aircraft.push(biplane);
+
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        // Simulate a Defend-tracked purchase of the older 100g Spearman before generation upgrade.
+        p.orders.push(Order::BuyItem {
+            city: CityId(1),
+            item: ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        });
+        p.gold_left -= 100;
+        p.defend_buy_cities.insert(CityId(1));
+
+        // `enforce_purchase_generation` swaps Spearman (100g) -> Phalangite (300g), leaving 150g.
+        p.enforce_purchase_generation();
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city: CityId(1),
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Phalangite
+                    }
+                }
+            )),
+            "obsolete 100g Spearman must be replaced with 300g Phalangite: {:?}",
+            p.orders
+        );
+        assert_eq!(p.gold_left, 150);
+        // Reserve must recompute from the surviving 300g buy to 0 (NOT stale 300 - 100 = 200g).
+        assert_eq!(p.operation_reserve(), 0);
+        assert_eq!(p.operation_reserve_for(&p.orders), 0);
+
+        let air = crate::air::air_orders_with_offense_and_floor(
+            &v,
+            true,
+            true,
+            &p.orders,
+            p.decisions.air_defense,
+            true,
+            true,
+            true,
+            crate::air::FrontPolicy::default(),
+            p.operation_reserve_for(&p.orders),
+        );
+        assert!(
+            air.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(300),
+                    ..
+                }
+            )),
+            "replaced 300g defender must not leave stale 200g floor blocking 100g air upgrade: {air:?}"
+        );
+    }
+
+    #[test]
+    fn defend_blocked_aircraft_upgrade_still_flies_air_strike() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::economy::BuyBlock;
+        use legatum_core::view::AircraftUpgradeOption;
+
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .gold(250)
+                .city(1, ME, off(8, 6), 3)
+                .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                .unit(12, ENEMY, UnitKind::Archer, off(11, 6))
+                .build(),
+        );
+        v.turn = 20;
+        v.economy.gold_per_turn.total = 35;
+        for opt in &mut v.cities[0].detail.as_mut().unwrap().options {
+            if matches!(opt.item, ProductionItem::Unit { unit } if composition::is_combat(unit)) {
+                opt.buy_cost = Some(300);
+                opt.buy_block = Some(BuyBlock::NotEnoughGold);
+            } else {
+                opt.buy_cost = None;
+            }
+        }
+        // Friendly Bomber based at CityId(1) in range of the rushing enemies, with a competing
+        // 100g upgrade to JetBomber.
+        let mut bomber = ViewBuilder::new(24, 16)
+            .city(1, ME, off(8, 6), 3)
+            .aircraft(301, UnitKind::Bomber, 1)
+            .build()
+            .aircraft[0]
+            .clone();
+        bomber.id = UnitId(301);
+        bomber.city = CityId(1);
+        bomber.upgrade_cost = Some(100);
+        bomber.upgrade_options = vec![AircraftUpgradeOption {
+            via: UnitKind::JetBomber,
+            to: UnitKind::JetBomber,
+            cost: 100,
+        }];
+        v.aircraft.push(bomber);
+
+        let mut brain = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            1,
+            ME,
+            legatum_core::AiDifficulty::Hard,
+        );
+        let orders = brain.orders(&v);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "Defend 250g floor must block the 100g Bomber upgrade: {orders:?}"
+        );
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::AirStrike {
+                    plane: UnitId(301),
+                    ..
+                }
+            )),
+            "Bomber whose upgrade was blocked by gold_floor must still fly its AirStrike instead of sitting idle: {orders:?}"
         );
     }
 }
