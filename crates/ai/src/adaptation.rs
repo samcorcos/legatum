@@ -1,4 +1,4 @@
-//! View-derived strategic adjustments shared by scripted and opening planners.
+//! View-derived strategic adjustments for the scripted planner.
 use crate::opponents::StrategySwitch;
 use crate::scripted::{Planner, ScriptedBrain};
 use legatum_core::kind_set::KindSet;
@@ -95,7 +95,7 @@ impl Planner<'_> {
     /// means walls and archers now"): a rush-capable neighbour by its public rules (more
     /// moves, cheaper strength, or infantry that ignore wounds) counts before it attacks.
     pub(crate) fn assessed_border_threat(&self, pos: Hex) -> bool {
-        let prior = self.hard_defense() && self.decisions.faction_threat_prior > 0;
+        let prior = self.hard_defense();
         if self.rush_walls_threat(pos) {
             return true;
         }
@@ -256,7 +256,6 @@ impl Planner<'_> {
 mod tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder, assert_valid, off};
-    use crate::openings::{Opening, OpeningBrain, OpeningPolicy, Phase};
     use crate::{Brain, ScriptedBrain};
     use legatum_core::{AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TechId};
 
@@ -278,27 +277,24 @@ mod tests {
     }
 
     #[test]
-    fn greedy_expansion_walls_against_observed_aggression_not_a_faction_prior() {
-        // A rush-capable neighbour at peace earns more units (DefendedExpand), not Walls.
-        let mut brain = OpeningBrain::new(
-            ScriptedBrain::with_difficulty(Faction::Athens, 17, ME, AiDifficulty::Hard),
-            OpeningPolicy::builtin(Opening::GreedyExpand),
-        );
+    fn normal_ai_walls_against_observed_aggression_not_a_faction_prior() {
+        // On Normal, a rush-capable neighbour at peace earns DefendedExpand, not Masonry/Walls.
+        let mut brain = ScriptedBrain::new(Faction::Athens, 17, ME);
         let v = neighbor(Faction::Mongols, &[]);
         let orders = brain.orders(&v);
         assert_valid(&v, &orders);
         assert!(!orders.contains(&Order::SetResearch {
             tech: TechId::Masonry
         }));
-        assert!(brain.strategy_switches().iter().any(|s| s.reason
-            == "aggressive_neighbor_defended_expansion"
-            && s.rival == Some(ENEMY)));
+        assert!(
+            brain
+                .strategy_switches()
+                .iter()
+                .any(|s| s.reason == "aggressive_neighbor" && s.rival == Some(ENEMY))
+        );
         // Its army massing at our border is observed aggression: Walls' tech, a garrisoned
         // shooter, then Walls.
-        let mut brain = OpeningBrain::new(
-            ScriptedBrain::with_difficulty(Faction::Athens, 17, ME, AiDifficulty::Hard),
-            OpeningPolicy::builtin(Opening::GreedyExpand),
-        );
+        let mut brain = ScriptedBrain::new(Faction::Athens, 17, ME);
         let massing = |techs: &[TechId], shooter: bool| {
             let mut b = ViewBuilder {
                 view: neighbor(Faction::Mongols, techs),
@@ -329,10 +325,7 @@ mod tests {
                 ..
             }
         )));
-        let mut calm = OpeningBrain::new(
-            ScriptedBrain::new(Faction::Athens, 17, ME),
-            OpeningPolicy::builtin(Opening::GreedyExpand),
-        );
+        let mut calm = ScriptedBrain::new(Faction::Athens, 17, ME);
         let quiet = neighbor(Faction::Athens, &[TechId::Masonry]);
         assert!(!calm.orders(&quiet).iter().any(|o| matches!(
             o,
@@ -343,28 +336,6 @@ mod tests {
                 ..
             }
         )));
-    }
-
-    #[test]
-    fn mongols_rush_pivots_on_a_walled_neighbor() {
-        let mut v = neighbor(Faction::Athens, &[]);
-        v.cities[1].walls = true;
-        let mut brain = OpeningBrain::new(
-            ScriptedBrain::new(Faction::Mongols, 17, ME),
-            OpeningPolicy::builtin(Opening::Rush),
-        );
-        let orders = brain.orders(&v);
-        assert_valid(&v, &orders);
-        assert_eq!(brain.phase, Phase::Expand);
-        assert!(
-            brain
-                .strategy_switches()
-                .iter()
-                .any(|s| s.reason == "no_viable_targets")
-        );
-        let count = brain.strategy_switches().len();
-        assert_eq!(orders, brain.orders(&v));
-        assert_eq!(count, brain.strategy_switches().len());
     }
 
     #[test]

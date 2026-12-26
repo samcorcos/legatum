@@ -816,7 +816,6 @@ mod tests {
             let defender = unit(&mut s, 1, UnitKind::Spearman, hex(5, 3));
             let fight = super::super::battle::plan_fight(
                 &s,
-                1,
                 attacker,
                 Target::Unit(defender),
                 FightKind::Ranged,
@@ -889,7 +888,6 @@ mod tests {
         // The next fight uses the new level.
         let b = crate::rules::battle::plan_fight(
             &next,
-            1,
             a,
             crate::rules::battle::Target::Unit(d),
             FightKind::Melee,
@@ -1142,7 +1140,7 @@ mod tests {
             f.defender_strength.parts
         );
 
-        let fight = super::super::battle::plan_fight(&s, 0, a, Target::Unit(d), FightKind::Melee);
+        let fight = super::super::battle::plan_fight(&s, a, Target::Unit(d), FightKind::Melee);
         assert_eq!(fight.attacker_strength.total, f.attacker_strength.total);
         assert_eq!(fight.defender_strength.total, f.defender_strength.total);
 

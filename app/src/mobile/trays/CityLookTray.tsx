@@ -2,7 +2,8 @@
 // a teammate's, or any city while you only watch. Its owner's portrait ringed in their ink, the name and whose it is
 // with where you stand, its numbers as icons (population, strength, Walls, health), one line for what matters most, then
 // what you can do about it: attack it with the unit you had selected, buy it (Byzantium), declare War, or Diplomacy.
-// Only an attack at hand, or else a purchase, is filled. The rules are shared with the desktop's city card
+// Only an attack at hand, or else a purchase, is filled, and neither once an online connection is over (the banner's
+// Rejoin leads). The rules are shared with the desktop's city card
 // (foreignCity.ts, buyCity.ts).
 import { cityExposedLine } from '../../bombard';
 import { buyChoice, capitalFallLine, renameSeats, withBuy, withoutBuy } from '../../buyCity';
@@ -21,6 +22,7 @@ import { playerInk } from '../../theme';
 import type { CityView, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
+import { useConnectionOver } from '../shared';
 import { Portrait, RelationTag } from '../pages/race/parts';
 import './city.css';
 
@@ -38,6 +40,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const attacker = useGame((s) => s.attacker);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const watching = useGame(isReadOnlyObserver);
+  const quiet = useConnectionOver();
   // Someone who only watches owns nothing: every line names the empire, never "your".
   const reader = watching ? unseated(view) : view;
   const owner = view.players.find((p) => p.id === city.owner);
@@ -72,8 +75,8 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const diplomacy = () => { if (choice) { useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: choice.team, reportOpen: false, techOpen: false }); feel.select(); } };
   const editOrders = useGame.getState().editOrders;
   const canBuy = !!buy && !buy.never && !buy.reason && !buy.queued;
-  const attackFilled = !!choice?.canAttack;
-  const buyFilled = canBuy && !attackFilled;
+  const attackFilled = !!choice?.canAttack && !quiet;
+  const buyFilled = canBuy && !choice?.canAttack && !quiet;
   const walls = (city.walls_max_hp ?? 0) > 0;
   /** The owner's name for the bar ("Alpine Redoubt"), as on every surface that labels it (#2183). */
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, unmet ? undefined : owner?.faction);
@@ -118,7 +121,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const acts = choice ? <div className="m-look-acts" data-testid="foreign-city-actions">
     {bounty !== null && <Tip className="m-look-bounty" content="Taking a Swiss city pays you part of the Swiss treasury." summary={`Take it: about ${bounty} Gold`}>
       <span data-testid="look-bounty"><YieldIcon k="gold" size={14} />+{bounty.toLocaleString('en-US')} if taken</span></Tip>}
-    {choice.canAttack && <button type="button" className="m-btn pri grow" data-primary-action="" data-testid="look-attack" onClick={attack}>{choice.bow ? 'Charge' : 'Attack'}{asks ? '…' : ''}</button>}
+    {choice.canAttack && <button type="button" className={`m-btn grow${attackFilled ? ' pri' : ''}`} data-primary-action={attackFilled || undefined} data-testid="look-attack" onClick={attack}>{choice.bow ? 'Charge' : 'Attack'}{asks ? '…' : ''}</button>}
     {choice.canShoot && <button type="button" className="m-btn grow" data-testid="look-shoot" onClick={shoot}>Ranged Attack{asks ? '…' : ''}</button>}
     {buy && !buy.never && <button type="button" className={`m-btn grow${buyFilled ? ' pri' : ''}`} data-primary-action={buyFilled || undefined} data-testid="buy-city-offer"
       aria-pressed={buy.queued} disabled={!!buy.reason && !buy.queued} aria-label={buy.queued ? `Cancel buying ${city.name}` : `Buy ${city.name} for ${buy.price} Gold`}

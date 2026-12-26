@@ -55,14 +55,20 @@ pub(crate) fn declaration_arrival_turns(
     }
     struct ArrivalScratch {
         epoch: u32,
+        width: i32,
+        height: i32,
+        coords: Vec<legatum_core::Hex>,
         stamps: Vec<u32>,
-        best: Vec<(u32, i32)>,
-        queue: BinaryHeap<Reverse<(u32, i32, usize)>>,
+        best: Vec<u64>,
+        queue: BinaryHeap<Reverse<u64>>,
     }
     thread_local! {
         static SCRATCH: std::cell::RefCell<ArrivalScratch> = const {
             std::cell::RefCell::new(ArrivalScratch {
                 epoch: 0,
+                width: 0,
+                height: 0,
+                coords: Vec::new(),
                 stamps: Vec::new(),
                 best: Vec::new(),
                 queue: BinaryHeap::new(),
@@ -70,13 +76,32 @@ pub(crate) fn declaration_arrival_turns(
         };
     }
     let table = crate::analysis::neighbor_table(v.width, v.height);
+    let (packed, _) = v.tiles.packed_tiles();
     let w = v.width;
+    let h = v.height;
     let n = v.tiles.len();
+    let max_moves = u.max_moves;
+    #[inline(always)]
+    fn pack_key(turn: u32, max_moves: i32, moves: i32, idx: usize) -> u64 {
+        let used = (max_moves - moves).max(0) as u64;
+        ((turn as u64) << 40) | (used << 24) | (idx as u64)
+    }
     SCRATCH.with(|cell| {
         let mut s = cell.borrow_mut();
+        if s.width != w || s.height != h || s.coords.len() != n {
+            s.width = w;
+            s.height = h;
+            s.coords.clear();
+            s.coords.reserve(n);
+            for r in 0..h {
+                for c in 0..w {
+                    s.coords.push(legatum_core::Hex::from_offset(c, r));
+                }
+            }
+        }
         if s.stamps.len() < n {
             s.stamps.resize(n, 0);
-            s.best.resize(n, (u32::MAX, -1));
+            s.best.resize(n, u64::MAX);
         }
         s.epoch = s.epoch.wrapping_add(1);
         if s.epoch == 0 {
@@ -85,33 +110,35 @@ pub(crate) fn declaration_arrival_turns(
         }
         let epoch = s.epoch;
         s.queue.clear();
+        let start_rank = pack_key(1, max_moves, max_moves, 0);
         s.stamps[start] = epoch;
-        s.best[start] = (1, u.max_moves);
-        s.queue.push(Reverse((1u32, -u.max_moves, start)));
-        while let Some(Reverse((turn, neg_moves, index))) = s.queue.pop() {
-            let moves = -neg_moves;
-            if s.best[index] != (turn, moves) {
+        s.best[start] = start_rank;
+        s.queue.push(Reverse(start_rank | (start as u64)));
+        while let Some(Reverse(entry)) = s.queue.pop() {
+            let index = (entry & 0xFF_FFFF) as usize;
+            let rank = entry & !0xFF_FFFF;
+            if s.best[index] != rank {
                 continue;
             }
             if index == goal {
-                return Some(turn);
+                return Some((rank >> 40) as u32);
             }
+            let turn = (rank >> 40) as u32;
+            let used = ((rank >> 24) & 0xFFFF) as i32;
+            let moves = max_moves - used;
             for &ni in &table[index] {
                 let i = ni as usize;
                 if i == crate::analysis::OFF_MAP {
                     continue;
                 }
-                let tile = &v.tiles[i];
-                let cost = if tile.terrain.is_none() {
-                    Some(1)
-                } else {
-                    tile.move_cost()
-                };
-                let Some(cost) = cost else { continue };
-                if !can_enter_tile(tile.owner) {
+                let cost = (packed[i] >> legatum_core::view::PACKED_COST_SHIFT) as i32;
+                if cost == 0 {
                     continue;
                 }
-                let next_turn = if can_step(moves, u.max_moves, cost) {
+                if !can_enter_tile(v.tiles[i].owner) {
+                    continue;
+                }
+                let next_turn = if can_step(moves, max_moves, cost) {
                     turn
                 } else {
                     turn + 1
@@ -119,21 +146,17 @@ pub(crate) fn declaration_arrival_turns(
                 if next_turn > horizon {
                     continue;
                 }
-                let allowance = if next_turn == turn {
-                    moves
-                } else {
-                    u.max_moves
-                };
+                let allowance = if next_turn == turn { moves } else { max_moves };
                 let left = (allowance - cost).max(0);
-                let next = legatum_core::Hex::from_offset((i as i32) % w, (i as i32) / w);
                 // Every step costs at least 1: from here it could no longer arrive in time.
-                if next.distance(to) > left + u.max_moves * (horizon - next_turn) as i32 {
+                if s.coords[i].distance(to) > left + max_moves * (horizon - next_turn) as i32 {
                     continue;
                 }
-                if s.stamps[i] != epoch || (next_turn, -left) < (s.best[i].0, -s.best[i].1) {
+                let next_rank = pack_key(next_turn, max_moves, left, 0);
+                if s.stamps[i] != epoch || next_rank < s.best[i] {
                     s.stamps[i] = epoch;
-                    s.best[i] = (next_turn, left);
-                    s.queue.push(Reverse((next_turn, -left, i)));
+                    s.best[i] = next_rank;
+                    s.queue.push(Reverse(next_rank | (i as u64)));
                 }
             }
         }
@@ -255,7 +278,7 @@ impl Planner<'_> {
                 .iter()
                 .copied()
                 .filter(|u| u.military && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
-                // Gene `roman_found_first`: a stand staged against a neighbour's visible
+                // A stand staged against a neighbour's visible
                 // units does not recall the veteran founding a city this turn (or walking
                 // to its site); the site's own danger gates already priced them.
                 .filter(|u| Some(u.id) != self.roman_founder)
@@ -702,7 +725,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn hard_defense(&self) -> bool {
-        self.difficulty == AiDifficulty::Hard && self.opening.is_none()
+        self.difficulty == AiDifficulty::Hard
     }
 
     pub(crate) fn prepare_hard_defense(&mut self) {
@@ -1252,16 +1275,12 @@ impl Planner<'_> {
             })
             .filter(|(_, cost, _)| *cost <= worth)
             .collect();
-        let (item, cost, now) = if self.decisions.hard_purchase_scorer > 0 {
-            choices.into_iter().max_by_key(|(item, cost, _)| {
-                let legatum_core::ProductionItem::Unit { unit } = item else {
-                    unreachable!()
-                };
-                (self.military_purchase_score(*unit, *cost, city.pos), -*cost)
-            })?
-        } else {
-            choices.into_iter().min_by_key(|(_, cost, _)| *cost)?
-        };
+        let (item, cost, now) = choices.into_iter().max_by_key(|(item, cost, _)| {
+            let legatum_core::ProductionItem::Unit { unit } = item else {
+                unreachable!()
+            };
+            (self.military_purchase_score(*unit, *cost, city.pos), -*cost)
+        })?;
         if self.military_upgrade_hold(city) {
             return None;
         }
@@ -1577,8 +1596,8 @@ mod tests {
         assert_eq!(p.ctx.threat[0], 0);
         p.prepare_hard_defense();
         assert!(p.ctx.threat[0] > 0);
-        // The shared context used by the benchmark does not gain this policy.
-        assert_eq!(crate::analysis::Ctx::for_proxy(&v).threat[0], 0);
+        // The shared context does not gain this Hard-only policy.
+        assert_eq!(crate::analysis::Ctx::new(&v).threat[0], 0);
     }
 
     #[test]
@@ -1775,22 +1794,20 @@ mod tests {
                 .faction = faction;
             v
         };
-        let threat = |faction, prior: i32| {
+        let threat = |faction| {
             let v = view(faction);
             let mut model = crate::opponents::OpponentAssessments::default();
             model.update(&v);
             let mut p = planner(&v);
-            p.decisions.faction_threat_prior = prior;
             // The faction prior alone; `rush_walls` (tested below) would also fire here.
             p.decisions.rush_walls = 0;
             p.opponents = Some(&model);
             p.assessed_border_threat(off(2, 3))
         };
-        assert!(threat(legatum_core::Faction::Sparta, 1));
-        assert!(threat(legatum_core::Faction::Mongols, 1));
-        assert!(!threat(legatum_core::Faction::Sparta, 0));
+        assert!(threat(legatum_core::Faction::Sparta));
+        assert!(threat(legatum_core::Faction::Mongols));
         assert!(
-            !threat(legatum_core::Faction::Germany, 1),
+            !threat(legatum_core::Faction::Germany),
             "a slow neighbour at peace leaves us economic"
         );
     }
@@ -2082,7 +2099,7 @@ mod tests {
         assert!(!p.recent_surprise_war(legatum_core::PlayerId(3)));
     }
 
-    /// Gene `roman_found_first`: the peace-time supported-defence stand does not recall the
+    /// The peace-time supported-defence stand does not recall the
     /// Roman veteran founding a city this turn (rome-founders trace, seed 930027 T44: staging
     /// replaced its FoundCity with a step back beside the capital).
     #[test]
@@ -2099,11 +2116,9 @@ mod tests {
         v.units[0].level = 1;
         let city = v.cities[0].clone();
         let enemy = v.units[2].clone();
-        let run = |found_first: i32| {
+        let run = |founder_known: bool| {
             let mut p = planner(&v);
-            p.decisions.roman_founders = 1;
-            p.decisions.roman_found_first = found_first;
-            // `rome_found_now` also exempts founders from this recall; off, to test this gene alone.
+            // `rome_found_now` also exempts founders from this recall; off, to test `roman_founder` alone.
             p.decisions.rome_found_now = 0;
             p.decisions.settler_min_site_score = 1000;
             p.plan_settlers();
@@ -2112,10 +2127,13 @@ mod tests {
                 "{:?}",
                 p.orders
             );
+            if !founder_known {
+                p.roman_founder = None;
+            }
             p.stage_supported_defence(&city, &[&enemy]);
             p.orders.contains(&Order::FoundCity { unit: UnitId(1) })
         };
-        assert!(!run(0), "the control arm reproduces the recall");
-        assert!(run(1));
+        assert!(!run(false), "without the exemption the stand recalls it");
+        assert!(run(true));
     }
 }

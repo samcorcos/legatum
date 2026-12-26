@@ -8,6 +8,7 @@ import { isGreatWork, itemKey, itemName } from '../data';
 import { saysEveryRow, showsWhereToBuild, siteOffers, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
 import type { ProductionItem } from '../types';
 import { feel } from '../feel';
+import { progressWord } from './productionChoices';
 import './whereToBuild.css';
 
 /** The sites of one item for the viewer, from the live view and the orders given this turn. */
@@ -27,8 +28,8 @@ function siteNote(s: BuildSite, cost: number): ReactNode {
   else if (s.state === 'building' && !s.waits) parts.push(<span key="s" className="wtb-sub">{s.pending ? 'chosen, starts when the turn ends' : 'building it now'}</span>);
   // A stopped city with nothing else to make holds the choice at the head of its queue.
   else if (s.state === 'queued' || (s.waits && s.position)) parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
-  else if (s.stored > 0) parts.push(<span key="s" className="wtb-sub">{s.stored}/{cost} already made</span>);
-  if (s.replaces) parts.push(<span key="r" className="wtb-sub" title={`${s.replaces} stops for now. Its progress stays banked in this city and resumes when you build it again.`}>pauses {s.replaces}, progress kept</span>);
+  else if (s.stored > 0) parts.push(<span key="s" className="wtb-sub">{s.stored}/{cost} {progressWord(false, s.banked)}</span>);
+  if (s.replaces) parts.push(<span key="r" className="wtb-sub" title={`${s.replaces} stops for now. Its progress is kept in this city and resumes when you build it again.`}>pauses {s.replaces}, progress kept</span>);
   else if (s.idle && s.state === 'ready' && !s.waits) parts.push(<span key="i" className="wtb-sub">city is idle</span>);
   return <>{parts.map((p, i) => <span key={i} className="wtb-bit">{p}</span>)}</>;
 }

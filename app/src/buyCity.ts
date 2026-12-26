@@ -5,8 +5,9 @@
 import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
-import { empireOfPlayer } from './empires';
+import { empireOfPlayer, unmetPlayer } from './empires';
 import { withThe } from './resources';
+import { thousands } from './score';
 import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, PlayerView } from './types';
 
 /** Core `buy_city` constants (exported with the rules). */
@@ -24,9 +25,15 @@ export function renameSeats(view: Seats, text: string): string {
   }, text);
 }
 
-/** The viewer's own price for a city, as Byzantium (undefined for any other viewer or city). */
-export function myCityBuy(view: Pick<PlayerView, 'me'> & Partial<Pick<PlayerView, 'city_buys'>>, city: number): CityBuyView | undefined {
-  return view.city_buys?.find((b) => b.city === city && b.buyer === view.me);
+type Contacts = Pick<PlayerView, 'me' | 'team' | 'players' | 'diplomacy'>;
+
+/**
+ * The viewer's own price for a city, as Byzantium (undefined for any other viewer or city). None for the city of an
+ * empire it has not met: the core refuses that sale by naming the owner. The iPhone's city look does the same.
+ */
+export function myCityBuy(view: Contacts & Partial<Pick<PlayerView, 'city_buys'>>, city: Pick<CityView, 'id' | 'owner'>): CityBuyView | undefined {
+  if (unmetPlayer(view, city.owner)) return undefined;
+  return view.city_buys?.find((b) => b.city === city.id && b.buyer === view.me);
 }
 
 /** What a Byzantium would pay for a city of someone else's, as public knowledge: the first Byzantium that can buy it now. */
@@ -55,11 +62,12 @@ export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals
   return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city);
 }
 
-/** The public line on a Byzantine capital, from the viewer's side. */
-export function capitalFallLine(view: Pick<PlayerView, 'me' | 'players' | 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
+/** The public line on a Byzantine capital, from the viewer's side: none until it has met Byzantium, which the line names. */
+export function capitalFallLine(view: Contacts & Pick<PlayerView, 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
   const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
   if (!fall) return null;
   if (isUnseated(view)) return 'Whoever takes it takes every Byzantine city.';
+  if (unmetPlayer(view, fall.player)) return null;
   return fall.player === view.me ? 'Lose this city and you lose every city.' : 'Take it and you take every Byzantine city.';
 }
 
@@ -77,11 +85,11 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
   const out: { key: string; text: string; tone?: 'good' | 'bad'; icon?: string }[] = [];
   const fall = capitalFallLine(view, city);
   if (fall) out.push({ key: 'capital-fall', text: fall, icon: 'capital' });
-  const mine = myCityBuy(view, city.id);
+  const mine = myCityBuy(view, city);
   if (mine) {
     // A capital is never for sale: its line is the fall above, not a price.
     if (!city.is_capital && !city.original_capital) {
-      out.push({ key: 'city-buy', text: mine.blocker ? `${/^Make Peace/.test(buyBlocker(view, city, mine)) ? '' : 'Not now: '}${buyBlocker(view, city, mine)}.` : `Buy for ${mine.price} Gold. Select the city to buy it.`, icon: 'yield-gold' });
+      out.push({ key: 'city-buy', text: mine.blocker ? `${/^Make Peace/.test(buyBlocker(view, city, mine)) ? '' : 'Not now: '}${buyBlocker(view, city, mine)}.` : `Buy for ${thousands(mine.price)} Gold. Select the city to buy it.`, icon: 'yield-gold' });
     }
     return out;
   }
@@ -89,8 +97,8 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
   if (pub) {
     const buyer = empireOfPlayer(view, pub.buyer);
     out.push({ key: 'city-buy', text: city.owner === view.me
-      ? `${buyer} can buy this city for ${pub.price} Gold. Military units and Walls raise the price.`
-      : `${buyer} can buy it for ${pub.price} Gold.`, icon: 'yield-gold' });
+      ? `${buyer} can buy this city for ${thousands(pub.price)} Gold. Military units and Walls raise the price.`
+      : `${buyer} can buy it for ${thousands(pub.price)} Gold.`, icon: 'yield-gold' });
   }
   return out;
 }
@@ -100,7 +108,7 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
  * or the reason it can't (said once, in place). `free` is the Gold left after this turn's other orders.
  */
 export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[]): { price: number; gold: number; free: number; reason: string | null; queued: boolean; never: boolean } | null {
-  const buy = myCityBuy(view, city.id);
+  const buy = myCityBuy(view, city);
   if (!buy) return null;
   const mine = queuedBuy(orders);
   const queued = mine?.city === city.id;
@@ -110,7 +118,7 @@ export function buyChoice(view: PlayerView, city: CityView, orders: readonly Ord
   let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
   if (!reason && !queued) {
     if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
-    else if (free < buy.price) reason = `Costs ${buy.price} Gold. You have ${Math.max(0, free)}.`;
+    else if (free < buy.price) reason = `Costs ${thousands(buy.price)} Gold. You have ${thousands(Math.max(0, free))}.`;
   }
   return { price: buy.price, gold: buy.price, free, reason, queued, never };
 }

@@ -12,7 +12,7 @@ use legatum_client::alarms::{AlarmKind, city_alarms};
 use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{treaty_name, unmet_team};
 use legatum_client::pickers::{item_name, unit_name};
-use legatum_client::plan::Decision;
+use legatum_client::plan::{Decision, units_needing_orders};
 use legatum_client::rel::relation_with;
 use legatum_client::report::{cap, with_the};
 use legatum_client::supply::place_name;
@@ -444,6 +444,26 @@ impl ClientSession {
                         self.unit_called(u),
                         "needs orders",
                         self.place(u.pos),
+                    )
+                }
+            }
+            Decision::Promotion { id, label } => {
+                let Some(u) = view.units.iter().find(|u| u.id == *id) else {
+                    return words(label);
+                };
+                // One row for a unit that needs orders too, as on the web.
+                let waits = units_needing_orders(view, &self.plan.orders)
+                    .iter()
+                    .any(|w| w.id == *id);
+                let parts = [waits.then(|| "Needs orders".to_string()), self.place(u.pos)];
+                let sub = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                TurnRow {
+                    pos: Some(u.pos),
+                    ..row(
+                        unit_picture(u.kind, faction),
+                        self.unit_called(u),
+                        "can be promoted",
+                        (!sub.is_empty()).then_some(sub),
                     )
                 }
             }
@@ -890,9 +910,12 @@ impl ClientSession {
             } => {
                 if let Some(c) = view.diplomacy.calls.iter().find(|c| c.id == *proposal) {
                     let target = with_the(&teams_named(view, &[c.target]));
+                    let lapse = crate::rivals::join_lapse(view, &self.plan.orders, c);
                     return empire(
                         c.ally,
-                        if *accept {
+                        if let (true, Some((why, _))) = (*accept, lapse) {
+                            format!("Join their war on {target} · won't happen, {why}")
+                        } else if *accept {
                             format!("Join their war on {target} · at War from turn {next}")
                         } else {
                             format!("Decline their call to arms against {target}")
@@ -1025,6 +1048,14 @@ mod tests {
                 .unwrap()
         };
         let mut s = load("p894-rects-t36");
+        // A waiting promotion comes first, and is chosen first (the tour's `choosePromotions`).
+        while let Some(Decision::Promotion { id, .. }) = s.decisions().first() {
+            let id = *id;
+            let unit = s.view.units.iter().find(|u| u.id == id).unwrap();
+            let perk = unit.promotion_choices.unwrap()[0];
+            legatum_client::unit_orders::set_promotion(&mut s.plan.orders, id, perk);
+        }
+        let promoted = s.plan.orders.len();
         // As the app opens a game: with the first waiting unit in hand.
         let mut snap = ask(&mut s, json!({ "m": "next_unit" }));
         for left in (7..10).rev() {
@@ -1047,7 +1078,7 @@ mod tests {
             .turn_list
             .page
             .unwrap();
-        assert_eq!(page.orders.len(), 3);
+        assert_eq!(page.orders.len(), promoted + 3);
     }
 
     #[test]
@@ -1125,6 +1156,39 @@ mod tests {
             line(&s, answer(901, false)),
             "Decline their call to arms against the Mongols"
         );
+        // A Join that your own War on the target settles first says so.
+        let join = answer(901, true);
+        s.plan.orders = vec![
+            order(json!({ "type": "DeclareWar", "against": two })),
+            join.clone(),
+        ];
+        assert_eq!(
+            s.tell(&join).unwrap().line,
+            "Join their war on the Mongols · won't happen, you declare War first"
+        );
+        // A teammate's War is theirs, in the row and in the page's sentence.
+        let taken = [s.view.team, one, two];
+        let mut players = s.view.players.iter_mut();
+        let third = players.find(|p| !taken.contains(&p.team)).unwrap();
+        third.team = s.view.team;
+        let mate = third.id;
+        s.view.diplomacy.queued = vec![legatum_core::diplomacy::QueuedDiplomaticOrder {
+            player: mate,
+            order: s.plan.orders.remove(0),
+        }];
+        let p = s.view.players.iter().find(|p| p.id == mate).unwrap();
+        let who = with_the(&legatum_client::diplomacy::player_name(&s.view, p));
+        let said = s.tell(&join).unwrap().line;
+        assert!(
+            said.contains(&format!("won't happen, {who} declare")),
+            "{said}"
+        );
+        let call = &s.view.diplomacy.calls[0];
+        let (_, why) = crate::rivals::join_lapse(&s.view, &s.plan.orders, call).unwrap();
+        let whose = cap(&legatum_core::diplomacy::possessive_of(&who));
+        assert!(why.starts_with(&format!("{whose} declaration")), "{why}");
+        s.view.diplomacy.queued.clear();
+        s.plan.orders.clear();
         let withdraw = json!({ "type": "WithdrawProposal", "proposal": 900 });
         assert_eq!(line(&s, order(withdraw)), "Withdraw Alliance offer");
         let row = s.need_row(&Decision::Diplomacy {

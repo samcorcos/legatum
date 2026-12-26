@@ -1,0 +1,99 @@
+import { expect, it } from 'vitest';
+import { neighbors, tileIndex } from '../hex';
+import { leaks } from '../test/surfaceAudit';
+import type { PlayerView } from '../types';
+import { improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+
+const kinds = ['Farm', 'Pasture', 'Mine', 'Quarry', 'LumberMill', 'SaltpetreWorks', 'OilWell', 'QuartzMine'];
+const land = () => ({
+  me: 0, width: 8, height: 1, units: [], cities: [],
+  tiles: kinds.map((kind) => ({ explored: true, visible: true, terrain: 'Grassland', owner: 0, improvement: { kind, upgraded: true, pillaged: false } })),
+}) as unknown as PlayerView;
+const tiles = (view: PlayerView) => improvementPacket(view).map((s) => s.tile);
+
+it('sends every work in tile order and never reads a foreign upgrade', () => {
+  const view = land();
+  view.tiles[1].owner = 1;
+  view.tiles[2].owner = null;
+  for (const i of [1, 2]) Object.defineProperty(view.tiles[i].improvement!, 'upgraded', { get() { throw Error('foreign'); } });
+  expect(improvementPacket(view)).toEqual(kinds.map((kind, tile) => ({ tile, kind, upgraded: tile !== 1 && tile !== 2, pillaged: false })));
+});
+
+it('keeps the works last seen on remembered land, with nothing about their level', () => {
+  const view = land();
+  for (const t of view.tiles) {
+    t.visible = false;
+    Object.defineProperty(t.improvement!, 'upgraded', { get() { throw Error('level'); } });
+  }
+  expect(improvementPacket(view)).toEqual(kinds.map((kind, tile) => ({ tile, kind, upgraded: false, pillaged: false })));
+});
+
+it('keeps a pillaged work and says so, in sight or as it was last seen', () => {
+  const view = land();
+  for (const i of [1, 6]) view.tiles[i].improvement!.pillaged = true;
+  view.tiles[6].visible = false;
+  expect(improvementPacket(view).filter((s) => s.pillaged)).toEqual([{ tile: 1, kind: 'Pasture', upgraded: true, pillaged: true }, { tile: 6, kind: 'OilWell', upgraded: false, pillaged: true }]);
+});
+
+it('leaves out unknown land, and the ground under a town or a camp in sight', () => {
+  const view = land();
+  view.tiles[0].explored = false;
+  view.cities = [{ pos: { q: 3, r: 0 }, visible: true }, { pos: { q: 4, r: 0 }, visible: false }] as PlayerView['cities'];
+  view.barbarian_camps = [{ pos: { q: 5, r: 0 }, visible: true }] as PlayerView['barbarian_camps'];
+  expect(tiles(view)).toEqual([1, 2, 4, 6, 7]);
+});
+
+it('sends the camps and ruins of known land, in tile order, a camp over the ruin it stands on', () => {
+  const view = land();
+  for (const i of [1, 4, 6]) view.tiles[i].ruin = true;
+  view.tiles[6].explored = false;
+  view.barbarian_camps = [{ pos: { q: 4, r: 0 }, visible: true }, { pos: { q: 2, r: 0 }, visible: false }] as PlayerView['barbarian_camps'];
+  expect(sitePacket(view)).toEqual([{ tile: 1, kind: 'Ruin' }, { tile: 2, kind: 'Camp' }, { tile: 4, kind: 'Camp' }]);
+});
+
+it('sends a Royal Tomb as far on as its public count, beside its city, and takes the field there away', () => {
+  const at = { q: 4, r: 4 }, tile = tileIndex(neighbors(at)[0]!, 10, 10), goal = { of: 1, holder: 1, city: 3, at, name: 'Memphis' };
+  const seen = (turns: number, standing = false, set: object = {}) => {
+    const tiles = Array.from({ length: 100 }, (_, i) => ({ explored: true, visible: true, owner: 1, terrain: 'Desert', ...(i === tile && { improvement: { kind: 'Farm' }, ...set }) }));
+    const view = { me: 0, width: 10, height: 10, tiles, units: [], players: [{ id: 0 }, { id: 1, tomb_work: true, tomb_turns: turns }], cities: [{ id: 3, owner: 1, pos: at }],
+      royal_tombs: standing ? [goal] : [], tomb_sites: standing ? [] : [goal] } as unknown as PlayerView;
+    const sites = sitePacket(view);
+    expect(leaks(view, 'update_sites', [JSON.stringify([0, sites])])).toEqual([]);
+    return { view, sites, fields: improvementPacket(view).length };
+  };
+  for (const [turns, kind] of [[2, 'TombStage1'], [7, 'TombStage2'], [12, 'TombStage3']] as const) expect(seen(turns)).toMatchObject({ sites: [{ tile, kind }], fields: 0 });
+  expect(seen(0, true)).toMatchObject({ sites: [{ tile, kind: 'Tomb' }], fields: 0 });
+  // Not begun, the land is as it was. On land this seat has not explored there is nothing.
+  expect(seen(0)).toMatchObject({ sites: [], fields: 1 });
+  expect(seen(7, false, { explored: false }).sites).toEqual([]);
+  expect(seen(7, false, { ruin: true }).sites).toEqual([{ tile, kind: 'Ruin' }]);
+  // The check itself finds one that is further on than the count, elsewhere, or not known to stand.
+  const { view } = seen(7), told = (row: object) => leaks(view, 'update_sites', [JSON.stringify([0, [row]])]);
+  for (const row of [{ tile, kind: 'TombStage3' }, { tile, kind: 'Tomb' }, { tile: 0, kind: 'TombStage2' }]) expect(told(row)).toHaveLength(1);
+});
+
+it('sends a finished wonder by its tile and name alone, also from land nobody has explored', () => {
+  const view = land(), built = (building: string) => ({ building, city: 3, of: 1 }) as unknown as PlayerView['tiles'][number]['landmark'];
+  Object.assign(view.tiles[2], { explored: false, visible: false, landmark: built('GrandCanal') });
+  Object.assign(view.tiles[6], { visible: false, landmark: built('MaribDam') });
+  const rows = landmarkPacket(view), told = (...rows: unknown[][]) => leaks(view, 'update_landmarks', [JSON.stringify([0, rows])]);
+  expect(rows).toEqual([[2, 'GrandCanal'], [6, 'MaribDam']]);
+  expect(told(...rows)).toEqual([]);
+  // The check itself finds another wonder, another tile, and anything said of the land.
+  for (const row of [[2, 'MaribDam'], [3, 'GrandCanal'], [2, 'GrandCanal', 'Desert']]) expect(told(row)).toHaveLength(1);
+});
+
+it('sends a wonder being built with its stage, one row a tile, and leaves out Walls and what has not begun', () => {
+  const view = land(), at = (q: number) => ({ q, r: 0 });
+  const own = (id: number, q: number, building: string, done: number) => ({ id, owner: 0, pos: at(0), detail: { producing: { kind: 'Wonder', building, tile: at(q) }, production_stored: done, production_cost: 100 } });
+  const cities = (...list: object[]) => Object.assign({ ...view }, { players: [], cities: list }) as PlayerView;
+  const seen = cities(own(1, 5, 'GreatLibrary', 80), own(2, 4, 'Fab18', 5), { id: 3, owner: 1, pos: at(1), walls_building: true },
+    { id: 4, owner: 1, pos: at(1), construction: { building: 'MaribDam', tile: at(2), progress: 400 } });
+  view.tiles[2].explored = false;
+  view.tiles[7].landmark = { building: 'GrandCanal', city: 3, of: 1 } as unknown as PlayerView['tiles'][number]['landmark'];
+  const rows = landmarkPacket(seen), told = (rows: unknown[]) => leaks(seen, 'update_landmarks', [JSON.stringify([0, rows])]);
+  expect(rows).toEqual([[2, 'MaribDam', 2], [5, 'GreatLibrary', 3], [7, 'GrandCanal']]);
+  expect(told(rows)).toEqual([]);
+  // The check itself finds one that is further on than the view says, and one told as finished.
+  for (const row of [[2, 'MaribDam', 3], [2, 'MaribDam'], [4, 'Fab18', 1], [5, 'GreatLibrary', 3, 'Desert']]) expect(told([row]), String(row)).toHaveLength(1);
+});

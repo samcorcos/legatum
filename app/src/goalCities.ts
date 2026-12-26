@@ -211,6 +211,11 @@ export function isColoniaFounder(view: Pick<PlayerView, 'actions'>, unit: UnitId
   return !!view.actions?.colonia?.founders.includes(unit);
 }
 
+/** Whether this unit of yours is at full health, which founding a city takes. */
+export function atFullHealth(view: Pick<PlayerView, 'units'>, unit: UnitId | null): boolean {
+  return view.units.some((u) => u.id === unit && u.hp >= 100);
+}
+
 /** What a site that counts is, in one line (the settle legend's key and the no-site note). */
 export const COLONIA_SITE_RULE = `A site counts if it is within ${tiles(COLONIA_REACH)} of a rival's land.`;
 /** The legend line for the gilt ring. */

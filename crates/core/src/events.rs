@@ -409,7 +409,7 @@ pub enum Event {
         attacker_at: Option<Hex>,
         attacker_strength: Breakdown,
         defender_strength: Breakdown,
-        /// Damage dealt to each side, and the rolls (80-120%) behind it.
+        /// Damage dealt to each side, and the rolls behind it (100% since rules 103; 0 for no reply).
         damage_to_attacker: i32,
         damage_to_defender: i32,
         attacker_roll: i32,

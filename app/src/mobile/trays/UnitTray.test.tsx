@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { HORSE_MOUNTED, NO_CLASS_BONUS, UNIT_STATS } from '../../data';
+import { Game } from '../../engineGame';
 import { tileIndex } from '../../hex';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -93,6 +94,26 @@ it("a rider's page explains Harrying once", () => {
     render(<UnitPage unit={{ ...unit, kind }} view={v} onClose={() => {}} />);
     expect(document.querySelector('[data-testid="unit-rules"]')!.textContent!.match(/Harrying/g), kind).toHaveLength(1);
   }
+});
+
+it('Rome: a Colonia veteran is told once to heal, then that no site is known', () => {
+  const { unit: base, v } = busy();
+  const page = (hp: number, sites: { colonia: boolean }[]) => {
+    const unit: UnitView = { ...base, kind: 'Spearman', level: 3, hp, siege_offer: null };
+    vi.spyOn(Game, 'settlement_sites').mockReturnValue(JSON.stringify(sites));
+    const at = { ...v, units: v.units.map((u) => (u.id === unit.id ? unit : u)),
+      players: v.players.map((p) => (p.id === v.me ? { ...p, faction: 'Rome' as const } : p)),
+      actions: { ...v.actions, colonia: { level: 3, best: 3, founders: [unit.id] } } } as PlayerView;
+    render(<UnitPage unit={unit} view={at} onClose={() => {}} />);
+    const text = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+    cleanup();
+    return text;
+  };
+  const wounded = page(55, []);
+  expect(wounded).toContain('Can found your Colonia Victrix (+2 VP) once at full health.');
+  expect(wounded.match(/full health/g)).toHaveLength(1);
+  expect(page(100, [])).toContain("(+2 VP). No site known yet: it must be within 2 tiles of a rival's land.");
+  expect(page(100, [{ colonia: true }])).toContain('(+2 VP): the Settle lens rings the sites.');
 });
 
 it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {

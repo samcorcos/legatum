@@ -300,6 +300,29 @@ pub(crate) fn city_totals_with_wonders_and_denials(
     city_totals_squatted_with_wonders(state, city, city.producing, None, &squatted, Some(wonders))
 }
 
+/// Sum of `city_totals(state, city)` over every city of each alive player, sharing one
+/// `map_wonders` scan across the map and one `denial_sources` pass per player.
+pub fn alive_city_totals_by_player(state: &GameState) -> Vec<(PlayerId, Yields)> {
+    let wonders = map_wonders(state);
+    state
+        .players
+        .iter()
+        .filter(|p| p.alive)
+        .map(|p| {
+            let denials = denial_sources(state, p.id);
+            let mut sum = Yields::ZERO;
+            for city in state.cities_of(p.id) {
+                let y = city_totals_with_wonders_and_denials(state, city, &wonders, &denials);
+                sum.food += y.food;
+                sum.production += y.production;
+                sum.gold += y.gold;
+                sum.science += y.science;
+            }
+            (p.id, sum)
+        })
+        .collect()
+}
+
 /// Only the totals of `city_yields_with_research`: the same arithmetic without building the
 /// labelled sources, the focus reason or the worked-tile list.
 pub fn city_yield_totals(
@@ -1840,8 +1863,8 @@ fn first_settler_discount(item: ProductionItem, trained: i32, cost: i32) -> i32 
 
 /// Authoritative Production cost of a Settler given `rules`, `faction`, whether the empire
 /// knows `TechId::MilitaryScience`, and `scale = (cities + live_settlers).saturating_sub(1)`.
-/// Shared between `production_cost`, `projected_raze_lost_aircraft_from_view`, and previews.
-pub fn settler_production_cost_for(
+/// `production_cost` for a Settler.
+fn settler_production_cost_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     has_military_science: bool,
@@ -3066,42 +3089,7 @@ mod tests {
     use crate::types::PlayerId;
 
     fn city(id: u32, owner: PlayerId, pos: Hex, capital: bool) -> City {
-        City {
-            last_attacked_turn: None,
-            id: CityId(id),
-            owner,
-            founder: owner,
-            name: format!("C{id}"),
-            pos,
-            population: 1,
-            food_stored: 0,
-            production_stored: 0,
-            producing: None,
-            bought: None,
-            production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
-            production_banked: Vec::new(),
-            production_queue_notified: Default::default(),
-            wonder_lost: None,
-            last_purchase_turn: None,
-            buildings: Default::default(),
-            walls_level: 0,
-            walls_upgrades: 0,
-            walls_damage: 0,
-            hp: CITY_HP,
-            grown_tiles: Vec::new(),
-            tiles_claimed: 0,
-            is_capital: capital,
-            original_capital: capital,
-            greece_captive_paid: Default::default(),
-            occupied_from: None,
-            walls_breached_by: None,
-            founded_turn: 1,
-            resistance: 0,
-            razing: false,
-        }
+        crate::rules::test_support::bare_city(CityId(id), owner, pos, capital)
     }
 
     #[test]
@@ -3322,5 +3310,26 @@ mod tests {
         assert_eq!(all[0], Some(player_income(&s, p0)));
         assert_eq!(all[1], Some(player_income(&s, p1)));
         assert_eq!(all[2], None);
+    }
+
+    #[test]
+    fn alive_city_totals_by_player_matches_city_yields_sum() {
+        let mut setup = GameSetup::all_ai(19);
+        setup.players.truncate(3);
+        let mut s = crate::new_game(&setup);
+        s.player_mut(PlayerId(2)).alive = false;
+        let got = alive_city_totals_by_player(&s);
+        assert_eq!(got.len(), 2);
+        for (pid, sum) in got {
+            let mut expected = Yields::ZERO;
+            for c in s.cities_of(pid) {
+                let y = city_yields(&s, c).total;
+                expected.food += y.food;
+                expected.production += y.production;
+                expected.gold += y.gold;
+                expected.science += y.science;
+            }
+            assert_eq!(sum, expected, "totals mismatch for {pid:?}");
+        }
     }
 }

@@ -182,7 +182,7 @@ pub const SITE_BAND_FLOORS: [i32; 4] = [165, 200, 260, 315];
 /// Visit every in-bounds tile index within hex `radius` of `center_idx` by contiguous odd-r row
 /// slices, avoiding per-tile `hex_at` div/mod and `view.index` bounds checks.
 #[inline]
-pub(crate) fn for_each_within(
+pub fn for_each_within(
     width: i32,
     height: i32,
     center_idx: usize,
@@ -280,27 +280,25 @@ const ODD_R_NEIGHBORS: [[(i32, i32); 6]; 2] = [
 /// This is conservative advice, not a change to founding legality or a hidden-state query.
 pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
     let n = view.tiles.len();
-    let has_foreign = view
-        .tiles
-        .iter()
-        .any(|t| t.visible && t.owner.is_some_and(|owner| owner != view.me));
-    if !has_foreign {
-        return vec![false; n];
-    }
     let w = view.width;
     let h = view.height;
-    let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
-    let mut near_city = vec![false; n];
-    for c in &view.cities {
-        if let Some(ci) = view.index(c.pos) {
-            for_each_within(w, h, ci, gap, |j| near_city[j] = true);
-        }
-    }
-    let mut centers = vec![false; n];
-    let mut any_center = false;
+    let mut near_city: Vec<bool> = Vec::new();
+    let mut centers: Vec<bool> = Vec::new();
+    let mut center_indices: Vec<usize> = Vec::new();
+    let mut gap = 0;
     for (i, tile) in view.tiles.iter().enumerate() {
         if !tile.visible || !tile.owner.is_some_and(|owner| owner != view.me) {
             continue;
+        }
+        if centers.is_empty() {
+            gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
+            near_city = vec![false; n];
+            for c in &view.cities {
+                if let Some(ci) = view.index(c.pos) {
+                    for_each_within(w, h, ci, gap, |j| near_city[j] = true);
+                }
+            }
+            centers = vec![false; n];
         }
         for_each_within(w, h, i, CITY_WORK_RADIUS, |j| {
             if centers[j] || near_city[j] {
@@ -313,18 +311,16 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
                     .is_none_or(|t| t.is_land() && t.move_cost().is_some())
             {
                 centers[j] = true;
-                any_center = true;
+                center_indices.push(j);
             }
         });
     }
     let mut risks = vec![false; n];
-    if !any_center {
+    if center_indices.is_empty() {
         return risks;
     }
-    for (i, possible) in centers.into_iter().enumerate() {
-        if possible {
-            for_each_within(w, h, i, gap, |j| risks[j] = true);
-        }
+    for i in center_indices {
+        for_each_within(w, h, i, gap, |j| risks[j] = true);
     }
     risks
 }
@@ -371,9 +367,10 @@ fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
 
 const TRAVEL_BLOCKED: u8 = 1 << 0;
 const TRAVEL_NEUTRAL: u8 = 1 << 1;
+const TRAVEL_OFF_MAP: u16 = u16::MAX;
 
-/// Reusable scratch buffers for `travel_field_into` so `known_threats` avoids O(map_size)
-/// allocations per enemy unit.
+/// Reusable scratch buffers for `travel_field_into` so `travel_field` and `known_threats` avoid
+/// O(map_size) allocations and per-pop div/mod coordinate arithmetic.
 struct TravelScratch {
     best: Vec<u32>,
     stamp: Vec<u32>,
@@ -381,17 +378,23 @@ struct TravelScratch {
     occ: Vec<u8>,
     occ_dirty: Vec<usize>,
     open: BinaryHeap<Reverse<u64>>,
+    nb_w: i32,
+    nb_h: i32,
+    neighbors: Vec<[u16; 6]>,
 }
 
 impl TravelScratch {
-    fn new(n: usize) -> Self {
+    fn empty() -> Self {
         Self {
-            best: vec![u32::MAX; n],
-            stamp: vec![0; n],
+            best: Vec::new(),
+            stamp: Vec::new(),
             epoch: 0,
-            occ: vec![0; n],
+            occ: Vec::new(),
             occ_dirty: Vec::with_capacity(64),
             open: BinaryHeap::with_capacity(128),
+            nb_w: 0,
+            nb_h: 0,
+            neighbors: Vec::new(),
         }
     }
 
@@ -410,7 +413,12 @@ impl TravelScratch {
         self.best[i] = key;
     }
 
-    fn reset(&mut self) {
+    fn prepare(&mut self, n: usize, w: i32, h: i32) {
+        if self.best.len() < n {
+            self.best.resize(n, u32::MAX);
+            self.stamp.resize(n, 0);
+            self.occ.resize(n, 0);
+        }
         self.epoch = self.epoch.wrapping_add(1);
         if self.epoch == 0 {
             self.stamp.fill(0);
@@ -420,7 +428,32 @@ impl TravelScratch {
             self.occ[i] = 0;
         }
         self.open.clear();
+        if (self.nb_w != w || self.nb_h != h) && n < usize::from(TRAVEL_OFF_MAP) {
+            self.neighbors.clear();
+            self.neighbors.reserve(n);
+            for row in 0..h {
+                let offsets = &ODD_R_NEIGHBORS[(row & 1) as usize];
+                for col in 0..w {
+                    let mut entry = [TRAVEL_OFF_MAP; 6];
+                    for (dir, &(dc, dr)) in offsets.iter().enumerate() {
+                        let nc = col + dc;
+                        let nr = row + dr;
+                        if nc >= 0 && nc < w && nr >= 0 && nr < h {
+                            entry[dir] = (nr * w + nc) as u16;
+                        }
+                    }
+                    self.neighbors.push(entry);
+                }
+            }
+            self.nb_w = w;
+            self.nb_h = h;
+        }
     }
+}
+
+thread_local! {
+    static TRAVEL_SCRATCH: std::cell::RefCell<TravelScratch> =
+        std::cell::RefCell::new(TravelScratch::empty());
 }
 
 #[inline]
@@ -436,16 +469,18 @@ fn travel_field_into(
     max_turns: i32,
     scratch: &mut TravelScratch,
 ) {
-    scratch.reset();
+    let n = view.tiles.len();
+    let w = view.width;
+    let h = view.height;
+    scratch.prepare(n, w, h);
     let Some(start) = view.index(unit.pos) else {
         return;
     };
-    let w = view.width;
-    let h = view.height;
     let max_moves = unit.max_moves.max(1);
     scratch.set_best(start, 0);
     scratch.open.push(Reverse(start as u64));
 
+    let reach_bound = max_turns.saturating_mul(max_moves.saturating_add(data::RAILWAY_MOVES));
     let unit_team = view.team_of(unit.owner);
     for (owner, pos) in view
         .units
@@ -453,7 +488,7 @@ fn travel_field_into(
         .map(|u| (u.owner, u.pos))
         .chain(view.cities.iter().map(|c| (c.owner, c.pos)))
     {
-        if view.team_of(owner) == unit_team {
+        if pos.distance(unit.pos) > reach_bound || view.team_of(owner) == unit_team {
             continue;
         }
         if let Some(i) = view.index(pos) {
@@ -470,12 +505,20 @@ fn travel_field_into(
     // Match the mover's border permissions, including mandatory progress toward an
     // exit for units stranded by a treaty. Only known owners/terrain constrain advice.
     let (packed, _) = view.tiles.packed_tiles();
+    let owners = view.tiles.packed_owners();
     let entry = view.entry_table(unit.owner, unit.kind);
-    let egress = (!entry.can_enter(view, view.tiles[start].owner)).then(|| {
+    let mut open_owner = [false; 257];
+    open_owner[usize::from(crate::view::PACKED_NO_OWNER)] = true;
+    for p in &view.players {
+        open_owner[usize::from(p.id.0)] = entry.can_enter(view, Some(p.id));
+    }
+    open_owner[usize::from(PlayerId::BARBARIAN.0)] =
+        entry.can_enter(view, Some(PlayerId::BARBARIAN));
+    let egress = (!open_owner[usize::from(owners[start])]).then(|| {
         let terrain_map = view.tiles.terrain_map(w, h);
         let enterable = |pos| {
-            view.tile(pos)
-                .is_some_and(|t| entry.can_enter(view, t.owner))
+            view.index(pos)
+                .is_some_and(|idx| open_owner[usize::from(owners[idx])])
         };
         view.exit_distances_for(terrain_map, unit.owner, enterable)
     });
@@ -492,7 +535,7 @@ fn travel_field_into(
             data::ignores_rough_terrain_rules(off, faction, unit.kind),
         )
     };
-    let tiles = &view.tiles;
+    let use_nb_table = scratch.nb_w == w && scratch.nb_h == h && scratch.neighbors.len() == n;
     while let Some(Reverse(packed_state)) = scratch.open.pop() {
         let key = (packed_state >> 32) as u32;
         let i = (packed_state & 0xFFFF_FFFF) as usize;
@@ -501,7 +544,7 @@ fn travel_field_into(
         }
         let turns = (key >> 16) as i32;
         let p_from = packed[i];
-        let from_open = entry.can_enter(view, tiles[i].owner);
+        let from_open = open_owner[usize::from(owners[i])];
         let from_coast = (p_from & crate::view::PACKED_COAST) != 0;
         let from_bonus = turn_start_bonus_packed(p_from, has_railways, can_embark);
         let (cur_turn, rem) = if turns == 0 {
@@ -509,16 +552,27 @@ fn travel_field_into(
         } else {
             (turns, (0xFFFFu32 - (key & 0xFFFF)) as i32)
         };
-        let col = (i as i32) % w;
-        let row = (i as i32) / w;
-        let offsets = &ODD_R_NEIGHBORS[(row & 1) as usize];
-        for (dir, &(dc, dr)) in offsets.iter().enumerate() {
-            let nc = col + dc;
-            let nr = row + dr;
-            if nc < 0 || nc >= w || nr < 0 || nr >= h {
+        let nb_entry = if use_nb_table {
+            scratch.neighbors[i]
+        } else {
+            let col = (i as i32) % w;
+            let row = (i as i32) / w;
+            let offsets = &ODD_R_NEIGHBORS[(row & 1) as usize];
+            let mut arr = [TRAVEL_OFF_MAP; 6];
+            for (dir, &(dc, dr)) in offsets.iter().enumerate() {
+                let nc = col + dc;
+                let nr = row + dr;
+                if nc >= 0 && nc < w && nr >= 0 && nr < h {
+                    arr[dir] = (nr * w + nc) as u16;
+                }
+            }
+            arr
+        };
+        for (dir, &nb) in nb_entry.iter().enumerate() {
+            if nb == TRAVEL_OFF_MAP {
                 continue;
             }
-            let j = (nr * w + nc) as usize;
+            let j = usize::from(nb);
             let p_to = packed[j];
             let occ_j = scratch.occ[j];
             if (p_to & crate::view::PACKED_EXPLORED) == 0
@@ -527,7 +581,7 @@ fn travel_field_into(
             {
                 continue;
             }
-            let to_open = entry.can_enter(view, tiles[j].owner);
+            let to_open = open_owner[usize::from(owners[j])];
             let border_allowed = if to_open {
                 true
             } else if from_open {
@@ -596,18 +650,20 @@ fn travel_field_into(
 /// on road/Railway tiles. (Note: `path::path_turns_by_step` only models +1 road and no Coast bonus.)
 fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i32) -> Vec<i32> {
     let n = view.tiles.len();
-    let mut scratch = TravelScratch::new(n);
-    travel_field_into(view, unit, civilian, max_turns, &mut scratch);
-    (0..n)
-        .map(|i| {
-            let k = scratch.get_best(i);
-            if k == u32::MAX {
-                i32::MAX
-            } else {
-                (k >> 16) as i32
-            }
-        })
-        .collect()
+    TRAVEL_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        travel_field_into(view, unit, civilian, max_turns, &mut scratch);
+        (0..n)
+            .map(|i| {
+                let k = scratch.get_best(i);
+                if k == u32::MAX {
+                    i32::MAX
+                } else {
+                    (k >> 16) as i32
+                }
+            })
+            .collect()
+    })
 }
 
 /// Potential attack reach next turn, only from known enemy military. Ranged orders fire
@@ -615,35 +671,36 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
 pub fn known_threats(view: &PlayerView) -> Vec<u32> {
     let n = view.tiles.len();
     let mut threats = vec![0; n];
-    let mut scratch: Option<TravelScratch> = None;
     let w = view.width;
     let h = view.height;
-    for unit in view
-        .units
-        .iter()
-        .filter(|u| u.military && view.is_threat(view.me, u.owner))
-    {
-        let Some(ui) = view.index(unit.pos) else {
-            continue;
-        };
-        let sc = scratch.get_or_insert_with(|| TravelScratch::new(n));
-        travel_field_into(view, unit, false, 1, sc);
-        let radius = (unit.max_moves.max(1) + data::RAILWAY_MOVES).max(if unit.ranged > 0 {
-            unit.range
-        } else {
-            0
-        });
-        let has_ranged = unit.ranged > 0;
-        let range = unit.range;
-        for_each_within(w, h, ui, radius, |i| {
-            if view.tiles[i].explored
-                && (sc.get_best(i) != u32::MAX
-                    || (has_ranged && unit.pos.distance(hex_at(view, i)) <= range))
-            {
-                threats[i] += 1;
-            }
-        });
-    }
+    TRAVEL_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        for unit in view
+            .units
+            .iter()
+            .filter(|u| u.military && view.is_threat(view.me, u.owner))
+        {
+            let Some(ui) = view.index(unit.pos) else {
+                continue;
+            };
+            travel_field_into(view, unit, false, 1, &mut scratch);
+            let radius = (unit.max_moves.max(1) + data::RAILWAY_MOVES).max(if unit.ranged > 0 {
+                unit.range
+            } else {
+                0
+            });
+            let has_ranged = unit.ranged > 0;
+            let range = unit.range;
+            for_each_within(w, h, ui, radius, |i| {
+                if view.tiles[i].explored
+                    && (scratch.get_best(i) != u32::MAX
+                        || (has_ranged && unit.pos.distance(hex_at(view, i)) <= range))
+                {
+                    threats[i] += 1;
+                }
+            });
+        }
+    });
     threats
 }
 

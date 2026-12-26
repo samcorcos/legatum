@@ -17,7 +17,7 @@ import { MovePips } from './MovePips';
 import { movesSentence } from '../moveWords';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
-import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
+import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, releaseHeldUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
@@ -54,7 +54,9 @@ import { useUnitCard } from './unitCardModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, onHills, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, onHills, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
+  const foundOffered = canFound && mine && !over && campaignCity === null && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
@@ -108,9 +110,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={unit.record} /></Tip>
             </p>
           )}
-          {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''} (+{factionGoalVp('Rome')} VP){coloniaHere ? '' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
+          {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''} (+{factionGoalVp('Rome')} VP){coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
-        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || campaignName || unit.goto || standing ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
+        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || campaignName || unit.goto || standing || quiet ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
@@ -170,8 +172,8 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {/* A doomed unit (city fire destroys it before anyone moves) is offered no orders: none could save it. */}
           {!doomed && <>
           {unit.kind === 'Scout' && exploreAction}
-          {canFound && (
-            <Action label={foundLabel} hotkey="B" primary={lead === 'found'} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
+          {foundOffered && (
+            <Action label={foundLabel} hotkey="B" primary={lead === 'found' && !quiet} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
               disabled={!!foundBlocked} reason={foundBlocked ?? undefined}
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
@@ -222,7 +224,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </div>
           </>}
           {/* ...except its last shot, which lands together with the city's fire: it leads unless an upgrade saves the unit. */}
-          {lastShot && rangedAction(!primaryImprovement)}
+          {lastShot && rangedAction(!primaryImprovement && !quiet)}
           {/* Siege can't save a doomed unit, and Upgrade only when the upgraded unit survives the shot (#1632 item 20). */}
           {!primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
@@ -362,7 +364,7 @@ export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; na
 }
 
 /** Inline binary A/B veteran specialization picker shown when a combat unit or an aircraft has an unpicked tier ready. */
-export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: Pick<UnitView, 'id' | 'promotions' | 'promotion_choices'>; pending?: Order; air?: boolean }) {
+export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: Pick<UnitView, 'id' | 'promotions' | 'promotion_choices'> & { occupation_lock?: number | null }; pending?: Order; air?: boolean }) {
   const choices = unit.promotion_choices;
   if (!choices) return null;
   const tier = (unit.promotions?.length ?? 0) + 1;
@@ -377,9 +379,9 @@ export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: P
           return (
             <Tip key={perk} className="promote-choice-wrap" content={<>
               <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
-              <p>{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'} It keeps the promotion when it upgrades.</p>
+              <p>{air ? 'Free action: this aircraft still flies this turn.' : unit.occupation_lock != null ? 'Free action.' : 'Free action: this unit still acts this turn.'} It keeps the promotion when it upgrades.</p>
             </>}>
-              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteUnit(unit.id, perk)}>
+              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => { if (promoteUnit(unit.id, perk)) releaseHeldUnit(); }}>
                 <span className="promote-choice-name">{perkName(perk)}</span>
                 <small className="promote-choice-effect">{perkSummary(perk)}</small>
               </button>

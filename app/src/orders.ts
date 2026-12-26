@@ -18,7 +18,7 @@ import type {
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
-import { atWar, diplomaticCost, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
+import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, nameIfMet, placeName } from './empires';
@@ -332,7 +332,13 @@ export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): stri
   return d.name;
 }
 
-/** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). */
+/** Whether `o` is a Join that the team's plans in `view` settle first: its row carries the alert mark. */
+export function joinWontHappen(o: Order, view: PlayerView): boolean {
+  const call = o?.type === 'RespondToProposal' && o.accept && view.diplomacy.calls?.find((c) => c.id === o.proposal);
+  return !!call && !!joinLapse(view, call);
+}
+
+/** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). A Join is weighed against `view.diplomacy.queued`, so pass a view with the team's plans in it (`withLocalDiplomacy`). */
 export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
   if (!o || !isKnownOrderKind(o.type)) return `Unknown order (${String(o?.type ?? 'missing kind')})`;
@@ -381,8 +387,11 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${label}${deal}${cost} on activation · arrives turn ${view.turn + 1}`;
     }
     case 'RespondToProposal':
-      if (call) return o.accept ? `Join ${possessiveName(them(call.ally))} war on ${them(call.target)} · at War from turn ${view.turn + 1}`
-        : `Decline ${possessiveName(them(call.ally))} call to arms against ${them(call.target)} · the Alliance stands`;
+      if (call) {
+        const lapse = o.accept && joinLapse(view, call);
+        return o.accept ? `Join ${possessiveName(them(call.ally))} war on ${them(call.target)} · ${lapse ? `won’t happen, ${lapse}` : `at War from turn ${view.turn + 1}`}`
+          : `Decline ${possessiveName(them(call.ally))} call to arms against ${them(call.target)} · the Alliance stands`;
+      }
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
         const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`

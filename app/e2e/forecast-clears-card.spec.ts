@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 import { laterAttackFixture } from '../src/test/laterAttackFixture';
@@ -15,11 +16,7 @@ const shots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/forecast-c
 
 async function open(page: Page, game: string) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await page.addInitScript((g) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 18, names: ['Ada'], savedAt: new Date().toISOString(), game: g }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, game);
+  await seedGame(page, game, { turn: 18 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);

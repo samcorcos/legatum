@@ -6,6 +6,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RemoteClient } from '../remote';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
@@ -90,6 +91,20 @@ describe.skipIf(!available)('the air tray', () => {
     expect(more.dataset.advisorAction).toBe('more');
     act(() => more.click());
     expect(targetElement({ kind: 'control', name: 'upgrade' })?.textContent).toContain('Upgrade');
+  });
+
+  it("fills no orb once an online connection is over: the banner's Rejoin is the one filled button", () => {
+    const filled = () => [...container.querySelectorAll<HTMLElement>('.m-orb.pri')].map((o) => o.dataset.advisorAction);
+    for (const [plane, noTarget, promotion, lead] of [[900, false, false, 'strike'], [901, true, false, 'heal'], [901, false, true, 'promote']] as const) {
+      const view = render(plane, noTarget, (v) => { if (promotion) v.aircraft!.find((a) => a.id === plane)!.promotion_choices = ['Dogfighter', 'Ace']; });
+      const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'reconnecting' as const };
+      act(() => useGame.setState({ client: new RemoteClient(0, 'Ana'), net }));
+      expect(filled()).toEqual([lead]);
+      act(() => useGame.setState({ net: { ...net, conn: 'taken' } }));
+      expect(filled()).toEqual([]);
+      expect(container.textContent).not.toMatch(/needs orders/i);
+      expect(container.querySelector(`[data-advisor-action="${lead}"]`)).not.toBeNull();
+    }
   });
 
   it('says Ready once: the Strike orb carries the target count', () => {

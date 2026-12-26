@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
 
 const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
@@ -14,11 +15,7 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
   test('a tapped stat explains itself above the tray, clear of the orders', async ({ page }, info) => {
     test.setTimeout(150_000);
     await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-    await page.addInitScript((save) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save);
+    await seedSave(page, save);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBeGreaterThan(1);

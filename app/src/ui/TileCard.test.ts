@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CityDetail, CityView, PlayerView, ProductionItem, ProductionOption } from '../types';
 import { useGame } from '../store';
 import { TileCard } from './TileCard';
+import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
 
@@ -473,4 +474,26 @@ it('names a watched plural people with its "the" on a city worth a free technolo
   expect(host.textContent).toContain('The Celts get 1 free technology for taking it');
   await act(async () => root.unmount());
   useGame.setState({ observer });
+});
+
+it("leaves out the yields a wonder's placement note already lists, and keeps them when they differ", async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const yieldsRow = async (givesUp?: { food: number; production: number; gold: number; science: number }) => {
+    await act(async () => root.render(createElement(TileCard, { view: view('Switzerland'), hex: { q: 1, r: 1 }, note: 'The Marib Dam here gives up its yields.', givesUp })));
+    return host.querySelector('.tilecard-yields');
+  };
+  const { food, production, gold, science } = terrainYields('Switzerland', 'Hills');
+  const all = { food, production, gold, science };
+  expect(await yieldsRow()).not.toBeNull();
+  expect(await yieldsRow(all)).toBeNull();
+  expect(await yieldsRow({ ...all, food: food + 1 })).not.toBeNull();
+  // The move cost doesn't help choose a wonder's tile; its defence does.
+  expect(host.textContent).toContain('defence');
+  expect(host.textContent).not.toMatch(/Costs \d/);
+  await yieldsRow();
+  expect(host.textContent).toMatch(/Costs \d moves? · \+\d+ defence/);
+  await act(async () => root.unmount());
 });

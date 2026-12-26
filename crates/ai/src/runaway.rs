@@ -634,7 +634,6 @@ impl Planner<'_> {
         let v = self.view();
         let pact = v.diplomacy.pact.as_ref()?;
         if self.difficulty != AiDifficulty::Hard
-            || self.decisions.coalition_pact == 0
             || pact.members.contains(&v.team)
             || pact.join_blocked.is_some()
         {
@@ -684,16 +683,31 @@ impl Planner<'_> {
 
     /// The empire we are most wary of, with how much (any wariness above 0).
     pub(crate) fn top_wariness(&self) -> Option<(TeamId, i32)> {
-        let v = self.view();
-        v.players
-            .iter()
-            .filter(|p| p.alive && p.team != v.team)
-            .map(|p| p.team)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .map(|t| (t, self.wariness(v.team, t)))
-            .filter(|(_, w)| *w > 0)
-            .max_by_key(|(t, w)| (*w, std::cmp::Reverse(*t)))
+        *self.top_wariness_cache.get_or_init(|| {
+            let v = self.view();
+            let mut seen = [0u64; 4];
+            let mut best: Option<(TeamId, i32)> = None;
+            for p in &v.players {
+                if !p.alive || p.team == v.team {
+                    continue;
+                }
+                let word = (p.team.0 >> 6) as usize;
+                let bit = 1u64 << (p.team.0 & 63);
+                if (seen[word] & bit) != 0 {
+                    continue;
+                }
+                seen[word] |= bit;
+                let w = self.wariness(v.team, p.team);
+                if w > 0
+                    && best.is_none_or(|(bt, bw)| {
+                        (w, std::cmp::Reverse(p.team)) > (bw, std::cmp::Reverse(bt))
+                    })
+                {
+                    best = Some((p.team, w));
+                }
+            }
+            best
+        })
     }
 
     /// A yes/no choice for one purpose, drawn from a seeded stream that holds for `HOLD` turns
@@ -821,16 +835,14 @@ impl Planner<'_> {
             return 0;
         }
         let v = self.view();
-        let theirs: Vec<_> = v
-            .cities
-            .iter()
-            .filter(|c| v.team_of(c.owner) == threat)
-            .map(|c| c.pos)
-            .collect();
         self.ctx
             .own_cities
             .iter()
-            .filter(|c| theirs.iter().any(|t| t.distance(c.pos) <= 10))
+            .filter(|c| {
+                v.cities
+                    .iter()
+                    .any(|tc| v.team_of(tc.owner) == threat && tc.pos.distance(c.pos) <= 10)
+            })
             .count() as i32
     }
 
@@ -875,7 +887,7 @@ impl Planner<'_> {
     /// Bit 2: start a second-front operation on the runaway when its main army is committed
     /// away from its cities. Called before the operation review, so the roster fills this turn.
     pub(crate) fn start_second_front(&mut self) {
-        if !(self.runaway_gene(2) || self.runaway_gene(16)) || self.opening.is_some() {
+        if !(self.runaway_gene(2) || self.runaway_gene(16)) {
             return;
         }
         let v = self.view();

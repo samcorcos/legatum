@@ -107,7 +107,8 @@ extension NativeGame {
 /// opens the unit's page for its details and the orders that did not fit. The order the unit is most likely wanted for (Found city, Ranged Attack) is the one filled orb.
 struct UnitOrderButtons: View {
     let unit: Selected
-    let game: NativeGame
+    /// Observed: the advisor's ring comes back when the turn's fights end, with the same unit and snapshot.
+    @ObservedObject var game: NativeGame
     /// The tray's inner width, measured: the five columns (four orders and More) share it.
     @State private var width: CGFloat = 320
 

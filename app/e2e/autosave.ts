@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 /** What the tests read from a save file. */
 export interface SavedGame { client: string; turn: number; game: string; savedAt: string; names: string[] }
@@ -41,4 +41,24 @@ export async function newestGameState<T = Record<string, unknown>>(page: Page): 
   const save = await newestAutosave(page);
   if (!save) throw new Error('no autosave yet');
   return JSON.parse(save.game) as T;
+}
+
+/** Opens every page on this game: Continue loads it, and the first-game hints stay off. `game` is the engine's own text. */
+export async function seedGame(target: Page | BrowserContext, game: string, { turn, names = ['Ada'] }: { turn: number; names?: string[] }) {
+  await target.addInitScript(({ game, turn, names }) => {
+    // Init scripts also run in the first about:blank, where storage access throws.
+    if (!location.protocol.startsWith('http')) return;
+    // Dated in the page, on every load: after a reload this game is the newest save again.
+    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names, savedAt: new Date().toISOString(), game }));
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+  }, { game, turn, names });
+}
+
+/** The same for a whole save file, as the app wrote it. */
+export async function seedSave(target: Page | BrowserContext, save: string) {
+  await target.addInitScript((save) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', save);
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+  }, save);
 }

@@ -3,6 +3,7 @@
 import { RULES, ageName, eraName, itemName } from './data';
 import { counted, possessiveName } from './plural';
 import { placeName } from './empires';
+import { thousands } from './score';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
 /** From this Age on a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`). */
@@ -42,9 +43,9 @@ const resourceWords = (resources: readonly Resource[]): string => (resources.len
 /** A price in a few words, for a button or a "Next Age" line: "450 Gold", "1 veteran", "all your Iron". */
 export function priceWords(price: AgePrice): string {
   switch (price.price) {
-    case 'Gold': return `${price.amount} Gold`;
-    case 'Food': return `${price.amount} Food`;
-    case 'Science': return `${price.amount} Science`;
+    case 'Gold': return `${thousands(price.amount)} Gold`;
+    case 'Food': return `${thousands(price.amount)} Food`;
+    case 'Science': return `${thousands(price.amount)} Science`;
     case 'Veterans': return counted(price.units, 'veteran');
     case 'Supply': return price.resources.length === 1 ? `all your ${price.resources[0]}` : 'every strategic resource';
     case 'People': return price.cities === 1 ? 'half of your largest city' : `half of your ${price.cities} largest cities`;
@@ -166,7 +167,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
   const price = card.price;
   if (!price || card.status === 'scored') return [];
   switch (price.price) {
-    case 'Gold': return card.status === 'open' ? [] : [`You have ${card.current} Gold.`];
+    case 'Gold': return card.status === 'open' ? [] : [`You have ${thousands(card.current)} Gold.`];
     case 'Food': {
       const perTurn = tributeFoodPerTurn(view);
       const left = Math.max(0, card.target - card.current);
@@ -183,7 +184,7 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
       }
       const left = Math.max(0, price.amount - card.current);
       const turns = perTurn > 0 ? Math.ceil(left / perTurn) : null;
-      return [`You have ${card.current} Science stored${left > 0 && turns !== null ? `. The rest takes about ${counted(turns, 'turn')}` : ''}.`];
+      return [`You have ${thousands(card.current)} Science stored${left > 0 && turns !== null ? `. The rest takes about ${counted(turns, 'turn')}` : ''}.`];
     }
     case 'Veterans': {
       if (card.veterans.length < card.need) return [`You have ${card.veterans.length} of ${counted(card.need, 'unit')} with ${price.level} promotions.`];
@@ -203,11 +204,11 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
 export function activeAgePayment(player: PlayerPublic | undefined, era: number) {
   if (player?.treatise?.era === era) {
     const { price, paid } = player.treatise;
-    return { price: { price: 'Science', amount: price }, paid, rule: `Spend ${price} Science. Research waits until it is paid.` } as const;
+    return { price: { price: 'Science', amount: price }, paid, rule: `Spend ${thousands(price)} Science. Research waits until it is paid.` } as const;
   }
   if (player?.food_tribute?.era === era) {
     const { price, paid } = player.food_tribute;
-    return { price: { price: 'Food', amount: price }, paid, rule: `Pay ${price} Food. Your cities don't grow until it is paid.` } as const;
+    return { price: { price: 'Food', amount: price }, paid, rule: `Pay ${thousands(price)} Food. Your cities don't grow until it is paid.` } as const;
   }
   return null;
 }
@@ -255,7 +256,7 @@ export function riskLine(card: AgeCard): string {
   const seen = 'Rivals will see this.';
   if (!price) return seen;
   switch (price.price) {
-    case 'Gold': return `You will have ${Math.max(0, card.current - price.amount)} Gold left. ${seen}`;
+    case 'Gold': return `You will have ${thousands(Math.max(0, card.current - price.amount))} Gold left. ${seen}`;
     case 'Food': return seen;
     case 'Science': return `Your research stops until the Science is paid. ${seen}`;
     case 'Veterans': return `${price.units === 1 ? 'The unit leaves' : 'The units leave'} your army for good. ${seen}`;
@@ -282,10 +283,10 @@ export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise' | 'food_tri
     out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until + 1}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
   }
   if (p.treatise) {
-    out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${p.treatise.paid} of ${p.treatise.price} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });
+    out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${thousands(p.treatise.paid)} of ${thousands(p.treatise.price)} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });
   }
   if (p.food_tribute) {
-    out.push({ kind: 'tribute', label: 'Tribute', title: `Tribute: ${p.food_tribute.paid} of ${p.food_tribute.price} Food paid. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.` });
+    out.push({ kind: 'tribute', label: 'Tribute', title: `Tribute: ${thousands(p.food_tribute.paid)} of ${thousands(p.food_tribute.price)} Food paid. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.` });
   }
   return out;
 }

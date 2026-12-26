@@ -15,6 +15,7 @@ mod adaptation;
 mod age_cards;
 mod air;
 mod analysis;
+mod arena;
 mod army_commit;
 #[doc(hidden)]
 pub mod assembly_trace;
@@ -61,24 +62,19 @@ mod door;
 mod dual;
 mod focus;
 mod hard_defense;
-pub mod hard_v2;
 pub mod hold;
 mod investment;
 mod knobs;
 mod military;
 mod modernization;
 mod movement;
-pub mod openings;
 pub mod operation;
 mod opportunity;
 mod params;
 pub mod plan;
 mod production;
 pub use economic_automation::choose as city_automation_choice;
-mod proxy;
 mod proxy_playbook;
-mod proxy_v4;
-mod proxy_v5;
 mod purchase_defense;
 mod random;
 mod raze;
@@ -100,7 +96,6 @@ mod supply_value;
 mod tactics;
 pub mod threat;
 pub mod training;
-pub mod tuned_openings;
 mod victory;
 mod war_diagnosis;
 pub mod winchance;
@@ -164,13 +159,10 @@ pub use knobs::Knobs;
 pub use military::AssaultProbe;
 pub use params::{AiParams, DecisionOverrides, DecisionParams, KnobValues, PARAMS_SCHEMA};
 pub use production::{ProductionTrace, SettlerGates};
-pub use proxy::{PROXY_V2_VERSION, ProxyV2Brain};
 pub use proxy_playbook::{
     HumanMongolsBrain, HumanPlaybookV6Brain, HumanPlaybookV7Brain, HumanSpartaBrain,
     PROXY_V6_VERSION, PROXY_V7_VERSION, PROXY_V8_MONGOLS_VERSION, PROXY_V8_SPARTA_VERSION,
 };
-pub use proxy_v4::{PROXY_VERSION, ProxyBrain};
-pub use proxy_v5::{HumanPlaybookBrain, PROXY_V5_VERSION};
 pub use random::RandomBrain;
 pub use scripted::{
     CampaignPhase, CampaignPlan, OrderStage, OrderTrace, RejectedOrder, ScriptedBrain,
@@ -242,19 +234,6 @@ pub trait Brain: Send {
         false
     }
     fn observe_true_state(&mut self, _state: std::sync::Arc<legatum_core::GameState>) {}
-    fn opening_handoff(&self) -> Option<openings::OpeningHandoff> {
-        None
-    }
-    fn primitive_coalition_march(&self) -> Option<&openings::CoalitionMarch> {
-        None
-    }
-    fn opening_phase_switches(&self) -> &[openings::PhaseSwitch] {
-        &[]
-    }
-    /// The opening this brain plays, if it runs an opening policy (Hard v2, league seats).
-    fn opening(&self) -> Option<openings::Opening> {
-        None
-    }
     /// This brain's decisions for one turn.
     fn plan(&mut self, view: &PlayerView) -> Vec<Order>;
 

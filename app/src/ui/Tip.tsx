@@ -1,8 +1,9 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useCoarsePointer } from './useCoarsePointer';
-import { BreakdownTable, Icon, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
+import { BreakdownTable, Icon, signed, YIELD_LABEL, YieldSourceTable, YieldsAfter } from './bits';
 import { Amounts } from './Amounts';
+import { thousands } from '../score';
 
 type Placement = 'bottom' | 'top' | 'left' | 'right';
 type Mode = 'hover' | 'pinned' | null;
@@ -18,11 +19,12 @@ let openTip: OpenTip | null = null;
 let lastHoverClose = -Infinity;
 /** Focus shows a tooltip only when it came from the keyboard, never from a click or a tap. */
 let keyboardModality = true;
-/** The pointer has not moved since the last key: a panel that key opened may land under it, which is not a hover. */
+/** The pointer has not moved since the last key or press: a panel that opened may land under it, which is not a hover. */
 let pointerResting = false;
+export const pointerAtRest = () => pointerResting;
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', () => { keyboardModality = true; pointerResting = true; }, true);
-  document.addEventListener('pointerdown', () => { keyboardModality = false; pointerResting = false; }, true);
+  document.addEventListener('pointerdown', () => { keyboardModality = false; pointerResting = true; }, true);
   document.addEventListener('pointermove', () => { pointerResting = false; }, { capture: true, passive: true });
 }
 
@@ -76,7 +78,7 @@ function summarize(table: ReactElement | null): string | null {
   if (!table) return null;
   if (table.type === BreakdownTable) {
     const { b, title, unit } = table.props as Parameters<typeof BreakdownTable>[0];
-    return `${title ?? 'Total'}: ${b.total}${unit ? ` ${unit}` : ''}`;
+    return `${title ?? 'Total'}: ${b.total < 0 ? signed(b.total) : thousands(b.total)}${unit ? ` ${unit}` : ''}`;
   }
   if (table.type === YieldSourceTable) {
     const { yields, k } = table.props as Parameters<typeof YieldSourceTable>[0];

@@ -28,6 +28,8 @@
 //! the best orders found so far are played. Deterministic for a given state and budget.
 
 use crate::ScriptedBrain;
+pub use crate::arena::Arena;
+use crate::arena::Window;
 use legatum_core::data;
 use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::game::blank_game;
@@ -307,49 +309,16 @@ fn most_common(owners: impl Iterator<Item = PlayerId>) -> Option<PlayerId> {
         .map(|(id, _)| id)
 }
 
-/// The battle cut out of the true state. Arena hexes map to real ones by an offset of whole
-/// columns and an even number of rows, which keeps the odd-r layout (and every adjacency).
-#[derive(Clone, Debug)]
-pub struct Arena {
-    pub state: GameState,
-    c0: i32,
-    r0: i32,
-}
-
 impl Arena {
-    pub fn to_arena(&self, h: Hex) -> Option<Hex> {
-        let (c, r) = h.to_offset();
-        let at = Hex::from_offset(c - self.c0, r - self.r0);
-        self.state.map.contains(at).then_some(at)
-    }
-
-    pub fn to_real(&self, h: Hex) -> Hex {
-        let (c, r) = h.to_offset();
-        Hex::from_offset(c + self.c0, r + self.r0)
-    }
-
     /// Cut `battle` out of `real`: the window's terrain, the two sides' units and cities there.
     pub fn cut(real: &GameState, battle: &Battle) -> Arena {
-        let (cc, cr) = battle.at.to_offset();
-        let span = 2 * WINDOW + 1;
-        let w = span.min(real.map.width);
-        let c0 = (cc - WINDOW).clamp(0, real.map.width - w);
-        let mut r0 = (cr - WINDOW).clamp(0, (real.map.height - span).max(0));
-        r0 -= r0 & 1;
-        let h = (span + 1).min(real.map.height - r0);
+        let window = Window::around(battle.at, WINDOW, real.map.width, real.map.height);
+        let Window { c0, r0, w, h } = window;
         let sides = [battle.seat, battle.enemy];
-        let inside = |p: Hex| {
-            let (c, r) = p.to_offset();
-            c >= c0 && c < c0 + w && r >= r0 && r < r0 + h
-        };
-        let shift = |p: Hex| {
-            let (c, r) = p.to_offset();
-            Hex::from_offset(c - c0, r - r0)
-        };
         let cities: Vec<_> = real
             .cities
             .values()
-            .filter(|c| sides.contains(&c.owner) && inside(c.pos))
+            .filter(|c| sides.contains(&c.owner) && window.holds(c.pos))
             .collect();
         let kept: BTreeSet<CityId> = cities.iter().map(|c| c.id).collect();
         let mut map = Map::new(w, h, Terrain::Plains);
@@ -387,118 +356,27 @@ impl Arena {
         }
         for city in cities {
             let mut city = city.clone();
-            city.pos = shift(city.pos);
-            city.grown_tiles = city
-                .grown_tiles
-                .iter()
-                .filter(|t| inside(**t))
-                .map(|t| shift(*t))
-                .collect();
+            window.shift_city(&mut city);
             s.cities.insert(city.id, city);
         }
         let units: BTreeSet<UnitId> = real
             .units
             .values()
-            .filter(|u| sides.contains(&u.owner) && inside(u.pos) && !data::is_aircraft(u.kind))
+            .filter(|u| {
+                sides.contains(&u.owner) && window.holds(u.pos) && !data::is_aircraft(u.kind)
+            })
             .map(|u| u.id)
             .collect();
         for id in &units {
             let mut u = real.units[id].clone();
-            u.pos = shift(u.pos);
-            u.goto = u.goto.filter(|g| inside(*g)).map(shift);
-            if u.path.iter().all(|p| inside(*p)) {
-                u.path = u.path.iter().map(|p| shift(*p)).collect();
-            } else {
-                u.path.clear();
-                u.path_stop_on_block = false;
-            }
-            u.automation = None;
+            window.shift_unit(&mut u);
             u.attack_target = u.attack_target.filter(|t| units.contains(t));
             s.units.insert(u.id, u);
         }
         s.next_unit_id = real.next_unit_id;
         s.next_city_id = real.next_city_id;
         s.turn = real.turn;
-        Arena { state: s, c0, r0 }
-    }
-
-    /// A real order in arena hexes; None for orders the arena can't play (a target outside it,
-    /// automation, anything that is not a unit's move or fight).
-    fn order_in(&self, o: &Order) -> Option<Order> {
-        Some(match o {
-            // A move out of the window heads for the passable arena tile nearest its real
-            // destination, so Hard's "leave the fight" stays a move away rather than a hold.
-            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                if self.to_arena(*to).is_none() =>
-            {
-                Order::MoveUnit {
-                    unit: *unit,
-                    to: self.toward(*to)?,
-                }
-            }
-            Order::MoveUnit { unit, to } => Order::MoveUnit {
-                unit: *unit,
-                to: self.to_arena(*to)?,
-            },
-            Order::MoveUnitPath {
-                unit,
-                to,
-                path,
-                stop_on_block,
-            } => match path
-                .iter()
-                .map(|h| self.to_arena(*h))
-                .collect::<Option<_>>()
-            {
-                Some(path) => Order::MoveUnitPath {
-                    unit: *unit,
-                    to: self.to_arena(*to)?,
-                    path,
-                    stop_on_block: *stop_on_block,
-                },
-                None => Order::MoveUnit {
-                    unit: *unit,
-                    to: self.to_arena(*to)?,
-                },
-            },
-            Order::RangedAttack { unit, target } => Order::RangedAttack {
-                unit: *unit,
-                target: self.to_arena(*target)?,
-            },
-            Order::SleepUnit { .. } | Order::SkipUnit { .. } | Order::UpgradeUnit { .. } => {
-                o.clone()
-            }
-            _ => return None,
-        })
-        .filter(|o| {
-            legatum_core::rules::units::order_unit(o)
-                .is_some_and(|u| self.state.units.contains_key(&u))
-        })
-    }
-
-    /// The passable, empty arena tile nearest a real hex outside the window.
-    fn toward(&self, real: Hex) -> Option<Hex> {
-        self.state
-            .map
-            .hexes()
-            .filter(|h| self.state.map.move_cost(*h).is_some())
-            .filter(|h| !self.state.units.values().any(|u| u.pos == *h))
-            .min_by_key(|h| (self.to_real(*h).distance(real), *h))
-    }
-
-    /// A searched order (move, shoot, hold, rest) back in real hexes.
-    fn order_out(&self, o: &Order) -> Order {
-        match o {
-            Order::MoveUnit { unit, to } => Order::MoveUnit {
-                unit: *unit,
-                to: self.to_real(*to),
-            },
-            Order::RangedAttack { unit, target } => Order::RangedAttack {
-                unit: *unit,
-                target: self.to_real(*target),
-            },
-            other => other.clone(),
-        }
+        Arena { state: s, window }
     }
 }
 
@@ -2285,8 +2163,8 @@ impl Arena {
         gz.write_all(&serde_json::to_vec(&self.state).expect("arena state"))
             .expect("gzip");
         ArenaSnapshot {
-            c0: self.c0,
-            r0: self.r0,
+            c0: self.window.c0,
+            r0: self.window.r0,
             state: base64::engine::general_purpose::STANDARD.encode(gz.finish().expect("gzip")),
         }
     }
@@ -2301,11 +2179,14 @@ impl Arena {
         flate2::read::GzDecoder::new(&bytes[..])
             .read_to_end(&mut json)
             .map_err(|e| e.to_string())?;
-        Ok(Arena {
-            state: serde_json::from_slice(&json).map_err(|e| e.to_string())?,
+        let state: GameState = serde_json::from_slice(&json).map_err(|e| e.to_string())?;
+        let window = Window {
             c0: snap.c0,
             r0: snap.r0,
-        })
+            w: state.map.width,
+            h: state.map.height,
+        };
+        Ok(Arena { state, window })
     }
 }
 

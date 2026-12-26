@@ -143,6 +143,41 @@ for (const size of SIZES) {
       await expect(page.locator('#sl-detail-era-2 .vh-obj')).toHaveCount(3);
       await shot(page, 'objective-ledger', size);
     });
+
+    test('World Age cards in the ledger state their price in plain words and scope the capture exception', async ({ page }) => {
+      await start(page);
+      await stage(page, { era: 2, scored: [] });
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum;
+        const s = store.getState();
+        const v = structuredClone(s.views![s.seat]);
+        v.eras = v.eras!.filter((e) => e.era === 2 || e.era === 3);
+        v.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a city with Walls', target: 1, price: { price: 'Captures', cities: 1 }, objective: { kind: 'Breach' } }];
+        v.eras[1].objectives = [{ slot: 0, family: 'Pay', name: 'Tribute', vp: 1, text: 'Tribute: pay 450 Gold', target: 450, price: { price: 'Gold', amount: 450 }, next_price: { price: 'Gold', amount: 600 }, objective: { kind: 'Tribute' } }];
+        for (const e of v.eras) e.scored_by = [];
+        v.objective_progress = [
+          { era: 2, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false },
+          { era: 3, slot: 0, current: 300, target: 450, entered: true, era_scored: false, ready: false, blocker: 'The Tribute costs 450 Gold; you have 300' },
+        ];
+        store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+      });
+      await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
+      const sheet = page.getByTestId('objective-sheet');
+      const openEra = async (era: number) => {
+        const row = sheet.locator(`.sl-row[data-row="era-${era}"] button`);
+        if (await row.getAttribute('aria-expanded') === 'false') await row.click();
+        return sheet.locator(`#sl-detail-era-${era}`);
+      };
+      const tribute = await openEra(3);
+      await expect(tribute).toContainText('Pay 450 Gold.');
+      await expect(tribute).toContainText('300 of 450 Gold');
+      await expect(tribute).toContainText('Next Age: 600 Gold');
+      await expect(tribute).not.toContainText('never count');
+      const breach = await openEra(2);
+      await expect(breach).toContainText('Pay this card’s price to take its VP. It never expires, but the price rises each time a new Age begins.');
+      await expect(breach).toContainText('Humble the mighty and Breach are not paid: the captures score by themselves, and capitals and wonder cities never count.');
+      await expect(breach).toContainText('0 of 1 capture');
+    });
   });
 }
 

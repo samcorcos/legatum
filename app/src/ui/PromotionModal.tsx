@@ -5,7 +5,7 @@
 // (still accessible from the TurnBar decision or UnitPanel fallback).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName } from '../data';
-import { promoteUnit } from '../commands';
+import { promoteUnit, releaseHeldUnit } from '../commands';
 import { perkName, perkSummary } from '../promotion';
 import { promotionNamesUnit, promotionOffered, promotionTier, readyPromotions, type Promotable } from '../promotionChoices';
 import { pendingAlarms, useGame } from '../store';
@@ -13,6 +13,7 @@ import type { VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
 import { Kbd } from './bits';
 import { closeTips } from './Tip';
+import { useConnectionOver } from './turnLead';
 import { UnitBadge } from './UnitAction';
 import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
@@ -76,6 +77,8 @@ export function PromotionModal() {
   const dismissed = useGame((s) => s.promotionModalDismissed[s.views?.[s.seat]?.me ?? -1]);
   const alarms = useGame(pendingAlarms);
   const set = useGame((s) => s.set);
+  // Once an online connection is over, the banner's Rejoin leads: the popup closes and comes back with the connection. The unit's card still offers the perks.
+  const connectionOver = useConnectionOver();
   const touch = useCoarsePointer();
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
@@ -94,6 +97,7 @@ export function PromotionModal() {
   const freeTechsPromptUp = freeTechsPending && freeTechsPrompted !== view?.turn;
 
   const up = !observerActive
+    && !connectionOver
     && !!view
     && !view.finished
     && alarms.length === 0
@@ -138,6 +142,7 @@ export function PromotionModal() {
       promotionModalOpen: false,
       promotionModalDismissed: { ...useGame.getState().promotionModalDismissed, [view.me]: view.turn },
     });
+    releaseHeldUnit();
   };
 
   const choose = (perk: VeteranPerk) => {
@@ -146,14 +151,17 @@ export function PromotionModal() {
     if (!promoteUnit(unit.id, perk)) return;
     if (last) {
       set({ promotionModalOpen: false });
-      useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
+      if (unit.occupation_lock == null) useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
     }
+    releaseHeldUnit();
   };
 
   // Capture prior focus and move focus into the modal only when it becomes the active overlay,
   // and restore prior focus when it closes (not when covered by another modal).
   useEffect(() => {
-    if (!active) return;
+    // A film from the turn's report can mount in the same update that activates this card, before the observer above
+    // has seen it: check again, so focus is not taken from the film.
+    if (!active || !isActiveOverlay(modalRef.current)) return;
     closeTips();
     const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (prior && !modalRef.current?.contains(prior)) {
@@ -246,7 +254,7 @@ export function PromotionModal() {
             <div className="promo-title-copy">
               <h2 id={titleId}>{unitName}</h2>
               <div className="promo-meta">
-                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</span>
+                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : unit.occupation_lock != null ? 'Free action.' : 'Free action: this unit still acts this turn.'}</span>
               </div>
             </div>
           </div>

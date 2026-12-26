@@ -945,7 +945,7 @@ it('reads a city that had to stop or skip a build as city news with what happens
   const cities: ReportContext = { ...ctx, cityNamed: (name) => (name === 'Hymnal' ? { q: 4, r: 4 } : null) };
   const stopped = formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked' }, cities);
   expect(stopped).toMatchObject({ category: 'cities', at: { q: 4, r: 4 }, tone: 'bad',
-    text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production stays banked for the Settler. Choose a new build.' });
+    text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production is kept for the Settler. Choose a new build.' });
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Settler: Settler needs population 2 (currently 1)' }, cities).text)
     .toBe('Hymnal dropped Settler from its plan: it needs 2 population and the city has 1.');
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit: move a unit away from the city; kept in queue' }, cities).text)

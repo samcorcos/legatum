@@ -6,7 +6,7 @@
 // (airWing.ts::airChoices). More opens the air wing page (pages/AirWingPage.tsx): the base's aircraft, range and strength,
 // rebase, the upgrade, the name, the record and Disband.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { airChoices, aircraftAsUnit, peaceStrikeText, peaceWord, strikeTargets, type Spot, type StrikeTarget } from '../../airWing';
+import { airChoices, aircraftAsUnit, peaceStrikeText, peaceWord, strikeTargets, withoutAsk, type Spot, type StrikeTarget } from '../../airWing';
 import { distance, hexEq } from '../../hex';
 import { RULES, itemName } from '../../data';
 import { bearing, factionIfMet } from '../../empires';
@@ -25,6 +25,7 @@ import { bombardText } from '../../ui/forecastWarnings';
 import { Icon } from '../../ui/index';
 import { forecastWhy } from '../../forecastWhy';
 import { AirWingPage } from '../pages/AirWingPage';
+import { useConnectionOver } from '../shared';
 import { StripView } from './ForecastStrip';
 import { WhySheet } from './WhySheet';
 import { OrbButton } from './UnitTray';
@@ -62,6 +63,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   const held = useGame((s) => s.airHeld[view.me]);
   const air = useGame((s) => s.air);
   const readOnly = useGame(isReadOnlyObserver);
+  const quiet = useConnectionOver();
   const [more, setMore] = useState(false);
   const [list, setList] = useState(false);
   // An order from the page that aims on the map (Recon, Strike, Rebase) puts the page away, as the unit page does.
@@ -114,6 +116,8 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
       if (c.canRebase) orbs.push({ key: 'rebase', label: 'Rebase', icon: 'mark-move', onClick: () => pick('rebase') });
     }
   }
+  // Once an online connection is over, the banner's Rejoin or Reclaim is the one filled button.
+  if (quiet) for (const o of orbs) o.primary = false;
   const shownOrbs = orbs.slice(0, 4);
   shownOrbs.push({ key: 'more', label: 'More', icon: 'ui-chevron-up', onClick: () => { setMore(true); feel.select(); } });
 
@@ -133,7 +137,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
               {art ? <img className="m-row-art" src={art} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
               <span className="m-row-text">
                 <span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>{i === 0 && <> <span className="m-mut">· {city.name}</span></>}</span>
-                <small className={ac.refused || ac.stopped ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : free ? rowStatus(ac.status) : ac.status}</small>
+                <small className={ac.refused || ac.stopped ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : free ? (quiet ? withoutAsk : rowStatus)(ac.status) : ac.status}</small>
               </span>
               <span className="m-plane-stats">
                 <span className={`m-meter${a.hp < 35 ? ' low' : a.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${a.hp}`}><i style={{ width: `${a.hp}%` }} /></span><b className="m-num">{a.hp}</b>

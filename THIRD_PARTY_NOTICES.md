@@ -17,7 +17,7 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 
 ## Rust crates
 
-One lock file: the engine workspace (`Cargo.lock`, 234 third-party crates: core, AI, simulation runner, WASM
+One lock file: the engine workspace (`Cargo.lock`, 235 third-party crates: core, AI, simulation runner, WASM
 bindings, the native engine and the map renderer). The game ships as a static web app, so on the web only the crates compiled into the WebAssembly engine reach
 players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts)
 (about 165 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
@@ -127,8 +127,14 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
 
 ## Art
 
-The art is AI-generated and is licensed as described in `LICENSE-ART`. Real landmarks and historical peoples are
+The art is AI-generated, and the 3D map's models are built by script, most of them after that art. All of it is licensed as
+described in `LICENSE-ART`. Real landmarks and historical peoples are
 shown in generated illustrations; no photographs are used.
+
+The 3D map's foot soldiers walk with a movement by Quaternius (https://quaternius.com), **CC0 1.0**: `Walk_Loop` from the
+Universal Animation Library, carried over to Legatum's own figures. No part of the library's figure is in the game. No
+attribution is required; credit is given anyway. The source, its hash and the evidence are in
+`app/src/assets/PROVENANCE.md`.
 
 ## Notices in distributed builds
 

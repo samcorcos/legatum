@@ -871,7 +871,6 @@ def cmd_build(args: argparse.Namespace) -> int:
     meta = {
         "slug": args.slug,
         "mode": args.mode,
-        "stoneBase": args.stone_base,
         "cell": [cell, cell],
         "pivot": [pivot_x, pivot_y],
         "figureHeightFrac": round(ref_median_h / float(side), 4),
@@ -957,7 +956,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_bld.add_argument("--clip", action="append", required=True, help="cycle=path.mp4 (repeatable)")
     p_bld.add_argument("--out-dir", required=True, help="Output directory for sheets + anim.json")
     p_bld.add_argument("--mode", choices=["painterly", "pixel"], default="painterly")
-    p_bld.add_argument("--stone-base", action="store_true", help="Record stoneBase=true in meta.json")
     p_bld.add_argument("--archetype", choices=sorted(ARCHETYPE_MOVE_WINDOWS), default="infantry")
     p_bld.add_argument("--window", action="append", help="Override cycle=pmin:pmax (repeatable)")
     p_bld.add_argument("--frames", type=int, default=8)

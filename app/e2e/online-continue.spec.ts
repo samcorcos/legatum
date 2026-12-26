@@ -1,44 +1,12 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { listedGameName } from './listedName';
-import { setMapSeed } from './mapSeed';
+import { startOnline } from './startOnline';
 
 // "One more turn" in an online game: the host continues a game a guest won, and the guest's browser resumes play
 // by itself. Host and guest are two browser contexts joined through the real relay under wrangler dev. The won game
 // is made by marking the host tab's kept save as won and reloading that tab, which resumes the room from that save.
 const SHOTS = process.env.LEGATUM_SHOTS;
 const snap = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
-
-async function startOnline(host: Page, guest: Page) {
-  await host.goto('/?client=wasm');
-  await host.getByRole('button', { name: /^Multiplayer/ }).click();
-  await host.getByLabel('Your name', { exact: true }).fill('Ada');
-  await host.getByRole('button', { name: /^Host Game/ }).click();
-  await expect(host.getByRole('heading', { name: 'Game room', exact: true })).toBeVisible();
-  const small = host.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ });
-  await small.click();
-  await expect(small).toBeChecked();
-  await setMapSeed(host, '9001');
-
-  await guest.goto('/?client=wasm');
-  await guest.getByRole('button', { name: /^Multiplayer/ }).click();
-  await guest.getByRole('button', { name: /^Join Game/ }).click();
-  const row = guest.locator('.online-room').filter({ hasText: await listedGameName(host) });
-  await expect(row).toHaveCount(1, { timeout: 20_000 });
-  await row.getByRole('button', { name: /^Join/ }).click();
-  await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
-  await guest.getByLabel('Your name', { exact: true }).fill('Alice');
-  await guest.getByRole('button', { name: /^Ready Lock/ }).click();
-
-  const start = host.getByRole('button', { name: /^Start game/ });
-  await expect(start).toBeEnabled();
-  await start.click();
-  for (const page of [host, guest]) {
-    await expect(page.getByTestId('turn-number')).toHaveText('1');
-    const gotIt = page.getByRole('button', { name: 'Got it', exact: true });
-    if (await gotIt.count()) await gotIt.click();
-  }
-}
 
 for (const [w, h] of [[1000, 600], [1440, 900]]) test(`the online host continues a game the guest won, and the guest resumes at ${w}x${h}`, async ({ page: host, guestPage: guest, relay: _relay }) => {
   test.setTimeout(180_000);
@@ -70,8 +38,9 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) test(`the online host continues
   // The host opens the guest's seat from the map, and the guest takes it again: a guest's outcome has no
   // One more turn (only the host continues the game).
   await hostOutcome.getByRole('button', { name: 'View the map', exact: true }).click();
-  host.once('dialog', (d) => void d.accept());
-  await host.getByTestId('online-seat-1').getByRole('button', { name: 'Open seat', exact: true }).click();
+  const openSeat = host.getByTestId('online-seat-1').getByRole('button', { name: 'Open seat', exact: true });
+  await openSeat.click(); // It asks in the row,
+  await openSeat.click(); // and the same words confirm it.
   await guest.goto('/?client=wasm');
   // Its old seat credential died with the reload: it takes the opened seat afresh.
   const seat = guest.locator('.join-seat').filter({ hasText: 'Alice' });

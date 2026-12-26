@@ -1,8 +1,8 @@
 // The Settle lens shows every legal city site on an absolute five-band scale (user, 2026-10-11, playtest 8.8.1),
 // with the relative top-three markers on top. The busy art-review map (eight empires, borders, fog, wonders and
 // resources) is the stage; the real WASM core scores it. Shots: SETTLE_SHOTS=<dir>, default test-results/settle-lens.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -17,19 +17,6 @@ type Tile = { index: number; band?: string; rank?: number };
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; lensTiles: Tile[]; toScreen(h: { q: number; r: number }): { x: number; y: number } } };
 const out = process.env.SETTLE_SHOTS ? path.resolve(process.env.SETTLE_SHOTS) : path.resolve('test-results/settle-lens');
 const BANDS = ['Poor', 'Fair', 'Good', 'Great', 'Exceptional'];
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const { rich, indiaThreeHexSite, ...setup } = settleLensFixture();
 
@@ -78,6 +65,15 @@ async function shot(page: Page, size: string, name: string) {
   await mkdir(`${out}/${size}`, { recursive: true });
   await page.screenshot({ path: `${out}/${size}/${name}.png`, animations: 'disabled' });
 }
+/** The legend says "Hover a tile for why": the answer must not open underneath it. */
+const expectClearOfLegend = async (page: Page) => {
+  const card = (await page.locator('.settlement-card').boundingBox())!;
+  for (const [selector, name] of [['.lens-legend', 'legend'], ['.panel.minimap', 'minimap']]) {
+    const b = (await page.locator(selector).boundingBox())!;
+    expect(card.x + card.width <= b.x || card.x >= b.x + b.width
+      || card.y + card.height <= b.y || card.y >= b.y + b.height, `the site card is clear of the ${name}`).toBe(true);
+  }
+};
 const hoverHex = async (page: Page, hex: { q: number; r: number }) => {
   const at = await page.evaluate((hex) => {
     const map = document.querySelector('[data-game-map]')!;
@@ -162,6 +158,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       const box = await card.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       expect(box!.y).toBeGreaterThanOrEqual(0); expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+      await expectClearOfLegend(page);
       await mkdir(`${out}/${size}`, { recursive: true });
       await page.screenshot({ path: `${out}/${size}/02-hover-site.png` });
       // The staged rich site: the top band, a wonder and strategic resources, in plain numbers.
@@ -171,6 +168,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await expect(card).toContainText(/^Exceptional spot for a city( \(unconfirmed\))?: /);
       await expect(card).toContainText(/Uluru 1 tile away: the city that owns it gets \+25% /);
       await expect(card).toContainText(/Mount Fuji 2 tiles away: the city that owns it gets \+25% /);
+      await expectClearOfLegend(page);
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });
       // The click-through keeps the same plain lead and puts every weight and point behind a Details toggle.
       await showMapOptions(page);

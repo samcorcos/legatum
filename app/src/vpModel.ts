@@ -6,6 +6,7 @@
 // No suggestions: this model has no routes, no "fastest", no ranked next points. It says what is
 // held, by whom, and what each empire's public number is.
 import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
+import { hexAt } from './hex';
 import {
   BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE, GREAT_WORK_VP,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
@@ -399,12 +400,15 @@ function ownGoalProgress(view: PlayerView): Progress | undefined {
   return g ? { value: g.value, target: g.target, label: cappedGoalLabel(g.label) } : undefined;
 }
 
-/** Where a held goal's item stands, when the viewer can place it: the Station's city while it is on the viewer's map (`seen` says whether it is in sight now). Public facts only. */
+/** Where a held goal's item stands, when the viewer can place it: the Station's city while it is on the viewer's map, or its own tile on unclaimed land the viewer has explored (`seen` says whether it is in sight now). Public facts only. */
 export function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { pos: Hex; seen: boolean; city?: string } | undefined {
   if (faction === 'Mongols') {
     const hall = view.courier_halls?.find((h) => h.of === of);
     const city = hall && view.cities.find((c) => c.id === hall.city);
-    return city ? { pos: city.pos, seen: city.visible, city: city.name } : undefined;
+    if (city) return { pos: city.pos, seen: city.visible, city: city.name };
+    // No city holds it, but its tile still stands and nobody owns it.
+    const i = hall ? -1 : view.tiles.findIndex((t) => t.explored && t.owner == null && t.landmark?.building === 'YamRelayStation' && t.landmark.of === of);
+    return i < 0 ? undefined : { pos: hexAt(i, view.width), seen: !!view.tiles[i]?.visible };
   }
   if (faction === 'India') {
     const diwan = view.imperial_diwans?.find((d) => d.of === of);
@@ -426,7 +430,7 @@ function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], a
   const list = listEmpires(holders.map(name)), names = upperFirst(list);
   const verb = holders.length > 1 || holders.includes(view.me) ? 'hold' : verbFor(list, 'hold');
   if (faction === 'Mongols') {
-    if (!holders.length) return 'Nobody holds the Yam Relay Station: it is not built, its tile is unclaimed, or it was destroyed';
+    if (!holders.length) return at ? 'The Yam Relay Station stands on unclaimed land' : 'Nobody holds the Yam Relay Station';
     return `${names} ${verb} the Yam Relay Station${at?.city ? ` in ${at.city}` : ''}${at ? (at.seen ? ' · in view' : ' · last seen') : ''}`;
   }
   if (faction === 'India') {

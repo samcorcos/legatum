@@ -32,6 +32,10 @@ describe('menuRows', () => {
     expect(rows).not.toContain('cities');
   });
 
+  it('a watched game keeps no earlier turns', () => {
+    expect(menuRows({ ...local, watching: true }).rows).toEqual(['settings', 'guide', 'cities', 'save', 'more', 'exit']);
+  });
+
   it('liveFeedback adds a row directly under Settings when enabled', () => {
     expect(menuRows({ ...local, liveFeedback: true }).rows.slice(0, 3)).toEqual(['settings', 'liveFeedback', 'guide']);
     expect(menuRows({ ...local, liveFeedback: false }).rows).not.toContain('liveFeedback');

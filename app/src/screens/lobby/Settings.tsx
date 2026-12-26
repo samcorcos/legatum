@@ -13,7 +13,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
+  options: { id: T; label: string; tag?: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
   onChange?: (v: T) => void;
 }) {
   return (
@@ -30,7 +30,10 @@ function Segmented<T extends string>({
             className={value === o.id ? 'on' : ''}
             onClick={() => !o.disabled && onChange?.(o.id)}
           >
-            <span>{o.label}</span>
+            <span className={o.tag ? 'seg-label' : undefined}>
+              {o.label}
+              {o.tag && <span className="seg-tag" data-testid={`seg-tag-${o.id.toLowerCase()}`}>{o.tag}</span>}
+            </span>
             {o.sub && <span className="seg-sub">{o.sub}</span>}
             {o.description && <span className="seg-description">{o.description}</span>}
             {o.tip && <span className="touch-only seg-description">{o.tip}</span>}
@@ -66,7 +69,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
       </div>
       {/* Blitz is offered in solo games only: the online room does not carry it yet. */}
       {onChange && lobby.mode === 'solo' && <>
-        <Segmented label="Game" value={lobby.blitz ? 'Blitz' : 'Standard'} options={[{ id: 'Standard', label: 'Standard' }, { id: 'Blitz', label: 'Blitz' }]}
+        <Segmented label="Game" value={lobby.blitz ? 'Blitz' : 'Standard'} options={[{ id: 'Standard', label: 'Standard' }, { id: 'Blitz', label: 'Blitz', tag: 'Beta' }]}
           onChange={(g: 'Standard' | 'Blitz') => onChange(setBlitz(lobby, g === 'Blitz'))} />
         <div className="muted lobby-level-note" data-testid="game-line">{gameLine(lobby)}</div>
       </>}

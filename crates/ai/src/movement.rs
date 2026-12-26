@@ -30,6 +30,7 @@ struct ConflictCtx<'a> {
     settler_blocked_by_owner: BTreeMap<PlayerId, Vec<bool>>,
     exits_by_owner: BTreeMap<PlayerId, Vec<i32>>,
     round_flags: [Vec<u8>; 2],
+    round_flags_dirty: [Vec<usize>; 2],
     rounds: i32,
 }
 
@@ -110,6 +111,7 @@ impl<'a> ConflictCtx<'a> {
             settler_blocked_by_owner: BTreeMap::new(),
             exits_by_owner: BTreeMap::new(),
             round_flags: [vec![0u8; map.len()], vec![0u8; map.len()]],
+            round_flags_dirty: [Vec::with_capacity(16), Vec::with_capacity(32)],
             rounds,
         }
     }
@@ -433,8 +435,11 @@ impl Planner<'_> {
             if active.is_empty() {
                 break;
             }
-            ctx.round_flags[0].fill(0);
-            ctx.round_flags[1].fill(0);
+            for m in 0..2 {
+                for idx in ctx.round_flags_dirty[m].drain(..) {
+                    ctx.round_flags[m][idx] = 0;
+                }
+            }
             // Classify every friendly unit into packed per-class tile bitflags for this round.
             for (&id, u) in &ctx.friendly {
                 let pos = positions[&id];
@@ -443,11 +448,13 @@ impl Planner<'_> {
                 };
                 let m = usize::from(u.military);
                 let is_active = movers.get(&id).is_some_and(|&to| pos != to) && budgets[&id] > 0;
-                if !is_active {
-                    ctx.round_flags[m][pi] |= R_PASSABLE;
-                    if movers.get(&id).is_some_and(|&goto| goto != pos) {
-                        ctx.round_flags[m][pi] |= R_WAITING;
-                    }
+                let bits = if !is_active {
+                    R_PASSABLE
+                        | if movers.get(&id).is_some_and(|&goto| goto != pos) {
+                            R_WAITING
+                        } else {
+                            0
+                        }
                 } else {
                     let goto = movers[&id];
                     let staying = pos.distance(goto) == 1
@@ -457,11 +464,18 @@ impl Planner<'_> {
                         });
                     if staying && clears.contains(&id) {
                         // A free tile: the attacker advances out of it this round.
+                        0
                     } else if staying {
-                        ctx.round_flags[m][pi] |= R_PASSABLE;
+                        R_PASSABLE
                     } else {
-                        ctx.round_flags[m][pi] |= R_LEAVING;
+                        R_LEAVING
                     }
+                };
+                if bits != 0 {
+                    if ctx.round_flags[m][pi] == 0 {
+                        ctx.round_flags_dirty[m].push(pi);
+                    }
+                    ctx.round_flags[m][pi] |= bits;
                 }
             }
             let mut next = positions.clone();
@@ -602,6 +616,27 @@ impl Planner<'_> {
                     can_embark,
                 };
                 use legatum_core::path::IndexedCost;
+                enum ConflictRoute {
+                    Single(Hex),
+                    Multi(Vec<Hex>),
+                }
+                impl ConflictRoute {
+                    #[inline]
+                    fn first(&self) -> Option<Hex> {
+                        match self {
+                            Self::Single(h) => Some(*h),
+                            Self::Multi(v) => v.first().copied(),
+                        }
+                    }
+                    #[inline]
+                    fn multi(&self) -> Option<&[Hex]> {
+                        match self {
+                            Self::Single(_) => None,
+                            Self::Multi(v) if v.len() > 1 => Some(v.as_slice()),
+                            Self::Multi(_) => None,
+                        }
+                    }
+                }
                 let route = if let Some(path) = paths.get(&id) {
                     // Confirmed routes do not repath around parked units. Match the
                     // resolver's cursor, including a mover that waited a round.
@@ -617,11 +652,27 @@ impl Planner<'_> {
                     // the route lands (the resolver's `next_step`).
                     step.map(|s| {
                         if rest.len() > 1 && s != goto && map.index(s).is_some_and(passable) {
-                            rest.to_vec()
+                            ConflictRoute::Multi(rest.to_vec())
                         } else {
-                            vec![s]
+                            ConflictRoute::Single(s)
                         }
                     })
+                } else if let Some(dir) = pos.direction_to(goto)
+                    && let Some(goto_idx) = map.index(goto)
+                    && match edge_cost.edge_cost(pos_idx, goto_idx, dir) {
+                        Some(1) => true,
+                        Some(2) => {
+                            let ai_info = packed[pos_idx];
+                            let bi_info = packed[goto_idx];
+                            let road = (ai_info & PACKED_ROAD) != 0 && (bi_info & PACKED_ROAD) != 0;
+                            let has_river = !road && (ai_info & (1u16 << dir)) != 0;
+                            !has_river
+                        }
+                        _ => false,
+                    }
+                {
+                    // Same exact 1-cost / river-free 2-cost rough adjacent fast-path as `rules::movement::next_step`.
+                    Some(ConflictRoute::Single(goto))
                 } else {
                     // The resolver's costing (`rules::movement::next_step`).
                     legatum_core::path::route_around_friends_on_grid_scaled_dir_cost(
@@ -642,18 +693,19 @@ impl Planner<'_> {
                         (budgets[&id], u.max_moves),
                         reserved,
                     )
+                    .map(ConflictRoute::Multi)
                 };
                 let Some(route) = route else {
                     return Some(id);
                 };
-                let mut step = route[0];
+                let mut step = route.first().expect("non-empty route");
                 let mut step_cost = step_cost_hex(pos, step).expect("path is passable");
                 // The resolver's hop across friends that stay: it lands beyond them when it
                 // can pay for the crossing, waits a turn when it cannot, and otherwise steps
                 // into the friend (a conflict below).
                 if step != goto
-                    && route.len() > 1
-                    && let Some((landing, total)) = hop(&route, pos, step_cost_hex, |h| {
+                    && let Some(route) = route.multi()
+                    && let Some((landing, total)) = hop(route, pos, step_cost_hex, |h| {
                         map.index(h).is_some_and(passable)
                     })
                 {
@@ -713,8 +765,7 @@ impl Planner<'_> {
             // has them (`rules::movement`, step 5: claimants that share an owner advance by
             // unit id): the lower id advances and the other waits this round with its moves
             // intact. A mover that waits holds its tile, so a mover entering that tile waits
-            // too. Neither is a conflict: the resolver does the same and both still arrive (gene
-            // `movement_wait`; at 0 the lower-priority mover loses its whole turn).
+            // too. Neither is a conflict: the resolver does the same and both still arrive.
             let mut waiting_now: BTreeSet<UnitId> = BTreeSet::new();
             loop {
                 let mut claimed: BTreeMap<_, _> = ctx
@@ -736,11 +787,10 @@ impl Planner<'_> {
                 let Some((id, other)) = clash else {
                     break;
                 };
-                let take_turns = self.decisions.movement_wait > 0;
-                let loser = if take_turns && positions[&other] != next[&other] {
+                let loser = if positions[&other] != next[&other] {
                     // Both arrive this round.
                     id.max(other)
-                } else if take_turns && waiting_now.contains(&other) {
+                } else if waiting_now.contains(&other) {
                     // The occupant is a mover that waits this round: the chain behind it waits.
                     id
                 } else {
@@ -1063,21 +1113,6 @@ mod tests {
             planner.orders = orders.clone();
             planner.dedupe_first_steps();
             assert_eq!(planner.orders, orders);
-            // Gene at 0: the lower-priority mover loses its turn.
-            let mut old = Planner::new(
-                &view,
-                Knobs::for_faction(Faction::Switzerland),
-                Faction::Switzerland,
-                1,
-            );
-            old.orders = orders.clone();
-            old.decisions.movement_wait = 0;
-            old.dedupe_first_steps();
-            assert!(
-                old.orders
-                    .iter()
-                    .any(|o| matches!(o, Order::SkipUnit { .. }))
-            );
         }
     }
 }

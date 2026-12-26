@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { liveEngineFor } from './settlement';
 import { WasmClient } from './wasmClient';
 import { createWorkerDispatcher, type WorkerWasmGame, type WorkerWasmModule } from './wasmWorker';
 import {
@@ -467,6 +468,163 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     expect(res.result.turn).toBe(5);
     expect(res.views[0].turn).toBe(6);
 
+    client.dispose();
+  });
+});
+
+describe('a resolved turn read in steps between drawn frames', () => {
+  /** A visible page whose frames are drawn by hand. */
+  function setup(slow = 10) {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('document', { hidden: false });
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f));
+    // Every look at the clock finds `slow` ms gone.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += slow));
+    const main = makeFakeGameClass(), worker = makeFakeGameClass();
+    const bridge = new WasmWorkerBridge(() => makeMockWorker({ Game: worker.FakeGame as never }));
+    const client = new WasmClient(main.FakeGame as never, bridge);
+    client.load(JSON.stringify({ turn: 5 }));
+    const frame = async () => { await vi.waitFor(() => expect(frames.length).toBe(1)); frames.pop()!(); };
+    return { client, frame, frames, loads: worker.counts, mainLoads: main.counts };
+  }
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('leaves the old state standing until the last step, then moves at once', async () => {
+    const { client, frame } = setup();
+    const before = client.save();
+    const turn = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+    await frame(); // the view
+    await vi.waitFor(() => expect(client.save()).toBe(before));
+    expect(client.view(0).turn).toBe(5);
+    await frame();
+    const { views, save } = await turn;
+    expect(views[0].turn).toBe(6);
+    expect(client.save()).toBe(save);
+    expect(client.view(0).turn).toBe(6);
+    client.dispose();
+  });
+
+  it.each(['load', 'exit'] as const)('drops the turn on %s between steps and loads the Worker again', async (how) => {
+    const { client, frame, loads } = setup();
+    const turn = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+    const dropped = expect(turn).rejects.toSatisfy(isWorkerCancelledError);
+    await frame();
+    if (how === 'load') client.load(JSON.stringify({ turn: 5 })); else client.cancelPending('Exited to title');
+    await dropped;
+    expect(client.view(0).turn).toBe(5);
+    const before = loads.loads, again = client.endTurnAsync({}, { viewsFor: [0], prepare: [] });
+    for (let i = 0; i < 2; i++) await frame();
+    expect((await again).views[0].turn).toBe(6);
+    expect(loads.loads).toBe(before + 1);
+    client.dispose();
+  });
+
+  it('shares one frame between quick steps, for every seat', async () => {
+    const { client, frame } = setup(0.1);
+    const ran: number[] = [];
+    const turn = client.endTurnAsync({}, { viewsFor: [0, 1, 2, 3], prepare: [() => ran.push(1), () => ran.push(2)] });
+    await frame();
+    expect((await turn).views).toHaveLength(4);
+    expect(ran).toEqual([1, 2]);
+    client.dispose();
+  });
+
+  it('waits for no frame when a replay takes the turn', async () => {
+    const { client, frames } = setup();
+    const { views } = await client.endTurnAsync({}, { observerView: true });
+    expect(views[0].turn).toBe(6);
+    expect(frames).toHaveLength(0);
+    client.dispose();
+  });
+
+  it('loads the turn into the main engine when warmed, once', async () => {
+    const { client, mainLoads } = setup();
+    await client.endTurnAsync({}, { viewsFor: [0] });
+    const before = mainLoads.loads;
+    client.warm();
+    client.warm();
+    client.validate(0, []);
+    expect(mainLoads.loads).toBe(before + 1);
+    client.dispose();
+  });
+});
+
+describe('worker city fire snapshot', () => {
+  const shot = { unit: 7, city: 9, damage: 13 };
+  const json = (shots = [shot], player = 0, turn = 2) => JSON.stringify({ player, turn, shots });
+  function setup(snapshot?: (p: number) => string) {
+    const main = makeFakeGameClass();
+    const worker = makeFakeGameClass();
+    const calls: string[] = [];
+    const live = vi.fn((p: number, unit: number) =>
+      JSON.stringify(unit === 7 && p === 0 ? [{ city: 9, damage: 13 }] : []));
+    Object.assign(main.FakeGame.prototype, { player_city_fire_on_unit: live });
+    Object.assign(worker.FakeGame.prototype, {
+      view(this: { turnNum: number }, p: number) {
+        calls.push('view' + p);
+        return JSON.stringify({ me: p, turn: this.turnNum, cities: [{ id: 9 }],
+          units: [{ id: 7, owner: 0, hp: 20 }, { id: 8, owner: 1, hp: 20 }] });
+      },
+      record_turn_time() { calls.push("clock"); },
+      player_city_fire_snapshot: snapshot && ((p: number) => {
+        calls.push('snapshot' + p);
+        return snapshot(p);
+      }),
+    });
+    const bridge = new WasmWorkerBridge(() => makeMockWorker({ Game: worker.FakeGame as never }));
+    const client = new WasmClient(main.FakeGame as never, bridge);
+    client.load('{"turn":1}');
+    return { client, calls, live, counts: main.counts };
+  }
+
+  it('reads the turn projection before the archive clock invalidates it', async () => {
+    const { client, calls } = setup(() => json());
+    await client.endTurnAsync({}, { viewsFor: [0], turnTime: {
+      turn: 1, endedAt: '2026-12-21T00:00:00Z', activeSeconds: 3, era: 1, sessionId: 'one'
+    } });
+    expect(calls).toEqual(['view0', 'snapshot0', 'clock']);
+    client.dispose();
+  });
+
+  it('binds the answers of every seat the engine sends them for, empty ones too, and defers reload until another query', async () => {
+    const { client, calls, live, counts } = setup(p => p === 1 ? json([], 1) : json());
+    const { views } = await client.endTurnAsync({}, { viewsFor: [1, 0] });
+    expect(calls).toEqual(['view1', 'snapshot1', 'view0', 'snapshot0']);
+    expect(liveEngineFor(views[0])!.engine.player_city_fire_on_unit!(1, 8)).toBe('[]');
+    const query = liveEngineFor(views[1])!.engine.player_city_fire_on_unit!;
+    const damage = query(0, 7);
+    expect(JSON.parse(damage)).toEqual([{ city: 9, damage: 13 }]);
+    expect(live).not.toHaveBeenCalled();
+    expect(counts.loads).toBe(1);
+    client.validate(0, []);
+    expect(counts.loads).toBe(2);
+    expect(damage).toBe(live(0, 7));
+    await client.endTurnAsync({}, { viewsFor: [0] });
+    expect(liveEngineFor(views[1])).toBeNull();
+    client.dispose();
+  });
+
+  it('keeps observers outside both the snapshot and live view paths', async () => {
+    const { client, calls } = setup(() => json());
+    const { views } = await client.endTurnAsync({}, { observerView: true });
+    expect(calls).toEqual([]);
+    expect(liveEngineFor(views[0])).toBeNull();
+    client.dispose();
+  });
+
+  it.each([
+    undefined, () => { throw new Error('no cache'); }, () => 'null', () => '{', () => '{}',
+    () => json([], 1), () => json([], 0, 3), () => json([{ ...shot, unit: 8 }]),
+    () => json([{ ...shot, city: 42 }]), () => json([shot, shot]),
+    () => json([{ ...shot, damage: 21 }]), () => json([{ ...shot, damage: -1 }]),
+  ])('falls back to current main game for unavailable or invalid snapshot #%#', async snapshot => {
+    const { client, live, counts } = setup(snapshot);
+    const { views } = await client.endTurnAsync({}, { viewsFor: [0] });
+    const query = liveEngineFor(views[0])!.engine.player_city_fire_on_unit!;
+    expect(JSON.parse(query(0, 7))).toEqual([{ city: 9, damage: 13 }]);
+    expect(live).toHaveBeenCalledWith(0, 7);
+    expect(counts.loads).toBe(2);
     client.dispose();
   });
 });

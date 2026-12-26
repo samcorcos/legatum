@@ -49,9 +49,6 @@ pub const AIR_DEFENCE_INTERCEPTOR: UnitKind = UnitKind::JetFighter;
 
 const NO_SUCH_AIRCRAFT: &str = "No such aircraft of yours";
 
-/// Roll stream of the aircraft duel stage (the ranged stage is 0, movement rounds count up).
-pub const STAGE_AIR: u64 = 900;
-
 /// The aircraft in `city`'s hangar.
 pub fn hangar(state: &GameState, city: CityId) -> impl Iterator<Item = &Aircraft> {
     state.aircraft.iter().filter(move |a| a.city == city)
@@ -659,7 +656,6 @@ fn resolve_air_actions(
             .map(|(bomber, fighter)| {
                 let mut fight = battle::plan_fight(
                     state,
-                    STAGE_AIR,
                     *bomber,
                     battle::Target::Unit(*fighter),
                     battle::FightKind::Melee,
@@ -930,10 +926,6 @@ mod tests {
         ] {
             assert_eq!(
                 super::super::cities::projected_raze_lost_aircraft(&s, P0, source, &os),
-                expected
-            );
-            assert_eq!(
-                super::super::cities::projected_raze_lost_aircraft_from_view(&view, source, &os),
                 expected
             );
             let (next, events) = crate::rules::resolve_turn(&s, &orders(0, os));
@@ -2563,17 +2555,11 @@ mod tests {
         base_new(&mut s, cap_a, UnitKind::JetBomber);
         let p_a1 = s.aircraft.last().unwrap().id;
 
-        let check_both =
-            |state: &GameState, city: CityId, queued: &[Order], expected: &[UnitId]| {
-                let from_state =
-                    crate::rules::cities::projected_raze_lost_aircraft(state, P0, city, queued);
-                let view = crate::view::player_view(state, P0);
-                let from_view = crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view, city, queued,
-                );
-                assert_eq!(from_state, expected, "state projection mismatch");
-                assert_eq!(from_view, expected, "view projection mismatch");
-            };
+        let check = |state: &GameState, city: CityId, queued: &[Order], expected: &[UnitId]| {
+            let from_state =
+                crate::rules::cities::projected_raze_lost_aircraft(state, P0, city, queued);
+            assert_eq!(from_state, expected, "state projection mismatch");
+        };
 
         // (a) Successful evacuation to a destination with hangar room -> 0 aircraft lost,
         //     even before Order::Raze is added to `orders` (prospective confirm dialog).
@@ -2581,13 +2567,13 @@ mod tests {
             plane: p_a1,
             to: home,
         }];
-        check_both(&s, cap_a, &rebase_home, &[]);
+        check(&s, cap_a, &rebase_home, &[]);
 
         // (b) Failed evacuation to a full destination city -> aircraft reported as lost!
         base_new(&mut s, home, UnitKind::Fighter);
         base_new(&mut s, home, UnitKind::Bomber);
         assert_eq!(hangar(&s, home).count(), data::AIR_BASE_CAP);
-        check_both(&s, cap_a, &rebase_home, &[p_a1]);
+        check(&s, cap_a, &rebase_home, &[p_a1]);
 
         // (c) Competing departures from the same city to a destination with 1 free slot:
         //     lower ID evacuates, higher ID is reported as lost!
@@ -2605,7 +2591,7 @@ mod tests {
                 to: home,
             },
         ];
-        check_both(&s, cap_a, &competing, &[p_a2]);
+        check(&s, cap_a, &competing, &[p_a2]);
 
         // (d) Competing departure from another city resolves in deterministic aircraft-id order:
         //     `p_a1 < p_b`, so `p_a1` claims the last slot in `home` and only `p_a2` is lost.
@@ -2625,7 +2611,7 @@ mod tests {
                 to: home,
             },
         ];
-        check_both(&s, cap_a, &other_raze_first, &[p_a2]);
+        check(&s, cap_a, &other_raze_first, &[p_a2]);
 
         // (e) Rebase into a destination city that is also being razed fails -> aircraft lost.
         let to_razed = vec![
@@ -2638,7 +2624,7 @@ mod tests {
                 to: cap_b,
             },
         ];
-        check_both(&s, cap_a, &to_razed, &[p_a1, p_a2]);
+        check(&s, cap_a, &to_razed, &[p_a1, p_a2]);
     }
 
     #[test]
@@ -2667,23 +2653,14 @@ mod tests {
                 razing: true,
             },
         ];
-        let view = crate::view::player_view(&s, P0);
         // Without buying a Settler, pop 2 survives the first tick -> 0 aircraft lost.
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &[]),
             Vec::<UnitId>::new()
         );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &[]),
-            Vec::<UnitId>::new()
-        );
         // With Settler purchase dropping pop 2 -> 1, the raze tick destroys the city and bomber!
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued),
-            vec![bomber]
-        );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued),
             vec![bomber]
         );
         let (next, events) = crate::resolve_turn(&s, &orders(0, queued));
@@ -2733,13 +2710,8 @@ mod tests {
         ];
         let errors = crate::validate_orders(&s, P0, &chain);
         assert!(errors.is_empty(), "chain must validate cleanly: {errors:?}");
-        let view = crate::view::player_view(&s, P0);
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, city_a, &chain),
-            Vec::<UnitId>::new()
-        );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, city_a, &chain),
             Vec::<UnitId>::new()
         );
         let (next, _) = crate::resolve_turn(&s, &orders(0, chain));
@@ -2771,7 +2743,6 @@ mod tests {
                 c.producing = Some(settler);
                 c.production_stored = if covered { cost } else { cost - 1 };
             }
-            let view = crate::view::player_view(&s, P0);
             let raze = vec![Order::Raze {
                 city: source,
                 razing: true,
@@ -2786,17 +2757,12 @@ mod tests {
             assert_eq!(
                 crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &raze),
                 lost,
-                "live, covered: {covered}"
-            );
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &raze),
-                lost,
-                "view, covered: {covered}"
+                "covered: {covered}"
             );
         }
     }
 
-    /// A queued Royal Tomb Build or Pause resolves before cities, so both live and view raze
+    /// A queued Royal Tomb Build or Pause resolves before cities, so raze
     /// forecasts must match the resolved turn (#2810).
     #[test]
     fn projected_raze_lost_aircraft_matches_queued_tomb_build_and_pause() {
@@ -2820,7 +2786,6 @@ mod tests {
                 // 1 short of cost: finishes when tomb is paused, waits when tomb is built.
                 c.production_stored = cost - 1;
             }
-            let view = crate::view::player_view(&s, P0);
             let turn_orders = vec![
                 Order::Action {
                     action: crate::orders::Action::Tomb { build: order_build },
@@ -2842,22 +2807,13 @@ mod tests {
             assert_eq!(
                 crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &turn_orders),
                 lost,
-                "live, start_working={start_working}, order_build={order_build}"
-            );
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view,
-                    source,
-                    &turn_orders,
-                ),
-                lost,
-                "view, start_working={start_working}, order_build={order_build}"
+                "start_working={start_working}, order_build={order_build}"
             );
         }
     }
 
     #[test]
-    fn projected_raze_lost_aircraft_live_and_view_match_queued_aircraft_purchase() {
+    fn projected_raze_lost_aircraft_matches_queued_aircraft_purchase() {
         let (mut s, home, _enemy) = arena();
         let source = city(&mut s, 0, hex(6, 2), 1);
         {
@@ -2912,26 +2868,17 @@ mod tests {
         ];
 
         // Legal Fighter purchase fills `home`'s 2nd hangar slot -> Bomber cannot evacuate and is lost
-        // in BOTH live state and view projections.
+        //.
         let from_state =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued);
-        let view = crate::view::player_view(&s, P0);
-        let from_view =
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued);
         assert_eq!(from_state, vec![bomber_id], "state projection mismatch");
-        assert_eq!(from_view, vec![bomber_id], "view projection mismatch");
 
         // When treasury cannot afford the Fighter purchase, `home` retains its 2nd hangar slot
-        // -> Bomber evacuates cleanly in BOTH live state and view projections.
+        // -> Bomber evacuates cleanly.
         s.player_mut(P0).gold = 0;
         let from_state_poor =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued);
-        let view_poor = crate::view::player_view(&s, P0);
-        let from_view_poor = crate::rules::cities::projected_raze_lost_aircraft_from_view(
-            &view_poor, source, &queued,
-        );
         assert_eq!(from_state_poor, Vec::<UnitId>::new());
-        assert_eq!(from_view_poor, Vec::<UnitId>::new());
     }
 
     #[test]
@@ -2997,14 +2944,6 @@ mod tests {
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &without_disband),
             Vec::<UnitId>::new()
         );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view_base,
-                source,
-                &without_disband
-            ),
-            Vec::<UnitId>::new()
-        );
         let (resolved_without, _) = crate::rules::resolve_turn(&s, &orders(0, without_disband));
         assert!(
             resolved_without.aircraft.iter().any(|a| a.id == bomber_id),
@@ -3013,7 +2952,7 @@ mod tests {
 
         // With Tank disband -> Fighter purchase -> Bomber rebase -> source raze:
         // unit phase frees 1 Oil, Fighter fills `home`'s 2nd hangar slot, evacuation fails,
-        // and actual resolution destroys the Bomber. Both live and view projections must match.
+        // and actual resolution destroys the Bomber. The projection must match.
         let with_disband = vec![
             Order::DisbandUnit { unit: tank_id },
             fighter_buy,
@@ -3028,11 +2967,6 @@ mod tests {
         ];
         let from_state =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &with_disband);
-        let from_view = crate::rules::cities::projected_raze_lost_aircraft_from_view(
-            &view_base,
-            source,
-            &with_disband,
-        );
         let (resolved_with, _) = crate::rules::resolve_turn(&s, &orders(0, with_disband));
         assert!(
             !resolved_with.aircraft.iter().any(|a| a.id == bomber_id),
@@ -3042,46 +2976,13 @@ mod tests {
         assert_eq!(
             from_state,
             vec![bomber_id],
-            "live state projection must match resolution"
-        );
-        assert_eq!(
-            from_view,
-            vec![bomber_id],
-            "view projection must match resolution"
+            "the projection must match resolution"
         );
     }
 
     fn wide_arena() -> (GameState, CityId) {
-        let setup = crate::GameSetup {
-            seed: 7,
-            width: 40,
-            height: 16,
-            players: [0u8, 1]
-                .iter()
-                .enumerate()
-                .map(|(i, t)| crate::PlayerSetup {
-                    name: format!("P{i}"),
-                    faction: Faction::Switzerland,
-                    team: TeamId(*t),
-                    is_human: false,
-                    difficulty: Default::default(),
-                    search: false,
-                    experimental: false,
-                })
-                .collect(),
-            turn_limit: Some(150),
-            legacy_all_war: false,
-            ai_alliances: false,
-            barbarians: false,
-            rule_experiments: Default::default(),
-            deals: false,
-            blitz: false,
-        };
-        let mut s =
-            crate::game::blank_game(&setup, crate::state::Map::new(40, 16, Terrain::Grassland));
-        for relation in &mut s.diplomacy.as_mut().unwrap().relations {
-            relation.state = crate::diplomacy::RelationState::War;
-        }
+        let seats = [(Faction::Switzerland, 0), (Faction::Switzerland, 1)];
+        let mut s = crate::rules::test_support::war_game(7, 40, 16, &seats);
         let a = city(&mut s, 0, hex(2, 8), 3);
         (s, a)
     }
@@ -3381,15 +3282,6 @@ mod tests {
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
             vec![plane]
         );
-        let view = crate::view::player_view(&s, P0);
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                target,
-                &raze_orders,
-            ),
-            vec![plane]
-        );
 
         // Actual turn resolution must match: Settler completes (2 -> 1), then raze destroys
         // the city (1 -> 0) and its based Fighter.
@@ -3431,15 +3323,6 @@ mod tests {
         // then the Settler drops pop 2 -> 1, then raze destroys `target` (1 -> 0) and the Fighter!
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &turn_orders),
-            vec![plane]
-        );
-        let view = crate::view::player_view(&s, P0);
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                target,
-                &turn_orders,
-            ),
             vec![plane]
         );
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, turn_orders)]));
@@ -3488,16 +3371,6 @@ mod tests {
                 Vec::<UnitId>::new(),
                 "{faction:?}: state preview must not falsely predict Fighter loss"
             );
-            let view = crate::view::player_view(&s, P0);
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view,
-                    target,
-                    &raze_orders,
-                ),
-                Vec::<UnitId>::new(),
-                "{faction:?}: view preview must not falsely predict Fighter loss"
-            );
             let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders.clone())]));
             assert!(
                 next.cities.contains_key(&target),
@@ -3512,16 +3385,6 @@ mod tests {
                 crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
                 vec![plane],
                 "{faction:?}: single completion must predict Fighter loss"
-            );
-            let view_single = crate::view::player_view(&s, P0);
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view_single,
-                    target,
-                    &raze_orders,
-                ),
-                vec![plane],
-                "{faction:?}: view preview must predict Fighter loss on single completion"
             );
             let (next_single, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
             assert!(!next_single.cities.contains_key(&target));
@@ -3568,16 +3431,6 @@ mod tests {
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
             vec![plane]
-        );
-        let view = crate::view::player_view(&s, P0);
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                target,
-                &raze_orders,
-            ),
-            vec![plane],
-            "view preview must include MilitaryScience 90% Settler discount"
         );
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
         assert!(!next.cities.contains_key(&target));

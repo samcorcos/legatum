@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { laterAttackFixture } from '../src/test/laterAttackFixture';
 
@@ -13,14 +14,7 @@ const shots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/later-atta
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`a far attacker's card says no attack this turn; an adjacent one keeps the fight (${size.width})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.addInitScript((game) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-        format: 'legatum-save', version: 1, client: 'wasm', turn: 18,
-        names: ['Player 1'], savedAt: new Date().toISOString(), game,
-      }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, coreFixture(setup.fixture));
+    await seedGame(page, coreFixture(setup.fixture), { turn: 18, names: ['Player 1'] });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('18');

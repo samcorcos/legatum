@@ -72,7 +72,7 @@ it('explains a population gate with the growth forecast, or what to do when not 
 });
 it('labels progress by whose it is', () => {
   expect(progressText(15, 0, 78, true)).toBe('15/78 so far');
-  expect(progressText(38, 38, 75, false)).toBe('38/75 banked');
+  expect(progressText(38, 38, 75, false)).toBe('38/75 kept');
   expect(progressText(0, 0, 75, false)).toBeNull();
 });
 it('leads a unit line with the newest unit the city can start, the one short of Iron under it', () => {

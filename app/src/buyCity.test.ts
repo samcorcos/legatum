@@ -1,7 +1,7 @@
 // Byzantium's Buy a city and the fall of Constantinople: the shared words (city panel, tile card, report).
 import { describe, expect, it } from 'vitest';
 import { decodeOrders } from './orderDecoding';
-import { capitalFallLine, cityBuyTileLines, priceLines, renameSeats, withBuy, withoutBuy } from './buyCity';
+import { buyChoice, capitalFallLine, cityBuyTileLines, priceLines, renameSeats, withBuy, withoutBuy } from './buyCity';
 import { contextFromViews, formatEvents } from './format';
 import { promisedGold } from './deals';
 import type { CityView, Event, PlayerView } from './types';
@@ -49,6 +49,14 @@ describe('the price on the tile card', () => {
     expect(cityBuyTileLines(mongols, mongols.cities[2])[0].text).toBe('Make Peace with the Mongols to buy it.');
     expect(cityBuyTileLines(v, v.cities[3])).toEqual([]);
   });
+  it('the city of an empire you have not met has no price or refusal: both would name its owner', () => {
+    const buys = { city_buys: [{ city: 3, buyer: 0, price: 600, breakdown, blocker: 'You have not met AI 2' }] };
+    const stranger = view(0, { ...buys, diplomacy: { met: [], relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] });
+    expect(cityBuyTileLines(stranger, stranger.cities[2])).toEqual([]);
+    expect(buyChoice(stranger, stranger.cities[2], [])).toBeNull();
+    const met = view(0, { city_buys: [{ city: 3, buyer: 0, price: 600, breakdown }], diplomacy: { met: [1], relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] });
+    expect(buyChoice(met, met.cities[2], [])).toMatchObject({ price: 600, reason: null });
+  });
   it('the owner reads what Byzantium would pay and how to raise it', () => {
     const v = view(1, { city_buys: [{ city: 3, buyer: 0, price: 600, breakdown }] });
     expect(cityBuyTileLines(v, v.cities[2])[0].text).toBe('Byzantium can buy this city for 600 Gold. Military units and Walls raise the price.');
@@ -62,6 +70,11 @@ describe('the fall of Constantinople', () => {
     expect(capitalFallLine(view(0, fall), 1)).toBe('Lose this city and you lose every city.');
     expect(capitalFallLine(view(-1, fall), 1)).toBe('Whoever takes it takes every Byzantine city.');
     expect(capitalFallLine(view(1, fall), 2)).toBeNull();
+    // Not before you have met Byzantium: the line names it. Someone who only watches still reads it.
+    const diplomacy = { met: [], relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'];
+    expect(capitalFallLine(view(1, { ...fall, diplomacy }), 1)).toBeNull();
+    expect(capitalFallLine(view(0, { ...fall, diplomacy }), 1)).toBe('Lose this city and you lose every city.');
+    expect(capitalFallLine(view(-1, { ...fall, diplomacy }), 1)).toBe('Whoever takes it takes every Byzantine city.');
   });
 });
 
@@ -78,5 +91,12 @@ describe('report lines', () => {
   it('the fall', () => {
     expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }]))
       .toEqual(['You took Constantinople and with it every city of Byzantium: 1 more city']);
+  });
+  it('the fall, read by someone who has not met Byzantium, never names it', () => {
+    const fall: Event[] = [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }];
+    const read = (met: number[]) => formatEvents(fall, contextFromViews(null, view(2, { diplomacy: { met, relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] })))[0];
+    expect(read([1]).text).toBe('Sparta took Constantinople and with it every city of an unknown empire: 1 more city');
+    expect(read([1]).details).toEqual(['Also taken: Nicaea.']);
+    expect(read([0, 1]).details).toEqual(['Also taken: Nicaea.', 'Taking a Byzantine capital takes every Byzantine city.']);
   });
 });

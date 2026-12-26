@@ -89,7 +89,10 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('1 VP');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold total');
-  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!.click());
+  // Nothing else to lose: the city is named once, with no list. Return keeps the city.
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? It loses 1 population a turn and is destroyed in 3 turns.`);
+  expect(document.activeElement).toBe(container.querySelector('[data-testid="raze-keep"]'));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Undo'))!.click());
   // When already actively razing, Stop razing queues { razing: false } and shows countdown status.
@@ -149,7 +152,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('1 turn to destroy');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('Destroys it at the end of this turn');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('It is destroyed at the end of this turn.');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold total');
 });
 
@@ -792,7 +795,7 @@ it('shows the actual Production per turn beside stored progress', async () => {
   const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
   Object.assign(city.detail!, { producing: option.item, production_stored: 10, production_cost: option.cost, turns_to_complete: 5 });
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('.cp-now-turns')!.textContent).toContain(`10/${option.cost} stored · +${city.detail!.yields.total.production} Production/turn · 5 turns`);
+  expect(container.querySelector('.cp-now-turns')!.textContent).toContain(`10/${option.cost} so far · +${city.detail!.yields.total.production} Production/turn · 5 turns`);
 });
 
 it('names the real reason a waiting queue head waits, and keeps it when choosing another build', async () => {
@@ -806,12 +809,12 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for room to appear');
   // Production is held up to the waiting item's cost, and the panel shows that cap.
-  expect(container.querySelector('.cp-now-turns')!.textContent).toBe(`28/${cost} held`);
+  expect(container.querySelector('.cp-now-turns')!.textContent).toBe(`28/${cost} kept`);
   // The waiting item is shown once, in Now producing: the queue below lists only what follows it.
   expect(container.querySelector('.queue-name')).toBeNull();
   const warning = container.querySelector('.production-warning')!.textContent!;
   expect(warning).toContain(`Spearman is waiting: no free tile in or beside ${city.name} for the new unit`);
-  expect(warning).toContain('28 Production is saved for it. Start something else to use it now.');
+  expect(warning).toContain('28 Production is kept for it. Start something else to use it now.');
   expect(warning).not.toContain('Queued items are blocked');
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
@@ -830,7 +833,7 @@ it('a queued aircraft with a full hangar waits for a hangar slot, not for a tile
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for a hangar slot');
   expect(container.querySelector('.production-warning')!.textContent).toContain(
-    `Bomber is waiting: the hangar in ${city.name} is full. Move or disband an aircraft and it starts once there is room. 28 Production is saved for it.`);
+    `Bomber is waiting: the hangar in ${city.name} is full. Move or disband an aircraft and it starts once there is room. 28 Production is kept for it.`);
 });
 
 it('a waiting item short of a strategic resource says how long, and that it starts by itself', async () => {
@@ -841,7 +844,7 @@ it('a waiting item short of a strategic resource says how long, and that it star
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for Iron');
   expect(container.querySelector('.production-warning')!.textContent).toBe(
-    `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. 12 Production is saved for it. Start something else to use it now.`);
+    `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. 12 Production is kept for it. Start something else to use it now.`);
 });
 
 it('a queued build nothing blocks starts when the turn ends: the panel and the list do not call it waiting (#2051)', async () => {
@@ -927,7 +930,7 @@ it('says a non-growing city must work more Food before a Settler', async () => {
     .toBe(`Needs 2 population · ${city.name} is not growing: work more Food or build something else first`);
 });
 
-it('shows banked progress on cards and in the city, and what stays banked when switching', async () => {
+it('shows banked progress on cards and in the city, and what is kept when switching', async () => {
   const { city, view } = await renderCity();
   const d = city.detail!;
   const walls = { kind: 'Building', building: 'Granary' } as const;
@@ -941,17 +944,20 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   act(() => root.render(<CityPanel city={city} view={view} />));
   const cost = (key: string) => container.querySelector(`.production-choice[data-item="${key}"] .prod-cost`)!.textContent;
   expect(cost('u:Spearman')).toBe(`12/${spearman.cost} so far`);
-  expect(cost('b:Granary')).toBe(`20/${granary.cost} banked`);
+  expect(cost('b:Granary')).toBe(`20/${granary.cost} kept`);
   expect(cost('u:Archer')).toContain(String(archer.cost));
-  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Banked Granary 20/${granary.cost}`);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept Granary\u00a020/${granary.cost}`);
   expect(container.querySelector('[data-testid="production-switch"]')).toBeNull();
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe(`${city.name} keeps the 12 Production already put into the Spearman; Archer starts at 0/${archer.cost}.`);
-  expect(cost('u:Spearman')).toBe(`12/${spearman.cost} banked`);
+  expect(cost('u:Spearman')).toBe(`12/${spearman.cost} kept`);
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Granary"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe(`${city.name} keeps the 12 Production already put into the Spearman; Granary resumes at 20/${granary.cost}.`);
+  // Once chosen, its card and the meter above say the same word.
+  expect(cost('b:Granary')).toBe(`20/${granary.cost} so far`);
+  expect(container.querySelector('.cp-now-turns')!.textContent).toContain(`20/${granary.cost} so far`);
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
@@ -970,15 +976,15 @@ it('shows a newer queued unit using its own bank, then carries progress only whe
     production_queue: [pike.item], production_banked: [{ item: pike.item, progress: 5 }] });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
-  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
+  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 kept');
   expect(document.body.textContent).toContain('Pikeman starts with 40 Production from this build');
 
   act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
     .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
-  expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
+  expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 so far');
   expect(container.querySelector('[data-testid="production-stop"]')!.getAttribute('aria-label')).toBe('Cancel pending build of Pikeman');
-  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
+  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('kept');
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
 
@@ -1026,7 +1032,7 @@ it('asks for a new build when the city banked an item it can no longer make', as
   const turns = d.turns_to_grow!;
   expect(container.querySelector('[data-testid="production-choose"]')!.textContent)
     .toBe(`Choose a new build. ${city.name} keeps the 38 Production already put into the Settler until ${city.name} grows to 2 in ${turns} turn${turns === 1 ? '' : 's'}.`);
-  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ banked$/);
+  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ kept$/);
   // Stated once: the choose message names the parked Settler, so the Banked line leaves it out.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
@@ -1210,6 +1216,14 @@ it('auto-selects the nearest unclaimed tile for non-resource terrain improvement
     queue: [{ kind: 'Improvement', improvement: 'Farm', tile: nearGrass }],
   });
 
+  // With the first Farm being made, the card stands for the next tile: that tile's progress is kept, not the running build's.
+  const far = c.detail!.options.find((o) => o.item.kind === 'Improvement' && o.item.improvement === 'Farm' && o.item.tile.q === farGrass.q && o.item.tile.r === farGrass.r)!;
+  const own = { banked: far.production_banked, stored: far.production_stored };
+  Object.assign(far, { production_banked: 12, production_stored: 12 });
+  act(() => root.render(<CityPanel city={{ ...c }} view={view} />));
+  expect(container.querySelector('[data-terrain-place="Farm"] .prod-progress')!.textContent).toBe(`12/${far.cost} kept`);
+  Object.assign(far, { production_banked: own.banked, production_stored: own.stored });
+
   // Re-rendering with the first Farm queued lets + Queue pick the next unclaimed eligible tile.
   act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
   act(() => root.render(<CityPanel city={c} view={view} />));
@@ -1237,6 +1251,85 @@ it('a Shift+click on an unplaced wonder with a full queue says Queue full and ne
   act(() => card.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
   expect(useGame.getState().place ?? null).toBeNull();
   expect(card.querySelector('.prod-go')!.textContent).toContain('Queue full');
+});
+
+it('says Egypt keeps Food, not Production, when it switches away from a world wonder', async () => {
+  const { client, city } = await greatWorkCity('Egypt');
+  const view = client.view(0);
+  const wonder = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  const unit = city.detail!.options.find((o) => o.item.kind === 'Unit')!;
+  Object.assign(city.detail!, { producing: wonder.item, production_stored: 12, production_cost: wonder.cost });
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [unit.item] }]] }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent).toMatch(new RegExp(`^${city.name} keeps the 12 Food already put into `));
+});
+
+it('says what an Egyptian build keeps and passes on in Food', async () => {
+  const { client, city } = await greatWorkCity('Egypt');
+  const view = client.view(0), d = city.detail!;
+  const unit = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Settler')!;
+  Object.assign(unit, { no_room: true });
+  Object.assign(d, { producing: null, production_queue: [unit.item], production_stored: 28, idle_production_cap: unit.cost, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.production-warning')!.textContent).toContain('28 Food is kept for it.');
+  const newer = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Settler' && o !== unit)!;
+  Object.assign(newer, { no_room: false, resource_blocker: null, production_banked: 0, production_stored: 28 });
+  Object.assign(d, { producing: unit.item, production_cost: unit.cost, production_queue: [newer.item] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(document.body.textContent).toContain('starts with 28 Food from this build');
+});
+
+it('says an Egyptian city gives up a tile\'s Food for a wonder, never Production', async () => {
+  const { client, city } = await greatWorkCity('Egypt');
+  const wonder = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  wonder.wonder!.lost = { food: 2, production: 1, gold: 0, science: 0 };
+  Object.assign(city.detail!, { producing: wonder.item, production_queue: [], production_stored: 0, production_cost: wonder.cost });
+  act(() => root.render(<CityPanel city={{ ...city }} view={client.view(0)} />));
+  const cards = container.querySelector('.cp-great-works')!.textContent!;
+  expect(cards).toContain('gives up 3 Food');
+  expect(cards).not.toContain('gives up 2 Food, 1 Production');
+});
+
+it('puts a wonder\'s place in brackets when a sentence names it', async () => {
+  const { client, city } = await greatWorkCity('India');
+  const view = client.view(0);
+  const wonder = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  const unit = city.detail!.options.find((o) => o.item.kind === 'Unit')!;
+  Object.assign(city.detail!, { producing: wonder.item, production_stored: 12, production_cost: wonder.cost });
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [unit.item] }]] }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent).toMatch(/already put into [^·]+ \(\d+\u00a0tiles?\u00a0[NESW]+\);/);
+});
+
+it('shows a world wonder on the tile that holds its progress, and names that tile until one is chosen', async () => {
+  const { client, city } = await greatWorkCity('India');
+  const view = client.view(0);
+  const first = city.detail!.options.find((o) => o.item.kind === 'Wonder')!.item;
+  if (first.kind !== 'Wonder') throw new Error('no wonder to build');
+  const sites = city.detail!.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === first.building);
+  const kept = sites.at(-1)!;
+  expect(sites.length).toBeGreaterThan(1);
+  // 20 unassigned Production joins the 60 banked: the card and the prompt give the same total.
+  Object.assign(kept, { production_banked: 60, production_stored: 80 });
+  const cards = () => [...container.querySelectorAll<HTMLElement>(`.cp-great-works .production-choice[data-item^="w:${first.building}:"]`)];
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id } }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]!.querySelector('.prod-progress')!.textContent).toBe(`80/${kept.cost} kept`);
+  // One line: the progress and its tile.
+  expect(cards()[0]!.querySelector('.prod-cost')!.textContent).toMatch(new RegExp(`^80/${kept.cost} kept on .*\\d\u00a0tiles?\u00a0[NESW]+$`));
+  // The city's Kept line sets the tile in brackets, so its dots only part one item from the next.
+  Object.assign(city.detail!, { production_banked: [{ item: kept.item, progress: 60 }, { item: { kind: 'Improvement', improvement: 'Farm', tile: neighbors(city.pos)[0]! }, progress: 9 }] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toMatch(/^Kept [^·(]+ \(\d\u00a0tiles?\u00a0[NESW]+\)\u00a060\/\d+ · Farm[^·(]* \(1\u00a0tile\u00a0[NESW]+\)\u00a09\//);
+  // The card steps aside while the tile is chosen, so the prompt names the tile.
+  act(() => cards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
+  expect(container.querySelector('[data-testid="placement-banked"]')!.textContent).toMatch(new RegExp(`^80/${kept.cost} is kept on .*\\d\u00a0tiles?\u00a0[NESW]+\\.$`));
+  act(() => useGame.getState().set({ place: null }));
+  // Choosing another tile shows that one, without the progress it would not get.
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [first] }]] }));
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]!.textContent).not.toMatch(/kept/i);
 });
 
 it('keeps the city selected after placing a world wonder so Great Works stays visible', async () => {
@@ -1453,9 +1546,10 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
   expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−1 VP)', '2 buildings: Granary, Workshop']);
-  const confirmButton = [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!;
+  const confirmButton = confirm.querySelector('[data-testid="raze-confirm-go"]')!;
+  expect(confirmButton.textContent).toBe(`Raze ${city.name}`);
   expect(confirmButton.className).toContain('danger');
-  expect(confirmButton.className).not.toBe([...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.className);
+  expect(confirmButton.className).not.toBe(confirm.querySelector('[data-testid="raze-keep"]')!.className);
 });
 
 it('stops the active build in one click, starting the next queued item', async () => {
@@ -1575,19 +1669,24 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
     act(() => root.render(<CityPanel city={active} view={view} />));
     expect(container.querySelector('.cp-now-name')!.textContent).toBe(c.label);
     const turns = container.querySelector('.cp-now-turns')!.textContent!;
-    expect(turns).toContain(`${c.stored}/${c.cost} stored`);
+    expect(turns).toContain(`${c.stored}/${c.cost} so far`);
     expect(turns).toContain('Blocked');
     expect(turns).not.toContain('1 turn');
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(true);
     expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
 
+    const summary = container.querySelector('.cp-head .cp-inspection-pause')!;
+    expect(summary.textContent).toBe(`Under attack · ${c.label} paused`);
+    expect(summary.getAttribute('aria-hidden')).toBe('true');
+
     // Once clear of attack, the forecast returns to normal.
     active.detail!.walls_blocked = false;
     act(() => root.render(<CityPanel city={active} view={view} />));
     const cleared = container.querySelector('.cp-now-turns')!.textContent!;
-    expect(cleared).toContain(`${c.stored}/${c.cost} stored`);
+    expect(cleared).toContain(`${c.stored}/${c.cost} so far`);
     expect(cleared).toContain('1 turn');
     expect(cleared).not.toContain('Blocked');
+    expect(container.querySelector('.cp-inspection-pause')).toBeNull();
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(false);
     expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
   }
@@ -1626,6 +1725,7 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   act(() => root.render(<CityPanel city={besieged} view={view} />));
   const pendingTurns = container.querySelector('.cp-now-turns')!.textContent!;
   expect(pendingTurns).toContain('Blocked');
+  expect(container.querySelector('.cp-head .cp-inspection-pause')?.textContent).toBe('Under attack · Alpine Redoubt paused');
   expect(pendingTurns).not.toMatch(/\d+ turns?/);
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
 
@@ -1634,9 +1734,10 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   Object.assign(besieged.detail!, { producing: spear, production_stored: 10, production_cost: 40, turns_to_complete: 3 });
   act(() => root.render(<CityPanel city={besieged} view={view} />));
   const unitTurns = container.querySelector('.cp-now-turns')!.textContent!;
-  expect(unitTurns).toContain('10/40 stored');
+  expect(unitTurns).toContain('10/40 so far');
   expect(unitTurns).toContain('3 turns');
   expect(unitTurns).not.toContain('Blocked');
+  expect(container.querySelector('.cp-inspection-pause')).toBeNull();
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 });
 

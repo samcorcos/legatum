@@ -16,7 +16,7 @@ import { nileYields } from '../../resources';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
-import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
+import { isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -159,12 +159,10 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const bought = orders.filter((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const placedSite = (o: ProductionOption) => queue.some((item) => sameItem(item, o.item)) || bought.some((b) => sameItem(b.item, o.item));
 
-  // A tile-placed build is one card per building: the tile already chosen, else any eligible tile standing for them all.
-  const sites = new Map<string, ProductionOption>();
-  for (const o of d.options) if (o.item.kind === 'Wonder') {
-    const was = sites.get(o.item.building);
-    if (!was || (!placedSite(was) && placedSite(o))) sites.set(o.item.building, o);
-  }
+  // A tile-placed build is one card per building, as on the desktop panel (`siteOption`).
+  const sites = new Map<string, ProductionOption | undefined>();
+  for (const { item } of d.options) if (item.kind === 'Wonder' && !sites.has(item.building))
+    sites.set(item.building, siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), placedSite, d.producing));
   // Terrain improvements are one card per kind, on the nearest free tile, with every free tile behind Queue all.
   const terrain = new Map<ImprovementKind, ProductionOption[]>();
   for (const o of d.options) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
@@ -421,7 +419,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   if (card.fig) tiles.push({ key: 'rate', icon: card.fig.icon === 'grow' ? 'grow' : card.fig.icon, yieldIcon: card.fig.icon === 'grow' ? undefined : card.fig.icon, value: card.fig.value, word: card.fig.icon === 'grow' ? 'turns to grow' : 'a turn', tip: `${card.name}: ${card.rate}.` });
   else if (card.rate) tiles.push({ key: 'rate', icon: 'turns', value: card.rate, word: '', tip: `${card.name}: ${card.rate}.` });
   if (card.cost !== null) {
-    const stored = o && o.production_stored > 0 ? ` ${o.production_stored} of it is ${o.production_banked > 0 ? 'banked' : 'stored'}.` : '';
+    const stored = o && o.production_stored > 0 ? ` ${costInFactionYield(faction ?? 'India', o.production_stored)} ${progressWord(card.state === 'active', sameItem(o.item, city.detail?.producing) ? o.production_stored : o.production_banked)}.` : '';
     tiles.push({ key: 'cost', icon: 'cost', yieldIcon: card.costUnit === 'Food' ? 'food' : 'production', value: String(card.cost), word: card.costUnit, tip: `Costs ${card.cost} ${card.costUnit}.${stored}` });
   }
   if (card.turns !== null) tiles.push({ key: 'turns', icon: 'turns', value: String(card.turns), word: card.turns === 1 ? 'turn' : 'turns', tip: `Done in ${card.turns} turn${card.turns === 1 ? '' : 's'} if started now, at today's yields.` });
@@ -439,7 +437,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     const stats = unitStatsFor(faction ?? 'India', item.unit);
     const cls = unitClass(item.unit);
     classLine = cls ? CLASS_NAME[cls] : stats.military ? 'Military unit' : 'Civilian';
-    if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} in attack and defence.` });
+    if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} ${cls === 'Air' ? 'against other aircraft' : 'in attack and defence'}.` });
     if (stats.ranged > 0) tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(stats.ranged), word: hasUnlimitedAirRange(item.unit) ? 'map range' : `range ${stats.range}`,
       tip: `Ranged strength ${stats.ranged}${hasUnlimitedAirRange(item.unit) ? '. Strikes anywhere on the map' : `, up to ${stats.range} tile${stats.range === 1 ? '' : 's'} away`}.` });
     // An aircraft flies from its hangar and never moves on the map: its reach is its range.

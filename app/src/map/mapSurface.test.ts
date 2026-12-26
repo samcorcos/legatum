@@ -1,0 +1,648 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { afterEach, expect, it, vi } from 'vitest';
+import { DIRECTIONS, hexAt, hexToPixel, neighbor, tileIndex } from '../hex';
+import { createMapSurface } from './mapSurface';
+import type { RenderInput } from './render';
+import { NORMAL } from './stance';
+import { tableStandIn } from './tableStandIn';
+
+function pending() {
+  let finish!: () => void;
+  const wait = new Promise<void>(resolve => { finish = resolve; });
+  return { wait, finish };
+}
+
+// The page has its own tests (tablePage.test.ts), and no painted ground is loaded unless a test hands one over.
+const pageGone = vi.hoisted(() => vi.fn());
+vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() { pageGone(); } } }));
+const paintings = vi.hoisted(() => new Set<string>());
+vi.mock('./groundTerrain', async (load) => {
+  const ready = (kind: string) => paintings.has(kind) ? { kind } : undefined;
+  return { ...await load<object>(), openGround: ready, improvementGroundTexture: ready };
+});
+
+type Pack = NonNullable<NonNullable<Parameters<typeof createMapSurface>[3]>['pack']>;
+function activation(pack: Pack = async () => ({})) {
+  vi.stubGlobal('navigator', {gpu: {}});
+  const window = new EventTarget(), document = Object.assign(new EventTarget(), {baseURI: 'https://game.test/play/', visibilityState: 'visible', createElement: () => ({ getContext: () => ({ drawImage: vi.fn() }) })});
+  vi.stubGlobal('window', window);
+  vi.stubGlobal('document', document);
+  // No time passes, however busy the machine: a frame that takes long leaves its picture to the next.
+  vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
+  const map = {
+    ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
+    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
+    draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), gliding: vi.fn(() => false), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
+  };
+  const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void) => map);
+  const init = vi.fn(async (_options: {module_or_path: Request}) => {});
+  const load = vi.fn(async () => ({ default: init, open_map: open }));
+  const start = () => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  return { start, owner, lost, map, open, init, load, redraw, window, document };
+}
+type Surface = Awaited<ReturnType<ReturnType<typeof activation>['start']>>;
+
+/** Six tiles in a row, one seat's own view of them. */
+const tile = (over: object = {}) => ({ explored: true, visible: true, terrain: 'Grassland', river: 0, road: 0, owner: 0, ...over });
+const land = (tiles: object[] = Array.from({ length: 6 }, () => tile()), more: object = {}) => ({
+  me: 0, team: 0, turn: 1, width: tiles.length, height: 1, tiles, units: [], cities: [],
+  players: [{ id: 0, team: 0, faction: 'Rome', era: 1 }], diplomacy: { met: [], relations: [], proposals: [] }, ...more,
+}) as unknown as RenderInput['view'];
+const frame = (surface: Surface, view: RenderInput['view'], more: object = {}) => ({
+  view, cam: { x: 0, y: 0, zoom: 1, table: { ...NORMAL, board: surface.board } }, width: 720, height: 450, dpr: 2, time: 4000, unitPos: new Map(), unitShift: new Map(), ghosts: [], ...more,
+}) as unknown as RenderInput;
+const sent = (call: { mock: { lastCall?: unknown[] } }) => JSON.parse(call.mock.lastCall![0] as string);
+
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); paintings.clear(); pageGone.mockClear(); });
+
+it('fails, for the 2D map to take over, in a build without the renderer', async () => {
+  activation();
+  await expect(createMapSurface({} as HTMLCanvasElement, vi.fn(), new AbortController().signal,
+    { runtime: { load: undefined, wasm: undefined } })).rejects.toThrow('This build has no 3D map');
+});
+
+it('skips retired imports and never starts WASM after a late import', async () => {
+  const boot = activation();
+  const pendingImport = boot.start();
+  boot.owner.abort();
+  await expect(pendingImport).rejects.toMatchObject({name: 'AbortError'});
+  await expect(boot.start()).rejects.toMatchObject({name: 'AbortError'});
+  expect(boot.load).toHaveBeenCalledOnce();
+  expect(boot.init).not.toHaveBeenCalled();
+});
+
+it('aborts the WASM request, skips canceled waiters and retries with a fresh owner', async () => {
+  const first = activation(), skipped = activation(), next = activation();
+  const downloading = pending(), drain = pending();
+  first.init.mockImplementationOnce(async ({module_or_path}) => {
+    downloading.finish();
+    await drain.wait;
+    module_or_path.signal.throwIfAborted();
+  });
+  const old = first.start();
+  await downloading.wait;
+  const request = first.init.mock.calls[0][0].module_or_path;
+  expect(request.url).toBe('https://game.test/play/assets/legatum_map_bg-1.wasm');
+  expect(request.signal.aborted).toBe(false);
+  first.owner.abort();
+  expect(request.signal.aborted).toBe(true);
+  const queued = skipped.start(), retry = next.start();
+  // Allow both imports to settle while initialization is still draining.
+  await new Promise<void>(resolve => setImmediate(resolve));
+  skipped.owner.abort();
+  expect(next.init).not.toHaveBeenCalled();
+  drain.finish();
+  await expect(old).rejects.toMatchObject({name: 'AbortError'});
+  await expect(queued).rejects.toMatchObject({name: 'AbortError'});
+  const active = await retry;
+  expect(first.open).not.toHaveBeenCalled();
+  expect(skipped.init).not.toHaveBeenCalled();
+  expect(next.init.mock.calls[0][0].module_or_path.signal.aborted).toBe(false);
+  expect(next.open).toHaveBeenCalledOnce();
+  active.dispose();
+  active.dispose();
+  expect(next.map.free).toHaveBeenCalledOnce();
+});
+
+it('does not open a device if initialization succeeds after cancellation', async () => {
+  const boot = activation();
+  boot.init.mockImplementationOnce(async () => boot.owner.abort());
+  await expect(boot.start()).rejects.toMatchObject({name: 'AbortError'});
+  expect(boot.open).not.toHaveBeenCalled();
+});
+
+// wgpu keeps its error listener, and so the page's callback, for as long as the page is open. Every switch to 2D and
+// back kept another canvas, about 90 MB of graphics memory at 2880x1800.
+it('lets the old canvas go although the renderer keeps the callback', async () => {
+  const boot = activation(), kept: ((reason: string) => void)[] = [];
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const open = async (_canvas: HTMLCanvasElement, lost: (reason: string) => void) => { kept.push(lost); return boot.map; };
+  const visit = async () => {
+    const canvas = { width: 2880, height: 1800 } as HTMLCanvasElement, lost = vi.fn(() => canvas.width);
+    const surface = await createMapSurface(canvas, lost, new AbortController().signal,
+      { pack: async () => ({}), runtime: { load: async () => ({ default: async () => {}, open_map: open }) as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+    surface.dispose();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    kept[0]!('The graphics device was lost');
+    expect(lost).not.toHaveBeenCalled();
+    return new WeakRef(canvas);
+  };
+  const old = await visit();
+  vi.restoreAllMocks(); // a mock remembers what it was called with
+  for (let i = 0; i < 5 && old.deref(); i++) { await new Promise(resolve => setTimeout(resolve)); gc(); }
+  expect(old.deref()).toBeUndefined();
+});
+
+it('releases a late device exactly once and ignores its loss callback', async () => {
+  const boot = activation();
+  const acquiring = pending(), device = pending();
+  boot.open.mockImplementationOnce(async () => {
+    acquiring.finish();
+    await device.wait;
+    return boot.map;
+  });
+  const surface = boot.start();
+  await acquiring.wait;
+  boot.owner.abort();
+  device.finish();
+  await expect(surface).rejects.toMatchObject({name: 'AbortError'});
+  boot.open.mock.calls[0][1]('lost');
+  expect(boot.lost).not.toHaveBeenCalled();
+  expect(boot.map.free).toHaveBeenCalledOnce();
+  expect(boot.map.draw_view).not.toHaveBeenCalled();
+});
+
+it('sends only what this seat knows of the land, once a view, and never reads what it does not', async () => {
+  const boot = activation(), surface = await boot.start();
+  const hidden = () => { throw new Error('private field read'); };
+  const tiles = [
+    tile({ river: 5 }), tile({ terrain: 'Forest', visible: false, road: 1 }),
+    { explored: false, get terrain() { return hidden(); }, get visible() { return hidden(); }, get road() { return hidden(); }, get improvement() { return hidden(); } },
+  ];
+  const view = land(tiles);
+  expect(surface.draw(frame(surface, view))).toBe(true);
+  expect(surface.draw(frame(surface, view))).toBe(true);
+  for (const call of ['update', 'update_cities', 'update_improvements', 'update_roads'] as const) expect(boot.map[call], call).toHaveBeenCalledOnce();
+  expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
+  expect(sent(boot.map.update)).toEqual({ format: 4, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
+  expect([...boot.map.update_roads.mock.lastCall![0]]).toEqual([0, 1, 0]);
+  surface.draw(frame(surface, land([tiles[0], { ...tiles[1], visible: true }, tiles[2]])));
+  expect(sent(boot.map.update).tiles[1]).toEqual(['Forest', true, 0]);
+  surface.dispose();
+});
+
+it('sends the towns in sight and the remembered ones, names the solid ones, and says nothing of one on unexplored land', async () => {
+  const boot = activation(), surface = await boot.start();
+  const lost = { id: 12, visible: false, pos: { q: 2, r: 0 }, get population() { throw new Error('hidden city field read'); } };
+  const view = land([tile(), tile({ visible: false }), tile({ explored: false, visible: false }), tile()], { cities: [
+    { id: 11, pos: { q: 1, r: 0 }, visible: false, population: 5, owner: 0, walls: true, walls_level: 2 },
+    { id: 13, pos: { q: 3, r: 0 }, visible: true, population: 8, owner: 0 }, { id: 10, pos: { q: 0, r: 0 }, visible: true, population: 1, owner: 0 }, lost,
+  ] });
+  boot.map.towns.mockReturnValue(Uint32Array.of(3));
+  const input = frame(surface, view);
+  surface.draw(input);
+  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0], [1, 11, 1, 1, 'Rome', 2, 0, 0], [3, 13, 2, 1, 'Rome', 0, 0, 0]]]);
+  expect([...input.modeledCities!]).toEqual([3]);
+  surface.dispose();
+});
+
+it('sends each road and river to the side of the hex it leaves by', async () => {
+  const boot = activation(), surface = await boot.start(), fords: object[] = [];
+  const from = 12, here = hexAt(from, 5);
+  for (const [d] of DIRECTIONS.entries()) {
+    const there = neighbor(here, d), to = tileIndex(there, 5, 5), back = (d + 3) % 6;
+    const side = (dir: number) => ({ road: 1 << dir, river: 1 << dir });
+    const tiles = Array.from({ length: 25 }, (_, i) => tile(i === from ? side(d) : i === to ? side(back) : {}));
+    surface.draw(frame(surface, land(tiles, { width: 5, height: 5 })));
+    // The board counts sides clockwise from the east, a sixth of a turn each.
+    const a = hexToPixel(here, 36), b = hexToPixel(there, 36), clockwise = (Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 3)) + 6) % 6;
+    const sight = sent(boot.map.update), roads = [...boot.map.update_roads.mock.lastCall![0] as Uint8Array];
+    expect([sight.tiles[from][2], roads[from]], `direction ${d}`).toEqual([1 << clockwise, 1 << clockwise]);
+    expect([sight.tiles[to][2], roads[to]], `back from ${d}`).toEqual([1 << (clockwise + 3) % 6, 1 << (clockwise + 3) % 6]);
+    fords.push({ direction: d, from, land: sight, roads });
+  }
+  // The renderer's own test (board/bridges.rs) reads these: one bridge for each.
+  await expect(JSON.stringify(fords) + '\n').toMatchFileSnapshot('../../../crates/render/tests/fixtures/board-fords.json');
+  surface.dispose();
+});
+
+it('names the sides of a country where its border is drawn, and none on unexplored land', async () => {
+  const boot = activation(), surface = await boot.start();
+  // An owner's two hexes in a row, then another's, one nobody owns and one the seat has not explored.
+  surface.draw(frame(surface, land([tile({ owner: 1 }), tile({ owner: 1 }), tile({ owner: 2 }), tile({ owner: null }), tile({ owner: 1, explored: false })])));
+  expect([...boot.map.update_borders.mock.lastCall![0] as Uint8Array]).toEqual([0b111110, 0b110111, 0b111111, 0, 0]);
+  surface.dispose();
+});
+
+it('moves a clearing with the line when a claim is shown, not before', async () => {
+  const boot = activation(), surface = await boot.start();
+  const view = land([tile({ owner: 1 }), tile({ owner: 1 })]);
+  const held = { sig: 'claim', owner: new Map([[1, null]]), towns: new Set(), walls: new Set(), pop: new Map(), era: new Map(), cityOwner: new Map(), unscored: new Set(), resources: new Set() };
+  surface.draw(frame(surface, view, { moments: { hold: held } }));
+  const last = () => [...boot.map.update_borders.mock.lastCall![0] as Uint8Array];
+  expect(last()).toEqual([0b111111, 0]);
+  surface.draw(frame(surface, view));
+  expect(last()).toEqual([0b111110, 0b110111]);
+  surface.draw(frame(surface, view));
+  expect(boot.map.update_borders).toHaveBeenCalledTimes(2);
+  surface.dispose();
+});
+
+it('turns the engine\'s road directions into the map\'s edges', async () => {
+  const boot = activation(), surface = await boot.start();
+  surface.draw(frame(surface, land([1, 2, 4, 8, 16, 32].map((road) => tile({ road })))));
+  expect([...boot.map.update_roads.mock.lastCall![0]]).toEqual([1, 32, 16, 8, 4, 2]);
+  surface.dispose();
+});
+
+it('names the units once a view, places them every frame, and publishes only the ones the renderer took', async () => {
+  const boot = activation(), surface = await boot.start();
+  const view = land(undefined, { units: [1, 2].map((id) => ({ id, kind: 'Spearman', owner: 0, pos: { q: id, r: 0 }, hp: 100, military: true })) });
+  boot.map.pose_units.mockReturnValue(Uint32Array.of(2));
+  let input!: RenderInput;
+  for (let i = 0; i < 3; i++) surface.draw(input = frame(surface, view));
+  expect(boot.map.update_units).toHaveBeenCalledOnce();
+  expect(sent(boot.map.update_units)[1].map((u: { id: number }) => u.id)).toEqual([1, 2]);
+  expect(boot.map.pose_units).toHaveBeenCalledTimes(3);
+  expect([...input.modeledUnits!.keys()]).toEqual([2]);
+  surface.dispose();
+});
+
+it('fetches each model once, stands towns as pictures until theirs is in, and keeps going without one that fails', async () => {
+  const wait = pending(), warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), asked: string[] = [];
+  const boot = activation(async (name) => { asked.push(name); await wait.wait; if (name === 'unit-foot') throw new Error('404'); return { 'manifest.json': new Uint8Array(1) }; });
+  const missing = new Set(['town-ancient-town', 'unit-foot']);
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); boot.map.towns.mockReturnValue(Uint32Array.of(0)); });
+  const surface = await boot.start(), view = land(undefined, { cities: [{ id: 10, pos: { q: 0, r: 0 }, visible: true, population: 1, owner: 0 }] });
+  const input = frame(surface, view);
+  surface.draw(input); surface.draw(input);
+  expect(asked).toEqual(['town-ancient-town', 'unit-foot']);
+  expect(input.modeledCities?.size).toBe(0);
+  wait.finish();
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  surface.draw(input);
+  expect(boot.map.install_pack).toHaveBeenCalledOnce();
+  expect([...input.modeledCities!]).toEqual([0]);
+  await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+  surface.draw(frame(surface, land()));
+  expect(asked).toHaveLength(2);
+  surface.dispose();
+});
+
+it('is complete once the GPU has finished a frame with every solid piece in it', async () => {
+  const wait = pending(), boot = activation(async (name) => { await wait.wait; if (name === 'unit-foot') throw new Error('404'); return {}; });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const missing = new Set(['trees', 'unit-foot']);
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  const surface = await boot.start(), input = frame(surface, land()), draw = () => { surface.draw(input); return surface.complete(); };
+  boot.map.has_pending_frame.mockReturnValue(false);
+  expect([draw(), draw(), draw()]).toEqual([false, false, false]);
+  wait.finish();
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  boot.map.has_pending_frame.mockReturnValue(true);
+  boot.map.painting.mockReturnValue(true);
+  expect(draw()).toBe(false);
+  boot.map.painting.mockReturnValue(false);
+  expect(draw()).toBe(false);
+  boot.map.has_pending_frame.mockReturnValue(false);
+  expect(surface.complete()).toBe(true);
+  // On a slow GPU that always has one more to do, taking the third frame says the first is done.
+  boot.map.has_pending_frame.mockReturnValue(true);
+  expect([surface.complete(), draw(), draw()]).toEqual([false, false, true]);
+  surface.dispose();
+});
+
+it('works out a new map a little each frame before it shows it, and keeps the last picture up while a big turn takes longer than a frame', async () => {
+  const wait = pending(), warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const boot = activation(async (name) => { await wait.wait; if (name === 'wonders') throw new Error('404'); return {}; }), surface = await boot.start();
+  const missing = new Set(['trees', 'works', 'wonders']), first = frame(surface, land());
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  // The works and the wonders shape the land, so it waits for them.
+  expect(surface.draw(first)).toBe('defer');
+  expect(boot.map.get_ready).not.toHaveBeenCalled();
+  wait.finish();
+  await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const steps = [false, false, false, true];
+  boot.map.get_ready.mockImplementation(() => { now += 5; return steps.shift() ?? false; });
+  expect([surface.draw(first), surface.draw(first)]).toEqual(['defer', true]);
+  expect(boot.map.get_ready).toHaveBeenCalledTimes(4);
+  expect(boot.map.update).toHaveBeenCalledOnce();
+  expect(boot.map.draw_view).toHaveBeenCalledOnce();
+  // A small change is drawn within its first frame.
+  steps.push(true);
+  expect(surface.draw(frame(surface, land(undefined, { turn: 2 })))).toBe(true);
+  expect(surface.board.waiting).toBe(false);
+  // An ordinary turn is worked out within one frame and drawn in the next.
+  steps.push(false, true);
+  const turn = frame(surface, land(undefined, { turn: 2 }));
+  boot.map.get_ready.mockClear(); boot.map.draw_view.mockClear();
+  expect(surface.draw(turn)).toBe('defer');
+  expect(surface.board.waiting).toBe(true);
+  expect(boot.map.draw_view).not.toHaveBeenCalled();
+  expect(surface.draw(turn)).toBe(true);
+  expect(surface.board.waiting).toBe(false);
+  expect(boot.map.get_ready).toHaveBeenCalledTimes(2);
+  // The whole map found at once is not: nothing of the picture or the view changes until it is.
+  steps.push(...Array<boolean>(4).fill(false), true);
+  const big = frame(surface, land(undefined, { turn: 3 }));
+  const view = vi.spyOn(boot.map, 'set_view'); boot.map.draw_view.mockClear();
+  expect(surface.draw(big)).toBe('defer');
+  expect(view).not.toHaveBeenCalled();
+  expect(boot.map.draw_view).not.toHaveBeenCalled();
+  expect(surface.board.waiting).toBe(true);
+  expect(surface.draw(big)).toBe('defer');
+  expect(surface.draw(big)).toBe(true);
+  expect(surface.board.waiting).toBe(false);
+  expect(surface.draw(frame(surface, land(undefined, { me: 1 })))).toBe('defer');
+  surface.dispose();
+});
+
+it('keeps the painting of a built wonder until its pack is in, and says nothing of the land under one nobody has explored', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const missing = new Set(['landmark-maribdam', 'landmark-fab18']), boot = activation(async (name) => { if (name === 'landmark-fab18') throw new Error('404'); return {}; });
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  boot.map.landmarks.mockImplementation(() => Uint32Array.from(missing.has('landmark-maribdam') ? [] : [1]));
+  boot.map.works.mockReturnValue(Uint32Array.of(5));
+  const built = (building: string) => ({ building, city: 3, of: 1 }), dark = tile({ explored: false, visible: false, terrain: 'Mountain', river: 1, landmark: built('Fab18') });
+  const surface = await boot.start(), input = frame(surface, land([tile(), tile({ visible: false, landmark: built('MaribDam') }), dark, tile(), tile(), tile()]));
+  expect(surface.draw(input)).toBe(true);
+  expect(sent(boot.map.update_landmarks)).toEqual([0, [[1, 'MaribDam'], [2, 'Fab18']]]);
+  expect(sent(boot.map.update).tiles.slice(1, 3)).toEqual([['Grassland', false, 0], null]);
+  expect([...input.modeledLandmarks!]).toEqual([]);
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalledTimes(2));
+  expect(surface.draw(input)).toBe(true);
+  // The one whose pack failed stays painted. A field last seen under the other is gone.
+  expect([...input.modeledLandmarks!]).toEqual([1]);
+  expect([...input.modeledImprovements!]).toEqual([5, 1]);
+  expect(boot.map.update_landmarks).toHaveBeenCalledOnce();
+  surface.dispose();
+});
+
+it('takes in one pack a frame, those that shape the land first, and waits for none that is missing', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const missing = new Set(['trees', 'unit-foot', 'wonders', 'works']), boot = activation(async (name) => { if (name === 'works') throw new Error('404'); return {}; });
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  const surface = await boot.start(), input = frame(surface, land());
+  expect(surface.draw(input)).toBe('defer');
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalledTimes(4));
+  for (const [i, name] of ['wonders', 'trees', 'unit-foot'].entries()) {
+    expect(surface.draw(input)).toBe(true);
+    expect(boot.map.install_pack.mock.calls.map(([n]) => n)).toHaveLength(i + 1);
+    expect(boot.map.install_pack).toHaveBeenLastCalledWith(name, {});
+  }
+  // The one that failed holds nothing up, and the picture counts as whole without it.
+  expect(surface.draw(input)).toBe(true);
+  boot.map.has_pending_frame.mockReturnValue(false);
+  expect(surface.complete()).toBe(true);
+  surface.dispose();
+});
+
+/** A board that wants these packs, on a clock of our own. `asked` counts how often each was asked for, and `down` holds the ones that fail. */
+async function shaky(names: string[], down: Set<string>) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), missing = new Set(names), asked: Record<string, number> = {};
+  const boot = activation(async (name) => { asked[name] = (asked[name] ?? 0) + 1; if (down.has(name)) throw new Error('Failed to fetch'); return {}; });
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  boot.map.pose_units.mockImplementation(() => missing.has('unit-foot') ? new Uint32Array() : Uint32Array.of(3));
+  const surface = await boot.start(), unit = { id: 3, owner: 0, kind: 'Archer', pos: { q: 1, r: 0 }, military: true, hp: 100, created_turn: 1 };
+  const input = frame(surface, land(undefined, { units: [unit] }));
+  return { ...boot, warn, surface, input, asked };
+}
+
+it('asks again for a pack that failed, and takes it in when it comes', async () => {
+  const down = new Set(['unit-foot', 'trees']), { surface, input, asked, redraw, map } = await shaky(['unit-foot', 'trees'], down);
+  expect(surface.draw(input)).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(surface.draw(input)).toBe(true);
+  // Meanwhile the unit and the woods are painted, and the picture counts as whole.
+  expect([[...input.modeledUnits!.keys()], [...input.paintedUnits!.keys()], input.paintedWoods]).toEqual([[], [3], true]);
+  map.has_pending_frame.mockReturnValue(false);
+  expect(surface.complete()).toBe(true);
+  down.clear();
+  await vi.advanceTimersByTimeAsync(1900);
+  expect(asked).toEqual({ 'unit-foot': 1, trees: 1 });
+  redraw.mockClear();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(asked).toEqual({ 'unit-foot': 2, trees: 2 });
+  expect(redraw).toHaveBeenCalled();
+  for (let i = 0; i < 2; i++) expect(surface.draw(input)).toBe(true);
+  expect(map.install_pack).toHaveBeenCalledTimes(2);
+  expect([[...input.modeledUnits!.keys()], input.paintedUnits, input.paintedWoods]).toEqual([[3], undefined, false]);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked).toEqual({ 'unit-foot': 2, trees: 2 });
+  surface.dispose();
+});
+
+it('stops asking for a pack that never comes, but for once each time the page comes back, and not at all once 3D is left', async () => {
+  const { surface, input, asked, warn, window, document } = await shaky(['works'], new Set(['works']));
+  expect(surface.draw(input)).toBe('defer');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(surface.draw(input)).toBe(true);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(5);
+  expect(surface.draw(frame(surface, land()))).toBe(true);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(5);
+  window.dispatchEvent(new Event('online'));
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(6);
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(asked.works).toBe(6);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(asked.works).toBe(7);
+  expect(warn).toHaveBeenCalledOnce();
+  surface.dispose();
+  window.dispatchEvent(new Event('online'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(7);
+});
+
+it('drops a wait for a pack when 3D is left', async () => {
+  const { surface, input, asked } = await shaky(['trees'], new Set(['trees']));
+  expect(surface.draw(input)).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(1);
+  surface.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(asked.trees).toBe(1);
+});
+
+it('shows the land without the packs that shape it when they do not come', async () => {
+  const boot = activation(() => new Promise(() => {})), surface = await boot.start(), input = frame(surface, land());
+  boot.map.packs_wanted.mockReturnValue(['works']);
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  expect(surface.draw(input)).toBe('defer');
+  now += 3900;
+  expect(surface.draw(input)).toBe('defer');
+  now += 200;
+  expect(surface.draw(input)).toBe(true);
+  expect(surface.complete()).toBe(false);
+  surface.dispose();
+});
+
+it('has the browser hold the packs a seat will probably need, one at a time once the others are in, and installs none of them', async () => {
+  const boot = activation(), wait = pending(), later: ReturnType<typeof pending>[] = [], missing = new Set(['trees']);
+  const hold = vi.fn((_name: string) => { const w = pending(); later.push(w); return w.wait; });
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  boot.map.packs_ahead.mockReturnValue(['landmark-maribdam', 'town-rome-2']);
+  const surface = await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, boot.lost, boot.owner.signal, { runtime: { load: boot.load as never, wasm: './assets/legatum_map_bg-1.wasm' }, pack: async () => { await wait.wait; return {}; }, hold, redraw: boot.redraw });
+  const turn = frame(surface, land());
+  expect(surface.draw(turn)).toBe(true);
+  expect(hold).not.toHaveBeenCalled();
+  wait.finish();
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  surface.draw(turn); surface.draw(turn);
+  expect(hold.mock.calls.map(([name]) => name)).toEqual(['landmark-maribdam']);
+  later[0]!.finish();
+  await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(2));
+  later[1]!.finish();
+  await Promise.resolve();
+  surface.draw(turn);
+  expect(hold.mock.calls.map(([name]) => name)).toEqual(['landmark-maribdam', 'town-rome-2']);
+  expect(boot.map.install_pack.mock.calls.map(([name]) => name)).toEqual(['trees']);
+  surface.dispose();
+});
+
+it('fetches the files a pack lists, its pictures unpacked with their numbers as they are', async () => {
+  const boot = activation(), asked: string[] = [], picture = { width: 8 }, unpack = vi.fn(async () => picture);
+  vi.stubGlobal('createImageBitmap', unpack);
+  vi.stubGlobal('fetch', async (url: URL) => {
+    asked.push(url.pathname);
+    return new Response(url.pathname.endsWith('.json') ? JSON.stringify({ sha256: { 'mesh.v': '', 'paint.webp': '' } }) : new Uint8Array(2));
+  });
+  boot.map.packs_wanted.mockReturnValueOnce(['trees']);
+  const surface = await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, boot.lost, boot.owner.signal, { redraw: boot.redraw, runtime: { load: boot.load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  surface.draw(frame(surface, land()));
+  expect(asked).toEqual(['manifest.json', 'mesh.v', 'paint.webp'].map((f) => '/play/map-gpu/board/trees/' + f));
+  expect(unpack).toHaveBeenCalledExactlyOnceWith(expect.anything(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const [name, files] = boot.map.install_pack.mock.lastCall!;
+  expect(name).toBe('trees');
+  expect(Object.keys(files)).toEqual(['manifest.json', 'mesh.v', 'paint.webp']);
+  expect(files['paint.webp']).toBe(picture);
+  surface.dispose();
+});
+
+/** A pack with one picture, which counts how often it is given back. */
+const pictured = () => { const close = vi.fn(); return { close, files: { 'mesh.v': new Uint8Array(1), 'paint.webp': { close } as unknown as ImageBitmap } }; };
+
+it('gives back the pictures of packs it never installed when 3D is left, and the page of marks', async () => {
+  const waiting = pictured(), late = pictured(), slow = pending();
+  const boot = activation(async (name) => { if (name === 'late') { await slow.wait; return late.files; } return waiting.files; });
+  boot.map.packs_wanted.mockReturnValue(['waiting', 'late']);
+  const surface = await boot.start();
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  expect(waiting.close).not.toHaveBeenCalled();
+  surface.dispose();
+  expect(waiting.close).toHaveBeenCalledOnce();
+  expect(pageGone).toHaveBeenCalledOnce();
+  slow.finish();
+  await vi.waitFor(() => expect(late.close).toHaveBeenCalledOnce());
+  expect(boot.map.install_pack).not.toHaveBeenCalled();
+});
+
+it('gives back the pictures of a pack the renderer refuses', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const bad = pictured(), boot = activation(async () => bad.files), surface = await boot.start();
+  boot.map.packs_wanted.mockReturnValue(['bad']);
+  boot.map.install_pack.mockImplementation(() => { throw 'Invalid pack'; });
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  surface.draw(frame(surface, land()));
+  expect(boot.map.install_pack).toHaveBeenCalledOnce();
+  expect(bad.close).toHaveBeenCalledOnce();
+  surface.dispose();
+});
+
+it('gives back the pictures of a pack with a file missing, the ones still on their way too', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const boot = activation(), slow = pending(), close = vi.fn();
+  vi.stubGlobal('createImageBitmap', async () => ({ close }));
+  vi.stubGlobal('fetch', async ({ pathname }: URL) => {
+    if (pathname.endsWith('late.webp')) await slow.wait;
+    if (pathname.endsWith('mesh.v')) return new Response(null, { status: 404 });
+    return new Response(pathname.endsWith('.json') ? JSON.stringify({ sha256: { 'paint.webp': '', 'mesh.v': '', 'late.webp': '' } }) : new Uint8Array(2));
+  });
+  boot.map.packs_wanted.mockReturnValue(['trees']);
+  const surface = await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, boot.lost, boot.owner.signal, { redraw: boot.redraw, runtime: { load: boot.load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  slow.finish();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+  surface.dispose();
+});
+
+it('starts over after a rejected upload, and draws nothing of the view it could not send', async () => {
+  const boot = activation(), surface = await boot.start(), view = land();
+  boot.map.update_cities.mockImplementationOnce(() => { throw 'Invalid city'; });
+  expect(() => surface.draw(frame(surface, view))).toThrow();
+  expect(boot.map.draw_view).not.toHaveBeenCalled();
+  expect(surface.draw(frame(surface, view))).toBe(true);
+  expect(boot.map.update).toHaveBeenCalledTimes(2);
+  surface.dispose();
+});
+
+it('stops the clock with reduced motion, and holds both layers while the GPU is full', async () => {
+  const boot = activation(), surface = await boot.start(), view = land();
+  surface.draw(frame(surface, view));
+  surface.draw(frame(surface, view, { reducedMotion: true }));
+  expect(boot.map.draw_view.mock.calls).toEqual([[1440, 900, 4], [1440, 900, 0]]);
+  boot.map.busy.mockReturnValue(true);
+  expect(surface.draw(frame(surface, land()))).toBe('defer');
+  expect(boot.map.update).toHaveBeenCalledOnce();
+  boot.map.busy.mockReturnValue(false);
+  boot.map.draw_view.mockReturnValueOnce(false);
+  const late = frame(surface, view);
+  expect(surface.draw(late)).toBe('defer');
+  expect(late.modeledUnits).toBeUndefined();
+  surface.dispose();
+  expect(surface.draw(late)).toBe(false);
+});
+
+it('waits five seconds for a GPU that finishes nothing, not counting time the page was hidden or asleep', async () => {
+  const boot = activation(), surface = await boot.start(), input = frame(surface, land());
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const wait = (seconds: number) => { for (let i = 0; i < seconds * 10; i++) { now += 100; expect(surface.draw(input)).toBe('defer'); } };
+  expect(surface.draw(input)).toBe(true);
+  boot.map.busy.mockReturnValue(true);
+  expect(surface.draw(input)).toBe('defer');
+  wait(4.4);
+  now += 600_000;
+  expect(surface.draw(input)).toBe('defer');
+  wait(0.1);
+  now += 100;
+  expect(() => surface.draw(input)).toThrow('WebGPU queue stopped responding');
+  // A frame it finishes starts the count again.
+  boot.map.busy.mockReturnValue(false);
+  expect(surface.draw(input)).toBe(true);
+  boot.map.busy.mockReturnValue(true);
+  expect(surface.draw(input)).toBe('defer');
+  wait(5);
+  surface.dispose();
+});
+
+it('lays each painted ground once, tundra when this seat first knows some, and all again after a lost device', async () => {
+  const boot = activation(), laid = () => boot.map.install_ground.mock.calls.splice(0).map(([name]) => name as string).sort();
+  for (const kind of ['Plains', 'Grassland', 'Desert', 'Tundra']) paintings.add(kind);
+  const see = (over: object) => land([tile({ terrain: 'Tundra', ...over })]);
+  const surface = await boot.start();
+  surface.draw(frame(surface, see({ explored: false })));
+  expect(laid()).toEqual(['Desert', 'Grassland', 'Plains']);
+  // The seat finds the tile, but its painting is still on its way.
+  paintings.delete('Tundra');
+  const found = see({ visible: false });
+  surface.draw(frame(surface, found));
+  expect(laid()).toEqual([]);
+  paintings.add('Tundra');
+  surface.draw(frame(surface, found));
+  surface.draw(frame(surface, found));
+  expect(laid()).toEqual(['Tundra']);
+  boot.open.mock.calls[0]![1]('refused');
+  expect(boot.lost).toHaveBeenCalledExactlyOnceWith('refused');
+  surface.dispose();
+  const next = await boot.start();
+  next.draw(frame(next, found));
+  expect(laid()).toEqual(['Desert', 'Grassland', 'Plains', 'Tundra']);
+  next.dispose();
+});

@@ -162,9 +162,24 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
         s["empire"]["war"]["queued_line"],
         "War on Switzerland when you end the turn."
     );
+    // Its card says so and leaves the page's foot nothing to answer; taking the War back brings the answer back.
+    let card = &s["empire"]["answers"][0];
+    assert_eq!(card["ended"], true, "{card}");
+    assert!(card["answered"].is_null() && card["replaces"].is_null());
     assert_eq!(
-        s["empire"]["answers"][0]["replaces"],
-        "Replaces your declaration of War."
+        card["lines"],
+        json!(["Ended by your War on Switzerland. You don't need to reply."])
+    );
+    let s = call(
+        &mut session,
+        json!({ "m": "cancel_diplomacy", "team": SWITZERLAND }),
+    );
+    let card = &s["empire"]["answers"][0];
+    assert_eq!(card["ended"], false, "{card}");
+    assert_ne!(card["lines"].as_array().unwrap().len(), 0);
+    call(
+        &mut session,
+        json!({ "m": "declare_war", "team": SWITZERLAND }),
     );
     let s = call(
         &mut session,

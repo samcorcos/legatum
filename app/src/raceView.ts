@@ -100,8 +100,10 @@ export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
   for (const s of goals) lines.push({ key: s.id, kind: 'goal', icon: s.icon, label: s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', value: `${s.name}${s.live || s.held ? ` · held, ${lostHow(s.faction)}` : ' · done'}`, vp: s.vp });
   if (!ownScored) {
     const done = g.owners.length > 0;
-    const status = done ? `held by ${holderWords(model.empires.find((x) => x.id === g.owners[0]))}` : 'not yet';
-    lines.push({ key: g.id, kind: 'goal', icon: g.icon, label: 'Faction goal', value: `${g.name} · ${status}`, vp: 0, ...(e.isMe && g.progress && !done ? { progress: g.progress } : {}) });
+    const progress = e.isMe && !done ? g.progress : undefined;
+    // Your progress line already says it isn't done.
+    const status = done ? ` · held by ${holderWords(model.empires.find((x) => x.id === g.owners[0]))}` : progress ? '' : ' · not yet';
+    lines.push({ key: g.id, kind: 'goal', icon: g.icon, label: 'Faction goal', value: `${g.name}${status}`, vp: 0, ...(progress ? { progress } : {}) });
   }
   for (const s of model.works) {
     const f = s.facts.find((x) => x.id === e.id);

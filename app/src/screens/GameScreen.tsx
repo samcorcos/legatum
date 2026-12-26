@@ -140,9 +140,9 @@ const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoPromotionModal = memo(PromotionModal);
 const MemoAdvisor = memo(Advisor);
 const MemoObserverBar = memo(ObserverBar);
-/** What is wrong with the seat's connection, then the way on. On a phone a full page starts its contents below this, so
- * the banner publishes its height (mobile/shell/shared.css). */
-function ConnBanner({ why, waiting, children, testId }: { why: ReactNode; waiting?: boolean; children?: ReactNode; testId?: string }) {
+/** What is wrong with the seat's connection, then the way on; or who is away. A phone's full page and a narrow window's
+ * open panel start below it, so the banner publishes its height (mobile/shell/shared.css, online.css). */
+function ConnBanner({ why, waiting, away, children, testId }: { why: ReactNode; waiting?: boolean; away?: boolean; children?: ReactNode; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current, game = el?.closest<HTMLElement>('.game');
@@ -154,8 +154,9 @@ function ConnBanner({ why, waiting, children, testId }: { why: ReactNode; waitin
     return () => { observer?.disconnect(); game.style.removeProperty('--conn-h'); };
   }, []);
   return (
-    <div ref={ref} className="conn-banner closed-banner" role="status" data-testid={testId}>
+    <div ref={ref} className={`conn-banner ${away ? 'away-banner' : 'closed-banner'}`} role="status" data-testid={testId}>
       {waiting && <div className="spinner" />}
+      {away && <span className="conn-dot" aria-hidden />}
       <div className="closed-why">{why}</div>
       {children && <div className="closed-acts">{children}</div>}
     </div>
@@ -347,9 +348,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
         <ClosedBanner />
       ) : conn === 'open' && away && !mobile ? (
         // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
-        <div className="conn-banner away-banner" role="status" data-testid="away-banner">
-          <span className="conn-dot" aria-hidden /> {away}
-        </div>
+        <ConnBanner away testId="away-banner" why={away} />
       ) : (
         conn &&
         conn !== 'open' && (

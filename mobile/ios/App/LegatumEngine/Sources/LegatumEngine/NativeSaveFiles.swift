@@ -35,6 +35,11 @@ struct EarlierTurnRow: Decodable, Equatable {
 extension NativeGame {
     func openSettings() {
         Feel.select()
+        if snapshot != nil {
+            // The Account page says which orders opening a synced game loses, read from the autosaves: keep this turn's.
+            let engine = self.engine
+            EngineThread.shared.async { _ = engine.autosave() }
+        }
         sidePage = .settings
     }
 

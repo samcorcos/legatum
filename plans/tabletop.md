@@ -1,0 +1,70 @@
+# Tabletop: the plan for the 3D map
+
+Refs #2353. Decision: `docs/design/decisions/2026-12/24-3d-map-is-a-tabletop.md`. 2D stays the default throughout. How to build
+and test the optional map: `map-surface.md`.
+
+## One view, owned by the renderer
+
+`crates/render` owns the camera: aim, zoom, lean, turn and field of view. It gives the matrix, turns a point on the board into a
+point on the screen, and turns a point on the screen into a hex by following the line of sight to the ground. The browser and
+later the native apps ask it; none has its own sum. The page's present flat view is the 2D map's and stays there.
+
+| What | How it is drawn |
+| --- | --- |
+| Ground, water, fog, fields, trees, mountains | Renderer. Ground that seldom changes is painted once into stored pages |
+| Flat marks: borders, roads, movement range, selection, routes, target rings | Step 1 lays the page's own drawing on the ground as one picture. The renderer draws them itself later, where they need to be sharper |
+| Towns, units, land works, camps, wonders | Solid models on the board |
+| Names, badges, bars, icons and fight numbers | The page, placed through the renderer's view. Always upright and readable |
+
+## Steps. Each one can be played
+
+1. **First playable.** An ordinary game on the new board: the view leans and turns, marks lie on the ground, clicks pick the
+   right hex, orders and End Turn work. Everything 2D shows appears, if need be as a stand-in carrying its 2D badge or icon, so a
+   Settler never looks like a Warrior. Fog, city banners, health, hover cards, forecasts, lenses, moving to the next unit, the
+   minimap (north up, with the view's outline and heading) and turn playback work. The user plays it.
+2. **Everything recognisable.** Each unit class, town age and land work has its own solid shape, however plain.
+3. **Quality in play order.** Ancient units and towns first, because every game starts there.
+4. **Motion.** March and strike for each unit class.
+5. **A whole game to victory** on this board, checked against 2D for the same hexes, picks and targets. Timing matrix, both
+   browsers, reviews. An advisor lesson and a Guide entry teach leaning, turning and resetting. Then the Settings switch, once the
+   user says yes.
+
+Art first went only as far as the pieces a new game opens with and one solid model per unit class, so that the user could play step 1
+and judge the normal view, the unit size and the controls. The full set of looks is built and lands with these packs.
+
+## Controls
+
+- Plain drag, wheel, pinch and the keys work as now, relative to the screen.
+- Option-drag leans and turns. A press with Option held never selects, routes or orders: it is checked before anything else.
+  Right-drag and Control-drag are not used, because a right press already orders a move.
+- Visible buttons lean, turn and reset. Lean runs from straight down to 20 degrees above the horizon.
+
+## Never hidden
+
+- A unit's badge (class, owner, health), city banners, selection, movement range, routes, target rings and borders always show. A
+  mark behind something solid shows through it as an outline.
+- A piece or town standing in front of the hovered hex, the selected unit or a target fades.
+- A garrison and a civilian with a soldier on one hex each keep their own badge, and each can be picked. Aircraft stay in their
+  city; the selected one also stands over it with its own badge.
+- The owner's colour never rests on the base's rim alone, which is thin from a low angle.
+
+## Pass marks
+
+- 2880 x 1800, opening to dense late game: 95 of 100 frames within 17 ms, 99 within 20, over three quiet 60-second runs. No
+  hitch in fast panning, zooming, leaning or turning.
+- The same point on the board gives the same hex, pick and target in both maps.
+- In the normal view the player can find everything 2D shows. Turning is never needed to learn something.
+- Both maps are built from the same seat view. No land shape, shore, shadow, tree, peak or mark depends on anything that seat has
+  not seen. Unexplored land is bare table, and remembered land looks plainly different from land in sight. Shores and edges beside
+  unexplored hexes have their own test.
+
+## The packs of solid models
+
+The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
+was made; the scripts that make them are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
+"Reproduce locally".
+
+Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
+(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
+(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
+Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.

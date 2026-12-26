@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { expectGameTurn } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
@@ -13,11 +14,7 @@ import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 
 async function load(page: Page) {
-  await page.addInitScript(({ game, names }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names, savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: warDeclaredCoreSave(), names: ['Ada'] });
+  await seedGame(page, warDeclaredCoreSave(), { turn: 1 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expectGameTurn(page, 1);

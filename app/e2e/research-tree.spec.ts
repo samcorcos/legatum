@@ -217,3 +217,42 @@ for (const size of SIZES) {
     await shot(page, size, 'goal-cleared');
   });
 }
+
+test('the finished tree opens on its last era, and a click opens no hover card by itself at 1000x600', async ({ page }) => {
+  const size = { width: 1000, height: 600 };
+  await page.setViewportSize(size);
+  await load(page, [...TECHS]);
+  const tree = page.getByTestId('tech-tree');
+  // The pips stand right after the era's name.
+  await expect(tree.locator('.tree-era.current .tree-era-pips')).toBeInViewport({ ratio: .98 });
+  await expect(tree.locator('.tree-node.selected')).toBeInViewport({ ratio: .98 });
+  await shot(page, size, '08-finished-tree');
+  // A researched card can be clicked to read it, so it looks clickable: a hand, and an ink border under the pointer.
+  // The selected card keeps its ink outline there.
+  const border = (el: Element) => getComputedStyle(el).borderTopColor;
+  const outline = await tree.locator('.tree-node.selected').evaluate(border);
+  const other = tree.locator('.tree-node.known:not(.selected)').last();
+  await expect(other).toHaveCSS('cursor', 'pointer');
+  await expect(other).not.toHaveCSS('border-top-color', outline);
+  for (const node of [other, tree.locator('.tree-node.selected')]) {
+    await node.hover();
+    await expect(node).toHaveCSS('border-top-color', outline);
+  }
+  // With the details put away, clicking a card on the right brings them back under the pointer, which has not moved.
+  await page.getByTestId('tree-details-toggle').click();
+  const card = tree.locator('.tree-node[data-tech="FusionPower"]');
+  await card.evaluate((el) => { const s = el.closest('.tree-scroll')!; s.scrollLeft += el.getBoundingClientRect().left - 700; });
+  const box = (await card.boundingBox())!, at = { x: box.x + 200, y: box.y + box.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator('.tree-inspector')).toBeVisible();
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-unlock-hover]'), at)).toBe(true);
+  await page.waitForTimeout(700);
+  // gate-allow: negative assertion proves a still pointer opens nothing.
+  await expect(page.getByTestId('unlock-card')).toHaveCount(0);
+  await shot(page, size, '09-finished-tree-details-back', true);
+  // Moving onto a row still shows its card.
+  await page.locator('.tree-inspector [data-unlock-hover]').first().hover();
+  await expect(page.getByTestId('unlock-card')).toBeVisible();
+});

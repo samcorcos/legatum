@@ -6,7 +6,7 @@
 //! `goals::TOMB_TURNS` turn ends (Gold and Science go on, and so do Gold purchases); then the
 //! tomb stands in the capital (else the largest city), worth 2 VP to whoever holds that city.
 //! So the work is the moment Egypt is weakest and rivals can see it. Decisions, all from the
-//! fogged view (gene `egypt_tomb`):
+//! fogged view:
 //! - **start** when the 2 VP decide something (the rite test of `goal_actions::rite_pays`, with
 //!   the lead the team earns while the work runs, as the Courier Hall's build), the work can
 //!   finish with time to hold its points, no enemy army stands near a city, and the would-be
@@ -223,16 +223,8 @@ fn tomb_pause(view: &PlayerView, open_end: bool) -> bool {
     left > TOMB_FINISH_THROUGH && enemies_near_cities(view, THREAT_HEXES, None) > tolerated
 }
 
-/// This turn's tomb order, if any (gene `egypt_tomb`).
-pub(crate) fn tomb_action(
-    view: &PlayerView,
-    open_end: bool,
-    decisions: &crate::DecisionParams,
-    hard: bool,
-) -> Option<Action> {
-    if decisions.egypt_tomb == 0 {
-        return None;
-    }
+/// This turn's tomb order, if any.
+pub(crate) fn tomb_action(view: &PlayerView, open_end: bool, hard: bool) -> Option<Action> {
     if tomb_ready(view, open_end, hard) {
         Some(Action::Tomb { build: true })
     } else if tomb_pause(view, open_end) {
@@ -242,7 +234,7 @@ pub(crate) fn tomb_action(
     }
 }
 
-/// The city the tomb would stand in while the work is wanted or on (gene `egypt_tomb`): the
+/// The city the tomb would stand in while the work is wanted or on: the
 /// first city to garrison.
 pub(crate) fn tomb_guard_site(view: &PlayerView, open_end: bool, hard: bool) -> Option<CityId> {
     let t = open_tomb(view)?;

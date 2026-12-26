@@ -1,4 +1,5 @@
 import { expectRaceWhole, meetEveryone } from './tour/helpers';
+import { seedGame } from './autosave';
 import { revealSidebar } from './sidebarAssertions';
 // The reserved Japan Sakoku rule in a legacy scenario: its action row and confirm, a closed country's public count in a rival's
 // race row, and the map's closed-country border. Checked at the user's laptop
@@ -15,11 +16,7 @@ type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }];
 
 async function load(page: Page, game: string, turn: number) {
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  await seedGame(page, game, { turn });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn));

@@ -6,11 +6,13 @@ import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types'
 import type { GameClient } from '../client';
 import { useGame } from '../store';
 import { hexEq } from '../hex';
-import { itemName, theName, tileRingPercent } from '../data';
-import { yieldsText } from '../cityProgress';
+import { costInFactionYield, itemName, theName, tileRingPercent } from '../data';
+import { givesUpText } from '../cityProgress';
 import { improvementName, improvementSites } from '../improvements';
+import { nileYields } from '../resources';
 import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
+import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
@@ -60,6 +62,8 @@ export interface PlaceOverlay {
   candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[];
   /** The phone shell's previewed tile: the confirm mark (without its ✓ on a tile the treasury cannot pay), in place of the hover wash. */
   mark?: ConfirmMark | null;
+  /** The tile that holds a world wonder's progress, with the chip it wears ("60/360"). */
+  kept?: { tile: Hex; text: string } | null;
 }
 
 type Place = ReturnType<typeof useGame.getState>['place'];
@@ -81,8 +85,12 @@ export function placeSitesFor(view: PlayerView | null, selection: Selection, pla
     const sites = improvementSites(own, orders ?? [], place.improvement).map((o) => ({ tile: (o.item as { tile: Hex }).tile, lost: null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
     return { kind: 'improvement' as const, name: improvementName(place.improvement, null), city: '', intent: place.intent, faction, sites };
   }
-  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
-  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
+  const held = siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building), () => false, d.producing);
+  const progress = held ? heldProgress(held, d.producing) : 0;
+  const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
+  const kept = held?.item.kind === 'Wonder' && progress > 0 ? { tile: held.item.tile, text: `${paid(progress)}/${paid(held.cost)}` } : null;
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder ? nileYields(faction, o.wonder.lost) : null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
+  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites, kept };
 }
 
 type PlaceSites = ReturnType<typeof placeSitesFor>;
@@ -102,7 +110,7 @@ export function placeOverlayFor(sites: PlaceSites, place: Place, hover: Hex | nu
   return sites.sites.some((x) => x.price > 0)
     ? { candidates: sites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: !mark && placeHover && !placeHover.reason ? placeHover.tile : null,
       prices: sites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })), mark }
-    : { candidates: sites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark };
+    : { candidates: sites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark, ...(sites.kind === 'wonder' && sites.kept ? { kept: sites.kept } : {}) };
 }
 
 /** A tile-chosen build being placed from the selected city's panel: its eligible tiles, and what the hovered one gives up or adds. */
@@ -123,9 +131,9 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
     : placeSites.kind === 'improvement' ? placeHover ? `${click} to put ${theName(placeSites.name)} here.` : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`
     : placeHover
-    ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. ${click} to place it here.`
+    ? `${capitalise(theName(placeSites.name))} here ${placeSites.kept && hexEq(placeSites.kept.tile, placeHover.tile) ? `resumes at ${placeSites.kept.text} and ` : ''}${givesUpText(placeHover.lost)}. ${click} to place it here.`
     : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`;
-  return { placeOverlay, placeNote, placeRefusal };
+  return { placeOverlay, placeNote, placeRefusal, placeLost: placeHover?.lost ?? null };
 }
 
 /** The selected own city's aircraft: their range rings and the picker's candidates; a hovered strike target's forecast. */

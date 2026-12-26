@@ -1,5 +1,7 @@
 # Third art pass — 2026-11-16
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Art based on `claude/calendar` at `a6ae2f29b1ad`. No rules, runtime UI or acceptance thresholds changed. These are reviewed Codex paintings for the lead's final art approval, not a claim that every fault in the second pass is cleared.
 
 ## Changed

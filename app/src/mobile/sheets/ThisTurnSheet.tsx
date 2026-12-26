@@ -7,17 +7,19 @@ import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { empireOfPlayer } from '../../empires';
+import { withLocalDiplomacy } from '../../diplomacy';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
-import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { describeOrder, joinWontHappen, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { connectionOver, noConnectionReason } from '../../connectionWords';
-import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
+import { canResolveToEnd, isGodView, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
 import type { UnitKind } from '../../types';
 import { unitCardUrl } from '../../unitArt';
 import { Amounts } from '../../ui/Amounts';
+import { OrderText } from '../../ui/OrderText';
 import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
@@ -83,7 +85,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Someone watching AI empires has no team and gives no orders: the playback bar picks whose news this is.
   const watching = useGame((s) => s.observer.active);
   const reportTab = useGame((s) => s.reportOpen && !!s.report) || watching;
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   // The one empire a watcher follows, if any: a quiet turn is quiet for it, not for the world.
   const following = useGame((s) => (s.observer.active && s.observer.perspective !== 'god' ? s.observer.perspective : null));
   const alarms = useCityAlarms();
@@ -147,11 +149,14 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const disconnected = remote && net.conn !== 'open';
   const eliminated = isSeatEliminated(view, spectator);
   const seatOrders = orders[seat] ?? [];
+  const planned = withLocalDiplomacy(view, humans, orders, errors);
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
   const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
   const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
+  // Joins that a plan settles first: the closed row must not promise them.
+  const lapsed = seatOrders.filter((o) => joinWontHappen(o, planned)).length;
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const solo = !remote && humans.length === 1;
   const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
@@ -285,16 +290,16 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         <CampaignRows view={view} onGo={close} />
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
-            <span className="m-row-art m-emblem"><Icon name="ui-check" size={18} /></span>
+            <span className="m-row-art m-emblem"><Icon name={lapsed ? 'ui-alert' : 'ui-check'} size={18} /></span>
             <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
-              <small>{ordersOpen ? 'Tap × to cancel an order' : 'Carried out when the turn ends'}</small></span>
+              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === seatOrders.length + automated.length ? (lapsed > 1 ? 'None will happen' : 'Won’t happen') : `${lapsed} won’t happen`}</small></span>
             <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
           </button>
           {ordersOpen && <ul className="m-order-list">
             {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
-            {seatOrders.map((o, i) => { const text = describeOrder(o, view, seatOrders); return <li key={i}><span><Amounts text={text} /></span>
+            {seatOrders.map((o, i) => { const text = describeOrder(o, planned, seatOrders); return <li key={i}><span><OrderText order={o} view={planned} text={text} /></span>
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}

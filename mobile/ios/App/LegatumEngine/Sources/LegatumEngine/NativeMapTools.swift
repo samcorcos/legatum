@@ -29,6 +29,8 @@ struct LensSnapshot: Decodable, Equatable {
     let founder: String?
     /// Rome: the gilt ring's key, or why no ring shows.
     let coloniaKey: String?
+    /// Rome: a site that founds the Colonia Victrix is known, so only such sites are ever ranked.
+    let coloniaKnown: Bool
 
     var settle: Bool { lens == "settle" }
 }
@@ -306,7 +308,10 @@ struct LensSheet: View {
             if lens.settle {
                 SettleScale()
                 if lens.best.isEmpty {
-                    note("No safe reachable recommendations. Explore more land or clear nearby threats.")
+                    // Known Colonia sites are already ringed: the way on is to walk toward one, not to explore.
+                    note(lens.coloniaKnown
+                        ? "No safe Colonia site within reach. Move closer to a gold ring, or clear nearby threats."
+                        : "No safe spot within reach. Explore more or clear nearby threats.")
                 } else {
                     note(topKey)
                     VStack(spacing: 0) {
@@ -340,7 +345,7 @@ struct LensSheet: View {
                     .padding(.trailing, 10)
                 }
                 if lens.fromCapital {
-                    note("Travel is counted from your capital. Select or train a Settler to compare from its position.")
+                    note("Travel is counted from your capital. Train a Settler to count from where it is.")
                 }
                 // A Roman veteran ready to found, though none is in hand: the gilt ring's key.
                 if let key = lens.coloniaKey {

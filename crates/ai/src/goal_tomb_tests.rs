@@ -237,7 +237,7 @@ fn barbarians_that_spare_no_one_count_only_at_two_hexes() {
 }
 
 #[test]
-fn nothing_is_ordered_when_the_tomb_stands_is_blocked_or_the_gene_is_off() {
+fn nothing_is_ordered_when_the_tomb_stands_or_is_blocked() {
     let mut v = egypt(240, 5, 10);
     v.actions.tomb.as_mut().unwrap().tomb = Some(CAPITAL);
     assert_eq!(tomb_orders(&v), (false, false));
@@ -245,13 +245,8 @@ fn nothing_is_ordered_when_the_tomb_stands_is_blocked_or_the_gene_is_off() {
     v.actions.tomb.as_mut().unwrap().blocker = Some("no".into());
     assert_eq!(tomb_orders(&v), (false, false));
     let v = egypt(240, 5, 10);
-    let off_gene = crate::DecisionParams {
-        egypt_tomb: 0,
-        ..Default::default()
-    };
-    assert_eq!(tomb_action(&v, false, &off_gene, true), None);
     assert_eq!(
-        tomb_action(&v, false, &crate::DecisionParams::default(), true),
+        tomb_action(&v, false, true),
         Some(Action::Tomb { build: true })
     );
 }

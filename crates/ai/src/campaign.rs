@@ -590,7 +590,7 @@ impl Planner<'_> {
                 u.military
                     && u.kind != UnitKind::Scout
                     && u.pos.distance(city.pos) <= 4
-                    && (self.rushing() || !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                    && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
             })
             .map(|u| u.id)
             .collect();
@@ -662,20 +662,7 @@ impl Planner<'_> {
         });
     }
 
-    /// The Celts sack rather than keep cities, and without gene `celtic_campaign` they run no
-    /// city campaign, siege or assault at all. With it they do, priced by the sack's Gold and
-    /// the city the owner loses (`plan.rs::price_campaign`; idea #25, the 8.9.4 Swiss review:
-    /// the second-strongest army held a war on the leader for 76 turns with no campaign).
-    pub(crate) fn takes_no_cities(&self) -> bool {
-        self.faction == Faction::Celts
-            && self.decisions.celtic_campaign == 0
-            && self.rule_on(legatum_core::experiments::FactionRule::CeltsNoKeep)
-    }
-
     pub(crate) fn reconcile_campaign(&mut self) {
-        if self.takes_no_cities() {
-            return;
-        }
         let v = self.view();
         if let Some((id, _)) = &self.campaigns.held_capture {
             let hold = v.cities.iter().any(|c| {
@@ -778,7 +765,7 @@ impl Planner<'_> {
                             })
                             .count()
                             >= 4;
-                    // With Siege to cover the force (gene `siege_for_walls`) a rising wall is a
+                    // With Siege to cover the force a rising wall is a
                     // price in the forecast, not the end of the campaign.
                     let covered = self.walls_are_a_price();
                     if wall_rose_early
@@ -832,7 +819,7 @@ impl Planner<'_> {
         // A prospective strike may nominate a city before diplomacy has actually opened
         // the war. Commitment begins only from the next observed wartime view.
         let target = self
-            .opening_strike_city()
+            .wartime_campaign_city()
             .filter(|c| v.at_war(v.me, c.owner))
             .or_else(|| {
                 self.opportunity_strike()
@@ -846,6 +833,43 @@ impl Planner<'_> {
         if let Some(city) = v.cities.iter().find(|c| c.id == id) {
             self.begin_campaign(city);
         }
+    }
+
+    /// Nearest reachable rival city for non-plan-routed seats (Easy/Normal), treating
+    /// firing walled cities as `WALLED_DETOUR` hexes farther.
+    fn wartime_campaign_city(&self) -> Option<&legatum_core::view::CityView> {
+        const WALLED_DETOUR: i32 = 6;
+        let v = self.view();
+        v.cities
+            .iter()
+            .filter(|c| {
+                !v.same_team(v.me, c.owner)
+                    && self.assessed_campaign_allowed(c)
+                    && !c.owner.is_barbarian()
+                    && (self.faction != legatum_core::Faction::Sparta || !c.walls)
+                    && v.players.iter().any(|p| p.id == c.owner && p.alive)
+            })
+            .filter_map(|c| {
+                let distance = self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .filter(|h| self.ctx.reachable(h.pos, c.pos))
+                    .map(|h| h.pos.distance(c.pos))
+                    .min()?;
+                let walled = if legatum_core::city_fires(c) {
+                    WALLED_DETOUR
+                } else {
+                    0
+                };
+                Some((
+                    (distance + walled) * 10 - self.assessed_target_value(c),
+                    c.id,
+                    c,
+                ))
+            })
+            .min_by_key(|(distance, id, _)| (*distance, *id))
+            .map(|(_, _, c)| c)
     }
 
     /// Commit the local force to `city`, unless the same failed plan would just restart or
@@ -922,8 +946,7 @@ impl Planner<'_> {
     /// foresee. Own the actual attack as a campaign so next turn either pursues it or records
     /// a reasoned withdrawal. Only the original, observed war state can authorize this.
     pub(crate) fn adopt_started_siege(&mut self, observed: &PlayerView, orders: &[Order]) {
-        if self.takes_no_cities()
-            || self.campaigns.active.is_some()
+        if self.campaigns.active.is_some()
             || self.campaigns.held_capture.is_some()
             || !self.campaign_withdraw.is_empty()
         {

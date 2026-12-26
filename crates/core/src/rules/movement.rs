@@ -162,11 +162,33 @@ struct Occupancy {
 
 impl Occupancy {
     fn new(map: &crate::state::Map) -> Self {
+        let mut occ = Self::empty();
+        occ.prepare(map);
+        occ
+    }
+
+    fn empty() -> Self {
         Self {
-            width: map.width,
-            height: map.height,
-            grid: vec![Occ::default(); map.len()],
+            width: 0,
+            height: 0,
+            grid: Vec::new(),
             occupied: Vec::new(),
+        }
+    }
+
+    fn prepare(&mut self, map: &crate::state::Map) {
+        self.width = map.width;
+        self.height = map.height;
+        let len = map.len();
+        if self.grid.len() != len {
+            self.grid.clear();
+            self.grid.resize(len, Occ::default());
+            self.occupied.clear();
+        } else {
+            for &i in &self.occupied {
+                self.grid[i] = Occ::default();
+            }
+            self.occupied.clear();
         }
     }
 
@@ -295,13 +317,46 @@ pub fn resolve_movement_with_standby(
     awaiting_war: &BTreeSet<UnitId>,
     threats: &mut super::units::SleepThreats,
     turn_start: Option<&BTreeMap<UnitId, Hex>>,
-    mut held: Vec<battle::HeldShot>,
+    held: Vec<battle::HeldShot>,
     standby: &BTreeMap<UnitId, CityId>,
     remember: bool,
     events: &mut Vec<Event>,
 ) {
-    let fallback: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
-    let turn_start = turn_start.unwrap_or(&fallback);
+    resolve_movement_with_standby_dirty(
+        state,
+        paths,
+        awaiting_war,
+        threats,
+        turn_start,
+        held,
+        standby,
+        remember,
+        true,
+        events,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_movement_with_standby_dirty(
+    state: &mut GameState,
+    paths: &BTreeMap<UnitId, Vec<Hex>>,
+    awaiting_war: &BTreeSet<UnitId>,
+    threats: &mut super::units::SleepThreats,
+    turn_start: Option<&BTreeMap<UnitId, Hex>>,
+    mut held: Vec<battle::HeldShot>,
+    standby: &BTreeMap<UnitId, CityId>,
+    remember: bool,
+    initial_public_dirty: bool,
+    events: &mut Vec<Event>,
+) {
+    let fallback: BTreeMap<UnitId, Hex>;
+    let turn_start = match turn_start {
+        Some(ts) => ts,
+        None => {
+            fallback = state.units.values().map(|u| (u.id, u.pos)).collect();
+            &fallback
+        }
+    };
     let mut stopped = BTreeSet::new();
     let mut round = 0u64;
     let mut pursuit = start_pursuits(state, awaiting_war, turn_start, &mut stopped);
@@ -323,36 +378,65 @@ pub fn resolve_movement_with_standby(
         .map(|u| (u.id, u.pos))
         .collect();
     let first_event = events.len();
-    super::units::wake_threatened_sleepers(state, threats, events);
-    let mut occ = Occupancy::new(&state.map);
-    let mut borders = MovementBorderCache::default();
-    let mut routing = RoundRouting::default();
-    let mut prev_seen: Option<BTreeMap<TeamId, crate::bitset::BitSet>> = None;
-    loop {
-        aim_pursuits(state, &pursuit, &mut stopped);
-        let Some(seen) = movement_round_cached(
-            state,
-            round,
-            paths,
-            &mut stopped,
-            &mut pursuit,
-            &mut held,
-            standby,
-            &mut occ,
-            &mut borders,
-            &mut routing,
-            prev_seen.as_ref(),
-            remember,
-            events,
-        ) else {
-            break;
-        };
-        super::units::wake_threatened_sleepers_with_sight(state, threats, seen.as_ref(), events);
-        if remember {
-            prev_seen = seen;
-        }
-        round += 1;
+    if !threats.is_empty() {
+        super::units::wake_threatened_sleepers(state, threats, events);
     }
+    struct MovementScratch {
+        occ: Occupancy,
+        borders: MovementBorderCache,
+        routing: RoundRouting,
+    }
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<MovementScratch> = std::cell::RefCell::new(MovementScratch {
+            occ: Occupancy::empty(),
+            borders: MovementBorderCache::default(),
+            routing: RoundRouting::default(),
+        });
+    }
+    SCRATCH.with(|cell| {
+        let mut s = cell.borrow_mut();
+        let MovementScratch {
+            occ,
+            borders,
+            routing,
+        } = &mut *s;
+        occ.prepare(&state.map);
+        borders.reset_for_turn();
+        let mut prev_seen: Option<BTreeMap<TeamId, crate::bitset::BitSet>> = None;
+        loop {
+            aim_pursuits(state, &pursuit, &mut stopped);
+            let Some(seen) = movement_round_cached(
+                state,
+                round,
+                paths,
+                &mut stopped,
+                &mut pursuit,
+                &mut held,
+                standby,
+                occ,
+                borders,
+                routing,
+                prev_seen.as_ref(),
+                remember,
+                initial_public_dirty,
+                events,
+            ) else {
+                break;
+            };
+            if !threats.is_empty() {
+                super::units::wake_threatened_sleepers_with_sight(
+                    state,
+                    threats,
+                    seen.as_ref(),
+                    events,
+                );
+            }
+            if remember {
+                prev_seen = seen;
+            }
+            round += 1;
+        }
+    });
     // Held shots whose city nobody came in to defend land on it as before.
     battle::release_held_shots(state, &held, events);
     finish_pursuits(state, &pursuit, first_event, events);
@@ -991,7 +1075,7 @@ fn sure_to_clear(state: &GameState, occ: &Occupancy, id: UnitId) -> bool {
     else {
         return false;
     };
-    let f = battle::plan_fight_on(state, 1, id, Target::Unit(d), FightKind::Melee, false);
+    let f = battle::plan_fight_on(state, id, Target::Unit(d), FightKind::Melee, false);
     let (att, def) = (f.attacker_strength.total, f.defender_strength.total);
     combat::damage(att, def, combat::ROLL_MIN) >= state.units[&d].hp
         && combat::damage(def, att, combat::ROLL_MAX) < u.hp
@@ -1075,26 +1159,32 @@ impl MovementBorderCache {
         self.exits.clear();
     }
 
+    fn reset_for_turn(&mut self) {
+        self.open_flags.clear();
+        self.exits.clear();
+        self.tile_info.clear();
+    }
+
     fn ensure_tile_info(&mut self, map: &crate::state::Map) {
         if self.tile_info.len() == map.len() {
             return;
         }
-        self.tile_info = (0..map.len())
-            .map(|i| {
-                let t = &map.tiles[i];
-                let cost = map.move_cost_at(i).unwrap_or(0).clamp(0, 7) as u16;
-                let mut bits = u16::from(t.river & 0x3f) | (cost << TILE_COST_SHIFT);
-                if t.is_road() {
-                    bits |= TILE_ROAD;
-                }
-                if t.terrain == Terrain::Coast {
-                    bits |= TILE_COAST;
-                } else if matches!(t.terrain, Terrain::Hills | Terrain::Forest) {
-                    bits |= TILE_ROUGH;
-                }
-                bits
-            })
-            .collect();
+        self.tile_info.clear();
+        self.tile_info.reserve(map.len());
+        self.tile_info.extend((0..map.len()).map(|i| {
+            let t = &map.tiles[i];
+            let cost = map.move_cost_at(i).unwrap_or(0).clamp(0, 7) as u16;
+            let mut bits = u16::from(t.river & 0x3f) | (cost << TILE_COST_SHIFT);
+            if t.is_road() {
+                bits |= TILE_ROAD;
+            }
+            if t.terrain == Terrain::Coast {
+                bits |= TILE_COAST;
+            } else if matches!(t.terrain, Terrain::Hills | Terrain::Forest) {
+                bits |= TILE_ROUGH;
+            }
+            bits
+        }));
     }
 
     fn open_flags_for(&mut self, state: &GameState, owner: PlayerId) -> &[u8] {
@@ -1103,6 +1193,11 @@ impl MovementBorderCache {
             let open_by_owner: Vec<bool> = (0..n_players)
                 .map(|i| state.passage_allowed(owner, UnitKind::Scout, Some(PlayerId(i as u8))))
                 .collect();
+            let barb_open =
+                state.passage_allowed(owner, UnitKind::Scout, Some(PlayerId::BARBARIAN));
+            if barb_open && open_by_owner.iter().all(|&o| o) {
+                return vec![BIT_OPEN; state.map.len()];
+            }
             let mut flags = vec![0u8; state.map.len()];
             for (f, tile) in flags.iter_mut().zip(&state.map.tiles) {
                 let open = match tile.owner {
@@ -1380,6 +1475,42 @@ fn next_step(
     let military = is_military(u.kind);
     let pos = u.pos;
     let start_idx = state.map.index(pos)?;
+    // Fast-path before building per-round routing flags or tile tables:
+    // (a) a single-step confirmed path `u.path == [goto]` needs only open-border + edge passability;
+    // (b) an adjacent 1-cost open step (or unbridged-river-free 2-cost rough land step with no
+    //     embarked Coast shortcut) is the unique shortest route with zero interior tiles.
+    if let Some(dir) = pos.direction_to(goto)
+        && let Some(goto_idx) = state.map.index(goto)
+    {
+        let goto_tile = &state.map.tiles[goto_idx];
+        if state.passage_allowed(owner, u.kind, goto_tile.owner)
+            && let Some(direct_cost) = state.unit_edge_cost(u, pos, goto)
+        {
+            if u.path.len() == 1 && u.path[0] == goto {
+                return Some(StepRoute::Single(goto));
+            }
+            if u.path.is_empty() && !u.path_stop_on_block {
+                if direct_cost == 1 {
+                    return Some(StepRoute::Single(goto));
+                }
+                if direct_cost == 2
+                    && (state.map.tiles[start_idx].river & (1u8 << dir)) == 0
+                    && state.map.tiles[start_idx].terrain != Terrain::Coast
+                    && goto_tile.terrain.move_cost() == Some(2)
+                    && !goto_tile.is_road()
+                    && (!state.can_embark_coast(owner)
+                        || !goto.neighbors().into_iter().any(|nb| {
+                            state
+                                .map
+                                .get(nb)
+                                .is_some_and(|t| t.terrain == Terrain::Coast)
+                        }))
+                {
+                    return Some(StepRoute::Single(goto));
+                }
+            }
+        }
+    }
     let max_moves = state.unit_moves_of(u);
     let moves_left = if harrying {
         u.moves_left.max(max_moves)
@@ -1967,6 +2098,7 @@ fn movement_round(
         &mut routing,
         None,
         true,
+        true,
         events,
     )
     .is_some()
@@ -1989,9 +2121,9 @@ fn movement_round_cached(
     routing: &mut RoundRouting,
     prev_seen: Option<&BTreeMap<TeamId, crate::bitset::BitSet>>,
     remember: bool,
+    initial_public_dirty: bool,
     events: &mut Vec<Event>,
 ) -> Option<Option<BTreeMap<TeamId, crate::bitset::BitSet>>> {
-    let stage = 1 + round;
     // Occupation lock: a locked unit never leaves its city; its route is dropped.
     if state.cities.values().any(|c| c.occupied_from.is_some()) {
         let locked: Vec<UnitId> = state
@@ -2515,7 +2647,6 @@ fn movement_round_cached(
             Step::Attack(Target::City(_)) if contested_ruins.contains(&i.to) => {}
             Step::Attack(t) => fights.push(battle::plan_fight_on(
                 state,
-                stage,
                 i.unit,
                 t,
                 FightKind::Melee,
@@ -2528,7 +2659,6 @@ fn movement_round_cached(
                 if pairs.insert(pair) {
                     fights.push(battle::plan_fight(
                         state,
-                        stage,
                         pair.0,
                         Target::Unit(pair.1),
                         FightKind::Meeting,
@@ -2566,7 +2696,6 @@ fn movement_round_cached(
                 {
                     let mut fight = battle::plan_fight(
                         state,
-                        stage,
                         a.min(b),
                         Target::Unit(a.max(b)),
                         FightKind::Meeting,
@@ -2594,13 +2723,8 @@ fn movement_round_cached(
         });
         match defender {
             Some(g) if state.units.contains_key(&h.attacker) => {
-                let mut shot = battle::plan_fight(
-                    state,
-                    stage,
-                    h.attacker,
-                    Target::Unit(g),
-                    FightKind::Ranged,
-                );
+                let mut shot =
+                    battle::plan_fight(state, h.attacker, Target::Unit(g), FightKind::Ranged);
                 shot.at = city.pos;
                 volleys.push(shot);
                 fired.push(*h);
@@ -3300,7 +3424,7 @@ fn movement_round_cached(
     if !remember {
         return Some(need_seen.then(|| visibility::seen_by_team(state)));
     }
-    let public_map_dirty = round == 0 || map_changed;
+    let public_map_dirty = (round == 0 && initial_public_dirty) || map_changed;
     let seen =
         visibility::update_explored_and_seen_incremental(state, true, public_map_dirty, prev_seen);
     Some(seen)

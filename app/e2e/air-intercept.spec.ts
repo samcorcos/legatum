@@ -135,7 +135,8 @@ for (const size of SIZES) {
           rmSync(frames, { recursive: true, force: true });
         }
         writeFileSync(path.join(dir, `${name}.plan.json`), JSON.stringify(plan, null, 1));
-        // The report says it too, as before.
+        // The report says it too, once the turn's other fights have played.
+        await page.clock.runFor(Math.max(0, plan!.total - t) + 1000);
         await expect(page.getByText(/was intercepted by/).first()).toBeAttached();
       });
     }

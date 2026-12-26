@@ -305,12 +305,24 @@ fn skipping_starts_every_waiting_fight_and_frees_the_camera_after_them() {
 fn many_beats_shorten_to_fit_but_never_below_the_floor() {
     let floor = BEAT_LEAD_MS + BEAT_FLOOR_MS;
     assert_eq!(
-        beat_gaps(&[3000.0, 100.0]),
+        beat_gaps(&[(3000.0, 0.0), (100.0, 0.0)]),
         [BEAT_LEAD_MS + BEAT_MAX_MS, floor]
     );
-    let many: f64 = beat_gaps(&[2500.0; 6]).iter().sum();
+    let many: f64 = beat_gaps(&[(2500.0, 3000.0); 6]).iter().sum();
     assert!((many - QUEUE_BUDGET_MS).abs() < 1e-6);
-    assert_eq!(beat_gaps(&[2500.0; 20]), [floor; 20]);
+    assert_eq!(beat_gaps(&[(2500.0, 3000.0); 20]), [floor; 20]);
+}
+
+#[test]
+fn a_fight_stays_until_its_last_figure_is_seen_while_the_budget_has_room() {
+    // Two fights: each waits for its figure.
+    let two = beat_gaps(&[(1000.0, 1500.0); 2]);
+    assert_eq!(two, [BEAT_LEAD_MS + 1500.0; 2]);
+    // Five fights of 1.0 s leave 1.0 s of the budget, shared by waits of 0.5 s each.
+    let five = beat_gaps(&[(1000.0, 1500.0); 5]);
+    assert_eq!(five, [BEAT_LEAD_MS + 1200.0; 5]);
+    // A figure seen before the fight is over adds nothing.
+    assert_eq!(beat_gaps(&[(1000.0, 900.0)]), [BEAT_LEAD_MS + 1000.0]);
 }
 
 #[test]

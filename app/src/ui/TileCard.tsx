@@ -1,4 +1,4 @@
-import type { Faction, Hex, Order, PlayerView, UnitKind } from '../types';
+import type { Faction, Hex, Order, PlayerView, UnitKind, Yields } from '../types';
 import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -45,7 +45,7 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
 /** A stable empty list: a fresh `[]` from the store selector re-renders forever. */
 const NO_ORDERS: Order[] = [];
 
-export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string }) {
+export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
@@ -172,23 +172,25 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {note && <div className="tilecard-row" role="status" data-testid="tile-note"><Amounts text={note} /></div>}
       {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building, ownerFaction) : 'Whoever holds the tile gets its points. The tile itself gives nothing.'} /></div>}
       {(resource || t.wonder) && <div className="tilecard-terrain"><b>{t.terrain}</b></div>}
-      <div className="tilecard-yields">
+      {/* A wonder's placement note already lists the yields when it gives up all of them. */}
+      {!(givesUp && YIELD_KEYS.every((k) => givesUp[k] === y0[k])) && <div className="tilecard-yields">
         {YIELD_KEYS.filter((k) => y0[k] > 0).map((k) => (
           <span key={k}>
             <YieldIcon k={k} /> {y0[k]}
           </span>
         ))}
         {YIELD_KEYS.every((k) => y0[k] === 0) && <span className="muted">No yield</span>}
-      </div>
+      </div>}
       {(adjusted || nile) && (
         <div className="tilecard-row muted" data-testid="tile-base-yields">
           Base {t.terrain}: <Amounts text={YIELD_KEYS.filter((k) => base[k] > 0).map((k) => `${base[k]} ${YIELD_LABEL[k]}`).join(', ') || 'none'} /> · {nile ? `The Nile: +${RULES.egyptNileFoodPercent - 100}% Food, no Production` : `${faction} terrain rule applied`}
         </div>
       )}
-      <div className="tilecard-row">
-        {mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`}
-        {def > 0 && ` · ${tileDefenceText(def)}`}
-      </div>
+      {/* Placing a wonder: the tile is always yours, and what it costs to walk there doesn't help the choice. Its defence does. */}
+      {(!givesUp || def > 0) && <div className="tilecard-row">
+        {!givesUp && (mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`)}
+        {!givesUp && def > 0 && ' · '}{def > 0 && tileDefenceText(def)}
+      </div>}
       {!!t.river && (
         <div className="tilecard-row" data-testid="tile-river">
           {city
@@ -198,7 +200,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
               : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>
       )}
-      {owner && (
+      {owner && !givesUp && (
         <div className="tilecard-row">
           {unmetOwner ? 'Unknown empire' : <><span className="swatch" style={{ background: playerColor(owner.id) }} />
           <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === reader.me ? 'Your territory' : ownerName}</>}
@@ -254,7 +256,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         const rate = ongoing && next ? growThenText(ongoing, itemName(next, faction)) : ongoing;
         const text = cityOccupiedLine(view, city) ?? chosenText ?? (p.state === 'idle' ? 'No production chosen'
           : p.state === 'stalled' ? p.stallText
-          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} stored`}`
+          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} kept`}`
           : rate ? `Producing ${name}: ${rate}`
           : `Producing ${name}: ${p.stored}/${p.needed}${p.turns !== null ? `, ${p.turns} turn${p.turns === 1 ? '' : 's'}` : ''}`);
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;

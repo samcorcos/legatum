@@ -122,6 +122,9 @@ export function upkeepWaiver(view: PlayerView, team: TeamId | null): string | nu
 /** An Alliance's upkeep with its waiver: "3 Gold a turn (none for now: one of you is at War with the Romans)". */
 export const upkeepPrice = (upkeep: number, waiver?: string | null): string => `${upkeep} Gold a turn${waiver ? ` (${waiver})` : ''}`;
 
+/** "Sparta's" and "Mongols'". */
+export const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
+
 /** One player's empire in text ("Switzerland", or "Switzerland · AI 7" when two teams share the faction). */
 export function empireOfPlayer(view: Pick<PlayerView, 'players'>, id: number): string {
   const p = view.players.find((x) => x.id === id);

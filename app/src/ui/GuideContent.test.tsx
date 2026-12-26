@@ -16,9 +16,9 @@ it('distinguishes routine plans from situational advice', () => {
   expect(controls).toContain('If the problem is still there, the same advice can come back later, with a longer wait each time.');
 });
 
-it('says which ways of opening a file ask before replacing the saved game', () => {
+it('says that a new game or a saved file asks before replacing the saved game', () => {
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
-  expect(controls).toContain('opening a file with Load Game, asks first, and replaces the saved game. Load from file, in the game’s menu, replaces it without asking.');
+  expect(controls).toContain('Starting a new game or opening a saved file asks before replacing your saved game.');
 });
 
 it('explains Peace, Alliance and War with Gold costs from the core snapshot', () => {
@@ -237,7 +237,7 @@ it('always shows the occupation lock, and the World Ages entry only when that op
   };
   const on = render();
   expect(on).toContain('Occupation lock.');
-  expect(on).toContain('holding it down');
+  expect(on).toContain('stays as its garrison');
   expect(on).toContain('it cannot move, shoot, or disband');
   expect(on).toContain('it builds nothing and buys nothing');
   expect(on).toContain('as soon as you make Peace with the empire you took the city from');

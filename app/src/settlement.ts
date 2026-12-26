@@ -2,6 +2,7 @@
 import { Game } from './engineGame';
 import { minCityGap, terrainYieldsFor, unitClass } from './data';
 import { empireIfMet } from './empires';
+import { atFullHealth } from './goalCities';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
 import { UNIT_ACTIONS, orderUnit } from './orders';
@@ -15,7 +16,6 @@ export interface LiveViewEngine {
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
-  player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
   player_city_fire_on_unit?(player: number, unit: number): string;
 }
 
@@ -131,14 +131,14 @@ export function settlementScores(view: PlayerView, unit: UnitView, reserved: Hex
 
 const coloniaSiteCache = new WeakMap<PlayerView, boolean | null>();
 /**
- * Rome: whether any site this view knows founds the Colonia Victrix for its first founder. It is the Settle lens's own
+ * Rome: whether any site this view knows founds the Colonia Victrix for its first founder at full health (the engine scores no site for a wounded one). It is the Settle lens's own
  * engine call (`settlement_sites`, the `colonia` flag), made at most once per view and remembered, so the dock and the
- * unit card need no per-turn scan in core. Null when there is no founder or the engine is not loaded (callers then
+ * unit card need no per-turn scan in core. Null when there is no such founder or the engine is not loaded (callers then
  * keep the plain wording).
  */
 export function coloniaSiteKnown(view: PlayerView): boolean | null {
   if (coloniaSiteCache.has(view)) return coloniaSiteCache.get(view)!;
-  const id = view.actions?.colonia?.founders[0];
+  const id = view.actions?.colonia?.founders.find((u) => atFullHealth(view, u));
   const unit = id === undefined ? undefined : view.units.find((u) => u.id === id);
   let known: boolean | null = null;
   if (unit) try { known = settlementScores(view, unit, []).some((s) => s.colonia); } catch { known = null; }

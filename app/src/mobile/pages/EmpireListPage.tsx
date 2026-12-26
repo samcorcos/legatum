@@ -13,6 +13,8 @@ import { withUpgrade } from '../../armyUpgrades';
 import { clearAirOrder, clearUnitOrder } from '../../orders';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { Faction, PlayerView } from '../../types';
+import { thousands } from '../../score';
+import { signed } from '../../ui/bits';
 import { Icon, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
 import { ItemPicture } from '../trays/CityTray';
@@ -31,8 +33,6 @@ function saveSort(key: CitySortKey) {
   try { localStorage.setItem(SORT_KEY, key); } catch { /* storage blocked */ }
 }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
-
 /** A city's numbers as icons: population, Food after eating, Production, Gold, Science and strength; the sorted one in ink. */
 function CityFigs({ row, sort, noGold }: { row: CityRow; sort: CitySortKey; noGold: boolean }) {
   const fig = (key: CitySortKey, icon: ReactNode, value: string, word: string, bad = false) =>
@@ -40,9 +40,9 @@ function CityFigs({ row, sort, noGold }: { row: CityRow; sort: CitySortKey; noGo
   return <span className="m-lfigs">
     {fig('population', <LineIcon name="grow" size={14} />, String(row.population), 'population')}
     {fig('food', <YieldIcon k="food" size={13} />, signed(row.foodNet), 'Food a turn after eating', row.foodNet < 0)}
-    {fig('production', <YieldIcon k="production" size={13} />, String(row.production), 'Production')}
-    {!noGold && fig('gold', <YieldIcon k="gold" size={13} />, String(row.gold), 'Gold')}
-    {fig('science', <YieldIcon k="science" size={13} />, String(row.science), 'Science')}
+    {fig('production', <YieldIcon k="production" size={13} />, thousands(row.production), 'Production')}
+    {!noGold && fig('gold', <YieldIcon k="gold" size={13} />, thousands(row.gold), 'Gold')}
+    {fig('science', <YieldIcon k="science" size={13} />, thousands(row.science), 'Science')}
     {fig('defence', <Icon name="fortify" size={13} />, String(row.strength), 'strength', row.hp < row.maxHp)}
   </span>;
 }
@@ -78,8 +78,8 @@ function ArmyRowView({ row, faction, finished, onGo, onUpgrade, onCancel }: { ro
   {/* The mark that it can upgrade is the action itself: one tap queues it. Queued, it reads as a ready line with its own
       Cancel beside it (the queued-order rule: never a second tap on the same button). */}
   {up && !up.queued && <button type="button" className="m-lup" data-testid="list-upgrade" disabled={finished}
-    aria-label={`Upgrade to ${up.to}${up.cost ? ` for ${up.cost} Gold` : ''}`} onClick={onUpgrade}>
-    <Icon name="ui-trend-up" size={15} />{up.cost ? <><YieldIcon k="gold" size={12} />{up.cost}</> : 'Upgrade'}
+    aria-label={`Upgrade to ${up.to}${up.cost ? ` for ${thousands(up.cost)} Gold` : ''}`} onClick={onUpgrade}>
+    <Icon name="ui-trend-up" size={15} />{up.cost ? <><YieldIcon k="gold" size={12} />{thousands(up.cost)}</> : 'Upgrade'}
   </button>}
   {/* The row's status already reads "Upgrade queued": the mark is the tick alone. */}
   {up?.queued && <span className="m-lup-ready" data-testid="list-upgrade-queued" role="img" aria-label={`Upgrade to ${up.to} queued`}><Icon name="ui-check" size={16} /></span>}

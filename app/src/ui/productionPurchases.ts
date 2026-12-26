@@ -5,8 +5,10 @@ import { canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
-import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
+import { signedAmount } from './amountParts';
+import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
 import { unitNeed } from '../resources';
+import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first.';
@@ -43,6 +45,15 @@ function disbandFreesSpawn(city: CityView, view: PlayerView, item: ProductionIte
   });
 }
 
+/** How a purchase is priced: "The price is 200% of 54 Production: listed cost 60, −6 (Military Science: land units −10%)." */
+function priceSentence(rate: string, production: Breakdown, pendingSettlers: number): string {
+  const parts: [string, number][] = pendingSettlers ? [...production.parts, ['Settlers already queued to buy', pendingSettlers]] : production.parts;
+  const price = `The price is ${rate} of ${thousands(production.total + pendingSettlers)} Production`;
+  if (parts.length < 2) return `${price}.`;
+  // The first part is the listed cost; the rest add to it or take from it. "Repair (50%)" reads "Repair, 50%" inside the brackets.
+  return `${price}: ${parts.map(([why, n], i) => (i === 0 ? `${why.charAt(0).toLowerCase()}${why.slice(1)} ${thousands(n)}` : `${signedAmount(n)}${thousands(Math.abs(n))} (${why.replace(/ \((.+)\)$/, ', $1')})`)).join(', ')}.`;
+}
+
 const earlierSettlers = (orders: Order[], errors: OrderError[], before: number) => orders.slice(0, before)
   .filter((o, i) => o.type === 'BuyItem' && o.item.kind === 'Unit' && o.item.unit === 'Settler' && !errors.some((e) => e.index === i)).length;
 const quotedBuyCost = (option: ProductionOption, orders: Order[], errors: OrderError[], before: number) => {
@@ -58,7 +69,7 @@ const phase = (order: SpendOrder) => order.type === 'UpgradeUnit' || order.type 
   : order.type === 'BuyItem' || order.type === 'BuyTile' ? 1 : 2;
 
 /** "you have N", or, when queued orders already reserve part of the treasury, "N left after your queued orders". */
-export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${gold}` : `${gold} left after your queued orders`;
+export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${thousands(gold)}` : `${thousands(gold)} left after your queued orders`;
 
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades),
  * `cities::apply_city_orders` in list order, then `air::resolve_ranged_phase` upgrades by plane id.
@@ -161,14 +172,14 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     }
     const gold = spend.available(buy, before).gold;
     const reason = purchase && !selected ? ONE_PURCHASE
-      : cost !== null && cost > gold ? `Costs ${cost} Gold. You have ${gold}.`
+      : cost !== null && cost > gold ? `Costs ${thousands(cost)} Gold. You have ${thousands(gold)}.`
       : local ? local.validate(view.me, candidate).find((e) => e.index === index)?.message ?? null
       : (selected ? pendingErrors.find((e) => e.index === index)?.message : null) ?? viewBlocker
-        ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? "The Walls of Constantinople can't be bought." : "World wonders can't be bought.") : cost > gold ? `Costs ${cost} Gold. You have ${gold}.` : null);
+        ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? "The Walls of Constantinople can't be bought." : "World wonders can't be bought.") : cost > gold ? `Costs ${thousands(cost)} Gold. You have ${thousands(gold)}.` : null);
     const quote = o.buy_quote;
     const extra = quote ? quote.additional_settler_production * earlierSettlers(orders, pendingErrors, before) : 0;
     const rate = quote?.discount_percent ? `${quote.gold_percent}% × ${100 - quote.discount_percent}%` : `${quote?.gold_percent}%`;
-    const breakdown = quote ? `${rate} × (${quote.production.parts.map(([label, amount]) => `${amount} ${label}`).join(' + ')}${extra ? ` + ${extra} pending Settlers` : ''}) Production` : '';
+    const breakdown = quote ? priceSentence(rate, quote.production, extra) : '';
     // `gold`: the treasury this purchase is paid from (after earlier queued purchases and upgrades).
     return [itemKey(o.item), { cost, reason, selected, breakdown, gold }] as const;
   }));

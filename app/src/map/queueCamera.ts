@@ -11,11 +11,12 @@ import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { Box } from './placeCard';
+import { panned, worldToScreen, type Camera } from './view';
 
 type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
 export interface QueueCameraHost {
   canvas: HTMLElement;
-  cam: { x: number; y: number; zoom: number };
+  cam: Camera;
   /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
   glide: { current: number };
   redraw(): void;
@@ -55,6 +56,8 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   let landed = 0;
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
+  // An Option press only leans or turns the 3D table: the fights go on.
+  const press = (e: PointerEvent) => { if (!(cam.table && e.altKey)) skip(); };
   // Esc does one thing (#2428). One that closed something over the map (`handleOverlayKey`), or is about to close a
   // tooltip, a dialog or the open Lens sheet (wherever focus is), or is typed in a text field, leaves the fights playing. Otherwise, while fights are left to
   // play (the strip need not be up yet), it is the strip's Skip: the game does not also clear the selection, and
@@ -99,7 +102,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const mid = { x: r.width / 2, y: r.height / 2 };
-      const sx = (p.x - cam.x) * cam.zoom + mid.x, sy = (p.y - cam.y) * cam.zoom + mid.y;
+      const { x: sx, y: sy } = worldToScreen(cam, r.width, r.height, p.x, p.y);
       // A fight just under the strip would show its damage figures behind it (#2428): the frame's top edge is
       // measured over the map below the strip. Its other edges stay where they were.
       const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
@@ -115,18 +118,18 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
         // With no clear spot at all, only a fight outside the frame moves.
         const clear = (tiles: number) => visibleTilePoint(mid, room * tiles, area, covers, { x: sx, y: sy });
         const to = clear(2.5) ?? clear(2) ?? clear(1) ?? (outside ? mid : null);
-        if (to) glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
+        if (to) glideTo(panned({ ...cam, ...p }, { w: r.width, h: r.height }, mid, to));
       }
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);
   };
   frameId = requestAnimationFrame(tick);
-  canvas.addEventListener('pointerdown', skip);
+  canvas.addEventListener('pointerdown', press);
   canvas.addEventListener('wheel', take);
   window.addEventListener('keydown', key, true);
   return () => {
     cancelAnimationFrame(frameId); unsubscribe();
-    canvas.removeEventListener('pointerdown', skip);
+    canvas.removeEventListener('pointerdown', press);
     canvas.removeEventListener('wheel', take);
     window.removeEventListener('keydown', key, true);
   };

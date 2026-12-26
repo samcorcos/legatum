@@ -117,6 +117,24 @@ export function drawQueuedBuys(ctx: CanvasRenderingContext2D, buys: { tile: Hex 
   ctx.restore();
 }
 
+/** The tile that holds a wonder's progress, while its tile is chosen: "60/360" on a chip like a price's, without the coin. */
+export function drawKeptChip(ctx: CanvasRenderingContext2D, text: string, c: { x: number; y: number }, hexPx: number, own: string, S: MapStyle, font: string) {
+  ctx.save();
+  ctx.font = `700 ${hexPx >= 40 ? 12 : 10.5}px ${font}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  const tw = Math.ceil(ctx.measureText(text).width) + 10, th = 16;
+  const x = c.x - tw / 2, y = c.y + hexPx * 0.42 - th / 2;
+  ctx.fillStyle = rgba(S.tone.vellum, 0.96);
+  ctx.fillRect(x, y, tw, th);
+  ctx.strokeStyle = own;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
+  ctx.fillStyle = S.tone.ink;
+  ctx.fillText(text, c.x, y + th / 2 + 0.5);
+  ctx.restore();
+}
+
 /** Gold prices while a tile is being bought (greyed when the treasury cannot pay), and the mark on a queued purchase.
  *  Screen space: `at` gives a tile's centre on screen, `hexPx` the hex radius in px. */
 export function drawPriceChips(ctx: CanvasRenderingContext2D, chips: { tile: Hex; price: number; affordable: boolean; queued: boolean }[],

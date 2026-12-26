@@ -1,7 +1,7 @@
 use super::staging::{FactionChoice, StagingState};
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::{
-    AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CombinedAttackInput,
+    AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CityId, CombinedAttackInput,
     CombinedUnitForecast, Faction, Hex, Order, OrderError, PlayerId, PlayerView, TeamId, UnitId,
 };
 use serde::{Deserialize, Serialize};
@@ -84,6 +84,13 @@ pub(crate) enum ClientMessage {
         /// Teams this turn's queued War declarations put at War at once (#2099).
         #[serde(default)]
         pending_wars: Vec<TeamId>,
+    },
+    /// Which of the sender's aircraft razing `city` would destroy this turn, given the sender's
+    /// `orders` so far. Only sent when the host's `welcome` said `raze_aircraft`.
+    RazeAircraft {
+        req_id: Value,
+        city: CityId,
+        orders: Vec<Order>,
     },
     /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
     /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.
@@ -187,6 +194,9 @@ pub(crate) enum ServerMessage {
         /// without combined forecast keep the feature off on newer guests.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         combined_forecast: bool,
+        /// This host answers `raze_aircraft`. Omitted when false, like `map_pings`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        raze_aircraft: bool,
     },
     SeatToken {
         seat: usize,
@@ -235,6 +245,10 @@ pub(crate) enum ServerMessage {
         turn: u32,
         queue_revision: u32,
         forecast: Option<CombinedUnitForecast>,
+    },
+    RazeAircraft {
+        req_id: Value,
+        lost: Vec<UnitId>,
     },
     DealQuote {
         req_id: Value,

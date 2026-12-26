@@ -150,10 +150,9 @@ fn a_wounded_unit_heals_outside_the_ring_and_an_undefended_zero_hp_city_is_still
 }
 
 #[test]
-fn proxy_geography_stays_frozen_for_the_paired_benchmark() {
+fn city_fire_ring_marks_edge_tile_as_in_danger() {
     let view = view(100);
     assert!(crate::analysis::Ctx::new(&view).in_danger(EDGE));
-    assert!(!crate::analysis::Ctx::for_proxy(&view).in_danger(EDGE));
 }
 
 #[test]
@@ -168,10 +167,6 @@ fn default_credits_committed_volley_but_a_defeated_city_still_fires_in_that_phas
     for unit in [UnitId(2), UnitId(3)] {
         p.orders.push(Order::RangedAttack { unit, target: CITY });
     }
-    assert!(
-        p.opening.is_none(),
-        "exercise Default, not an opening policy"
-    );
     assert!(p.committed_fire_support(&p.ctx.own_units, CITY) > 0);
     let f = p.melee_forecast(p.ctx.own_units[0], CITY).unwrap();
     assert_eq!(f.defender_hp, 0, "the guaranteed volley defeats the city");

@@ -197,9 +197,11 @@ function acklam(p: number): number {
   return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
 }
 
+const blurRadius = (sigma: number) => Math.max(1, Math.ceil(sigma * 3));
+
 /** Separable gaussian blur of a scalar field in place (edges clamp). */
 export function blurField(f: Float32Array, w: number, h: number, sigma: number) {
-  const r = Math.max(1, Math.ceil(sigma * 3));
+  const r = blurRadius(sigma);
   const k = new Float32Array(2 * r + 1);
   let sum = 0;
   for (let i = -r; i <= r; i++) {
@@ -230,6 +232,95 @@ export function blurField(f: Float32Array, w: number, h: number, sigma: number) 
       tmp[y] = acc;
     }
     for (let y = 0; y < h; y++) f[y * w + x] = tmp[y];
+  }
+}
+
+/** Record exact sample ownership, including clamped margins, while building the static grid.
+ * Four integers per tile let reveals find the changed rectangle without scanning the grid. */
+export function coastGrid(w: number, h: number, tiles: number, tileAt: (x: number, y: number) => number) {
+  const samples = new Int32Array(w * h);
+  const bounds = new Int32Array(tiles * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tile = tileAt(x, y);
+      samples[y * w + x] = tile;
+      const b = tile * 4;
+      // Exclusive bottom is zero until the first sample. Rows arrive in order.
+      if (!bounds[b + 3]) {
+        bounds[b] = x;
+        bounds[b + 1] = y;
+      }
+      bounds[b] = Math.min(bounds[b], x);
+      bounds[b + 2] = Math.max(bounds[b + 2], x + 1);
+      bounds[b + 3] = y + 1;
+    }
+  }
+  return { w, h, samples, bounds };
+}
+
+/**
+ * Update the exact sampled land field. Compare the derived values of every
+ * tile, including unexplored rim cells inferred from explored neighbours.
+ * One kernel radius bounds changed outputs. Another supplies their original
+ * inputs, so blurField only clamps at real map edges for outputs we keep.
+ */
+export function updateCoastField(
+  field: Float32Array, edgeSum: Int32Array | null, grid: ReturnType<typeof coastGrid>,
+  sigma: number, previous: Uint8Array | null, land: Uint8Array,
+) {
+  const { w, h, samples, bounds } = grid;
+  const radius = blurRadius(sigma);
+  let left = 0, top = 0, right = w, bottom = h;
+  if (previous) {
+    left = w;
+    top = h;
+    right = bottom = 0;
+    for (let i = 0; i < land.length; i++) {
+      if (land[i] === previous[i]) continue;
+      const b = i * 4;
+      if (!bounds[b + 3]) continue;
+      left = Math.min(left, bounds[b]);
+      top = Math.min(top, bounds[b + 1]);
+      right = Math.max(right, bounds[b + 2]);
+      bottom = Math.max(bottom, bounds[b + 3]);
+    }
+    if (!right) return;
+    left = Math.max(0, left - radius);
+    top = Math.max(0, top - radius);
+    right = Math.min(w, right + radius);
+    bottom = Math.min(h, bottom + radius);
+  }
+
+  const x0 = Math.max(0, left - radius), y0 = Math.max(0, top - radius);
+  const width = Math.min(w, right + radius) - x0;
+  const height = Math.min(h, bottom + radius) - y0;
+  if (width * height >= field.length * 0.75) {
+    for (let i = 0; i < field.length; i++) field[i] = land[samples[i]];
+    blurField(field, w, h, sigma);
+  } else {
+    const patch = new Float32Array(width * height);
+    for (let y = 0; y < height; y++) {
+      const start = (y0 + y) * w + x0;
+      for (let x = 0; x < width; x++) patch[y * width + x] = land[samples[start + x]];
+    }
+    blurField(patch, width, height, sigma);
+    for (let y = top; y < bottom; y++) {
+      const start = (y - y0) * width + left - x0;
+      field.set(patch.subarray(start, start + right - left), y * w + left);
+    }
+  }
+  if (!edgeSum) return;
+  // Prefix counts above the first affected row remain valid. Propagate all
+  // the way to the bottom because later chunks query cumulative counts.
+  const stride = w + 1;
+  for (let y = top; y < h; y++) {
+    // Columns before left cannot change. Recover this row's running count from their prefix.
+    let row = edgeSum[(y + 1) * stride + left] - edgeSum[y * stride + left];
+    for (let x = left; x < w; x++) {
+      const a = field[y * w + x];
+      row += a > 0.002 && a < 0.998 ? 1 : 0;
+      edgeSum[(y + 1) * stride + x + 1] = edgeSum[y * stride + x + 1] + row;
+    }
   }
 }
 

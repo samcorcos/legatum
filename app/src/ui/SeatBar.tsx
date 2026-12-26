@@ -19,15 +19,14 @@ import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, u
 import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
-import { teamName } from '../diplomacy';
+import { teamName, withLocalDiplomacy } from '../diplomacy';
 import { describeOrder, removeOrderAt } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 import { CrestMedallion, PanelHead } from '../brand/ornaments';
 import { CityList } from './CityList';
 import { AirWatch } from './AirWatch';
-import { OpenSeatButton } from './OpenSeatButton';
-import { RemoveSeatButton } from './RemoveSeatButton';
+import { OpenSeatButton, RemoveSeatButton } from './HostSeatButtons';
 import { BUILDING_NAME, itemName } from '../data';
 import { empireIfMet } from '../empires';
 import { withThe } from '../resources';
@@ -42,6 +41,7 @@ import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
 import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
+import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { useCityAlarms } from './useCityAlarms';
 
@@ -69,7 +69,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const err = errors.find((e) => e.index === i);
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
-        <span><Amounts text={description} /></span>
+        <span><OrderText order={o} view={view} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => removeOrderAt(ord, i))} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
@@ -291,7 +291,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
         </button>
         <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={view}
+          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
             busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
         </div>
       </div>}

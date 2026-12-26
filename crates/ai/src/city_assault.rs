@@ -23,9 +23,6 @@ impl Planner<'_> {
         only: Option<Hex>,
         any_campaign: bool,
     ) {
-        if self.takes_no_cities() {
-            return;
-        }
         let mut targets: Vec<_> = self
             .targets(false)
             .into_iter()
@@ -99,7 +96,7 @@ impl Planner<'_> {
                 .into_iter()
                 .filter(|u| u.pos.distance(target.pos) <= STRIKE_RADIUS + 1)
                 .filter(|u| self.ctx.reachable(u.pos, target.pos))
-                .filter(|u| self.rushing() || !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
                 .collect();
             // The Keshig is the melee wing here, as the Horseman it replaces: it can take the city.
             near.sort_by_key(|u| {
@@ -317,9 +314,8 @@ impl Planner<'_> {
             .units
             .retain(|u| u.owner != projected.me || ids.contains(&u.id));
         // Walls halve every attack from a unit without Siege: the units that have it fight as if the
-        // city had none (gene `siege_for_walls`).
+        // city had none.
         if self.hard_defense()
-            && self.decisions.siege_for_walls > 0
             && let Some(city) = self
                 .ctx
                 .enemy_cities

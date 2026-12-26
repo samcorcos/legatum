@@ -26,6 +26,7 @@ original game writing, and brand asset created for Legatum, wherever it sits:
 - app/public/terrain/   terrain sprites and painted tiles (except the fonts in
                         app/public/terrain/fonts, below)
 - app/public/wonders/   natural-wonder sprites
+- assets/tabletop/      the 3D map's solid models
 - app/public/favicon*, icon-*.png, apple-touch-icon*.png, og.jpg  app icons and branding
 - Cinematics & video    faction intros, unit intros, wonder films, raid films and teasers
                         (in docs/media/ and Legatum's hosted R2 media bucket)
@@ -50,6 +51,8 @@ What this does not cover
   (CC0 1.0, CC BY 3.0, CC BY 4.0, CC BY-SA 3.0, and GPL 2.0 or later). See
   app/public/audio/CREDITS.md, app/public/audio/licenses/ and
   THIRD_PARTY_NOTICES.md.
+- The walk of the 3D map's foot soldiers: one CC0 1.0 movement by Quaternius,
+  carried over to Legatum's own figures. See THIRD_PARTY_NOTICES.md.
 - Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
   from npm through `@fontsource`. The .woff faces in
   app/public/terrain/fonts, for the native map and the iPhone app's own text,
@@ -63,7 +66,8 @@ All of the painted art and cinematics are AI-generated, then selected, edited,
 cropped, resized and composed for Legatum. Most painted art comes from OpenAI
 and Google image models from prompts stored beside the files (`*.prompt.txt`
 or `PROMPTS.md`); icons, heraldry glyphs and seals are drawn as SVG by scripts
-in this repository. `app/src/assets/PROVENANCE.md` lists, for each class of
+in this repository. The 3D map's models are built by script, most of them after
+that art. `app/src/assets/PROVENANCE.md` lists, for each class of
 asset, how it was made and where its prompts live.
 
 Because purely machine-generated outputs may not attract copyright in some

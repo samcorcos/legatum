@@ -535,10 +535,8 @@ fn rome_founds_at_once_with_a_spare_veteran_on_a_safe_site() {
 fn rome_planner(view: &PlayerView) -> Planner<'_> {
     let mut p = planner(view);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.roman_founders = 1;
     p.decisions.roman_hunt_radius = 8;
     p.decisions.roman_soldier_route = 1;
-    p.decisions.roman_veteran_retreat = 1;
     p.decisions.roman_promotion_value = 100;
     p
 }
@@ -597,19 +595,20 @@ fn rome_pulls_a_wounded_veteran_out_of_reach_to_heal() {
         matches!(o, Order::MoveUnit { unit, to } if *unit == UnitId(1) && to.distance(Hex::new(13, 8)) > 1)
     });
     assert!(moved, "{:?}", p.orders);
+    // Out of the enemy's reach it stays where it is and rests.
+    view.units.retain(|u| u.owner != ENEMY);
     let mut p = rome_planner(&view);
-    p.decisions.roman_veteran_retreat = 0;
     p.plan_settlers();
     assert!(
         !p.orders
             .iter()
-            .any(|o| format!("{o:?}").contains("UnitId(1)")),
+            .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == UnitId(1))),
         "{:?}",
         p.orders
     );
 }
 
-/// Gene `roman_finish_siege` (owner's game, Laurion T32-34): three Roman units promoted by
+/// Owner's game, Laurion T32-34: three Roman units promoted by
 /// their city attacks and, now wounded veterans beside a nearly fallen city, the veteran
 /// retreat walked all three home. While the capture forecast holds, the siege keeps them.
 #[test]
@@ -632,10 +631,9 @@ fn rome_finishes_a_siege_its_first_promotions_were_earned_in() {
     }
     let city = view.cities.iter_mut().find(|c| c.pos == target).unwrap();
     city.hp = 10;
-    let siege = |view: &PlayerView, finish: i32| {
+    let siege = |view: &PlayerView| {
         let mut p = rome_planner(view);
-        p.decisions.roman_finish_siege = finish;
-        // `rome_found_now` has its own wounded-veteran rule; off, to test this gene alone.
+        // `rome_found_now` has its own wounded-veteran rule; off, to test the siege's own hold.
         p.decisions.rome_found_now = 0;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: legatum_core::CityId(9),
@@ -657,21 +655,15 @@ fn rome_finishes_a_siege_its_first_promotions_were_earned_in() {
         (p.roman_live_siege().is_some(), left)
     };
     assert_eq!(
-        siege(&view, 1),
+        siege(&view),
         (true, 0),
         "the capture forecast holds; nobody leaves"
     );
     view.cities.iter_mut().find(|c| c.pos == target).unwrap().hp = 0;
     assert_eq!(
-        siege(&view, 1),
+        siege(&view),
         (true, 0),
         "shot down to 0 HP, it falls to the next melee step"
-    );
-    let (live, left) = siege(&view, 0);
-    assert!(!live);
-    assert!(
-        left > 0,
-        "the control arm pulls the veterans out of the siege"
     );
 }
 

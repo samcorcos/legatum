@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { PlayerView } from '../src/types';
 import { setMapSeed } from './mapSeed';
@@ -64,11 +65,7 @@ const uncovered = (page: Page, testid: string) => page.evaluate((testid) => {
 }, testid);
 
 async function openLate(page: Page, name = 'p892-race-panel-t203', turn = '203') {
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save(name));
+  await seedSave(page, save(name));
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

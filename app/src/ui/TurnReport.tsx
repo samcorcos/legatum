@@ -3,7 +3,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
-import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
+import { isGodView, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
   CATEGORY_LABEL, contextFromViews, filterLines, groupLines, keepTurns, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
@@ -44,7 +44,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const requested = useGame((s) => s.reportOpen);
   const open = !useReportHeldBack() && requested;
   const seat = useGame((s) => s.seat);
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   const touch = useCoarsePointer();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
@@ -67,7 +67,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   );
 }
 
-/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
+/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css). */
 const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
 const matches = (query: string) => !!globalThis.matchMedia?.(query).matches;
 const reportTakesColumn = () => matches(COLUMN_QUERY);
@@ -77,7 +77,6 @@ const useWindowIs = (query: string) => useSyncExternalStore(useCallback((changed
   media?.addEventListener?.('change', changed);
   return () => media?.removeEventListener?.('change', changed);
 }, [query]), () => matches(query), () => false);
-export const useReportTakesColumn = () => useWindowIs(COLUMN_QUERY);
 /** Up to this height a story card leaves the report under it a heading and no whole line to read (#2535). */
 const SHORT_QUERY = '(max-height: 800px)';
 /**
@@ -98,7 +97,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const history = useGame((s) => s.reportHistory);
   const reportFocus = useGame((s) => s.reportFocus);
   const requested = useGame((s) => s.reportOpen);
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   // An observer and an eliminated player have no This Turn panel to name.
   const observing = useGame(isReadOnlyObserver);
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.

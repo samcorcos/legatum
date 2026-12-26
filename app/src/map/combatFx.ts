@@ -18,6 +18,7 @@
 //   - Keep the loop alive only while something plays (`fxLive`), so an idle map draws nothing extra.
 //   - Atlas effects in combatFxDraw.ts: `cloud` (painted washes for dust, smoke and soot), `rays` (woodcut
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
+//     The 3D table plays the same plan with solid marks of its own (combatFxTable.ts).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
@@ -125,6 +126,9 @@ export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: number;
 export interface FxStep { t0: number; t1: number; path: Pt[]; from: Pt; to: Pt }
 
 export interface CombatPlan {
+  /** Whose events and view it was built from. The 3D map casts nobody without both. */
+  seat?: number;
+  turn?: number;
   /** When the movement rounds start (the ranged phase is over). */
   volley: number;
   stepMs: number;
@@ -496,7 +500,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
   const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
-  return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  return { seat: after.me, turn: after.turn, volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
 // The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight
@@ -515,6 +519,8 @@ export const BEAT_FLOOR_MS = 600;
 export const BEAT_LEAD_MS = 400;
 /** The camera glides to a fight only when it lies outside this central share of the map; its top edge is measured over the map below the fight strip. A fight inside it that a panel covers also brings the camera (`queueCamera.ts`). */
 export const QUEUE_SAFE_FRAME = 0.6;
+/** The least a damage figure shows once its blow has landed, when the next fight takes the stage (ms). */
+export const CUE_MIN_MS = 900;
 /** The whole queue's length when beats must shorten to fit (ms); past the floor it runs longer rather than drop a fight. */
 export const QUEUE_BUDGET_MS = 8000;
 
@@ -556,11 +562,20 @@ function decisiveMs(p: CombatPlan): number {
     ...p.captures.map((c) => c.t + CAPTURE_MS / 2), ...p.loots.map((l) => l.t + LOOT_MS / 2), ...p.intercepts.map((x) => x.tOut + 400));
 }
 
-/** Each beat's hold: its lead, then its fight clamped to [floor, max], the fights shortened to fit the budget but never below the floor. */
-export function beatGaps(natural: number[]): number[] {
-  const fights = natural.map((n) => Math.min(BEAT_MAX_MS, Math.max(BEAT_FLOOR_MS, n)));
-  const sum = fights.reduce((a, b) => a + b, 0), room = QUEUE_BUDGET_MS - BEAT_LEAD_MS * fights.length;
-  return fights.map((f) => BEAT_LEAD_MS + (sum <= room ? f : Math.max(BEAT_FLOOR_MS, f * room / sum)));
+/** When a fight's last damage figure has had its least time on show (`CUE_MIN_MS`). */
+const figuresMs = (p: CombatPlan) => Math.max(0, ...p.cueDelay.values()) + CUE_MIN_MS;
+
+/**
+ * Each beat's hold: its lead, then its fight clamped to [floor, max], the fights shortened to fit the budget but never
+ * below the floor. What the budget has left lets a fight stay until its last figure has been `seen`, before the camera leaves.
+ */
+export function beatGaps(natural: number[], seen: number[] = natural): number[] {
+  const clamp = (n: number) => Math.min(BEAT_MAX_MS, Math.max(BEAT_FLOOR_MS, n)), total = (list: number[]) => list.reduce((a, b) => a + b, 0);
+  const fights = natural.map(clamp), waits = seen.map((s, i) => Math.max(0, clamp(s) - fights[i]));
+  const sum = total(fights), room = QUEUE_BUDGET_MS - BEAT_LEAD_MS * fights.length;
+  if (sum > room) return fights.map((f) => BEAT_LEAD_MS + Math.max(BEAT_FLOOR_MS, f * room / sum));
+  const k = Math.min(1, (room - sum) / Math.max(1, total(waits)));
+  return fights.map((f, i) => BEAT_LEAD_MS + f + waits[i] * k);
 }
 
 interface Engagement { members: Set<number>; units: Set<number>; hexes: Set<string>; at: Hex; mine: boolean; loss: boolean; first: number }
@@ -643,7 +658,7 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
   for (const steps of background.moves.values()) for (const s of steps) end = Math.max(end, s.t1);
   const start = end;
   const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, plan: planFor(part, before, after) }; });
-  const gaps = beatGaps(plans.map((p) => decisiveMs(p.plan)));
+  const gaps = beatGaps(plans.map((p) => decisiveMs(p.plan)), plans.map((p) => figuresMs(p.plan)));
   let t = start;
   const beats: FxBeat[] = plans.map(({ g, part, plan }, k) => {
     const beat: FxBeat = { start: t, lead: BEAT_LEAD_MS, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], loss: g.loss, events: part, plan };
@@ -653,7 +668,8 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
   return withQueue(background, beats, { start, end: queueEnd(beats) });
 }
 
-const queueEnd = (beats: FxBeat[]) => Math.max(0, ...beats.map((b) => b.start + b.lead + Math.max(BEAT_FLOOR_MS, Math.min(BEAT_MAX_MS, decisiveMs(b.plan)))));
+/** When the last beat has played and its last figure has been seen: then the turn's cards may cover the map. */
+const queueEnd = (beats: FxBeat[]) => Math.max(0, ...beats.map((b) => b.start + b.lead + Math.max(BEAT_FLOOR_MS, Math.min(BEAT_MAX_MS, Math.max(decisiveMs(b.plan), figuresMs(b.plan))))));
 
 /** The background with each beat's plan shifted to its start, as one plan on one clock. */
 function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | 'background'>): CombatPlan {

@@ -47,7 +47,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
   - watching an online game once your empire is out of it (`NativeOnlineWatch.swift`, `RemoteTurn::watch_status` in `crates/native/src/online.rs`): leave, the turn and the leaders on top; at the foot who the turn waits for, Seen by once the whole team is out (the whole map or one empire's view, from the host), and Next turn with Play or Pause when every human has fallen and this phone is the first connected seat. Ready goes by itself otherwise, and for every seat after One more turn past a victory;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
-    after a game starts, after each turn, when the app goes to the background and on Back to title (this
+    after a game starts, after each turn, when Settings opens during a game, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
@@ -75,7 +75,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
     city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
     ("Strike Surat" beside a quiet Wait). Aim on the map rings the aiming aircraft's strike range; every queued strike,
-    recon or rebase draws a line from its base. Not yet: Sleep and Heal, disbanding, renaming, promotions;
+    recon or rebase draws a line from its base. Its page also offers a waiting promotion, the name of a level 3 veteran and Disband. Not yet: Sleep and Heal;
   - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city gets
     Start campaign (or Join) in its tray; each running campaign rings its target city, and a tap there selects its
     first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
@@ -148,7 +148,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
     sheet; in an online game only the host's Save to file) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged or has older rules
-    is refused in the web's words, and one with other human players opens Multiplayer to host it). Fields of a web save the phone does not use ride through
+    is refused in the web's words, one with other human players opens Multiplayer to host it, and a watched AI vs AI game's file is refused with a line that sends the player to the website). Fields of a web save the phone does not use ride through
     its saves unchanged;
   - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
@@ -224,7 +224,7 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
 Needs Xcode and Node (the version in `.nvmrc`, 22.12 or later).
 
 ```sh
-scripts/build-web.sh                 # from the repository root: builds app/dist
+LEGATUM_WEB_MAP=0 scripts/build-web.sh   # from the repository root: builds app/dist, never with the 3D map
 node tools/release/bundle-films.mjs app/dist   # packs the cinematics (about 270 MB), so the app plays offline
 tools/release/ios-engine.sh          # builds the native engine (needs Rust from rust-toolchain.toml)
 cd mobile && npm ci && node scripts/add-licenses.mjs && npx cap sync ios

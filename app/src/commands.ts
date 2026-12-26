@@ -497,8 +497,7 @@ export function siegeSelected() {
   issue({ type: 'UpgradeSiege', unit: u.id }, false);
 }
 
-/** Choose a binary A/B veteran specialization for the selected unit (core `Order::PromoteUnit`). */
-/** Queue a free-action veteran specialization for a specific own unit without touching its normal order. */
+/** Queue a free-action veteran specialization for a specific own unit without touching its normal order (core `Order::PromoteUnit`). */
 export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
   const s = st();
   const v = seatView();
@@ -510,11 +509,10 @@ export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
   return true;
 }
 
-/** Choose a binary A/B veteran specialization for the selected ground combat unit (free action). */
-export function promoteSelected(perk: VeteranPerk) {
-  const u = selectedOwnUnit();
-  if (!u?.promotion_choices?.includes(perk)) return;
-  promoteUnit(u.id, perk);
+/** Let go of a garrison held in a captured city once its promotion is chosen or put off: it was selected only for that. */
+export function releaseHeldUnit(): void {
+  const s = st(), sel = s.selection, v = seatView();
+  if (sel?.kind === 'unit' && v?.units.some((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null)) s.select(null);
 }
 
 /** Queue a free-action veteran rename for a specific own level 3+ combat unit or aircraft. */

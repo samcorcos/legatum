@@ -12,9 +12,10 @@ import { FreeTechPicker, FreeTechsPrompt } from './FreeTechs';
 import { GoalActionDialog, GoalActionRow, useGoalActionKey } from './GoalActions';
 import { SidebarFactionGoal } from './FactionGoalProgress';
 import { pendingDecisions } from '../turnFlow';
-import { goalDecisionText, readyGoalAction, seenGoalsAfterTurn } from '../goalDecision';
+import { coloniaFounder, goalDecisionText, readyGoalAction, seenGoalsAfterTurn } from '../goalDecision';
+import { coloniaSiteKnown } from '../settlement';
 import { unitCardLeads } from './turnLead';
-import type { PlayerView } from '../types';
+import type { Faction, PlayerView } from '../types';
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
@@ -88,6 +89,32 @@ it('Share the Learning waits in the sidebar until its VP would reach the victory
   // Its 2 VP reach the target: now it is offered.
   expect(readyGoalAction(nearVictory(view, 2), [], {})).toMatchObject({ kind: 'Broadcast', vp: 2 });
   expect(readyGoalAction(nearVictory(view, 2), [], seenGoalsAfterTurn([nearVictory(view, 10)], {}))).not.toBeNull();
+});
+
+it('Rome: a Colonia veteran is offered only at full health, a healthy one before a wounded one', () => {
+  seat(swarmState());
+  const base = useGame.getState().views![0], unit = base.units.find((u) => u.owner === base.me)!;
+  const rome = (hp: number[]): PlayerView => ({
+    ...base, units: hp.map((h, i) => ({ ...unit, id: 900 + i, hp: h })),
+    actions: { ...base.actions, swarm: undefined, colonia: { level: 3, best: 3, founders: hp.map((_, i) => 900 + i) } } as PlayerView['actions'],
+  });
+  expect(readyGoalAction(rome([100]), [], {})?.kind).toBe('Colonia');
+  expect(readyGoalAction(rome([60]), [], {})).toBeNull();
+  // Not marked as seen while he heals, so the offer still comes.
+  expect(seenGoalsAfterTurn([rome([60])], {})).toEqual({});
+  expect(readyGoalAction(rome([60, 100]), [], {})?.kind).toBe('Colonia');
+  expect(coloniaFounder(rome([60, 100]), [])).toBe(901);
+  expect(coloniaFounder(rome([60]), [])).toBe(900);
+  // The sidebar says why he waits, and that he is ready once healed.
+  const row = (hp: number) => {
+    const v = rome([hp]);
+    render(<SidebarFactionGoal view={{ ...v, players: v.players.map((p) => p.id === v.me ? { ...p, faction: 'Rome' as const } : p) }} />);
+    return host.querySelector('[data-testid="colonia-compact"]')?.textContent;
+  };
+  expect(row(60)).toMatch(/: your level 3 melee veteran must heal to full health first$/);
+  expect(row(100)).toMatch(/: a level 3 melee veteran is ready$/);
+  // No healthy founder: the map is not blamed, so nothing says that no site is known.
+  expect(coloniaSiteKnown(rome([60]))).toBeNull();
 });
 
 it('a ready goal is one decision: the title is the action, the line is what it scores, and it never repeats itself', () => {
@@ -499,4 +526,29 @@ it('Russia opens the Scorched Earth confirm dialog, explains improvement and sup
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Action', action: { action: 'ScorchedEarth' } }]);
   expect(useGame.getState().goalDialog).toBeNull();
   expect(host.querySelector('[data-goal-action="ScorchedEarth"]')!.textContent).toContain('Ordered');
+});
+
+it('the race panel counts a goal of several steps and never shows 0/1 for a goal of one (#2428)', () => {
+  seat(swarmState());
+  const v = useGame.getState().views![0];
+  const meta = (target: number) => {
+    const view = { ...v, actions: undefined, players: v.players.map((p) => p.id === v.me ? { ...p, faction: 'Mongols' as const } : p), faction_goal: { ...v.faction_goal!, value: 0, target, done: false } };
+    render(<SidebarFactionGoal view={view} />);
+    return host.querySelector('.goal-chip-meta')!.textContent;
+  };
+  expect(meta(1)).toBe('+2 VP');
+  expect(meta(4)).toBe('0/4 · +2 VP');
+});
+
+it('the race panel says a held goal is held, never scored: it can still be lost (#2428)', () => {
+  seat(swarmState());
+  const v = useGame.getState().views![0];
+  const meta = (faction: Faction) => {
+    const view = { ...v, actions: undefined, players: v.players.map((p) => p.id === v.me ? { ...p, faction } : p), faction_goal: { ...v.faction_goal!, value: 1, target: 1, done: true, live: false } };
+    render(<SidebarFactionGoal view={view} />);
+    return host.querySelector('.goal-chip-meta')!.textContent;
+  };
+  expect(meta('Mongols')).toBe('Held · +2 VP');
+  expect(meta('India')).toBe('Held · +2 VP');
+  expect(meta('Germany')).toBe('Scored · +2 VP');
 });

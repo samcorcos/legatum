@@ -1768,8 +1768,8 @@ interface GarrisonForecast {
 }
 
 /**
- * A city's automatic shot in the ranged phase, at a 100% roll (it rolls 80-120%). Each city fires
- * once per turn at the visible hostile military unit within two tiles with the lowest HP.
+ * A city's automatic shot in the ranged phase. Each city fires once per turn at the visible
+ * hostile military unit within two tiles with the lowest HP.
  */
 export interface CityStrikeForecast {
   city: CityId;

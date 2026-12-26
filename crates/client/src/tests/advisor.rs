@@ -14,7 +14,7 @@ use legatum_core::*;
 /// Past the turn report and how-to-win lessons.
 fn schooled() -> AdvisorMemory {
     AdvisorMemory {
-        seen: vec!["report".into(), "howToWin".into()],
+        seen: vec!["report".into(), "howToWin".into(), "promotion".into()],
         ..Default::default()
     }
 }
@@ -222,6 +222,60 @@ fn a_planned_wonder_is_not_taught_while_another_city_has_one() {
         queue: vec![wonder(hex(3, 4))],
     }];
     assert_eq!(title(&queued), "Choose a build in City 2");
+}
+
+/// A wonder's progress stays with its tile. The plan can pick another tile, but the advisor names the one with progress.
+#[test]
+fn a_planned_wonder_is_taught_on_the_tile_that_holds_its_progress() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(4, 4));
+    let me = PlayerId(0);
+    s.player_mut(me).techs.insert(TechId::Masonry);
+    for h in hex(4, 4).within(1) {
+        let t = s.map.get_mut(h).unwrap();
+        t.owner = Some(me);
+        t.city = Some(c);
+    }
+    let sites: Vec<_> = view_of(s.clone(), 0).cities[0]
+        .detail
+        .as_ref()
+        .unwrap()
+        .options
+        .iter()
+        .filter(|o| matches!(o.item, ProductionItem::Wonder { building, .. } if building == BuildingKind::MaribDam))
+        .map(|o| o.item)
+        .collect();
+    let (planned, held) = (sites[0], sites[1]);
+    let plan = [Order::SetProduction {
+        city: c,
+        item: planned,
+    }];
+    let named = |s: &GameState| {
+        let card = ask(
+            &view_of(s.clone(), 0),
+            &[],
+            Some(&plan),
+            Screen {
+                production_picker: Some(c),
+                ..Screen::default()
+            },
+            &schooled(),
+        )
+        .unwrap();
+        ring(&card, 1).cloned()
+    };
+    let build = |item: ProductionItem| {
+        Some(AdvisorTarget::Control {
+            name: Control::Build,
+            value: Some(serde_json::to_value(item).unwrap()),
+        })
+    };
+    assert_eq!(named(&s), build(planned));
+    let own = s.cities.get_mut(&c).unwrap();
+    own.producing = Some(held);
+    own.production_stored = 40;
+    own.switch_production(None);
+    assert_eq!(named(&s), build(held));
 }
 
 #[test]
@@ -1116,4 +1170,33 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
         !words.contains("gold") && !words.contains("gilt"),
         "{words}"
     );
+}
+
+/// The promotion lesson shows while the turn button asks for a promotion, until it is learned; the tray of the unit in
+/// hand is the choice.
+#[test]
+fn a_promotion_is_taught_once_at_the_turn_button() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(3, 3));
+    let spear = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+    s.units.get_mut(&spear).unwrap().xp = 20;
+    s.turn = 3;
+    let view = view_of(s, 0);
+    let mut memory = AdvisorMemory::default();
+    memory.mark_seen("report");
+    memory.mark_seen("howToWin");
+    let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
+    assert_eq!(card.id, "promotion");
+    assert_eq!(card.steps[0].instruction, "Tap Promote Spearman.");
+    assert_eq!(control_of(&card, 0), Some(Control::Turn));
+    assert_eq!(card.current, 0);
+    let in_hand = Screen {
+        selected_unit: Some(spear),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], None, in_hand, &memory);
+    assert!(card.is_none_or(|card| card.id != "promotion"));
+    memory.mark_seen("promotion");
+    let card = ask(&view, &[], None, Screen::default(), &memory);
+    assert!(card.is_none_or(|card| card.id != "promotion"));
 }

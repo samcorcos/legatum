@@ -5,10 +5,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
+import { tableStandIn } from './tableStandIn';
+import { Board } from './view';
 import { tileOnScreen } from './screenPos';
 import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, pixelToHex, tileIndex } from '../hex';
 import { useGame } from '../store';
+import { getPerfSummary } from '../perfTelemetry';
+import { useMapDisplay } from '../platform/mapDisplay';
+import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
@@ -19,10 +24,17 @@ import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
+// Settings offers 3D only in a build that asks for it (LEGATUM_WEB_MAP=1), in a browser with a GPU.
+vi.hoisted(() => {
+  vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1');
+  Object.defineProperty(navigator, 'gpu', { value: {} });
+});
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 // Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
 const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+
+const gpuBoard = () => { const { width, height } = useGame.getState().views![0]; return new Board(tableStandIn(width, height, 0)); };
 
 let root: Root;
 let map: HTMLCanvasElement;
@@ -45,6 +57,9 @@ beforeEach(async () => {
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
+  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
   frameId = 0;
@@ -53,7 +68,7 @@ beforeEach(async () => {
   preference = Object.assign(new EventTarget(), { matches: false }) as MediaQueryList;
   vi.spyOn(window, 'matchMedia').mockReturnValue(preference);
   // A frame for the hover alone clips the map canvas before it draws (the draw itself is mocked): give that canvas a context to clip.
-  const clip = { save() {}, restore() {}, setTransform() {}, resetTransform() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {} } as unknown as CanvasRenderingContext2D;
+  const clip = { save() {}, restore() {}, setTransform() {}, resetTransform() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {}, fillRect() {} } as unknown as CanvasRenderingContext2D;
   // Cast: three's types add a WebGPU overload of getContext that a 2D mock cannot match.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) { return this.classList.contains('map-canvas') ? clip : null; } as never);
   const client = new FixtureClient();
@@ -83,7 +98,7 @@ function mapMode(detail: '2d' | '3d') {
 }
 
 it('presents only ready frames and returns to the same game on device loss', async () => {
-  const gpu = { draw: vi.fn().mockReturnValueOnce(false).mockReturnValue(true), dispose: vi.fn() };
+  const gpu = { board: gpuBoard(), draw: vi.fn().mockReturnValueOnce(false).mockReturnValue(true), complete: vi.fn(() => true), dispose: vi.fn() };
   const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
   const before = useGame.getState();
   expect(open).not.toHaveBeenCalled();
@@ -93,27 +108,161 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(map.dataset.mapMode).toBe('2d');
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
+  expect(getPerfSummary().env.renderer).toBe('3d');
   expect(gpu.draw.mock.lastCall![0]).toBe(vi.mocked(draw).mock.lastCall![1]);
   expect(document.querySelector('[data-map-surface]')).toBe(open.mock.calls[0][0]);
-  open.mock.calls[0][1]();
+  act(() => { open.mock.calls[0][1]('lost'); });
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: 'running' });
+  expect(getPerfSummary().env.renderer).toBe('2d');
   frame(performance.now());
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
   expect(document.querySelector('[data-map-surface]')).toBeNull();
   expect(map.dataset.mapMode).toBe('2d');
-  expect(vi.mocked(draw).mock.lastCall![2]).toBe(false);
+  expect(vi.mocked(draw).mock.lastCall![1].cam.table).toBeUndefined();
   expect(useGame.getState().client).toBe(before.client);
   expect(useGame.getState().selection).toEqual(before.selection);
   expect(useGame.getState().orders).toEqual(before.orders);
   open.mockResolvedValueOnce(gpu);
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: true, failed: undefined });
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
 });
 
+it.each([[false, 1], [true, 0]])('on a phone (%s) a saved choice of 3D opens it %i times', async (shell, times) => {
+  const open = vi.mocked(createMapSurface).mockResolvedValue({ board: gpuBoard(), draw: vi.fn().mockReturnValue(true), complete: vi.fn(() => true), dispose: vi.fn() });
+  useMapDisplay.setState({ enabled: true });
+  act(() => root.render(createElement(MapCanvas, { key: 'fresh', shell })));
+  await act(() => vi.dynamicImportSettled());
+  expect(open).toHaveBeenCalledTimes(times);
+});
+
+describe('starting the 3D map', () => {
+  const gpu = { draw: vi.fn(() => true), complete: vi.fn(() => true), dispose: vi.fn() };
+  const show = (hidden: boolean) => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const saved = () => localStorage.getItem('legatum.map-view.v1');
+  const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  /** 3D is asked for, and its renderer is ready or fails when the test says so. */
+  async function start() {
+    gpu.draw.mockReset().mockReturnValue(true);
+    vi.useFakeTimers();
+    localStorage.setItem('legatum.map-view.v1', '3d');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let ready!: () => Promise<void>, fail!: (error: Error) => Promise<void>;
+    vi.mocked(createMapSurface).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      ready = async () => { resolve({ board: gpuBoard(), ...gpu }); await pass(0); frame(performance.now()); };
+      fail = async (error) => { reject(error); await pass(0); };
+    }));
+    mapMode('3d');
+    await vi.dynamicImportSettled();
+    expect(createMapSurface).toHaveBeenCalledOnce();
+    expect(map.dataset.mapStatus).toBe('loading');
+    return { warn, ready, fail };
+  }
+
+  it('shows 3D however slowly it starts, up to a minute', async () => {
+    const { warn, ready } = await start();
+    await pass(59);
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    await pass(120);
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('says so on the map until the first whole picture is up, and stops saying it when 3D fails', async () => {
+    const sign = () => document.querySelector('.map-starting:not(.map-stopped)')?.textContent;
+    const { ready } = await start();
+    expect(sign()).toBe('Starting the 3D map');
+    gpu.complete.mockReturnValue(false);
+    await ready();
+    await pass(5);
+    expect([map.dataset.mapStatus, sign()]).toEqual(['active', 'Starting the 3D map']);
+    gpu.complete.mockReturnValue(true);
+    await pass(0.2);
+    expect(sign()).toBeUndefined();
+    vi.mocked(createMapSurface).mockRejectedValueOnce(new Error('no device'));
+    act(() => mapMode('2d'));
+    act(() => mapMode('3d'));
+    expect(sign()).toBe('Starting the 3D map');
+    await pass(0);
+    expect([map.dataset.mapStatus, sign()]).toEqual(['failed', undefined]);
+  });
+
+  it('does not count the time the tab is hidden', async () => {
+    const { warn, ready } = await start();
+    await pass(10);
+    show(true);
+    await pass(600);
+    show(false);
+    await pass(49);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a visible minute, says why once, and starts again from Settings', async () => {
+    const { warn } = await start();
+    await pass(30);
+    show(true);
+    show(false);
+    await pass(29);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', 'No picture after 60 seconds');
+    expect(saved()).toBe('3d');
+    const settings = createRoot(document.body.appendChild(document.createElement('div')));
+    act(() => settings.render(createElement(DisplaySettings)));
+    const note = () => document.querySelector('[role="status"]:not(.map-starting)')?.textContent;
+    expect(note()).toBe("The 3D map couldn't start. Choose 3D to try again.");
+    vi.mocked(createMapSurface).mockResolvedValueOnce({ board: gpuBoard(), ...gpu });
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === '3D')!.click());
+    await vi.dynamicImportSettled();
+    await pass(0);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(note()).toBeUndefined();
+    act(() => { vi.mocked(createMapSurface).mock.lastCall![1]('lost'); });
+    expect(note()).toBe('The 3D map stopped. Choose 3D to try again.');
+    act(() => settings.unmount());
+  });
+
+  it('gives a map that stops showing its own minute', async () => {
+    const { ready } = await start();
+    await pass(50);
+    await ready();
+    gpu.draw.mockReturnValue(false);
+    (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+    await pass(0.1);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(59);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(useMapDisplay.getState().failed).toBe('running');
+  });
+
+  it.each(['start', 'draw'])('goes back to 2D at once when it cannot %s', async (when) => {
+    const { warn, ready, fail } = await start();
+    const error = new Error('bad shader');
+    if (when === 'start') await fail(error);
+    else { gpu.draw.mockImplementation(() => { throw error; }); await ready(); }
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', error);
+    expect(saved()).toBe('3d');
+  });
+});
+
 it('keeps both visible layers together until the GPU can draw the latest camera', async () => {
-  const gpu = { draw: vi.fn().mockReturnValue(true), dispose: vi.fn() };
+  const gpu = { board: gpuBoard(), draw: vi.fn().mockReturnValue(true), complete: vi.fn(() => true), dispose: vi.fn() };
   const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
@@ -141,7 +290,28 @@ it('keeps both visible layers together until the GPU can draw the latest camera'
   frame(performance.now());
   expect(tileOnScreen(unit.pos)!.x).not.toBe(shown.x);
   expect(draw).toHaveBeenCalledOnce();
-  expect(vi.mocked(draw).mock.lastCall![2]).toBe(true);
+  expect(vi.mocked(draw).mock.lastCall![1].cam.table).toBeDefined();
+  expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
+});
+
+it('never stands a new turn\'s marks over the last turn\'s board', async () => {
+  const gpu = { board: gpuBoard(), draw: vi.fn().mockReturnValue(true), complete: vi.fn(() => true), dispose: vi.fn() };
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  const old = vi.mocked(draw).mock.lastCall![1].view;
+  vi.mocked(draw).mockClear();
+  gpu.draw.mockReturnValue('defer');
+  const { views } = useGame.getState(), next = { ...views![0], turn: views![0].turn + 1 };
+  act(() => useGame.setState({ views: [next, ...views!.slice(1)] }));
+  for (let i = 1; i <= 8; i++) frame(performance.now() + i * 100);
+  // Smoke and pulses may go on meanwhile, over the turn that is still up.
+  for (const [, input] of vi.mocked(draw).mock.calls) expect(input.view).toBe(old);
+  vi.mocked(draw).mockClear();
+  gpu.draw.mockReturnValue(true);
+  frame(performance.now() + 900);
+  expect(vi.mocked(draw).mock.lastCall![1].view.turn).toBe(next.turn);
   expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
 });
 
@@ -163,7 +333,7 @@ it('evicts painted chunks before recording a fogged seat with the same player id
 });
 
 it('records the current ground behind the marks only during capture and after successful presentation', async () => {
-  const gpu = { draw: vi.fn().mockReturnValue(true), dispose: vi.fn() };
+  const gpu = { board: gpuBoard(), draw: vi.fn().mockReturnValue(true), complete: vi.fn(() => true), dispose: vi.fn() };
   const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
   const ctx = map.getContext('2d')!;
   const copy = vi.fn<(source: CanvasImageSource, x: number, y: number) => void>(() => {
@@ -196,7 +366,7 @@ it('records the current ground behind the marks only during capture and after su
 it('disposes a late surface without drawing it after opt-out', async () => {
   let resolve!: (gpu: MapSurface) => void;
   const open = vi.mocked(createMapSurface).mockReturnValueOnce(new Promise<MapSurface>((done) => { resolve = done; }));
-  const gpu = { draw: vi.fn(), dispose: vi.fn() };
+  const gpu = { board: gpuBoard(), draw: vi.fn(), complete: vi.fn(() => true), dispose: vi.fn() };
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   mapMode('2d');
@@ -687,7 +857,7 @@ it('clicking an occupation-locked garrison never enters unit selection and shows
   });
   tap(city.pos);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
-  expect(useGame.getState().error).toMatch(/ is holding .+ down: no orders until Peace with .+\.$/);
+  expect(useGame.getState().error).toMatch(/ is garrisoning .+: it cannot leave or shoot until Peace with .+\.$/);
 });
 
 it('desktop hover keeps the city selection affordance and right-click still orders a garrison move', () => {
@@ -1286,3 +1456,101 @@ it('pixel-mode trackpad two-finger wheel zoom updates camera synchronously witho
 });
 
 
+
+function zoomIn(deltaMode = 0) {
+  // happy-dom's WheelEvent does not pass client coordinates to MouseEvent.
+  const event = new WheelEvent('wheel', {deltaY:-2000, deltaMode, bubbles:true, cancelable:true});
+  Object.defineProperties(event, {clientX:{value:400}, clientY:{value:300}});
+  act(() => map.dispatchEvent(event));
+}
+
+it.each(['toggle','device loss','fallback'] as const)('keeps the last visible inspection centre through %s', async reason => {
+  const gpu = {board: gpuBoard(), draw:vi.fn().mockReturnValueOnce(false).mockReturnValue(true),complete:vi.fn(() => true),dispose:vi.fn()};
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  const before = useGame.getState();
+  zoomIn();
+  expect(camera().zoom).toBe(2.4);
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  zoomIn();
+  expect(camera().zoom).toBe(2.4);
+  frame(performance.now());
+  expect(map.dataset.mapMode).toBe('3d');
+  zoomIn();
+  frame(performance.now());
+  expect(camera().zoom).toBe(4.8);
+  expect(Number.isFinite(camera().x) && Number.isFinite(camera().y)).toBe(true);
+  expect(map.hasAttribute('data-inspection')).toBe(true);
+  const {table: _, ...shown} = camera();
+  gpu.draw.mockReturnValueOnce('defer');
+  camera().x += 30;
+  zoomIn();
+  frame(performance.now());
+  if (reason === 'device loss') act(() => open.mock.calls[0][1]('lost'));
+  else if (reason === 'toggle') mapMode('2d');
+  else gpu.draw.mockReturnValueOnce(false);
+  frame(performance.now());
+  expect(map.dataset.mapMode).toBe('2d');
+  expect(map.hasAttribute('data-inspection')).toBe(false);
+  expect(camera()).toEqual({...shown,zoom:2.4});
+  expect(vi.mocked(draw).mock.lastCall![1].cam.zoom).toBe(2.4);
+  expect(useGame.getState().selection).toEqual(before.selection);
+  expect(useGame.getState().orders).toEqual(before.orders);
+  expect(useGame.getState().client).toBe(before.client);
+});
+
+it('picks on the presented deep frame and cancels an inspection wheel ease on exit', async () => {
+  capture();
+  const gpu = {board: gpuBoard(), draw:vi.fn().mockReturnValue(true),complete:vi.fn(() => true),dispose:vi.fn()};
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  const unit = useGame.getState().views![0].units[0];
+  act(() => useGame.getState().select(null));
+  Object.assign(camera(),hexToPixel(unit.pos,HEX_SIZE));
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  zoomIn();
+  frame(performance.now());
+  expect(camera().zoom).toBe(4.8);
+  mouse('pointerdown',unit.pos);
+  mouse('pointerup',unit.pos);
+  expect(useGame.getState().selection).toEqual({kind:'unit',id:unit.id});
+  zoomIn(1);
+  mapMode('2d');
+  frame(performance.now()+200);
+  expect(camera().zoom).toBe(2.4);
+  expect(useGame.getState().orders).toEqual([[]]);
+});
+
+
+it('keeps the saved turn intact and never retargets an unfinished press across a zoom reset', async () => {
+  capture();
+  const gpu = {board: gpuBoard(), draw:vi.fn().mockReturnValue(true),complete:vi.fn(() => true),dispose:vi.fn()};
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  const {client,views} = useGame.getState();
+  const unit = views![0].units[0];
+  const original = Game.load(client!.save());
+  act(() => useGame.getState().select(null));
+  Object.assign(camera(),hexToPixel(unit.pos,HEX_SIZE));
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  zoomIn();
+  frame(performance.now());
+  const saved = Game.load(client!.save());
+  try {
+    expect(camera().zoom).toBe(4.8);
+    mouse('pointerdown',unit.pos);
+    mapMode('2d');
+    frame(performance.now());
+    mouse('pointerup',unit.pos);
+    expect(camera().zoom).toBe(2.4);
+    expect(useGame.getState().selection).toBeNull();
+    expect(saved.hash()).toBe(original.hash());
+    expect(saved.view(0)).toBe(original.view(0));
+  } finally {
+    saved.free();
+    original.free();
+  }
+});

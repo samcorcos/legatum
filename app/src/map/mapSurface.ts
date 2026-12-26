@@ -1,64 +1,418 @@
+import { cityRow, type CityRow } from './cityOrigin';
+import { tileIndex } from '../hex';
+import { neighborIndex } from './grid';
+import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrain';
+import { ShoreField } from './shoreField';
+import { improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
+import { TablePage, type PageHost } from './tablePage';
+import { Board, type TableRenderer } from './view';
 
 export interface MapSurface {
-  /** False requests the 2D fallback. 'defer' holds both layers for a tick. */
+  /** False once it is over. 'defer' holds both layers for a tick. */
   draw(input: RenderInput): boolean | 'defer';
+  /** Whether the screen has shown the land with all its solid pieces, once. */
+  complete(): boolean;
   dispose(): void;
+  /** The renderer's view, which `input.cam.table` must name. */
+  readonly board: Board;
 }
 
-// The internal test package is built separately by scripts/build-map-web.sh.
-// Keep it out of the normal module graph and never fetch it on 2D startup.
-interface WebMap {
-  update(filteredView: string): void;
-  draw(width: number, height: number, x: number, y: number, zoom: number, seconds: number): boolean;
+/** crates/map-web. Each packet is one seat's own view, and a new seat or map size clears them all. */
+interface WebMap extends TableRenderer, PageHost {
+  update(land: string): void;
+  update_shores(size: Uint32Array, place: Uint32Array, texels: Uint8Array): void;
+  update_cities(sites: string): void;
+  /** The tiles whose town stands solid. */
+  towns(): Uint32Array;
+  update_improvements(works: string): void;
+  update_sites(sites: string): void;
+  update_landmarks(landmarks: string): void;
+  /** The tiles whose built wonder stands solid. */
+  landmarks(): Uint32Array;
+  /** The tiles whose land work, camp or ruin stands solid. */
+  works(): Uint32Array;
+  /** The tiles whose natural wonder has ground of its own. */
+  wonders(): Uint32Array;
+  update_roads(edges: Uint8Array): void;
+  update_borders(sides: Uint8Array): void;
+  update_units(units: string): void;
+  pose_units(rows: Float32Array): Uint32Array;
+  install_ground(name: string, painting: HTMLCanvasElement): void;
+  packs_wanted(): string[];
+  /** The packs this seat will probably need next, by what it knows. */
+  packs_ahead(): string[];
+  install_pack(name: string, files: PackFiles): void;
+  /** Does a small part of the work a new map brings, and says whether all of it is done. */
+  get_ready(): boolean;
+  draw_view(width: number, height: number, seconds: number): boolean;
+  painting(): boolean;
+  gliding(): boolean;
   busy(): boolean;
+  /** The GPU still works on a frame. */
+  has_pending_frame(): boolean;
   free(): void;
 }
 interface RendererModule {
-  default(): Promise<unknown>;
-  open_map(canvas: HTMLCanvasElement, lost: () => void): Promise<WebMap>;
+  default(options: { module_or_path: Request }): Promise<unknown>;
+  open_map(canvas: HTMLCanvasElement, lost: (reason: string) => void): Promise<WebMap>;
+}
+type PackFiles = Record<string, Uint8Array | ImageBitmap>;
+/** Gives back the pictures of files the renderer never took: it closes its own. */
+const letGo = (files: Iterable<PackFiles[string]>) => { for (const file of files) if (!(file instanceof Uint8Array)) file.close(); };
+
+/** A painting the 2D map has already loaded, on a square canvas. */
+function square(img: HTMLImageElement, side: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  canvas.getContext('2d')!.drawImage(img, 0, 0, side, side);
+  return canvas;
 }
 
-export async function createMapSurface(canvas: HTMLCanvasElement, lost: () => void): Promise<MapSurface> {
-  if (!('gpu' in navigator)) throw new Error('WebGPU unavailable');
-  const url = new URL('./map-gpu/legatum_map.js', document.baseURI);
-  const renderer: RendererModule = await import(/* @vite-ignore */ url.href);
-  await renderer.default();
-  let disposed = false;
-  const map = await renderer.open_map(canvas, () => {
-    if (!disposed) lost();
+/** A tile's road links or river sides, from the engine's directions (east, then anticlockwise) to the map's edges (clockwise). */
+const edges = (sides: number) => [0, 1, 2, 3, 4, 5].reduce((bits, d) => sides >> d & 1 ? bits | 1 << (6 - d) % 6 : bits, 0);
+
+/** The sides of each hex along which the marks page draws a line for its owner (`drawBoldTerritory` in terrain.ts), so that no tree stands over it. */
+function borders({ view: { tiles, width, height }, moments }: RenderInput) {
+  // A claim still to be shown leaves its hex with the last owner, there and here.
+  const held = moments?.hold.owner, owner = (i: number) => held?.has(i) ? held.get(i)! : tiles[i]!.owner;
+  const line = (i: number, e: number) => {
+    const next = neighborIndex(i, e, width, height);
+    return !tiles[next]?.explored || owner(next) !== owner(i);
+  };
+  return Uint8Array.from(tiles, (t, i) => t.explored && owner(i) != null ? [0, 1, 2, 3, 4, 5].reduce((bits, e) => line(i, e) ? bits | 1 << e : bits, 0) : 0);
+}
+
+/** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
+const FORMAT = 4;
+
+// Matches legatum_render::board::packets::Sight. Only terrain and fog
+// cross this boundary. Unknown tiles have no fields to inspect or serialize.
+export function terrainRevision(view: RenderInput['view']): string {
+  const wonders: [number, string][] = [];
+  return JSON.stringify({
+    format: FORMAT,
+    seat: view.me,
+    size: [view.width, view.height],
+    tiles: view.tiles.map((t, i) => {
+      if (!t.explored) return null;
+      if (t.wonder) wonders.push([i, t.wonder]);
+      return [t.terrain, t.visible, edges(t.river ?? 0)];
+    }),
+    ...(wonders.length ? {wonders} : {}),
   });
+}
+
+/** The towns the seat knows, by tile. */
+function townRows(view: RenderInput['view']): CityRow[] {
+  const rows: CityRow[] = [];
+  for (const c of view.cities) {
+    const row = cityRow(view, c, tileIndex(c.pos, view.width, view.height));
+    if (row) rows.push(row);
+  }
+  return rows.sort((a, b) => a[0] - b[0]);
+}
+
+async function askFor(name: string, path: string, signal: AbortSignal, priority: RequestPriority = 'auto'): Promise<Response> {
+  const res = await fetch(new URL(`./map-gpu/board/${name}/${path}`, document.baseURI), { mode: 'same-origin', redirect: 'error', signal, priority });
+  if (!res.ok) throw new Error(`${name}/${path}: ${res.status}`);
+  return res;
+}
+const filesOf = (manifest: Uint8Array) => Object.keys((JSON.parse(new TextDecoder().decode(manifest)) as { sha256: Record<string, string> }).sha256);
+
+async function fetchPack(name: string, signal: AbortSignal): Promise<PackFiles> {
+  const file = async (path: string): Promise<PackFiles[string]> => {
+    const res = await askFor(name, path, signal);
+    // The browser unpacks a picture away from the page's own thread, and leaves its numbers as they are.
+    if (path.endsWith('.webp')) return createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  const manifest = await file('manifest.json'), paths = filesOf(manifest as Uint8Array), coming = paths.map(file);
+  try {
+    const files = await Promise.all(coming);
+    return Object.fromEntries([['manifest.json', manifest], ...paths.map((path, i) => [path, files[i]!] as const)]);
+  } catch (why) {
+    // One file is missing, so nobody will use the others, nor those still to come.
+    for (const one of coming) one.then((file) => letGo([file]), () => {});
+    throw why;
+  }
+}
+
+/** Has the browser hold a pack's files for later, one after another. */
+async function holdPack(name: string, signal: AbortSignal): Promise<void> {
+  const file = async (path: string) => new Uint8Array(await (await askFor(name, path, signal, 'low')).arrayBuffer());
+  for (const path of filesOf(await file('manifest.json'))) await file(path);
+}
+
+// scripts/build-map-web.sh --stage puts the renderer here in a build with 3D. Vite names both files by content, so an
+// open tab keeps loading the pair it was built with. Nothing is fetched until the player asks for 3D.
+const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/legatum_map.js')).at(0);
+const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
+
+/** The packs that change the shape of the land. The first picture waits this long for them, so that no ground moves under the player's eyes. */
+const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders']);
+const SHAPES_MS = 4000;
+/** How long a frame works on a new map before its first picture. The 2D map shows meanwhile, and stays smooth. */
+const READY_MS = 8;
+/** The same on a board that shows, from the moment the new view comes. */
+const TURN_MS = 14;
+/** A frame that has worked this long on a turn leaves the picture to the next one, so that neither comes late. */
+const APART_MS = 6;
+/** A GPU that finishes nothing for this long has stopped. A busy computer can take a few seconds over one frame. */
+const STALL_MS = 5000;
+/** How long to wait before asking again for a pack that did not come, each time it fails. After the last, only a page that comes back asks. */
+const AGAIN_MS = [2_000, 8_000, 30_000, 120_000];
+/** The map asks again every frame, so a longer gap means the page was hidden, asleep or busy. Count no more than this for one. */
+const GAP_MS = 500;
+
+/**
+ * The page's own callback, on a line that can be cut. The renderer's error listener outlives its map (wgpu never frees
+ * it), and through the callback it would keep the old canvas and its pictures for as long as the page is open.
+ */
+export function tether(lost: (reason: string) => void) {
+  let held: typeof lost | undefined = lost;
+  return { tell: (reason: string) => held?.(reason), cut: () => { held = undefined; } };
+}
+
+// wasm-bindgen shares an in-flight initialization. Let a retired request settle
+// before retrying with a new owner's signal. Device acquisition stays independent.
+let wasmQueue = Promise.resolve();
+
+export async function createMapSurface(
+  canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
+  { pack = fetchPack, hold = holdPack, redraw = () => {}, runtime = { load, wasm } }: {
+    pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
+    hold?: (name: string, owner: AbortSignal) => Promise<void>;
+    redraw?: () => void;
+    runtime?: { load?: () => Promise<RendererModule>; wasm?: string };
+  } = {},
+): Promise<MapSurface> {
+  owner.throwIfAborted();
+  if (!('gpu' in navigator)) throw new Error('WebGPU unavailable');
+  if (!runtime.load || !runtime.wasm) throw new Error('This build has no 3D map');
+  const url = new URL(runtime.wasm, document.baseURI);
+  const renderer = await runtime.load();
+  owner.throwIfAborted();
+  const init = wasmQueue.then(async () => {
+    owner.throwIfAborted();
+    // Pass a Request so the loader can still skip fetching an initialized module.
+    const binary = new Request(url, { mode: 'same-origin', redirect: 'error', signal: owner });
+    await renderer.default({ module_or_path: binary });
+  });
+  wasmQueue = init.catch(() => {});
+  await init;
+  owner.throwIfAborted();
+  let disposed = false;
+  const line = tether((reason) => { if (!disposed && !owner.aborted) lost(reason); });
+  // The canvas goes back to nothing at once, and does not wait for the browser to tidy up.
+  const release = () => { disposed = true; line.cut(); canvas.width = canvas.height = 0; };
+  const map = await renderer.open_map(canvas, line.tell);
+  // An outstanding device request cannot be canceled. Until the handle is
+  // returned, its release belongs here, even if the canvas has been retired.
+  if (owner.aborted) {
+    release();
+    map.free();
+    owner.throwIfAborted();
+  }
+  // The 2D map has nearly always loaded these by now. One that comes later joins on the redraw it asks for.
+  // Tundra waits until this seat knows some.
+  const grounds = new Map<GroundTextureKind, boolean>(); // true once laid
+  const needGround = (kind: GroundTextureKind) => { if (!grounds.has(kind)) grounds.set(kind, false); };
+  GROUND_KINDS.forEach(needGround);
+  const layGrounds = () => {
+    for (const [kind, laid] of grounds) {
+      if (laid) continue;
+      const image = openGround(kind);
+      if (!image) continue;
+      const canvas = square(image, 1024);
+      map.install_ground(kind, canvas);
+      canvas.width = canvas.height = 0;
+      grounds.set(kind, true);
+    }
+  };
+  // Solid pieces. What has none keeps its 2D picture, standing.
+  const packs = new Map<string, PackFiles | 'asked' | 'here' | 'failed'>();
+  /** How often each pack has failed, and the wait before it is asked for again. */
+  const fails = new Map<string, number>(), waits = new Map<string, ReturnType<typeof setTimeout>>();
+  const missing = (name: string, why: unknown) => {
+    const failed = fails.get(name) ?? 0;
+    packs.set(name, 'failed');
+    fails.set(name, failed + 1);
+    if (failed < AGAIN_MS.length) waits.set(name, setTimeout(again, AGAIN_MS[failed], [name]));
+    if (failed) return;
+    redraw();
+    console.warn('3D map: no pack', name, why);
+  };
+  /** Forgets that these failed. One the board still wants is asked for at once, any other when it is wanted. */
+  const again = (names: Iterable<string>) => {
+    if (disposed || owner.aborted) return;
+    for (const name of names) if (packs.get(name) === 'failed') { clearTimeout(waits.get(name)); waits.delete(name); packs.delete(name); }
+    gather();
+  };
+  const onItsWay = (name: string) => { const state = packs.get(name); return state === 'asked' || typeof state === 'object'; };
+  const gather = () => {
+    for (const name of map.packs_wanted()) {
+      if (packs.has(name)) continue;
+      packs.set(name, 'asked');
+      pack(name, owner).then((files) => { if (disposed) return letGo(Object.values(files)); packs.set(name, files); redraw(); }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
+    }
+  };
+  /** Has the browser hold what this seat will probably need next, a pack at a time and only while no other is on its way. */
+  const held = new Set<string>();
+  let holding = false;
+  const lookAhead = () => {
+    if (disposed || owner.aborted || holding || [...packs.keys()].some(onItsWay)) return;
+    const name = map.packs_ahead().find((n) => !packs.has(n) && !held.has(n));
+    if (!name) return;
+    held.add(name);
+    holding = true;
+    // One that doesn't come is asked for again once it is needed.
+    hold(name, owner).catch(() => {}).then(() => { holding = false; lookAhead(); });
+  };
+  /** Takes in one pack a frame: each is a good part of a frame's work. What shapes the land comes first. */
+  const unpack = () => {
+    const come = [...packs].filter(([, files]) => typeof files !== 'string').sort(([a], [b]) => +SHAPES.has(b) - +SHAPES.has(a));
+    if (!come.length) return false;
+    const [name, files] = come[0];
+    if (come.length > 1) redraw();
+    try { map.install_pack(name, files as PackFiles); packs.set(name, 'here'); return true; }
+    catch (why) { letGo(Object.values(files)); missing(name, why); return false; }
+  };
+  const back = () => { if (document.visibilityState !== 'hidden' && [...packs.values()].includes('failed')) again([...packs.keys()]); };
+  window.addEventListener('online', back);
+  document.addEventListener('visibilitychange', back);
+  const board = new Board(map), marks = new TablePage(), poser = unitPoser();
   let uploaded: RenderInput['view'] | undefined;
-  let blockedSince: number | undefined;
-  let width = 0, height = 0;
+  let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
+  let towns: ReadonlySet<number> = new Set();
+  let works: ReadonlySet<number> = new Set();
+  let wonders: ReadonlySet<number> = new Set();
+  let landmarks: ReadonlySet<number> = new Set();
+  /** Whether the board has worked out the map it holds. A lot of new land takes it a few frames, and the last picture stays up meanwhile. */
+  let ready = false;
+  let shown = false;
+  let shapesBy: number | undefined;
+  let stalled = 0;
+  let fullAt: number | undefined;
+  /** Frames drawn since every solid piece was in, the first of them included. */
+  let whole = 0;
+
+  /** What the renderer holds of this seat's view. A turn that plays back changes one thing at a time. */
+  let sent = { seat: '', packets: new Map<string, string>() };
+  /** The claims held back when the borders were last sent. */
+  let claims = '';
+
+  function send(view: RenderInput['view']) {
+    const seat = [view.me, view.width, view.height].join();
+    // A failed upload starts over.
+    const held = uploaded && sent.seat === seat ? sent.packets : new Map<string, string>(), last = uploaded;
+    ready = false;
+    if (!held.size) shown = false;
+    uploaded = undefined;
+    sent = { seat, packets: held };
+    const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
+    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks', packet: string) => { if (changed(method, packet)) map[method](packet); };
+    const land = last?.tiles !== view.tiles || !held.size;
+    if (land) put('update', terrainRevision(view));
+    // Every town the seat knows bends the rivers beside it, in sight or remembered.
+    const known = view.cities.map((c) => tileIndex(c.pos, view.width, view.height)).filter((i) => view.tiles[i]?.explored).sort((a, b) => a - b), bends = known.join();
+    if (shores?.tiles !== view.tiles || shores.seat !== seat || shores.bends !== bends) {
+      const of = shores?.seat === seat ? shores.of : new ShoreField(view.width, view.height);
+      shores = undefined;
+      for (const p of of.update(view, new Set(known))) map.update_shores(new Uint32Array(of.size), new Uint32Array([p.x, p.y, p.w, p.h]), p.bytes);
+      shores = { seat, tiles: view.tiles, bends, of };
+    }
+    put('update_cities', JSON.stringify([view.me, townRows(view)]));
+    put('update_improvements', JSON.stringify([view.me, improvementPacket(view)]));
+    put('update_sites', JSON.stringify([view.me, sitePacket(view)]));
+    put('update_landmarks', JSON.stringify([view.me, landmarkPacket(view)]));
+    if (land) {
+      const roads = Uint8Array.from(view.tiles, (t) => t.explored ? edges(t.road ?? 0) : 0);
+      if (changed('update_roads', String(roads))) map.update_roads(roads);
+    }
+    if (land && view.tiles.some((t) => t.explored && t.terrain === 'Tundra')) needGround('Tundra');
+    uploaded = view;
+  }
+
   return {
-    draw({view, cam, dpr, time, reducedMotion}) {
-      if (disposed) return false;
+    board,
+    draw(input) {
+      if (disposed || owner.aborted) return false;
+      const { view, cam } = input;
       if (map.busy()) {
         const now = performance.now();
-        blockedSince ??= now;
-        if (now - blockedSince > 1500) throw new Error('WebGPU queue stopped responding');
-        // A turn, fog reveal or resize must land immediately, even if we
-        // need to paint it in 2D while the old submissions drain.
-        return uploaded === view && width === canvas.width && height === canvas.height ? 'defer' : false;
+        stalled += Math.min(now - (fullAt ?? now), GAP_MS);
+        fullAt = now;
+        if (stalled > STALL_MS) throw new Error('WebGPU queue stopped responding');
+        return 'defer';
       }
-      blockedSince = undefined;
-      // Renames and playback can replace the outer view without changing
-      // the filtered tile array that supplies all landscape geometry.
-      if (!uploaded || uploaded.tiles !== view.tiles || uploaded.me !== view.me ||
-          uploaded.width !== view.width || uploaded.height !== view.height) {
-        map.update(JSON.stringify(view));
+      stalled = 0;
+      fullAt = undefined;
+      const began = performance.now(), fresh = uploaded !== view;
+      if (fresh) send(view);
+      const hold = input.moments?.hold.sig ?? '';
+      if (fresh || hold !== claims) {
+        const sides = borders(input), packet = String(sides);
+        // The marks page moves the line in this same frame.
+        if (sent.packets.get('update_borders') !== packet) { map.update_borders(sides); sent.packets.set('update_borders', packet); ready = false; }
+        claims = hold;
       }
-      uploaded = view;
-      width = canvas.width;
-      height = canvas.height;
-      return map.draw(width, height, cam.x, cam.y, cam.zoom * dpr, reducedMotion ? 0 : time / 1000);
+      const cast = poser.cast(input);
+      if (cast) map.update_units(JSON.stringify([view.me, cast]));
+      const came = unpack();
+      if (came) ready = false;
+      if (fresh || cast || came) {
+        gather();
+        lookAhead();
+        towns = new Set(map.towns());
+        landmarks = new Set(map.landmarks());
+        // A solid wonder has its hex to itself, also where the seat last saw a field.
+        works = new Set([...map.works(), ...landmarks]);
+        wonders = new Set(map.wonders());
+      }
+      layGrounds();
+      if (!ready) {
+        const most = shown ? TURN_MS : READY_MS;
+        shapesBy ??= began + SHAPES_MS;
+        board.waiting = true;
+        if (!shown && began < shapesBy && map.packs_wanted().some((name) => SHAPES.has(name) && onItsWay(name) && !fails.has(name))) return 'defer';
+        do ready = map.get_ready(); while (!ready && performance.now() - began < most);
+        if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
+      }
+      board.waiting = false;
+      const { rows, places, settling } = poser.pose(input, performance.now());
+      const standing = new Set(map.pose_units(rows));
+      let painted: Map<number, { x: number; y: number }> | undefined;
+      for (const [id, at] of places) if (!standing.has(id)) { places.delete(id); (painted ??= new Map()).set(id, at); }
+      input.modeledWonders = wonders;
+      marks.update(input, map);
+      board.look(cam, input.width, input.height);
+      if (!map.draw_view(canvas.width, canvas.height, input.reducedMotion ? 0 : input.time / 1000)) return 'defer';
+      shown = true;
+      if (settling || map.painting() || map.gliding()) redraw();
+      if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
+      input.modeledCities = towns;
+      input.modeledImprovements = works;
+      input.modeledLandmarks = landmarks;
+      input.modeledUnits = places;
+      input.paintedUnits = painted;
+      input.paintedWoods = fails.has('trees') && packs.get('trees') !== 'here';
+      return true;
     },
+    // The GPU holds two frames at most, so it has finished the first once it takes a third.
+    complete: () => whole > 2 || whole > 0 && !map.has_pending_frame(),
     dispose() {
       if (disposed) return;
-      disposed = true;
       uploaded = undefined;
+      window.removeEventListener('online', back);
+      document.removeEventListener('visibilitychange', back);
+      waits.forEach(clearTimeout);
+      for (const files of packs.values()) if (typeof files !== 'string') letGo(Object.values(files));
+      packs.clear();
+      marks.dispose();
       map.free();
+      release();
     },
   };
 }

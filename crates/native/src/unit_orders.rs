@@ -102,6 +102,11 @@ impl UnitOrderState {
         self.war.is_some()
     }
 
+    /// The unit's promotion is no longer put off this turn.
+    pub(crate) fn show_promotion(&mut self, unit: UnitId) {
+        self.put_off.retain(|u| *u != unit);
+    }
+
     /// The attack the open prompt asks about, for `Snapshot::place`.
     pub(crate) fn war_place(&self) -> Option<(Option<UnitId>, Hex)> {
         self.war.map(|w| (w.unit, w.target))
@@ -390,14 +395,14 @@ impl ClientSession {
                     return Ok(());
                 }
                 self.edit_plan(|plan, _| set_promotion(&mut plan.orders, id, perk))?;
-                self.unit_orders.put_off.retain(|u| *u != id);
+                self.unit_orders.show_promotion(id);
             }
             UnitRequest::PutOffPromotion => {
                 if !self.unit_orders.put_off.contains(&id) {
                     self.unit_orders.put_off.push(id);
                 }
             }
-            UnitRequest::ShowPromotion => self.unit_orders.put_off.retain(|u| *u != id),
+            UnitRequest::ShowPromotion => self.unit_orders.show_promotion(id),
             UnitRequest::Upgrade { on } => self.want(Order::UpgradeUnit { unit: id }, on, false)?,
             UnitRequest::Siege { on } => self.want(Order::UpgradeSiege { unit: id }, on, false)?,
             // Its confirmation says which queued order it replaces.

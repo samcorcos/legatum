@@ -1,41 +1,11 @@
 use super::*;
 use crate::experiments::FactionRule;
-use crate::game::{blank_game, spawn_unit};
-use crate::state::{GameSetup, Map, PlayerSetup};
+use crate::game::spawn_unit;
+use crate::state::Map;
 
 /// A 20x20 grassland game with the given (faction, team) per player.
 pub(crate) fn test_game(players: &[(Faction, u8)]) -> GameState {
-    let setup = GameSetup {
-        seed: 7,
-        width: 20,
-        height: 20,
-        players: players
-            .iter()
-            .enumerate()
-            .map(|(i, (faction, team))| PlayerSetup {
-                name: format!("P{i}"),
-                faction: *faction,
-                team: TeamId(*team),
-                is_human: false,
-                difficulty: Default::default(),
-                search: false,
-                experimental: false,
-            })
-            .collect(),
-        turn_limit: Some(150),
-        legacy_all_war: false,
-        ai_alliances: false,
-        barbarians: false,
-        rule_experiments: Default::default(),
-        deals: false,
-        blitz: false,
-    };
-    let mut state = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
-    // These city/combat fixtures predate diplomacy and explicitly start at War.
-    for r in &mut state.diplomacy.as_mut().unwrap().relations {
-        r.state = crate::diplomacy::RelationState::War;
-    }
-    state
+    crate::rules::test_support::war_game(7, 20, 20, players)
 }
 
 /// Two Athens empires (no terrain bonuses, no unit cap) on separate teams.

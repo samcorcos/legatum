@@ -3,7 +3,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TitleScreen } from './TitleScreen';
-import { AUTOSAVE_KEY, saveFile, useGame, type SaveFile } from '../store';
+import { AUTOSAVE_KEY, currentCampaign, saveFile, useGame, type SaveFile } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { coopVsAiSetup } from '../gameSetup';
 import { IDBFactory } from 'fake-indexeddb';
@@ -104,6 +104,21 @@ it('keeps Resume as the sole primary when a game is already open', async () => {
   expect(host.querySelector('.title-actions .primary')?.textContent).toMatch(/^Resume/);
 });
 
+it('after watching an AI game, the title still offers Continue for your own saved game', async () => {
+  const mine = coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]);
+  await act(async () => useGame.getState().startGame(mine));
+  await vi.waitFor(async () => expect(await listAutosaves()).toHaveLength(1));
+  const kept = currentCampaign();
+  await act(async () => useGame.getState().startGame({ ...mine, players: mine.players.map((p) => ({ ...p, is_human: false })) }));
+  expect(useGame.getState().observer.active).toBe(true);
+  // Load an earlier turn reads this id too: a watched game must not list your own game's turns.
+  expect(currentCampaign()).not.toBe(kept);
+  await show(<TitleScreen />);
+  const buttons = [...host.querySelectorAll('button')].map((b) => b.textContent);
+  expect(buttons.some((t) => t?.startsWith('Resume'))).toBe(true);
+  expect(buttons.some((t) => t?.startsWith('Continue') && t.includes('India'))).toBe(true);
+});
+
 // Each test is its own game: the title screen remembers (per slot id) which saves would not open.
 let game = '';
 beforeEach(() => { game = `game-${Math.random()}`; });
@@ -188,6 +203,21 @@ it('Load Game asks before a chosen file replaces a saved game, and loads at once
   await press(loadButton());
   await press([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Load the file')!);
   expect(useGame.getState().screen).toBe('game');
+});
+
+it('Load Game opens a watched AI vs AI game without a question, and your own saved game stays', async () => {
+  const save = await aSave();
+  const setup = coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]);
+  const client = new FixtureClient();
+  await client.newGame({ ...setup, players: setup.players.map((p) => ({ ...p, is_human: false })) });
+  vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify(saveFile(client, [client.view(0)])));
+  await slot(save, 3);
+  await show(<TitleScreen />);
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Load Game'))!);
+  expect(host.querySelector('[data-testid="replace-game"]')).toBeNull();
+  expect(useGame.getState()).toMatchObject({ screen: 'game', error: null, observer: { active: true } });
+  expect((await listAutosaves()).map((r) => [r.campaign, r.turn])).toEqual([[game, 3]]);
+  expect(currentCampaign()).not.toBe(game);
 });
 
 it('offers the same synced game after a failed download, then the local save after a second one', async () => {

@@ -17,7 +17,8 @@
 .m-ldoing { margin-left: auto; min-width: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-ldoing.m-neg { color: var(--bad); font-weight: 600; }
 .m-lturns { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; vertical-align: -2px; color: var(--ink); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-.m-lfigs { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+/* 9 px between numbers, 5 px at the 320 px floor. When large numbers still don't fit there, the last one wraps: never cut off. */
+.m-lfigs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px clamp(5px, calc(5.7vw - 13.2px), 9px); white-space: nowrap; }
 .m-lfig { display: inline-flex; align-items: center; gap: 3px; font: 600 13px var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
 .m-lfig.on { color: var(--ink); font-weight: 700; }
 .m-lfig.m-neg { color: var(--bad); }

@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { unmetSeats } from '../empires';
 import { fromOffset } from '../hex';
 import { playerColor, playerInk, setSeatFactions } from '../theme';
-import type { PlayerView } from '../types';
+import type { PlayerView, UnitView } from '../types';
 import { cityRing } from './cityArt';
+import { cityRow } from './cityOrigin';
 import { factionsOnMap, ownerGlyph } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
+import { unitPiece } from './unitModel';
 
 const GREY = '#888888';
 const W = 8, H = 8;
@@ -67,6 +69,31 @@ describe('an empire not met yet on the map', () => {
     };
     expect(ring([])).toMatch(/^ancient-walls/);
     expect(ring([1])).toMatch(/^renaissance-walls/);
+  });
+
+  it('has a dashed border and ordinary Walls on the 3D map too', () => {
+    const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as { unmet: ReadonlySet<number>; update(v: PlayerView): void };
+    expect([...marks.unmet]).toEqual([1]);
+    marks.update(view([1]));
+    expect([...marks.unmet]).toEqual([]);
+    const town = (met: number[], extra = {}, faction = 'Switzerland') => {
+      const v = view(met);
+      (v.players[1] as { faction: string }).faction = faction;
+      return cityRow(v, { ...v.cities[0], ...extra }, 27)?.slice(4, 6);
+    };
+    expect([town([]), town([1])]).toEqual([[null, 1], ['Switzerland', 4]]);
+    // Nor do the Walls of Constantinople give Byzantium away.
+    for (const [extra, hidden, shown] of [[{ constantinople_walls: true }, 1, 9], [{ constantinople_walls_stage: 2 }, 1, 11], [{ constantinople_walls_stage: 2, walls: false }, 5, 7]] as const) {
+      expect([town([], extra, 'Byzantium'), town([1], extra, 'Byzantium')]).toEqual([[null, hidden], ['Byzantium', shown]]);
+    }
+  });
+
+  it('sends no people and no colour of its own to the 3D map until met', () => {
+    // An ally's sight shows units of an empire this seat has not met.
+    const piece = (met: number[]) => unitPiece(view(met), { id: 1, owner: 1, kind: 'Pikeman', pos: fromOffset(1, 1), military: true } as UnitView);
+    expect(piece([])).toEqual({ id: 1, kind: 'Pikeman', faction: null, color: [136, 136, 136, 255] });
+    expect(piece([1]).faction).toBe('Switzerland');
+    expect(piece([1]).color).not.toEqual(piece([]).color);
   });
 
   it('repaints its land when met, though no tile changed', () => {

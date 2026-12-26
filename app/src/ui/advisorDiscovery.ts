@@ -1,5 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
+import { thousands } from '../score';
 import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
@@ -12,13 +13,14 @@ import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
+import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
 import { aimSteps } from './advisorAim';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -101,6 +103,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       }
     }
   }
+  // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
+  if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
+    'You can look at the 3D map from above or from the side.',
+    [{ instruction: ctx.touch ? 'Tap the buttons under the minimap to turn and tilt the map.' : `Hold ${altKeyName()} and drag the map, or use the buttons under the minimap.`, target: control('tableView') },
+      { instruction: `To see the normal view again, ${click.toLowerCase()} Reset view.`, target: control('tableView') }], ctx.tableView === 'moved' ? 1 : 0);
   // A runaway leader: the race panel's strip under its row offers to join the empires already fighting it.
   if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
     const rival = coalitionTarget(v);
@@ -130,7 +137,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const promotable = ctx.selection?.kind === 'unit'
       ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.promotion_choices != null)
       : !ctx.selection
-        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
+        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && u.occupation_lock == null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
         : undefined;
     if (promotable?.promotion_choices && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === promotable.id)) {
       const selectedPromotable = ctx.selection?.kind === 'unit' && ctx.selection.id === promotable.id;
@@ -138,7 +145,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'promotion',
         `Promote your ${unitLabel}`,
-        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action — this unit still acts this turn.`,
+        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action${promotable.occupation_lock != null ? '' : ' — this unit still acts this turn'}.`,
         [
           { instruction: `${click} your ${unitLabel}.`, target: { kind: 'tile', hex: promotable.pos } },
           { instruction: `${click} a perk in the promotion picker.`, target: control('promote') },
@@ -377,7 +384,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
     if (upgrade && !upgrade.blocker && upgrade.cost != null) {
-      const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${upgrade.cost} Gold`;
+      const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
       return lesson('modernize', 'Upgrade your experienced units',
         `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);

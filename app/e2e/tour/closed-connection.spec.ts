@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
+import { refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { MSG_TOO_MANY_WINDOWS, type ConnState } from '../../src/remote';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
@@ -64,6 +65,37 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
       expect(lines.height).toBeGreaterThanOrEqual(100);
     }
   });
+
+  if (!phone) test('a tile\'s hover card stays off the banner and its buttons', async ({ page }) => {
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+    const card = page.locator('.tilecard');
+    const over: string[] = [];
+    let seen = 0;
+    // Tiles below the banner and on both sides of it, first with the unit's card open, then without.
+    for (const open of [true, false]) for (const dy of [30, 110]) for (const side of ['left', 'middle', 'right']) {
+      if (!open) await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ selection: null }));
+      // The banner moves to the middle of the map once the unit's card closes.
+      const banner = (await page.getByTestId('closed-banner').boundingBox())!;
+      const x = side === 'left' ? banner.x - (open ? -40 : 60) : side === 'middle' ? banner.x + banner.width / 2 : banner.x + banner.width + 50;
+      const y = banner.y + banner.height + dy;
+      await page.mouse.move(5, size.height - 5);
+      await page.mouse.move(x - 3, y);
+      await page.mouse.move(x, y);
+      // The card waits 650 ms on a still pointer (`MapCards.tsx`).
+      await page.waitForTimeout(800);
+      if (!(await card.isVisible())) continue;
+      const b = (await card.boundingBox())!;
+      seen++;
+      if (b.x < banner.x + banner.width && b.x + b.width > banner.x && b.y < banner.y + banner.height && b.y + b.height > banner.y) {
+        over.push(`pointer at ${Math.round(x)}, ${Math.round(y)}, unit card ${open ? 'open' : 'closed'}`);
+      }
+      if (seen === 1) await shot(page, size as (typeof SIZES)[number], 'c06-tile-card-beside-banner');
+    }
+    expect(seen).toBeGreaterThan(1);
+    expect(over).toEqual([]);
+  });
+
   test('each banner button holds its words, and a phone page starts below the banner', async ({ page }) => {
     test.setTimeout(120_000);
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
@@ -201,6 +233,48 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     await expect(card.locator('button.primary')).toHaveCount(0);
     await expect(page.locator('.seat-ready')).toHaveCount(0);
     await shot(page, size as (typeof SIZES)[number], 'c12-taken-unit');
+  });
+  if (!phone) test.describe('with a promotion ready', () => {
+    test.use({ promotions: 'show' });
+    test('the promotion popup closes once the connection is over, and no card asks for orders', async ({ page }) => {
+      const s = improvementCity({ improved: true });
+      const veteran = spawnUnit(s, 0, 'Spearman', { q: s.cities[0].pos.q + 1, r: s.cities[0].pos.r }, false);
+      veteran.xp = 16;
+      refreshVision(s);
+      await loadFixture(page, coreFixture(s), 12);
+      const modal = page.getByTestId('promotion-modal'), rejoin = page.getByTestId('closed-banner').getByRole('button', { name: 'Rejoin' });
+      await stage(page, 'reconnecting', null, null);
+      await expect(modal).toBeVisible();
+      await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+      await expect(modal).toHaveCount(0);
+      // Nothing covers Rejoin.
+      const box = (await rejoin.boundingBox())!;
+      expect(await rejoin.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), veteran.id);
+      const card = page.locator('.unit-panel');
+      await expect(card.getByTestId('veteran-promotion-picker')).toBeVisible();
+      await expect(card).not.toContainText(/needs orders/i);
+      await shot(page, size as (typeof SIZES)[number], 'c19-closed-veteran');
+      await stage(page, 'open', null, null);
+      await expect(modal).toBeVisible();
+    });
+  });
+  test('once the connection is over, no aircraft order is filled either', async ({ page }) => {
+    const own = improvementCity({ improved: true });
+    const city = own.cities[0].id;
+    // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
+    const aircraft = JSON.stringify([{ id: 900, kind: 'Bomber', city, hp: 40 }]);
+    await loadFixture(page, coreFixture(own).replace(/"next_unit_id":\d+/, '"next_unit_id":910').replace(/^\{/, `{"aircraft":${aircraft},`), 12);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id: 900 }, true));
+    const card = page.getByTestId(phone ? 'air-tray' : 'air-wing');
+    const filled = card.locator(phone ? '.m-orb.pri' : 'button.primary');
+    await stage(page, 'reconnecting', null, null);
+    await expect(filled).toHaveCount(1);
+    await shot(page, size as (typeof SIZES)[number], 'c17-reconnecting-aircraft');
+    await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+    await expect(filled).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /^Heal/ })).toBeVisible();
+    await shot(page, size as (typeof SIZES)[number], 'c18-closed-aircraft');
   });
   // A desktop window has two turn buttons: today's, and the opt-in desktop frame's (src/desktop/flag.ts).
   for (const desk of phone ? [false] : [false, true]) test(`ready, the turn button names the connection, not who it waits for${desk ? ', desktop frame' : ''}`, async ({ page }) => {

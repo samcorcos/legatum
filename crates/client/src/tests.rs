@@ -171,6 +171,12 @@ fn reach_covers_two_open_steps_and_never_the_start() {
         .collect();
     assert_eq!(reach, expected);
     assert!(reach_tiles(&view, mover, Some(0)).is_empty());
+    let mut held = mover.clone();
+    held.occupation_lock = Some(PlayerId(1));
+    assert!(
+        reach_tiles(&view, &held, None).is_empty(),
+        "a held garrison cannot leave"
+    );
     assert_eq!(
         reach_tiles(&view, mover, Some(1)),
         tiles(&view, &at.neighbors())
@@ -686,6 +692,7 @@ fn decisions_list_units_then_idle_cities_then_research() {
         d.iter()
             .map(|d| match d {
                 Decision::Unit { id, .. } => format!("unit {}", id.0),
+                Decision::Promotion { id, .. } => format!("promotion {}", id.0),
                 Decision::Air { id, .. } => format!("air {}", id.0),
                 Decision::City { id, .. } => format!("city {}", id.0),
                 Decision::Research { .. } => "research".into(),

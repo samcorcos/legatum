@@ -176,6 +176,22 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await expect(unitTray.locator('[data-advisor-action="promote"]')).toHaveCount(0);
   });
 
+  test('Rename opens on the start of a long name, all of it selected', async ({ page }) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    const [unit] = (await state(page)).promotable;
+    await page.evaluate((id) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, units: v.units.map((u) => (u.id === id ? { ...u, level: 3, name: 'Wardens of Constantinople', promotion_choices: null } : u)) } : v)) });
+      store.getState().select({ kind: 'unit', id: id! }, true);
+    }, unit);
+    await page.getByTestId('mobile-unit-tray').locator('[data-advisor-action="more"]').tap();
+    await page.getByTestId('unit-rename-btn').tap();
+    const field = page.getByTestId('unit-rename-input');
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((i: HTMLInputElement) => ({ left: i.scrollLeft, picked: i.value.slice(i.selectionStart!, i.selectionEnd!) }))).toEqual({ left: 0, picked: 'Wardens of Constantinople' });
+  });
+
   test('More opens the unit page: record, name, rules; nothing sideways and every control a 44 px target', async ({ page }) => {
     test.setTimeout(150_000);
     await openLate(page);
@@ -186,6 +202,20 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     const sheet = page.getByTestId('unit-page');
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('h2')).not.toBeEmpty();
+    // Name unit never squeezes the name until a word breaks: each word stays on one line.
+    expect(await sheet.locator('h2').evaluate((h2) => {
+      const text = h2.firstChild!, lines = (from: number, to: number) => {
+        const range = document.createRange();
+        range.setStart(text, from); range.setEnd(text, to);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      };
+      return [...text.textContent!.matchAll(/\S+/g)].filter((w) => lines(w.index, w.index + w[0].length) > 1).map((w) => w[0]);
+    })).toEqual([]);
+    // The class line wraps rather than cut, and its tap target keeps clear of Rename's.
+    expect(await sheet.locator('.m-unit-head').evaluate((head) => {
+      const line = head.querySelector('.m-unit-class')!, rename = head.querySelector('.m-rename-btn');
+      return { whole: line.scrollWidth <= line.clientWidth, clear: !rename || rename.getBoundingClientRect().bottom <= line.getBoundingClientRect().top + 0.5 };
+    })).toEqual({ whole: true, clear: true });
     // Stats are icon-and-number tiles, the record is words, the rules a paragraph; never "Not promoted".
     const tiles = sheet.locator('.m-tile');
     expect(await tiles.count()).toBeGreaterThanOrEqual(3);

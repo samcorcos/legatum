@@ -360,7 +360,7 @@ impl Planner<'_> {
                         continue;
                     }
                     let risk = if data::is_bomber(kind) {
-                        Self::interception_risk(v, city, kind, self.decisions.air_stage_read)
+                        Self::interception_risk(v, city, kind, 1)
                     } else {
                         0
                     };
@@ -518,9 +518,7 @@ impl Planner<'_> {
         let mut best = passing
             .iter()
             .max_by_key(|c| {
-                let combat = if self.decisions.hard_purchase_scorer > 0
-                    && let ProductionItem::Unit { unit } = c.item
-                {
+                let combat = if let ProductionItem::Unit { unit } = c.item {
                     self.ctx
                         .own_cities
                         .iter()

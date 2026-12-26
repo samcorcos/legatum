@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import { openLateRace } from './lateRaceSave';
 import { setMapSeed } from './mapSeed';
 import { dismissCelebrations, type GameWindow } from './tour/helpers';
@@ -146,11 +147,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
   test('mid game with VP available from Age cards (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
     test.setTimeout(150_000);
     const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
-    await page.addInitScript((save) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save);
+    await seedSave(page, save);
     await page.goto('/?client=wasm&desk=1');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('desk-turn-block')).toBeVisible({ timeout: 90_000 });

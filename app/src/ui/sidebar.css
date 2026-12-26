@@ -333,11 +333,12 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   pointer-events: auto;
 }
 
-/* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; up to 640px tall,
-   siege.css's two-line card applies instead, so the race column above keeps its height (#2320). */
+/* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; under 1200px tall,
+   siege.css's two-line card applies instead, so the race column above keeps its height (#2320), a countdown,
+   an open Age card and the "Scored" line included (#2462). */
 .right-sidebar .siege-alerts { padding: 5px 0; }
 .right-sidebar .siege-card { border: 0; border-left: 2px solid var(--siege); background: none; padding: 6px 8px; gap: 5px; }
-@media (min-height: 641px) {
+@media (min-height: 1200px) {
   .right-sidebar .siege-head { flex-wrap: wrap; }
   .right-sidebar .siege-title { flex: 1; font-size: 15px; }
   .right-sidebar .siege-empire { display: none; }
@@ -355,12 +356,23 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   /* ...and a little less while a team holds the VP target, so its countdown above is never cut. */
   .right-sidebar:has(.race-headline) .turn-details:has(.siege-alerts) { max-height: 41vh; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
+  .right-sidebar .turn-action-dock .cta { min-height: 48px; }
+}
+/* Two full countdowns and an Age card fit together only from about 780px tall. */
+@media (max-height: 780px) {
   /* Two teams holding: one line each, so the second's turns are never cut. The rest is a tap away in the Score ledger. */
-  .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 8px; }
-  .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 15px; }
+  .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
+  .right-sidebar .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
   .right-sidebar .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
   .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
-  .right-sidebar .turn-action-dock .cta { min-height: 48px; }
+}
+
+/* ...and with a city alert below them, up to 1080px while an Age card is open or there is a second city alert: they need the room (#2462). */
+@media (max-height: 1080px) {
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
+  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
 /* Narrow desktop (700-960px): compact Turn Action width so plenty of map stays open beside minimap */

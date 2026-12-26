@@ -5,6 +5,7 @@ import { devices } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { expectGameTurn } from './tour/helpers';
 import { fromOffset, within } from '../src/hex';
 import { coreFixture } from '../src/test/coreFixture';
@@ -37,11 +38,7 @@ function garrisonSave() {
 }
 
 async function start(page: Page) {
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, garrisonSave());
+  await seedGame(page, garrisonSave(), { turn: 1 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expectGameTurn(page, 1);

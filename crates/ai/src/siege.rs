@@ -53,7 +53,7 @@ impl Planner<'_> {
     /// splits their defence, so ours may be the weaker one).
     fn siege_ratio(&self, against: TeamId) -> i32 {
         let base = self.decisions.war_siege;
-        if self.decisions.coalition_front > 0 && self.coalition_fronts(against) > 0 {
+        if self.coalition_fronts(against) > 0 {
             base * 2 / 3
         } else {
             base
@@ -232,12 +232,7 @@ impl Planner<'_> {
             // Gene `siege_melee` 0: the melee stay with the storm and campaign passes (the
             // assault coordinator, Sparta's sorties and expedition), which take the city once
             // the shooters have broken it.
-            if !shooter
-                && (self.decisions.siege_melee == 0
-                    || (early
-                        && self.faction == Faction::Sparta
-                        && self.decisions.siege_early_shooters > 0))
-            {
+            if !shooter && early && self.faction == Faction::Sparta {
                 continue;
             }
             let rings: Vec<i32> = if shooter {

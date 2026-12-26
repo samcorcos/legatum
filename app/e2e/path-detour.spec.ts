@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex, Order } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { pathDetourFixture } from '../src/test/pathDetourFixture';
 
@@ -11,14 +12,7 @@ const shots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/path-detou
 
 test('Tessitura attack previews and confirms the direct shared hex', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 38,
-      names: ['Player 1'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(setup.fixture));
+  await seedGame(page, coreFixture(setup.fixture), { turn: 38, names: ['Player 1'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('38');

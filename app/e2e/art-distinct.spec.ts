@@ -2,8 +2,9 @@
 // etc need to be visually distinct"): a staged map with every resource side by side (Iron beside Coal), and rows of
 // same-class units across eras, at normal and zoomed-out zoom, 1000x600 and 1440x900.
 // ART_DISTINCT_SHOTS=<dir> picks where the shots go. Shots only.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -17,19 +18,6 @@ import type { Hex, Resource, UnitKind } from '../src/types';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void } };
 const out = process.env.ART_DISTINCT_SHOTS ? path.resolve(process.env.ART_DISTINCT_SHOTS) : path.resolve('test-results/art-distinct');
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 const RESOURCES: Resource[] = ['Iron', 'Coal', 'Copper', 'Wheat', 'Cattle', 'Stone'];
 const ROWS: UnitKind[][] = [
@@ -71,10 +59,7 @@ test('the staged rows are long enough', () => {
 });
 
 async function open(page: Page) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(s.fixture) });
+  await seedGame(page, coreFixture(s.fixture), { turn: 12 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');
