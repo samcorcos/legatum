@@ -3,12 +3,14 @@
 //! this file only picks, sorts, counts and words them.
 
 use crate::deals::thousands;
-use crate::diplomacy::{empire_name, is_score_game, player_name, plural_people};
+use crate::diplomacy::plural_people;
 use crate::report::{cap, with_the};
-use legatum_core::history::{Chronicle, EmpireHistory, GameHistory};
+use legatum_core::history::{Chronicle, EmpireHistory};
+use legatum_core::scoring::ScorePart;
+use legatum_core::state::GameState;
 use legatum_core::view::PlayerView;
 use legatum_core::{BuildingKind, Faction, PlayerId, TeamId};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -207,6 +209,253 @@ pub struct Line {
     pub last: String,
 }
 
+/// Narrow input for [`game_report_from_input`] / [`game_report_compact`]: only the fields of
+/// `PlayerView` that post-game report generation reads (omitting map tiles, units, cities,
+/// diplomacy, and map-replay deltas). Serde ignores unknown fields by default, so this
+/// deserializes from both a narrow payload and a full `PlayerView` JSON string.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PostGameInput {
+    pub me: PlayerId,
+    pub team: TeamId,
+    pub finished: bool,
+    #[serde(default)]
+    pub winner: Option<TeamId>,
+    pub players: Vec<PostGamePlayer>,
+    #[serde(default)]
+    pub standings: Vec<PostGameStanding>,
+    #[serde(default)]
+    pub history: Option<PostGameHistory>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct PostGamePlayer {
+    pub id: PlayerId,
+    pub name: String,
+    pub faction: Faction,
+    pub team: TeamId,
+    pub alive: bool,
+    #[serde(default)]
+    pub score: Vec<(ScorePart, u32, u32)>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct PostGameStanding {
+    pub members: Vec<PlayerId>,
+    pub target: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct PostGameHistory {
+    pub first_turn: u32,
+    pub empires: Vec<PostGameEmpireHistory>,
+    #[serde(default)]
+    pub chronicle: Vec<Chronicle>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct PostGameEmpireHistory {
+    pub vp: Vec<u32>,
+    #[serde(default)]
+    pub cities: Vec<u32>,
+    #[serde(default)]
+    pub population: Vec<i32>,
+    #[serde(default)]
+    pub science: Vec<i32>,
+    #[serde(default)]
+    pub gold: Vec<i32>,
+    #[serde(default)]
+    pub army: Vec<i32>,
+    #[serde(default)]
+    pub techs: Vec<u32>,
+    #[serde(default)]
+    pub era: Vec<u8>,
+    #[serde(default)]
+    pub production: Vec<i32>,
+    #[serde(default)]
+    pub territory: Vec<u32>,
+}
+
+struct PlayerRef<'a> {
+    id: PlayerId,
+    name: &'a str,
+    faction: Faction,
+    team: TeamId,
+    alive: bool,
+    score: &'a [(ScorePart, u32, u32)],
+}
+
+struct EmpireSeriesRef<'a> {
+    vp: &'a [u32],
+    cities: &'a [u32],
+    population: &'a [i32],
+    science: &'a [i32],
+    gold: &'a [i32],
+    army: &'a [i32],
+    techs: &'a [u32],
+    era: &'a [u8],
+    production: &'a [i32],
+    territory: &'a [u32],
+}
+
+impl<'a> From<&'a EmpireHistory> for EmpireSeriesRef<'a> {
+    fn from(e: &'a EmpireHistory) -> Self {
+        Self {
+            vp: &e.vp,
+            cities: &e.cities,
+            population: &e.population,
+            science: &e.science,
+            gold: &e.gold,
+            army: &e.army,
+            techs: &e.techs,
+            era: &e.era,
+            production: &e.production,
+            territory: &e.territory,
+        }
+    }
+}
+
+impl<'a> From<&'a PostGameEmpireHistory> for EmpireSeriesRef<'a> {
+    fn from(e: &'a PostGameEmpireHistory) -> Self {
+        Self {
+            vp: &e.vp,
+            cities: &e.cities,
+            population: &e.population,
+            science: &e.science,
+            gold: &e.gold,
+            army: &e.army,
+            techs: &e.techs,
+            era: &e.era,
+            production: &e.production,
+            territory: &e.territory,
+        }
+    }
+}
+
+struct InputRef<'a> {
+    me: PlayerId,
+    team: TeamId,
+    finished: bool,
+    winner: Option<TeamId>,
+    players: Vec<PlayerRef<'a>>,
+    standings: Vec<(usize, u32)>,
+    first_turn: u32,
+    empires: Vec<EmpireSeriesRef<'a>>,
+    chronicle: &'a [Chronicle],
+}
+
+impl<'a> InputRef<'a> {
+    fn from_view(view: &'a PlayerView) -> Option<Self> {
+        let h = view.history.as_ref()?;
+        Some(Self {
+            me: view.me,
+            team: view.team,
+            finished: view.finished,
+            winner: view.winner,
+            players: view
+                .players
+                .iter()
+                .map(|p| PlayerRef {
+                    id: p.id,
+                    name: &p.name,
+                    faction: p.faction,
+                    team: p.team,
+                    alive: p.alive,
+                    score: &p.score,
+                })
+                .collect(),
+            standings: view
+                .standings
+                .iter()
+                .map(|s| (s.members.len(), s.target))
+                .collect(),
+            first_turn: h.first_turn,
+            empires: h.empires.iter().map(EmpireSeriesRef::from).collect(),
+            chronicle: &h.chronicle,
+        })
+    }
+
+    fn from_input(input: &'a PostGameInput) -> Option<Self> {
+        let h = input.history.as_ref()?;
+        Some(Self {
+            me: input.me,
+            team: input.team,
+            finished: input.finished,
+            winner: input.winner,
+            players: input
+                .players
+                .iter()
+                .map(|p| PlayerRef {
+                    id: p.id,
+                    name: &p.name,
+                    faction: p.faction,
+                    team: p.team,
+                    alive: p.alive,
+                    score: &p.score,
+                })
+                .collect(),
+            standings: input
+                .standings
+                .iter()
+                .map(|s| (s.members.len(), s.target))
+                .collect(),
+            first_turn: h.first_turn,
+            empires: h.empires.iter().map(EmpireSeriesRef::from).collect(),
+            chronicle: &h.chronicle,
+        })
+    }
+
+    fn is_score_game(&self) -> bool {
+        self.players.iter().any(|p| !p.score.is_empty())
+    }
+
+    fn player_name(&self, p: &PlayerRef<'a>) -> String {
+        let people = legatum_core::data::faction_name(p.faction);
+        let twin = self
+            .players
+            .iter()
+            .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+        if twin && p.name != people {
+            format!("{people} · {}", p.name)
+        } else {
+            people.to_string()
+        }
+    }
+
+    fn empire_name(&self, team: TeamId) -> String {
+        let members: Vec<&PlayerRef<'a>> = self.players.iter().filter(|p| p.team == team).collect();
+        if members.is_empty() {
+            return format!("Team {}", team.0);
+        }
+        members
+            .iter()
+            .map(|p| self.player_name(p))
+            .collect::<Vec<_>>()
+            .join(" & ")
+    }
+
+    fn team_of_player(&self, owner: PlayerId) -> Option<TeamId> {
+        if owner.is_barbarian() {
+            return None;
+        }
+        self.players.iter().find(|p| p.id == owner).map(|p| p.team)
+    }
+
+    fn faction_of(&self, owner: PlayerId) -> Faction {
+        if owner.is_barbarian() {
+            return Faction::India;
+        }
+        self.players
+            .iter()
+            .find(|p| p.id == owner)
+            .expect("known player")
+            .faction
+    }
+
+    fn series_for(&self, id: PlayerId) -> Option<&EmpireSeriesRef<'a>> {
+        self.empires.get(usize::from(id.0))
+    }
+}
+
 struct Empire {
     id: PlayerId,
     faction: Faction,
@@ -231,51 +480,135 @@ pub fn game_report_with(
     neutral: bool,
     ink: impl Fn(PlayerId) -> String,
 ) -> Option<GameReport> {
-    let h = view.history.as_ref()?;
-    let turns = u32::try_from(h.empires.first()?.vp.len()).ok()?;
+    build_report(&InputRef::from_view(view)?, neutral, true, ink)
+}
+
+/// Like [`game_report_with`], built from a narrow [`PostGameInput`] (or a full `PlayerView` JSON).
+pub fn game_report_from_input(
+    input: &PostGameInput,
+    neutral: bool,
+    ink: impl Fn(PlayerId) -> String,
+) -> Option<GameReport> {
+    build_report(&InputRef::from_input(input)?, neutral, true, ink)
+}
+
+/// Compact web report built from [`PostGameInput`]: populates every desktop and web-phone field
+/// (`empires`, `eras`, `markers`, `timeline`, `story`, `stats`, metadata) while leaving the
+/// native-only pre-baked chart arrays (`measures`, `standings`, `tallies`, `battles`, `team_total`)
+/// empty because the web UI reads `view.history` directly for charts.
+pub fn game_report_compact(
+    input: &PostGameInput,
+    neutral: bool,
+    ink: impl Fn(PlayerId) -> String,
+) -> Option<GameReport> {
+    build_report(&InputRef::from_input(input)?, neutral, false, ink)
+}
+
+/// Build the report directly from a finished [`GameState`] without constructing or serializing a
+/// `PlayerView` (zero map/tile/unit work and zero JSON round-trip). Returns `None` while the game
+/// is still in progress or has no recorded turns.
+pub fn game_report_from_state(
+    state: &GameState,
+    player: PlayerId,
+    neutral: bool,
+    compact: bool,
+    ink: impl Fn(PlayerId) -> String,
+) -> Option<GameReport> {
+    if !state.finished
+        || state
+            .history
+            .empires
+            .first()
+            .is_none_or(|e| e.vp.is_empty())
+    {
+        return None;
+    }
+    let me = state.players.iter().find(|p| p.id == player)?;
+    let scores: Vec<Vec<(ScorePart, u32, u32)>> = if state.setup.rule_experiments.score_victory {
+        state
+            .players
+            .iter()
+            .map(|p| legatum_core::scoring::score_parts(state, p.id))
+            .collect()
+    } else {
+        vec![Vec::new(); state.players.len()]
+    };
+    let input = InputRef {
+        me: player,
+        team: me.team,
+        finished: state.finished,
+        winner: state.winner,
+        players: state
+            .players
+            .iter()
+            .zip(&scores)
+            .map(|(p, score)| PlayerRef {
+                id: p.id,
+                name: &p.name,
+                faction: p.faction,
+                team: p.team,
+                alive: p.alive,
+                score,
+            })
+            .collect(),
+        standings: state
+            .teams()
+            .into_iter()
+            .map(|t| {
+                (
+                    state.team_members(t).len(),
+                    legatum_core::scoring::team_target(state, t),
+                )
+            })
+            .collect(),
+        first_turn: state.history.first_turn,
+        empires: state
+            .history
+            .empires
+            .iter()
+            .map(EmpireSeriesRef::from)
+            .collect(),
+        chronicle: &state.history.chronicle,
+    };
+    build_report(&input, neutral, !compact, ink)
+}
+
+fn build_report(
+    input: &InputRef<'_>,
+    neutral: bool,
+    include_native: bool,
+    ink: impl Fn(PlayerId) -> String,
+) -> Option<GameReport> {
+    let turns = u32::try_from(input.empires.first()?.vp.len()).ok()?;
     if turns == 0 {
         return None;
     }
-    let last_turn = h.first_turn + turns - 1;
-    let score_game = is_score_game(view);
-    let on_score = decided_on_score(view, h);
-    let solo = view.standings.iter().all(|s| s.members.len() == 1);
-    let target = view
+    let last_turn = input.first_turn + turns - 1;
+    let score_game = input.is_score_game();
+    let on_score = decided_on_score(input);
+    let solo = input.standings.iter().all(|(len, _)| *len == 1);
+    let target = input
         .standings
         .first()
-        .map(|s| s.target)
-        .filter(|t| solo && !on_score && view.standings.iter().all(|s| s.target == *t));
-    let empires = empires(view, h, last_turn, score_game, neutral);
-    let mut timeline: Vec<Told> = h.chronicle.iter().map(|c| tell(c, view, neutral)).collect();
-    if let Some(at) = winning_hold(&h.chronicle) {
+        .map(|(_, t)| *t)
+        .filter(|t| solo && !on_score && input.standings.iter().all(|(_, s)| s == t));
+    let empires = empires(input, last_turn, score_game, neutral);
+    let mut timeline: Vec<Told> = input
+        .chronicle
+        .iter()
+        .map(|c| tell(c, input, neutral))
+        .collect();
+    if let Some(at) = winning_hold(input.chronicle) {
         timeline[at].size = 0;
     }
-    let markers: Vec<Marker> = h
+    let markers: Vec<Marker> = input
         .chronicle
         .iter()
         .zip(&timeline)
-        .filter_map(|(c, t)| marker(c, &t.entry.text, view, neutral))
+        .filter_map(|(c, t)| marker(c, &t.entry.text, input, neutral))
         .collect();
-    let stats: Vec<StatRow> = empires.iter().map(|e| stat_row(e, h)).collect();
-    let value = |e: &Empire| match score_game {
-        true => i64::from(e.score),
-        false => last(series(h, e.id, |s| ints(&s.vp))),
-    };
-    let figure = |n: i64| match score_game {
-        true => format!("Score {}", short(n)),
-        false => format!("{} VP", short(n)),
-    };
-    let first = view.winner.unwrap_or(view.team);
-    let side: Vec<&Empire> = empires.iter().filter(|e| e.team == first).collect();
-    let story_entries = story(&h.chronicle, &timeline);
-    let measures_list = measures(
-        view, h, &empires, last_turn, on_score, target, neutral, &ink,
-    );
-    let tallies: Vec<Tally> = empires
-        .iter()
-        .zip(&stats)
-        .filter_map(|(e, s)| tally_from_stats(e, s))
-        .collect();
+    let stats: Vec<StatRow> = empires.iter().map(|e| stat_row(e, input)).collect();
+    let story_entries = story(input.chronicle, &timeline);
     let report_empires: Vec<ReportEmpire> = empires
         .iter()
         .map(|e| ReportEmpire {
@@ -291,25 +624,60 @@ pub fn game_report_with(
             fell: e.fell,
         })
         .collect();
-    let standings: Vec<Standing> = empires
-        .iter()
-        .map(|e| Standing {
-            faction: e.faction,
-            name: e.label.clone(),
-            fate: match e.fell {
-                _ if e.winner => Some("Won the game".into()),
-                fell => fell.map(|turn| format!("Fell on turn {turn}")),
-            },
-            value: figure(value(e)),
-            score: score_game,
-            mine: e.mine,
-            alive: e.alive,
-        })
-        .collect();
+
+    let (team_total, standings, measures_list, tallies) = if include_native {
+        let value = |e: &Empire| match score_game {
+            true => i64::from(e.score),
+            false => i64::from(
+                input
+                    .series_for(e.id)
+                    .and_then(|s| s.vp.last().copied())
+                    .unwrap_or(0),
+            ),
+        };
+        let figure = |n: i64| match score_game {
+            true => format!("Score {}", short(n)),
+            false => format!("{} VP", short(n)),
+        };
+        let first = input.winner.unwrap_or(input.team);
+        let side: Vec<&Empire> = empires.iter().filter(|e| e.team == first).collect();
+        let team_total = (side.len() > 1).then(|| {
+            let total = side.iter().map(|e| value(e)).sum();
+            TeamTotal {
+                name: team_of(input, first, neutral),
+                value: figure(total),
+            }
+        });
+        let standings: Vec<Standing> = empires
+            .iter()
+            .map(|e| Standing {
+                faction: e.faction,
+                name: e.label.clone(),
+                fate: match e.fell {
+                    _ if e.winner => Some("Won the game".into()),
+                    fell => fell.map(|turn| format!("Fell on turn {turn}")),
+                },
+                value: figure(value(e)),
+                score: score_game,
+                mine: e.mine,
+                alive: e.alive,
+            })
+            .collect();
+        let measures_list = measures(input, &empires, last_turn, on_score, target, neutral, &ink);
+        let tallies: Vec<Tally> = empires
+            .iter()
+            .zip(&stats)
+            .filter_map(|(e, s)| tally_from_stats(e, s))
+            .collect();
+        (team_total, standings, measures_list, tallies)
+    } else {
+        (None, Vec::new(), Vec::new(), Vec::new())
+    };
+
     let mut battles = Vec::new();
     let mut full_timeline = Vec::with_capacity(timeline.len());
     for t in timeline {
-        if t.battle {
+        if include_native && t.battle {
             // The page's own two marks (TS `pg.markers`): a war, or a city.
             battles.push(Entry {
                 icon: match t.entry.icon {
@@ -332,52 +700,40 @@ pub fn game_report_with(
         });
     }
     Some(GameReport {
-        team_total: (side.len() > 1).then(|| {
-            let total = side.iter().map(|e| value(e)).sum();
-            TeamTotal {
-                name: team_of(view, first, neutral),
-                value: figure(total),
-            }
-        }),
+        team_total,
         standings,
         story: story_entries,
         measures: measures_list,
         tallies,
         battles,
-        first_turn: h.first_turn,
+        first_turn: input.first_turn,
         last_turn,
         scored: score_game,
         decided_on_score: on_score,
         target,
-        partial: h.first_turn > 1,
+        partial: input.first_turn > 1,
         neutral,
         empires: report_empires,
-        eras: era_bands(h),
+        eras: era_bands(input),
         markers,
         timeline: full_timeline,
         stats,
     })
 }
 
-fn empires(
-    view: &PlayerView,
-    h: &GameHistory,
-    last_turn: u32,
-    score_game: bool,
-    neutral: bool,
-) -> Vec<Empire> {
+fn empires(input: &InputRef<'_>, last_turn: u32, score_game: bool, neutral: bool) -> Vec<Empire> {
     let mut fell = BTreeMap::new();
-    for c in &h.chronicle {
+    for c in input.chronicle {
         if let Chronicle::Eliminated { turn, player } = c {
             fell.entry(*player).or_insert(*turn);
         }
     }
-    let mut empires: Vec<Empire> = view
+    let mut empires: Vec<Empire> = input
         .players
         .iter()
         .map(|p| {
-            let name = player_name(view, p);
-            let label = if !neutral && p.id == view.me {
+            let name = input.player_name(p);
+            let label = if !neutral && p.id == input.me {
                 "You".into()
             } else {
                 name.clone()
@@ -388,8 +744,8 @@ fn empires(
                 team: p.team,
                 name,
                 label,
-                mine: !neutral && p.team == view.team,
-                winner: view.winner == Some(p.team),
+                mine: !neutral && p.team == input.team,
+                winner: input.winner == Some(p.team),
                 alive: p.alive,
                 fell: fell.get(&p.id).copied().or((!p.alive).then_some(last_turn)),
                 score: p.score.iter().map(|(_, _, points)| points).sum(),
@@ -397,81 +753,74 @@ fn empires(
         })
         .collect();
     empires.sort_by_key(|e| {
+        let s = input.series_for(e.id);
+        let vp = i64::from(s.and_then(|x| x.vp.last().copied()).unwrap_or(0));
         let population = if score_game {
-            last(series(h, e.id, |s| ints(&s.population)))
+            i64::from(s.and_then(|x| x.population.last().copied()).unwrap_or(0))
         } else {
             0
         };
-        Reverse((
-            e.winner,
-            e.score,
-            last(series(h, e.id, |s| ints(&s.vp))),
-            population,
-            e.alive,
-            Reverse(e.id),
-        ))
+        Reverse((e.winner, e.score, vp, population, e.alive, Reverse(e.id)))
     });
     empires
 }
 
 /// Each measure's label, icon, note and series, in the switcher's order (TS `METRICS`, `GROWTH_METRICS`).
-type Series = fn(&EmpireHistory) -> Vec<i64>;
+type Series = fn(&EmpireSeriesRef<'_>) -> Vec<i64>;
 const MEASURES: [(&str, &str, &str, Series); 9] = [
-    ("VP", "vp", "VP at the end of each turn", |s| ints(&s.vp)),
+    ("VP", "vp", "VP at the end of each turn", |s| ints(s.vp)),
     (
         "Cities",
         "city",
         "Cities held at the end of each turn",
-        |s| ints(&s.cities),
+        |s| ints(s.cities),
     ),
     (
         "Territory",
         "improvement-pasture",
         "Tiles owned at the end of each turn",
-        |s| ints(&s.territory),
+        |s| ints(s.territory),
     ),
     (
         "Population",
         "title-most-populous",
         "Population of all cities",
-        |s| ints(&s.population),
+        |s| ints(s.population),
     ),
     (
         "Production",
         "yield-production",
         "Production made by all cities each turn",
-        |s| ints(&s.production),
+        |s| ints(s.production),
     ),
     (
         "Science",
         "yield-science",
         "Science produced each turn",
-        |s| ints(&s.science),
+        |s| ints(s.science),
     ),
     (
         "Technologies",
         "title-most-advanced",
         "Technologies known at the end of each turn",
-        |s| ints(&s.techs),
+        |s| ints(s.techs),
     ),
     (
         "Gold",
         "yield-gold",
         "Gold in the treasury at the end of each turn",
-        |s| ints(&s.gold),
+        |s| ints(s.gold),
     ),
     (
         "Army points",
         "title-strongest-army",
         "Army points at the end of each turn",
-        |s| ints(&s.army),
+        |s| ints(s.army),
     ),
 ];
 
-#[allow(clippy::too_many_arguments)]
 fn measures(
-    view: &PlayerView,
-    h: &GameHistory,
+    input: &InputRef<'_>,
     empires: &[Empire],
     last_turn: u32,
     on_score: bool,
@@ -480,9 +829,9 @@ fn measures(
     ink: &impl Fn(PlayerId) -> String,
 ) -> Vec<Measure> {
     // Your line is unbroken; the others keep their pattern on every measure.
-    let mut others: Vec<PlayerId> = view.players.iter().map(|p| p.id).collect();
+    let mut others: Vec<PlayerId> = input.players.iter().map(|p| p.id).collect();
     if !neutral {
-        others.retain(|id| *id != view.me);
+        others.retain(|id| *id != input.me);
     }
     others.sort();
     let style = |id: PlayerId| others.iter().position(|o| *o == id).map_or(0, |i| i + 1);
@@ -492,16 +841,16 @@ fn measures(
         .filter_map(|(i, (label, icon, note, of))| {
             let vp = i == 0;
             // A game recorded before this series was kept has none.
-            if !vp && h.empires.iter().all(|s| of(s).is_empty()) {
+            if !vp && input.empires.iter().all(|s| of(s).is_empty()) {
                 return None;
             }
             let mut rows: Vec<(&Empire, Vec<i64>, i64)> = empires
                 .iter()
                 .map(|e| {
-                    let mut values = series(h, e.id, of);
+                    let mut values = series(input, e.id, of);
                     let end = values.last().copied().unwrap_or(0);
                     if let Some(turn) = e.fell {
-                        values.truncate((turn + 1).saturating_sub(h.first_turn) as usize);
+                        values.truncate((turn + 1).saturating_sub(input.first_turn) as usize);
                     }
                     (e, values, end)
                 })
@@ -511,8 +860,8 @@ fn measures(
             let all = || rows.iter().flat_map(|(_, values, _)| values).copied();
             let high = all().max().unwrap_or(0).max(i64::from(target.unwrap_or(0)));
             let (low, high) = (all().min().unwrap_or(0).min(0), high.max(1));
-            let mut spoken = format!("{label}, turns {} to {last_turn}.", h.first_turn);
-            if !neutral && let Some((_, _, end)) = rows.iter().find(|(e, _, _)| e.id == view.me) {
+            let mut spoken = format!("{label}, turns {} to {last_turn}.", input.first_turn);
+            if !neutral && let Some((_, _, end)) = rows.iter().find(|(e, _, _)| e.id == input.me) {
                 spoken.push_str(&format!(" You ended with {}.", thousands(*end as i32)));
             }
             // The highest point of the game: the first turn it was reached.
@@ -525,7 +874,7 @@ fn measures(
                     " {} had the most: {}, on turn {}.",
                     e.label,
                     thousands(value as i32),
-                    h.first_turn + turn as u32
+                    input.first_turn + turn as u32
                 ));
             }
             if let Some(target) = target {
@@ -541,7 +890,7 @@ fn measures(
                 } else {
                     (*note).into()
                 },
-                first_turn: h.first_turn,
+                first_turn: input.first_turn,
                 last_turn,
                 target,
                 low,
@@ -566,10 +915,11 @@ fn measures(
 }
 
 /// Whether the score decided a score game: not one that ended early on a VP hold or the last capital.
-fn decided_on_score(view: &PlayerView, h: &GameHistory) -> bool {
-    is_score_game(view)
-        && (!view.finished
-            || h.chronicle
+fn decided_on_score(input: &InputRef<'_>) -> bool {
+    input.is_score_game()
+        && (!input.finished
+            || input
+                .chronicle
                 .iter()
                 .find_map(|c| match c {
                     Chronicle::Won { reason, .. } => {
@@ -580,10 +930,10 @@ fn decided_on_score(view: &PlayerView, h: &GameHistory) -> bool {
                 .unwrap_or(true))
 }
 
-fn stat_row(e: &Empire, h: &GameHistory) -> StatRow {
-    let s = h.empires.get(usize::from(e.id.0));
+fn stat_row(e: &Empire, input: &InputRef<'_>) -> StatRow {
+    let s = input.series_for(e.id);
     let (mut founded, mut captured, mut lost, mut wars) = (0, 0, 0, 0);
-    for c in &h.chronicle {
+    for c in input.chronicle {
         match c {
             Chronicle::Founded { player, .. } if *player == e.id => founded += 1,
             Chronicle::War { a, b, .. } if *a == e.team || *b == e.team => wars += 1,
@@ -653,12 +1003,12 @@ fn tally_from_stats(e: &Empire, s: &StatRow) -> Option<Tally> {
 }
 
 /// The turn the first empire entered each era: from the era series, else the chronicle.
-fn era_bands(h: &GameHistory) -> Vec<EraBand> {
+fn era_bands(input: &InputRef<'_>) -> Vec<EraBand> {
     let mut bands: BTreeMap<u8, EraBand> = BTreeMap::new();
-    for (id, e) in h.empires.iter().enumerate() {
+    for (id, e) in input.empires.iter().enumerate() {
         let player = PlayerId(id as u8);
         for (i, &era) in e.era.iter().enumerate() {
-            let turn = h.first_turn + i as u32;
+            let turn = input.first_turn + i as u32;
             for x in 2..=era {
                 if bands.get(&x).is_none_or(|b| b.turn > turn) {
                     bands.insert(
@@ -674,7 +1024,7 @@ fn era_bands(h: &GameHistory) -> Vec<EraBand> {
             }
         }
     }
-    for c in &h.chronicle {
+    for c in input.chronicle {
         if let Chronicle::Era {
             turn, player, era, ..
         } = c
@@ -697,20 +1047,19 @@ fn era_band_name(era: u8) -> String {
         .unwrap_or_else(|| format!("Era {era}"))
 }
 
-fn leaders(view: &PlayerView, teams: &[TeamId]) -> Vec<PlayerId> {
+fn leaders(input: &InputRef<'_>, teams: &[TeamId]) -> Vec<PlayerId> {
     teams
         .iter()
-        .filter_map(|&t| view.players.iter().find(|p| p.team == t).map(|p| p.id))
+        .filter_map(|&t| input.players.iter().find(|p| p.team == t).map(|p| p.id))
         .collect()
 }
 
 /// The VP chart's event lanes: wars declared, cities captured or sacked, in the timeline's words.
-fn marker(c: &Chronicle, told: &str, view: &PlayerView, neutral: bool) -> Option<Marker> {
-    let team_of_player = |id: PlayerId| crate::rel::team_of(view, id);
+fn marker(c: &Chronicle, told: &str, input: &InputRef<'_>, neutral: bool) -> Option<Marker> {
     match c {
         Chronicle::War { turn, a, b, by } => {
             let declarer = by.unwrap_or(*a);
-            let who = view
+            let who = input
                 .players
                 .iter()
                 .find(|p| p.team == declarer)
@@ -721,7 +1070,7 @@ fn marker(c: &Chronicle, told: &str, view: &PlayerView, neutral: bool) -> Option
                 icon: "unit-spearman",
                 text: format!("Turn {turn}: {told}"),
                 who,
-                mine: !neutral && (*a == view.team || *b == view.team),
+                mine: !neutral && (*a == input.team || *b == input.team),
             })
         }
         Chronicle::Captured { turn, by, from, .. } | Chronicle::Razed { turn, by, from, .. } => {
@@ -736,8 +1085,8 @@ fn marker(c: &Chronicle, told: &str, view: &PlayerView, neutral: bool) -> Option
                 text: format!("Turn {turn}: {told}"),
                 who: (!by.is_barbarian()).then_some(*by),
                 mine: !neutral
-                    && (team_of_player(*by) == Some(view.team)
-                        || team_of_player(*from) == Some(view.team)),
+                    && (input.team_of_player(*by) == Some(input.team)
+                        || input.team_of_player(*from) == Some(input.team)),
             })
         }
         _ => None,
@@ -760,10 +1109,25 @@ struct Told {
     size: u8,
 }
 
+/// True when a win reason ends with `" VP for <digits> turn"` or `" VP for <digits> turns"`,
+/// avoiding false positives from a seat name containing `" VP for "` earlier in the string.
+fn won_by_hold(reason: &str) -> bool {
+    let Some(prefix) = reason
+        .strip_suffix(" turns")
+        .or_else(|| reason.strip_suffix(" turn"))
+    else {
+        return false;
+    };
+    let Some((_, turns)) = prefix.rsplit_once(" VP for ") else {
+        return false;
+    };
+    !turns.is_empty() && turns.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// Where the hold that won the game starts: the last one its winner started, when a hold decided it.
 fn winning_hold(chronicle: &[Chronicle]) -> Option<usize> {
     let winner = chronicle.iter().find_map(|c| match c {
-        Chronicle::Won { team, reason, .. } if reason.contains(" VP for ") => Some(*team),
+        Chronicle::Won { team, reason, .. } if won_by_hold(reason) => Some(*team),
         _ => None,
     })?;
     chronicle
@@ -793,12 +1157,12 @@ fn story(chronicle: &[Chronicle], timeline: &[Told]) -> Vec<Entry> {
     picks.into_iter().map(|(.., entry)| entry.clone()).collect()
 }
 
-fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
+fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
     // Names as they stand in the middle of a sentence ("the Mongols"); the finished line is capitalised.
-    let name = |id: PlayerId| with_the(&name_of(view, id, neutral));
-    let team = |t: TeamId| with_the(&team_of(view, t, neutral));
-    let mine = |id: PlayerId| !neutral && crate::rel::team_of(view, id) == Some(view.team);
-    let ours = |t: TeamId| !neutral && t == view.team;
+    let name = |id: PlayerId| with_the(&name_of(input, id, neutral));
+    let team = |t: TeamId| with_the(&team_of(input, t, neutral));
+    let mine = |id: PlayerId| !neutral && input.team_of_player(id) == Some(input.team);
+    let ours = |t: TeamId| !neutral && t == input.team;
     let tone = |yours: bool| if yours { "mine" } else { "neutral" };
     let (turn, kind, who, text, yours, tone) = match c {
         Chronicle::Founded { turn, player, city } => {
@@ -813,7 +1177,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
             city,
         } => {
             let lost = mine(*from) && !mine(*by);
-            let whose = if lost && *from == view.me {
+            let whose = if lost && *from == input.me {
                 "you".into()
             } else {
                 name(*from)
@@ -841,7 +1205,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         } => {
             let lost = mine(*from) && !mine(*by);
             let (by_name, from_name) = (name(*by), name(*from));
-            let own = !neutral && *from == view.me;
+            let own = !neutral && *from == input.me;
             // A teammate's lost city is theirs, not yours.
             let text = match (*bombed, *ordered, own) {
                 (true, _, true) => {
@@ -891,7 +1255,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
                 true => "against",
                 false => "neutral",
             };
-            (*turn, "War", leaders(view, &[*a, *b]), text, yours, tone)
+            (*turn, "War", leaders(input, &[*a, *b]), text, yours, tone)
         }
         Chronicle::Peace { turn, a, b } => {
             let yours = ours(*a) || ours(*b);
@@ -901,7 +1265,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
             (
                 *turn,
                 "Peace",
-                leaders(view, &[*a, *b]),
+                leaders(input, &[*a, *b]),
                 text,
                 yours,
                 tone(yours),
@@ -960,11 +1324,11 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         }
         Chronicle::Goal { turn, player } => {
             let yours = mine(*player);
-            let goal = crate::ledger::goal_name(view.faction_of(*player));
+            let goal = crate::ledger::goal_name(input.faction_of(*player));
             let who_name = name(*player);
             let whose = match who_name.as_str() {
                 "You" => "your",
-                _ if plural_people(&name_of(view, *player, neutral)) => "their",
+                _ if plural_people(&name_of(input, *player, neutral)) => "their",
                 _ => "its",
             };
             let text = format!("{who_name} completed {whose} goal: {goal}");
@@ -973,9 +1337,9 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         Chronicle::Eliminated { turn, player } => {
             let yours = mine(*player);
             let who_name = name(*player);
-            let text = if !neutral && *player == view.me {
+            let text = if !neutral && *player == input.me {
                 "Your empire fell".into()
-            } else if plural_people(&name_of(view, *player, neutral)) {
+            } else if plural_people(&name_of(input, *player, neutral)) {
                 format!("{who_name} were eliminated")
             } else {
                 format!("{who_name} was eliminated")
@@ -992,7 +1356,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         Chronicle::HoldStarted { turn, team: t } => (
             *turn,
             "HoldStarted",
-            leaders(view, &[*t]),
+            leaders(input, &[*t]),
             format!("{} reached the VP target and started holding it", team(*t)),
             ours(*t),
             if neutral {
@@ -1005,11 +1369,11 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         ),
         Chronicle::HoldBroken { turn, team: t } => {
             let who_name = team(*t);
-            let members = || view.players.iter().filter(|p| p.team == *t);
+            let members = || input.players.iter().filter(|p| p.team == *t);
             // A holder with every empire gone lost its hold to that, whatever its VP.
             let gone = members().next().is_some()
                 && members().all(|p| {
-                    view.history.iter().flat_map(|h| &h.chronicle).any(|e| {
+                    input.chronicle.iter().any(|e| {
                         matches!(e, Chronicle::Eliminated { turn: fell, player } if *player == p.id && fell <= turn)
                     })
                 });
@@ -1018,7 +1382,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
             } else if who_name == "You" {
                 "Your empire fell".into()
             } else if (!ours(*t) && members().count() > 1)
-                || plural_people(&team_of(view, *t, neutral))
+                || plural_people(&team_of(input, *t, neutral))
             {
                 format!("{who_name} were eliminated")
             } else {
@@ -1027,7 +1391,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
             (
                 *turn,
                 "HoldBroken",
-                leaders(view, &[*t]),
+                leaders(input, &[*t]),
                 format!("{how}, so the hold ended"),
                 ours(*t),
                 if ours(*t) { "against" } else { "neutral" },
@@ -1040,7 +1404,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         } => (
             *turn,
             "Won",
-            leaders(view, &[*t]),
+            leaders(input, &[*t]),
             format!("{} won{}", team(*t), victory_suffix(reason)),
             !neutral,
             if neutral {
@@ -1107,7 +1471,7 @@ fn tell(c: &Chronicle, view: &PlayerView, neutral: bool) -> Told {
         ),
         size: match c {
             Chronicle::Won { .. } | Chronicle::Drawn { .. } => 0,
-            Chronicle::Eliminated { player, .. } if !neutral && *player == view.me => 0,
+            Chronicle::Eliminated { player, .. } if !neutral && *player == input.me => 0,
             Chronicle::Captured { .. }
             | Chronicle::Razed { ordered: false, .. }
             | Chronicle::Objective { .. }
@@ -1161,21 +1525,21 @@ fn victory_suffix(reason: &str) -> String {
 }
 
 /// "You", an empire's name, or "Barbarians". The game is over, so an empire you never met is named too.
-fn name_of(view: &PlayerView, id: PlayerId, neutral: bool) -> String {
-    if !neutral && id == view.me {
+fn name_of(input: &InputRef<'_>, id: PlayerId, neutral: bool) -> String {
+    if !neutral && id == input.me {
         return "You".into();
     }
-    match view.players.iter().find(|p| p.id == id) {
-        Some(p) => player_name(view, p),
+    match input.players.iter().find(|p| p.id == id) {
+        Some(p) => input.player_name(p),
         None if id.is_barbarian() => "Barbarians".into(),
         None => format!("Empire {}", u32::from(id.0) + 1),
     }
 }
 
-fn team_of(view: &PlayerView, team: TeamId, neutral: bool) -> String {
-    if neutral || team != view.team {
-        empire_name(view, team)
-    } else if view.players.iter().filter(|p| p.team == team).count() > 1 {
+fn team_of(input: &InputRef<'_>, team: TeamId, neutral: bool) -> String {
+    if neutral || team != input.team {
+        input.empire_name(team)
+    } else if input.players.iter().filter(|p| p.team == team).count() > 1 {
         "Your team".into()
     } else {
         "You".into()
@@ -1201,16 +1565,16 @@ fn the(wonder: BuildingKind) -> String {
     }
 }
 
-fn series(h: &GameHistory, id: PlayerId, of: impl Fn(&EmpireHistory) -> Vec<i64>) -> Vec<i64> {
-    h.empires.get(usize::from(id.0)).map(of).unwrap_or_default()
+fn series(
+    input: &InputRef<'_>,
+    id: PlayerId,
+    of: impl Fn(&EmpireSeriesRef<'_>) -> Vec<i64>,
+) -> Vec<i64> {
+    input.series_for(id).map(of).unwrap_or_default()
 }
 
 fn ints<T: Copy + Into<i64>>(values: &[T]) -> Vec<i64> {
     values.iter().map(|v| (*v).into()).collect()
-}
-
-fn last(values: Vec<i64>) -> i64 {
-    values.last().copied().unwrap_or(0)
 }
 
 /// "1,240", and "23k" from 10,000 on, rounded half up as the web rounds it.
@@ -1226,6 +1590,7 @@ fn short(n: i64) -> String {
 mod tests {
     use super::*;
     use legatum_core::Terrain;
+    use legatum_core::history::GameHistory;
     use legatum_core::scoring::ScorePart;
     use legatum_core::state::{GameSetup, Map, PlayerSetup};
     use legatum_core::view::player_view;
@@ -1609,6 +1974,39 @@ mod tests {
                 },
             ]
         );
+        // Verify exact era-group turn bounds (mirrors TS `timelineByEra`: [[1, 1, 2], [2, 3, 4], [3, 5, 6]]).
+        let era_at = |turn: u32| {
+            report
+                .eras
+                .iter()
+                .rev()
+                .find(|b| b.turn <= turn)
+                .map_or(1, |b| b.era)
+        };
+        assert_eq!((era_at(2), era_at(4)), (1, 2));
+        let present_eras: std::collections::BTreeSet<u8> =
+            report.timeline.iter().map(|t| era_at(t.turn)).collect();
+        let bounds: Vec<(u8, u32, u32)> = present_eras
+            .into_iter()
+            .map(|era| {
+                let from = if era == 1 {
+                    report.first_turn
+                } else {
+                    report
+                        .eras
+                        .iter()
+                        .find(|b| b.era == era)
+                        .map_or(report.first_turn, |b| b.turn)
+                };
+                let to = report
+                    .eras
+                    .iter()
+                    .find(|b| b.era > era)
+                    .map_or(report.last_turn, |b| b.turn - 1);
+                (era, from, to)
+            })
+            .collect();
+        assert_eq!(bounds, [(1, 1, 2), (2, 3, 4), (3, 5, 6)]);
         let mut no_eras = base_history();
         for e in &mut no_eras.empires {
             e.era.clear();
@@ -2077,6 +2475,41 @@ mod tests {
         assert_eq!(
             r2.story.iter().map(|t| t.turn).collect::<Vec<_>>(),
             [110, 111, 112, 113, 114, 115, 239, 248]
+        );
+    }
+
+    #[test]
+    fn winning_hold_ignores_seat_name_containing_vp_for() {
+        assert!(won_by_hold("Player 1 held 10 of 10 VP for 10 turns"));
+        assert!(won_by_hold("Player 1 held 10 of 10 VP for 1 turn"));
+        assert!(!won_by_hold("10 VP for me is the last team standing"));
+        assert!(!won_by_hold("10 VP for me held 10 turns"));
+        assert!(!won_by_hold("AI 2 held 10 of 10 VP for  turns"));
+
+        // Regression from PR #3296 review: a rival's broken hold at T100 must NOT be promoted
+        // when the win reason is last-team-standing for a seat named "10 VP for me".
+        let mut h = base_history();
+        h.chronicle = vec![
+            Chronicle::HoldStarted {
+                turn: 100,
+                team: TeamId(1),
+            },
+            Chronicle::HoldBroken {
+                turn: 104,
+                team: TeamId(1),
+            },
+        ];
+        h.chronicle
+            .extend((110..=118).map(|t| captured(t, 0, 1, &format!("City {t}"))));
+        h.chronicle
+            .push(won(202, 1, "10 VP for me is the last team standing"));
+        let mut v = sample_view(Some(h));
+        v.winner = Some(TeamId(1));
+        v.players[1].name = "10 VP for me".into();
+        let report = game_report(&v, NO_INK).unwrap();
+        assert_eq!(
+            report.story.iter().map(|t| t.turn).collect::<Vec<_>>(),
+            [110, 111, 112, 113, 114, 115, 116, 202]
         );
     }
 

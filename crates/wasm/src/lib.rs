@@ -732,6 +732,26 @@ impl Game {
         site_blocker_for_view(&view, q, r)
     }
 
+    /// Build the finished game's post-game report directly from the live `GameState` without
+    /// constructing or round-tripping a `PlayerView`.
+    #[cfg(feature = "browser")]
+    pub fn player_game_report_json(
+        &self,
+        player: u8,
+        neutral: bool,
+        compact: bool,
+    ) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        let report = legatum_client::postgame::game_report_from_state(
+            &self.session.state,
+            p,
+            neutral,
+            compact,
+            |_| String::new(),
+        );
+        serde_json::to_string(&report).map_err(|e| e.to_string())
+    }
+
     pub fn player_site_blockers_json(&self, player: u8) -> Result<String, String> {
         let p = self.check_player(player)?;
         let view = self.forecast_view(p);
@@ -1831,6 +1851,19 @@ impl Game {
 #[cfg(feature = "browser")]
 #[wasm_bindgen]
 impl Game {
+    /// Live-game counterpart to `client_call` `game_report`: builds the post-game report directly
+    /// from the engine's finished `GameState` with zero `PlayerView` serialization or round-trip.
+    pub fn player_game_report(
+        &self,
+        player: u8,
+        neutral: bool,
+        compact: bool,
+    ) -> Result<String, BindErr> {
+        js(guard(|| {
+            self.player_game_report_json(player, neutral, compact)
+        }))
+    }
+
     /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
     /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
     /// as `{"m": "reach_all"}` and the like (`client.rs`).

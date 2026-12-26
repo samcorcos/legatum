@@ -7,7 +7,7 @@ import { isScoreGame, teamScores } from '../score';
 import { closeTips } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
 import { canKeepPlaying, gameWonReason, outcomeFor } from '../gameOutcome';
-import { postGame } from '../postgame';
+import { hasPostGame, postGame } from '../postgame';
 import { GameReveal } from './GameReveal';
 import { PostGameReport } from './PostGameReport';
 import './gameOver.css';
@@ -62,7 +62,8 @@ export function GameOver() {
   // In AI-vs-AI observer mode, an eliminated watched faction (or faction 0 under God view) never triggers human Defeat.
   const defeated = !observerActive && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
-  const pg = useMemo(() => (view?.finished ? postGame(view, { neutral: observerActive }) : null), [view, observerActive]);
+  const hasReport = Boolean(view?.finished && hasPostGame(view));
+  const pg = useMemo(() => (hasReport && stage === 'report' && view ? postGame(view, { neutral: observerActive }) : null), [hasReport, stage, view, observerActive]);
   const reporting = visible && !!view?.finished && !!pg && stage === 'report';
   // The reveal settles (every animation finished) on a click, a key or its own timer; the report is always settled.
   const [settled, setSettled] = useState(false);
@@ -103,7 +104,7 @@ export function GameOver() {
     const el = dialog.current;
     const target = el?.querySelector<HTMLElement>(film ? '.et-skip' : reporting ? '[role="tab"][aria-selected="true"]' : '[data-go-primary]');
     target?.focus({ preventScroll: true });
-  }, [visible, reporting, revealKey, !!pg, film]);
+  }, [visible, reporting, revealKey, hasReport, film]);
   useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
   if (!visible || !view) return null;
   const tracks = buildTracks(view, { neutral: observerActive });
@@ -150,16 +151,16 @@ export function GameOver() {
         <GameReveal key={revealKey} tracks={tracks} scores={scores} winner={winner ?? null} hero={hero} era={worldEra(view, Math.max(1, ...hero.map((m) => m.era ?? 1)))} titleId={titleId} title={title} ribbon={ribbon}
           reason={reason} finish={finish} kicker={kicker} tone={tone} settled={settled} onSettle={() => setSettled(true)}
           actions={observerActive ? [
-            ...(pg ? [{ label: 'See the game report', primary: true, onClick: openReport }] : []),
-            ...(canStepBack(observer) ? [{ label: 'Rewind 1 turn', primary: !pg, onClick: rewindFromEnd }] : []),
-            { label: 'Keep looking at the map', primary: !pg && !canStepBack(observer), onClick: dismiss },
+            ...(hasReport ? [{ label: 'See the game report', primary: true, onClick: openReport }] : []),
+            ...(canStepBack(observer) ? [{ label: 'Rewind 1 turn', primary: !hasReport, onClick: rewindFromEnd }] : []),
+            { label: 'Keep looking at the map', primary: !hasReport && !canStepBack(observer), onClick: dismiss },
             { label: 'Play again', onClick: newSetup },
             { label: 'Return to title', onClick: toTitle },
           ] : defeated ? [
             { label: 'Watch the rest of the game', primary: true, onClick: watchAsSpectator },
             ...(canResolveToEnd(view, net, spectator) ? [{ label: 'Resolve to the end', onClick: resolveToEnd, disabled: disconnected }] : []),
             { label: client?.kind === 'remote' ? 'Leave game' : 'Return to title', onClick: toTitle },
-          ] : pg ? [
+          ] : hasReport ? [
             { label: 'See the game report', primary: true, onClick: openReport },
             ...(canContinue ? [{ label: 'One more turn', onClick: continueAfterVictory }] : []),
             { label: 'Keep looking at the map', onClick: dismiss },

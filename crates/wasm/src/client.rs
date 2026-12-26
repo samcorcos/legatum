@@ -136,10 +136,13 @@ enum Request {
         attacker: Option<UnitId>,
         resources: Vec<legatum_core::resources::Resource>,
     },
-    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report_with`).
+    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame`).
+    /// Accepts either a narrow `PostGameInput` JSON or a full `PlayerView` JSON.
     GameReport {
         #[serde(default)]
         neutral: bool,
+        #[serde(default)]
+        compact: bool,
     },
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
     TeamGifts {
@@ -174,8 +177,18 @@ enum Request {
 
 /// Answer one request about `view` as JSON.
 pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String> {
-    let view: PlayerView = serde_json::from_str(view_json).map_err(|e| e.to_string())?;
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
+    if let Request::GameReport { neutral, compact } = request {
+        let input: legatum_client::postgame::PostGameInput =
+            serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+        let report = if compact {
+            legatum_client::postgame::game_report_compact(&input, neutral, |_| String::new())
+        } else {
+            legatum_client::postgame::game_report_from_input(&input, neutral, |_| String::new())
+        };
+        return serde_json::to_string(&report).map_err(|e| e.to_string());
+    }
+    let view: PlayerView = serde_json::from_str(view_json).map_err(|e| e.to_string())?;
     let answer: Value = match request {
         Request::ReachAll => Value::Object(
             legatum_client::reach::own_reach(&view)
@@ -393,11 +406,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .collect::<Vec<_>>(),
             "cities": legatum_client::look::city_words(&view, &orders, attacker),
         }),
-        Request::GameReport { neutral } => json!(legatum_client::postgame::game_report_with(
-            &view,
-            neutral,
-            |_| String::new()
-        )),
+        Request::GameReport { .. } => unreachable!("handled before parsing full PlayerView"),
         Request::TeamGifts { orders, amount } => json!(
             legatum_client::diplomacy::gift_teammates(&view)
                 .into_iter()

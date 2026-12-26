@@ -49,6 +49,7 @@ interface WasmGame {
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
+  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -111,7 +112,7 @@ let loadedModule: WasmModule | null = null;
 /** Cheap synchronous previews may use the module after the game client has loaded it. */
 export function loadedWasmModule(): WasmModule | null { return loadedModule; }
 /** Call shared Rust client logic (`crates/client`) via the loaded WASM or native engine. */
-export function clientCall<T>(view: PlayerView, request: object): T | null {
+export function clientCall<T>(view: object, request: object): T | null {
   const call = loadedModule?.Game.client_call
     ?? (globalThis as { __legatumClientCall?: (view: string, request: string) => string }).__legatumClientCall;
   if (!call) return null;
@@ -384,6 +385,10 @@ export class WasmClient implements GameClient, TrainingEngine {
   private createLiveViewEngine(view: PlayerView, fireJson?: string | null): LiveViewEngine {
     const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
+    if (typeof proto?.player_game_report === 'function') {
+      engine.player_game_report = (player, neutral, compact) =>
+        this.g.player_game_report!(player, neutral, compact);
+    }
     if (typeof proto?.player_settlement_sites === 'function') {
       engine.player_settlement_sites = (player, unit, reserved) =>
         this.g.player_settlement_sites!(player, unit, reserved);
@@ -531,7 +536,10 @@ export class WasmClient implements GameClient, TrainingEngine {
   observerView(): PlayerView {
     const g = this.g;
     if (typeof g.observer_view === 'function') {
-      return JSON.parse(g.observer_view()) as PlayerView;
+      const gen = this.generation;
+      const v = JSON.parse(g.observer_view()) as PlayerView;
+      registerLiveView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
+      return v;
     }
     return this.view(0);
   }
@@ -539,7 +547,10 @@ export class WasmClient implements GameClient, TrainingEngine {
   observerViewFor(player: number): PlayerView {
     const g = this.g;
     if (typeof g.observer_view_for === 'function') {
-      return JSON.parse(g.observer_view_for(player)) as PlayerView;
+      const gen = this.generation;
+      const v = JSON.parse(g.observer_view_for(player)) as PlayerView;
+      registerLiveView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
+      return v;
     }
     return this.observerView();
   }
@@ -772,6 +783,11 @@ export class WasmClient implements GameClient, TrainingEngine {
         const fire = req.viewsFor[i] === v.me && Array.isArray(res.cityFireJson) ? res.cityFireJson[i] : null;
         const liveEngine = this.createLiveViewEngine(v, fire);
         this.liveViews.set(v, { generation: nextGen, player: v.me });
+        registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
+      }
+    } else {
+      for (const v of views) {
+        const liveEngine = this.createLiveViewEngine(v, null);
         registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
       }
     }

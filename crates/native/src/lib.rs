@@ -120,6 +120,11 @@ impl Args<'_> {
             .and_then(Value::as_f64)
             .ok_or_else(|| format!("argument {i} must be a number"))
     }
+    fn bool(&self, i: usize) -> Result<bool, String> {
+        self.get(i)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| format!("argument {i} must be a boolean"))
+    }
 }
 
 /// A new game handle, from the one counter that `GAMES` and the online views share.
@@ -242,6 +247,9 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
                 .and_then(s),
             "player_site_blocker" => g
                 .player_site_blocker(a.u8(0)?, a.i32(1)?, a.i32(2)?)
+                .and_then(s),
+            "player_game_report" => g
+                .player_game_report(a.u8(0)?, a.bool(1)?, a.bool(2)?)
                 .and_then(s),
             "player_site_blockers" => g.player_site_blockers(a.u8(0)?).and_then(s),
             "player_units_can_reach" => g

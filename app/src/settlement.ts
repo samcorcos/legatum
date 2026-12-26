@@ -12,6 +12,7 @@ export const terrainYields = (faction: Faction, terrain: Terrain): Yields => ({ 
 
 /** Instance methods on a live `WasmGame` that reuse Rust's cached `PlayerView` (`forecast_view`). */
 export interface LiveViewEngine {
+  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blockers?(player: number): string;
