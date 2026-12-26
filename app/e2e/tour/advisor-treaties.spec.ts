@@ -301,7 +301,7 @@ test.describe('advisor card 800x600', () => {
     // The Celts' Arquebusier has a promotion waiting.
     const veteran = 132;
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), veteran);
-    const card = page.locator(`[data-testid="advisor"][data-advisor-id="unit:${veteran}"]`);
+    const card = page.locator(`[data-testid="advisor"][data-advisor-id="promotion:${veteran}"]`);
     await expect(card).toContainText('in the promotion picker');
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await expectClearOf(card, page.getByTestId('advisor-ring'), 'the card leaves the promotion picker in view');

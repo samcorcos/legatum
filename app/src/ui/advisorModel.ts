@@ -594,7 +594,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
       if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
         if (decisions[0] !== d) continue;
-        return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: 'It is garrisoning a city, and promoting is still a free action.', current: 0,
+        return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: `It can still take a promotion while garrisoning ${occupiedCityName(v, unit)}. Promoting is free.`, current: 0,
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);

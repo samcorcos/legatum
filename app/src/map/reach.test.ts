@@ -28,6 +28,10 @@ describe('planning reach', () => {
     expect(reach.size).toBe(6); // forest costs 2: one step in each direction
   });
 
+  it('shows none for a garrison held in a captured city: it cannot leave until Peace', () => {
+    expect(reachTiles(view(9, 9, 'Grassland'), { pos: fromOffset(4, 4), kind: 'Spearman', max_moves: 2, occupation_lock: 1 }).size).toBe(0);
+  });
+
   it('skips unexplored and impassable tiles', () => {
     const v = view(9, 9, 'Grassland');
     for (const t of v.tiles) t.explored = false;
