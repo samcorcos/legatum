@@ -2198,6 +2198,15 @@ impl BuyQuote {
     }
 }
 
+/// How a cost breakdown names what a people pays above or below the listed cost.
+pub(crate) fn own_cost_label(difference: i32) -> &'static str {
+    if difference > 0 {
+        "Your people pay more"
+    } else {
+        "Your people pay less"
+    }
+}
+
 pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option<BuyQuote> {
     if matches!(item, ProductionItem::Project { .. }) || is_unbuyable(item) {
         return None;
@@ -2233,7 +2242,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     };
     let mut production = Breakdown::default();
     production.add("Listed cost", base);
-    production.add("Your people's price", own - base);
+    production.add(own_cost_label(own - base), own - base);
     production.add(
         "Additional cities and Settlers",
         if settler {

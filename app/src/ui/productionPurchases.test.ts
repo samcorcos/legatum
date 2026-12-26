@@ -460,6 +460,7 @@ it('a buy price is explained as a sentence, with thousands grouped (#2459)', () 
   expect(explain([['Listed cost', 60]], 200, 10)).toBe('The price is 200% of 60 Production. Banking takes 10% off.');
   expect(explain([['Listed cost', 60], ['Military Science: land units −10%', -6]])).toBe('The price is 300% of 54 Production: listed cost 60, −6 (Military Science: land units −10%).');
   expect(explain([['Listed cost', 60], ['Repair (50%)', -30]])).toBe('The price is 300% of 30 Production: listed cost 60, −30 (Repair, 50%).');
+  expect(explain([['Listed cost', 60], ['Your people pay more', 10]], 200)).toBe('The price is 200% of 70 Production: listed cost 60, +10 (your people pay more).');
   expect(explain([['Listed cost', 1200], ['Sparta: non-military +50%', 600]], 300, 10)).toBe('The price is 300% of 1,800 Production: listed cost 1,200, +600 (Sparta: non-military +50%). Banking takes 10% off.');
 });
 

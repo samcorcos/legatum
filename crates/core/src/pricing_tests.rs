@@ -61,27 +61,34 @@ fn walls_price_experiment_reaches_production_and_city_quotes() {
 }
 
 #[test]
-fn a_peoples_own_cost_is_one_labelled_line_in_the_buy_quote() {
-    // The Lyceum (Athens' Library) costs less than the listed Library.
-    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Byzantium, 1)]);
-    let city = found(&mut s, P0, at(3, 3));
-    s.player_mut(P0).techs.extend(TechId::ALL);
-    let library = ProductionItem::Building {
-        building: BuildingKind::Library,
-    };
-    let listed = data::item_cost(library);
-    let own = economy::production_cost(&s, P0, library);
-    assert_ne!(listed, own);
-    let quote = economy::buy_quote(&s, &s.cities[&city], library).unwrap();
-    let parts = vec![
-        ("Listed cost".to_string(), listed),
-        ("Your people's price".to_string(), own - listed),
-    ];
-    assert_eq!(quote.production.parts, parts);
-    assert_eq!(
-        crate::research::cost_breakdown(&s, P0, library).parts,
-        parts
-    );
+fn a_peoples_own_cost_is_one_labelled_line_in_every_breakdown() {
+    // Athens' Library has a cost of its own; so do the Swiss Walls, which Gold never buys.
+    for (faction, building) in [
+        (Faction::Athens, BuildingKind::Library),
+        (Faction::Switzerland, BuildingKind::Walls),
+    ] {
+        let mut s = test_game(&[(faction, 0), (Faction::Byzantium, 1)]);
+        let city = found(&mut s, P0, at(3, 3));
+        s.player_mut(P0).techs.insert(TechId::Writing);
+        let item = ProductionItem::Building { building };
+        let listed = data::item_cost(item);
+        let own = economy::production_cost(&s, P0, item);
+        let label = match own.cmp(&listed) {
+            std::cmp::Ordering::Greater => "Your people pay more",
+            std::cmp::Ordering::Less => "Your people pay less",
+            std::cmp::Ordering::Equal => panic!("{faction:?} pays the listed cost"),
+        };
+        let parts = vec![
+            ("Listed cost".to_string(), listed),
+            (label.to_string(), own - listed),
+        ];
+        let breakdown = crate::research::cost_breakdown(&s, P0, item);
+        assert_eq!(breakdown.parts, parts);
+        if building == BuildingKind::Library {
+            let quote = economy::buy_quote(&s, &s.cities[&city], item).unwrap();
+            assert_eq!(quote.production.parts, parts);
+        }
+    }
 }
 
 #[test]

@@ -53,7 +53,7 @@ function priceSentence(percent: number, discount: number, production: Breakdown,
   const price = `The price is ${percent}% of ${thousands(production.total + pendingSettlers)} Production`;
   if (parts.length < 2) return `${price}.${off}`;
   // The first part is the listed cost; the rest add to it or take from it. "Repair (50%)" reads "Repair, 50%" inside the brackets.
-  return `${price}: ${parts.map(([why, n], i) => (i === 0 ? `${why.charAt(0).toLowerCase()}${why.slice(1)} ${thousands(n)}` : `${signedAmount(n)}${thousands(Math.abs(n))} (${why.replace(/ \((.+)\)$/, ', $1')})`)).join(', ')}.${off}`;
+  return `${price}: ${parts.map(([why, n], i) => (i === 0 ? `${why.charAt(0).toLowerCase()}${why.slice(1)} ${thousands(n)}` : `${signedAmount(n)}${thousands(Math.abs(n))} (${why.replace(/ \((.+)\)$/, ', $1').replace(/^Your /, 'your ')})`)).join(', ')}.${off}`;
 }
 
 const earlierSettlers = (orders: Order[], errors: OrderError[], before: number) => orders.slice(0, before)

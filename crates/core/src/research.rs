@@ -57,7 +57,7 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
         .base_production_cost(faction, item);
     let mut result = Breakdown::default();
     result.add("Listed cost", base);
-    result.add("Your people's price", own - base);
+    result.add(economy::own_cost_label(own - base), own - base);
     if item
         == (ProductionItem::Unit {
             unit: UnitKind::Settler,
