@@ -14,13 +14,15 @@ use legatum_core::state::{GameSetup, Map};
 use legatum_core::types::{Faction, PlayerId, TeamId, TechId, Terrain, UnitKind};
 use legatum_core::view::{PlayerView, observer_view_for, player_view};
 use legatum_painted_map_web::state::{
-    MAX_AVOID_RECTS, MAX_DPR, MAX_HEX_COORD, MAX_MAP_DIM, MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES,
-    MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES, MAX_SURFACE_DIM, MAX_SURFACE_PIXELS,
-    MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession,
-    bound_banner_label, campaign_arrow_fits, campaign_arrow_pixmap_size, filter_upload_sprites,
-    format_banners, parse_avoid, parse_lens, parse_turn, parse_view, sprite_fits_gpu,
-    validate_camera, validate_dpr, validate_surface_size,
+    MAX_AVOID_RECTS, MAX_DPR, MAX_FRAME_CAMPAIGN_ARROW_PIXELS, MAX_HEX_COORD, MAX_MAP_DIM,
+    MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES, MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES,
+    MAX_SURFACE_DIM, MAX_SURFACE_PIXELS, MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD,
+    MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession, bound_banner_label, campaign_arrow_fits,
+    campaign_arrow_pixmap_size, filter_campaign_arrows, filter_upload_sprites, format_banners,
+    parse_avoid, parse_lens, parse_turn, parse_view, sprite_fits_gpu, validate_camera,
+    validate_dpr, validate_surface_size,
 };
+use legatum_render::overlay::CampaignArrow;
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{Pieces, build_with};
 
@@ -1133,4 +1135,92 @@ fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_up
             assert!(q.pixels.width() <= tight_cap && q.pixels.height() <= tight_cap);
         }
     }
+}
+
+#[test]
+fn campaign_arrows_respect_aggregate_per_frame_pixel_budget() {
+    // Regression (R3 Finding): 40 individually-fitting diagonal campaign arrows on an 80x72 map
+    // (~14.5M px each at device zoom 1.70 -> 1.71) would previously consume ~4.66 GB across a
+    // zoom transition, exceeding wasm32's 4 GiB address space. The aggregate per-frame pixel
+    // budget caps total rasterized arrow area to MAX_FRAME_CAMPAIGN_ARROW_PIXELS (24M px, ~96 MiB
+    // RGBA; <= 192 MiB across a 2x transition), falls overflow arrows back to vector target rings,
+    // and restores all 40 arrows automatically when zooming back out.
+    let art = shipped_art();
+    let sans = art.pieces.faces.as_ref().map(|f| &f.sans);
+    let dpr = 2.0;
+    let max_tex_dim = 8192u32;
+
+    // 40 distinct diagonal campaign arrows across an 80x72 map, each individually fitting within
+    // MAX_CAMPAIGN_ARROW_PIXELS (16M px) at device zoom 1.70 and 1.71 while exceeding the
+    // aggregate per-frame budget (24M px) in combination.
+    let arrows: Vec<CampaignArrow> = (0..40i32)
+        .map(|i| {
+            let from = Hex::from_offset(2 + (i % 5), 2 + (i / 5));
+            let to = Hex::from_offset(42 + (i % 5), 38 + (i / 5));
+            CampaignArrow {
+                from: vec![from],
+                to,
+                label: format!("Campaign {i}"),
+                tag: format!("C{i}"),
+            }
+        })
+        .collect();
+
+    // Every arrow individually fits at both device zoom 1.70 and 1.71.
+    for zoom in [1.70f32, 1.71f32] {
+        for arrow in &arrows {
+            assert!(
+                campaign_arrow_fits(arrow, sans, zoom, dpr, max_tex_dim),
+                "each test arrow must individually fit at zoom={zoom}"
+            );
+        }
+        let mut fallback = Vec::new();
+        let kept =
+            filter_campaign_arrows(arrows.clone(), &mut fallback, sans, zoom, dpr, max_tex_dim);
+        let kept_pixels: u64 = kept
+            .iter()
+            .filter_map(|a| campaign_arrow_pixmap_size(a, sans, zoom, dpr))
+            .map(|(w, h)| w.saturating_mul(h))
+            .sum();
+        assert!(
+            kept_pixels <= MAX_FRAME_CAMPAIGN_ARROW_PIXELS,
+            "aggregate pixels {kept_pixels} at zoom={zoom} exceeded {MAX_FRAME_CAMPAIGN_ARROW_PIXELS}"
+        );
+        assert!(
+            !kept.is_empty() && kept.len() < arrows.len(),
+            "expected some arrows kept and overflow arrows routed to fallback at zoom={zoom}, kept={}",
+            kept.len()
+        );
+        assert_eq!(
+            kept.len() + fallback.len(),
+            arrows.len(),
+            "every overflow arrow must fall back to a target ring (none dropped silently)"
+        );
+    }
+
+    // Zooming back out to device zoom 0.2 restores all 40 arrows automatically.
+    let mut fallback_out = Vec::new();
+    let kept_out = filter_campaign_arrows(
+        arrows.clone(),
+        &mut fallback_out,
+        sans,
+        0.2,
+        dpr,
+        max_tex_dim,
+    );
+    let kept_out_pixels: u64 = kept_out
+        .iter()
+        .filter_map(|a| campaign_arrow_pixmap_size(a, sans, 0.2, dpr))
+        .map(|(w, h)| w.saturating_mul(h))
+        .sum();
+    assert_eq!(
+        kept_out.len(),
+        arrows.len(),
+        "zooming out to 0.2 must restore all 40 campaign arrows"
+    );
+    assert!(
+        fallback_out.is_empty(),
+        "no fallback rings should remain once all 40 arrows fit at zoom 0.2"
+    );
+    assert!(kept_out_pixels <= MAX_FRAME_CAMPAIGN_ARROW_PIXELS);
 }

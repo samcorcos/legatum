@@ -37,6 +37,9 @@ pub const MAX_SURFACE_DIM: u32 = 8192;
 pub const MAX_SURFACE_PIXELS: u64 = 36_000_000;
 /// Maximum pixel area for a single rasterized campaign-arrow overlay pixmap (64 MiB RGBA).
 pub const MAX_CAMPAIGN_ARROW_PIXELS: u64 = 16_000_000;
+/// Maximum aggregate pixel area across all campaign-arrow overlay pixmaps in a single frame
+/// (~96 MiB RGBA, so even 2x live across a zoom transition stays <= 192 MiB).
+pub const MAX_FRAME_CAMPAIGN_ARROW_PIXELS: u64 = 24_000_000;
 
 /// Banner/tag text layout bounds mirroring `crates/render/src/pieces/{layout,banners,units}.rs`.
 const MAX_BANNER_FONT_PX: f64 = 16.0;
@@ -784,6 +787,47 @@ pub fn campaign_arrow_fits(
     }
 }
 
+/// Partition `arrows` for a single frame at `(zoom, dpr)` against both the per-arrow limits
+/// (`device_max_dim`, [`MAX_CAMPAIGN_ARROW_PIXELS`]) and the aggregate per-frame pixel budget
+/// ([`MAX_FRAME_CAMPAIGN_ARROW_PIXELS`]).
+///
+/// Arrows that fit within the remaining budget are returned to be rasterized; over-budget arrows
+/// have their target hex appended to `fallback_targets` (deduplicated) so they render as
+/// lightweight vector target rings instead of being dropped silently.
+pub fn filter_campaign_arrows(
+    arrows: Vec<CampaignArrow>,
+    fallback_targets: &mut Vec<Hex>,
+    face: Option<&Face>,
+    zoom: f32,
+    dpr: f64,
+    device_max_dim: u32,
+) -> Vec<CampaignArrow> {
+    let cap = u64::from(device_max_dim.clamp(1, MAX_SURFACE_DIM));
+    let mut remaining_pixels = MAX_FRAME_CAMPAIGN_ARROW_PIXELS;
+    let mut kept = Vec::with_capacity(arrows.len());
+    for arrow in arrows {
+        let fits = match campaign_arrow_pixmap_size(&arrow, face, zoom, dpr) {
+            None => true,
+            Some((w, h)) => {
+                let px = w.saturating_mul(h);
+                if w <= cap && h <= cap && px <= MAX_CAMPAIGN_ARROW_PIXELS && px <= remaining_pixels
+                {
+                    remaining_pixels -= px;
+                    true
+                } else {
+                    false
+                }
+            }
+        };
+        if fits {
+            kept.push(arrow);
+        } else if !fallback_targets.contains(&arrow.to) {
+            fallback_targets.push(arrow.to);
+        }
+    }
+    kept
+}
+
 /// Non-GPU session state of [`crate::RustMap`]: validated view, turn, lens, avoid rects, and overlay.
 pub struct MapSession {
     pub dpr: f64,
@@ -884,10 +928,11 @@ impl MapSession {
     }
 
     /// Build the overlay for `camera` while filtering out any campaign arrow whose projected
-    /// pixmap would exceed `device_max_dim` or [`MAX_CAMPAIGN_ARROW_PIXELS`] **before**
-    /// `Overlay::frame` allocates a pixmap. Over-budget arrows fall back to lightweight vector
-    /// target rings (`Marks::campaigns`) for the active zoom without discarding the campaign
-    /// from session state, so zooming back out restores the full campaign arrow automatically.
+    /// pixmap would exceed `device_max_dim`, [`MAX_CAMPAIGN_ARROW_PIXELS`], or the aggregate
+    /// per-frame [`MAX_FRAME_CAMPAIGN_ARROW_PIXELS`] budget **before** `Overlay::frame` allocates
+    /// a pixmap. Over-budget arrows fall back to lightweight vector target rings
+    /// (`Marks::campaigns`) for the active zoom without discarding the campaign from session
+    /// state, so zooming back out restores the full campaign arrows automatically.
     pub fn overlay_frame(
         &mut self,
         camera: &Camera,
@@ -900,15 +945,15 @@ impl MapSession {
             if !self.base_marks.campaign_arrows.is_empty() {
                 let face = self.sans_face();
                 let mut filtered = self.base_marks.clone();
-                let mut kept = Vec::with_capacity(filtered.campaign_arrows.len());
-                for arrow in filtered.campaign_arrows.drain(..) {
-                    if campaign_arrow_fits(&arrow, face, camera.zoom, self.dpr, cap) {
-                        kept.push(arrow);
-                    } else if !filtered.campaigns.contains(&arrow.to) {
-                        filtered.campaigns.push(arrow.to);
-                    }
-                }
-                filtered.campaign_arrows = kept;
+                let arrows = std::mem::take(&mut filtered.campaign_arrows);
+                filtered.campaign_arrows = filter_campaign_arrows(
+                    arrows,
+                    &mut filtered.campaigns,
+                    face,
+                    camera.zoom,
+                    self.dpr,
+                    cap,
+                );
                 self.overlay.set(filtered);
             }
         }
