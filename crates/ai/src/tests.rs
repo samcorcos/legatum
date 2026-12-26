@@ -374,6 +374,7 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
             mined: true,
             pillaged: false,
             blocked: false,
+            unguarded_outpost: false,
             supply: 1,
         }],
         used,

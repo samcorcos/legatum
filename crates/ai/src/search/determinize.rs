@@ -328,6 +328,11 @@ pub(crate) fn determinize_with(
                     resistance: 0,
                     razing: false,
                     campaign_reinforcement: None,
+                    province_seat: false,
+                    province_programme: None,
+                    province_pattern: Vec::new(),
+                    province_manual_override: false,
+                    disposition: legatum_core::CityDisposition::Annexed,
                 },
             );
         }
@@ -937,6 +942,17 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         resistance: 0,
         razing: c.razing,
         campaign_reinforcement: c.detail.as_ref().and_then(|d| d.campaign_reinforcement),
+        province_seat: c.detail.as_ref().is_some_and(|d| d.province_seat),
+        province_programme: None,
+        province_pattern: Vec::new(),
+        province_manual_override: c
+            .detail
+            .as_ref()
+            .is_some_and(|d| d.province_manual_override),
+        disposition: c
+            .detail
+            .as_ref()
+            .map_or(legatum_core::CityDisposition::Annexed, |d| d.disposition),
     };
     if let Some(d) = &c.detail {
         city.food_stored = d.food_stored;

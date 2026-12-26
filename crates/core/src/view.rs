@@ -980,6 +980,24 @@ pub struct CityDetail {
     /// growth notice can name what the new population unlocked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub population_unlocks: Vec<PopulationUnlock>,
+    /// Provinces (#3333): conquest disposition of this city (omitted when Annexed).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::provinces::CityDisposition::is_annexed"
+    )]
+    pub disposition: crate::provinces::CityDisposition,
+    /// Provinces (#3333): true when this city is an active provincial Seat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub province_seat: bool,
+    /// Provinces (#3333): the governing provincial Seat for this member city, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub province_of: Option<CityId>,
+    /// Provinces (#3333): opt-in manual production override for a province member city.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub province_manual_override: bool,
+    /// Provinces (#3333): remaining paid Production to match the nearest Seat's Pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annex_remaining_production: Option<i32>,
 }
 
 /// A tile a city can buy, with its ring and price.
@@ -1760,6 +1778,10 @@ pub struct PlayerView {
     /// Only this player's open campaigns (`campaigns`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub campaigns: Vec<crate::campaigns::CampaignView>,
+    /// Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and
+    /// catch-up Production forecasts. Empty when `provinces` is off or no Seats exist.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provinces: Vec<crate::provinces::ProvinceView>,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
     #[serde(default, skip_serializing_if = "shared_set_is_empty")]
@@ -2049,6 +2071,7 @@ impl PlayerView {
             cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
             campaigns: Vec::new(),
+            provinces: Vec::new(),
             city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -3158,6 +3181,15 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         walls_repair_blocked: false,
         attacked_last_turn: false,
         population_unlocks: Vec::new(),
+        disposition: if crate::provinces::enabled(state) {
+            c.disposition
+        } else {
+            crate::provinces::CityDisposition::Annexed
+        },
+        province_seat: crate::provinces::enabled(state) && c.province_seat,
+        province_of: crate::provinces::governing_seat(state, c),
+        province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
+        annex_remaining_production: None,
     }
 }
 
@@ -3680,6 +3712,7 @@ fn build_player_view(
             cities: cities.into(),
             failed_city_sites: Default::default(),
             campaigns: Vec::new(),
+            provinces: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -3922,6 +3955,7 @@ fn build_player_view(
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
         campaigns: crate::campaigns::views(state, me),
+        provinces: crate::provinces::views(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, visible),
         barbarian_camps: state
@@ -4214,14 +4248,8 @@ fn unit_view(
             if upgrade_supply_blocker.is_some() || state.player(u.owner).gold < price.total {
                 return None;
             }
-            let in_upgrade_spot = if data::no_gold_rules(
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(u.owner).faction,
-            ) {
-                state.cities_of(u.owner).any(|c| c.pos == u.pos)
-            } else {
-                state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
-            };
+            let in_upgrade_spot =
+                crate::rules::units::upgrade_location_blocker(state, u.owner, u.pos).is_none();
             in_upgrade_spot.then_some(price.total)
         })
     } else {
@@ -4491,7 +4519,10 @@ fn city_detail(
     let surplus = yields.total.food - FOOD_PER_POP * c.population;
     let production = yields.total.production;
     let idle_production_cap = crate::rules::cities::bank_cap(state, c);
-    let idle_production_waste = if c.producing.is_none() && c.resistance == 0 {
+    let idle_production_waste = if c.producing.is_none()
+        && c.resistance == 0
+        && !crate::provinces::is_unannexed_outpost(state, c)
+    {
         (production - (idle_production_cap - c.production_stored).max(0)).max(0)
     } else {
         0
@@ -4768,6 +4799,7 @@ fn city_detail(
         growth_breakdown,
         turns_to_grow: if c.resistance > 0
             || c.razing
+            || crate::provinces::is_unannexed_outpost(state, c)
             || state.player(c.owner).food_tribute.is_some()
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
@@ -4841,7 +4873,11 @@ fn city_detail(
         },
         buyable_tiles: buyable,
         resistance: c.resistance,
-        turns_to_starve: (!c.razing && c.resistance == 0 && surplus < 0 && c.population > 1)
+        turns_to_starve: (!c.razing
+            && c.resistance == 0
+            && !crate::provinces::is_unannexed_outpost(state, c)
+            && surplus < 0
+            && c.population > 1)
             .then(|| c.food_stored / -surplus + 1),
         turns_to_heal: (c.hp < data::CITY_HP)
             .then(|| (data::CITY_HP - c.hp + data::CITY_HEAL - 1) / data::CITY_HEAL),
@@ -4869,6 +4905,15 @@ fn city_detail(
             && c.walls_damage > 0
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
+        disposition: if crate::provinces::enabled(state) {
+            c.disposition
+        } else {
+            crate::provinces::CityDisposition::Annexed
+        },
+        province_seat: crate::provinces::enabled(state) && c.province_seat,
+        province_of: crate::provinces::governing_seat(state, c),
+        province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
+        annex_remaining_production: crate::provinces::annex_remaining_production(state, c),
         yields,
     }
 }

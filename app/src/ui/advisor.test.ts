@@ -1289,5 +1289,29 @@ describe('turn-scoped advisor state & new-game resets', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('suppresses production prompts on Pending/Occupied cities and deliberately skips Slice 2 province AI orders', async () => {
+    const { PROVINCE_ADVISOR_SKIP_ORDERS } = await import('./advisorModel');
+    expect(PROVINCE_ADVISOR_SKIP_ORDERS.has('SetCityDisposition')).toBe(true);
+    expect(PROVINCE_ADVISOR_SKIP_ORDERS.has('SetProvinceProgramme')).toBe(true);
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+    const view = client.view(0);
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.disposition = 'Occupied';
+    const plan: Order[] = [
+      { type: 'SetCityDisposition', city: city.id, disposition: 'Annex' },
+      { type: 'SetProvinceProgramme', seat: city.id, programme: 'Industrialize' },
+    ];
+    const s = advisorSuggestion(
+      { view, orders: [], errors: [], selection: null, humans: 1, touch: false, plan },
+      ['welcome', 'report', 'howToWin'],
+      ['endTurn'],
+    );
+    expect(s?.id).not.toBe(`city:${city.id}`);
+  });
 });
 

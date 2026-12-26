@@ -1404,6 +1404,11 @@ impl Planner<'_> {
         }
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
+            if self.view().rule_experiments.provinces
+                && d.disposition != legatum_core::CityDisposition::Annexed
+            {
+                continue;
+            }
             let defend_city = self.defend_controls_production(c.id);
             let abandon_wonder = !defend_city
                 && d.producing.is_some_and(data::is_great_work_item)
@@ -1444,9 +1449,20 @@ impl Planner<'_> {
                         if *city == c.id && *bought == item && matches!(item, ProductionItem::Improvement { .. }))
                 })
             {
-                self.orders.push(Order::SetProduction { city: c.id, item });
-                tally = city_tally;
-                tally.add(item);
+                let province_handles_catchup = self.province_will_schedule_city(c)
+                    && match item {
+                        ProductionItem::Building { building } => {
+                            legatum_core::provinces::is_pattern_building(building)
+                                || building == BuildingKind::Roadworks
+                        }
+                        ProductionItem::Improvement { .. } => true,
+                        _ => false,
+                    };
+                if !province_handles_catchup {
+                    self.orders.push(Order::SetProduction { city: c.id, item });
+                    tally = city_tally;
+                    tally.add(item);
+                }
             }
             if egypt_stalled
                 && !self.orders.iter().any(|o| {
@@ -2539,6 +2555,11 @@ impl Planner<'_> {
         let mut active_raze_cities = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
+            if self.view().rule_experiments.provinces
+                && detail.disposition != legatum_core::CityDisposition::Annexed
+            {
+                continue;
+            }
             if !detail.captured || detail.raze_blocker.is_some() {
                 if city.razing {
                     raze_off.push(city.id);

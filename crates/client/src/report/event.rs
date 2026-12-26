@@ -2408,6 +2408,38 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .weight(weight)
                 .tone(ctx.tone_for(*by, true))
         }
+        Event::ProvinceFormed {
+            owner,
+            seat: _,
+            name,
+            at,
+        } => line(
+            Cities,
+            format!("{} formed a province seated at {name}", who(*owner)),
+        )
+        .at(*at)
+        .players([*owner])
+        .weight(2)
+        .tone(ctx.tone_for(*owner, true)),
+        Event::CityDispositionSet {
+            owner,
+            city,
+            disposition,
+        } => {
+            let verb = match disposition {
+                legatum_core::CityDispositionChoice::Annex => "annexed",
+                legatum_core::CityDispositionChoice::Occupy => "occupied",
+                legatum_core::CityDispositionChoice::Raze => "began razing",
+            };
+            line(
+                Cities,
+                format!("{} {verb} {}", who(*owner), ctx.city(*city)),
+            )
+            .at(ctx.city_pos(*city))
+            .players([*owner])
+            .weight(2)
+            .tone(ctx.tone_for(*owner, true))
+        }
     })
 }
 

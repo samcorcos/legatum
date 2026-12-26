@@ -310,7 +310,11 @@ pub(crate) mod tests {
             | Order::RenameUnit { .. }
             | Order::Pillage { .. }
             | Order::GiveGold { .. }
-            | Order::BuyCity { .. } => false,
+            | Order::BuyCity { .. }
+            | Order::SetProvinceSeat { .. }
+            | Order::SetProvinceProgramme { .. }
+            | Order::SetCityProvinceOverride { .. }
+            | Order::SetCityDisposition { .. } => false,
         }
     }
 

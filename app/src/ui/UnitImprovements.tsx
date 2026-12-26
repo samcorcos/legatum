@@ -187,9 +187,15 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const tech = UNIT_STATS[to].requires;
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
+  const inUnannexedOutpost = view.cities.some(
+    (c) => c.owner === unit.owner
+      && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
+      && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
+        || c.detail.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
+  );
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
-  const inSpot = noGold ? inOwnCity : inTerritory;
+  const inSpot = !inUnannexedOutpost && (noGold ? inOwnCity : inTerritory);
   const cost = noGold
     ? (unit.upgrade_cost ?? unit.upgrade_breakdown?.total ?? null)
     : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost ?? null);
@@ -207,6 +213,7 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];
   const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
+    : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker

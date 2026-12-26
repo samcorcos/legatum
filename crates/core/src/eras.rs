@@ -485,6 +485,9 @@ pub fn learn(
     if first_time && tech == TechId::RecursiveAi {
         crate::visibility::reveal_all_to_team(state, player);
     }
+    if first_time && tech == TechId::Feudalism {
+        crate::provinces::on_feudalism_learned(state, player, events);
+    }
     let after = current_era(&state.player(player).techs);
     for era in before + 1..=after {
         let first = !state.era_firsts.contains_key(&era);

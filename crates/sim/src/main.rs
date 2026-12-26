@@ -89,6 +89,10 @@ struct Cli {
     /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     blitz: bool,
+    /// Enable Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern
+    /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    provinces: bool,
     /// Optional design levers, saved in setups and tapes.
     #[arg(long = "rules-experiment", value_delimiter = ',',
         value_parser = parse_experiment,
@@ -663,6 +667,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     }
     if cli.blitz {
         legatum_core::blitz::rules(&mut rule_experiments);
+    }
+    if cli.provinces {
+        rule_experiments.provinces = true;
     }
     let label = sanitize(&cli.label);
     let started_secs = clock::unix_secs();

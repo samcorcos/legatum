@@ -176,6 +176,20 @@ describe('city production warnings', () => {
     expect(cityProductionWarning(city, [])).toContain('3 Production');
   });
 
+  it('suppresses impossible Choose production prompts for Pending and Occupied cities after peace', () => {
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.production_queue = [];
+    for (const disposition of ['Pending', 'Occupied'] as const) {
+      city.detail!.disposition = disposition;
+      expect(cityProductionWarning(city, [], undefined, view)).toBeNull();
+      expect(idleCitiesNeedingProduction(view, [])).not.toContain(city);
+    }
+    city.detail!.disposition = 'Annexed';
+    expect(idleCitiesNeedingProduction(view, [])).toContain(city);
+  });
+
   it('does not apply the current build stall to a queued replacement', () => {
     city.detail!.producing = { kind: 'Unit', unit: 'Settler' };
     city.detail!.production_stall = { kind: 'Population', required: 2, available: 1 };

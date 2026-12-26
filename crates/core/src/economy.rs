@@ -532,7 +532,7 @@ fn yields_for_item<const FULL: bool>(
     let mut y = YieldsBuilder::<FULL> { y: base };
     y.y.focus = focus;
     y.y.focus_reason = focus_reason;
-    if city.resistance > 0 {
+    if city.resistance > 0 || crate::provinces::is_unannexed_outpost(state, city) {
         return y.y;
     }
     if owner.faction == Faction::Egypt && state.setup.rule_experiments.egypt_nile() {
@@ -666,7 +666,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
     let Some(city) = state.cities.get(&city_id) else {
         return 0;
     };
-    if city.resistance > 0 {
+    if city.resistance > 0 || crate::provinces::is_unannexed_outpost(state, city) {
         return 0;
     }
     let total = inca_army_food_upkeep_total(state, city.owner);
@@ -675,7 +675,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
     }
     let mut owned: Vec<(std::cmp::Reverse<i32>, CityId)> = state
         .cities_of(city.owner)
-        .filter(|c| c.resistance == 0)
+        .filter(|c| c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c))
         .map(|c| (std::cmp::Reverse(c.population), c.id))
         .collect();
     owned.sort_unstable();
@@ -811,6 +811,14 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
 
     if city.resistance > 0 {
         y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
+        return y.y;
+    }
+    if crate::provinces::is_unannexed_outpost(state, city) {
+        if city.disposition == crate::provinces::CityDisposition::Pending {
+            y.note("Awaiting conquest disposition: choose Annex, Occupy, or Raze");
+        } else {
+            y.note("Occupied outpost: zero yields (resource & road outpost only)");
+        }
         return y.y;
     }
 
@@ -1314,7 +1322,10 @@ pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
         return 0;
     }
-    let cities = state.cities_of(p).count() as i32;
+    let cities = state
+        .cities_of(p)
+        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities, liable)
 }
@@ -1326,7 +1337,10 @@ fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, V
     ) {
         return (0, 0, Vec::new());
     }
-    let cities = state.cities_of(p).count() as i32;
+    let cities = state
+        .cities_of(p)
+        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .count() as i32;
     let gross = city_upkeep_total(state, p, cities, cities);
     let net = city_upkeep(state, p);
     let mut offices: Vec<_> = exempt_india_cities(state, p)
@@ -1342,7 +1356,8 @@ fn revenue_offices_label(offices: &[String]) -> String {
 
 fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &City> {
     state.cities_of(p).filter(move |city| {
-        state.player(p).faction == Faction::India
+        !crate::provinces::is_unannexed_outpost(state, city)
+            && state.player(p).faction == Faction::India
             && !state
                 .setup
                 .rule_experiments
@@ -1364,7 +1379,10 @@ pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
     if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
         return 0;
     }
-    let cities = state.cities_of(p).count() as i32;
+    let cities = state
+        .cities_of(p)
+        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities + 1, liable + 1)
         - city_upkeep_total(state, p, cities, liable)
@@ -1373,7 +1391,8 @@ pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
 /// Gold saved each turn if this owned city builds an Indian Revenue Office now.
 pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     let p = city.owner;
-    if state.player(p).faction != Faction::India
+    if crate::provinces::is_unannexed_outpost(state, city)
+        || state.player(p).faction != Faction::India
         || state
             .setup
             .rule_experiments
@@ -1382,7 +1401,10 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     {
         return 0;
     }
-    let cities = state.cities_of(p).count() as i32;
+    let cities = state
+        .cities_of(p)
+        .filter(|c| !crate::provinces::is_unannexed_outpost(state, c))
+        .count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
     city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
 }
@@ -2442,6 +2464,23 @@ pub(crate) fn buy_check_cached<R: Reason>(
             R::word(|| format!("{} is resisting occupation", city.name)),
         ));
     }
+    if crate::provinces::is_occupied_outpost(state, city) {
+        return Some((
+            BuyBlock::Resistance,
+            R::word(|| {
+                format!(
+                    "{} is an Occupied outpost; annex it first to buy",
+                    city.name
+                )
+            }),
+        ));
+    }
+    if crate::provinces::is_pending_disposition(state, city) {
+        return Some((
+            BuyBlock::Resistance,
+            R::word(|| format!("Choose Annex, Occupy, or Raze for {} first", city.name)),
+        ));
+    }
     if state.setup.rule_experiments.no_purchase_under_threat
         && matches!(item, ProductionItem::Unit { unit } if data::unit_stats(unit).military)
         && *cache
@@ -2902,6 +2941,19 @@ pub(crate) fn production_check_at_era<R: Reason>(
 ) -> Option<R> {
     let player = state.player(city.owner);
     let faction = player.faction;
+    if crate::provinces::is_occupied_outpost(state, city) {
+        return Some(R::word(|| {
+            format!(
+                "{} is an Occupied outpost; annex it first to build",
+                city.name
+            )
+        }));
+    }
+    if crate::provinces::is_pending_disposition(state, city) {
+        return Some(R::word(|| {
+            format!("Choose Annex, Occupy, or Raze for {} first", city.name)
+        }));
+    }
     if matches!(
         item,
         ProductionItem::Building {
@@ -3007,6 +3059,11 @@ pub(crate) fn wonder_building_allowed_at_era(
     starting: bool,
     era: u8,
 ) -> bool {
+    if crate::provinces::is_occupied_outpost(state, city)
+        || crate::provinces::is_pending_disposition(state, city)
+    {
+        return false;
+    }
     let player = state.player(city.owner);
     let faction = player.faction;
     let off = state.setup.rule_experiments.faction_rules_off;

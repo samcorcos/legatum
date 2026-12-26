@@ -832,6 +832,31 @@ impl ClientSession {
                 }
                 .into(),
             ),
+            Order::SetProvinceSeat { city: id, active } => city(
+                *id,
+                if *active {
+                    "Designates provincial Seat"
+                } else {
+                    "Retires provincial Seat"
+                }
+                .into(),
+            ),
+            Order::SetProvinceProgramme { seat, programme } => {
+                city(*seat, format!("Sets province programme to {programme:?}"))
+            }
+            Order::SetCityProvinceOverride { city: id, manual } => city(
+                *id,
+                if *manual {
+                    "Enables manual city production override"
+                } else {
+                    "Returns city to provincial coordination"
+                }
+                .into(),
+            ),
+            Order::SetCityDisposition {
+                city: id,
+                disposition,
+            } => city(*id, format!("Sets conquest disposition to {disposition:?}")),
             Order::SetProduction { city: id, item } => {
                 city(*id, format!("Builds {}", item_name(item, faction)))
             }

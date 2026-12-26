@@ -277,7 +277,13 @@ pub fn upgrade_price(
     plane: UnitId,
     via: Option<UnitKind>,
 ) -> Result<(UnitKind, i32), String> {
-    let (aircraft, _) = own_plane(state, player, plane)?;
+    let (aircraft, city) = own_plane(state, player, plane)?;
+    if crate::provinces::is_unannexed_outpost(state, city) {
+        return Err(format!(
+            "{} is an occupied outpost and cannot upgrade aircraft",
+            city.name
+        ));
+    }
     if let Some(choice) = via
         && !data::upgrade_choices(aircraft.kind).contains(&choice)
     {
@@ -457,6 +463,12 @@ pub(crate) fn validate_rebase(
     }
     if dest.razing && dest.population <= 1 {
         return Err(format!("{} is being razed this turn", dest.name));
+    }
+    if crate::provinces::is_unannexed_outpost(state, dest) {
+        return Err(format!(
+            "{} is an occupied outpost and cannot base incoming aircraft",
+            dest.name
+        ));
     }
     let added = rebased_into.entry(to).or_default();
     let cap = data::air_base_cap(&state.player(player).techs);

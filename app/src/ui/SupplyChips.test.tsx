@@ -405,3 +405,17 @@ it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   expect(levyUntil(view!, s)).toBeNull();
   expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
 });
+
+it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked tile', () => {
+  const view = {
+    cities: [{ id: 2, owner: 0, name: 'Outpost', pos: { q: 5, r: 5 } }],
+  } as unknown as Pick<PlayerView, 'cities'>;
+  const s = iron({
+    deposits: [{ hex: { q: 5, r: 5 }, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 }],
+    supplied: { total: 0, parts: [['Iron near Outpost (outpost needs garrison)', 0]] },
+    spare: 0,
+  });
+  const rows = depositRows(s, view);
+  expect(rows.parts).toEqual([['Iron with a Mine, Outpost (outpost needs a garrison)', 0]]);
+  expect(rows.parts[0][0]).not.toContain('enemy');
+});

@@ -197,7 +197,10 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
     let works: Vec<(Hex, i32)> = state
         .cities
         .values()
-        .filter(|c| crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks))
+        .filter(|c| {
+            crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks)
+                && crate::provinces::road_hub_active(state, c)
+        })
         .map(|c| {
             let owner = state.player(c.owner);
             let has_railways = owner.techs.contains(&crate::types::TechId::Railways);
