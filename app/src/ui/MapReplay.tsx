@@ -26,6 +26,13 @@ type Speed = 1 | 2 | 4;
 const SPEEDS: Speed[] = [1, 2, 4];
 const STEP_MS: Record<Speed, number> = { 1: 220, 2: 110, 4: 50 };
 
+type ExportState =
+  | { phase: 'idle' }
+  | { phase: 'recording'; progress: ExportProgress }
+  | { phase: 'finalizing' }
+  | { phase: 'done'; message: string }
+  | { phase: 'error'; message: string };
+
 export function MapReplay({
   pg,
   view,
@@ -44,8 +51,9 @@ export function MapReplay({
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
   const [boxSize, setBoxSize] = useState({ w: 560, h: 320 });
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
-  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
-  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportState, setExportState] = useState<ExportState>({ phase: 'idle' });
+  const exporting = exportState.phase === 'recording' || exportState.phase === 'finalizing';
+  const exportStatus = exportState.phase === 'done' || exportState.phase === 'error' ? exportState.message : null;
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -60,8 +68,7 @@ export function MapReplay({
     setTurn(pg.firstTurn);
     setPlaying(!motionOffRef.current && pg.lastTurn > pg.firstTurn);
     setPointer(null);
-    setExportProgress(null);
-    setExportStatus(null);
+    setExportState({ phase: 'idle' });
     return () => {
       exportSeqRef.current += 1;
       exportRef.current?.cancel();
@@ -95,9 +102,9 @@ export function MapReplay({
     return () => ro.disconnect();
   }, []);
 
-  // Playback timer: advances 1 turn per tick and pauses cleanly at the final turn.
+  // Playback timer: advances 1 turn per tick and pauses cleanly at the final turn or during video export.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || exporting) return;
     const id = window.setInterval(() => {
       setTurn((prev) => {
         if (prev >= pg.lastTurn) {
@@ -110,7 +117,7 @@ export function MapReplay({
       });
     }, STEP_MS[speed]);
     return () => window.clearInterval(id);
-  }, [playing, speed, pg.lastTurn]);
+  }, [playing, exporting, speed, pg.lastTurn]);
 
   const terrain = useMemo(() => replayTerrain(view), [view]);
   const layout = useMemo(
@@ -160,6 +167,7 @@ export function MapReplay({
 
   const atEnd = turn >= pg.lastTurn;
   const togglePlay = () => {
+    if (exporting) return;
     if (playing) {
       setPlaying(false);
     } else {
@@ -168,10 +176,12 @@ export function MapReplay({
     }
   };
   const stepBy = (delta: number) => {
+    if (exporting) return;
     setPlaying(false);
     setTurn((t) => Math.max(pg.firstTurn, Math.min(pg.lastTurn, t + delta)));
   };
   const jumpTo = (target: number) => {
+    if (exporting) return;
     setPlaying(false);
     setTurn(Math.max(pg.firstTurn, Math.min(pg.lastTurn, target)));
   };
@@ -180,54 +190,71 @@ export function MapReplay({
     () => isTimelapseRecordingSupported() && canExportReplay(view, pg),
     [view, pg],
   );
-  const exporting = exportProgress !== null;
   const startExport = () => {
-    if (exportRef.current || !canExport) return;
+    if (exportRef.current || exporting || !canExport) return;
     setPlaying(false);
-    setExportStatus(null);
     const seq = ++exportSeqRef.current;
+    let settled = false;
+    setExportState({
+      phase: 'recording',
+      progress: { progress: 0, turn: pg.firstTurn, lastTurn: pg.lastTurn, holding: false },
+    });
     try {
-      exportRef.current = exportReplayVideo(
+      const handle = exportReplayVideo(
         view,
         pg,
         {
           onProgress: (p) => {
             if (exportSeqRef.current !== seq) return;
-            setExportProgress(p);
+            setExportState({ phase: 'recording', progress: p });
+          },
+          onFinalizing: () => {
+            if (exportSeqRef.current !== seq) return;
+            setExportState({ phase: 'finalizing' });
           },
           onComplete: (filename, bytes) => {
             if (exportSeqRef.current !== seq) return;
+            settled = true;
             exportRef.current = null;
-            setExportProgress(null);
-            setExportStatus(bytes > 0 ? `Saved ${filename}` : 'No video was saved. Try again.');
+            setExportState(
+              bytes > 0
+                ? { phase: 'done', message: `Saved ${filename}` }
+                : { phase: 'error', message: 'No video was saved. Try again.' },
+            );
           },
           onCancel: () => {
             if (exportSeqRef.current !== seq) return;
+            settled = true;
             exportRef.current = null;
-            setExportProgress(null);
-            setExportStatus(null);
+            setExportState({ phase: 'idle' });
           },
           onError: (message) => {
             if (exportSeqRef.current !== seq) return;
+            settled = true;
             exportRef.current = null;
-            setExportProgress(null);
-            setExportStatus(message);
+            setExportState({ phase: 'error', message });
           },
         },
         { focus, reduceMotion: motionOff },
       );
+      if (!settled && exportSeqRef.current === seq) {
+        exportRef.current = handle;
+      }
     } catch (err) {
       if (exportSeqRef.current !== seq) return;
       exportRef.current = null;
-      setExportProgress(null);
-      setExportStatus(err instanceof Error ? err.message : 'Could not export the replay video.');
+      setExportState({
+        phase: 'error',
+        message: err instanceof Error ? err.message : 'Could not export the replay video.',
+      });
     }
   };
   const cancelExport = () => {
     exportSeqRef.current += 1;
-    exportRef.current?.cancel();
+    const handle = exportRef.current;
     exportRef.current = null;
-    setExportProgress(null);
+    handle?.cancel();
+    setExportState({ phase: 'idle' });
   };
 
   return (
@@ -281,6 +308,7 @@ export function MapReplay({
               className="btn mr-play"
               data-testid="replay-play-btn"
               onClick={togglePlay}
+              disabled={exporting}
               aria-label={playing ? 'Pause replay' : atEnd ? 'Replay from start' : 'Play replay'}
             >
               {playing ? '❚❚ Pause' : atEnd ? '↺ Replay' : '▶ Play'}
@@ -290,7 +318,7 @@ export function MapReplay({
                 type="button"
                 className="btn quiet mr-step"
                 onClick={() => stepBy(-1)}
-                disabled={turn <= pg.firstTurn}
+                disabled={exporting || turn <= pg.firstTurn}
                 aria-label="Previous turn"
                 title="Previous turn"
               >
@@ -300,7 +328,7 @@ export function MapReplay({
                 type="button"
                 className="btn quiet mr-step"
                 onClick={() => stepBy(1)}
-                disabled={turn >= pg.lastTurn}
+                disabled={exporting || turn >= pg.lastTurn}
                 aria-label="Next turn"
                 title="Next turn"
               >
@@ -315,6 +343,7 @@ export function MapReplay({
               min={pg.firstTurn}
               max={pg.lastTurn}
               value={turn}
+              disabled={exporting}
               onChange={(e) => jumpTo(Number(e.target.value))}
             />
             <div
@@ -322,6 +351,7 @@ export function MapReplay({
               role="radiogroup"
               aria-label="Playback speed"
               onKeyDown={(e) => {
+                if (exporting) return;
                 const step = ['ArrowRight', 'ArrowDown'].includes(e.key)
                   ? 1
                   : ['ArrowLeft', 'ArrowUp'].includes(e.key)
@@ -346,6 +376,7 @@ export function MapReplay({
                   role="radio"
                   aria-checked={speed === s}
                   tabIndex={speed === s ? 0 : -1}
+                  disabled={exporting}
                   className={`pg-seg mr-speed ${speed === s ? 'on' : ''}`}
                   onClick={() => setSpeed(s)}
                 >
@@ -355,9 +386,11 @@ export function MapReplay({
             </div>
             {canExport && (
               exporting ? (
-                <div className="mr-export-live" role="status" aria-live="polite" data-testid="replay-export-progress">
+                <div className="mr-export-live" role="status" aria-live="polite" data-testid="replay-export-progress" data-export-phase={exportState.phase}>
                   <span className="mr-export-pct">
-                    Exporting {Math.round(exportProgress.progress * 100)}%
+                    {exportState.phase === 'finalizing'
+                      ? 'Finalizing…'
+                      : `Exporting ${Math.round(exportState.progress.progress * 100)}%`}
                   </span>
                   <button
                     type="button"
@@ -399,6 +432,7 @@ export function MapReplay({
                       <button
                         type="button"
                         className="mr-ev-btn"
+                        disabled={exporting}
                         onClick={() => jumpTo(ev.turn)}
                         title={`Jump to turn ${ev.turn}`}
                       >

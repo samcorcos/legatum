@@ -112,7 +112,7 @@ impl Planner<'_> {
         })
     }
 
-    /// Hard with `rush_walls`, before any contact: a rush-capable rival (public faction rules)
+    /// Hard, before any contact: a rush-capable rival (public faction rules)
     /// that we haven't yet placed beyond striking range makes the capital a border city, so
     /// the Walls tech, a shooter and Walls come before the second Settler (playtest proxy:
     /// a Mongols conqueror declared on turns 12-35 and Hard's first Walls came on 34-59).
@@ -148,9 +148,6 @@ impl Planner<'_> {
             }) {
                 return true;
             }
-        }
-        if self.decisions.rush_walls == 0 {
-            return false;
         }
         v.players.iter().any(|p| {
             p.alive && !v.same_team(v.me, p.id) && crate::opponents::rush_capable(p.faction) && {

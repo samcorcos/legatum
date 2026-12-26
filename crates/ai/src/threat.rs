@@ -1551,9 +1551,9 @@ impl<'a> Planner<'a> {
                     && o.buy_cost
                         .is_some_and(|cost| cost > 0 && self.gold_left - cost >= keep)
             };
-            // Gene `walls_under_way`: Walls in progress are the durable answer, so finish
-            // them with Production; a shooter two hexes out still covers the city.
-            let walls_kept = self.hard_defense() && self.decisions.walls_under_way > 0;
+            // On Hard, Walls in progress are the durable answer, so finish them with
+            // Production; a shooter two hexes out still covers the city.
+            let walls_kept = self.hard_defense();
             if walls_kept
                 && !c.walls
                 && let Some(ProductionItem::Building { building }) = d.producing
@@ -2415,23 +2415,8 @@ mod tests {
         };
         let (v, model) = conqueror_next_door_with(&[TechId::Masonry]);
         let v = ViewBuilder { view: v }.producing(1, walls, 9999).build();
-        // Off (playtest 8.9.2's behaviour): no shooter next to the city, so Walls under way
-        // turn into an Archer.
+        // On Hard, Walls under way keep their place in the queue.
         let mut p = planner(&v, &model, Faction::India);
-        p.decisions.walls_under_way = 0;
-        p.plan_threat_defense();
-        assert_eq!(
-            p.orders,
-            vec![Order::SetProduction {
-                city: CityId(1),
-                item: ProductionItem::Unit {
-                    unit: UnitKind::Archer
-                }
-            }]
-        );
-        // On: the Walls keep their place in the queue.
-        let mut p = planner(&v, &model, Faction::India);
-        p.decisions.walls_under_way = 1;
         p.plan_threat_defense();
         assert!(p.orders.is_empty(), "{:?}", p.orders);
         assert!(!p.orders.iter().any(|o| matches!(
@@ -2449,7 +2434,6 @@ mod tests {
             .unit(9, ME, UnitKind::Archer, off(6, 8))
             .build();
         let mut p = planner(&open, &model, Faction::India);
-        p.decisions.walls_under_way = 1;
         p.plan_threat_defense();
         assert_eq!(
             p.orders,

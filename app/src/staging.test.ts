@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
-import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, type StagingState } from './staging';
+import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
 import { rememberSeat, rememberedSeat } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 
@@ -186,6 +186,13 @@ describe('host settings writes', () => {
     vi.stubGlobal('fetch', fetch);
     await startStaging();
     expect(fetch).toHaveBeenCalledWith('/api/staging/start', expect.objectContaining({ method: 'POST', headers: { 'content-type': 'application/json' } }));
+  });
+
+  it('preserves HTTP status and structured code when closeStaging fails with server text', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: false, status: 404, text: async () => 'Gone' })
+      .mockResolvedValueOnce({ ok: false, status: 503, text: async () => JSON.stringify({ code: 'offline', message: 'Try again' }) }));
+    await expect(closeStaging()).rejects.toMatchObject({ message: 'Gone', status: 404 });
+    await expect(closeStaging()).rejects.toMatchObject({ message: 'Try again', status: 503, code: 'offline' });
   });
 });
 

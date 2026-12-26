@@ -241,6 +241,17 @@ it('labels the Walls bar with the owner\'s own name in the stat row (#2176)', as
   expect(container.querySelector('[data-testid="city-walls-label"]')?.textContent).toBe('Alpine Redoubt');
 });
 
+it("Egypt's upgrade line is priced in Food, and kept progress on a wonder it can't be quoted is a plain number", async () => {
+  const { city, view } = await renderCity('Egypt');
+  city.detail!.unavailable!.push({ item: { kind: 'Building', building: 'Mill' }, cost: 180, reason: 'Requires Granary', prerequisite_building: 'Granary', production_banked: 0 });
+  const canal = { kind: 'Wonder', building: 'GrandCanal', tile: neighbors(city.pos)[1] } as const;
+  city.detail!.production_banked = [{ item: canal, progress: 200 }];
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  const line = [...container.querySelectorAll('.upgrade-line')].find((x) => x.textContent!.includes('Mill'))!;
+  expect([...line.querySelectorAll('[aria-label="Food"], [aria-label="Production"]')].map((x) => x.getAttribute('aria-label'))).toEqual(['Food']);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toMatch(/\)\u00a0200$/);
+});
+
 it('queues a nested building upgrade after its prerequisite', async () => {
   const { city, view } = await renderCity('Switzerland');
   const granary = { kind: 'Building', building: 'Granary' } as const;
@@ -1739,5 +1750,57 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   expect(unitTurns).not.toContain('Blocked');
   expect(container.querySelector('.cp-inspection-pause')).toBeNull();
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
+});
+
+it('scopes razeConfirm and placementReturnScroll by city.id so switching cities never leaks them (#3256)', async () => {
+  const { city, view } = await renderCity('Switzerland', 400, 3);
+  const cityA: CityView = {
+    ...structuredClone(city),
+    id: 101,
+    name: 'Alpha',
+    original_capital: false,
+    detail: { ...structuredClone(city.detail!), captured: true, raze_blocker: undefined },
+  };
+  const cityB: CityView = {
+    ...structuredClone(city),
+    id: 202,
+    name: 'Beta',
+    original_capital: false,
+    detail: { ...structuredClone(city.detail!), captured: true, raze_blocker: undefined },
+  };
+  const view2: PlayerView = { ...view, cities: [cityA, cityB] };
+  useGame.setState({ views: [view2], orders: [[]], errors: [[]] });
+
+  // Open Confirm Raze on City A.
+  act(() => root.render(<CityPanel city={cityA} view={view2} />));
+  const razeBtnA = container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!;
+  act(() => razeBtnA.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')?.textContent).toContain('Raze Alpha?');
+
+  // Switching directly to City B must NOT open City B into Confirm Raze.
+  act(() => root.render(<CityPanel city={cityB} view={view2} />));
+  expect(container.querySelector('[data-testid="raze-confirm"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-raze"] button')?.textContent).toBe('Raze city');
+
+  // Switching back to City A must also stay closed (not resurrect stale confirm).
+  act(() => root.render(<CityPanel city={cityA} view={view2} />));
+  expect(container.querySelector('[data-testid="raze-confirm"]')).toBeNull();
+
+  // placementReturnScroll: enter placement mode from a scrolled City A, then switch to City B and clear place.
+  const panelA = container.querySelector<HTMLDivElement>('.city-panel')!;
+  panelA.scrollTop = 240;
+  const buyTileBtn = container.querySelector<HTMLButtonElement>('button[data-testid="city-buy-tile"]');
+  expect(buyTileBtn).not.toBeNull();
+  expect(buyTileBtn!.disabled).toBe(false);
+  act(() => buyTileBtn!.click());
+  expect(useGame.getState().place?.city).toBe(cityA.id);
+
+  // Switch to City B while clearing place: City B's scrollTop must NOT be overwritten with City A's 240.
+  act(() => {
+    useGame.setState({ place: null });
+    root.render(<CityPanel city={cityB} view={view2} />);
+  });
+  const panelB = container.querySelector<HTMLDivElement>('.city-panel')!;
+  expect(panelB.scrollTop).not.toBe(240);
 });
 

@@ -536,7 +536,6 @@ fn rome_planner(view: &PlayerView) -> Planner<'_> {
     let mut p = planner(view);
     p.difficulty = AiDifficulty::Hard;
     p.decisions.roman_hunt_radius = 8;
-    p.decisions.roman_soldier_route = 1;
     p.decisions.roman_promotion_value = 100;
     p
 }
@@ -726,10 +725,21 @@ fn rome_routes_a_veteran_founder_as_a_soldier_not_a_settler() {
             .unwrap()
             .clone(),
     );
-    let mut p = rome_planner(&view);
-    p.decisions.roman_soldier_route = 0;
+    let mut settler_view = view.clone();
+    {
+        let u = settler_view
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(1))
+            .unwrap();
+        u.kind = UnitKind::Settler;
+        u.military = false;
+        u.strength = 0;
+        u.level = 0;
+    }
+    let p = rome_planner(&settler_view);
     let settler = p.choose_site(
-        &view
+        &settler_view
             .units
             .iter()
             .find(|u| u.id == UnitId(1))

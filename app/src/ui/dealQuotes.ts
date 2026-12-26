@@ -7,16 +7,84 @@ import { thousands } from '../score';
 import { useGame } from '../store';
 import type { DealSuggestion, Order, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
 
+/** Explicit lifecycle of a single host-requested AI deal quote. */
+export type QuoteState =
+  | { readonly status: 'asking' }
+  | { readonly status: 'done'; readonly quote: DealSuggestion }
+  | { readonly status: 'failed' };
+
 /** A price, while it is asked, or why there is none. */
 export type DealQuote =
-  | { status: 'done'; quote: DealSuggestion }
-  | { status: 'asking' }
-  | { status: 'failed' }
+  | QuoteState
   /** No price can be asked here: a human empire, no engine, an AI policy without live quotes, or a host that can't count Gold a turn or resources. */
-  | { status: 'none'; reason: 'human' | 'no_quotes' | 'unsupported' | 'gpt' | 'resources' };
+  | { readonly status: 'none'; readonly reason: 'human' | 'no_quotes' | 'unsupported' | 'gpt' | 'resources' };
 
 /** Online prices wait this long after the last change before asking, so typing asks once. */
 const ASK_DELAY_MS = 250;
+
+/** Upper bound on cached host quote entries retained within a single turn. */
+export const MAX_QUOTE_CACHE_ENTRIES = 64;
+
+/** Scope for cached and in-flight host deal quotes: changing client, requesting player, or turn invalidates prior quotes. */
+export interface QuoteScope {
+  readonly client: object | null;
+  readonly player: number;
+  readonly turn: number;
+}
+
+export function sameQuoteScope(a: QuoteScope, b: QuoteScope): boolean {
+  return a.client === b.client && a.player === b.player && a.turn === b.turn;
+}
+
+/** Scope-bound, bounded cache of host quote states. Moving to a new client, requesting player, or turn discards prior entries. */
+export interface TurnQuoteCache {
+  readonly scope: QuoteScope;
+  readonly entries: ReadonlyMap<string, QuoteState>;
+}
+
+export function emptyQuoteCache(scope: QuoteScope): TurnQuoteCache {
+  return { scope, entries: new Map() };
+}
+
+export function getCachedQuote(cache: TurnQuoteCache, scope: QuoteScope, key: string): QuoteState | undefined {
+  return sameQuoteScope(cache.scope, scope) ? cache.entries.get(key) : undefined;
+}
+
+export function setCachedQuote(
+  cache: TurnQuoteCache,
+  scope: QuoteScope,
+  key: string,
+  state: QuoteState,
+  maxEntries = MAX_QUOTE_CACHE_ENTRIES,
+): TurnQuoteCache {
+  const next = sameQuoteScope(cache.scope, scope) ? new Map(cache.entries) : new Map<string, QuoteState>();
+  // Re-insert so recently touched entries stay newest under bounded eviction.
+  next.delete(key);
+  next.set(key, state);
+  while (next.size > maxEntries) {
+    const oldest = next.keys().next().value;
+    if (oldest === undefined) break;
+    next.delete(oldest);
+  }
+  return { scope, entries: next };
+}
+
+/** Transition a quote entry explicitly back into `asking` so retries display loading instead of stale failure. */
+export function retryCachedQuote(
+  cache: TurnQuoteCache,
+  scope: QuoteScope,
+  key: string,
+  maxEntries = MAX_QUOTE_CACHE_ENTRIES,
+): TurnQuoteCache {
+  return setCachedQuote(cache, scope, key, { status: 'asking' }, maxEntries);
+}
+
+/** Adapt explicit `QuoteState` to `buildQuickTradeRows`'s `hostQuote` boundary (`undefined` = asking, `null` = failed). */
+export function hostQuoteValue(state: QuoteState | undefined): DealSuggestion | null | undefined {
+  if (!state || state.status === 'asking') return undefined;
+  if (state.status === 'failed') return null;
+  return state.quote;
+}
 
 /**
  * Online games: the host's prices for `kind` from every AI empire this turn, asked once each.
@@ -25,24 +93,76 @@ const ASK_DELAY_MS = 250;
 export function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number) => DealSuggestion | null | undefined) | undefined {
   const client = useGame((s) => s.client);
   const online = !!client && typeof client.suggestDealGold !== 'function' && canQuoteDeal(client);
-  // A quote, or null when the host did not reply. Keys carry the turn, so old answers never show.
-  const [quotes, setQuotes] = useState<ReadonlyMap<string, DealSuggestion | null>>(new Map());
-  const asked = useRef(new Set<string>());
+  const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view.me, turn: view.turn }), [client, view.me, view.turn]);
+  const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
+  const inFlight = useRef<{ scope: QuoteScope; pending: Map<string, number> }>({ scope, pending: new Map() });
+  const nextReqId = useRef(1);
+  const activeContext = useRef({ mounted: true, scope });
+  activeContext.current.scope = scope;
   useEffect(() => {
-    if (!online || !client?.requestDealGold) return;
+    activeContext.current.mounted = true;
+    return () => { activeContext.current.mounted = false; };
+  }, []);
+  useEffect(() => {
+    if (!sameQuoteScope(inFlight.current.scope, scope)) inFlight.current = { scope, pending: new Map() };
+    setCache((c) => {
+      if (sameQuoteScope(c.scope, scope)) return c;
+      const next = emptyQuoteCache(scope);
+      cacheRef.current = next;
+      return next;
+    });
+  }, [scope]);
+  useEffect(() => {
+    const requestDealGold = client?.requestDealGold;
+    if (!online || !requestDealGold) return;
+    const reqScope = scope;
+    const reqClient = client;
+    if (!sameQuoteScope(inFlight.current.scope, reqScope)) inFlight.current = { scope: reqScope, pending: new Map() };
+    const reqPending = inFlight.current.pending;
     for (const s of view.standings) {
       const to = s.team === view.team ? undefined : aiDealTarget(view, s.team)?.id;
-      const k = `${view.turn}:${kind}:${to}`;
-      if (to === undefined || asked.current.has(k)) continue;
-      asked.current.add(k);
-      client.requestDealGold(view.me, to, kind).then(
-        (q) => setQuotes((m) => new Map(m).set(k, q)),
-        // Forget the ask, so opening the screen again asks again.
-        () => { asked.current.delete(k); setQuotes((m) => new Map(m).set(k, null)); },
+      if (to === undefined) continue;
+      const k = `${reqScope.turn}:${kind}:${to}`;
+      const existing = getCachedQuote(cacheRef.current, reqScope, k);
+      if (reqPending.has(k) || existing?.status === 'done') continue;
+      const reqId = nextReqId.current++;
+      reqPending.set(k, reqId);
+      // Mark asking immediately so retrying a previously failed quote shows loading instead of stale failure.
+      setCache((c) => {
+        const next = retryCachedQuote(c, reqScope, k);
+        cacheRef.current = next;
+        return next;
+      });
+      requestDealGold.call(reqClient, reqScope.player, to, kind).then(
+        (q) => {
+          if (inFlight.current.pending !== reqPending || reqPending.get(k) !== reqId) return;
+          reqPending.delete(k);
+          if (!activeContext.current.mounted || !sameQuoteScope(activeContext.current.scope, reqScope)) return;
+          setCache((c) => {
+            const next = setCachedQuote(c, reqScope, k, { status: 'done', quote: q });
+            cacheRef.current = next;
+            return next;
+          });
+        },
+        () => {
+          if (inFlight.current.pending !== reqPending || reqPending.get(k) !== reqId) return;
+          reqPending.delete(k);
+          if (!activeContext.current.mounted || !sameQuoteScope(activeContext.current.scope, reqScope)) return;
+          setCache((c) => {
+            const next = setCachedQuote(c, reqScope, k, { status: 'failed' });
+            cacheRef.current = next;
+            return next;
+          });
+        },
       );
     }
-  }, [online, client, view, kind]);
-  return useMemo(() => (online ? (to: number) => quotes.get(`${view.turn}:${kind}:${to}`) : undefined), [online, quotes, view.turn, kind]);
+  }, [online, client, scope, view, kind]);
+  return useMemo(
+    () => (online ? (to: number) => hostQuoteValue(getCachedQuote(cache, scope, `${scope.turn}:${kind}:${to}`)) : undefined),
+    [online, cache, scope, kind],
+  );
 }
 
 /**
@@ -75,23 +195,63 @@ export function useDealQuote(
     },
     [local, localTrade, needsTradeQuote, client, view, target?.id, kind, goldPerTurn, resKey],
   );
-  const key = target && kind && !needsTradeQuote ? `${view.turn}:${target.id}:${kind}:${goldPerTurn}` : null;
-  const [answers, setAnswers] = useState<ReadonlyMap<string, DealSuggestion | null>>(new Map());
+  const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view.me, turn: view.turn }), [client, view.me, view.turn]);
+  const key = target && kind && !needsTradeQuote ? `${scope.turn}:${target.id}:${kind}:${goldPerTurn}` : null;
+  const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!online || !gptOk || !key || !target || !kind || view.finished || answers.has(key) || !client?.requestDealGold) return;
+    setCache((c) => {
+      if (sameQuoteScope(c.scope, scope)) return c;
+      const next = emptyQuoteCache(scope);
+      cacheRef.current = next;
+      return next;
+    });
+  }, [scope]);
+  useEffect(() => {
+    if (!online || !gptOk || !key || !target || !kind || view.finished || !client?.requestDealGold) return;
+    const reqScope = scope;
+    const reqClient = client;
+    const existing = getCachedQuote(cacheRef.current, reqScope, key);
+    if (existing?.status === 'done' || existing?.status === 'failed') return;
+    if (!existing) {
+      setCache((c) => {
+        const next = setCachedQuote(c, reqScope, key, { status: 'asking' });
+        cacheRef.current = next;
+        return next;
+      });
+    }
     let live = true;
     const timer = setTimeout(() => {
-      client.requestDealGold!(view.me, target.id, kind, goldPerTurn).then(
-        (q) => { if (live) setAnswers((m) => new Map(m).set(key, q)); },
-        () => { if (live) setAnswers((m) => new Map(m).set(key, null)); },
+      reqClient.requestDealGold!(reqScope.player, target.id, kind, goldPerTurn).then(
+        (q) => {
+          if (!live) return;
+          setCache((c) => {
+            const next = setCachedQuote(c, reqScope, key, { status: 'done', quote: q });
+            cacheRef.current = next;
+            return next;
+          });
+        },
+        () => {
+          if (!live) return;
+          setCache((c) => {
+            const next = setCachedQuote(c, reqScope, key, { status: 'failed' });
+            cacheRef.current = next;
+            return next;
+          });
+        },
       );
     }, ASK_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [online, gptOk, key, tries]);
+  }, [online, gptOk, key, tries, scope, client, target?.id, kind, goldPerTurn, view.finished]);
   const retry = () => {
     if (!key) return;
-    setAnswers((m) => { const next = new Map(m); next.delete(key); return next; });
+    setCache((c) => {
+      const next = retryCachedQuote(c, scope, key);
+      cacheRef.current = next;
+      return next;
+    });
     setTries((n) => n + 1);
   };
   if (!target) return [{ status: 'none', reason: 'human' }, retry];
@@ -104,11 +264,11 @@ export function useDealQuote(
   if (needsTradeQuote) return [{ status: 'none', reason: 'resources' }, retry];
   if (!online) return [{ status: 'none', reason: 'no_quotes' }, retry];
   if (!gptOk) return [{ status: 'none', reason: 'gpt' }, retry];
-  const answer = key ? answers.get(key) : undefined;
-  if (answer === undefined) return [{ status: 'asking' }, retry];
-  if (answer === null) return [{ status: 'failed' }, retry];
-  if (answer.unavailable) return [{ status: 'none', reason: 'unsupported' }, retry];
-  return [{ status: 'done', quote: answer }, retry];
+  const state = key ? getCachedQuote(cache, scope, key) : undefined;
+  if (!state || state.status === 'asking') return [{ status: 'asking' }, retry];
+  if (state.status === 'failed') return [{ status: 'failed' }, retry];
+  if (state.quote.unavailable) return [{ status: 'none', reason: 'unsupported' }, retry];
+  return [state, retry];
 }
 
 /** Whether they take an offer of `gold` (positive: we pay) given its price. */

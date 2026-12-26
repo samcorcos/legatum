@@ -451,9 +451,9 @@ describe('the Losses card (#2097)', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     const { Advisor } = await import('../ui/Advisor');
-    const { useAdvisor } = await import('../ui/advisorModel');
+    const { EMPTY_TURN_SCOPE, useAdvisor } = await import('../ui/advisorModel');
     await lossesCelebrationFixture();
-    act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
+    act(() => useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE }));
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
     const advisor = () => host.querySelector('[data-testid="advisor"]');
     // No gap: not while the fights play, nor between the last beat and the card (#2119 advisor review).
