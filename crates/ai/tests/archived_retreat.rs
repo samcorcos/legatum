@@ -1,5 +1,7 @@
 //! The real T243 regression; see fixtures/retreat-t243.md for replay provenance.
 
+mod common;
+
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::*;
 use std::collections::BTreeMap;
@@ -74,13 +76,13 @@ fn t243_response_survives_traffic_id_permutations_and_save_load() {
         let orders = decide(&state);
         for loaded in [false, true] {
             let state = if loaded {
-                serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap()
+                common::roundtrip(&state)
             } else {
                 state.clone()
             };
             let actual = decide(&state);
             assert_eq!(actual, orders, "save/load changed the decision");
-            assert!(validate_orders(&state, ME, &actual).is_empty());
+            common::assert_valid(&state, ME, &actual);
             // Preserve the archived fixture. This seat is replanned below; its historical
             // item-less purchase predates independent buying and is not replayed.
             let mut recorded: serde_json::Value =

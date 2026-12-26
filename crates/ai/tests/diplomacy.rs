@@ -1,35 +1,24 @@
-use legatum_ai::{Brain, DecisionParams, Knobs, ScriptedBrain};
-use legatum_core::diplomacy::{ProposalId, TreatyKind};
-use legatum_core::{
-    game::{blank_game, spawn_unit},
-    state::Map,
-    *,
-};
-use std::collections::BTreeMap;
+mod common;
 
-fn h(c: i32, r: i32) -> Hex {
-    Hex::from_offset(c, r)
-}
+use common::{
+    assert_valid, at as h, flat_game, found_cities, found_city_at, propose_treaty, relation_mut,
+    resolve_player, set_armies, set_relation, sparta_three_empire_game, with_legacy_sparta,
+};
+use legatum_ai::{Brain, DecisionParams, Knobs, ScriptedBrain};
+use legatum_core::diplomacy::{ProposalId, RelationState, TreatyKind};
+use legatum_core::{game::spawn_unit, *};
+
+const DECLARE_WAR_1: Order = Order::DeclareWar {
+    against: TeamId(1),
+    breach: false,
+};
+
 fn situation() -> GameState {
-    let mut setup = GameSetup::all_ai(44);
-    setup.width = 28;
-    setup.height = 20;
-    setup.players.truncate(3);
     // Authored before cities fired back; city strike has its own tests in core.
-    setup.players[0].faction = Faction::Sparta;
-    let mut s = blank_game(&setup, Map::new(28, 20, Terrain::Grassland));
-    for (player, pos) in [(0, h(4, 6)), (1, h(11, 6)), (2, h(24, 15))] {
-        let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
-        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
-    }
-    for pos in [h(5, 6), h(6, 6), h(5, 7), h(6, 7), h(7, 7)] {
-        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, pos);
-    }
+    // Treaty scoring is tested apart from first contact (core tests the contact rule).
+    let mut s = sparta_three_empire_game(false, h(24, 15));
     spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(9, 6));
     visibility::update_explored(&mut s);
-    // Treaty scoring is tested apart from first contact (core tests the contact rule).
-    let teams = s.teams();
-    s.diplomacy.as_mut().unwrap().meet_all(&teams);
     s
 }
 /// The situation's army stands two turns from the rival's empty last city, which an
@@ -60,24 +49,13 @@ fn choices(view: &PlayerView) -> Vec<Order> {
 fn campaign_ai_does_not_declare_during_a_saved_peace_truce() {
     let mut s = situation();
     s.turn = 204;
-    let r = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(1)))
-        .unwrap();
-    r.state = legatum_core::diplomacy::RelationState::Peace;
+    let r = relation_mut(&mut s, 0, 1);
+    r.state = RelationState::Peace;
     r.effective_turn = 202;
-    r.guarantee_until = 202 + legatum_core::diplomacy::PEACE_TRUCE_TURNS;
+    r.guarantee_until = 202 + diplomacy::PEACE_TRUCE_TURNS;
     let view = player_view(&s, PlayerId(0));
     assert!(view.diplomacy.actions.iter().any(|a| {
-        a.order
-            == Order::DeclareWar {
-                against: TeamId(1),
-                breach: false,
-            }
+        a.order == DECLARE_WAR_1
             && a.blocked_reason
                 .as_deref()
                 .is_some_and(|reason| reason.contains("through turn 211"))
@@ -92,14 +70,7 @@ fn campaign_ai_does_not_declare_during_a_saved_peace_truce() {
 /// The pre-8.8.1 plain-Hard Sparta war policy: no forced
 /// campaign or follow-up targets, so peace is judged on strength and danger alone.
 fn legacy_choices(view: &PlayerView) -> Vec<Order> {
-    let mut brain = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
-    brain.decisions.sparta_conquest_bundle = 0;
-    brain.decisions.sparta_force_campaign = 0;
-    brain.decisions.sparta_strike_min_hp = 50;
-    brain.decisions.sparta_expedition_min_hp = 60;
-    brain.decisions.sparta_march_min_hp = 30;
-    brain.decisions.sparta_capture_heal_forecast = 0;
-    brain
+    with_legacy_sparta(ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0)))
         .orders(view)
         .into_iter()
         .filter(diplomacy::is_diplomatic)
@@ -119,17 +90,11 @@ fn identical_fogged_views_ignore_unseen_world_and_produce_identical_declarations
     let other = player_view(&unseen, PlayerId(0));
     assert_eq!(v, other);
     let expected = choices(&v);
-    assert_eq!(
-        expected,
-        [Order::DeclareWar {
-            against: TeamId(1),
-            breach: false
-        }]
-    );
+    assert_eq!(expected, [DECLARE_WAR_1]);
     assert_eq!(expected, choices(&other));
     assert_eq!(expected, choices(&v.clone()));
     let all = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0)).orders(&v);
-    assert!(rules::validate_orders(&s, PlayerId(0), &all).is_empty());
+    assert_valid(&s, PlayerId(0), &all);
 }
 
 #[test]
@@ -142,13 +107,7 @@ fn surprise_war_archer_shoots_on_the_declaration_turn() {
     let view = player_view(&s, PlayerId(0));
     let mut brain = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
     let orders = brain.orders(&view);
-    assert!(
-        orders.contains(&Order::DeclareWar {
-            against: TeamId(1),
-            breach: false
-        }),
-        "{orders:?}"
-    );
+    assert!(orders.contains(&DECLARE_WAR_1), "{orders:?}");
     assert!(
         orders.contains(&Order::RangedAttack {
             unit: archer,
@@ -156,13 +115,9 @@ fn surprise_war_archer_shoots_on_the_declaration_turn() {
         }),
         "{orders:?}"
     );
-    assert!(
-        rules::validate_orders(&s, PlayerId(0), &orders).is_empty(),
-        "{orders:?}"
-    );
+    assert_valid(&s, PlayerId(0), &orders);
     let hp = s.cities_of(PlayerId(1)).next().unwrap().hp;
-    let all = BTreeMap::from([(PlayerId(0), orders)]);
-    let (after, _) = rules::resolve_turn(&s, &all);
+    let (after, _) = resolve_player(&s, PlayerId(0), orders);
     assert!(after.cities_of(PlayerId(1)).next().unwrap().hp < hp);
 }
 
@@ -182,54 +137,30 @@ fn no_declaration_without_a_known_reachable_viable_campaign() {
 #[test]
 fn eliminated_opponent_does_not_block_a_new_offensive_war() {
     let mut s = situation();
-    let old_war = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(2)))
-        .unwrap();
-    old_war.state = diplomacy::RelationState::War;
+    relation_mut(&mut s, 0, 2).state = RelationState::War;
     assert!(choices(&player_view(&s, PlayerId(0))).is_empty());
 
     s.player_mut(PlayerId(2)).alive = false;
     s.cities.retain(|_, c| c.owner != PlayerId(2));
     s.units.retain(|_, u| u.owner != PlayerId(2));
-    assert_eq!(
-        choices(&player_view(&s, PlayerId(0))),
-        [Order::DeclareWar {
-            against: TeamId(1),
-            breach: false
-        }]
-    );
+    assert_eq!(choices(&player_view(&s, PlayerId(0))), [DECLARE_WAR_1]);
 }
 
 #[test]
 fn peace_acceptance_is_deterministic_from_public_strength_and_own_city_danger() {
     let s = situation();
-    let (s, _) = resolve_turn(
+    let (s, _) = resolve_player(
         &s,
-        &BTreeMap::from([(
-            PlayerId(1),
-            vec![Order::DeclareWar {
-                against: TeamId(0),
-                breach: false,
-            }],
-        )]),
+        PlayerId(1),
+        vec![Order::DeclareWar {
+            against: TeamId(0),
+            breach: false,
+        }],
     );
-    let (mut s, _) = resolve_turn(
+    let (mut s, _) = resolve_player(
         &s,
-        &BTreeMap::from([(
-            PlayerId(1),
-            vec![Order::ProposeTreaty {
-                to: TeamId(0),
-                kind: TreatyKind::Peace,
-                gold: 0,
-                gold_per_turn: 0,
-                resources: Vec::new(),
-            }],
-        )]),
+        PlayerId(1),
+        vec![propose_treaty(0, TreatyKind::Peace, 0)],
     );
     let own = s.cities_of(PlayerId(0)).next().unwrap().id;
     s.cities.get_mut(&own).unwrap().hp = 50;
@@ -248,40 +179,12 @@ fn peace_acceptance_is_deterministic_from_public_strength_and_own_city_danger() 
     }];
     assert_eq!(legacy_choices(&v), expected);
     assert_eq!(legacy_choices(&v.clone()), expected);
-    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), expected)]));
-    assert!(
-        !legacy_choices(&player_view(&s, PlayerId(0)))
-            .iter()
-            .any(|o| matches!(
-                o,
-                Order::DeclareWar {
-                    against: TeamId(1),
-                    breach: false
-                }
-            ))
-    );
+    let (s, _) = resolve_player(&s, PlayerId(0), expected);
+    assert!(!legacy_choices(&player_view(&s, PlayerId(0))).contains(&DECLARE_WAR_1));
 }
 
 fn war(s: &mut GameState, a: u8, b: u8, since: u32) {
-    let r = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(a), TeamId(b)))
-        .unwrap();
-    r.state = diplomacy::RelationState::War;
-    r.effective_turn = since;
-}
-
-fn set_armies(v: &mut PlayerView, values: &[(PlayerId, i32)]) {
-    for p in v.players.iter_mut() {
-        p.army = values
-            .iter()
-            .find(|(id, _)| *id == p.id)
-            .map_or(0, |(_, n)| *n);
-    }
+    set_relation(s, a, b, RelationState::War, since);
 }
 
 fn set_economies(v: &mut PlayerView, values: &[(PlayerId, i32)]) {
@@ -291,6 +194,14 @@ fn set_economies(v: &mut PlayerView, values: &[(PlayerId, i32)]) {
             .find(|(id, _)| *id == p.id)
             .map_or(0, |(_, n)| *n);
     }
+}
+
+fn set_vp(v: &mut PlayerView, team: u8, vp: u32) {
+    v.standings
+        .iter_mut()
+        .find(|s| s.team == TeamId(team))
+        .unwrap()
+        .vp = vp;
 }
 
 fn leader(v: &mut PlayerView, team: u8, vp: u32) {
@@ -323,17 +234,11 @@ fn nearby_land_or_coalition_value_can_justify_an_economic_war() {
         brain.decisions = DecisionParams::default();
         brain
     };
-    assert!(test_brain().orders(&v).contains(&Order::DeclareWar {
-        against: TeamId(1),
-        breach: false,
-    }));
+    assert!(test_brain().orders(&v).contains(&DECLARE_WAR_1));
     leader(&mut v, 1, 8);
     let orders = test_brain().orders(&v);
-    assert!(orders.contains(&Order::DeclareWar {
-        against: TeamId(1),
-        breach: false
-    }));
-    assert!(rules::validate_orders(&s, PlayerId(0), &orders).is_empty());
+    assert!(orders.contains(&DECLARE_WAR_1));
+    assert_valid(&s, PlayerId(0), &orders);
     // Even with a declaration queued, this turn's movements use published Peace.
     assert!(orders.iter().all(|o| match o {
         Order::MoveUnit { to, .. } => v.passage_allowed(
@@ -344,7 +249,7 @@ fn nearby_land_or_coalition_value_can_justify_an_economic_war() {
         Order::RangedAttack { .. } => false,
         _ => true,
     }));
-    let (next, events) = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), orders)]));
+    let (next, events) = resolve_player(&s, PlayerId(0), orders);
     assert!(next.at_war(PlayerId(0), PlayerId(1)));
     assert!(
         events
@@ -417,11 +322,7 @@ fn coalition_uses_team_progress_and_ignores_human_flag() {
     let mut v = player_view(&s, PlayerId(0));
     leader(&mut v, 1, 6);
     assert!(declares(&v, 1)); // 60%, a 20-point lead.
-    v.standings
-        .iter_mut()
-        .find(|s| s.team == TeamId(0))
-        .unwrap()
-        .vp = 5;
+    set_vp(&mut v, 0, 5);
     assert!(!declares(&v, 1)); // Only a 10-point lead.
     leader(&mut v, 1, 8);
     v.standings
@@ -465,14 +366,7 @@ fn only_already_fighting_teams_supply_coalition_strength() {
 fn declarations_respect_guarantee_and_legal_actions_without_hidden_rebuilding_lock() {
     let mut s = situation();
     s.turn = 100;
-    let r = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(1)))
-        .unwrap();
+    let r = relation_mut(&mut s, 0, 1);
     r.effective_turn = 100;
     r.guarantee_until = 103;
     assert!(!declares(&player_view(&s, PlayerId(0)), 1));
@@ -498,13 +392,7 @@ fn peace_uses_eight_turn_age_ratio_gate_and_five_turn_kind_cooldown() {
         set_armies(&mut v, &[(PlayerId(0), 100), (PlayerId(2), 100)]);
         v
     };
-    let offer = Order::ProposeTreaty {
-        to: TeamId(2),
-        kind: TreatyKind::Peace,
-        gold: 0,
-        gold_per_turn: 0,
-        resources: Vec::new(),
-    };
+    let offer = propose_treaty(2, TreatyKind::Peace, 0);
     s.turn = 8;
     assert!(!choices(&view(&s)).contains(&offer));
     s.turn = 9;
@@ -535,16 +423,7 @@ fn peace_ratio_is_assessed_separately_for_each_opponent() {
         &mut v,
         &[(PlayerId(0), 100), (PlayerId(1), 50), (PlayerId(2), 100)],
     );
-    assert_eq!(
-        choices(&v),
-        vec![Order::ProposeTreaty {
-            to: TeamId(2),
-            kind: TreatyKind::Peace,
-            gold: 0,
-            gold_per_turn: 0,
-            resources: Vec::new(),
-        }]
-    );
+    assert_eq!(choices(&v), vec![propose_treaty(2, TreatyKind::Peace, 0)]);
 }
 
 #[test]
@@ -553,13 +432,7 @@ fn healthy_active_siege_does_not_sign_a_timed_truce() {
     s.turn = 100;
     war(&mut s, 0, 1, 1);
     let mut v = player_view(&s, PlayerId(0));
-    let offer = Order::ProposeTreaty {
-        to: TeamId(1),
-        kind: TreatyKind::Peace,
-        gold: 0,
-        gold_per_turn: 0,
-        resources: Vec::new(),
-    };
+    let offer = propose_treaty(1, TreatyKind::Peace, 0);
     assert!(!choices(&v).contains(&offer)); // A dominant army does not qualify for the 130% peace gate.
     v.cities
         .iter_mut()
@@ -572,10 +445,7 @@ fn healthy_active_siege_does_not_sign_a_timed_truce() {
 #[test]
 fn viable_campaign_can_declare_without_a_guaranteed_title_flip() {
     let mut s = situation();
-    for pos in [h(4, 12), h(13, 14)] {
-        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, pos);
-        rules::cities::found_city(&mut s, u, &mut vec![]).unwrap();
-    }
+    found_cities(&mut s, &[(PlayerId(0), h(4, 12)), (PlayerId(0), h(13, 14))]);
     for pos in [h(5, 8), h(6, 8), h(7, 8), h(5, 9)] {
         spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, pos);
     }
@@ -599,14 +469,11 @@ fn viable_campaign_can_declare_without_a_guaranteed_title_flip() {
             Faction::Sparta,
             99,
             PlayerId(0),
-            legatum_ai::Knobs::new(0, 80, 35, 40, 85),
+            Knobs::new(0, 80, 35, 40, 85),
         )
         .orders(v)
     };
-    assert!(decisions(&v).contains(&Order::DeclareWar {
-        against: TeamId(1),
-        breach: false
-    }));
+    assert!(decisions(&v).contains(&DECLARE_WAR_1));
     set_economies(
         &mut v,
         &[(PlayerId(0), 12), (PlayerId(1), 22), (PlayerId(2), 18)],
@@ -623,8 +490,7 @@ fn one_declaration_per_turn_even_with_multiple_weak_neighbors() {
     let mut s = situation();
     let city = s.cities_of(PlayerId(2)).next().unwrap().id;
     s.cities.remove(&city);
-    let u = spawn_unit(&mut s, PlayerId(2), UnitKind::Settler, h(8, 12));
-    rules::cities::found_city(&mut s, u, &mut vec![]).unwrap();
+    found_city_at(&mut s, PlayerId(2), h(8, 12));
     spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(8, 10));
     visibility::update_explored(&mut s);
     let v = player_view(&s, PlayerId(0));
@@ -642,14 +508,7 @@ fn coalition_extra_front_has_no_hidden_recent_declaration_cooldown() {
     let mut s = situation();
     s.turn = 50;
     war(&mut s, 0, 2, 49);
-    s.diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(2)))
-        .unwrap()
-        .declarers = vec![TeamId(0)];
+    relation_mut(&mut s, 0, 2).declarers = vec![TeamId(0)];
     let mut v = player_view(&s, PlayerId(0));
     leader(&mut v, 1, 8);
     assert!(declares(&v, 1));
@@ -672,18 +531,10 @@ fn alliance_view() -> PlayerView {
     beyond_strike_reach(&mut s);
     s.turn = 30;
     rich(&mut s);
-    let (s, _) = resolve_turn(
+    let (s, _) = resolve_player(
         &s,
-        &BTreeMap::from([(
-            PlayerId(1),
-            vec![Order::ProposeTreaty {
-                to: TeamId(0),
-                kind: TreatyKind::Alliance,
-                gold: 0,
-                gold_per_turn: 0,
-                resources: Vec::new(),
-            }],
-        )]),
+        PlayerId(1),
+        vec![propose_treaty(0, TreatyKind::Alliance, 0)],
     );
     let mut v = player_view(&s, PlayerId(0));
     solvent(&mut v);
@@ -820,12 +671,7 @@ fn alliances_need_a_shared_enemy_or_coalition_and_price_upkeep() {
     v.players[1].is_human = true;
     assert_eq!(expected, response(&v));
     let mut ahead = v.clone();
-    ahead
-        .standings
-        .iter_mut()
-        .find(|s| s.team == TeamId(1))
-        .unwrap()
-        .vp = 6;
+    set_vp(&mut ahead, 1, 6);
     assert!(
         matches!(response(&ahead), Order::RespondToProposal { accept: false, explanation: Some(e), .. }
             if e.reasons.iter().any(|r| r.contains("60%")))
@@ -854,13 +700,8 @@ fn allied(protected_until: u32, coalition_target: Option<TeamId>) -> GameState {
     let mut s = situation();
     s.turn = 30;
     rich(&mut s);
-    let d = s.diplomacy.as_mut().unwrap();
-    let r = d
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(1)))
-        .unwrap();
-    r.state = diplomacy::RelationState::Alliance;
+    let r = relation_mut(&mut s, 0, 1);
+    r.state = RelationState::Alliance;
     r.security = Some(diplomacy::SecurityTreaty {
         id: 1,
         started_turn: 20,
@@ -896,7 +737,7 @@ fn emergency_betrayal_requires_ninety_percent_and_honest_exits_wait_for_the_wind
     leader(&mut v, 1, 9);
     let os = choices(&v);
     assert!(os.contains(&emergency), "{os:?}");
-    assert!(validate_orders(&s, PlayerId(0), &os).is_empty());
+    assert_valid(&s, PlayerId(0), &os);
     // After the window, leaving is free and honest.
     let s = allied(30, None);
     let mut v = player_view(&s, PlayerId(0));
@@ -940,23 +781,13 @@ fn coalition_ai_offers_alliances_and_leaves_when_the_target_falls_or_the_ally_le
         .iter_mut()
         .filter(|p| p.team == TeamId(2))
         .for_each(|p| p.alive = false);
-    eliminated
-        .standings
-        .iter_mut()
-        .find(|s| s.team == TeamId(2))
-        .unwrap()
-        .vp = 9;
+    set_vp(&mut eliminated, 2, 9);
     assert!(
         leaves(&eliminated),
         "An eliminated leader's permanent VP must not preserve yesterday's coalition"
     );
     let mut ally_leads = v.clone();
-    ally_leads
-        .standings
-        .iter_mut()
-        .find(|s| s.team == TeamId(1))
-        .unwrap()
-        .vp = 8;
+    set_vp(&mut ally_leads, 1, 8);
     assert!(leaves(&ally_leads));
     assert!(
         !choices(&ally_leads)
@@ -967,41 +798,21 @@ fn coalition_ai_offers_alliances_and_leaves_when_the_target_falls_or_the_ally_le
 
 #[test]
 fn an_alliance_that_joins_a_war_on_the_visible_leader_needs_a_reachable_target() {
-    use diplomacy::RelationState;
     let mut s = situation();
     s.turn = 30;
     rich(&mut s);
     // Team 2 is at war with team 1 and offers team 0 an Alliance: signing joins that war.
-    let war = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(2), TeamId(1)))
-        .unwrap();
+    let war = relation_mut(&mut s, 2, 1);
     war.state = RelationState::War;
     war.war_id = Some(1);
     war.declarers = vec![TeamId(1)];
-    let (s, _) = resolve_turn(
+    let (s, _) = resolve_player(
         &s,
-        &BTreeMap::from([(
-            PlayerId(2),
-            vec![Order::ProposeTreaty {
-                to: TeamId(0),
-                kind: TreatyKind::Alliance,
-                gold: 0,
-                gold_per_turn: 0,
-                resources: Vec::new(),
-            }],
-        )]),
+        PlayerId(2),
+        vec![propose_treaty(0, TreatyKind::Alliance, 0)],
     );
     let mut v = player_view(&s, PlayerId(0));
-    v.standings
-        .iter_mut()
-        .find(|s| s.team == TeamId(1))
-        .unwrap()
-        .vp = 8;
+    set_vp(&mut v, 1, 8);
     let action = v
         .diplomacy
         .actions
@@ -1024,7 +835,7 @@ fn an_alliance_that_joins_a_war_on_the_visible_leader_needs_a_reachable_target()
     let mut outmatched = v.clone();
     set_armies(&mut outmatched, &[(PlayerId(1), 10000)]);
     assert!(!accepts(&outmatched));
-    let s = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), vec![response(&v)])])).0;
+    let s = resolve_player(&s, PlayerId(0), vec![response(&v)]).0;
     assert!(s.teams_at_war(TeamId(0), TeamId(1)));
     assert!(s.allied(PlayerId(0), PlayerId(2)));
     assert!(
@@ -1043,34 +854,18 @@ fn an_alliance_that_joins_a_war_on_the_visible_leader_needs_a_reachable_target()
 
 #[test]
 fn an_alliance_into_a_war_nobody_wants_is_refused() {
-    use diplomacy::RelationState;
     let mut s = situation();
     s.turn = 30;
     rich(&mut s);
     // Team 2 fights team 1, which is no leader: joining is a cost with nothing to show for it.
-    let war = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(2), TeamId(1)))
-        .unwrap();
+    let war = relation_mut(&mut s, 2, 1);
     war.state = RelationState::War;
     war.war_id = Some(1);
     war.declarers = vec![TeamId(2)];
-    let (s, _) = resolve_turn(
+    let (s, _) = resolve_player(
         &s,
-        &BTreeMap::from([(
-            PlayerId(2),
-            vec![Order::ProposeTreaty {
-                to: TeamId(0),
-                kind: TreatyKind::Alliance,
-                gold: 0,
-                gold_per_turn: 0,
-                resources: Vec::new(),
-            }],
-        )]),
+        PlayerId(2),
+        vec![propose_treaty(0, TreatyKind::Alliance, 0)],
     );
     let mut v = player_view(&s, PlayerId(0));
     for standing in &mut v.standings {
@@ -1081,31 +876,17 @@ fn an_alliance_into_a_war_nobody_wants_is_refused() {
 
 #[test]
 fn an_alliance_offer_to_a_peaceful_empire_says_it_would_join_our_war() {
-    use diplomacy::RelationState;
     let mut s = situation();
     beyond_strike_reach(&mut s);
     s.turn = 30;
     rich(&mut s);
     // Team 0 fights team 1; team 2 is at peace with everyone and strong.
-    let war = s
-        .diplomacy
-        .as_mut()
-        .unwrap()
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(1)))
-        .unwrap();
+    let war = relation_mut(&mut s, 0, 1);
     war.state = RelationState::War;
     war.war_id = Some(1);
     war.declarers = vec![TeamId(1)];
     let v = player_view(&s, PlayerId(0));
-    let offer = Order::ProposeTreaty {
-        to: TeamId(2),
-        kind: TreatyKind::Alliance,
-        gold: 0,
-        gold_per_turn: 0,
-        resources: Vec::new(),
-    };
+    let offer = propose_treaty(2, TreatyKind::Alliance, 0);
     let action = v
         .diplomacy
         .actions
@@ -1127,40 +908,25 @@ fn joined_coalition_wars_offer_peace_after_the_old_target_falls_behind() {
     let mut s = situation();
     beyond_strike_reach(&mut s);
     s.turn = 30;
-    let d = s.diplomacy.as_mut().unwrap();
-    let r = d
-        .relations
-        .iter_mut()
-        .find(|r| r.between(TeamId(0), TeamId(1)))
-        .unwrap();
-    r.state = diplomacy::RelationState::War;
+    let r = relation_mut(&mut s, 0, 1);
+    r.state = RelationState::War;
     r.war_id = Some(42);
     r.effective_turn = 20;
     // Team 2, our ally, fought team 1 first and brought us into the same war.
     r.declarers = vec![TeamId(2)];
-    for (a, b, state) in [
-        (0, 2, diplomacy::RelationState::Alliance),
-        (1, 2, diplomacy::RelationState::War),
-    ] {
-        let rel = d
-            .relations
-            .iter_mut()
-            .find(|r| r.between(TeamId(a), TeamId(b)))
-            .unwrap();
-        rel.state = state;
-        if state == diplomacy::RelationState::War {
-            rel.war_id = Some(42);
-            rel.declarers = vec![TeamId(2)];
-            rel.effective_turn = 18;
-        } else {
-            rel.security = Some(diplomacy::SecurityTreaty {
-                id: 1,
-                started_turn: 19,
-                protected_until: 29,
-                coalition_target: Some(TeamId(1)),
-            });
-        }
-    }
+    let rel = relation_mut(&mut s, 0, 2);
+    rel.state = RelationState::Alliance;
+    rel.security = Some(diplomacy::SecurityTreaty {
+        id: 1,
+        started_turn: 19,
+        protected_until: 29,
+        coalition_target: Some(TeamId(1)),
+    });
+    let rel = relation_mut(&mut s, 1, 2);
+    rel.state = RelationState::War;
+    rel.war_id = Some(42);
+    rel.declarers = vec![TeamId(2)];
+    rel.effective_turn = 18;
     let mut v = player_view(&s, PlayerId(0));
     for standing in &mut v.standings {
         standing.vp = if standing.team == TeamId(2) { 8 } else { 3 };
@@ -1182,12 +948,7 @@ fn joined_coalition_wars_offer_peace_after_the_old_target_falls_behind() {
         "A coalition intervention must allow the old leader to recover"
     );
     let mut still_leading = v.clone();
-    still_leading
-        .standings
-        .iter_mut()
-        .find(|s| s.team == TeamId(1))
-        .unwrap()
-        .vp = 9;
+    set_vp(&mut still_leading, 1, 9);
     assert!(!peace(&still_leading));
     // A war of its own, not the ally's, is not disengaged from on that ground.
     for r in &mut v.diplomacy.relations {
@@ -1201,46 +962,53 @@ fn joined_coalition_wars_offer_peace_after_the_old_target_falls_behind() {
 
 #[test]
 fn hard_answers_both_calls_from_one_ally() {
-    let mut setup = GameSetup::all_ai(44);
-    setup.width = 24;
-    setup.height = 18;
-    setup.players.truncate(4);
-    setup.players[0].faction = Faction::India;
-    let mut s = blank_game(&setup, Map::new(24, 18, Terrain::Grassland));
-    for (player, pos) in [(0, h(4, 6)), (1, h(10, 6)), (2, h(16, 6)), (3, h(16, 12))] {
-        let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
-        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
-    }
+    let mut s = flat_game(
+        44,
+        24,
+        18,
+        Terrain::Grassland,
+        &[
+            Faction::India,
+            Faction::Sparta,
+            Faction::Athens,
+            Faction::Byzantium,
+        ],
+    );
+    found_cities(
+        &mut s,
+        &[
+            (PlayerId(0), h(4, 6)),
+            (PlayerId(1), h(10, 6)),
+            (PlayerId(2), h(16, 6)),
+            (PlayerId(3), h(16, 12)),
+        ],
+    );
     visibility::update_explored(&mut s);
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
-    let propose = Order::ProposeTreaty {
-        to: TeamId(0),
-        kind: TreatyKind::Alliance,
-        gold: 0,
-        gold_per_turn: 0,
-        resources: Vec::new(),
-    };
-    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(2), vec![propose])]));
+    let (s, _) = resolve_player(
+        &s,
+        PlayerId(2),
+        vec![propose_treaty(0, TreatyKind::Alliance, 0)],
+    );
     let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
     let accept = Order::RespondToProposal {
         proposal: id,
         accept: true,
         explanation: None,
     };
-    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), vec![accept])]));
+    let (s, _) = resolve_player(&s, PlayerId(0), vec![accept]);
     let wars = [1, 3].map(|target| Order::DeclareWar {
         against: TeamId(target),
         breach: false,
     });
-    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(2), wars.to_vec())]));
+    let (s, _) = resolve_player(&s, PlayerId(2), wars.to_vec());
     let view = player_view(&s, PlayerId(0));
     assert_eq!(view.diplomacy.calls.len(), 2);
     let mut hard =
         ScriptedBrain::with_difficulty(Faction::India, 44, PlayerId(0), AiDifficulty::Hard);
     let orders = hard.orders(&view);
-    let errors = validate_orders(&s, PlayerId(0), &orders);
-    assert!(errors.is_empty(), "{errors:?}");
+    assert_valid(&s, PlayerId(0), &orders);
     for call in &view.diplomacy.calls {
         assert!(
             orders.iter().any(|o| matches!(

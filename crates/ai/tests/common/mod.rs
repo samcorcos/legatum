@@ -34,6 +34,10 @@ pub fn ai_seed(state: &GameState, player: PlayerId) -> u64 {
     Rng::derive(state.setup.seed, &[purpose::AI, player.0 as u64]).next_u64()
 }
 
+pub fn normal_brain(state: &GameState, player: PlayerId) -> ScriptedBrain {
+    ScriptedBrain::new(state.player(player).faction, ai_seed(state, player), player)
+}
+
 pub fn brain(state: &GameState, player: PlayerId, difficulty: AiDifficulty) -> ScriptedBrain {
     ScriptedBrain::with_difficulty(
         state.player(player).faction,
@@ -193,8 +197,7 @@ pub fn propose_treaty(to: u8, kind: TreatyKind, gold: i32) -> Order {
 
 /// The pre-8.8.1 plain-Hard Sparta war policy: no forced campaign or follow-up targets,
 /// so peace is judged on strength and danger alone.
-pub fn sparta_legacy_brain(difficulty: AiDifficulty) -> ScriptedBrain {
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, 99, PlayerId(0), difficulty);
+pub fn with_legacy_sparta(mut brain: ScriptedBrain) -> ScriptedBrain {
     brain.decisions.sparta_conquest_bundle = 0;
     brain.decisions.sparta_force_campaign = 0;
     brain.decisions.sparta_strike_min_hp = 50;
