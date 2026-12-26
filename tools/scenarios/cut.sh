@@ -60,25 +60,9 @@ trap 'rm -rf "$work"; rmdir "$root/.cut-tmp" 2>/dev/null || true' EXIT
   fi
 } > "$work/run.sh"
 
-if [ "$local_run" = 1 ]; then
-  renice 15 -p $$ >/dev/null 2>&1 || true
-  (cd "$root" && bash "$rel/run.sh")
-  echo "cut.sh: done locally"
-else
-  artifacts=()
-  if [ "$inspect" = 0 ]; then
-    artifacts+=(--artifact "scenarios/lab/$id.json")
-    [ "$baseline" = 1 ] && artifacts+=(--artifact "docs/sim-results/scenarios/$id-baseline.json" --artifact "docs/sim-results/scenarios/$id-baseline.md")
-  fi
-  "$root/tools/cloud/remote.sh" "$root" --with-uncommitted --label "cut-${id:-inspect}" --artifact-dir "$work/out" ${artifacts[@]+"${artifacts[@]}"} -- bash "$rel/run.sh"
-  if [ "$inspect" = 0 ]; then
-    mkdir -p "$root/scenarios/lab" "$root/docs/sim-results/scenarios"
-    cp "$work/out/scenarios/lab/$id.json" "$root/scenarios/lab/$id.json"
-    if [ "$baseline" = 1 ]; then
-      cp "$work/out/docs/sim-results/scenarios/$id-baseline.json" "$work/out/docs/sim-results/scenarios/$id-baseline.md" "$root/docs/sim-results/scenarios/"
-    fi
-  fi
-fi
+renice 15 -p $$ >/dev/null 2>&1 || true
+(cd "$root" && bash "$rel/run.sh")
+echo "cut.sh: done"
 
 if [ "$inspect" = 0 ]; then
   if [ "$baseline" = 1 ]; then

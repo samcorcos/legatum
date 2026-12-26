@@ -78,7 +78,7 @@ gh workflow run ai-bench.yml \
   -f rotate_factions=true
 ```
 
-To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
+To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For opt-in deeper Layer 2 tactical search sweeps, pass `jtd=1` (3-turn horizon, 3 theaters, 10 units/theater, 320 default budget, 3 foe policies) or `jtd=2` (4-turn horizon, 3 theaters, 12 units/theater, 600 default budget) alongside `jt` — e.g. `-f candidate_search="k=0,jt,jtd=1,vf,wp"` (`jtd=0` is the shipped default; `jtd>=1` without `jt` is a parse error, and combining `jtd` with `jtb` labels as `-jtd<N>-jtb<B>`). For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
 ### 5. Head-to-head for one AI gene
 

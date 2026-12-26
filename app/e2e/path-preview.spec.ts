@@ -1,16 +1,17 @@
 import { revealSidebar } from './sidebarAssertions';
-import { seedGame } from './autosave';
-// Playtest-6.2 "The Last Bridge": an attack preview routes to the free tile beside the city,
-// never through a friend that stays to attack (an attack cannot start two tiles away), a route
-// through a parked friend is clear (it is passed through, never ended on), and a route that may
-// still halt on a friend that must move out says so. Real app on the WASM core, at the user's desktop sizes.
+import { newestGameState, openGame, seedGame } from './autosave';
+import { endPlanning } from './turnActions';
+// Playtest-6.2 "The Last Bridge" plus related pathing, auto-explore, found-city, and capture order cleanup.
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex, Order } from '../src/types';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
+import { CAPTURE_AT, captureOrdersFixture } from '../src/test/captureOrdersFixture';
+import { explorationCoreSave, explorationFixture } from '../src/test/explorationFixture';
 import { lastBridgeFixture } from '../src/test/lastBridgeFixture';
+import { pathDetourFixture } from '../src/test/pathDetourFixture';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const setup = lastBridgeFixture();
@@ -47,11 +48,9 @@ const orders = (page: Page) => page.evaluate(() => {
   return s.orders[s.seat] as Order[];
 });
 
+test.describe('Last Bridge path preview', () => {
 test.beforeEach(async ({ page }) => {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
 });
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
@@ -95,4 +94,169 @@ test('a route through a parked friend is clear, and one through a friend that mu
   await selectUnit(page, setup.behind);
   await hoverUntil(page, setup.passGoal, warning);
   await expect(warning).toHaveText('Your Spearman is in the way. This unit gets through only if it moves away first.');
+});
+});
+
+test.describe('path detour, auto-explore, and unit order cleanup', () => {
+  test('Tessitura attack previews and confirms the direct shared hex', async ({ page }) => {
+    const detour = pathDetourFixture();
+    const detourShots = process.env.LEGATUM_SHOTS ?? path.resolve('test-results/path-detour');
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openGame(page, coreFixture(detour.fixture), { turn: 38, names: ['Player 1'] });
+    const pending: Order[] = [
+      { type: 'MoveUnitPath', unit: detour.upper, to: { q: 22, r: 13 }, path: [detour.gap, { q: 22, r: 13 }] },
+      { type: 'MoveUnitPath', unit: detour.left, to: { q: 22, r: 12 }, path: [{ q: 20, r: 12 }, { q: 21, r: 12 }, { q: 22, r: 12 }] },
+    ];
+    await page.evaluate((list) => { (window as unknown as GameWindow).legatum.getState().editOrders(() => list); }, pending);
+    await selectUnit(page, detour.attacker);
+    await hoverUntil(page, detour.target, page.locator('.forecast'));
+    await expect(page.getByTestId('route-warning')).toHaveCount(0);
+    await page.screenshot({ path: path.join(detourShots, 'tessitura-direct-1000.png') });
+    const at = await hexPoint(page, detour.target);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect.poll(async () => (await orders(page)).find((o) => 'unit' in o && o.unit === detour.attacker))
+      .toEqual({ type: 'MoveUnitPath', unit: detour.attacker, to: detour.target, path: [detour.gap, detour.target] });
+    await page.evaluate(({ id, to }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((list) => list.map((o) => 'unit' in o && o.unit === id
+        ? { type: 'MoveUnitPath' as const, unit: id, to, path: [{ q: 20, r: 13 }, { q: 21, r: 12 }, { q: 22, r: 12 }, { q: 22, r: 13 }, to] }
+        : o));
+      s.select({ kind: 'unit', id }, true);
+    }, { id: detour.attacker, to: detour.target });
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect.poll(async () => (await orders(page)).find((o) => 'unit' in o && o.unit === detour.attacker))
+      .toEqual({ type: 'MoveUnitPath', unit: detour.attacker, to: detour.target, path: [detour.gap, detour.target] });
+  });
+
+  for (const viewport of [{ name: 'desktop', width: 1440, height: 1100 }]) {
+    test(`Auto-explore (${viewport.name}): explores, finds a ruin, stops, and asks for orders`, async ({ browser, baseURL, watchErrors }) => {
+      const context = await browser.newContext({ baseURL, viewport });
+      watchErrors(context);
+      await seedGame(context, explorationCoreSave(), { turn: 1, names: ['Explorer'] });
+      const page = await context.newPage();
+      try {
+        await page.goto('/?client=wasm');
+        await page.getByRole('button', { name: /^Continue/ }).click();
+        const auto = page.getByRole('button', { name: /^Auto-explore/ });
+        await expect(auto).toBeVisible();
+        await auto.click();
+        await expect(page.getByRole('button', { name: /^Stop auto-explore/ })).toHaveAttribute('aria-pressed', 'true');
+        await revealSidebar(page, 'turn-more');
+        await page.getByRole('button', { name: /^Pending orders/ }).click();
+        await expect(page.locator('#pending-orders')).toContainText('exploring by itself');
+        await revealSidebar(page, 'turn-more');
+        await page.getByRole('button', { name: /^Pending orders/ }).click();
+        const positions = new Set<string>(); const explored: number[] = [];
+        let stopped = false, ruin = false;
+        for (let turn = 2; turn <= 12; turn++) {
+          const close = page.getByRole('button', { name: 'Close report', exact: true });
+          if (await close.isVisible()) await close.click();
+          await endPlanning(page);
+          await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
+          if (await page.locator('.moment-card, [data-celebrate-delta]').count()) await page.keyboard.press('Escape');
+          const state = await newestGameState<any>(page);
+          positions.add(JSON.stringify(state.units['0'].pos));
+          explored.push(state.players[0].tile_memory.filter(Boolean).length);
+          ruin ||= state.players[0].ruins_explored > 0;
+          if (!state.units['0'].automation) {
+            stopped = true;
+            await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('stopped auto-explore: nothing reachable left to explore. Needs orders.');
+            await page.getByRole('button', { name: 'Close report', exact: true }).click();
+            await expect(page.getByRole('button', { name: /^1 unit needs orders/ })).toBeVisible();
+            await expect(page.getByRole('button', { name: /^Auto-explore/ })).toBeVisible();
+            break;
+          }
+        }
+        expect(stopped).toBe(true); expect(ruin).toBe(true);
+        expect(positions.size).toBeGreaterThanOrEqual(3);
+        expect(explored.at(-1)!).toBeGreaterThan(explored[0]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.screenshot({ path: `test-results/auto-explore-${viewport.name}.png` });
+      } finally { await context.close(); }
+    });
+  }
+
+  test('E toggles auto-explore on a military unit, and it moves on the next turn', async ({ browser, baseURL, watchErrors }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    watchErrors(context);
+    const fixture = explorationFixture();
+    fixture.units[0].kind = 'Spearman';
+    await seedGame(context, explorationCoreSave(fixture), { turn: 1, names: ['Explorer'] });
+    const page = await context.newPage();
+    try {
+      await page.goto('/?client=wasm');
+      await page.getByRole('button', { name: /^Continue/ }).click();
+      const auto = page.getByRole('button', { name: /^Auto-explore/ });
+      await expect(auto).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Fortify/ })).toBeVisible();
+      await expect(page.locator('.actions .act-wrap.primary')).not.toContainText('Auto-explore');
+      await page.keyboard.press('e');
+      await expect(page.getByRole('button', { name: /^Stop auto-explore/ })).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('e');
+      await expect(page.getByRole('button', { name: /^Auto-explore/ })).toBeVisible();
+      await page.keyboard.press('e');
+      await expect(page.getByRole('button', { name: /^Stop auto-explore/ })).toBeVisible();
+      const start = JSON.stringify((await newestGameState<any>(page)).units['0'].pos);
+      await endPlanning(page);
+      await expect(page.getByTestId('turn-number')).toHaveText('2');
+      await expect.poll(async () => JSON.stringify((await newestGameState<any>(page)).units['0'].pos)).not.toBe(start);
+      const after = (await newestGameState<any>(page)).units['0'];
+      expect(after.kind).toBe('Spearman');
+      expect(after.automation).toBe('Explore');
+    } finally { await context.close(); }
+  });
+
+  test('units outside a just-captured city are ready for orders, without stale move arrows', async ({ page }) => {
+    const { state, attackers } = captureOrdersFixture();
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openGame(page, coreFixture(state), { turn: 1, names: ['Player 1'] });
+    await endPlanning(page);
+    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    const mine = await page.evaluate((ids) => {
+      const g = (window as unknown as GameWindow).legatum.getState();
+      const view = g.views![g.seat];
+      return view.units.filter((u) => ids.includes(u.id)).map((u) => ({ id: u.id, pos: u.pos, goto: u.goto, needs: u.needs_orders, lock: u.occupation_lock }));
+    }, attackers);
+    const inside = mine.filter((u) => u.pos.q === CAPTURE_AT.q && u.pos.r === CAPTURE_AT.r);
+    expect(inside).toHaveLength(1);
+    for (const u of mine) expect(u.goto, `unit ${u.id} still has an order`).toBeNull();
+    expect(inside[0].lock, 'the captor is locked in the city').not.toBeNull();
+    await page.locator('.seatbar').getByRole('button', { name: /^(Ready anyway|End turn|Ready\b)/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('li', { hasText: 'needs orders' })).toHaveCount(attackers.length - inside.length);
+    await page.keyboard.press('Escape');
+    const outside = mine.find((u) => !inside.includes(u))!;
+    await selectUnit(page, outside.id);
+    await expect(page.locator('.unit-panel')).toContainText('Needs orders');
+    await expect(page.locator('.unit-panel')).not.toContainText('Moving to');
+  });
+
+  test.describe('found city selection', () => {
+    test.use({ viewport: { width: 1000, height: 600 } });
+
+    test('Found City clears selection before the next click on a tile shared with an escort', async ({ page }) => {
+      const fixture = explorationFixture({ keepAlive: false });
+      const settler = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Settler')!;
+      const escort = fixture.units.find((unit) => unit.owner === 0 && unit.kind === 'Scout')!;
+      escort.pos = { ...settler.pos };
+      await openGame(page, coreFixture(fixture), { turn: 1, waitTurn: false });
+      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).not.toBeNull();
+      await selectUnit(page, settler.id);
+      await page.getByRole('button', { name: /^Found City/ }).click();
+
+      const before = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0]);
+      expect(before).toContainEqual({ type: 'FoundCity', unit: settler.id });
+      expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toBeNull();
+
+      const point = await page.evaluate((pos) => {
+        const win = window as unknown as GameWindow & { legatumMap: { redraw(): void } };
+        win.legatum.getState().jumpTo(pos);
+        win.legatumMap.redraw();
+        return win.legatumMap.toScreen(pos);
+      }, settler.pos);
+      await page.mouse.click(point.x, point.y);
+      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0])).toEqual(before);
+    });
+  });
 });

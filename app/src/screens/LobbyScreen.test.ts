@@ -174,7 +174,10 @@ it.each(['failed deletion', 'different room', 'game handoff'] as const)('keeps t
   const fetch = vi.fn(async (_url: string, init: RequestInit) => {
     if (init.method === 'POST') {
       const { seed, ...config } = JSON.parse(init.body as string) as StagingConfig;
-      serverRoom = { room_id: 'old-room', seed, config, occupants: [] };
+      serverRoom = {
+        room_id: 'old-room', seed, config,
+        occupants: config.seats.map((s, i) => i === 0 ? { name: s.name, faction: s.faction, connected: true, ready: false, is_host: true } : null),
+      };
     }
     if (init.method === 'DELETE') {
       await closeResponse.promise;
@@ -463,6 +466,36 @@ it.each([
           { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
         ],
       },
+    },
+  },
+  {
+    label: 'falsy occupant entry',
+    state: {
+      room_id: 'corrupt-room',
+      seed: '42',
+      config: {
+        width: 48, height: 32, turn_limit: null,
+        seats: [
+          { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+          { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+        ],
+      },
+      occupants: [false, null],
+    },
+  },
+  {
+    label: 'malformed config with null occupants',
+    state: {
+      room_id: 'corrupt-room',
+      seed: '42',
+      config: {
+        width: 0, height: 32, turn_limit: null,
+        seats: [
+          { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+          { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+        ],
+      },
+      occupants: [null, null],
     },
   },
 ])('recovers cleanly into a fresh lobby without throwing when a malformed staging snapshot ($label) arrives during restore', async ({ state }) => {

@@ -68,16 +68,18 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
     expect((await mine.boundingBox())!.height, 'your line does not wrap').toBeLessThan(22);
   });
 
-  test('the host: Open seat is outlined like Remove, and a long name ends in an ellipsis', async ({ page }) => {
+  for (const desk of [false, true]) test(`the host: Open seat is outlined like Remove, and a long name ends in an ellipsis${desk ? ', desktop frame' : ''}`, async ({ page }) => {
+    if (desk) await page.addInitScript(() => localStorage.setItem('legatum.desk-shell', '1'));
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
     await select(page, null);
     const more = page.locator('details.sidebar-turn-more').first(), row = page.getByTestId('online-seat-1');
     for (const here of [false, true]) {
       await stage(page, 'open', { name: 'Bartholomew of the Northern Hills', host: true, here });
-      if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator(':scope > summary').click();
+      if (desk) { if (!here) await page.getByTestId('desk-this-turn').click(); }
+      else if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator(':scope > summary').click();
       const button = row.getByRole('button', { name: here ? /^Remove/ : 'Open seat' });
       await button.scrollIntoViewIfNeeded();
-      await shot(page, size, `a07-host-${here ? 'remove' : 'open-seat'}`);
+      await shot(page, size, `a07-host-${here ? 'remove' : 'open-seat'}${desk ? '-desk' : ''}`);
       expect(await button.evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe('rgba(0, 0, 0, 0)');
       const name = row.locator('.seat-name');
       expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth), 'the name is too long for its line').toBe(true);
@@ -86,11 +88,16 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
       await button.click();
       const ask = row.getByRole('alertdialog');
       await expect(ask).toBeInViewport({ ratio: 1 });
-      await shot(page, size, `a08-host-${here ? 'remove' : 'open-seat'}-ask`);
+      await shot(page, size, `a08-host-${here ? 'remove' : 'open-seat'}-ask${desk ? '-desk' : ''}`);
       const [a, r] = [(await ask.boundingBox())!, (await row.boundingBox())!];
       expect(a.x + a.width, 'the question stays inside its row').toBeLessThanOrEqual(r.x + r.width);
+      const [keep, go] = [(await ask.getByRole('button').first().boundingBox())!, (await ask.getByRole('button').last().boundingBox())!];
+      expect(Math.abs(keep.y - go.y), 'the two answers share a line').toBeLessThan(1);
+      // Esc answers the question and nothing else: the focus goes back to its button, and the desktop frame's list stays open.
       await page.keyboard.press('Escape');
       await expect(ask).toHaveCount(0);
+      await expect(button).toBeFocused();
+      if (desk) await expect(page.getByTestId('desk-rail')).toBeVisible();
     }
   });
 

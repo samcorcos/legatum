@@ -92,20 +92,25 @@ describe('the people introduction', () => {
 
 it('plays founding before the introduction and protects the card from a second skip key', () => {
   resetMomentFilms();
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-  show(as('Rome'));
-  expect(host.querySelector('[data-testid="opening-cinematic"]')).not.toBeNull();
-  expect(plate()).toBeNull();
-  const press = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
-  press();
-  expect(plate()).not.toBeNull();
-  press();
-  expect(plate()).not.toBeNull();
-  now.mockReturnValue(1700);
-  press();
-  expect(plate()).toBeNull();
-  now.mockRestore();
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    show(as('Rome'));
+    expect(host.querySelector('[data-testid="opening-cinematic"]')).not.toBeNull();
+    expect(plate()).toBeNull();
+    const press = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    press();
+    expect(plate()).not.toBeNull();
+    expect(plate()?.getAttribute('data-settling')).toBe('true');
+    press();
+    expect(plate()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(plate()?.hasAttribute('data-settling')).toBe(false);
+    press();
+    expect(plate()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('bypasses the opening film with Map animations off', () => {

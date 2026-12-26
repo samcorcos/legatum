@@ -3,13 +3,11 @@
 // a tap, a card that opens in place (opening changes nothing) with its own buttons, and the queue in the dock with
 // Done, quiet until something is queued. The advisor's research steps ring real controls on the page.
 import type { Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
 import { TECH_NAME } from '../src/data';
 import type { TechId } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
@@ -21,7 +19,7 @@ const shot = async (page: Page, name: string) => {
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize()!.width}.png` });
 };
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const queue = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState(), r = s.views![s.seat].research;
   const o = (s.orders[s.seat] ?? []).findLast((x) => x.type === 'SetResearch' || x.type === 'SetResearchQueue');

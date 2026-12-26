@@ -1,11 +1,8 @@
 // The desktop-native frame (?desk=1, docs/design/desktop-native/02-spec.md, section 2): the map keeps its share of
 // the window on the turn, with a unit selected and with a city selected, and the frame is where the spec puts it.
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { seedSave, readSaveFile } from './autosave';
 import { openLateRace } from './lateRaceSave';
 import { setMapSeed } from './mapSeed';
 import { dismissCelebrations, type GameWindow } from './tour/helpers';
@@ -146,7 +143,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
 
   test('mid game with VP available from Age cards (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
     test.setTimeout(150_000);
-    const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
+    const save = readSaveFile('sidebar-mid-t117.current.legatum.gz');
     await seedSave(page, save);
     await page.goto('/?client=wasm&desk=1');
     await page.getByRole('button', { name: /^Continue/ }).click();

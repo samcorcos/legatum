@@ -177,4 +177,120 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
       await expect(lostReport).toContainText('Marib Dam');
     } finally { await context.close(); }
   });
+
+  test('all painted works and the Courier Hall occupy visible tiles at normal zoom', async ({ page }) => {
+    const s = improvementCity({ techs: ['IronWorking'] });
+    const city = s.cities[0];
+    await loadFixture(page, coreFixture(s), 12);
+    const sites = [ring(city.pos, 2)[1], ring(city.pos, 2)[4], ring(city.pos, 2)[8], ring(city.pos, 2)[10]];
+    await page.evaluate(({ sites, indices, cityId }) => {
+      const w = window as unknown as GameWindow & { legatumMap: { camera: { zoom: number }; redraw(): void } };
+      const game = w.legatum;
+      const state = game.getState();
+      const views = [...state.views!];
+      const v = views[state.seat];
+      const tiles = [...v.tiles];
+      for (const [i, building] of (['GreatLibrary', 'SuezCanal', 'HighlandParkFordPlant', 'YamRelayStation'] as const).entries()) {
+        const n = indices[i];
+        tiles[n] = { ...tiles[n], terrain: 'Plains', resource: null, landmark: { building, city: cityId, of: v.me } };
+      }
+      views[state.seat] = { ...v, tiles };
+      game.setState({ views, techOpen: false });
+      w.legatumMap.camera.zoom = 0.9;
+      game.getState().select(null);
+      game.getState().jumpTo(sites[0]);
+      w.legatumMap.redraw();
+    }, { sites, indices: sites.map((h) => tileIndex(h, s.width, s.height)), cityId: city.id });
+    await expect(page.locator('[data-game-map]')).toBeVisible();
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, 'great-works-on-map');
+    for (const [i, name] of ['library-of-alexandria', 'suez-canal', 'highland-park-ford-plant', 'yam-relay-station'].entries()) {
+      await page.evaluate((h) => (window as unknown as GameWindow).legatum.getState().jumpTo(h), sites[i]);
+      await page.mouse.move(5, size.height / 2);
+      await shot(page, size, name);
+    }
+    for (const [frame, beside] of [ring(sites[0], 1)[0], ring(sites[0], 1)[1]].entries()) {
+      await page.evaluate(({ at, beside }) => {
+        const w = window as unknown as GameWindow & { legatumMap: { redraw(): void } };
+        const game = w.legatum, state = game.getState(), views = [...state.views!], v = views[state.seat];
+        const unit = v.units.find((u) => u.owner === v.me);
+        if (!unit) throw new Error('landmark tour needs an own unit');
+        views[state.seat] = { ...v, units: v.units.map((u) => u.id === unit.id ? { ...u, pos: beside } : u) };
+        game.setState({ views });
+        game.getState().jumpTo(at);
+        w.legatumMap.redraw();
+      }, { at: sites[0], beside });
+      await shot(page, size, `landmark-unit-frame-${frame + 1}`);
+    }
+  });
+
+  test('the Marib Dam on each hex beside its city, with and without a unit on it', async ({ page }) => {
+    test.setTimeout(180_000);
+    const DIRS = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const s = improvementCity({ techs: ['IronWorking', 'Masonry'] });
+    const city = s.cities[0];
+    await loadFixture(page, coreFixture(s), 12);
+    const around = ring(city.pos, 1);
+    for (const [i, site] of around.entries()) {
+      for (const withUnit of [false, true]) {
+        await page.evaluate(({ index, cityId, site, withUnit, cityPos }) => {
+          const game = (window as unknown as GameWindow).legatum;
+          const state = game.getState();
+          const views = [...state.views!];
+          const v = views[state.seat];
+          const base = (window as unknown as { __marksBase?: typeof v }).__marksBase ??= v;
+          const tiles = [...base.tiles];
+          tiles[index] = { ...tiles[index], terrain: 'Plains', resource: null, landmark: { building: 'MaribDam', city: cityId, of: v.me } };
+          const near = (h: { q: number; r: number }) => Math.max(Math.abs(h.q - cityPos.q), Math.abs(h.r - cityPos.r), Math.abs(h.q + h.r - cityPos.q - cityPos.r)) <= 1;
+          const away = base.units.filter((u) => !near(u.pos));
+          const units = withUnit && base.units[0] ? [...away, { ...base.units[0], pos: site }] : away;
+          views[state.seat] = { ...base, tiles, units };
+          game.setState({ views, techOpen: false });
+        }, { index: tileIndex(site, s.width, s.height), cityId: city.id, site, withUnit, cityPos: city.pos });
+        await frameHall(page, city.pos, 0.9);
+        await page.mouse.move(5, size.height / 2);
+        await expect(page.locator('[data-game-map]')).toBeVisible();
+        await shot(page, size, `mark-${DIRS[i]}${withUnit ? '-unit' : ''}`);
+      }
+    }
+  });
+
+  test('two wonders beside a city ringed by farms', async ({ page }) => {
+    test.setTimeout(180_000);
+    const s = improvementCity({ techs: ['IronWorking', 'Masonry', 'Irrigation'] });
+    const city = s.cities[0];
+    const west = { q: city.pos.q - 1, r: city.pos.r }, northWest = { q: city.pos.q, r: city.pos.r - 1 };
+    const isSite = (h: { q: number; r: number }) => [west, northWest].some((w) => w.q === h.q && w.r === h.r);
+    for (const h of [...ring(city.pos, 1), ...ring(city.pos, 2)]) {
+      if (isSite(h)) continue;
+      const i = tileIndex(h, s.width, s.height);
+      s.terrain[i] = 'Plains'; s.resource![i] = 'Wheat'; s.improved![i] = 1;
+    }
+    await loadFixture(page, coreFixture(s), 12);
+    for (const withUnit of [false, true]) {
+      await page.evaluate(({ sites, cityId, withUnit, cityPos }) => {
+        const game = (window as unknown as GameWindow).legatum;
+        const state = game.getState();
+        const views = [...state.views!];
+        const v = views[state.seat];
+        const base = (window as unknown as { __crowdBase?: typeof v }).__crowdBase ??= v;
+        const tiles = [...base.tiles];
+        for (const site of sites) tiles[site.index] = { ...tiles[site.index], terrain: 'Plains', resource: null, improvement: null, landmark: { building: site.building, city: cityId, of: v.me } };
+        const near = (h: { q: number; r: number }) => Math.max(Math.abs(h.q - cityPos.q), Math.abs(h.r - cityPos.r), Math.abs(h.q + h.r - cityPos.q - cityPos.r)) <= 1;
+        const away = base.units.filter((u) => !near(u.pos));
+        const units = withUnit ? [...away, ...base.units.slice(0, 2).map((u, k) => ({ ...u, pos: sites[k].hex }))] : away;
+        views[state.seat] = { ...base, tiles, units };
+        game.setState({ views, techOpen: false });
+      }, {
+        sites: [{ hex: west, building: 'MaribDam' as const }, { hex: northWest, building: 'GrandCanal' as const }].map((x) => ({ ...x, index: tileIndex(x.hex, s.width, s.height) })),
+        cityId: city.id, withUnit, cityPos: city.pos,
+      });
+      for (const zoom of [0.9, 0.72]) {
+        await frameHall(page, city.pos, zoom);
+        await page.mouse.move(5, size.height / 2);
+        await expect(page.locator('[data-game-map]')).toBeVisible();
+        await shot(page, size, `crowded-z${zoom}${withUnit ? '-unit' : ''}`);
+      }
+    }
+  });
 });

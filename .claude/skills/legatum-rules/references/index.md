@@ -1,6 +1,6 @@
 # Legatum rules reference (code-verified): index
 
-Facts below are cited to file (and usually function), read 2026-10-02 and audited against `master` on 2026-11-02 (city strike and city-shields-garrison and Celts concealment updated 2026-10-03; Influence removed and diplomacy cut to Peace, Alliance or War on 2026-10-03; Byzantium salvage updated 2026-10-04). Purpose: stop
+Facts below are cited to file (and usually function), read 2026-10-02 and code-audited against `master` on 2026-11-02 and 2026-12-26 (rules 168). Purpose: stop
 recommendations that assume Civ 6 defaults this game doesn't have. If a fact isn't in the cited
 file, say so rather than guessing.
 

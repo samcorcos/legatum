@@ -3,9 +3,10 @@
 // one sentence, a podium of the first three with their VP, Game report as the one filled button and the quiet ways
 // out under it. An empire that falls while the game goes on gets the same plate with Watch the rest of the game.
 // The words are the desktop reveal's own (`gameOutcome.ts`).
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { eraArt, worldEra } from '../../celebrate/eraArt';
+import { useFilmScope } from '../../celebrate/filmScope';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
@@ -55,13 +56,15 @@ export default function EndGamePlate() {
   // Someone watching AI empires has no side: no defeat, no film of one, and nobody is "You" (as on the desktop, GameOver.tsx).
   const watching = useGame((s) => s.observer.active);
   const { reduced } = useCelebration();
-  // One film token per showing: dismissing the plate and coming back to it never replays the film.
-  const [filmId] = useState(() => ({}));
+  const filmScope = useFilmScope();
   const myId = view ? seatPlayerId(view, spectator) : null;
   const defeated = !watching && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
   const hasReport = Boolean(view?.finished && hasPostGame(view));
   const pg = useMemo(() => (hasReport && stage === 'report' && view ? postGame(view, { neutral: watching }) : null), [hasReport, stage, view, watching]);
+  const filmKind: MomentFilm | null = !visible || !view || watching ? null : defeated ? 'defeat' : view.winner !== null ? (view.winner === view.team ? 'victory' : 'defeat') : null;
+  // One film token per game & outcome: dismissing and reopening in the same game never replays, while a new game replays cleanly.
+  const filmId = useMemo(() => ({}), [filmScope, filmKind]);
   if (!visible || !view) return null;
   const s = useGame.getState();
   const leave = client?.kind === 'remote' ? 'Leave game' : 'Back to title';
@@ -73,8 +76,7 @@ export default function EndGamePlate() {
     myId, defeated, observer: watching, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
     eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined, scores,
   });
-  const filmKind: MomentFilm | null = watching ? null : defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
-  const film = !reduced && filmKind ? momentFilm(filmKind) : null;
+  const film = !reduced && filmKind ? momentFilm(filmKind, filmScope) : null;
   const canContinue = canKeepPlaying(view, client, { observer: watching, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
   // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
   const winnerName = o.winner?.label ?? null;
@@ -97,7 +99,7 @@ export default function EndGamePlate() {
   const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(endTurn(view))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
-  return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>
+  return <PlateFilm key={`${filmScope}:${filmKind ?? 'end'}`} id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind, filmScope)}>
     <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}${title.includes(' & ') ? ' team' : ''}`}
       art={art ? { src: art.small, x2: art.large, wide: true } : null}
       kicker={kicker} title={<SeatLines name={title} />}

@@ -45,6 +45,8 @@ function makeView(me: number, aliveIds: number[], teamOverrides?: Record<number,
 beforeEach(() => {
   localStorage.clear();
   finishMomentFilm('defeat');
+  finishMomentFilm('defeat', 'remote:g1');
+  finishMomentFilm('defeat', 'remote:g2');
   useGame.setState({
     screen: 'game',
     observer: INACTIVE_OBSERVER,
