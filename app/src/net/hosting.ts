@@ -86,10 +86,11 @@ export async function startHosting(relay: string, announce: RoomAnnounce, resume
   const resumeCode = resume?.announce.locked ? savedJoinCode() : null;
   const prev = hosting;
   const gen = prev.gen + 1;
-  if (prev.kind === 'running' || (prev.kind === 'starting' && prev.host)) {
+  const prevHost = prev.kind === 'idle' ? null : prev.host;
+  if (prevHost) {
     setLocalEndpoint(null);
     remember(null);
-    prev.host.stop();
+    prevHost.stop();
   }
   hosting = { kind: 'starting', gen, host: null };
   const mod = (await loadWasmPackage()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
@@ -179,7 +180,8 @@ export function stopHosting() {
   hosting = { kind: 'idle', gen: prev.gen + 1 };
   setLocalEndpoint(null);
   remember(null);
-  if (prev.kind === 'running' || (prev.kind === 'starting' && prev.host)) {
-    prev.host.stop();
+  const prevHost = prev.kind === 'idle' ? null : prev.host;
+  if (prevHost) {
+    prevHost.stop();
   }
 }

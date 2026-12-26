@@ -471,7 +471,8 @@ export class RemoteClient implements GameClient {
     this.restart(true);
   }
 
-  private activeSocket(): SocketLike | null {
+  /** Current active socket owned by the active phase (setter kept for test harnesses that inject a socket directly). */
+  private get socket(): SocketLike | null {
     switch (this._phase.kind) {
       case 'claiming':
       case 'joining':
@@ -482,6 +483,11 @@ export class RemoteClient implements GameClient {
       default:
         return null;
     }
+  }
+
+  private set socket(sock: SocketLike | null) {
+    this.clearPhaseTimer(this._phase);
+    this._phase = sock ? { kind: 'open', socket: sock } : { kind: 'closed' };
   }
 
   private clearPhaseTimer(p: RemotePhase) {
@@ -499,7 +505,7 @@ export class RemoteClient implements GameClient {
 
   private detachAll() {
     this.stopPing();
-    const old = this.activeSocket();
+    const old = this.socket;
     this.clearPhaseTimer(this._phase);
     this._phase = { kind: 'closed' }; // its onclose is then ignored
     old?.close();
@@ -572,7 +578,7 @@ export class RemoteClient implements GameClient {
       ? { kind: 'claiming', socket: sock, attempts }
       : { kind: 'joining', socket: sock, attempts };
     sock.onopen = () => {
-      if (this.activeSocket() !== sock) return;
+      if (this.socket !== sock) return;
       if (this._phase.kind === 'claiming') {
         this.send({ type: 'game_take', seat: this.seat, ...(joinCodeToSend() ? { code: joinCodeToSend() } : {}) });
       } else if (this._phase.kind === 'joining') {
@@ -593,7 +599,7 @@ export class RemoteClient implements GameClient {
       // onclose follows; reconnect happens there.
     };
     sock.onclose = (ev) => {
-      if (this.activeSocket() !== sock) return;
+      if (this.socket !== sock) return;
       const prev = this._phase;
       const currentAttempts = prev.kind === 'claiming' || prev.kind === 'joining' ? prev.attempts : 0;
       this.clearPhaseTimer(prev);
@@ -645,14 +651,14 @@ export class RemoteClient implements GameClient {
   }
 
   private send(msg: ClientMsg): boolean {
-    const sock = this.activeSocket();
+    const sock = this.socket;
     if (!sock || sock.readyState !== OPEN) return false;
     sock.send(JSON.stringify(msg));
     return true;
   }
 
   private receive(raw: string, sock: SocketLike) {
-    if (sock !== this.activeSocket()) return;
+    if (sock !== this.socket) return;
     let msg: ServerMsg;
     try {
       msg = JSON.parse(raw) as ServerMsg;
@@ -735,7 +741,7 @@ export class RemoteClient implements GameClient {
         if (resetOrders && !turn) this.lastTurn = null;
         if (!resync) this._phase = { kind: 'open', socket: sock };
         this.listeners.view?.(msg.view, turn, resetOrders, meta);
-        if (resync && this.activeSocket() === sock) {
+        if (resync && this.socket === sock) {
           this._phase = { kind: 'open', socket: sock };
           // The UI now shows exactly the pending list that Ready will use.
           this.setState('open');

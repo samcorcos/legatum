@@ -382,9 +382,9 @@ export class StagingClient {
 
   take(seat: number, name: string) {
     if (this._seatPhase.kind === 'leaving') return;
-    const sameSeat = this._seatPhase.kind !== 'watching' && this._seatPhase.seat === seat;
-    const token = sameSeat ? this._seatPhase.token : undefined;
-    const roomId = sameSeat ? this._seatPhase.roomId : undefined;
+    const sameSeat = this._seatPhase.kind !== 'watching' && this._seatPhase.seat === seat ? this._seatPhase : null;
+    const token = sameSeat?.token;
+    const roomId = sameSeat?.roomId;
     this._name = name;
     this._seatPhase = { kind: 'claiming', seat, name, token, roomId };
     this.send(this.takeMessage(seat, name, token));

@@ -16,7 +16,7 @@ class Socket extends FakeSocket {
 }
 
 function makeRoom(withGuest = false): StagingState {
-  let l = newLobby('Host', '7');
+  let l = newLobby('host', '7');
   l = setSlot(l, 2, { kind: 'human' });
   const { seed: _seed, ...config } = configFromLobby(l);
   const occupants = config.seats.map((s, i) => {
@@ -64,7 +64,7 @@ it('does not soft-lock when stagingSeat is set but the occupant is missing (ghos
     net: { status: { mode: 'server', has_game: false, turn: 0, seats: [], is_local: false, staging: room }, mySeat: null, seats: [], conn: 'closed', locked: true },
   });
   act(() => root.render(<StagingScreen />));
-  // Ghost seat is treated as unseated: JoinCodeField appears, dock prompts to take a seat, and Take seat is usable once code is entered.
+  act(() => Socket.all[0].open());
   expect(host.querySelector('#join-code-input')).not.toBeNull();
   expect(host.querySelector('.lobby-dock-note')?.textContent).toBe('Take an open seat to play.');
   act(() => useGame.getState().setJoinCodeText('WOLF42'));
