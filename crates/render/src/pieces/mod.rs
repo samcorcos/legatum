@@ -46,8 +46,8 @@ use crate::terrain::art::TerrainArt;
 #[derive(Clone)]
 pub struct Seats {
     /// The faction each player plays, and the faction whose colour it wears.
-    plays: HashMap<u8, Faction>,
-    wears: HashMap<u8, Faction>,
+    plays: [Option<Faction>; 256],
+    wears: [Option<Faction>; 256],
 }
 
 /// `FACTION_PALETTE`: (colour, ink).
@@ -78,33 +78,34 @@ impl Seats {
         let factions: Vec<Faction> = players.iter().map(|p| p.1).collect();
         let mut free = Faction::ALL.iter().filter(|f| !factions.contains(f));
         let mut seen = Vec::new();
-        let mut wears = HashMap::new();
+        let mut wears = [None; 256];
+        let mut plays = [None; 256];
         for &(id, f) in &players {
-            let f = if seen.contains(&f) {
+            plays[id as usize] = Some(f);
+            let wf = if seen.contains(&f) {
                 free.next().copied().unwrap_or(f)
             } else {
                 seen.push(f);
                 f
             };
-            wears.insert(id, f);
+            wears[id as usize] = Some(wf);
         }
-        let mut plays: HashMap<u8, Faction> = players.into_iter().collect();
         // An empire not met yet has no people on the map: grey, a "?" for its emblem, generic figures.
         for p in view.players.iter().filter(|p| people_hidden(view, p)) {
-            plays.remove(&p.id.0);
-            wears.remove(&p.id.0);
+            plays[p.id.0 as usize] = None;
+            wears[p.id.0 as usize] = None;
         }
         Seats { plays, wears }
     }
 
     pub fn player_faction(&self, p: PlayerId) -> Option<Faction> {
-        self.plays.get(&p.0).copied()
+        self.plays[p.0 as usize]
     }
 
     /// `mapPlayerColor`: the faction colour mixed 30% toward umber; grey for no seat.
     pub fn color(&self, p: PlayerId) -> Ink {
-        match self.wears.get(&p.0) {
-            Some(&f) => palette(f).0.mix(ink::atlas::UMBER, 0.3),
+        match self.wears[p.0 as usize] {
+            Some(f) => palette(f).0.mix(ink::atlas::UMBER, 0.3),
             None => Ink::hex(0x888888),
         }
     }
@@ -114,9 +115,7 @@ impl Seats {
         if p == PlayerId::BARBARIAN {
             return Ink::hex(0xb3261e);
         }
-        self.wears
-            .get(&p.0)
-            .map_or(Ink::hex(0x888888), |&f| palette(f).1)
+        self.wears[p.0 as usize].map_or(Ink::hex(0x888888), |f| palette(f).1)
     }
 
     /// `mapPlayerTint`: the map colour mixed toward paper.
@@ -265,6 +264,8 @@ pub struct Pieces {
     background: bool,
     view: Option<Arc<PlayerView>>,
     seats: Option<Seats>,
+    /// Precomputed per-view/per-standing layout tables (besieged cities, wonder tiles, unit stacks, city specs).
+    view_cache: Option<layout::ViewCache>,
     /// The moment of the playback shown, if one is on.
     fx: Option<PieceFx>,
     /// Where the units and banners of the last frame stood.
@@ -298,6 +299,7 @@ impl Pieces {
             background,
             view: None,
             seats: None,
+            view_cache: None,
             fx: None,
             spots: layout::Spots::default(),
             ready: HashMap::new(),
@@ -342,20 +344,28 @@ impl Pieces {
 
     fn show_air(&mut self) {
         self.shown = None;
-        let (Some(id), Some(view)) = (self.air, &self.view) else {
-            return;
+        if let (Some(id), Some(view)) = (self.air, &self.view)
+            && let Some(unit) = view
+                .aircraft
+                .iter()
+                .find(|a| a.id == id)
+                .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
+        {
+            let mut shown = PlayerView::clone(view);
+            shown.units.push(unit);
+            self.shown = Some(Arc::new(shown));
+        }
+        self.rebuild_view_cache();
+    }
+
+    fn rebuild_view_cache(&mut self) {
+        self.view_cache = match (&self.view, &self.seats) {
+            (Some(view), Some(seats)) => {
+                let standing = self.shown.as_ref().unwrap_or(view);
+                Some(layout::ViewCache::of(view, standing, seats))
+            }
+            _ => None,
         };
-        let Some(unit) = view
-            .aircraft
-            .iter()
-            .find(|a| a.id == id)
-            .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
-        else {
-            return;
-        };
-        let mut shown = PlayerView::clone(view);
-        shown.units.push(unit);
-        self.shown = Some(Arc::new(shown));
     }
 
     /// Show this view from now on.
@@ -434,14 +444,15 @@ impl Pieces {
         {
             return Default::default();
         }
-        let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
+        let (Some(view), Some(seats), Some(cache)) = (&self.view, &self.seats, &self.view_cache)
+        else {
             return Default::default();
         };
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
         let fx = self.fx.as_ref();
         let wings = &self.wings;
-        layout::layout(
+        layout::layout_cached(
             view,
             self.shown.as_ref().unwrap_or(view),
             seats,
@@ -451,6 +462,7 @@ impl Pieces {
             fx,
             &self.focus,
             wings,
+            cache,
         )
     }
 

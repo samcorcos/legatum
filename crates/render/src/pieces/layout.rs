@@ -392,19 +392,110 @@ fn walls_name(view: &PlayerView, c: &CityView) -> String {
 
 struct BannerItem<'a> {
     city: &'a CityView,
+    /// Index in `view.cities`, for looking up precomputed `ViewCache` entries.
+    index: usize,
     /// Under attack (`alarmedCities`).
     alarmed: bool,
     x: f64,
     y: f64,
     alpha: f32,
     cover: Rect,
+    plate: Option<Rect>,
     far: Option<(SealLook, f64, f64, f64)>,
     name: Option<(f64, f64)>,
     look: Option<BannerLook>,
 }
 
+/// Precomputed per-view / per-standing layout tables cached across frames by [`super::Pieces`].
+pub(crate) struct ViewCache {
+    besieged: Vec<legatum_core::types::CityId>,
+    wonder_tiles: Vec<usize>,
+    city_hexes: std::collections::HashSet<Hex>,
+    player_era: [usize; 256],
+    city_specs: Vec<Spec>,
+    city_meters: Vec<Vec<Meter>>,
+    city_exposed: Vec<u8>,
+    unit_order: Vec<usize>,
+    unit_by_tile: HashMap<Hex, Vec<usize>>,
+    unit_badge_of: HashMap<Hex, usize>,
+    wings_by_city: HashMap<legatum_core::types::CityId, (u32, bool)>,
+}
+
+impl ViewCache {
+    pub(crate) fn of(view: &PlayerView, standing: &PlayerView, seats: &Seats) -> ViewCache {
+        let mut player_era = [0usize; 256];
+        for p in &view.players {
+            player_era[p.id.0 as usize] = p.era.max(1) as usize - 1;
+        }
+        let besieged = besieged(view);
+        let wonder_tiles = view
+            .tiles
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| (t.explored && t.wonder.is_some()).then_some(i))
+            .collect();
+        let city_hexes = view.cities.iter().map(|c| c.pos).collect();
+        let city_specs = view.cities.iter().map(|c| spec(view, seats, c)).collect();
+        let city_meters = view
+            .cities
+            .iter()
+            .map(|c| {
+                if !c.visible {
+                    Vec::new()
+                } else if c.owner == view.me {
+                    banner_meters(c, seats.player_faction(c.owner))
+                } else if c.razing {
+                    vec![raze_meter(c)]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+        let city_exposed = view.cities.iter().map(|c| exposed(view, c)).collect();
+
+        let mut unit_by_tile: HashMap<Hex, Vec<usize>> =
+            HashMap::with_capacity(standing.units.len());
+        for (i, u) in standing.units.iter().enumerate() {
+            unit_by_tile.entry(u.pos).or_default().push(i);
+        }
+        let unit_badge_of: HashMap<Hex, usize> =
+            unit_by_tile.iter().map(|(&k, v)| (k, v[0])).collect();
+        for v in unit_by_tile.values_mut() {
+            if v.len() > 1 {
+                v.sort_by(|&a, &b| {
+                    let (ua, ub) = (&standing.units[a], &standing.units[b]);
+                    ub.military.cmp(&ua.military).then(ua.id.0.cmp(&ub.id.0))
+                });
+            }
+        }
+        let mut unit_order: Vec<usize> = (0..standing.units.len()).collect();
+        unit_order.sort_by_key(|&i| standing.units[i].pos.r);
+
+        let mut wings_by_city: HashMap<legatum_core::types::CityId, (u32, bool)> = HashMap::new();
+        for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
+            let e = wings_by_city.entry(a.city).or_default();
+            e.0 += 1;
+            e.1 |= legatum_core::data::is_fighter(a.kind);
+        }
+
+        ViewCache {
+            besieged,
+            wonder_tiles,
+            city_hexes,
+            player_era,
+            city_specs,
+            city_meters,
+            city_exposed,
+            unit_order,
+            unit_by_tile,
+            unit_badge_of,
+            wings_by_city,
+        }
+    }
+}
+
 /// `bannerBlock`: a zoomed-in banner of `look` for the city whose hex centre is at (`px`, `py`) CSS px, its town
-/// drawn at `scale`: the whole-px anchor and the block's cover (plate, damage bar and meters).
+/// drawn at `scale`: the whole-px anchor, the block's cover (plate, damage bar and meters), and the plate rect.
 fn banner_block(
     art: &PieceArt,
     look: &BannerLook,
@@ -412,30 +503,29 @@ fn banner_block(
     py: f64,
     hex_px: f64,
     scale: f64,
-) -> (f64, f64, Rect) {
-    let fs = look.fs2 as f64 / 2.0;
-    let (_, mh) = banners::meters_size(art, &look.meters);
-    let meters_h = if mh > 0.0 { mh + 1.0 } else { 0.0 };
+) -> (f64, f64, Rect, Rect) {
+    let meters_h = if look.meters.is_empty() { 0.0 } else { 17.0 };
     let damage_h = banners::damage_height(look);
     let y = py - banner_rise(scale) * hex_px / HEX_SIZE - meters_h - damage_h;
     // The web rounds the plate's corner (`bannerRect`: round(x - ax)), not the anchor: pick the whole-px anchor
     // that puts the plate where the web does.
-    let (_, _, tax, tay) = banners::plate_size(art, &look.spec, fs);
+    let (b, tax, tay) = banners::block_with_anchor(art, look);
     let (ax, ay) = (
         js_round(px - tax) - js_round(-tax),
         js_round(y - tay) - js_round(-tay),
     );
-    let b = banners::block(art, look);
     (
         ax,
         ay,
         (ax + b.cover.0, ay + b.cover.1, b.cover.2, b.cover.3),
+        b.plate,
     )
 }
 
 /// `cityBanners`: every city's banner (zoomed in) or seal and name (zoomed out) and what it covers. `cull` drops the
 /// cities well off screen, as the web does; without it every city is placed (for the land chunks, which outlive
 /// the camera).
+#[allow(clippy::too_many_arguments)]
 fn banner_items<'a>(
     view: &'a PlayerView,
     seats: &Seats,
@@ -444,22 +534,29 @@ fn banner_items<'a>(
     cam: CssCamera,
     cull: bool,
     fx: Option<&PieceFx>,
+    cache: Option<&ViewCache>,
 ) -> Vec<BannerItem<'a>> {
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let fs = js_round((hex_px * 0.42).clamp(11.0, 16.0) * 2.0) / 2.0;
     let (w, h) = (cam.w, cam.h);
     let mut banners: Vec<BannerItem> = Vec::new();
-    let siege = besieged(view);
-    for c in view.cities.iter() {
+    let owned_siege;
+    let siege: &[legatum_core::types::CityId] = match cache {
+        Some(c) => &c.besieged,
+        None => {
+            owned_siege = besieged(view);
+            &owned_siege
+        }
+    };
+    for (index, c) in view.cities.iter().enumerate() {
         let (px, py) = cam.screen(crate::geom::hex_center(c.pos));
-        let scale = towns.map_or(1.0, |t| {
-            t.banner_scale(era_of(view, c), city_tier(c.population))
-        });
+        let era = cache.map_or_else(|| era_of(view, c), |vc| vc.player_era[c.owner.0 as usize]);
+        let scale = towns.map_or(1.0, |t| t.banner_scale(era, city_tier(c.population)));
         if cull && banner_off_screen(px, py, w, h, hex_px, scale) {
             continue;
         }
-        let spec = spec(view, seats, c);
+        let spec = cache.map_or_else(|| spec(view, seats, c), |vc| vc.city_specs[index].clone());
         let alpha = if c.visible { 1.0 } else { 0.85 };
         if far {
             let r = seal_radius(hex_px);
@@ -472,26 +569,33 @@ fn banner_items<'a>(
             let alarm = if siege.contains(&c.id) { 10.0 } else { 0.0 };
             banners.push(BannerItem {
                 city: c,
+                index,
                 alarmed: alarm > 0.0,
                 x: px,
                 y: py,
                 alpha,
                 cover: (sx - half, sy - half, 2.0 * half, 2.0 * half + alarm),
+                plate: None,
                 far: Some((seal, sx, sy, half)),
                 name: None,
                 look: None,
             });
             continue;
         }
-        let mine = c.owner == view.me;
-        let faction = seats.player_faction(c.owner);
         let meters = if c.visible && hex_px >= 20.0 {
-            if mine {
-                banner_meters(c, faction)
-            } else if c.razing {
-                vec![raze_meter(c)]
-            } else {
-                Vec::new()
+            match cache {
+                Some(vc) => vc.city_meters[index].clone(),
+                None => {
+                    let mine = c.owner == view.me;
+                    let faction = seats.player_faction(c.owner);
+                    if mine {
+                        banner_meters(c, faction)
+                    } else if c.razing {
+                        vec![raze_meter(c)]
+                    } else {
+                        Vec::new()
+                    }
+                }
             }
         } else {
             Vec::new()
@@ -503,14 +607,16 @@ fn banner_items<'a>(
             bar: hurt_bar(c, fx),
             siege: siege.contains(&c.id),
         };
-        let (ax, ay, cover) = banner_block(art, &look, px, py, hex_px, scale);
+        let (ax, ay, cover, plate) = banner_block(art, &look, px, py, hex_px, scale);
         banners.push(BannerItem {
             city: c,
+            index,
             alarmed: look.siege,
             x: ax,
             y: ay,
             alpha,
             cover,
+            plate: Some(plate),
             far: None,
             name: None,
             look: Some(look),
@@ -549,7 +655,7 @@ pub fn banner_covers(
         h: 0.0,
     };
     let far = HEX_SIZE * zoom < FAR_HEX_PX;
-    let covers = banner_items(view, seats, art, towns, cam, false, None)
+    let covers = banner_items(view, seats, art, towns, cam, false, None, None)
         .iter()
         .map(|b| {
             let c = b.cover;
@@ -592,7 +698,7 @@ pub fn reference_banner_cover(
         siege,
     };
     let (px, py) = (wx as f64 * ref_zoom, wy as f64 * ref_zoom);
-    let (_, _, cv) = banner_block(art, &look, px, py, hex_px, town_scale);
+    let (_, _, cv, _) = banner_block(art, &look, px, py, hex_px, town_scale);
     [
         cv.0 / ref_zoom,
         cv.1 / ref_zoom,
@@ -845,14 +951,71 @@ pub fn layout(
     focus: &Focus,
     wings: &[(legatum_core::types::CityId, String)],
 ) -> (Vec<Placed>, Spots) {
-    let banners = banner_items(view, seats, art, towns, cam, true, fx);
+    layout_inner(
+        view, standing, seats, art, towns, cam, fx, focus, wings, None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_cached(
+    view: &PlayerView,
+    standing: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    cam: CssCamera,
+    fx: Option<&PieceFx>,
+    focus: &Focus,
+    wings: &[(legatum_core::types::CityId, String)],
+    cache: &ViewCache,
+) -> (Vec<Placed>, Spots) {
+    layout_inner(
+        view,
+        standing,
+        seats,
+        art,
+        towns,
+        cam,
+        fx,
+        focus,
+        wings,
+        Some(cache),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_inner(
+    view: &PlayerView,
+    standing: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    cam: CssCamera,
+    fx: Option<&PieceFx>,
+    focus: &Focus,
+    wings: &[(legatum_core::types::CityId, String)],
+    cache: Option<&ViewCache>,
+) -> (Vec<Placed>, Spots) {
+    let banners = banner_items(view, seats, art, towns, cam, true, fx, cache);
     let mut spots = Spots {
         covers: banners.iter().map(|b| (b.city.pos, b.cover)).collect(),
         ..Spots::default()
     };
     let covers: Vec<Rect> = banners.iter().map(|b| b.cover).collect();
     // The wonders' badges go under everything here, except those a unit would hide.
-    let (mut out, badges_over) = wonders::place(view, art, towns, cam, &covers, fx);
+    let (mut out, badges_over) = wonders::place(
+        view,
+        art,
+        towns,
+        cam,
+        &covers,
+        fx,
+        cache.map(|c| c.wonder_tiles.as_slice()),
+    );
+    let exposed_of = |b: &BannerItem| match cache {
+        Some(vc) => vc.city_exposed[b.index],
+        None => exposed(view, b.city),
+    };
     for b in &banners {
         if let Some((seal, sx, sy, half)) = &b.far {
             out.push(Placed {
@@ -869,7 +1032,7 @@ pub fn layout(
                         bar: city_bar(b.city, fx),
                         kind: BarKind::SealSiege,
                         w2: js_round(30f64.max(2.0 * half) * 2.0) as u32,
-                        exposed: exposed(view, b.city),
+                        exposed: exposed_of(b),
                         walls_name: String::new(),
                     }),
                     x: *sx,
@@ -896,6 +1059,7 @@ pub fn layout(
         &lift_covers,
         fx,
         focus,
+        cache,
     );
     out.extend(badges_over);
     for b in &banners {
@@ -936,13 +1100,17 @@ pub fn layout(
             snap_css: true,
         });
         let health = health_alpha(b.alpha, overlap);
-        if let Some((kind, top, width)) = banners::bar_spot(art, look) {
+        let bar_spot = b.plate.map_or_else(
+            || banners::bar_spot(art, look),
+            |p| banners::bar_spot_for_plate(p, look),
+        );
+        if let Some((kind, top, width)) = bar_spot {
             out.push(Placed {
                 piece: Piece::Bar(BarLook {
                     bar: city_bar(b.city, fx),
                     kind,
                     w2: js_round(width * 2.0) as u32,
-                    exposed: exposed(view, b.city),
+                    exposed: exposed_of(b),
                     walls_name: if kind == BarKind::Siege {
                         walls_name(view, b.city)
                     } else {
@@ -971,7 +1139,7 @@ pub fn layout(
     }
     // The padlocks of units a rule holds in place, over the banners.
     out.extend(locks);
-    wings_into(&mut out, view, seats, &banners, wings);
+    wings_into(&mut out, view, seats, &banners, wings, cache);
     // The phone's target tags, over everything: above each target, or above its city's banner.
     tags_into(&mut out, art, cam, &banners, &focus.tags);
     (out, spots)
@@ -1054,13 +1222,22 @@ fn wings_into(
     seats: &Seats,
     banners: &[BannerItem],
     answers: &[(legatum_core::types::CityId, String)],
+    cache: Option<&ViewCache>,
 ) {
-    let mut by_city: HashMap<legatum_core::types::CityId, (u32, bool)> = HashMap::new();
-    for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
-        let e = by_city.entry(a.city).or_default();
-        e.0 += 1;
-        e.1 |= legatum_core::data::is_fighter(a.kind);
-    }
+    let owned;
+    let by_city = match cache {
+        Some(vc) => &vc.wings_by_city,
+        None => {
+            let mut map: HashMap<legatum_core::types::CityId, (u32, bool)> = HashMap::new();
+            for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
+                let e = map.entry(a.city).or_default();
+                e.0 += 1;
+                e.1 |= legatum_core::data::is_fighter(a.kind);
+            }
+            owned = map;
+            &owned
+        }
+    };
     if by_city.is_empty() {
         return;
     }
@@ -1161,27 +1338,47 @@ fn units_into(
     lift_covers: &[Rect],
     fx: Option<&PieceFx>,
     focus: &Focus,
+    cache: Option<&ViewCache>,
 ) -> (Vec<UnitBox>, Vec<Placed>) {
     let mut drawn = Vec::new();
     let mut locks = Vec::new();
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let tw = if far { PIP_HALF } else { token_half(hex_px) };
-    let mut by_tile: HashMap<Hex, Vec<usize>> = HashMap::new();
-    for (i, u) in view.units.iter().enumerate() {
-        by_tile.entry(u.pos).or_default().push(i);
-    }
-    let badge_of: HashMap<Hex, usize> = by_tile.iter().map(|(&k, v)| (k, v[0])).collect();
-    for v in by_tile.values_mut() {
-        v.sort_by(|&a, &b| {
-            let (ua, ub) = (&view.units[a], &view.units[b]);
-            ub.military.cmp(&ua.military).then(ua.id.0.cmp(&ub.id.0))
-        });
-    }
-    let cities: std::collections::HashSet<Hex> = view.cities.iter().map(|c| c.pos).collect();
-    let mut order: Vec<usize> = (0..view.units.len()).collect();
-    order.sort_by_key(|&i| view.units[i].pos.r);
-    for i in order {
+    let (owned_by_tile, owned_badge_of, owned_cities, owned_order);
+    let (by_tile, badge_of, cities, order) = match cache {
+        Some(vc) => (
+            &vc.unit_by_tile,
+            &vc.unit_badge_of,
+            &vc.city_hexes,
+            vc.unit_order.as_slice(),
+        ),
+        None => {
+            let mut bt: HashMap<Hex, Vec<usize>> = HashMap::new();
+            for (i, u) in view.units.iter().enumerate() {
+                bt.entry(u.pos).or_default().push(i);
+            }
+            owned_badge_of = bt.iter().map(|(&k, v)| (k, v[0])).collect();
+            for v in bt.values_mut() {
+                v.sort_by(|&a, &b| {
+                    let (ua, ub) = (&view.units[a], &view.units[b]);
+                    ub.military.cmp(&ua.military).then(ua.id.0.cmp(&ub.id.0))
+                });
+            }
+            owned_by_tile = bt;
+            owned_cities = view.cities.iter().map(|c| c.pos).collect();
+            let mut ord: Vec<usize> = (0..view.units.len()).collect();
+            ord.sort_by_key(|&i| view.units[i].pos.r);
+            owned_order = ord;
+            (
+                &owned_by_tile,
+                &owned_badge_of,
+                &owned_cities,
+                owned_order.as_slice(),
+            )
+        }
+    };
+    for &i in order {
         let u = &view.units[i];
         let gliding = fx.and_then(|fx| fx.unit_at(u.id));
         let (mut x, mut y) = match gliding.map(|p| cam.at(p)) {

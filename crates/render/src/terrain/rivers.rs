@@ -423,8 +423,19 @@ pub struct View {
     pub px: f64,
 }
 
-/// `drawRivers` for the curves reaching the chunk.
-pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
+/// One pre-sampled river stroke capsule in device px.
+pub struct RiverCapsule {
+    a: (f64, f64),
+    b: (f64, f64),
+    r: f64,
+    col: super::raster::Px,
+    ymin: f64,
+    ymax: f64,
+}
+
+/// Precomputed river stroke capsules for one chunk, ready to replay across parallel row bands without re-evaluating
+/// meander trig per band.
+pub fn prepare(curves: &[Curve], v: &View) -> Vec<RiverCapsule> {
     let vis: Vec<&Curve> = curves
         .iter()
         .filter(|c| {
@@ -435,41 +446,53 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
         })
         .collect();
     if vis.is_empty() {
-        return;
+        return Vec::new();
     }
     let min_w = (0.95 * K).max(1.05 * v.px);
     let w_at = |w: f64| w.max(min_w);
+    let mut out = Vec::with_capacity(vis.len() * 60);
     #[allow(clippy::too_many_arguments)]
-    let stroke = |out: &mut Canvas,
-                  c: &Curve,
-                  w0: f64,
-                  w1: f64,
-                  off: (f64, f64),
-                  steps: usize,
-                  warp: f64,
-                  taper: bool,
-                  col: [u8; 3],
-                  a: f32| {
+    let mut stroke = |c: &Curve,
+                      w0: f64,
+                      w1: f64,
+                      off: (f64, f64),
+                      steps: usize,
+                      warp: f64,
+                      taper: bool,
+                      col: [u8; 3],
+                      a: f32| {
         let col = premul(col, a);
         let dev = |p: Pt| ((p.x + off.0 - v.x0) * v.s, (p.y + off.1 - v.y0) * v.s);
         let mut prev = organic(c, 0.0, warp, taper);
+        let mut prev_dev = dev(prev);
         for k in 1..=steps {
             let t = k as f64 / steps as f64;
             let next = organic(c, t, warp, taper);
+            let next_dev = dev(next);
             let tm = (k as f64 - 0.5) / steps as f64;
             let mid = Pt {
                 x: (prev.x + next.x) * 0.5,
                 y: (prev.y + next.y) * 0.5,
             };
             let lw = (0.4f64).max((w0 + (w1 - w0) * tm) * width_mod(mid));
-            out.capsule(dev(prev), dev(next), lw * v.s * 0.5, col);
+            let r = lw * v.s * 0.5;
+            let ymin = prev_dev.1.min(next_dev.1) - r - 1.0;
+            let ymax = prev_dev.1.max(next_dev.1) + r + 1.0;
+            out.push(RiverCapsule {
+                a: prev_dev,
+                b: next_dev,
+                r,
+                col,
+                ymin,
+                ymax,
+            });
             prev = next;
+            prev_dev = next_dev;
         }
     };
     // 1. The green floodplain.
     for c in vis.iter().filter(|c| !c.estuary) {
         stroke(
-            out,
             c,
             w_at(c.w0) * 2.8,
             w_at(c.w1) * 2.8,
@@ -484,7 +507,6 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
     // 2. The silty bank.
     for c in vis.iter().filter(|c| !c.estuary) {
         stroke(
-            out,
             c,
             w_at(c.w0) * 1.65,
             w_at(c.w1) * 1.65,
@@ -500,7 +522,6 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
     let sh = 0.55 * K;
     for c in vis.iter().filter(|c| !c.estuary) {
         stroke(
-            out,
             c,
             w_at(c.w0) * 1.28,
             w_at(c.w1) * 1.28,
@@ -516,7 +537,6 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
     for c in &vis {
         if c.estuary {
             stroke(
-                out,
                 c,
                 w_at(c.w0) * 1.05,
                 w_at(c.w1) * 1.75,
@@ -534,7 +554,6 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
                 Biome::Alpine => [104, 134, 142],
             };
             stroke(
-                out,
                 c,
                 w_at(c.w0),
                 w_at(c.w1),
@@ -555,7 +574,6 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
             Biome::Alpine => ([70, 100, 110], 0.56),
         };
         stroke(
-            out,
             c,
             w_at(c.w0) * 0.54,
             w_at(c.w1) * 0.54,
@@ -567,4 +585,23 @@ pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
             a,
         );
     }
+    out
+}
+
+/// Replay [`prepare`]d capsules clipped to `out`'s row band.
+pub fn draw_prepared(out: &mut Canvas, capsules: &[RiverCapsule]) {
+    let band_top = out.y0 as f64;
+    let band_bot = (out.y0 + out.h) as f64;
+    for cap in capsules {
+        if cap.ymax < band_top || cap.ymin > band_bot {
+            continue;
+        }
+        out.capsule(cap.a, cap.b, cap.r, cap.col);
+    }
+}
+
+/// `drawRivers` for the curves reaching the chunk.
+pub fn draw(out: &mut Canvas, curves: &[Curve], v: &View) {
+    let capsules = prepare(curves, v);
+    draw_prepared(out, &capsules);
 }

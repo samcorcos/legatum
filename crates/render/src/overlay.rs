@@ -367,11 +367,16 @@ pub struct Overlay {
     top: Option<(Mesh, Vec<SpriteQuad>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
     /// The Settle badges by (rank, Colonia, compact, where the badge sits and its leader in CSS px).
-    badges: HashMap<(u8, bool, bool, i32, i32, Option<(i32, i32)>), Arc<Painted>>,
+    badges: HashMap<BadgeKey, Arc<Painted>>,
+    /// Painted campaign arrows for the zoom in `labels_zoom`.
+    campaign_arrows: Vec<CachedCampaignArrow>,
     /// The Yields overlay's clusters by (yields, Settle's heavier rim), for the zoom in `yields_zoom`.
     yield_clusters: HashMap<([i32; 4], bool), Option<Arc<Painted>>>,
     yields_zoom: u32,
 }
+
+type BadgeKey = (u8, bool, bool, i32, i32, Option<(i32, i32)>);
+type CachedCampaignArrow = (CampaignArrow, Option<(Arc<Painted>, [f32; 2])>);
 
 struct Painted {
     pixels: Arc<Pixmap>,
@@ -397,6 +402,7 @@ impl Overlay {
             top: None,
             roundels: HashMap::new(),
             badges: HashMap::new(),
+            campaign_arrows: Vec::new(),
             yield_clusters: HashMap::new(),
             yields_zoom: 0,
         }
@@ -445,6 +451,14 @@ impl Overlay {
         // World px per CSS px.
         let k = (self.dpr / zoom as f64) as f32;
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
+        let zoom_key = (hex_px as f32).to_bits();
+        if self.labels_zoom != zoom_key {
+            self.labels_zoom = zoom_key;
+            self.confirm.clear();
+            self.chips.clear();
+            self.badges.clear();
+            self.campaign_arrows.clear();
+        }
         let mut m = Mesh::default();
         let mut quads = Vec::new();
         // Over the units and banners.
@@ -611,7 +625,7 @@ impl Overlay {
             );
         }
 
-        // The web's campaign arrows, under the order lines (`drawCampaignArrow`).
+        // The web's campaign arrows, under the order lines (`drawCampaignArrow`), cached per zoom.
         if !marks.campaign_arrows.is_empty() {
             let art = self.art.clone();
             let face = art
@@ -619,9 +633,16 @@ impl Overlay {
                 .and_then(|a| a.pieces.faces.as_ref())
                 .map(|f| &f.sans);
             for c in &marks.campaign_arrows {
-                if let Some((p, at)) =
-                    paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
-                {
+                let painted =
+                    if let Some((_, cached)) = self.campaign_arrows.iter().find(|(k, _)| k == c) {
+                        cached.clone()
+                    } else {
+                        let made = paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
+                            .map(|(p, at)| (Arc::new(p), at));
+                        self.campaign_arrows.push((c.clone(), made.clone()));
+                        made
+                    };
+                if let Some((p, at)) = painted {
                     quads.push(quad(&p, at, zoom));
                 }
             }
@@ -737,13 +758,6 @@ impl Overlay {
 
         // The phone's tile waiting for its second tap and the Gold prices (zoomed in far enough to read), over the
         // pieces.
-        let zoom_key = (hex_px as f32).to_bits();
-        if self.labels_zoom != zoom_key {
-            self.labels_zoom = zoom_key;
-            self.confirm.clear();
-            self.chips.clear();
-            self.badges.clear();
-        }
         if let Some(p) = &marks.pickers {
             if let Some(mark) = p.place.as_ref().and_then(|pl| pl.mark) {
                 let dpr = self.dpr;
@@ -997,11 +1011,12 @@ const LABEL_ANGLES: [f32; 12] = [
     -60.0, -120.0, 0.0, 180.0, 60.0, 120.0, -30.0, -90.0, -150.0, 150.0, 90.0, 30.0,
 ];
 
-/// A closed hex ring of radius `r` about `c`, as a polyline.
-fn hex_ring(c: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    let mut ring = hex_corners(c, r).to_vec();
-    ring.push(ring[0]);
-    ring
+/// A closed hex ring of radius `r` about `c`, as a 7-point polyline on the stack.
+fn hex_ring(c: [f32; 2], r: f32) -> [[f32; 2]; 7] {
+    let corners = hex_corners(c, r);
+    [
+        corners[0], corners[1], corners[2], corners[3], corners[4], corners[5], corners[0],
+    ]
 }
 
 /// `drawTileCandidates`: dashed rings, the `hot` one heavy and washed. `wash` tints every tile and `ring` thickens the
@@ -1082,12 +1097,13 @@ fn place_tiles(m: &mut Mesh, pl: &PlaceMarks, (w, h): (i32, i32), k: f32) {
         let dim = rgba(picks::INK.alpha(0.22));
         // The web fills the world less a hex of 0.9 on each priced tile; here each other tile is filled whole, and a
         // priced tile only outside its 0.9 hex.
+        let priced: std::collections::HashSet<Hex> = prices.iter().map(|p| p.tile).collect();
         let band = HEX_SIZE * 0.1 * 30f32.to_radians().cos();
         for row in 0..h {
             for col in 0..w {
                 let tile = Hex::from_offset(col, row);
                 let c = geom::hex_center(tile);
-                if prices.iter().any(|p| p.tile == tile) {
+                if priced.contains(&tile) {
                     hex_outline(m, c, HEX_SIZE * 0.95, band, dim);
                 } else {
                     m.polygon(&hex_corners(c, HEX_SIZE), dim);
@@ -1909,7 +1925,7 @@ fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
         let mut t = 0.0;
         while len - t > left {
             let next_t = t + left;
-            if next_t <= t {
+            if left > 0.0 && next_t <= t {
                 break;
             }
             t = next_t;
@@ -2010,12 +2026,13 @@ fn stroke_open(m: &mut Mesh, pts: &[[f32; 2]], width: f32, color: Rgba, round: b
 
 /// A half disc of radius `r` at `c` bulging toward `d`.
 fn cap(m: &mut Mesh, c: [f32; 2], d: [f32; 2], r: f32, color: Rgba) {
-    let steps = 6;
+    const STEPS: usize = 6;
     let a0 = d[1].atan2(d[0]) - std::f32::consts::FRAC_PI_2;
-    let mut pts = vec![c];
-    for i in 0..=steps {
-        let a = a0 + std::f32::consts::PI * i as f32 / steps as f32;
-        pts.push([c[0] + r * a.cos(), c[1] + r * a.sin()]);
+    let mut pts = [c; STEPS + 2];
+    for i in 0..=STEPS {
+        let a = a0 + std::f32::consts::PI * i as f32 / STEPS as f32;
+        let (s, co) = a.sin_cos();
+        pts[i + 1] = [c[0] + r * co, c[1] + r * s];
     }
     m.polygon(&pts, color);
 }

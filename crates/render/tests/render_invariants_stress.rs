@@ -298,7 +298,7 @@ fn dense_lategame_view() -> PlayerView {
             c.walls_upgrades = (k % 6) as u8;
             c.walls_max_hp = if c.walls { 150 } else { 0 };
             c.walls_hp = if c.walls {
-                if k % 4 == 0 { 60 } else { 150 }
+                if k.is_multiple_of(4) { 60 } else { 150 }
             } else {
                 0
             };
@@ -308,8 +308,8 @@ fn dense_lategame_view() -> PlayerView {
                 1 => 45,
                 _ => c.max_hp,
             };
-            c.razing = k % 11 == 0 && c.owner != v.me;
-            c.original_capital = k % 7 == 0;
+            c.razing = k.is_multiple_of(11) && c.owner != v.me;
+            c.original_capital = k.is_multiple_of(7);
             if c.owner != v.me {
                 c.detail = None;
             }
@@ -342,9 +342,9 @@ fn dense_lategame_view() -> PlayerView {
             if v.units.len() >= 180 {
                 break;
             }
-            let stack_n = if k % 9 == 0 {
+            let stack_n = if k.is_multiple_of(9) {
                 3
-            } else if k % 4 == 0 {
+            } else if k.is_multiple_of(4) {
                 2
             } else {
                 1
@@ -357,9 +357,9 @@ fn dense_lategame_view() -> PlayerView {
                 u.owner = owners[(k + s) % owners.len()];
                 u.kind = kinds[(k + s) % kinds.len()];
                 u.military = u.kind != UnitKind::Settler;
-                u.hp = if (k + s) % 3 == 0 { 55 } else { 100 };
+                u.hp = if (k + s).is_multiple_of(3) { 55 } else { 100 };
                 u.level = ((k + s) % 7) as u8;
-                u.fortify = i32::from((k + s) % 5 == 0);
+                u.fortify = i32::from((k + s).is_multiple_of(5));
                 u.standing_order = match (k + s) % 6 {
                     0 => Some(StandingOrder::Heal),
                     1 => Some(StandingOrder::Sleep),
@@ -420,7 +420,7 @@ fn full_marks(view: &PlayerView) -> Marks {
                     _ => None,
                 },
                 colonia: k == 0 || k == 7,
-                faded: k % 4 == 0,
+                faded: k.is_multiple_of(4),
             });
         }
     }
@@ -581,7 +581,7 @@ fn full_marks(view: &PlayerView) -> Marks {
             unit: u.id,
             theirs: 24 + i as i32 * 3,
             yours: 30,
-            neutral: i % 4 == 0,
+            neutral: i.is_multiple_of(4),
         })
         .collect();
 
@@ -661,8 +661,8 @@ fn dense_combat_events(view: &PlayerView) -> serde_json::Value {
     for i in 0..my_units.len().min(enemy_units.len()).min(12) {
         let a = my_units[i];
         let d = enemy_units[i];
-        let dmg_def = if i % 3 == 0 { d.hp } else { 35 };
-        let dmg_atk = if i % 2 == 0 { 15 } else { 0 };
+        let dmg_def = if i.is_multiple_of(3) { d.hp } else { 35 };
+        let dmg_atk = if i.is_multiple_of(2) { 15 } else { 0 };
         events.push(json!({
             "type": "Battle",
             "at": { "q": d.pos.q, "r": d.pos.r },
@@ -787,7 +787,7 @@ fn camera_and_minimap_extreme_zoom_viewport_and_pan_invariants() {
             .iter()
             .take(4)
             .enumerate()
-            .map(|(i, c)| (c.id, i % 2 == 0))
+            .map(|(i, c)| (c.id, i.is_multiple_of(2)))
             .collect(),
         viewport: Some([(bx0 + bx1) * 0.5, (by0 + by1) * 0.5, 900.0, 600.0]),
     };
@@ -1294,7 +1294,7 @@ fn benchmark_dense_lategame_hot_paths() {
             .iter()
             .take(4)
             .enumerate()
-            .map(|(i, c)| (c.id, i % 2 == 0))
+            .map(|(i, c)| (c.id, i.is_multiple_of(2)))
             .collect(),
         viewport: Some([center[0], center[1], 1200.0, 800.0]),
     };

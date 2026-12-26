@@ -150,7 +150,17 @@ impl Face {
 
     /// `measureText(text).width` at `px`.
     pub fn width(&self, text: &str, px: f64) -> f64 {
-        self.set(text).1 * px / self.upem
+        let mut pen = 0.0;
+        let mut last: Option<GlyphId> = None;
+        for c in text.chars() {
+            let id = self.font.glyph_id(c);
+            if let Some(prev) = last {
+                pen += self.kerns.get(&(prev, id)).copied().unwrap_or(0) as f64;
+            }
+            pen += self.font.h_advance_unscaled(id) as f64;
+            last = Some(id);
+        }
+        pen * px / self.upem
     }
 
     /// The ascent and descent (positive) at `px`.
@@ -663,15 +673,16 @@ impl Pen {
         let (w, h) = (self.pm.width() as usize, self.pm.height() as usize);
         let data = self.pm.data();
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0usize, 0usize);
-        for y in 0..h {
-            for x in 0..w {
-                if data[4 * (y * w + x) + 3] != 0 {
-                    x0 = x0.min(x);
-                    x1 = x1.max(x + 1);
-                    y0 = y0.min(y);
-                    y1 = y1.max(y + 1);
-                }
-            }
+        for (y, row) in data.chunks_exact(4 * w).enumerate() {
+            let pixels = row.as_chunks::<4>().0;
+            let Some(first) = pixels.iter().position(|p| p[3] != 0) else {
+                continue;
+            };
+            let last = pixels.iter().rposition(|p| p[3] != 0).unwrap_or(first);
+            x0 = x0.min(first);
+            x1 = x1.max(last + 1);
+            y0 = y0.min(y);
+            y1 = y + 1;
         }
         if x0 >= x1 {
             return (Arc::new(Pixmap::new(1, 1).expect("1px")), (0.0, 0.0));

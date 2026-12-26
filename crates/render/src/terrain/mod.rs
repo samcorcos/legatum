@@ -860,9 +860,12 @@ impl TerrainPainter {
             .flat_map(|&i| self.trees_by_tile[i].iter().map(|&k| k as usize))
             .collect();
         picked.sort_unstable();
-        banded(out, |cv| {
-            features::draw_forest(cv, lib, &fv, &ft, &self.trees, &picked, tiles)
-        });
+        let mills = features::forest_mills(lib, &fv, &ft, tiles);
+        if !picked.is_empty() || !mills.is_empty() {
+            banded(out, |cv| {
+                features::draw_forest_with_mills(cv, lib, &fv, &ft, &self.trees, &picked, &mills)
+            });
+        }
         tp.mark("glyphs, woods");
         // 7. Grid: each shared edge once, land edges darker than sea edges, a cased line where it touches organic art.
         self.paint_grid(out, c, tiles);
@@ -876,13 +879,20 @@ impl TerrainPainter {
             s: c.s,
             px: c.px,
         };
-        banded(out, |cv| rivers::draw(cv, &self.rivers, &rv));
+        let river_caps = rivers::prepare(&self.rivers, &rv);
+        if !river_caps.is_empty() {
+            banded(out, |cv| rivers::draw_prepared(cv, &river_caps));
+        }
         tp.mark("rivers");
         // Remembered towns and pieces sit under the fog wash with their land.
-        banded(out, |cv| {
-            features::draw_pieces(cv, lib, &fv, &ft, tiles, false);
-            self.paint_towns(cv, c, tiles, false);
-        });
+        let fog_pieces = features::collect_pieces(lib, &fv, &ft, tiles, false);
+        let fog_towns = self.collect_towns(c, tiles, false);
+        if !fog_pieces.is_empty() || !fog_towns.is_empty() {
+            banded(out, |cv| {
+                features::draw_collected_pieces(cv, &fv, &fog_pieces, false);
+                self.paint_collected_towns(cv, c, &fog_towns, false);
+            });
+        }
         tp.mark("remembered towns");
         // 10. Fog: desaturate and wash explored-but-unseen hexes.
         let mut fog = PathBuilder::new();
@@ -912,10 +922,14 @@ impl TerrainPainter {
         // 11. Territory above the fog tint, then the pieces and towns in sight.
         self.paint_territory(out, c, tiles);
         tp.mark("territory");
-        banded(out, |cv| {
-            features::draw_pieces(cv, lib, &fv, &ft, tiles, true);
-            self.paint_towns(cv, c, tiles, true);
-        });
+        let vis_pieces = features::collect_pieces(lib, &fv, &ft, tiles, true);
+        let vis_towns = self.collect_towns(c, tiles, true);
+        if !vis_pieces.is_empty() || !vis_towns.is_empty() {
+            banded(out, |cv| {
+                features::draw_collected_pieces(cv, &fv, &vis_pieces, true);
+                self.paint_collected_towns(cv, c, &vis_towns, true);
+            });
+        }
         tp.mark("towns");
         // 12. Fog hatch and the edge of current vision.
         if let Some(fog) = &fog {
@@ -978,21 +992,29 @@ impl TerrainPainter {
             last = Some((wx, wy));
             let (dx, dy) = ((wx - c.x0) * c.s, (wy - c.y0) * c.s);
             let rd = disc_r * c.s;
+            let r_out = rd + 0.5;
+            let r_out2 = r_out * r_out;
             let xa = ((dx - rd - 1.0).floor().max(0.0) as usize).min(n);
             let xb = ((dx + rd + 1.0).ceil().max(0.0) as usize).min(n);
             let ya = ((dy - rd - 1.0).floor().max(0.0) as usize).min(n);
             let yb = ((dy + rd + 1.0).ceil().max(0.0) as usize).min(n);
             for y in ya..yb {
+                let ddy = y as f64 + 0.5 - dy;
+                let ddy2 = ddy * ddy;
+                let row_k = y * n;
                 for x in xa..xb {
                     let ddx = x as f64 + 0.5 - dx;
-                    let ddy = y as f64 + 0.5 - dy;
-                    let dd = (ddx * ddx + ddy * ddy).sqrt();
+                    let dd2 = ddx * ddx + ddy2;
+                    if dd2 >= r_out2 {
+                        continue;
+                    }
+                    let dd = dd2.sqrt();
                     let cov = (rd - dd + 0.5).clamp(0.0, 1.0) as f32;
                     if cov <= 0.0 {
                         continue;
                     }
                     let v = grad(dd / c.s) * cov;
-                    let k = y * n + x;
+                    let k = row_k + x;
                     a[k] = v + a[k] * (1.0 - v);
                 }
             }
@@ -1074,11 +1096,20 @@ impl TerrainPainter {
         }
     }
 
-    /// `drawTowns`: the explored towns in sight (or remembered), each about its hex centre.
-    fn paint_towns(&self, cv: &mut sprite::Canvas, c: &Ctx, tiles: &[usize], in_sight: bool) {
-        let Some(art) = &self.art.cities else { return };
+    /// Collect the explored towns in sight (or remembered) once per chunk (shared across parallel row bands).
+    fn collect_towns<'a>(
+        &'a self,
+        c: &Ctx,
+        tiles: &[usize],
+        in_sight: bool,
+    ) -> Vec<(f64, f64, &'a towns::Town, Vec<usize>)> {
+        if self.art.cities.is_none() {
+            return Vec::new();
+        }
         let land = &self.land;
         let far = is_far(HEX_SIZE * c.zoom);
+        let map = c.map();
+        let mut out = Vec::new();
         for &i in tiles {
             let Some(town) = &self.towns[i] else { continue };
             if !land.explored[i] || land.visible[i] != in_sight {
@@ -1089,14 +1120,29 @@ impl TerrainPainter {
             } else {
                 towns::blocked_dirs(i, land.w, land.h, |j| (land.explored[j], land.terrain[j]))
             };
-            let td = towns::TownDraw {
-                art,
-                s: c.s,
-                far,
-                alpha: if in_sight { 1.0 } else { 0.75 },
-            };
-            let (x, y) = c.map()(center_x(i, land.w), center_y(i, land.w));
-            td.draw(cv, x as f64, y as f64, town, &blocked);
+            let (x, y) = map(center_x(i, land.w), center_y(i, land.w));
+            out.push((x as f64, y as f64, town, blocked));
+        }
+        out
+    }
+
+    /// `drawTowns`: draw pre-collected towns clipped to `cv`'s row band.
+    fn paint_collected_towns(
+        &self,
+        cv: &mut sprite::Canvas,
+        c: &Ctx,
+        collected: &[(f64, f64, &towns::Town, Vec<usize>)],
+        in_sight: bool,
+    ) {
+        let Some(art) = &self.art.cities else { return };
+        let td = towns::TownDraw {
+            art,
+            s: c.s,
+            far: is_far(HEX_SIZE * c.zoom),
+            alpha: if in_sight { 1.0 } else { 0.75 },
+        };
+        for (x, y, town, blocked) in collected {
+            td.draw(cv, *x, *y, town, blocked);
         }
     }
 
@@ -1189,7 +1235,6 @@ impl TerrainPainter {
         let steps = 6;
         let reach = depth.max(ink_w * spec.shared as f32 + line_w) + 1.0;
         let mut clip = Mask::new(n as u32, n as u32).expect("clip");
-        let mut d_all = vec![f32::INFINITY; n * n];
         let mut d_free = vec![f32::INFINITY; n * n];
         let mut d_shared = vec![f32::INFINITY; n * n];
         for (owner, idx) in owners {
@@ -1248,7 +1293,7 @@ impl TerrainPainter {
             let x1 = (bb.right().ceil().max(0.0) as usize).min(n);
             let y0 = (bb.top().floor().max(0.0) as usize).min(n);
             let y1 = (bb.bottom().ceil().max(0.0) as usize).min(n);
-            for d in [&mut d_all, &mut d_free, &mut d_shared] {
+            for d in [&mut d_free, &mut d_shared] {
                 for y in y0..y1 {
                     d[y * n + x0..y * n + x1].fill(f32::INFINITY);
                 }
@@ -1256,12 +1301,6 @@ impl TerrainPainter {
             let box_ = (x0, x1, y0, y1);
             distance_to(&mut d_free, &free.segs, reach, box_);
             distance_to(&mut d_shared, &shared.segs, reach, box_);
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    let k = y * n + x;
-                    d_all[k] = d_free[k].min(d_shared[k]);
-                }
-            }
             let cov = |d: f32, r: f32| (r - d + 0.5).clamp(0.0, 1.0);
             // Grey alone reads as Germany's steel, so an empire not met yet has a dashed line, like its "?" disc.
             let dashes = self.unmet.contains(&owner).then(|| {
@@ -1275,29 +1314,33 @@ impl TerrainPainter {
             let pre = |c: Rgba| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
             let (band_p, col_p, ink_p) = (pre(band_col), pre(col), pre(ink));
             let clip_d = clip.data();
+            let shared_mul = spec.shared as f32;
             let rows = out.data_mut();
             for y in y0..y1 {
+                let row_k = y * n;
                 for x in x0..x1 {
-                    let k = y * n + x;
+                    let k = row_k + x;
                     let cl = clip_d[k] as f32 / 255.0;
-                    if cl == 0.0 || d_all[k] > reach {
+                    if cl == 0.0 {
+                        continue;
+                    }
+                    let df = d_free[k];
+                    let ds = d_shared[k];
+                    let da = df.min(ds);
+                    if da > reach {
                         continue;
                     }
                     let mut p = load(rows, k);
                     for s in 0..steps {
                         let r = depth * (1.0 - s as f32 / steps as f32);
-                        let a = cov(d_all[k], r) * cl;
+                        let a = cov(da, r) * cl;
                         if a > 0.0 {
                             p = over(p, scale(band_p, a));
                         }
                     }
                     for (d, mul, dash) in [
-                        (d_free[k], 1.0, dashes.as_ref().map(|d| d.0[k])),
-                        (
-                            d_shared[k],
-                            spec.shared as f32,
-                            dashes.as_ref().map(|d| d.1[k]),
-                        ),
+                        (df, 1.0, dashes.as_ref().map(|d| d.0[k])),
+                        (ds, shared_mul, dashes.as_ref().map(|d| d.1[k])),
                     ] {
                         let iw = ink_w * mul;
                         let a = dash.unwrap_or_else(|| cov(d, iw + line_w)) * cl;
@@ -1347,17 +1390,28 @@ impl TerrainPainter {
     /// is blurred per chunk; the two are multiplied. That differs from blurring their product only where the hatch
     /// meets a hole's soft edge, by a fraction of the hatch's 14% ink.
     fn paint_veil(&self, out: &mut Pixmap, c: &Ctx, tiles: &[usize], any_explored: bool) {
+        let n = CHUNK;
+        let sx = (c.x0 * c.s).round() as i64;
+        let sy = (c.y0 * c.s).round() as i64;
+        if !any_explored {
+            let tile = &self.veil_tile;
+            let pitch = tile.w;
+            out.data_mut()
+                .par_chunks_mut(4 * n)
+                .enumerate()
+                .for_each(|(py, row)| {
+                    let ty = (py as i64 + sy).rem_euclid(pitch as i64) as usize;
+                    for px in 0..n {
+                        let tx = (px as i64 + sx).rem_euclid(pitch as i64) as usize;
+                        let v = load(&tile.data, ty * pitch + tx);
+                        store(row, px, over(load(row, px), v));
+                    }
+                });
+            return;
+        }
         let sigma = style::UNEXPLORED_BLUR * self.dpr;
-        let tile = if any_explored {
-            &self.veil_blur
-        } else {
-            &self.veil_tile
-        };
-        let pad = if any_explored {
-            (3.0 * sigma).ceil() as usize + 3
-        } else {
-            0
-        };
+        let tile = &self.veil_blur;
+        let pad = (3.0 * sigma).ceil() as usize + 3;
         let side = CHUNK + 2 * pad;
         let mut known = PathBuilder::new();
         let mut any = false;
@@ -1389,14 +1443,9 @@ impl TerrainPainter {
                 *v = 255 - k;
             }
         }
-        if any_explored {
-            raster::blur_u8(&mut a, side, side, 1, sigma);
-        }
+        raster::blur_u8(&mut a, side, side, 1, sigma);
         // The hatch is in device px, anchored at the level's origin: texel = chunk px + x0 * s (a whole number).
         let pitch = tile.w;
-        let sx = (c.x0 * c.s).round() as i64;
-        let sy = (c.y0 * c.s).round() as i64;
-        let n = CHUNK;
         out.data_mut()
             .par_chunks_mut(4 * n)
             .enumerate()
@@ -1823,7 +1872,12 @@ fn distance_to(
     reach: f32,
     box_: (usize, usize, usize, usize),
 ) {
+    if segs.is_empty() {
+        return;
+    }
     let (bx0, bx1, by0, by1) = box_;
+    // Track squared distances across all segments, taking sqrt once at the end.
+    // Because f32::sqrt is monotonic, min(d2).sqrt() is bit-identical to min(d2.sqrt()).
     for &[a, b] in segs {
         let xa = ((a.0.min(b.0) - reach).floor().max(bx0 as f32) as usize).min(bx1);
         let xb = ((a.0.max(b.0) + reach).ceil().max(0.0) as usize).min(bx1);
@@ -1833,15 +1887,24 @@ fn distance_to(
         let len2 = (dx * dx + dy * dy).max(1e-12);
         for y in ya..yb {
             let py = y as f32 + 0.5 - a.1;
+            let row_k = y * CHUNK;
             for x in xa..xb {
                 let px = x as f32 + 0.5 - a.0;
                 let t = ((px * dx + py * dy) / len2).clamp(0.0, 1.0);
                 let (ex, ey) = (px - t * dx, py - t * dy);
-                let dist = (ex * ex + ey * ey).sqrt();
-                let k = y * CHUNK + x;
-                if dist < d[k] {
-                    d[k] = dist;
+                let dist2 = ex * ex + ey * ey;
+                let k = row_k + x;
+                if dist2 < d[k] {
+                    d[k] = dist2;
                 }
+            }
+        }
+    }
+    for y in by0..by1 {
+        let row = &mut d[y * CHUNK + bx0..y * CHUNK + bx1];
+        for v in row.iter_mut() {
+            if v.is_finite() {
+                *v = v.sqrt();
             }
         }
     }
