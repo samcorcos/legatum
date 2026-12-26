@@ -17,8 +17,11 @@ type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
 export interface QueueCameraHost {
   canvas: HTMLElement;
   cam: Camera;
-  /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
-  glide: { current: number };
+  /**
+   * Starts a token-scoped queue glide on the map's camera driver, replacing any prior glide.
+   * Returns a cancel function scoped to this glide; `done()` releases ownership on landing or early exit.
+   */
+  glide(run: (isActive: () => boolean, setRaf: (raf: number) => void, done: () => void) => void): () => void;
   redraw(): void;
   /** The panels over the map, in its own px: a fight under one of them is not seen. */
   covers(): Box[];
@@ -52,10 +55,22 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   if (!q || q.skipped) return () => {};
   const { canvas, cam } = host;
   let taken = !!q.replay, shown = -1, frameId = 0;
+  let cancelGlide = () => {};
+  const releaseGlide = () => {
+    const cancel = cancelGlide;
+    cancelGlide = () => {};
+    cancel();
+  };
   /** When the last glide ends: a fight is judged where it stands, not on the way there. */
   let landed = 0;
-  const skip = () => { taken = true; useGame.getState().skipFights(); };
-  const take = () => { taken = true; };
+  const take = () => {
+    taken = true;
+    releaseGlide();
+  };
+  const skip = () => {
+    take();
+    useGame.getState().skipFights();
+  };
   // An Option press only leans or turns the 3D table: the fights go on.
   const press = (e: PointerEvent) => { if (!(cam.table && e.altKey)) skip(); };
   // Esc does one thing (#2428). One that closed something over the map (`handleOverlayKey`), or is about to close a
@@ -75,24 +90,36 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     skip();
   };
   const unsubscribe = useGame.subscribe((s, p) => {
-    if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
+    if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) take();
     // An opened report can cover the fight on stage: look at it again.
     if (s.reportOpen && !p.reportOpen) shown = -1;
   });
   const glideTo = (p: Pt) => {
-    cancelAnimationFrame(host.glide.current);
+    releaseGlide();
     host.clearHover();
     const start = { x: cam.x, y: cam.y }, t0 = performance.now();
     landed = t0 + GLIDE_MS;
-    const step = (now: number) => {
-      if (taken) return;
-      const e = 1 - Math.pow(1 - Math.min(1, Math.max(0, now - t0) / GLIDE_MS), 3);
-      cam.x = start.x + (p.x - start.x) * e;
-      cam.y = start.y + (p.y - start.y) * e;
-      host.redraw();
-      if (e < 1) host.glide.current = requestAnimationFrame(step);
-    };
-    host.glide.current = requestAnimationFrame(step);
+    cancelGlide = host.glide((isActive, setRaf, done) => {
+      const step = (now: number) => {
+        if (!isActive()) return;
+        if (taken) {
+          cancelGlide = () => {};
+          done();
+          return;
+        }
+        const k = Math.min(1, Math.max(0, now - t0) / GLIDE_MS);
+        const e = 1 - Math.pow(1 - k, 3);
+        cam.x = start.x + (p.x - start.x) * e;
+        cam.y = start.y + (p.y - start.y) * e;
+        host.redraw();
+        if (k < 1) setRaf(requestAnimationFrame(step));
+        else {
+          cancelGlide = () => {};
+          done();
+        }
+      };
+      setRaf(requestAnimationFrame(step));
+    });
   };
   const tick = () => {
     if (useGame.getState().anim !== anim) return;
@@ -128,7 +155,9 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   canvas.addEventListener('wheel', take);
   window.addEventListener('keydown', key, true);
   return () => {
-    cancelAnimationFrame(frameId); unsubscribe();
+    cancelAnimationFrame(frameId);
+    releaseGlide();
+    unsubscribe();
     canvas.removeEventListener('pointerdown', press);
     canvas.removeEventListener('wheel', take);
     window.removeEventListener('keydown', key, true);

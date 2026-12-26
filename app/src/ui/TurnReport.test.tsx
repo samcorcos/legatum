@@ -258,7 +258,12 @@ it('while your fights play, Esc only skips them; the next Esc closes the report 
   useGame.setState({ reportOpen: true, anim });
   render();
   window.addEventListener('keydown', handleOverlayKey, true);
-  const stop = followQueue(anim, { canvas: document.createElement('canvas'), cam: { x: 0, y: 0, zoom: 1 }, glide: { current: 0 }, redraw: () => {}, covers: () => [], clearHover: () => {} });
+  const glide = (run: (isActive: () => boolean, setRaf: (raf: number) => void, done: () => void) => void) => {
+    let raf = 0, active = true;
+    run(() => active, (id) => { raf = id; }, () => { active = false; raf = 0; });
+    return () => { active = false; cancelAnimationFrame(raf); raf = 0; };
+  };
+  const stop = followQueue(anim, { canvas: document.createElement('canvas'), cam: { x: 0, y: 0, zoom: 1 }, glide, redraw: () => {}, covers: () => [], clearHover: () => {} });
   const skipFights = vi.fn(() => useGame.setState({ anim: null }));
   useGame.setState({ skipFights });
   try {
