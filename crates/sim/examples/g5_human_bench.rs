@@ -94,6 +94,8 @@ const MIN_G5_DEFENSE_BASE_RUSHES: usize = 8;
 /// Minimum Defense rusher activation rate (`op_took == Some(true)`) required on BOTH `pin` and
 /// `strike` arms in BOTH baseline and candidate before `G5_DEFENSE_PASS` can return `true`.
 const MIN_G5_RUSHER_ACTIVATION_RATE: f64 = 0.50;
+/// Minimum Legatum rules version required for Consensus RFC Gate G5 certification (`Rules 166+`).
+const MIN_G5_RULES_VERSION: u32 = 166;
 /// Standard Consensus RFC G5 war evaluation window (`T+20`).
 const G5_STANDARD_WAR_WINDOW: u32 = 20;
 /// Standard Consensus RFC G5 natural-end turn limit (`T500`).
@@ -2606,8 +2608,9 @@ fn validate_source_game_key_bijection<'a>(
 /// Validate a single `BenchReport` BEFORE pairing:
 /// 1. Schema version and non-empty positions.
 /// 2. Unique `position_id`, unique `(game_id, branch_turn, attacker, defender, target_city)` tuples,
-///    non-empty unique `branch_state_id`s, and 1-to-1 `game_id <-> source_game_key` consistency
-///    when optional `source_game_key`s are present.
+///    non-empty unique `branch_state_id`s, zero reported `hash_mismatches` per position,
+///    `distinct_games <= report.tapes_verified`, and 1-to-1 `game_id <-> source_game_key`
+///    consistency when optional `source_game_key`s are present.
 /// 3. Exact Cartesian-product record coverage against `positions × suite_arms(suite, rusher) ×
 ///    salt_range(salt_start, salts)` with zero missing, duplicate, or unexpected records, and
 ///    record-to-position identity binding (`game_id`, `branch_turn`, `branch_state_id`).
@@ -2635,6 +2638,7 @@ fn validate_report(side: &str, report: &BenchReport) -> Result<(), String> {
     };
 
     let mut pos_map: BTreeMap<&str, &PositionMeta> = BTreeMap::new();
+    let mut seen_games: BTreeSet<&str> = BTreeSet::new();
     let mut seen_tuples: BTreeSet<(&str, u32, u8, u8, u32)> = BTreeSet::new();
     let mut seen_branch_ids: BTreeSet<&str> = BTreeSet::new();
 
@@ -2648,11 +2652,19 @@ fn validate_report(side: &str, report: &BenchReport) -> Result<(), String> {
                 "{side} position `{}` has empty game_id",
                 pos.position_id
             ));
+        } else {
+            seen_games.insert(pos.game_id.as_str());
         }
         if pos.branch_state_id.is_empty() {
             errors.push(format!(
                 "{side} position `{}` has empty branch_state_id",
                 pos.position_id
+            ));
+        }
+        if pos.hash_mismatches > 0 {
+            errors.push(format!(
+                "{side} position `{}` reports hash_mismatches={} (expected 0)",
+                pos.position_id, pos.hash_mismatches
             ));
         }
         if pos_map.insert(pos.position_id.as_str(), pos).is_some() {
@@ -2681,6 +2693,13 @@ fn validate_report(side: &str, report: &BenchReport) -> Result<(), String> {
                 pos.branch_state_id
             ));
         }
+    }
+    if seen_games.len() > report.tapes_verified {
+        errors.push(format!(
+            "{side} report claims {} distinct games across positions, exceeding tapes_verified={}",
+            seen_games.len(),
+            report.tapes_verified
+        ));
     }
     validate_source_game_key_bijection(&format!("{side} report"), &report.positions, &mut errors);
 
@@ -2943,6 +2962,14 @@ fn diff_reports(
 
     let mut offense_checks = Vec::new();
     let g5_offense_pass = if let Some(ref o) = offense {
+        let rules_ok = baseline.rules_version >= MIN_G5_RULES_VERSION;
+        offense_checks.push(format!(
+            "[{}] rules version: Rules {} (need Rules >= {})",
+            if rules_ok { "PASS" } else { "FAIL" },
+            baseline.rules_version,
+            MIN_G5_RULES_VERSION
+        ));
+
         let window_ok = baseline.war_window == G5_STANDARD_WAR_WINDOW
             && baseline.max_turn == G5_STANDARD_MAX_TURN;
         offense_checks.push(format!(
@@ -3004,7 +3031,7 @@ fn diff_reports(
             o.atk_win.candidate * 100.0
         ));
 
-        window_ok && evidence_ok && completed_ok && cap_ok && ret_ok && wr_ok
+        rules_ok && window_ok && evidence_ok && completed_ok && cap_ok && ret_ok && wr_ok
     } else {
         offense_checks.push("[FAIL] no paired offense records".into());
         false
@@ -3012,6 +3039,14 @@ fn diff_reports(
 
     let mut defense_checks = Vec::new();
     let g5_defense_pass = if let Some(ref d) = defense {
+        let rules_ok = baseline.rules_version >= MIN_G5_RULES_VERSION;
+        defense_checks.push(format!(
+            "[{}] rules version: Rules {} (need Rules >= {})",
+            if rules_ok { "PASS" } else { "FAIL" },
+            baseline.rules_version,
+            MIN_G5_RULES_VERSION
+        ));
+
         let window_ok = baseline.war_window == G5_STANDARD_WAR_WINDOW
             && baseline.max_turn == G5_STANDARD_MAX_TURN
             && baseline.op_turns == G5_STANDARD_OP_TURNS
@@ -3174,7 +3209,8 @@ fn diff_reports(
             fmt_pp_diff_ci(&d.def_alive_end.delta)
         ));
 
-        window_ok
+        rules_ok
+            && window_ok
             && evidence_ok
             && completed_ok
             && both_arms_ok
@@ -3427,7 +3463,8 @@ fn render_diff_markdown(diff: &PairedDiffReport) -> String {
         "- **Scope & Exit Code:** `G5_AUTOMATED_PASS` certifies only the automated Offense + Defense portion of Consensus RFC Gate G5 on the supplied inputs (held-out Rules-166+ human inputs and the separate 10+ game prospective human series remain required for full Gate G5). A valid run or paired diff exits `0` even when gates are `false`; automation must inspect `gates.g5_offense_pass`, `gates.g5_defense_pass`, and `gates.g5_automated_pass`.\n",
     );
     md.push_str(&format!(
-        "- **Offense (`G5_OFFENSE_PASS`):** standard G5 window (`war_window == {}`, `max_turn == {}`), `>= {}` positions across `>= {}` distinct games (`df >= {}`), `0` unfinished games in baseline & candidate, `cap20` delta `>= +{:.0} pp` with 95% cluster CI lower bound `> 0`, `ret20` (`cap20 && held_by_atk`) delta `>= +{:.0} pp` with 95% cluster CI lower bound `> 0`, and natural-end attacker `WR` non-regression (`delta >= 0` and 95% cluster CI lower bound `>= 0`).\n",
+        "- **Offense (`G5_OFFENSE_PASS`):** `Rules >= {}`, standard G5 window (`war_window == {}`, `max_turn == {}`), `>= {}` positions across `>= {}` distinct games (`df >= {}`), `0` unfinished games in baseline & candidate, `cap20` delta `>= +{:.0} pp` with 95% cluster CI lower bound `> 0`, `ret20` (`cap20 && held_by_atk`) delta `>= +{:.0} pp` with 95% cluster CI lower bound `> 0`, and natural-end attacker `WR` non-regression (`delta >= 0` and 95% cluster CI lower bound `>= 0`).\n",
+        MIN_G5_RULES_VERSION,
         G5_STANDARD_WAR_WINDOW,
         G5_STANDARD_MAX_TURN,
         MIN_G5_POSITIONS,
@@ -3437,7 +3474,8 @@ fn render_diff_markdown(diff: &PairedDiffReport) -> String {
         G5_OFFENSE_PP_THRESHOLD * 100.0
     ));
     md.push_str(&format!(
-        "- **Defense (`G5_DEFENSE_PASS`):** standard G5 window (`war_window == {}`, `max_turn == {}`, `op_turns == {}`, `op_radius == {}`), `>= {}` positions across `>= {}` distinct games (`df >= {}`), `>= {}` baseline successful rushes (`def_lost_target_20 = cap20 && !held_by_def`, counting captured-and-razed/sacked cities as failed defense), `0` unfinished games in baseline & candidate, BOTH `pin` and `strike` Defense arms present with rusher activation (`op_took == Some(true)`) `>= {:.0}%` on BOTH arms in BOTH baseline and candidate and neither arm regressing (`rel_reduction >= 0%`, cand losses `<=` base losses), pooled relative rush reduction `>= +{:.0}%` with 95% cluster CI lower bound `> 0`, and non-regressing defender `WR` & `survival` with at least one 95% cluster CI lower bound strictly `> 0`.\n\n",
+        "- **Defense (`G5_DEFENSE_PASS`):** `Rules >= {}`, standard G5 window (`war_window == {}`, `max_turn == {}`, `op_turns == {}`, `op_radius == {}`), `>= {}` positions across `>= {}` distinct games (`df >= {}`), `>= {}` baseline successful rushes (`def_lost_target_20 = cap20 && !held_by_def`, counting captured-and-razed/sacked cities as failed defense), `0` unfinished games in baseline & candidate, BOTH `pin` and `strike` Defense arms present with rusher activation (`op_took == Some(true)`) `>= {:.0}%` on BOTH arms in BOTH baseline and candidate and neither arm regressing (`rel_reduction >= 0%`, cand losses `<=` base losses), pooled relative rush reduction `>= +{:.0}%` with 95% cluster CI lower bound `> 0`, and non-regressing defender `WR` & `survival` with at least one 95% cluster CI lower bound strictly `> 0`.\n\n",
+        MIN_G5_RULES_VERSION,
         G5_STANDARD_WAR_WINDOW,
         G5_STANDARD_MAX_TURN,
         G5_STANDARD_OP_TURNS,
@@ -5504,6 +5542,57 @@ fn run_self_test() -> Result<(), String> {
             "split conflicting source_game_key for game_01 across pos_01 and pos_02 did not return Err!"
                 .into(),
         );
+    }
+
+    // (i) Distinct game count exceeding `tapes_verified` (6 labeled games from 5 verified tapes)
+    //     MUST return Err on either baseline or candidate; `tapes_verified >= distinct_games`
+    //     (e.g., 7 verified tapes yielding 6 represented games) MUST still pass!
+    let mut b_low_tapes = base_ok.clone();
+    b_low_tapes.tapes_verified = 5;
+    if diff_reports(&b_low_tapes, &cand_ok).is_ok() {
+        return Err(
+            "baseline report claiming 6 distinct games from tapes_verified=5 did not return Err!"
+                .into(),
+        );
+    }
+    let mut c_low_tapes = cand_ok.clone();
+    c_low_tapes.tapes_verified = 5;
+    if diff_reports(&base_ok, &c_low_tapes).is_ok() {
+        return Err(
+            "candidate report claiming 6 distinct games from tapes_verified=5 did not return Err!"
+                .into(),
+        );
+    }
+    let mut b_extra_tapes = base_ok.clone();
+    let mut c_extra_tapes = cand_ok.clone();
+    b_extra_tapes.tapes_verified = 7;
+    c_extra_tapes.tapes_verified = 7;
+    let d_extra_tapes = diff_reports(&b_extra_tapes, &c_extra_tapes)?;
+    if !d_extra_tapes.gates.g5_automated_pass {
+        return Err(
+            "passing control with tapes_verified=7 and 6 represented games unexpectedly failed!"
+                .into(),
+        );
+    }
+
+    // (j) Nonzero `hash_mismatches` reported on any imported position -> MUST return Err!
+    let mut b_hash_mm = base_ok.clone();
+    b_hash_mm.positions[0].hash_mismatches = 1;
+    if diff_reports(&b_hash_mm, &cand_ok).is_ok() {
+        return Err("baseline position with hash_mismatches=1 did not return Err!".into());
+    }
+
+    // (k) Pre-166 reports (`rules_version = 165`) diff cleanly (Ok) but CANNOT certify G5 PASS.
+    let mut b_pre166 = base_ok.clone();
+    let mut c_pre166 = cand_ok.clone();
+    b_pre166.rules_version = 165;
+    c_pre166.rules_version = 165;
+    let d_pre166 = diff_reports(&b_pre166, &c_pre166)?;
+    if d_pre166.gates.g5_offense_pass
+        || d_pre166.gates.g5_defense_pass
+        || d_pre166.gates.g5_automated_pass
+    {
+        return Err("pre-166 (rules_version=165) pair unexpectedly certified G5 PASS!".into());
     }
 
     // 6j. Negative: Low rusher activation (`op_took = false`) -> G5_DEFENSE_PASS MUST FAIL.
