@@ -967,7 +967,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let unit_label = unit_name(*kind);
             let from = ctx.city(*from_city);
             let dest = ctx.city(*target);
-            let text = if *player == me {
+            let text = if is_me(*player) {
                 format!("{from} reinforced your campaign on {dest} with {unit_label}.")
             } else {
                 format!(
@@ -3687,6 +3687,29 @@ mod tests {
             explicit_rival[0].text
         );
         assert_eq!(explicit_rival[0].tone, Tone::Neutral);
+
+        // `CampaignReinforcement` uses `is_me(*player)` so observer views render the anchor seat
+        // in third person while a seated player sees second person.
+        let reinforce = serde_json::from_value::<Vec<_>>(serde_json::json!([{
+            "type": "CampaignReinforcement",
+            "player": 0,
+            "target": mongol_city.0,
+            "unit": 99,
+            "kind": "Spearman",
+            "from_city": swiss_city.0
+        }]))
+        .unwrap();
+        let seated_reinf = format_events(None, &seated, &reinforce);
+        assert_eq!(
+            seated_reinf[0].text,
+            "Bern reinforced your campaign on Tithe Station with Spearman."
+        );
+        let obs_reinf = format_events(None, &observer_view_for(&state, PlayerId(0)), &reinforce);
+        assert_eq!(
+            obs_reinf[0].text,
+            "Bern reinforced Switzerland's campaign on Tithe Station with Spearman."
+        );
+        assert_eq!(obs_reinf[0].tone, Tone::Neutral);
     }
 
     /// A player-authored veteran name starting with "an unknown empire" or "the Mongols" must not

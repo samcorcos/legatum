@@ -718,7 +718,7 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
             ) {
                 crate::plan::RazeForecast::Razed => Some(format!("{} is razed this turn", c.name)),
                 crate::plan::RazeForecast::Uncertain => Some(format!(
-                    "{} may be razed this turn: a free technology could reveal a hidden resource that finishes its build",
+                    "{} may be razed this turn: a free technology could reveal a hidden resource that changes what completes",
                     c.name
                 )),
                 crate::plan::RazeForecast::Survives if count >= cap => {
@@ -5714,7 +5714,7 @@ mod tests {
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
 
-        let build_turn4 = |has_silicon: bool, already_knows_auto: bool| {
+        let build_turn4 = |has_silicon: bool, already_knows_auto: bool, start_stored: i32| {
             let mut s = game_with(
                 &[0, 1],
                 &[Faction::Russia, Faction::Athens],
@@ -5744,7 +5744,7 @@ mod tests {
                 c.population = 6;
                 c.buildings.insert(BuildingKind::Factory);
                 c.producing = Some(settler);
-                c.production_stored = 62;
+                c.production_stored = start_stored;
             }
             {
                 let t = s.map.get_mut(hex(8, 2)).unwrap();
@@ -5794,8 +5794,8 @@ mod tests {
             (s, base, dest, plane)
         };
 
-        let (with_si, base, dest, plane) = build_turn4(true, false);
-        let (no_si, _, _, _) = build_turn4(false, false);
+        let (with_si, base, dest, plane) = build_turn4(true, false, 62);
+        let (no_si, _, _, _) = build_turn4(false, false, 62);
         assert_eq!(with_si.cities[&dest].population, 2);
         assert_eq!(with_si.cities[&dest].production_stored, 98);
         let cost = legatum_core::economy::production_cost(&with_si, p0, settler);
@@ -5954,39 +5954,493 @@ mod tests {
             "without reveal, remaining 10 survives"
         );
 
-        // Control: AutonomousSystems already researched -> Silicon visible in view -> exact agreement.
-        let (known_si, k_base, k_dest, k_plane) = build_turn4(true, true);
-        let mut s_known = known_si;
-        s_known.cities.get_mut(&k_dest).unwrap().production_stored = cost - 12;
-        let v_known = player_view(&s_known, p0);
-        assert_eq!(
-            v_known.tile(hex(8, 2)).unwrap().resource,
-            Some(Resource::Silicon)
-        );
-        let opt_known = rebase_options(&v_known, k_base, &[])
-            .into_iter()
-            .find(|o| o.city == k_dest)
-            .unwrap();
-        assert!(
-            !opt_known.available,
-            "known Silicon gives 12 prod and razes dest"
-        );
-        assert!(
-            opt_known
-                .blocker
-                .as_deref()
-                .is_some_and(|b| b.contains("is razed this turn"))
-        );
-        let (next_known, _) = resolve_turn(
-            &s_known,
-            &BTreeMap::from([(
-                p0,
-                vec![Order::Rebase {
-                    plane: k_plane,
-                    to: k_dest,
-                }],
-            )]),
-        );
-        assert!(!next_known.cities.contains_key(&k_dest));
+        // Control: AutonomousSystems already researched -> Silicon visible in view -> exact
+        // agreement on both sides of the 12-prod threshold (start at 50 so dest still has pop 2
+        // and active Settler after four 12-prod turns).
+        let (known_si, k_base, k_dest, k_plane) = build_turn4(true, true, 50);
+        assert_eq!(known_si.cities[&k_dest].population, 2);
+        assert_eq!(known_si.cities[&k_dest].producing, Some(settler));
+        assert_eq!(known_si.cities[&k_dest].production_stored, 98);
+        for (remaining, expect_survives) in [(12, false), (13, true)] {
+            let mut s_known = known_si.clone();
+            s_known.cities.get_mut(&k_dest).unwrap().production_stored = cost - remaining;
+            let v_known = player_view(&s_known, p0);
+            assert_eq!(
+                v_known.tile(hex(8, 2)).unwrap().resource,
+                Some(Resource::Silicon)
+            );
+            let rebase = vec![Order::Rebase {
+                plane: k_plane,
+                to: k_dest,
+            }];
+            assert!(
+                validate_orders(&s_known, p0, &rebase).is_empty(),
+                "known Silicon remaining={remaining}: rebase must be legal"
+            );
+            let opt_known = rebase_options(&v_known, k_base, &[])
+                .into_iter()
+                .find(|o| o.city == k_dest)
+                .unwrap();
+            assert_eq!(
+                opt_known.available, expect_survives,
+                "known Silicon remaining={remaining}"
+            );
+            if !expect_survives {
+                assert!(
+                    opt_known
+                        .blocker
+                        .as_deref()
+                        .is_some_and(|b| b.contains("is razed this turn")),
+                    "known Silicon remaining={remaining}: got {:?}",
+                    opt_known.blocker
+                );
+            }
+            let (next_known, _) = resolve_turn(&s_known, &BTreeMap::from([(p0, rebase)]));
+            let survived = next_known.cities.contains_key(&k_dest)
+                && next_known.aircraft.iter().any(|a| a.id == k_plane);
+            assert_eq!(
+                survived, expect_survives,
+                "known Silicon remaining={remaining}: core parity"
+            );
+        }
+    }
+
+    /// R11 Blocker 1: a queued free-tech reveal (Autonomous Systems -> Silicon) can invalidate a
+    /// front `Improvement` build (`Mine` on unmasked Hills `(9,2)` needs a `QuartzMine` once
+    /// Silicon is revealed), causing core to drop the `Mine` and advance to a banked `Settler`
+    /// that completes and razes the destination city. Both active-build and idle-queue paths
+    /// (with and without `FusionPower`) must flag fog-safe uncertainty identically with or without
+    /// hidden Silicon, while omitting the reveal survives.
+    #[test]
+    fn rebase_options_flags_uncertainty_when_reveal_can_invalidate_front_improvement() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::orders::Action;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, Terrain, player_view,
+            resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let mine_9_2 = ProductionItem::Improvement {
+            improvement: ImprovementKind::Mine,
+            tile: hex(9, 2),
+        };
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+
+        let build_fixture = |has_tile_silicon: bool, start_stored: i32| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = 7;
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let base = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            s.cities.get_mut(&base).unwrap().population = 4;
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 6;
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(settler);
+                c.production_stored = start_stored;
+            }
+            s.map.get_mut(hex(8, 2)).unwrap().terrain = Terrain::Hills;
+            {
+                let t = s.map.get_mut(hex(9, 2)).unwrap();
+                t.terrain = Terrain::Hills;
+                t.resource = has_tile_silicon.then_some(Resource::Silicon);
+            }
+            s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+            s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: base,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+
+            for turn_idx in 0..4 {
+                let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+                if turn_idx == 0 {
+                    orders.insert(
+                        p0,
+                        vec![Order::Raze {
+                            city: dest,
+                            razing: true,
+                        }],
+                    );
+                }
+                if turn_idx == 3 {
+                    orders.insert(
+                        p1,
+                        vec![Order::Action {
+                            action: Action::Broadcast,
+                        }],
+                    );
+                }
+                let (next, _) = resolve_turn(&s, &orders);
+                s = next;
+            }
+            check_state(&s).expect("R11 Blocker 1 fixture must satisfy check_state");
+            (s, base, dest, plane)
+        };
+
+        for (label, start_stored, techs) in [
+            ("auto_only", 54, vec![TechId::AutonomousSystems]),
+            (
+                "auto_plus_fusion",
+                42,
+                vec![TechId::AutonomousSystems, TechId::FusionPower],
+            ),
+        ] {
+            let (with_si, base, dest, plane) = build_fixture(true, start_stored);
+            let (no_si, _, _, _) = build_fixture(false, start_stored);
+            assert_eq!(with_si.cities[&dest].population, 2);
+
+            let choose = Order::Action {
+                action: Action::ChooseFreeTechs { techs },
+            };
+
+            // 1. Active build: SetProductionQueue([Mine at (9,2), Settler]) + ChooseFreeTechs.
+            let active_orders = vec![
+                Order::SetProductionQueue {
+                    city: dest,
+                    queue: vec![mine_9_2, settler],
+                },
+                choose.clone(),
+            ];
+            let v_si = player_view(&with_si, p0);
+            let v_no = player_view(&no_si, p0);
+            assert_eq!(v_si.tile(hex(9, 2)).unwrap().resource, None);
+            assert_eq!(v_no.tile(hex(9, 2)).unwrap().resource, None);
+
+            let opt_si = rebase_options(&v_si, base, &active_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let opt_no = rebase_options(&v_no, base, &active_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert_eq!(opt_si, opt_no, "{label} active: fog leak!");
+            assert!(!opt_si.available, "{label} active: must warn");
+            assert!(
+                opt_si
+                    .blocker
+                    .as_deref()
+                    .is_some_and(|b| b.contains("may be razed")),
+                "{label} active: expected uncertainty blocker, got {:?}",
+                opt_si.blocker
+            );
+
+            let mut full_active = active_orders.clone();
+            full_active.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&with_si, p0, &full_active).is_empty());
+            assert!(validate_orders(&no_si, p0, &full_active).is_empty());
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(
+                    &with_si,
+                    p0,
+                    dest,
+                    &full_active
+                ),
+                vec![plane],
+                "{label} active: core destroys Fighter with Silicon"
+            );
+            let (next_si, _) = resolve_turn(&with_si, &BTreeMap::from([(p0, full_active.clone())]));
+            assert!(!next_si.cities.contains_key(&dest));
+            assert!(!next_si.aircraft.iter().any(|a| a.id == plane));
+            let (next_no, _) = resolve_turn(&no_si, &BTreeMap::from([(p0, full_active)]));
+            assert!(next_no.cities.contains_key(&dest));
+            assert!(next_no.aircraft.iter().any(|a| a.id == plane));
+
+            // Control: omitting ChooseFreeTechs -> Mine stays valid -> survives.
+            let no_reveal_orders = vec![Order::SetProductionQueue {
+                city: dest,
+                queue: vec![mine_9_2, settler],
+            }];
+            let opt_safe = rebase_options(&v_si, base, &no_reveal_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert!(
+                opt_safe.available,
+                "{label} active no-reveal control must survive, got {:?}",
+                opt_safe.blocker
+            );
+
+            // 2. Idle queue with banked Settler: producing = None, queue = [Mine at (9,2), Settler].
+            let make_idle = |base_state: &legatum_core::GameState| {
+                let mut s = base_state.clone();
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.switch_production(None);
+                c.production_queue = vec![mine_9_2, settler];
+                check_state(&s).expect("idle queue state must satisfy check_state");
+                s
+            };
+            let idle_si = make_idle(&with_si);
+            let idle_no = make_idle(&no_si);
+            let idle_orders = vec![choose];
+            let opt_idle_si = rebase_options(&player_view(&idle_si, p0), base, &idle_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let opt_idle_no = rebase_options(&player_view(&idle_no, p0), base, &idle_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert_eq!(opt_idle_si, opt_idle_no, "{label} idle: fog leak!");
+            assert!(!opt_idle_si.available, "{label} idle: must warn");
+            assert!(
+                opt_idle_si
+                    .blocker
+                    .as_deref()
+                    .is_some_and(|b| b.contains("may be razed")),
+                "{label} idle: expected uncertainty blocker, got {:?}",
+                opt_idle_si.blocker
+            );
+
+            let mut full_idle = idle_orders.clone();
+            full_idle.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&idle_si, p0, &full_idle).is_empty());
+            let (next_idle_si, _) =
+                resolve_turn(&idle_si, &BTreeMap::from([(p0, full_idle.clone())]));
+            assert!(!next_idle_si.cities.contains_key(&dest));
+            let (next_idle_no, _) = resolve_turn(&idle_no, &BTreeMap::from([(p0, full_idle)]));
+            assert!(next_idle_no.cities.contains_key(&dest));
+
+            // Control: omitting ChooseFreeTechs on idle queue -> Mine starts -> survives.
+            let opt_idle_safe = rebase_options(&player_view(&idle_si, p0), base, &[])
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert!(
+                opt_idle_safe.available,
+                "{label} idle no-reveal control must survive, got {:?}",
+                opt_idle_safe.blocker
+            );
+        }
+    }
+
+    /// R11 Blocker 2: when the masked forecast predicts razing, a hidden deposit revealed by
+    /// `ChooseFreeTechs` in an earlier city can finish that city's Settler first, raising `dest`'s
+    /// Settler cost and saving `dest` (and the plane). Both fog-equivalent views must report
+    /// uncertainty (`"may be razed"`) instead of definite razing (`"is razed this turn"`).
+    #[test]
+    fn rebase_options_flags_uncertainty_when_earlier_city_reveal_can_save_dest() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::orders::Action;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, TechId, Terrain, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+
+        let build_base = || {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = 7;
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            s.cities.get_mut(&home).unwrap().population = 4;
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 6;
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(settler);
+                c.production_stored = 62;
+            }
+            s.map.get_mut(hex(8, 2)).unwrap().terrain = Terrain::Hills;
+            s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+            s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+
+            for turn_idx in 0..4 {
+                let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+                if turn_idx == 0 {
+                    orders.insert(
+                        p0,
+                        vec![Order::Raze {
+                            city: dest,
+                            razing: true,
+                        }],
+                    );
+                }
+                if turn_idx == 3 {
+                    orders.insert(
+                        p1,
+                        vec![Order::Action {
+                            action: Action::Broadcast,
+                        }],
+                    );
+                }
+                let (next, _) = resolve_turn(&s, &orders);
+                s = next;
+            }
+            (s, home, dest, plane)
+        };
+
+        let (turn4, home, dest, plane) = build_base();
+        assert!(home < dest);
+        assert_eq!(turn4.cities[&dest].population, 2);
+
+        for (label, home_stored, dest_stored, techs) in [
+            ("auto_only", 100, 100, vec![TechId::AutonomousSystems]),
+            (
+                "auto_plus_fusion",
+                95,
+                88,
+                vec![TechId::AutonomousSystems, TechId::FusionPower],
+            ),
+        ] {
+            let prep = |home_has_silicon: bool| {
+                let mut s = turn4.clone();
+                {
+                    let t = s.map.get_mut(hex(2, 8)).unwrap();
+                    t.terrain = Terrain::Hills;
+                    t.resource = home_has_silicon.then_some(Resource::Silicon);
+                }
+                {
+                    let h = s.cities.get_mut(&home).unwrap();
+                    h.producing = Some(settler);
+                    h.production_stored = home_stored;
+                }
+                {
+                    let d = s.cities.get_mut(&dest).unwrap();
+                    d.producing = Some(settler);
+                    d.production_stored = dest_stored;
+                }
+                legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+                legatum_core::visibility::update_explored(&mut s);
+                legatum_core::scoring::update(&mut s, &mut Vec::new());
+                check_state(&s).expect("R11 Blocker 2 state must satisfy check_state");
+                s
+            };
+            let with_si = prep(true);
+            let no_si = prep(false);
+
+            let choose = vec![Order::Action {
+                action: Action::ChooseFreeTechs { techs },
+            }];
+            let v_si = player_view(&with_si, p0);
+            let v_no = player_view(&no_si, p0);
+            assert_eq!(v_si.tile(hex(2, 8)).unwrap().resource, None);
+            assert_eq!(v_no.tile(hex(2, 8)).unwrap().resource, None);
+
+            let opt_si = rebase_options(&v_si, home, &choose)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let opt_no = rebase_options(&v_no, home, &choose)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert_eq!(opt_si, opt_no, "{label}: fog leak!");
+            assert!(!opt_si.available, "{label}: must warn");
+            assert!(
+                opt_si
+                    .blocker
+                    .as_deref()
+                    .is_some_and(|b| b.contains("may be razed")),
+                "{label}: expected uncertainty blocker ('may be razed'), got {:?}",
+                opt_si.blocker
+            );
+
+            let mut full = choose.clone();
+            full.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&with_si, p0, &full).is_empty());
+            assert!(validate_orders(&no_si, p0, &full).is_empty());
+
+            // Without Silicon on home's center: home does not finish, dest burns with the plane.
+            let (next_no, _) = resolve_turn(&no_si, &BTreeMap::from([(p0, full.clone())]));
+            assert!(
+                !next_no.cities.contains_key(&dest)
+                    && !next_no.aircraft.iter().any(|a| a.id == plane),
+                "{label}: without Silicon, dest must burn"
+            );
+            // With Silicon on home's center: home finishes its Settler first, raising dest's cost
+            // and saving dest and the plane.
+            let (next_si, _) = resolve_turn(&with_si, &BTreeMap::from([(p0, full)]));
+            assert!(
+                next_si.cities.contains_key(&dest)
+                    && next_si.aircraft.iter().any(|a| a.id == plane),
+                "{label}: with Silicon, home's Settler must save dest"
+            );
+
+            // Control: without ChooseFreeTechs (no reveal), auto_only case is definitely razed.
+            if label == "auto_only" {
+                let opt_no_reveal = rebase_options(&v_si, home, &[])
+                    .into_iter()
+                    .find(|o| o.city == dest)
+                    .unwrap();
+                assert!(!opt_no_reveal.available);
+                assert!(
+                    opt_no_reveal
+                        .blocker
+                        .as_deref()
+                        .is_some_and(|b| b.contains("is razed this turn")),
+                    "without reveal, dest is definitely razed; got {:?}",
+                    opt_no_reveal.blocker
+                );
+            }
+        }
     }
 }
