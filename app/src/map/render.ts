@@ -1180,6 +1180,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const unitHits: { id: number; hex: Hex; rect: Rect }[] = [];
   // Badges the player can act on: over the towns' plates and every other badge.
   const badgesOnTop: (() => void)[] = [];
+  // Stronger/weaker comparison marks: drawn in a pass after all unit roundels/tokens so an adjacent unit to the right never covers them.
+  const strengthMarks: { theirs: number; yours: number; x: number; y: number; scale: number; markOnly: boolean; neutral: boolean }[] = [];
+  const tableStrengthMarks: typeof strengthMarks = [];
   if (table) {
     for (const { stem } of banners) if (stem) drawPlateStem(ctx, stem, look);
     const r = badgeRadius(hexPx);
@@ -1216,7 +1219,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r) });
         if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y - r - 7, tw, dpr);
         if (u.occupation_lock != null) drawBadge(ctx, look, badge.x - r, badge.y - r * 0.8, 6, '', false, 'mark-lock');
-        if (target) drawStrengthChip(ctx, matchupStrength(u, faction, strengthCue!.sel, false), matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true), side + 9, top, FONTS[look].sans, far ? 0.8 : 1, far, strengthCue!.neutralBarbarians && isBarbarian(u.owner));
+        if (target) {
+          tableStrengthMarks.push({
+            theirs: matchupStrength(u, faction, strengthCue!.sel, false),
+            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
+            x: side + 9,
+            y: top,
+            scale: far ? 0.8 : 1,
+            markOnly: far,
+            neutral: strengthCue!.neutralBarbarians && isBarbarian(u.owner),
+          });
+        }
         else if (mark) drawBadge(ctx, look, side, top, 6.5, '', true, MARK_ICON[mark]);
         else if (mine && (doomed || u.unsupplied)) drawBadge(ctx, look, side, top, 6.5, '', true, 'ui-alert');
         else if (mine && u.standing_order) drawBadge(ctx, look, side, top, 6, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
@@ -1289,10 +1302,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       }
       if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, tw, 0, doomed);
       if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-      // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge.
+      // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge,
+      // deferred until after all unit roundels so a unit directly to the right never covers it.
       if (strengthCue?.targets.has(u.id)) {
         const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
-        drawStrengthChip(ctx, theirs, yours, x + tw + 6, y - tw, FONTS[look].sans, 0.8, true, strengthCue.neutralBarbarians && isBarbarian(u.owner));
+        strengthMarks.push({ theirs, yours, x: x + tw + 6, y: y - tw, scale: 0.8, markOnly: true, neutral: strengthCue.neutralBarbarians && isBarbarian(u.owner) });
       }
       continue;
     }
@@ -1308,8 +1322,22 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
     const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
     const prop = siegePropFor(view, u);
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, prop, hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null, doomed);
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, prop, hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null, doomed);
+    if (strengthCue?.targets.has(u.id)) {
+      strengthMarks.push({
+        theirs: matchupStrength(u, faction, strengthCue.sel, false),
+        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true),
+        x: x + tw * 0.95 + 5,
+        y: y - tw * 0.85 - 5,
+        scale: 1,
+        markOnly: false,
+        neutral: strengthCue.neutralBarbarians && isBarbarian(u.owner),
+      });
+    }
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
+  }
+  for (const m of strengthMarks) {
+    drawStrengthChip(ctx, m.theirs, m.yours, m.x, m.y, FONTS[look].sans, m.scale, m.markOnly, m.neutral);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
   wonderPillsOverUnits();
@@ -1427,6 +1455,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
   }
   for (const paint of badgesOnTop) paint();
+  for (const m of tableStrengthMarks) {
+    drawStrengthChip(ctx, m.theirs, m.yours, m.x, m.y, FONTS[look].sans, m.scale, m.markOnly, m.neutral);
+  }
   for (const m of lockMarks) drawLockMark(ctx, look, m.x, m.y, m.w);
 
   // Air-wing furniture stays on the banner edge, after the banners.
@@ -2604,7 +2635,7 @@ function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: Pla
   else if (miniatureImage(kind, faction)) drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {
   if (embarked) {
     const hull = embarkHullImage();
     if (hull) {
@@ -2642,8 +2673,6 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);
   const bx = x + w * 0.95;
   if (u.fortify > 0) drawFortifyMark(ctx, bx - 5, y + w * 0.35, dpr);
-  // The strength cue: an enemy your selected unit could attack this turn carries how much stronger or weaker it is in that fight.
-  if (cue?.targets.has(u.id)) drawStrengthChip(ctx, matchupStrength(u, faction, cue.sel, false), matchupStrength(cue.sel, cue.selFaction, u, true), bx + 5, y - w * 0.85 - 5, FONTS[look].sans, 1, false, cue.neutralBarbarians && isBarbarian(u.owner));
   if (mark) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, MARK_ICON[mark]);
   // A unit walled-city fire destroys before anyone moves wears a red alert mark so it reads on the map without opening the card (#1632 item 15).
   else if (mine && doomed) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');

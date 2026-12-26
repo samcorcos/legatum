@@ -145,6 +145,7 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Alarm(a) => banners::paint_alarm(pa, a, dpr),
         Piece::Lock(w2) => units::paint_lock(pa, *w2, dpr),
         Piece::Tag(t) => units::paint_tag(pa, t, dpr),
+        Piece::Strength(s) => units::paint_strength(pa, s, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
@@ -159,7 +160,6 @@ fn family(piece: &Piece) -> (Piece, f64) {
                 q2: 0,
                 hp: 0,
                 badge: units::Badge::None,
-                strength: None,
                 ..u.clone()
             }),
             u.q2 as f64,
@@ -185,7 +185,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
         Piece::Pip(p) => (
             Piece::Pip(units::PipLook {
                 hp: 0,
-                strength: None,
+                has_strength: false,
                 ..p.clone()
             }),
             1.0,
@@ -196,7 +196,8 @@ fn family(piece: &Piece) -> (Piece, f64) {
         | Piece::Bar(_)
         | Piece::Alarm(_)
         | Piece::Lock(_)
-        | Piece::Tag(_) => (piece.clone(), 1.0),
+        | Piece::Tag(_)
+        | Piece::Strength(_) => (piece.clone(), 1.0),
     }
 }
 
@@ -495,7 +496,12 @@ impl Pieces {
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
             let cam = CssCamera::of(camera, self.dpr, w, h);
             // Over the living units, under every name and banner.
-            let units = |p: &(Placed, _)| matches!(p.0.piece, Piece::Unit(_) | Piece::Pip(_));
+            let units = |p: &(Placed, _)| {
+                matches!(
+                    p.0.piece,
+                    Piece::Unit(_) | Piece::Pip(_) | Piece::Strength(_)
+                )
+            };
             let at = placed.iter().rposition(units).map_or(0, |i| i + 1);
             let fallen = fx::ghosts(fx, view, seats, &self.art.pieces, cam)
                 .into_iter()
@@ -606,11 +612,11 @@ impl Pieces {
     fn request(&mut self, piece: Piece) {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
-        // The small marks (a bar, an alarm, a padlock, a tag) paint here at once: one that appears or changes never
+        // The small marks (a bar, an alarm, a padlock, a tag, a strength mark) paint here at once: one that appears or changes never
         // leaves a gap for a frame, and there is no earlier painting of it to stand in.
         let small = matches!(
             piece,
-            Piece::Bar(_) | Piece::Alarm(_) | Piece::Lock(_) | Piece::Tag(_)
+            Piece::Bar(_) | Piece::Alarm(_) | Piece::Lock(_) | Piece::Tag(_) | Piece::Strength(_)
         );
         if self.background && !small {
             crate::work::spawn_first(move || {

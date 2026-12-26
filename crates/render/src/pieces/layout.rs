@@ -19,7 +19,7 @@ use super::banners::{
     Spec, Star, WingLook,
 };
 use super::fx::PieceFx;
-use super::units::{self, Badge, Chip, PIP_HALF, PipLook, TAG_H, TagLook, UnitLook};
+use super::units::{self, Badge, Chip, PIP_HALF, PipLook, StrengthLook, TAG_H, TagLook, UnitLook};
 use super::wonders::{self, WonderLook};
 use crate::noise::js_round;
 use crate::terrain::towns::{CityArt, city_tier};
@@ -74,6 +74,8 @@ pub enum Piece {
     Lock(u32),
     /// A target tag (the phone's −N pill).
     Tag(TagLook),
+    /// A stronger/weaker comparison mark (`drawStrengthChip`), drawn after all unit roundels and miniatures.
+    Strength(StrengthLook),
 }
 
 /// A piece placed on screen: its anchor in CSS px from the viewport's top-left, and its opacity.
@@ -1342,6 +1344,7 @@ fn units_into(
 ) -> (Vec<UnitBox>, Vec<Placed>) {
     let mut drawn = Vec::new();
     let mut locks = Vec::new();
+    let mut strengths = Vec::new();
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let tw = if far { PIP_HALF } else { token_half(hex_px) };
@@ -1423,6 +1426,21 @@ fn units_into(
                 yours: m.yours,
                 neutral: m.neutral,
             });
+        if let Some(chip) = strength {
+            let (sx, sy) = if far {
+                (x + PIP_HALF + 6.0, y - PIP_HALF)
+            } else {
+                let w = js_round(tw * 2.0) / 2.0;
+                (x + w * 0.95 + 5.0, y - w * 0.85 - 5.0)
+            };
+            strengths.push(Placed {
+                piece: Piece::Strength(StrengthLook { chip, far }),
+                x: sx,
+                y: sy,
+                alpha: 1.0,
+                snap_css: false,
+            });
+        }
         if u.occupation_lock.is_some() {
             locks.push(Placed {
                 piece: Piece::Lock(js_round(tw * 2.0) as u32),
@@ -1461,7 +1479,7 @@ fn units_into(
                     0
                 },
                 hp,
-                strength,
+                has_strength: strength.is_some(),
             })
         } else {
             let mine = u.owner == view.me;
@@ -1512,7 +1530,6 @@ fn units_into(
                 },
                 fortified: u.fortify > 0,
                 badge,
-                strength,
                 stack: if stack.len() > 2 && badge_of[&u.pos] == i {
                     stack.len().min(255) as u8
                 } else {
@@ -1529,6 +1546,8 @@ fn units_into(
             snap_css: false,
         });
     }
+    // Draw stronger/weaker marks after all unit roundels and miniatures so an adjacent unit to the right never covers them.
+    out.extend(strengths);
     (drawn, locks)
 }
 

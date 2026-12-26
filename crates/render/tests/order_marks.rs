@@ -74,7 +74,25 @@ fn the_turns_marks_are_placed_on_the_units_and_banners() {
     let placed: Vec<Placed> = pieces.placed(&cam, w, h);
     let has = |f: &dyn Fn(&Piece) -> bool| placed.iter().any(|p| f(&p.piece));
     assert!(has(&|p| matches!(p, Piece::Unit(u)
-        if u.badge == Badge::Order(OrderMark::Ranged) && u.strength.is_some_and(|c| c.theirs == 26))));
+        if u.badge == Badge::Order(OrderMark::Ranged))));
+    assert!(has(&|p| matches!(p, Piece::Strength(s)
+        if !s.far && s.chip.theirs == 26 && s.chip.yours == 22)));
+    let last_unit = placed
+        .iter()
+        .rposition(|p| matches!(p.piece, Piece::Unit(_)))
+        .expect("units");
+    let first_strength = placed
+        .iter()
+        .position(|p| matches!(p.piece, Piece::Strength(_)))
+        .expect("strength mark");
+    let first_banner = placed
+        .iter()
+        .position(|p| matches!(p.piece, Piece::Banner(_)))
+        .expect("banners");
+    assert!(
+        first_strength > last_unit && first_strength < first_banner,
+        "strength marks sit after all units and under banners"
+    );
     assert!(has(&|p| matches!(p, Piece::Lock(_))));
     assert!(has(
         &|p| matches!(p, Piece::Banner(b) if b.siege && b.spec.name == view
@@ -118,7 +136,24 @@ fn the_turns_marks_are_placed_on_the_units_and_banners() {
     assert!(
         placed
             .iter()
-            .any(|p| matches!(&p.piece, Piece::Pip(u) if u.strength.is_some()))
+            .any(|p| matches!(&p.piece, Piece::Pip(u) if u.has_strength))
+    );
+    assert!(
+        placed
+            .iter()
+            .any(|p| matches!(&p.piece, Piece::Strength(s) if s.far && s.chip.theirs == 26))
+    );
+    let last_pip = placed
+        .iter()
+        .rposition(|p| matches!(p.piece, Piece::Pip(_)))
+        .expect("pips");
+    let first_far_strength = placed
+        .iter()
+        .position(|p| matches!(p.piece, Piece::Strength(s) if s.far))
+        .expect("far strength mark");
+    assert!(
+        first_far_strength > last_pip,
+        "far strength marks sit after all unit roundels"
     );
     assert_eq!(pieces.visible(&far, w, h).len(), placed.len());
 }

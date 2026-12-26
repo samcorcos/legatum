@@ -38,7 +38,7 @@ The branch or commit you are given (default: master). If it's a branch, focus on
    run, `headSha` is the branch that has the job; check the log line "Photographing <branch> at <sha>" in both `ios-engine`
    and `screens` instead. A new page with no `TourPage` line in `mobile/ios/screens/` (`Pages.swift`, or the branch's own
    file beside it), or a page the job reports FAILED, is a blocker. What the pictures do not show (the game
-   menu, content below the fold, motion, VoiceOver) you still check in the code, and say so in the report. Judge them by the
+   menu, content below the fold on pages with no scrolled picture, motion, VoiceOver) you still check in the code, and say so in the report. Judge them by the
    phone checks above and the native page kit rules in `legatum-ui`.
 
    If a screen or state is missing from the tour, add it to the tour spec; that is the one code change you may make.
