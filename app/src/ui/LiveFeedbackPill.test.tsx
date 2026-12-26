@@ -321,4 +321,37 @@ describe('LiveFeedbackPill', () => {
     expect(lastRec!.stopped).toBe(0);
     expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('starting');
   });
+
+  it('resets autoPausedRef on disable/cleanup so a re-enabled session is never spuriously resumed on visibilitychange (#3256)', () => {
+    try {
+      useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+      render(<LiveFeedbackPill />);
+      act(() => { lastRec!.onstart?.(); });
+
+      // Hide tab while listening -> sets autoPausedRef = true and pauses mic.
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('paused');
+
+      // Disable live feedback while hidden -> must reset autoPausedRef.
+      act(() => { useGame.setState({ liveFeedbackEnabled: false }); });
+      expect(screen.queryByTestId('live-feedback-pill')).toBeNull();
+
+      // Return to visible tab while disabled, then re-enable live feedback.
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => { useGame.setState({ liveFeedbackEnabled: true }); });
+      expect(lastRec).not.toBeNull();
+      const freshRec = lastRec;
+      act(() => { freshRec!.onstart?.(); });
+
+      // A fatal error in the new session + visibilitychange must NOT auto-resume from stale autoPausedRef.
+      act(() => { freshRec!.onerror?.({ error: 'not-allowed' }); });
+      expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('error');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(lastRec).toBe(freshRec);
+      expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('error');
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    }
+  });
 });

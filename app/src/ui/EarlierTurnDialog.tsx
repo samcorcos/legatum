@@ -6,6 +6,13 @@ import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
 import './EarlierTurnDialog.css';
 
+type EarlierTurnState =
+  | { phase: 'loading' }
+  | { phase: 'empty' }
+  | { phase: 'load-error'; problem: string }
+  | { phase: 'ready'; turns: AutosaveTurn[]; chosen: string; problem: string | null }
+  | { phase: 'opening'; turns: AutosaveTurn[]; chosen: string };
+
 /**
  * "Load an earlier turn" (local games only): the turns this browser kept for one game, newest first, below the turn
  * being left. Choosing one opens it at its start; the turns after it are discarded (store.ts rewindTo).
@@ -15,11 +22,14 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
   const orders = useGame(ordersGiven);
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
   const title = useId();
-  const [turns, setTurns] = useState<AutosaveTurn[] | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
+  const [state, setState] = useState<EarlierTurnState>({ phase: 'loading' });
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -29,42 +39,73 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
   }, []);
   useEffect(() => {
     let live = true;
-    void earlierTurns(campaign, current).then((earlier) => {
-      if (!live) return;
-      setTurns(earlier);
-      setChosen(earlier[0]?.id ?? null);
-    });
+    requestSeqRef.current += 1;
+    setState({ phase: 'loading' });
+    void (async () => {
+      try {
+        const earlier = await earlierTurns(campaign, current);
+        if (!live) return;
+        if (!earlier.length) {
+          setState({ phase: 'empty' });
+          return;
+        }
+        setState({ phase: 'ready', turns: earlier, chosen: earlier[0]!.id, problem: null });
+      } catch (err) {
+        if (!live) return;
+        const detail = err instanceof Error && err.message ? err.message : null;
+        setState({
+          phase: 'load-error',
+          problem: detail ? `Could not read saved turns: ${detail}` : 'Could not read saved turns.',
+        });
+      }
+    })();
     return () => { live = false; };
   }, [campaign, current]);
+  const opening = state.phase === 'opening';
+  const turns = state.phase === 'ready' || state.phase === 'opening' ? state.turns : null;
+  const chosen = state.phase === 'ready' || state.phase === 'opening' ? state.chosen : null;
   const pick = turns?.find((t) => t.id === chosen) ?? null;
+  const problem = state.phase === 'ready' || state.phase === 'load-error' ? state.problem : null;
   const goBack = async () => {
-    if (!pick) return;
-    setOpening(true);
-    setProblem(null);
-    const { ok, problem } = await openEarlierTurn(campaign, pick);
-    if (ok) { onClose(); return; }
-    setOpening(false);
-    setProblem(problem);
+    if (state.phase !== 'ready' || !pick) return;
+    const { turns: currentTurns, chosen: currentChosen } = state;
+    const seq = ++requestSeqRef.current;
+    setState({ phase: 'opening', turns: currentTurns, chosen: currentChosen });
+    try {
+      const result = await openEarlierTurn(campaign, pick);
+      if (!mountedRef.current || requestSeqRef.current !== seq) return;
+      if (result.ok) { onClose(); return; }
+      setState({ phase: 'ready', turns: currentTurns, chosen: currentChosen, problem: result.problem });
+    } catch (err) {
+      if (!mountedRef.current || requestSeqRef.current !== seq) return;
+      const detail = err instanceof Error && err.message ? err.message : null;
+      setState({
+        phase: 'ready',
+        turns: currentTurns,
+        chosen: currentChosen,
+        problem: detail ? `Could not open that saved turn: ${detail}` : 'Could not open that saved turn.',
+      });
+    }
   };
-  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-game-overlay="" aria-labelledby={title}
+  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-phase={state.phase} data-game-overlay="" aria-labelledby={title}
     onCancel={(e) => { e.preventDefault(); if (!opening) onClose(); }}
     // A second Escape closes the window without asking (Chrome): show it again while the turn opens.
     onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.style.animation = 'none'; e.currentTarget.showModal(); if (!opening) onClose(); } }}>
     <h2 id={title}>Load an earlier turn</h2>
-    {turns === null ? <p>Looking for saved turns…</p>
-      : !turns.length ? <p>{NO_EARLIER_TURN}</p>
-      : <>
+    {state.phase === 'loading' ? <p>Looking for saved turns…</p>
+      : state.phase === 'empty' ? <p>{NO_EARLIER_TURN}</p>
+      : turns ? <>
         <p>{leaving}</p>
         <div className="earlier-turn-list" role="radiogroup" aria-label="Saved turns">
           {turns.map((t) => (
             <label key={t.id} className={`earlier-turn-row ${t.id === chosen ? 'chosen' : ''}`}>
-              <input type="radio" name="earlier-turn" checked={t.id === chosen} disabled={opening} onChange={() => setChosen(t.id)} />
+              <input type="radio" name="earlier-turn" checked={t.id === chosen} disabled={opening} onChange={() => setState((s) => (s.phase === 'ready' ? { ...s, chosen: t.id, problem: null } : s))} />
               <span className="earlier-turn-name">Turn {t.turn}</span>
               <span className="earlier-turn-when">{calendarLabel(t.turn)}</span>
             </label>
           ))}
         </div>
-      </>}
+      </> : null}
     {pick && <p className="earlier-turn-forecast">{earlierTurnForecast(pick.turn, current, orders)}</p>}
     {problem && <p className="earlier-turn-problem" role="alert">{problem}</p>}
     <div className="end-turn-actions">

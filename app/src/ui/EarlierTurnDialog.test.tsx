@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
+import * as earlierTurnsMod from '../earlierTurns';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 
 let host: HTMLDivElement;
@@ -62,4 +63,41 @@ it('says so when no earlier turn is kept, with Cancel as the only action', async
   await act(async () => root.render(<EarlierTurnDialog campaign="none" current={3} onClose={() => {}} />));
   await vi.waitFor(() => expect(host.textContent).toContain('No earlier turn is saved yet.'));
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel']);
+});
+
+it('catches rejections from openEarlierTurn/rewindTo without locking the modal (#3256)', async () => {
+  await writeAutosave({ campaign: 'g', turn: 2, savedAt: new Date(Date.UTC(2026, 10, 22, 10, 2)).toISOString(), label: 'Ann', text: save(2) });
+  const rewindTo = vi.fn(async () => { throw new Error('disk failure'); });
+  useGame.setState({ rewindTo });
+  const onClose = vi.fn();
+  await act(async () => root.render(<EarlierTurnDialog campaign="g" current={5} onClose={onClose} />));
+  await vi.waitFor(() => expect(host.querySelectorAll('.earlier-turn-row')).toHaveLength(1));
+
+  const primary = () => host.querySelector<HTMLButtonElement>('.btn.primary')!;
+  const cancelBtn = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancel')!;
+  await act(async () => primary().click());
+
+  await vi.waitFor(() => expect(host.querySelector('.earlier-turn-problem')?.textContent).toContain('disk failure'));
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('ready');
+  expect(primary().disabled).toBe(false);
+  expect(cancelBtn().disabled).toBe(false);
+  expect(onClose).not.toHaveBeenCalled();
+
+  // Cancel works after recovering from the rejection.
+  await act(async () => cancelBtn().click());
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('surfaces load errors when reading earlier turns rejects and leaves Cancel unlocked (#3256)', async () => {
+  const spy = vi.spyOn(earlierTurnsMod, 'earlierTurns').mockRejectedValueOnce(new Error('IDB unavailable'));
+  const onClose = vi.fn();
+  await act(async () => root.render(<EarlierTurnDialog campaign="g" current={5} onClose={onClose} />));
+  await vi.waitFor(() => expect(host.querySelector('.earlier-turn-problem')?.textContent).toContain('Could not read saved turns'));
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('load-error');
+  const cancelBtn = host.querySelector<HTMLButtonElement>('button')!;
+  expect(cancelBtn.textContent).toBe('Cancel');
+  expect(cancelBtn.disabled).toBe(false);
+  await act(async () => cancelBtn.click());
+  expect(onClose).toHaveBeenCalledOnce();
+  spy.mockRestore();
 });

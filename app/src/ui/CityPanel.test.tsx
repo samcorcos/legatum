@@ -1741,3 +1741,57 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 });
 
+it('scopes razeConfirm and placementReturnScroll by city.id so switching cities never leaks them (#3256)', async () => {
+  const { city, view } = await renderCity('Switzerland', 400, 3);
+  const cityA: CityView = {
+    ...structuredClone(city),
+    id: 101,
+    name: 'Alpha',
+    original_capital: false,
+    detail: { ...structuredClone(city.detail!), captured: true, raze_blocker: undefined },
+  };
+  const cityB: CityView = {
+    ...structuredClone(city),
+    id: 202,
+    name: 'Beta',
+    original_capital: false,
+    detail: { ...structuredClone(city.detail!), captured: true, raze_blocker: undefined },
+  };
+  const view2: PlayerView = { ...view, cities: [cityA, cityB] };
+  useGame.setState({ views: [view2], orders: [[]], errors: [[]] });
+
+  // Open Confirm Raze on City A.
+  act(() => root.render(<CityPanel city={cityA} view={view2} />));
+  const razeBtnA = container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!;
+  act(() => razeBtnA.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')?.textContent).toContain('Raze Alpha?');
+
+  // Switching directly to City B must NOT open City B into Confirm Raze.
+  act(() => root.render(<CityPanel city={cityB} view={view2} />));
+  expect(container.querySelector('[data-testid="raze-confirm"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-raze"] button')?.textContent).toBe('Raze city');
+
+  // Switching back to City A must also stay closed (not resurrect stale confirm).
+  act(() => root.render(<CityPanel city={cityA} view={view2} />));
+  expect(container.querySelector('[data-testid="raze-confirm"]')).toBeNull();
+
+  // placementReturnScroll: enter placement mode from a scrolled City A, then switch to City B and clear place.
+  const panelA = container.querySelector<HTMLDivElement>('.city-panel')!;
+  panelA.scrollTop = 240;
+  const buyTileBtn = container.querySelector<HTMLButtonElement>('[data-testid="buy-tile-btn"]')
+    ?? [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Buy a tile'));
+  if (buyTileBtn) {
+    act(() => buyTileBtn.click());
+    expect(useGame.getState().place?.city).toBe(cityA.id);
+
+    // Switch to City B while clearing place: City B's scrollTop must NOT be overwritten with City A's 240.
+    act(() => {
+      useGame.setState({ place: null });
+      root.render(<CityPanel city={cityB} view={view2} />);
+    });
+    const panelB = container.querySelector<HTMLDivElement>('.city-panel')!;
+    expect(panelB.scrollTop).not.toBe(240);
+  }
+});
+
+

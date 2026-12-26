@@ -8,6 +8,13 @@ import { isTimelapseRecordingSupported, startTimelapseRecording, type TimelapseR
 import { Tip } from './Tip';
 import './observerBar.css';
 
+type RecordingState =
+  | { phase: 'idle' }
+  | { phase: 'recording' }
+  | { phase: 'finalizing' }
+  | { phase: 'done'; filename: string }
+  | { phase: 'error'; message: string };
+
 export function ObserverBar() {
   const observer = useGame((s) => s.observer);
   const spectator = useGame((s) => s.spectator);
@@ -23,16 +30,21 @@ export function ObserverBar() {
   const setSpectatorPerspective = useGame((s) => s.setSpectatorPerspective);
 
   const recorderRef = useRef<TimelapseRecorderHandle | null>(null);
-  const stoppingRef = useRef(false);
-  const [recording, setRecording] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const recSeqRef = useRef(0);
+  const recPhaseRef = useRef<RecordingState['phase']>('idle');
+  const [recState, setRecState] = useState<RecordingState>({ phase: 'idle' });
   const canRecord = useMemo(() => isTimelapseRecordingSupported(), []);
 
+  const setRec = (next: RecordingState) => {
+    recPhaseRef.current = next.phase;
+    setRecState(next);
+  };
+
   const requestStopRecording = (endTurn?: number) => {
-    if (!recorderRef.current || stoppingRef.current) return;
-    stoppingRef.current = true;
-    setStopping(true);
-    recorderRef.current.stop(endTurn);
+    const handle = recorderRef.current;
+    if (!handle || recPhaseRef.current !== 'recording') return;
+    setRec({ phase: 'finalizing' });
+    handle.stop(endTurn);
   };
 
   // Stop recording cleanly if observer mode closes or component unmounts.
@@ -43,20 +55,23 @@ export function ObserverBar() {
   }, [observer.active, view?.turn]);
 
   useEffect(() => () => {
-    if (recorderRef.current) {
-      recorderRef.current.stop();
+    const handle = recorderRef.current;
+    if (handle) {
+      recSeqRef.current += 1;
+      recorderRef.current = null;
+      handle.stop();
     }
   }, []);
 
   // When a recorded match finishes, hold the final borders briefly then save the video.
   useEffect(() => {
-    if (!recording || !view?.finished) return;
+    if (recState.phase !== 'recording' || !view?.finished) return;
     const endTurn = view.turn;
     const t = setTimeout(() => {
       requestStopRecording(endTurn);
     }, 1200);
     return () => clearTimeout(t);
-  }, [recording, view?.finished, view?.turn]);
+  }, [recState.phase, view?.finished, view?.turn]);
 
   if (!view) return null;
 
@@ -102,40 +117,57 @@ export function ObserverBar() {
     setPerspective(next);
   };
 
+  const isRecording = recState.phase === 'recording';
+  const isFinalizing = recState.phase === 'finalizing';
+  const recActive = isRecording || isFinalizing;
+
   const toggleRecording = () => {
-    if (stoppingRef.current) return;
-    if (recorderRef.current) {
+    if (recPhaseRef.current === 'finalizing') return;
+    if (recPhaseRef.current === 'recording' && recorderRef.current) {
       requestStopRecording(view.turn);
       return;
     }
     const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]');
     if (!canvas) {
-      set({ error: 'Map canvas is not ready to record.' });
+      const message = 'Map canvas is not ready to record.';
+      setRec({ phase: 'error', message });
+      set({ error: message });
       return;
     }
+    const seq = ++recSeqRef.current;
+    let settled = false;
     try {
-      let handle: TimelapseRecorderHandle | null = null;
-      handle = startTimelapseRecording(canvas, view.turn, {
-        onStop: () => {
-          if (recorderRef.current !== handle) return;
+      const handle = startTimelapseRecording(canvas, view.turn, {
+        onStop: (filename) => {
+          if (recSeqRef.current !== seq) return;
+          settled = true;
           recorderRef.current = null;
-          stoppingRef.current = false;
-          setRecording(false);
-          setStopping(false);
+          setRec({ phase: 'done', filename });
+        },
+        onCancel: () => {
+          if (recSeqRef.current !== seq) return;
+          settled = true;
+          recorderRef.current = null;
+          setRec({ phase: 'idle' });
         },
         onError: (msg) => {
-          if (recorderRef.current !== handle) return;
+          if (recSeqRef.current !== seq) return;
+          settled = true;
           recorderRef.current = null;
-          stoppingRef.current = false;
-          setRecording(false);
-          setStopping(false);
+          setRec({ phase: 'error', message: msg });
           set({ error: msg });
         },
       });
-      recorderRef.current = handle;
-      setRecording(true);
+      if (!settled && recSeqRef.current === seq) {
+        recorderRef.current = handle;
+        setRec({ phase: 'recording' });
+      }
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : 'Could not start timelapse recording.' });
+      if (recSeqRef.current !== seq) return;
+      recorderRef.current = null;
+      const message = e instanceof Error ? e.message : 'Could not start timelapse recording.';
+      setRec({ phase: 'error', message });
+      set({ error: message });
     }
   };
 
@@ -290,18 +322,19 @@ export function ObserverBar() {
         </Tip>
 
         {canRecord && (
-          <Tip hoverOnly placement="top" content={recording ? 'Stop recording and save video' : 'Record a map video'}>
+          <Tip hoverOnly placement="top" content={recActive ? 'Stop recording and save video' : 'Record a map video'}>
             <button
               type="button"
-              className={`btn quiet obs-btn obs-rec${recording ? ' recording' : ''}`}
+              className={`btn quiet obs-btn obs-rec${recActive ? ' recording' : ''}`}
               onClick={toggleRecording}
-              disabled={stopping}
-              aria-label={recording ? 'Stop recording' : 'Record map video'}
-              aria-pressed={recording}
+              disabled={isFinalizing}
+              aria-label={recActive ? 'Stop recording' : 'Record map video'}
+              aria-pressed={recActive}
               data-testid="obs-record"
+              data-rec-phase={recState.phase}
             >
               <span className="obs-rec-dot" aria-hidden="true" />
-              {recording ? 'Stop' : 'Rec'}
+              {recActive ? 'Stop' : 'Rec'}
             </button>
           </Tip>
         )}
