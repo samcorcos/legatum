@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 legatum-core.workspace = true
-legatum-wasm = { path = "../wasm" }
+legatum-wasm = { path = "../wasm", default-features = false }
 legatum-archive = { path = "../archive" }
 serde.workspace = true
 serde_json.workspace = true

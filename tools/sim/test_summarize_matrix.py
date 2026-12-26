@@ -200,6 +200,26 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertIn("| Rome | 2 | 0/2 (0.0%) | 1/2 (50.0%) | +50.0 pp |", md)
         self.assertIn("| Egypt | 1 | 1/1 (100.0%) | 0/1 (0.0%) | -100.0 pp |", md)
 
+    def test_parallel_load_prefix_matches_sequential_and_drops_unused_telemetry(self) -> None:
+        factions = ["Mongols", "Rome"]
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            g0 = make_game(101, 0, factions, 0, [5], index=0)
+            g0["telemetry"] = {"large_blob": "x" * 1024}
+            g0["players"][0]["plan_events"] = [{"turn": 1}]
+            g1 = make_game(102, 1, factions, 1, [7], index=1)
+            g1["telemetry"] = {"large_blob": "y" * 1024}
+            (d / "base_00.json").write_text(json.dumps({"games": [g0]}))
+            (d / "base_01.json").write_text(json.dumps({"games": [g1]}))
+
+            seq = load_prefix(tmp, "base", expected_shards=2, workers=1)
+            par = load_prefix(tmp, "base", expected_shards=2, workers=2)
+            self.assertEqual(seq, par)
+            self.assertNotIn("telemetry", par[101])
+            self.assertNotIn("plan_events", par[101]["players"][0])
+            self.assertEqual(par[101]["players"][0]["search_events"], [1])
+            self.assertNotIn("search_events", par[101]["players"][1])
+
 
 if __name__ == "__main__":
     unittest.main()
