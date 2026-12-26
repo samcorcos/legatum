@@ -48,14 +48,17 @@ export function frameText(frame: Frame): string {
  * `relaySocket.ts` puts back together; a shorter text passes through unchanged.
  */
 export function chunkText(text: string, id: number, limit = CHUNK_BYTES): string[] {
+  if (!Number.isSafeInteger(id) || id < 0) throw new RangeError('chunk id must be a non-negative safe integer');
+  if (!Number.isFinite(limit) || limit < 4) throw new RangeError('chunk limit must be at least 4 bytes');
+  const maxBytes = Math.floor(limit);
   const bytes = enc.encode(text);
-  if (bytes.length <= limit) return [text];
+  if (bytes.length <= maxBytes) return [text];
   const pieces: string[] = [];
   let start = 0;
   while (start < bytes.length) {
-    let end = Math.min(start + limit, bytes.length);
+    let end = Math.min(start + maxBytes, bytes.length);
     // Never end inside a UTF-8 sequence: continuation bytes are 10xxxxxx.
-    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+    while (end > start && end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
     pieces.push(dec.decode(bytes.subarray(start, end)));
     start = end;
   }

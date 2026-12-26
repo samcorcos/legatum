@@ -13,4 +13,12 @@ describe('join code text', () => {
     expect(joinCodeProblem('abcd')).toBeNull();
     expect(joinCodeProblem('abc')).toMatch(/at least 4/);
   });
+
+  it('rejects codes over the max length or containing non-alphanumeric characters', () => {
+    expect(joinCodeProblem('a'.repeat(JOIN_CODE_MAX))).toBeNull();
+    expect(joinCodeProblem('a'.repeat(JOIN_CODE_MAX + 1))).toMatch(/at most 12/);
+    for (const bad of ['!!!!', 'wolf 42', 'abc\0def', 'éüöäß', 'ab-cd']) {
+      expect(joinCodeProblem(bad), bad).toMatch(/letters and digits/i);
+    }
+  });
 });

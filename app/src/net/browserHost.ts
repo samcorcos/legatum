@@ -201,7 +201,17 @@ export function refusalFor(status: number, error: string | undefined, retryAfter
 
 /** https://relay -> wss://relay; http -> ws (tests). */
 export function wsBase(relay: string): string {
-  return relay.replace(/\/+$/, '').replace(/^http/i, 'ws');
+  return relay.replace(/\/+$/, '').replace(/^http(s?):\/\//i, (_, s: string) => (s ? 'wss://' : 'ws://'));
+}
+
+const enc = new TextEncoder();
+
+function detachSocket(ws: TunnelSocket | null) {
+  if (!ws) return;
+  ws.onopen = null;
+  ws.onmessage = null;
+  ws.onclose = null;
+  ws.onerror = null;
 }
 
 export class BrowserHost {
@@ -247,9 +257,16 @@ export class BrowserHost {
   /** Announces the room (unless reconnecting to one) and opens the tunnel. Rejects only if the announcement fails. */
   async start(): Promise<RoomKey> {
     if (this.stopped) throw new Error('Host has stopped');
+    if (this._phase.kind !== 'idle') throw new Error('Host has already started');
     if (!this.key) {
       this._phase = { kind: 'announcing' };
-      const key = await this.announce();
+      let key: RoomKey;
+      try {
+        key = await this.announce();
+      } catch (e) {
+        if (this._phase.kind === 'announcing') this._phase = { kind: 'idle' };
+        throw e;
+      }
       this.key = key;
       // Guard against stop() racing announce(): never leak tickTimer or open a tunnel once stopped.
       if (this.stopped) return key;
@@ -261,6 +278,7 @@ export class BrowserHost {
 
   /** The live game's save right now, for the host's "Save to file"; null when there is no game. */
   saveGame(): string | null {
+    if (this.stopped) return null;
     try {
       return this.engine.save_game() || null;
     } catch {
@@ -291,6 +309,7 @@ export class BrowserHost {
       this.tickTimer = null;
     }
     const ws = prev.kind === 'open' || prev.kind === 'connecting' ? prev.ws : null;
+    detachSocket(ws);
     if (ws && ws.readyState === OPEN) {
       try {
         ws.send(encodeFrame(0, KIND_BYE));
@@ -307,14 +326,19 @@ export class BrowserHost {
     this.locals.clear();
     this.guests.clear();
     this.guestOf.clear();
-    this.options.onTunnel?.('closed', this.key ?? { room: '', host_key: '' });
-    this.engine.free?.();
+    this.chunkIds.clear();
+    try {
+      this.options.onTunnel?.('closed', this.key ?? { room: '', host_key: '' });
+    } finally {
+      this.engine.free?.();
+    }
   }
 
   // ---- The host's own UI ----
 
   /** The current status, as `/api/status` would give it to the host. */
   status(): ServerStatus {
+    if (this.stopped) throw new Error('Host has stopped');
     return JSON.parse(this.engine.status(true)) as ServerStatus;
   }
 
@@ -325,9 +349,14 @@ export class BrowserHost {
 
   /** The host's admin routes (`/api/status`, `/api/game`, `/api/staging`, `/api/staging/start`), for RemoteClient and staging.ts. */
   readonly fetch: FetchLike = async (input, init) => {
-    const path = new URL(input, 'http://host').pathname.replace(/^.*(?=\/api\/)/, '');
-    const method = (init?.method ?? 'GET').toUpperCase();
     const reply = (status: number, body: unknown) => ({ ok: status < 300, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+    let path: string;
+    try {
+      path = new URL(input, 'http://host').pathname.replace(/^.*(?=\/api\/)/, '');
+    } catch {
+      return reply(400, { type: 'error', message: 'Invalid request URL' });
+    }
+    const method = (init?.method ?? 'GET').toUpperCase();
     if (this.stopped) return reply(503, { type: 'error', message: 'The game has closed.' });
     const run = (f: () => void) => {
       try {
@@ -337,6 +366,7 @@ export class BrowserHost {
         return reply(400, { type: 'error', message: e instanceof Error ? e.message : String(e) });
       }
       this.pump();
+      if (this.stopped) return reply(503, { type: 'error', message: 'The game has closed.' });
       return reply(200, this.engine.status(true));
     };
     if (path === '/api/status' && method === 'GET') return reply(200, this.engine.status(true));
@@ -351,6 +381,7 @@ export class BrowserHost {
         const e = JSON.parse(refused) as { code: string | null; message: string };
         return reply(e.code ? 409 : 400, { type: 'error', ...(e.code ? { code: e.code } : {}), message: e.message });
       }
+      if (this.stopped) return reply(503, { type: 'error', message: 'The game has closed.' });
       return reply(200, this.engine.status(true));
     }
     return reply(404, { type: 'error', message: 'Not found' });
@@ -390,6 +421,7 @@ export class BrowserHost {
     if (this.stopped) return;
     const out = JSON.parse(this.engine.drain(this.now())) as Outgoing[];
     for (const { conn, texts, close } of out) {
+      if (this.stopped) return;
       const local = this.locals.get(conn);
       if (local) {
         if (close) this.locals.delete(conn);
@@ -399,7 +431,7 @@ export class BrowserHost {
       const guest = this.guestOf.get(conn);
       if (guest === undefined) continue;
       for (const text of texts) {
-        if (new TextEncoder().encode(text).length > CHUNK_BYTES) {
+        if (enc.encode(text).length > CHUNK_BYTES) {
           const id = (this.chunkIds.get(guest) ?? 0) + 1;
           this.chunkIds.set(guest, id);
           for (const piece of chunkText(text, id)) this.sendFrame(guest, KIND_DATA, piece);
@@ -410,6 +442,7 @@ export class BrowserHost {
         this.forgetGuest(guest);
       }
     }
+    if (this.stopped) return;
     const save = this.engine.take_save();
     if (save !== undefined && save !== null) {
       this.options.onSave?.(save);
@@ -463,12 +496,24 @@ export class BrowserHost {
       throw new RelayRefusal('offline', `Cannot reach the relay: ${String(e)}`);
     }
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw refusalFor(res.status, body.error, res.headers?.get('retry-after') ?? null);
+      const raw = await res.json().catch(() => null);
+      const err = raw && typeof raw === 'object' && !Array.isArray(raw) && typeof (raw as { error?: unknown }).error === 'string'
+        ? (raw as { error: string }).error
+        : undefined;
+      throw refusalFor(res.status, err, res.headers?.get('retry-after') ?? null);
     }
-    const key = (await res.json()) as RoomKey;
-    if (typeof key?.room !== 'string' || typeof key.host_key !== 'string') throw new Error('Unexpected relay response');
-    return key;
+    let raw: unknown;
+    try {
+      raw = await res.json();
+    } catch {
+      throw new Error('Unexpected relay response');
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Unexpected relay response');
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.room !== 'string' || !rec.room.trim() || typeof rec.host_key !== 'string' || !rec.host_key.trim()) {
+      throw new Error('Unexpected relay response');
+    }
+    return { room: rec.room, host_key: rec.host_key };
   }
 
   private connect(reconnecting: boolean, backoff: number) {
@@ -498,7 +543,13 @@ export class BrowserHost {
       if (this._phase.kind !== 'connecting' || this._phase.ws !== ws) return;
       this.pushed = { status: '', summary: '' };
       const pingTimer = this.timers.every(() => {
-        if (this._phase.kind === 'open' && this._phase.ws === ws && ws.readyState === OPEN) ws.send(encodeFrame(0, KIND_PING));
+        if (this._phase.kind === 'open' && this._phase.ws === ws && ws.readyState === OPEN) {
+          try {
+            ws.send(encodeFrame(0, KIND_PING));
+          } catch {
+            // onclose will follow if the socket broke
+          }
+        }
       }, PING_MS);
       this._phase = { kind: 'open', ws, pingTimer };
       this.push(true);
@@ -515,6 +566,7 @@ export class BrowserHost {
     };
     ws.onclose = () => {
       if (this.activeWs() !== ws) return;
+      detachSocket(ws);
       const prev = this._phase;
       const neverOpened = prev.kind === 'connecting';
       const nextBackoff = prev.kind === 'connecting' ? prev.backoff : MIN_BACKOFF_MS;
@@ -594,7 +646,13 @@ export class BrowserHost {
           this.dropGuest(conn);
           return;
         }
-        this.engine.receive(id, frameText(frame), now);
+        try {
+          this.engine.receive(id, frameText(frame), now);
+        } catch {
+          this.sendFrame(conn, KIND_CLOSE);
+          this.dropGuest(conn);
+          return;
+        }
         this.pump();
         return;
       }
@@ -624,7 +682,13 @@ export class BrowserHost {
 
   private sendFrame(conn: number, kind: number, payload: string | Uint8Array = '') {
     const ws = this.activeWs();
-    if (ws && ws.readyState === OPEN) ws.send(encodeFrame(conn, kind, payload));
+    if (ws && ws.readyState === OPEN) {
+      try {
+        ws.send(encodeFrame(conn, kind, payload));
+      } catch {
+        // onclose will follow if the socket broke
+      }
+    }
   }
 }
 
@@ -645,7 +709,9 @@ export class LoopbackSocket implements SocketLike {
   constructor(private readonly host: BrowserHost) {
     queueMicrotask(() => {
       if (this.closed || this.readyState !== 0) return;
-      this.conn = host.openLocal(this);
+      const conn = host.openLocal(this);
+      if (this.closed || this.readyState !== 0) return;
+      this.conn = conn;
       if (this.conn === null) {
         this.closed = true;
         this.readyState = 3;
@@ -680,13 +746,16 @@ export class LoopbackSocket implements SocketLike {
       this.conn = null;
     }
     queueMicrotask(() => {
-      for (const data of texts) {
-        if (this.closed) return;
-        this.onmessage?.({ data });
-      }
-      if (close && !this.closed) {
-        this.closed = true;
-        this.emitCloseNow(1000);
+      try {
+        for (const data of texts) {
+          if (this.closed) return;
+          this.onmessage?.({ data });
+        }
+      } finally {
+        if (close && !this.closed) {
+          this.closed = true;
+          this.emitCloseNow(1000);
+        }
       }
     });
   }

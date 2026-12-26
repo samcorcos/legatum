@@ -23,29 +23,83 @@ const CSP = [
   "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
 
+function dirPrefix(base) {
+  return base.endsWith(path.sep) ? base : base + path.sep;
+}
+
 /** The file a request path names inside root, or null when it would leave root. */
 function resolveFile(root, pathname) {
+  if (typeof pathname !== 'string') return null;
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return null; }
-  if (rel.includes('\0')) return null;
+  if (rel.includes('\0') || rel.includes('\\')) return null;
   if (rel.endsWith('/')) rel += 'index.html';
   const base = path.resolve(root);
   const file = path.resolve(base, `.${path.posix.normalize(`/${rel}`)}`);
-  return file === base || file.startsWith(base + path.sep) ? file : null;
+  return file === base || file.startsWith(dirPrefix(base)) ? file : null;
 }
 
 /** The byte range a Range header asks for in a file of `size` bytes: [start, end] inclusive, null for the whole file,
  * or 'unsatisfiable'. One range only, as media elements ask. */
 function parseRange(header, size) {
-  if (!header) return null;
+  if (typeof header !== 'string' || !header) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!m || (m[1] === '' && m[2] === '')) return null;
+  if (!Number.isSafeInteger(size) || size <= 0) return 'unsatisfiable';
   let start;
   let end;
-  if (m[1] === '') { start = Math.max(0, size - Number(m[2])); end = size - 1; }
-  else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  if (m[1] === '') {
+    const suffix = Number(m[2]);
+    if (suffix === 0) return 'unsatisfiable';
+    start = Number.isSafeInteger(suffix) ? Math.max(0, size - suffix) : 0;
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    if (!Number.isSafeInteger(start) || start >= size) return 'unsatisfiable';
+    if (m[2] === '') end = size - 1;
+    else {
+      const parsedEnd = Number(m[2]);
+      end = Number.isSafeInteger(parsedEnd) ? Math.min(parsedEnd, size - 1) : size - 1;
+    }
+  }
   if (start > end || start >= size) return 'unsatisfiable';
   return [start, end];
+}
+
+/** Canonical https URL with no embedded credentials, safe to pass to shell.openExternal, else null. */
+function safeExternalUrl(url) {
+  if (typeof url !== 'string') return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/** True when `url` is a clean URL on the app's own scheme and host (no credentials). */
+function isAppUrl(url, origin) {
+  if (typeof url !== 'string' || typeof origin !== 'string') return false;
+  try {
+    const parsed = new URL(url);
+    const expected = new URL(origin);
+    return (
+      parsed.protocol === expected.protocol &&
+      parsed.host === expected.host &&
+      !parsed.username &&
+      !parsed.password &&
+      (parsed.pathname === '' || parsed.pathname.startsWith('/'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** True when a permission check/request comes from the app's own origin. */
+function isAllowedPermissionOrigin(requestingOrigin, webContentsUrl, origin) {
+  const candidate = typeof requestingOrigin === 'string' && requestingOrigin.trim() ? requestingOrigin.trim() : webContentsUrl;
+  return isAppUrl(candidate, origin);
 }
 
 function notFound() {
@@ -54,13 +108,25 @@ function notFound() {
 
 /** The answer to a GET or HEAD for `pathname`, from the build at `root`. */
 async function serve(root, pathname, { method = 'GET', range } = {}) {
+  const upper = typeof method === 'string' ? method.toUpperCase() : '';
+  if (upper !== 'GET' && upper !== 'HEAD') {
+    return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  }
   const file = resolveFile(root, pathname);
   if (!file) return notFound();
+  let realBase;
+  let realFile;
+  try {
+    [realBase, realFile] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(file)]);
+  } catch {
+    return notFound();
+  }
+  if (!realFile.startsWith(dirPrefix(realBase))) return notFound();
   let stat;
-  try { stat = await fs.promises.stat(file); } catch { return notFound(); }
+  try { stat = await fs.promises.stat(realFile); } catch { return notFound(); }
   if (!stat.isFile()) return notFound();
   const headers = {
-    'Content-Type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'Content-Type': TYPES[path.extname(realFile).toLowerCase()] ?? 'application/octet-stream',
     'Accept-Ranges': 'bytes',
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-cache',
@@ -71,8 +137,8 @@ async function serve(root, pathname, { method = 'GET', range } = {}) {
   const [start, end] = wanted ?? [0, stat.size - 1];
   const length = stat.size === 0 ? 0 : end - start + 1;
   const out = { ...headers, 'Content-Length': String(length), ...(wanted ? { 'Content-Range': `bytes ${start}-${end}/${stat.size}` } : {}) };
-  const body = method === 'HEAD' || length === 0 ? null : Readable.toWeb(fs.createReadStream(file, { start, end }));
+  const body = upper === 'HEAD' || length === 0 ? null : Readable.toWeb(fs.createReadStream(realFile, { start, end }));
   return new Response(body, { status: wanted ? 206 : 200, headers: out });
 }
 
-module.exports = { serve, resolveFile, parseRange, CSP, TYPES };
+module.exports = { serve, resolveFile, parseRange, safeExternalUrl, isAppUrl, isAllowedPermissionOrigin, CSP, TYPES };

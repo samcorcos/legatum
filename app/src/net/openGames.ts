@@ -1,6 +1,6 @@
 // The games other players are hosting (GET <relay>/lobby), refreshed while a list is on screen, and joining one.
 // Shared by the desktop list (ui/OpenGamesList.tsx) and the phone's Multiplayer page (mobile/pregame/). No JSX.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { LOBBY_POLL_MS, fetchLobby, roomBase, versionProblem, type RoomInfo } from '../platform/relayLobby';
 import { buildForRoom, buildUrl, navigate } from '../platform/versions';
@@ -36,15 +36,28 @@ export function useOpenGames() {
   const [joinError, setJoinError] = useState<{ room: string; text: string } | null>(null);
   const relay = online?.relay ?? null;
   const builds = useSiteBuilds();
+  const mountedRef = useRef(true);
+  const joiningRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!relay) return;
     let live = true;
-    const refresh = () =>
-      fetchLobby(relay).then(
-        (rooms) => live && setLoad({ kind: 'ready', rooms }),
-        () => live && setLoad({ kind: 'failed' }),
+    let reqId = 0;
+    setLoad({ kind: 'loading' });
+    const refresh = () => {
+      const id = ++reqId;
+      return fetchLobby(relay).then(
+        (rooms) => live && id === reqId && setLoad({ kind: 'ready', rooms }),
+        () => live && id === reqId && setLoad({ kind: 'failed' }),
       );
+    };
     void refresh();
     const timer = setInterval(refresh, LOBBY_POLL_MS);
     return () => {
@@ -69,14 +82,21 @@ export function useOpenGames() {
 
   const join = useCallback(
     async (room: RoomInfo) => {
-      if (!relay || joining) return;
+      if (!relay || joiningRef.current) return;
       // A game on another version the site still serves is joined there.
       const other = online && versionProblem(room, online) ? buildForRoom(builds, room) : null;
       if (other) { navigate(buildUrl(other.id, { join: room.room })); return; }
+      joiningRef.current = room.room;
       setJoining(room.room);
       setJoinError(null);
-      const problem = await joinOnline(relay, room.room, room.locked);
-      setJoining(null);
+      let problem: string | null;
+      try {
+        problem = await joinOnline(relay, room.room, room.locked);
+      } finally {
+        joiningRef.current = null;
+        if (mountedRef.current) setJoining(null);
+      }
+      if (!mountedRef.current) return;
       if (problem) {
         setJoinError({ room: room.room, text: problem });
         return;
@@ -89,7 +109,7 @@ export function useOpenGames() {
         g.joinSeat(kept.seat, kept.name);
       }
     },
-    [relay, joining, joinOnline, online, builds],
+    [relay, joinOnline, online, builds],
   );
 
   return { online, relay, load, rowFor, join, joining };

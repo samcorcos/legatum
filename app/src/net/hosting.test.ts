@@ -44,7 +44,8 @@ vi.mock('../wasmClient', () => ({
   }),
 }));
 
-vi.mock('../platform/archive', () => ({ recordGameHistory: vi.fn(async () => {}) }));
+const recordGameHistoryMock = vi.fn<() => Promise<void>>(async () => {});
+vi.mock('../platform/archive', () => ({ recordGameHistory: (...args: unknown[]) => recordGameHistoryMock(...(args as [])) }));
 vi.mock('../platform/gameUpload', () => ({ uploadsGames: () => false }));
 
 import { hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
@@ -355,5 +356,108 @@ describe('hosting lifecycle', () => {
     expect(hostingRecord()?.room.room).toBe('room-winner');
     expect(hostingHere()).toBe(true);
     expect((await fetchStatus())?.is_local).toBe(true);
+  });
+
+  it('rejects corrupted, partial, or polluted sessionStorage records in hostingRecord() and hostedJoinCode()', () => {
+    const corruptEntries = [
+      'not-json',
+      'null',
+      '[]',
+      JSON.stringify({ relay: 'https://relay.test', room: { room: 'r1', host_key: 'k1' } }), // missing announce
+      JSON.stringify({ relay: 'https://relay.test', announce: null, room: { room: 'r1', host_key: 'k1' } }),
+      JSON.stringify({ relay: 'https://relay.test', announce: { name: '', build: 'b', rules_version: '1', protocol: 1 }, room: { room: 'r1', host_key: 'k1' } }),
+      JSON.stringify({ relay: '', announce, room: { room: 'r1', host_key: 'k1' } }),
+      JSON.stringify({ relay: 'https://relay.test', announce, room: { room: '', host_key: 'k1' } }),
+      JSON.stringify({ relay: 'https://relay.test', announce, room: { room: 'r1', host_key: '' } }),
+    ];
+    for (const raw of corruptEntries) {
+      sessionStorage.setItem('legatum.online.hosting', raw);
+      expect(hostingRecord(), raw).toBeNull();
+      expect(() => hostedJoinCode(), raw).not.toThrow();
+      expect(hostedJoinCode(), raw).toBeNull();
+    }
+
+    // Valid record with extra polluted keys is sanitized cleanly, and empty join code normalizes to null.
+    sessionStorage.setItem(
+      'legatum.online.hosting',
+      '{"relay":"https://relay.test","announce":{"name":"Host","build":"b","rules_version":1,"protocol":1,"locked":true,"evil":1},"room":{"room":"r1","host_key":"k1","extra":2},"__proto__":{"polluted":true}}',
+    );
+    sessionStorage.setItem('legatum.online.joincode', '');
+    const rec = hostingRecord();
+    expect(rec).toEqual({
+      relay: 'https://relay.test',
+      announce: { name: 'Host', build: 'b', rules_version: 1, protocol: 1, locked: true },
+      room: { room: 'r1', host_key: 'k1' },
+    });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(hostedJoinCode()).toBeNull();
+  });
+
+  it('frees the WASM engine and resets hosting state when set_join_code() throws during startHosting()', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ room: 'room-ok', host_key: 'k' }),
+      text: async () => '',
+    })));
+
+    // Simulate engine rejecting an invalid join code via a custom resume with locked=true and bad code.
+    const lockedAnnounce = { ...announce, locked: true };
+    const savedRecord = { relay: 'https://relay.test', announce: lockedAnnounce, room: { room: 'room-bad', host_key: 'k' } };
+    sessionStorage.setItem('legatum.online.hosting', JSON.stringify(savedRecord));
+    sessionStorage.setItem('legatum.online.joincode', 'BAD!');
+
+    const origPush = createdEngines.push.bind(createdEngines);
+    let rejectNextCode = true;
+    vi.spyOn(createdEngines, 'push').mockImplementation((eng) => {
+      if (rejectNextCode) {
+        rejectNextCode = false;
+        (eng as unknown as HostEngine).set_join_code = () => { throw new Error('Invalid join code'); };
+      }
+      return origPush(eng);
+    });
+
+    await expect(startHosting('https://relay.test', lockedAnnounce, savedRecord)).rejects.toThrow('Invalid join code');
+    // The constructed WASM engine must have been freed.
+    expect(createdEngines[0].freed).toBe(true);
+
+    // Retrying the same resume after fixing the join code must NOT return the cached rejected promise!
+    sessionStorage.setItem('legatum.online.joincode', 'WOLF42');
+    const recovered = await startHosting('https://relay.test', lockedAnnounce, savedRecord);
+    expect(recovered.room?.room).toBe('room-bad');
+    expect(createdEngines[1].freed).toBe(false);
+    expect(createdEngines[1].joinCode).toBe('WOLF42');
+  });
+
+  it('suppresses stale onRecording error callbacks after stopHosting()', async () => {
+    let rejectRecording!: (err: Error) => void;
+    recordGameHistoryMock.mockImplementationOnce(() => new Promise((_res, rej) => { rejectRecording = rej; }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ room: 'room-rec', host_key: 'k' }),
+      text: async () => '',
+    })));
+
+    const onError = vi.fn();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const host = await startHosting('https://relay.test', announce, null, { error: onError });
+      // Inject a recording into the live engine and pump it, then stop hosting before archive write rejects.
+      (createdEngines[0] as unknown as HostEngine).take_recordings = () => JSON.stringify(['{"history":1}']);
+      host.pump();
+      expect(rejectRecording).toBeDefined();
+      stopHosting();
+      rejectRecording(new Error('disk full'));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      recordGameHistoryMock.mockReset();
+      recordGameHistoryMock.mockImplementation(async () => {});
+    }
   });
 });
