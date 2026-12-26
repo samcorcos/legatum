@@ -303,6 +303,18 @@ fn a_two_vp_card_scores_two_vp() {
     let (control, _) = turn(&s, Vec::new());
     let (after, events) = turn(&s, vec![pay(8)]);
     assert_eq!(scores(&events, P0), [(8, 2, "Paid 1,900 Gold".to_string())]);
+    // Players read the price with its comma. The history is hashed with the state, so it keeps the plain number.
+    assert_eq!(text_now(&s, 8).unwrap(), "Tribute: pay 1,900 Gold");
+    assert!(crate::player_view(&s, P0).eras.iter().any(|e| {
+        e.objectives
+            .iter()
+            .any(|o| o.text == "Tribute: pay 1,900 Gold")
+    }));
+    assert!(
+        serde_json::to_string(&after.history)
+            .unwrap()
+            .contains("Tribute: pay 1900 Gold")
+    );
     assert_eq!(after.player(P0).gold, control.player(P0).gold - 1900);
     assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     assert_eq!(scoring::team_vp(&after, after.team_of(P0)), before + 2);

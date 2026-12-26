@@ -1,3 +1,4 @@
+import { thousands } from './score';
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
@@ -1857,14 +1858,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TreatiseBegun': {
       const name = ctx.eraName?.(e.era);
       const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.paid} of ${e.price} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
+      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${thousands(e.paid)} of ${thousands(e.price)} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }
     case 'TributeBegun': {
       const name = ctx.eraName?.(e.era);
       const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.price} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
+      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${thousands(e.price)} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }

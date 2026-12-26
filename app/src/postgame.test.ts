@@ -142,7 +142,7 @@ describe('postGame', () => {
   });
   it('says what an Age card was worth, and calls a city yours only when it was', () => {
     const v = view({ ...history, chronicle: [
-      { kind: 'Objective', turn: 5, player: 1, era: 8, objective: 'Tribute: pay 1,900 Gold' },
+      { kind: 'Objective', turn: 5, player: 1, era: 8, objective: 'Tribute: pay 1900 Gold' },
       { kind: 'Razed', turn: 5, by: 1, from: 2, city: 'Sparta' },
       { kind: 'Razed', turn: 5, by: 1, from: 0, city: 'Bern' },
     ] });

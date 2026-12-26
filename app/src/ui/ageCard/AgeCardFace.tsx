@@ -2,6 +2,7 @@
 // and one gilt Pay button when the price can be paid. Render only: the card says what the core says (`ageCards.ts`).
 import { Icon } from '../bits';
 import { nextPriceLine, payLabel, vpWords, type AgeCard } from '../../ageCards';
+import { thousands } from '../../score';
 import './ageCard.css';
 
 const STATE_WORD: Record<AgeCard['status'], string> = {
@@ -27,9 +28,9 @@ export function progressWords(card: AgeCard): string | null {
   if (!price) return null;
   const shown = Math.min(card.current, card.target);
   switch (price.price) {
-    case 'Gold': return card.blocker ? null : `${shown} of ${card.target} Gold`;
-    case 'Food': return card.status === 'paying' ? `${shown} of ${card.target} Food` : null;
-    case 'Science': return `${shown} of ${card.target} Science`;
+    case 'Gold': return card.blocker ? null : `${thousands(shown)} of ${thousands(card.target)} Gold`;
+    case 'Food': return card.status === 'paying' ? `${thousands(shown)} of ${thousands(card.target)} Food` : null;
+    case 'Science': return `${thousands(shown)} of ${thousands(card.target)} Science`;
     case 'Captures': return `${shown} of ${card.target} ${card.target === 1 ? 'capture' : 'captures'}`;
     default: return null;
   }

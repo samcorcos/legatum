@@ -398,7 +398,11 @@ fn team_vp(view: &PlayerView) -> u32 {
 fn status(view: &PlayerView, c: &AgeCard) -> String {
     match (c.status, &c.price) {
         (Status::Met, _) => "Met: it scores when the turn ends".into(),
-        (Status::Paying, Some(price)) => format!("{} of {} paid", c.current, price_words(price)),
+        (Status::Paying, Some(price)) => format!(
+            "{} of {} paid",
+            thousands(c.current as i32),
+            price_words(price)
+        ),
         (_, _) if !c.paid && c.target > 1 => {
             format!("{} of {} captured", c.current.min(c.target), c.target)
         }

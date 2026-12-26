@@ -283,10 +283,10 @@ export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise' | 'food_tri
     out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until + 1}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
   }
   if (p.treatise) {
-    out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${p.treatise.paid} of ${p.treatise.price} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });
+    out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${thousands(p.treatise.paid)} of ${thousands(p.treatise.price)} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });
   }
   if (p.food_tribute) {
-    out.push({ kind: 'tribute', label: 'Tribute', title: `Tribute: ${p.food_tribute.paid} of ${p.food_tribute.price} Food paid. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.` });
+    out.push({ kind: 'tribute', label: 'Tribute', title: `Tribute: ${thousands(p.food_tribute.paid)} of ${thousands(p.food_tribute.price)} Food paid. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.` });
   }
   return out;
 }

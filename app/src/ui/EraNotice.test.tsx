@@ -29,7 +29,7 @@ describe('rivalPointNotices', () => {
 
   it('a 2 VP card says 2 points, and a Tribute has no after-effect to name', () => {
     const view = ageView({ vp: [4, 5, 8] });
-    const [n] = rivalPointNotices([{ type: 'EraObjectiveScored', player: 2, era: 3, slot: 0, objective: 'Tribute: pay 1,400 Gold', vp: 2, how: 'Paid 1,400 Gold' }], view);
+    const [n] = rivalPointNotices([{ type: 'EraObjectiveScored', player: 2, era: 3, slot: 0, objective: 'Tribute: pay 1400 Gold', vp: 2, how: 'Paid 1,400 Gold' }], view);
     expect(n.title).toBe('2 points for the Athenians: 8 of 10');
     expect(n.text).toBe('Tribute: paid 1,400 Gold.');
   });

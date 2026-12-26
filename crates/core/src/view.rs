@@ -3582,7 +3582,7 @@ fn build_player_view(
                 let next = in_kind(o.next_price.clone());
                 if price != o.price {
                     if let Some(p) = &price {
-                        o.text = o.objective.describe(p.clone());
+                        o.text = o.objective.printed(p);
                     }
                     o.price = price;
                     o.next_price = next;

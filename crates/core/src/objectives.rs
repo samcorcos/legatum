@@ -267,10 +267,22 @@ impl Objective {
 
     /// The card's rule as printed for Age `card_era` when paid in Age `pay_era`.
     pub fn text(self, card_era: u8, pay_era: u8, scale: u16) -> String {
-        self.describe(self.price(card_era, pay_era, scale))
+        self.printed(&self.price(card_era, pay_era, scale))
     }
 
-    /// The card's rule for this price.
+    /// The card's rule for this price, as players read it: "Tribute: pay 1,400 Gold".
+    pub fn printed(self, price: &Price) -> String {
+        let text = self.describe(price.clone());
+        match price {
+            Price::Gold { amount } | Price::Food { amount } | Price::Science { amount } => {
+                text.replace(&amount.to_string(), &thousands(*amount as i32))
+            }
+            _ => text,
+        }
+    }
+
+    /// The card's rule for this price as the game's history records it, with a plain number. The
+    /// history is part of the state hash, so rewording this changes every tape that scores a card.
     pub fn describe(self, price: Price) -> String {
         let plural = |n: u16, one: &str, many: &str| {
             if n == 1 {
@@ -280,20 +292,12 @@ impl Objective {
             }
         };
         match (self, price) {
-            (_, Price::Gold { amount }) => {
-                format!("Tribute: pay {} Gold", thousands(amount as i32))
-            }
+            (_, Price::Gold { amount }) => format!("Tribute: pay {amount} Gold"),
             (_, Price::Food { amount }) => {
-                format!(
-                    "Tribute: pay {} Food. Your cities don't grow until it is paid",
-                    thousands(amount as i32)
-                )
+                format!("Tribute: pay {amount} Food. Your cities don't grow until it is paid")
             }
             (_, Price::Science { amount }) => {
-                format!(
-                    "Treatise: spend {} Science. Research waits until it is paid",
-                    thousands(amount as i32)
-                )
+                format!("Treatise: spend {amount} Science. Research waits until it is paid")
             }
             (_, Price::Veterans { units, level }) => format!(
                 "Triumph: retire {} with {level} promotions",
@@ -496,7 +500,7 @@ pub fn price_for(state: &GameState, p: PlayerId, era: u8) -> Option<(Objective, 
     Some((card, price_in_kind(state, p, price)))
 }
 
-/// `text_now` as empire `p` reads it (`price_in_kind`).
+/// The card's rule at the price empire `p` pays (`price_in_kind`), as recorded (`Objective::describe`).
 pub fn text_for(state: &GameState, p: PlayerId, era: u8) -> Option<String> {
     let (card, price) = price_for(state, p, era)?;
     Some(card.describe(price))
