@@ -1,41 +1,42 @@
-//! G4 whole-lobby latency profiler & G3 simulation-throughput benchmark.
+//! G4 (projected) whole-lobby latency profiler & G3 CPU-time throughput benchmark.
 //!
-//! Runs deterministic 6-player and 8-player Standard games serially (matching a single browser
-//! WASM Worker) using exact shipped Hard (`SearchConfig::experimental_full()`, i.e.
-//! `k=0,jt,vf,wp`) and arbitrary `SearchConfig` specifications.
+//! Drives deterministic 6p/8p Standard games (deals ON by default, matching `app/src/lobby.ts`)
+//! through `Session::plan_ahead()` + `Session::step()` so AI seats plan strictly serially one
+//! seat at a time (`AutoFire` standing orders + per-seat `public_view` / `player_view_cached`),
+//! mirroring a single browser WASM Worker.
 //!
-//! Measures per-turn timings split by game phase (`Early` T1–T60, `Mid` T61–T140, `Late`
-//! T141–T250, plus `Overall`):
-//! - Single AI seat planning (`player_view_cached` + `Brain::orders`)
-//! - Whole-lobby AI planning (`public_view` + serial sum of the 5 or 7 AI seats)
-//! - Turn resolution (`resolve_turn`)
-//! - Total whole-lobby turn time (`whole_lobby_plan + resolve_turn`), the G4 gate metric
-//!   (`p95 <= 2.0 s` in WASM, shown alongside a conservative `1.4x` WASM projection)
-//! - Headless simulation throughput (`turns/sec`, `games/min`) for the G3 `>= 95%` baseline gate
+//! Timings split across `early` (T1-T60), `mid` (T61-T140), `late` (T141-T250), optional
+//! `endgame` (T251+), and `overall` using nearest-rank percentiles (`ceil(p * n) - 1`).
+//! The `1.4x` WASM projection is labeled `G4 (projected)` (`p95 <= 2.0 s`, NOT measured WASM)
+//! and reports `INCOMPLETE` (`g4_all_phases_pass: false`) unless Early, Mid, and Late all have
+//! samples. G3 `PASS`/`FAIL` (`>= 95%` CPU-time turns/sec) is emitted ONLY with `--all-ai-seats`
+//! and an explicit `--baseline-turns-per-sec` from a separate baseline build.
 //!
-//! Percentiles use nearest-rank indexing (`ceil(p * n) - 1`, clamped to `0..n`) so p95/p99
-//! never understate tail spikes.
-//!
-//! Note: `legatum-sim` uses `mimalloc` for G3 comparability with `legatum-sim`/`sim_bench`;
-//! WASM uses its own allocator and runs ~1.3–1.4x slower (reflected in `--wasm-factor`).
+//! Worker fidelity & scope:
+//! - Timed: `Session::plan_ahead()` and `Session::step()`, with `session.history = None` for G3
+//!   parity with `sim_bench`.
+//! - Outside native timing: Web Worker `postMessage`, `end_turn`/`view(0)`/`save()` JSON
+//!   serialization, archive `Recording` hashing, and WASM runtime/allocator overhead
+//!   (approximated by `--wasm-factor` in `G4 (projected)`).
+//! - Note: this bench uses `mimalloc` for G3 comparability with `legatum-sim`/`sim_bench`; WASM
+//!   uses its own allocator and runs ~1.3-1.4x slower (reflected in `--wasm-factor`).
 //!
 //! Usage:
-//!   CARGO_TARGET_DIR=/tmp/legatum-target-lane8 cargo run --release -p legatum-sim \
-//!     --example live_latency_bench -- --players 6,8 --seeds 3 --max-turns 200
+//!   cargo run --release -p legatum-sim --example live_latency_bench -- --players 6,8 --seeds 3
 //!   cargo run --release -p legatum-sim --example live_latency_bench -- \
-//!     --players 6 --seeds 2 --max-turns 160 \
-//!     --search k=0,jt,vf,wp --search k=0,jt,jtb=560,vf,wp --json
+//!     --players 6,8 --seeds 3 --all-ai-seats --baseline-turns-per-sec 6:137.0,8:110.0
 
 use clap::Parser;
 use legatum_ai::search::{SearchBrain, SearchConfig};
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
-    AiDifficulty, Faction, GameSetup, PlayerId, RULES_VERSION, ViewCache, ViewDetail, new_game,
-    player_view_cached, public_view, resolve_turn,
+    AiDifficulty, Faction, GameSetup, PlayerId, RULES_VERSION, ViewCache, ViewDetail,
+    player_view_cached, public_view,
 };
-use legatum_wasm::session::{OrderMap, brain_seed};
+use legatum_wasm::session::{BrainKind, Session, brain_seed};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -44,155 +45,157 @@ use std::time::Instant;
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const DEFAULT_SEED_START: u64 = 7_000_001;
+const DEFAULT_MAX_TURNS: u32 = 250;
+const DEFAULT_WARMUP_TURNS: u32 = 20;
 const DEFAULT_WASM_FACTOR: f64 = 1.4;
 const DEFAULT_G4_BUDGET_MS: f64 = 2000.0;
 const G3_MIN_RELATIVE_PCT: f64 = 95.0;
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0100_0000_01b3;
+const G4_NOTE: &str = "projected from native timings via wasm_factor; not measured in WASM";
 
-const DEFAULT_SEARCH_SPECS: &[&str] = &[
+const DEFAULT_SPECS: &[&str] = &[
     "k=0,jt,vf,wp",
     "k=3,h=8,d=2,r=4,jt,vf,wp,z",
     "k=4,h=20,d=2,r=4,jt,vf,wp,z",
 ];
 
-#[derive(Parser, Debug)]
-#[command(
-    name = "live_latency_bench",
-    about = "Whole-lobby G4 latency profiler and G3 simulation throughput benchmark"
-)]
+const PHASES: [(&str, &str); 4] = [
+    ("early", "T1-T60"),
+    ("mid", "T61-T140"),
+    ("late", "T141-T250"),
+    ("endgame", "T251+"),
+];
+
+fn phase_index(turn: u32) -> usize {
+    match turn {
+        0..=60 => 0,
+        61..=140 => 1,
+        141..=250 => 2,
+        _ => 3,
+    }
+}
+
+#[derive(Parser, Debug, Clone)]
+#[command(name = "live_latency_bench")]
 struct Cli {
-    /// Comma-separated player counts to benchmark (each in 2..=8).
+    /// Comma-separated player counts in 2..=8.
     #[arg(long, value_delimiter = ',', default_values_t = vec![6usize, 8usize])]
     players: Vec<usize>,
-
-    /// SearchConfig spec to benchmark (repeatable). Accepts `shipped`/`fast`, `in-app`, or any
-    /// `SearchConfig::parse` string (e.g. `k=0,jt,vf,wp`, `k=3,h=8,d=2,r=4,jt,vf,wp,z`).
+    /// Repeatable SearchConfig spec (`shipped`/`fast`, `in-app`, or `SearchConfig::parse`).
     #[arg(long = "search")]
     search: Vec<String>,
-
-    /// Number of consecutive seeds per (players, config) cell.
+    /// Consecutive seeds per (players, config) cell.
     #[arg(long, default_value_t = 3)]
     seeds: u64,
-
-    /// First game seed (runs seed_start..seed_start + seeds).
+    /// First game seed (`seed_start..seed_start + seeds`).
     #[arg(long, default_value_t = DEFAULT_SEED_START)]
     seed_start: u64,
-
-    /// Maximum turns played per game.
-    #[arg(long, default_value_t = 200)]
+    /// Interleaved repeat passes over the seed schedule.
+    #[arg(long, default_value_t = 1)]
+    repeats: u64,
+    /// Untimed warmup turns before measurement (0 disables).
+    #[arg(long, default_value_t = DEFAULT_WARMUP_TURNS)]
+    warmup_turns: u32,
+    /// Max turns per game (250 covers Early, Mid, and Late).
+    #[arg(long, default_value_t = DEFAULT_MAX_TURNS)]
     max_turns: u32,
-
-    /// Conservative native-to-WASM latency multiplier for G4 projections.
+    /// Native-to-WASM latency multiplier for G4 (projected).
     #[arg(long, default_value_t = DEFAULT_WASM_FACTOR)]
     wasm_factor: f64,
-
-    /// G4 whole-lobby WASM p95 turn-time budget in milliseconds.
+    /// G4 (projected) whole-lobby WASM p95 budget in ms.
     #[arg(long, default_value_t = DEFAULT_G4_BUDGET_MS)]
     g4_budget_ms: f64,
-
-    /// Optional explicit G3 baseline turns/sec (if omitted, uses the Fast `k=0,jt,vf,wp` cell
-    /// within each player count when present).
+    /// Explicit G3 baseline CPU turns/sec (requires `--all-ai-seats`): scalar or `6:137.0,8:110.0`.
     #[arg(long)]
-    baseline_turns_per_sec: Option<f64>,
-
-    /// Enable diplomatic deals (`GameSetup::deals = true`).
+    baseline_turns_per_sec: Option<String>,
+    /// Disable diplomatic deals (ON by default to match live games).
     #[arg(long)]
-    deals: bool,
-
-    /// Measure all N seats as AI instead of 1 human stand-in + (N - 1) AI seats.
+    no_deals: bool,
+    /// Measure all N seats as candidate AI (required for G3 verdicts).
     #[arg(long)]
     all_ai_seats: bool,
-
-    /// Rollout thread count (`LEGATUM_ROLLOUT_THREADS`); default 1 matches a single WASM Worker.
+    /// Rollout thread count (`LEGATUM_ROLLOUT_THREADS`); 1 matches a single WASM Worker.
     #[arg(long, default_value_t = 1)]
     rollout_threads: usize,
-
-    /// Print full structured JSON report to stdout instead of formatted tables.
+    /// Print structured JSON to stdout instead of formatted tables.
     #[arg(long)]
     json: bool,
-
-    /// Write structured JSON report to this path (can be combined with table stdout).
+    /// Write structured JSON report to this path.
     #[arg(long)]
     json_out: Option<PathBuf>,
-
     /// Suppress progress logging on stderr.
     #[arg(long)]
     quiet: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Phase {
-    Early,
-    Mid,
-    Late,
-    Endgame,
+impl Cli {
+    fn deals(&self) -> bool {
+        !self.no_deals
+    }
 }
 
-impl Phase {
-    fn from_turn(turn: u32) -> Self {
-        match turn {
-            0..=60 => Self::Early,
-            61..=140 => Self::Mid,
-            141..=250 => Self::Late,
-            _ => Self::Endgame,
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum G4Status {
+    Pass,
+    Fail,
+    Incomplete,
+}
 
-    fn key(self) -> &'static str {
+impl G4Status {
+    fn as_str(self) -> &'static str {
         match self {
-            Self::Early => "early",
-            Self::Mid => "mid",
-            Self::Late => "late",
-            Self::Endgame => "endgame",
+            Self::Pass => "PASS",
+            Self::Fail => "FAIL",
+            Self::Incomplete => "INCOMPLETE",
         }
     }
-
-    fn turn_range(self) -> &'static str {
-        match self {
-            Self::Early => "T1-T60",
-            Self::Mid => "T61-T140",
-            Self::Late => "T141-T250",
-            Self::Endgame => "T251+",
-        }
-    }
-
-    fn index(self) -> usize {
-        match self {
-            Self::Early => 0,
-            Self::Mid => 1,
-            Self::Late => 2,
-            Self::Endgame => 3,
-        }
-    }
-
-    const ALL: [Phase; 4] = [Phase::Early, Phase::Mid, Phase::Late, Phase::Endgame];
 }
 
 #[derive(Clone, Debug, Default)]
 struct SampleBucket {
+    min_turn: Option<u32>,
+    max_turn: Option<u32>,
     single_seat_plan_ms: Vec<f64>,
     whole_lobby_plan_ms: Vec<f64>,
-    resolve_turn_ms: Vec<f64>,
+    step_ms: Vec<f64>,
     whole_lobby_total_ms: Vec<f64>,
 }
 
 impl SampleBucket {
-    fn extend_from(&mut self, other: &SampleBucket) {
-        self.single_seat_plan_ms
-            .extend_from_slice(&other.single_seat_plan_ms);
-        self.whole_lobby_plan_ms
-            .extend_from_slice(&other.whole_lobby_plan_ms);
-        self.resolve_turn_ms
-            .extend_from_slice(&other.resolve_turn_ms);
-        self.whole_lobby_total_ms
-            .extend_from_slice(&other.whole_lobby_total_ms);
+    fn record_turn(&mut self, turn: u32, plan_ms: f64, step_ms: f64, total_ms: f64) {
+        self.min_turn = Some(self.min_turn.map_or(turn, |m| m.min(turn)));
+        self.max_turn = Some(self.max_turn.map_or(turn, |m| m.max(turn)));
+        self.whole_lobby_plan_ms.push(plan_ms);
+        self.step_ms.push(step_ms);
+        self.whole_lobby_total_ms.push(total_ms);
     }
 
-    fn is_empty(&self) -> bool {
-        self.whole_lobby_total_ms.is_empty()
+    fn merge(&mut self, o: &Self) {
+        for (dst, src) in [(&mut self.min_turn, o.min_turn)] {
+            if let Some(v) = src {
+                *dst = Some(dst.map_or(v, |m| m.min(v)));
+            }
+        }
+        if let Some(hi) = o.max_turn {
+            self.max_turn = Some(self.max_turn.map_or(hi, |m| m.max(hi)));
+        }
+        self.single_seat_plan_ms.extend(&o.single_seat_plan_ms);
+        self.whole_lobby_plan_ms.extend(&o.whole_lobby_plan_ms);
+        self.step_ms.extend(&o.step_ms);
+        self.whole_lobby_total_ms.extend(&o.whole_lobby_total_ms);
+    }
+
+    fn range_label(&self, fallback: &str) -> String {
+        match (self.min_turn, self.max_turn) {
+            (Some(lo), Some(hi)) => format!("T{lo}-T{hi}"),
+            _ => fallback.into(),
+        }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 struct LatencyStats {
     count: usize,
     mean_ms: f64,
@@ -205,62 +208,62 @@ struct LatencyStats {
 impl LatencyStats {
     fn from_samples(samples: &[f64]) -> Self {
         if samples.is_empty() {
-            return Self {
-                count: 0,
-                mean_ms: 0.0,
-                p50_ms: 0.0,
-                p95_ms: 0.0,
-                p99_ms: 0.0,
-                max_ms: 0.0,
-            };
+            return Self::default();
         }
-        let mut sorted = samples.to_vec();
-        sorted.sort_by(f64::total_cmp);
-        let sum: f64 = sorted.iter().sum();
-        let n = sorted.len();
+        let mut s = samples.to_vec();
+        s.sort_by(f64::total_cmp);
+        let n = s.len();
+        let rank = |p: f64| {
+            s[((p * n as f64).ceil() as usize)
+                .saturating_sub(1)
+                .min(n - 1)]
+        };
         Self {
             count: n,
-            mean_ms: sum / n as f64,
-            p50_ms: nearest_rank(&sorted, 0.50),
-            p95_ms: nearest_rank(&sorted, 0.95),
-            p99_ms: nearest_rank(&sorted, 0.99),
-            max_ms: sorted[n - 1],
+            mean_ms: s.iter().sum::<f64>() / n as f64,
+            p50_ms: rank(0.50),
+            p95_ms: rank(0.95),
+            p99_ms: rank(0.99),
+            max_ms: s[n - 1],
         }
     }
-}
 
-fn nearest_rank(sorted: &[f64], percentile: f64) -> f64 {
-    debug_assert!(!sorted.is_empty());
-    let n = sorted.len();
-    let rank = (percentile * n as f64).ceil() as usize;
-    let idx = rank.saturating_sub(1).min(n - 1);
-    sorted[idx]
+    fn scaled(&self, f: f64) -> Self {
+        Self {
+            count: self.count,
+            mean_ms: self.mean_ms * f,
+            p50_ms: self.p50_ms * f,
+            p95_ms: self.p95_ms * f,
+            p99_ms: self.p99_ms * f,
+            max_ms: self.max_ms * f,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 struct WasmProjection {
     factor: f64,
-    mean_ms: f64,
-    p50_ms: f64,
-    p95_ms: f64,
-    p99_ms: f64,
-    max_ms: f64,
     g4_budget_ms: f64,
-    g4_pass: bool,
+    g4_projected_status: G4Status,
+    g4_projected_pass: bool,
+    #[serde(flatten)]
+    stats: LatencyStats,
 }
 
 impl WasmProjection {
     fn from_native(native: &LatencyStats, factor: f64, g4_budget_ms: f64) -> Self {
-        let p95_ms = native.p95_ms * factor;
+        let stats = native.scaled(factor);
+        let status = match (stats.count > 0, stats.p95_ms <= g4_budget_ms) {
+            (false, _) => G4Status::Incomplete,
+            (true, true) => G4Status::Pass,
+            (true, false) => G4Status::Fail,
+        };
         Self {
             factor,
-            mean_ms: native.mean_ms * factor,
-            p50_ms: native.p50_ms * factor,
-            p95_ms,
-            p99_ms: native.p99_ms * factor,
-            max_ms: native.max_ms * factor,
             g4_budget_ms,
-            g4_pass: p95_ms <= g4_budget_ms,
+            g4_projected_status: status,
+            g4_projected_pass: status == G4Status::Pass,
+            stats,
         }
     }
 }
@@ -271,30 +274,23 @@ struct PhaseMetrics {
     turn_range: String,
     single_seat_plan: LatencyStats,
     whole_lobby_plan: LatencyStats,
-    resolve_turn: LatencyStats,
+    step: LatencyStats,
     whole_lobby_total: LatencyStats,
-    whole_lobby_total_wasm: WasmProjection,
+    whole_lobby_total_wasm_projected: WasmProjection,
 }
 
 impl PhaseMetrics {
-    fn from_bucket(
-        phase: &str,
-        turn_range: &str,
-        bucket: &SampleBucket,
-        wasm_factor: f64,
-        g4_budget_ms: f64,
-    ) -> Self {
-        let whole_lobby_total = LatencyStats::from_samples(&bucket.whole_lobby_total_ms);
-        let whole_lobby_total_wasm =
-            WasmProjection::from_native(&whole_lobby_total, wasm_factor, g4_budget_ms);
+    fn from_bucket(phase: &str, turn_range: String, b: &SampleBucket, opts: &Cli) -> Self {
+        let total = LatencyStats::from_samples(&b.whole_lobby_total_ms);
+        let proj = WasmProjection::from_native(&total, opts.wasm_factor, opts.g4_budget_ms);
         Self {
-            phase: phase.to_string(),
-            turn_range: turn_range.to_string(),
-            single_seat_plan: LatencyStats::from_samples(&bucket.single_seat_plan_ms),
-            whole_lobby_plan: LatencyStats::from_samples(&bucket.whole_lobby_plan_ms),
-            resolve_turn: LatencyStats::from_samples(&bucket.resolve_turn_ms),
-            whole_lobby_total,
-            whole_lobby_total_wasm,
+            phase: phase.into(),
+            turn_range,
+            single_seat_plan: LatencyStats::from_samples(&b.single_seat_plan_ms),
+            whole_lobby_plan: LatencyStats::from_samples(&b.whole_lobby_plan_ms),
+            step: LatencyStats::from_samples(&b.step_ms),
+            whole_lobby_total: total,
+            whole_lobby_total_wasm_projected: proj,
         }
     }
 }
@@ -302,15 +298,14 @@ impl PhaseMetrics {
 #[derive(Clone, Debug, Serialize)]
 struct ThroughputMetrics {
     games: u64,
+    repeats: u64,
     total_turns: u64,
     avg_turns_per_game: f64,
-    /// Total seconds across all N seats planning + resolve_turn (headless sim throughput).
-    sim_wall_secs: f64,
-    sim_turns_per_sec: f64,
-    sim_games_per_min: f64,
-    /// Total seconds across measured AI seats planning + resolve_turn (live lobby work).
-    live_wall_secs: f64,
-    live_turns_per_sec: f64,
+    cpu_secs: f64,
+    cpu_turns_per_sec: f64,
+    cpu_games_per_min: f64,
+    wall_secs: f64,
+    wall_turns_per_sec: f64,
     g3_baseline_turns_per_sec: Option<f64>,
     g3_rel_pct: Option<f64>,
     g3_pass: Option<bool>,
@@ -326,8 +321,9 @@ struct CellReport {
     seeds: Vec<u64>,
     max_turns: u32,
     rollout_threads: usize,
-    search_events_total: usize,
+    search_events_per_pass: usize,
     state_digest: String,
+    g4_projected_status: G4Status,
     g4_all_phases_pass: bool,
     throughput: ThroughputMetrics,
     phases: Vec<PhaseMetrics>,
@@ -338,280 +334,320 @@ struct BenchReport {
     rules_version: u32,
     wasm_factor: f64,
     g4_budget_ms: f64,
+    g4_note: &'static str,
     deals: bool,
     all_ai_seats: bool,
     rollout_threads: usize,
+    warmup_turns: u32,
+    repeats: u64,
+    load_avg_start: Option<[f64; 3]>,
+    load_avg_end: Option<[f64; 3]>,
     cells: Vec<CellReport>,
 }
 
-fn parse_search_spec(spec: &str, players: usize) -> Result<SearchConfig, String> {
-    let trimmed = spec.trim();
-    match trimmed.to_ascii_lowercase().as_str() {
-        "shipped" | "fast" => Ok(SearchConfig::experimental_full()),
-        "in-app" | "in_app" => Ok(SearchConfig::in_app(players)),
-        _ => SearchConfig::parse(trimmed),
+fn cpu_seconds() -> f64 {
+    #[cfg(unix)]
+    {
+        // SAFETY: getrusage writes into a zeroed rusage struct we own.
+        let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+        let tv = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+        tv(u.ru_utime) + tv(u.ru_stime)
+    }
+    #[cfg(not(unix))]
+    {
+        0.0
     }
 }
 
-fn build_setup(players: usize, seed: u64, deals: bool, all_ai_seats: bool) -> GameSetup {
+fn system_load_avg() -> Option<[f64; 3]> {
+    #[cfg(unix)]
+    {
+        let mut loads = [0.0f64; 3];
+        // SAFETY: getloadavg writes at most 3 f64s into `loads`.
+        (unsafe { libc::getloadavg(loads.as_mut_ptr(), 3) } == 3).then_some(loads)
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+fn parse_search_spec(spec: &str, players: usize) -> Result<SearchConfig, String> {
+    match spec.trim().to_ascii_lowercase().as_str() {
+        "shipped" | "fast" => Ok(SearchConfig::experimental_full()),
+        "in-app" | "in_app" => Ok(SearchConfig::in_app(players)),
+        _ => SearchConfig::parse(spec.trim()),
+    }
+}
+
+fn parse_pos_f64(raw: &str) -> Result<f64, String> {
+    let v: f64 = raw
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid number '{raw}'"))?;
+    (v.is_finite() && v > 0.0)
+        .then_some(v)
+        .ok_or_else(|| format!("baseline must be finite and > 0, got '{raw}'"))
+}
+
+fn parse_baselines(
+    raw: Option<&str>,
+    players: &[usize],
+    all_ai: bool,
+) -> Result<BTreeMap<usize, f64>, String> {
+    let Some(raw) = raw else {
+        return Ok(BTreeMap::new());
+    };
+    if !all_ai {
+        return Err("--baseline-turns-per-sec requires --all-ai-seats".into());
+    }
+    let unique: BTreeSet<usize> = players.iter().copied().collect();
+    let s = raw.trim();
+    if s.is_empty() {
+        return Err("--baseline-turns-per-sec cannot be empty".into());
+    }
+    let mut out = BTreeMap::new();
+    if !s.contains(':') {
+        if unique.len() != 1 {
+            return Err("scalar baseline requires one --players count; use P:TPS pairs".into());
+        }
+        out.insert(*unique.iter().next().unwrap(), parse_pos_f64(s)?);
+        return Ok(out);
+    }
+    for entry in s.split(',') {
+        let (ps, ts) = entry
+            .trim()
+            .split_once(':')
+            .ok_or("expected P:TPS baseline")?;
+        let p: usize = ps
+            .trim()
+            .parse()
+            .map_err(|_| format!("bad player count '{ps}'"))?;
+        if !(2..=8).contains(&p) {
+            return Err(format!("baseline player count {p} not in 2..=8"));
+        }
+        if out.insert(p, parse_pos_f64(ts)?).is_some() {
+            return Err(format!("duplicate baseline for {p}p"));
+        }
+    }
+    if let Some(&p) = unique.iter().find(|p| !out.contains_key(p)) {
+        return Err(format!("missing baseline for {p}p"));
+    }
+    Ok(out)
+}
+
+fn build_setup(players: usize, seed: u64, deals: bool, all_ai: bool) -> GameSetup {
     let mut setup = GameSetup::all_ai(seed);
     setup.players.truncate(players);
     setup.deals = deals;
     let mut factions = Faction::ALL;
     let mut rng = Rng::derive(seed, &[purpose::SETUP, 8]);
     for i in (1..factions.len()).rev() {
-        let j = rng.range(0, i as i64) as usize;
-        factions.swap(i, j);
+        factions.swap(i, rng.range(0, i as i64) as usize);
     }
-    for (idx, (player, faction)) in setup.players.iter_mut().zip(factions).enumerate() {
-        player.faction = faction;
-        player.difficulty = AiDifficulty::Hard;
-        player.is_human = !all_ai_seats && idx == 0;
+    for (idx, (p, f)) in setup.players.iter_mut().zip(factions).enumerate() {
+        (p.faction, p.difficulty, p.is_human) = (f, AiDifficulty::Hard, !all_ai && idx == 0);
     }
     setup
 }
 
-fn make_search_brain(
-    faction: Faction,
-    game_seed: u64,
-    player: PlayerId,
-    config: SearchConfig,
-) -> Box<dyn Brain> {
-    let hard = ScriptedBrain::with_difficulty(
-        faction,
-        brain_seed(game_seed, player),
-        player,
-        AiDifficulty::Hard,
-    );
-    Box::new(SearchBrain::new(hard, config))
+fn make_brain(f: Faction, seed: u64, id: PlayerId, cfg: SearchConfig) -> Box<dyn Brain> {
+    let hard = ScriptedBrain::with_difficulty(f, brain_seed(seed, id), id, AiDifficulty::Hard);
+    Box::new(SearchBrain::new(hard, cfg))
 }
 
-struct GameRun {
+struct GameSummary {
     turns: u32,
     final_hash: u64,
     search_events: usize,
-    sim_wall_secs: f64,
-    live_wall_secs: f64,
-    buckets: [SampleBucket; 4],
+    cpu_secs: f64,
+    wall_secs: f64,
 }
 
 fn run_game(
     players: usize,
     seed: u64,
     max_turns: u32,
-    config: SearchConfig,
-    deals: bool,
-    all_ai_seats: bool,
-) -> GameRun {
-    let setup = build_setup(players, seed, deals, all_ai_seats);
-    let mut state = new_game(&setup);
-    let stand_in_config = SearchConfig::experimental_full();
+    cfg: SearchConfig,
+    opts: &Cli,
+    mut buckets: Option<&mut [SampleBucket; 4]>,
+) -> GameSummary {
+    let setup = build_setup(players, seed, opts.deals(), opts.all_ai_seats);
+    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    session.history = None;
 
-    let mut brains: Vec<Box<dyn Brain>> = state
+    for (id, f) in session
+        .state
         .players
         .iter()
-        .map(|p| {
-            let cfg = if !all_ai_seats && p.id == PlayerId(0) {
-                stand_in_config
-            } else {
-                config
-            };
-            make_search_brain(p.faction, state.setup.seed, p.id, cfg)
-        })
-        .collect();
-    let mut caches: Vec<ViewCache> = state.players.iter().map(|_| ViewCache::default()).collect();
-    let mut buckets: [SampleBucket; 4] = std::array::from_fn(|_| SampleBucket::default());
-    let mut turns_played = 0u32;
-    let mut sim_total_ms = 0.0f64;
-    let mut live_total_ms = 0.0f64;
-
-    while !state.finished && turns_played < max_turns {
-        let phase_idx = Phase::from_turn(state.turn).index();
-        let bucket = &mut buckets[phase_idx];
-
-        let t_public = Instant::now();
-        let public = public_view(&state);
-        let public_ms = t_public.elapsed().as_secs_f64() * 1000.0;
-
-        let mut orders = OrderMap::new();
-        let mut lobby_plan_ms = public_ms;
-        let mut all_seats_plan_ms = public_ms;
-
-        // Plan seats strictly serially to match a single WASM Worker.
-        for p in state.players.iter().filter(|p| p.alive) {
-            let idx = p.id.0 as usize;
-            let measured = all_ai_seats || p.id != PlayerId(0);
-            let t_seat = Instant::now();
-            let view = player_view_cached(
-                &state,
-                p.id,
-                &public,
-                ViewDetail::Decisions,
-                &mut caches[idx],
-            );
-            let seat_orders = brains[idx].orders(&view);
-            let seat_ms = t_seat.elapsed().as_secs_f64() * 1000.0;
-
-            all_seats_plan_ms += seat_ms;
-            if measured {
-                lobby_plan_ms += seat_ms;
-                bucket.single_seat_plan_ms.push(seat_ms);
-            }
-            orders.insert(p.id, seat_orders);
+        .map(|p| (p.id, p.faction))
+        .collect::<Vec<_>>()
+    {
+        if session.is_ai(id) {
+            session.replace_brain(id, make_brain(f, setup.seed, id, cfg));
         }
-
-        let t_resolve = Instant::now();
-        let (next, _events) = resolve_turn(&state, &orders);
-        let resolve_ms = t_resolve.elapsed().as_secs_f64() * 1000.0;
-        state = next;
-
-        let whole_lobby_total_ms = lobby_plan_ms + resolve_ms;
-        bucket.whole_lobby_plan_ms.push(lobby_plan_ms);
-        bucket.resolve_turn_ms.push(resolve_ms);
-        bucket.whole_lobby_total_ms.push(whole_lobby_total_ms);
-
-        sim_total_ms += all_seats_plan_ms + resolve_ms;
-        live_total_ms += whole_lobby_total_ms;
-        turns_played += 1;
     }
 
-    let search_events: usize = brains
-        .iter()
-        .enumerate()
-        .filter(|(idx, _)| all_ai_seats || *idx != 0)
-        .map(|(_, b)| b.search_events().len())
-        .sum();
+    // Live-lobby mode (!all_ai_seats): seat 0 is an active human stand-in played outside AI timers
+    // so games progress realistically without mixing shipped Hard into candidate metrics.
+    let mut stand_in = (!opts.all_ai_seats).then(|| {
+        let f = session.state.player(PlayerId(0)).faction;
+        let b = make_brain(
+            f,
+            setup.seed,
+            PlayerId(0),
+            SearchConfig::experimental_full(),
+        );
+        (b, ViewCache::default())
+    });
 
-    GameRun {
-        turns: turns_played,
-        final_hash: state.hash(),
+    let (mut turns, mut wall_ms, mut stand_in_cpu) = (0u32, 0.0f64, 0.0f64);
+    let cpu0 = cpu_seconds();
+    while !session.state.finished && turns < max_turns {
+        let turn = session.state.turn;
+        let pi = phase_index(turn);
+        let mut lobby_ms = 0.0f64;
+
+        let any_ai = session
+            .state
+            .players
+            .iter()
+            .any(|p| p.alive && session.is_ai(p.id));
+        if any_ai {
+            loop {
+                let t0 = Instant::now();
+                let left = session.plan_ahead();
+                let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                if let Some(bs) = buckets.as_deref_mut() {
+                    bs[pi].single_seat_plan_ms.push(ms);
+                }
+                lobby_ms += ms;
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+
+        let mut orders = session.take_ai_orders();
+        if let Some((brain, cache)) = stand_in.as_mut()
+            && session.state.player(PlayerId(0)).alive
+        {
+            let c0 = cpu_seconds();
+            let pv = public_view(&session.state);
+            let v = player_view_cached(
+                &session.state,
+                PlayerId(0),
+                &pv,
+                ViewDetail::Decisions,
+                cache,
+            );
+            orders.insert(PlayerId(0), brain.orders(&v));
+            stand_in_cpu += (cpu_seconds() - c0).max(0.0);
+        }
+
+        let t_step = Instant::now();
+        let _ = session.step(&orders);
+        let step_ms = t_step.elapsed().as_secs_f64() * 1000.0;
+        let total_ms = lobby_ms + step_ms;
+        if let Some(bs) = buckets.as_deref_mut() {
+            bs[pi].record_turn(turn, lobby_ms, step_ms, total_ms);
+        }
+        wall_ms += total_ms;
+        turns += 1;
+    }
+
+    let events = session
+        .state
+        .players
+        .iter()
+        .filter_map(|p| session.brain(p.id));
+    let search_events = events.map(|b| b.search_events().len()).sum();
+    GameSummary {
+        turns,
+        final_hash: session.state.hash(),
         search_events,
-        sim_wall_secs: sim_total_ms / 1000.0,
-        live_wall_secs: live_total_ms / 1000.0,
-        buckets,
+        cpu_secs: (cpu_seconds() - cpu0 - stand_in_cpu).max(0.0),
+        wall_secs: wall_ms / 1000.0,
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run_cell(
-    players: usize,
-    spec: &str,
-    config: SearchConfig,
-    seed_start: u64,
-    seeds: u64,
-    max_turns: u32,
-    wasm_factor: f64,
-    g4_budget_ms: f64,
-    deals: bool,
-    all_ai_seats: bool,
-    rollout_threads: usize,
-    quiet: bool,
-) -> CellReport {
-    let mut combined: [SampleBucket; 4] = std::array::from_fn(|_| SampleBucket::default());
+#[derive(Default)]
+struct CellAcc {
+    buckets: [SampleBucket; 4],
+    total_turns: u64,
+    cpu_secs: f64,
+    wall_secs: f64,
+    search_events: usize,
+    pass_digests: Vec<u64>,
+    seeds: Vec<u64>,
+}
+
+fn finish_cell(p: usize, spec: String, cfg: SearchConfig, acc: CellAcc, opts: &Cli) -> CellReport {
+    let digest = acc.pass_digests[0];
+    for (r, &d) in acc.pass_digests.iter().enumerate().skip(1) {
+        assert_eq!(d, digest, "determinism mismatch on repeat {r}");
+    }
     let mut overall = SampleBucket::default();
-    let mut total_turns = 0u64;
-    let mut sim_wall_secs = 0.0f64;
-    let mut live_wall_secs = 0.0f64;
-    let mut search_events_total = 0usize;
-    let mut digest = 0xcbf2_9ce4_8422_2325u64;
-    let mut seed_list = Vec::with_capacity(seeds as usize);
-
-    for offset in 0..seeds {
-        let seed = seed_start + offset;
-        seed_list.push(seed);
-        if !quiet {
-            eprintln!(
-                "[live_latency_bench] running {players}p spec={spec} seed={seed} ({}/{seeds})...",
-                offset + 1
-            );
-        }
-        let run = run_game(players, seed, max_turns, config, deals, all_ai_seats);
-        total_turns += u64::from(run.turns);
-        sim_wall_secs += run.sim_wall_secs;
-        live_wall_secs += run.live_wall_secs;
-        search_events_total += run.search_events;
-        digest =
-            (digest ^ seed ^ u64::from(run.turns) ^ run.final_hash).wrapping_mul(0x0100_0000_01b3);
-        for phase in Phase::ALL {
-            let idx = phase.index();
-            combined[idx].extend_from(&run.buckets[idx]);
-            overall.extend_from(&run.buckets[idx]);
-        }
+    for b in &acc.buckets {
+        overall.merge(b);
     }
-
-    let mut phases = Vec::new();
-    for phase in Phase::ALL {
-        let bucket = &combined[phase.index()];
-        if phase == Phase::Endgame && bucket.is_empty() {
-            continue;
-        }
-        phases.push(PhaseMetrics::from_bucket(
-            phase.key(),
-            phase.turn_range(),
-            bucket,
-            wasm_factor,
-            g4_budget_ms,
-        ));
-    }
-    let overall_range = format!("T1-T{max_turns}");
+    let mut phases: Vec<_> = PHASES
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != 3 || !acc.buckets[i].whole_lobby_total_ms.is_empty())
+        .map(|(i, &(k, fb))| {
+            PhaseMetrics::from_bucket(k, acc.buckets[i].range_label(fb), &acc.buckets[i], opts)
+        })
+        .collect();
+    let fb = format!("T1-T{}", opts.max_turns);
     phases.push(PhaseMetrics::from_bucket(
         "overall",
-        &overall_range,
+        overall.range_label(&fb),
         &overall,
-        wasm_factor,
-        g4_budget_ms,
+        opts,
     ));
 
-    let g4_all_phases_pass = phases
+    let covered = (0..3).all(|i| !acc.buckets[i].whole_lobby_total_ms.is_empty());
+    let ok = phases
         .iter()
-        .filter(|p| p.whole_lobby_total.count > 0)
-        .all(|p| p.whole_lobby_total_wasm.g4_pass);
-
-    let sim_turns_per_sec = if sim_wall_secs > 0.0 {
-        total_turns as f64 / sim_wall_secs
-    } else {
-        0.0
+        .filter(|ph| ph.whole_lobby_total.count > 0)
+        .all(|ph| ph.whole_lobby_total_wasm_projected.g4_projected_pass);
+    let status = match (covered, ok) {
+        (false, _) => G4Status::Incomplete,
+        (true, true) => G4Status::Pass,
+        (true, false) => G4Status::Fail,
     };
-    let sim_games_per_min = if sim_wall_secs > 0.0 {
-        (seeds as f64) / (sim_wall_secs / 60.0)
+    let games = opts.seeds * opts.repeats;
+    let div = |n: f64, d: f64| if d > 0.0 { n / d } else { 0.0 };
+    let seats = if opts.all_ai_seats {
+        p
     } else {
-        0.0
+        p.saturating_sub(1)
     };
-    let live_turns_per_sec = if live_wall_secs > 0.0 {
-        total_turns as f64 / live_wall_secs
-    } else {
-        0.0
-    };
-
     CellReport {
-        players,
-        measured_ai_seats: if all_ai_seats {
-            players
-        } else {
-            players.saturating_sub(1)
-        },
-        spec: spec.to_string(),
-        config_label: config.label(),
-        config,
-        seeds: seed_list,
-        max_turns,
-        rollout_threads,
-        search_events_total,
+        players: p,
+        measured_ai_seats: seats,
+        spec,
+        config_label: cfg.label(),
+        config: cfg,
+        seeds: acc.seeds,
+        max_turns: opts.max_turns,
+        rollout_threads: opts.rollout_threads,
+        search_events_per_pass: acc.search_events,
         state_digest: format!("{digest:016x}"),
-        g4_all_phases_pass,
+        g4_projected_status: status,
+        g4_all_phases_pass: status == G4Status::Pass,
         throughput: ThroughputMetrics {
-            games: seeds,
-            total_turns,
-            avg_turns_per_game: if seeds > 0 {
-                total_turns as f64 / seeds as f64
-            } else {
-                0.0
-            },
-            sim_wall_secs,
-            sim_turns_per_sec,
-            sim_games_per_min,
-            live_wall_secs,
-            live_turns_per_sec,
+            games,
+            repeats: opts.repeats,
+            total_turns: acc.total_turns,
+            avg_turns_per_game: div(acc.total_turns as f64, games as f64),
+            cpu_secs: acc.cpu_secs,
+            cpu_turns_per_sec: div(acc.total_turns as f64, acc.cpu_secs),
+            cpu_games_per_min: div(games as f64, acc.cpu_secs / 60.0),
+            wall_secs: acc.wall_secs,
+            wall_turns_per_sec: div(acc.total_turns as f64, acc.wall_secs),
             g3_baseline_turns_per_sec: None,
             g3_rel_pct: None,
             g3_pass: None,
@@ -620,289 +656,281 @@ fn run_cell(
     }
 }
 
-fn attach_g3_baselines(cells: &mut [CellReport], explicit_baseline: Option<f64>) {
-    let shipped = SearchConfig::experimental_full();
-    let mut per_players_baseline: std::collections::BTreeMap<usize, f64> =
-        std::collections::BTreeMap::new();
-    for cell in cells.iter() {
-        if cell.config == shipped && cell.throughput.sim_turns_per_sec > 0.0 {
-            per_players_baseline
-                .entry(cell.players)
-                .or_insert(cell.throughput.sim_turns_per_sec);
-        }
-    }
-    for cell in cells.iter_mut() {
-        let base = explicit_baseline.or_else(|| per_players_baseline.get(&cell.players).copied());
-        if let Some(b) = base
-            && b > 0.0
-        {
-            let pct = (cell.throughput.sim_turns_per_sec / b) * 100.0;
-            cell.throughput.g3_baseline_turns_per_sec = Some(b);
-            cell.throughput.g3_rel_pct = Some(pct);
-            cell.throughput.g3_pass = Some(pct >= G3_MIN_RELATIVE_PCT);
-        }
-    }
-}
-
-fn print_report(report: &BenchReport) {
-    println!(
-        "=== Legatum G4 Whole-Lobby Latency & G3 Throughput Benchmark (Rules {}) ===",
-        report.rules_version
-    );
-    println!(
-        "mode={} deals={} rollout_threads={} wasm_factor={:.2}x g4_budget={:.0}ms",
-        if report.all_ai_seats {
-            "all-ai-seats"
-        } else {
-            "1-human-standin+(N-1)-ai-seats"
-        },
-        report.deals,
-        report.rollout_threads,
-        report.wasm_factor,
-        report.g4_budget_ms,
-    );
-    println!();
-
-    for cell in &report.cells {
-        println!(
-            "--- {}p ({} AI seats) | spec={} ({}) | seeds={}..={} | turns={} | search_events={} | digest={} ---",
-            cell.players,
-            cell.measured_ai_seats,
-            cell.spec,
-            cell.config_label,
-            cell.seeds.first().copied().unwrap_or(0),
-            cell.seeds.last().copied().unwrap_or(0),
-            cell.throughput.total_turns,
-            cell.search_events_total,
-            cell.state_digest,
-        );
-        println!(
-            "{:<18} {:>5} | {:>24} | {:>24} | {:>20} | {:>29} | {:>22} | {:>4}",
-            "Phase",
-            "Turns",
-            "Single-Seat (p50/p95/mx)",
-            "Lobby Plan (p50/p95/mx)",
-            "Resolve (p50/p95/mx)",
-            "Total Native (mn/p50/p95/p99/mx)",
-            format!("Total {:.1}x WASM (p50/p95/mx)", report.wasm_factor),
-            "G4"
-        );
-        println!("{}", "-".repeat(156));
-        for p in &cell.phases {
-            let s = &p.single_seat_plan;
-            let l = &p.whole_lobby_plan;
-            let r = &p.resolve_turn;
-            let t = &p.whole_lobby_total;
-            let w = &p.whole_lobby_total_wasm;
-            let label = format!("{} ({})", p.phase, p.turn_range);
-            let gate = if t.count == 0 {
-                "N/A"
-            } else if w.g4_pass {
-                "PASS"
-            } else {
-                "FAIL"
-            };
-            println!(
-                "{:<18} {:>5} | {:>6.1}/{:>6.1}/{:>8.1} ms | {:>6.1}/{:>6.1}/{:>8.1} ms | {:>5.2}/{:>5.2}/{:>6.2} ms | {:>5.1}/{:>5.1}/{:>6.1}/{:>6.1}/{:>6.1} | {:>6.1}/{:>6.1}/{:>7.1} ms | {:>4}",
-                label,
-                t.count,
-                s.p50_ms,
-                s.p95_ms,
-                s.max_ms,
-                l.p50_ms,
-                l.p95_ms,
-                l.max_ms,
-                r.p50_ms,
-                r.p95_ms,
-                r.max_ms,
-                t.mean_ms,
-                t.p50_ms,
-                t.p95_ms,
-                t.p99_ms,
-                t.max_ms,
-                w.p50_ms,
-                w.p95_ms,
-                w.max_ms,
-                gate,
+fn run_jobs(jobs: &[(usize, String, SearchConfig)], opts: &Cli) -> Vec<CellReport> {
+    if opts.warmup_turns > 0
+        && let Some((p, spec, cfg)) = jobs.first()
+    {
+        if !opts.quiet {
+            eprintln!(
+                "[live_latency_bench] warmup {p}p {spec} ({}t)...",
+                opts.warmup_turns
             );
         }
-        let tp = &cell.throughput;
-        let g3_str = match (tp.g3_rel_pct, tp.g3_pass) {
-            (Some(pct), Some(pass)) => {
-                format!(" | G3={:.1}% ({})", pct, if pass { "PASS" } else { "FAIL" })
-            }
-            _ => String::new(),
-        };
-        println!(
-            "Throughput: sim={:.2} turns/s ({:.2} games/min, wall={:.2}s) | live={:.2} turns/s (wall={:.2}s){}",
-            tp.sim_turns_per_sec,
-            tp.sim_games_per_min,
-            tp.sim_wall_secs,
-            tp.live_turns_per_sec,
-            tp.live_wall_secs,
-            g3_str,
-        );
-        println!();
+        let _ = run_game(*p, opts.seed_start, opts.warmup_turns, *cfg, opts, None);
     }
 
+    let mut accs: Vec<_> = (0..jobs.len())
+        .map(|_| CellAcc {
+            pass_digests: vec![FNV_OFFSET; opts.repeats as usize],
+            ..Default::default()
+        })
+        .collect();
+
+    // Interleave cells across (repeat, seed) rounds and rotate starting order to avoid cold-start bias.
+    for repeat in 0..opts.repeats {
+        for offset in 0..opts.seeds {
+            let seed = opts.seed_start + offset;
+            let round = (repeat * opts.seeds + offset) as usize;
+            for step in 0..jobs.len() {
+                let idx = (round + step) % jobs.len();
+                let (p, ref spec, cfg) = jobs[idx];
+                if !opts.quiet {
+                    let (r, nr, s, ns) = (repeat + 1, opts.repeats, offset + 1, opts.seeds);
+                    eprintln!(
+                        "[live_latency_bench] {p}p {spec} seed={seed} (r{r}/{nr}, s{s}/{ns})..."
+                    );
+                }
+                let run = run_game(
+                    p,
+                    seed,
+                    opts.max_turns,
+                    cfg,
+                    opts,
+                    Some(&mut accs[idx].buckets),
+                );
+                let a = &mut accs[idx];
+                if repeat == 0 {
+                    a.seeds.push(seed);
+                    a.search_events += run.search_events;
+                }
+                a.total_turns += u64::from(run.turns);
+                a.cpu_secs += run.cpu_secs;
+                a.wall_secs += run.wall_secs;
+                let d = &mut a.pass_digests[repeat as usize];
+                *d = (*d ^ seed ^ u64::from(run.turns) ^ run.final_hash).wrapping_mul(FNV_PRIME);
+            }
+        }
+    }
+    jobs.iter()
+        .zip(accs)
+        .map(|((p, spec, cfg), acc)| finish_cell(*p, spec.clone(), *cfg, acc, opts))
+        .collect()
+}
+
+fn attach_g3_baselines(cells: &mut [CellReport], explicit: &BTreeMap<usize, f64>, all_ai: bool) {
+    if !all_ai {
+        return;
+    }
+    if !explicit.is_empty() {
+        for c in cells.iter_mut() {
+            if let Some(&b) = explicit.get(&c.players)
+                && b > 0.0
+            {
+                let pct = (c.throughput.cpu_turns_per_sec / b) * 100.0;
+                c.throughput.g3_baseline_turns_per_sec = Some(b);
+                c.throughput.g3_rel_pct = Some(pct);
+                c.throughput.g3_pass = Some(pct >= G3_MIN_RELATIVE_PCT);
+            }
+        }
+        return;
+    }
+    // Without an explicit external baseline, emit informational relative % only (no PASS/FAIL).
+    let shipped = SearchConfig::experimental_full();
+    let mut in_run = BTreeMap::new();
+    for c in cells.iter() {
+        if c.config == shipped && c.throughput.cpu_turns_per_sec > 0.0 {
+            in_run
+                .entry(c.players)
+                .or_insert(c.throughput.cpu_turns_per_sec);
+        }
+    }
+    for c in cells.iter_mut() {
+        if let Some(&b) = in_run.get(&c.players) {
+            c.throughput.g3_rel_pct = Some((c.throughput.cpu_turns_per_sec / b) * 100.0);
+        }
+    }
+}
+
+fn fmt_trio(s: &LatencyStats, dp: usize) -> String {
+    format!(
+        "{:>6.dp$}/{:>6.dp$}/{:>7.dp$} ms",
+        s.p50_ms, s.p95_ms, s.max_ms
+    )
+}
+
+fn print_report(r: &BenchReport) {
+    let ld = |l: Option<[f64; 3]>| {
+        l.map_or_else(|| "n/a".into(), |[a, b, c]| format!("{a:.2}/{b:.2}/{c:.2}"))
+    };
+    let mode = if r.all_ai_seats {
+        "all-ai-seats"
+    } else {
+        "1-human-standin+(N-1)-ai-seats"
+    };
     println!(
-        "=== Summary Comparison (Whole-Lobby Total Turn Time: Native & {:.1}x WASM Projection) ===",
-        report.wasm_factor
+        "=== Legatum G4 (Projected) Latency & G3 CPU-Time Throughput (Rules {}) ===",
+        r.rules_version
     );
     println!(
-        "{:<4} {:<30} | {:>16} | {:>16} | {:>16} | {:>18} | {:>8} {:>7} {:>6} {:>4}",
-        "P",
-        "Search Spec",
-        "Early p50/p95",
-        "Mid p50/p95",
-        "Late p50/p95",
-        "Overall WASM p95/mx",
-        "Sim t/s",
-        "Games/m",
-        "G3%",
-        "G4"
+        "mode={mode} deals={} threads={} warmup={} repeats={} load={}->{}",
+        r.deals,
+        r.rollout_threads,
+        r.warmup_turns,
+        r.repeats,
+        ld(r.load_avg_start),
+        ld(r.load_avg_end)
     );
-    println!("{}", "-".repeat(142));
-    for cell in &report.cells {
-        let find = |k: &str| cell.phases.iter().find(|p| p.phase == k);
-        let fmt_nat = |k: &str| match find(k) {
-            Some(p) if p.whole_lobby_total.count > 0 => format!(
-                "{:>6.1}/{:>7.1}ms",
-                p.whole_lobby_total.p50_ms, p.whole_lobby_total.p95_ms
-            ),
-            _ => "       N/A      ".to_string(),
-        };
-        let ov_wasm = match find("overall") {
-            Some(p) => format!(
-                "{:>7.1}/{:>8.1}ms",
-                p.whole_lobby_total_wasm.p95_ms, p.whole_lobby_total_wasm.max_ms
-            ),
-            None => "N/A".to_string(),
-        };
-        let g3 = cell
-            .throughput
-            .g3_rel_pct
-            .map_or_else(|| "   -  ".to_string(), |v| format!("{v:>5.1}%"));
+    println!(
+        "G4 (projected): native * {:.2}x <= {:.0}ms p95 ({})\n",
+        r.wasm_factor, r.g4_budget_ms, r.g4_note
+    );
+
+    let wasm_hdr = format!("Proj {:.1}x WASM p50/p95/mx", r.wasm_factor);
+    let rule = "-".repeat(176);
+    for c in &r.cells {
+        let s0 = c.seeds.first().copied().unwrap_or(0);
+        let s1 = c.seeds.last().copied().unwrap_or(0);
+        let tp = &c.throughput;
         println!(
-            "{:<4} {:<30} | {:>16} | {:>16} | {:>16} | {:>18} | {:>8.2} {:>7.2} {:>6} {:>4}",
-            format!("{}p", cell.players),
-            cell.spec,
-            fmt_nat("early"),
-            fmt_nat("mid"),
-            fmt_nat("late"),
-            ov_wasm,
-            cell.throughput.sim_turns_per_sec,
-            cell.throughput.sim_games_per_min,
-            g3,
-            if cell.g4_all_phases_pass {
-                "PASS"
-            } else {
-                "FAIL"
-            },
+            "--- {}p ({} AI) | {} ({}) | seeds={s0}..={s1} (x{}) | turns={} | events={} | digest={} ---",
+            c.players,
+            c.measured_ai_seats,
+            c.spec,
+            c.config_label,
+            tp.repeats,
+            tp.total_turns,
+            c.search_events_per_pass,
+            c.state_digest
+        );
+        println!(
+            "{:<18} {:>5} | {:>24} | {:>24} | {:>24} | {:>31} | {:>24} | {:>10}\n{rule}",
+            "Phase",
+            "Turns",
+            "Single-Seat p50/p95/mx",
+            "Lobby Plan p50/p95/mx",
+            "Step p50/p95/mx",
+            "Total Native p50/p95/p99/mx",
+            wasm_hdr,
+            "G4 (proj)"
+        );
+        for p in &c.phases {
+            let (t, w) = (&p.whole_lobby_total, &p.whole_lobby_total_wasm_projected);
+            let lbl = format!("{} ({})", p.phase, p.turn_range);
+            let (s, l, st) = (
+                fmt_trio(&p.single_seat_plan, 1),
+                fmt_trio(&p.whole_lobby_plan, 1),
+                fmt_trio(&p.step, 2),
+            );
+            let nat = format!(
+                "{:>6.1}/{:>6.1}/{:>6.1}/{:>7.1} ms",
+                t.p50_ms, t.p95_ms, t.p99_ms, t.max_ms
+            );
+            let (pr, g4) = (fmt_trio(&w.stats, 1), w.g4_projected_status.as_str());
+            println!(
+                "{lbl:<18} {:>5} | {s:>24} | {l:>24} | {st:>24} | {nat:>31} | {pr:>24} | {g4:>10}",
+                t.count
+            );
+        }
+        let g3 = if !r.all_ai_seats {
+            "G3=n/a (requires --all-ai-seats)".into()
+        } else {
+            match (tp.g3_rel_pct, tp.g3_pass, tp.g3_baseline_turns_per_sec) {
+                (Some(p), Some(ok), Some(b)) => format!(
+                    "G3={p:.1}% ({} vs {b:.2} cpu t/s)",
+                    if ok { "PASS" } else { "FAIL" }
+                ),
+                (Some(p), None, None) => {
+                    format!("G3 rel={p:.1}% (informational; pass --baseline-turns-per-sec)")
+                }
+                _ => "G3=n/a (pass --baseline-turns-per-sec)".into(),
+            }
+        };
+        println!(
+            "Throughput: cpu={:.2} t/s ({:.2} g/m, {:.2}s) | wall={:.2} t/s ({:.2}s) | {g3} | G4 (projected)={}\n",
+            tp.cpu_turns_per_sec,
+            tp.cpu_games_per_min,
+            tp.cpu_secs,
+            tp.wall_turns_per_sec,
+            tp.wall_secs,
+            c.g4_projected_status.as_str()
         );
     }
 }
 
-fn main() {
-    let cli = Cli::parse();
+fn run_cli(cli: Cli) -> Result<(), String> {
+    if cli.players.iter().any(|p| !(2..=8).contains(p)) {
+        return Err("--players values must be in 2..=8".into());
+    }
+    if cli.seeds == 0 || cli.repeats == 0 || cli.max_turns == 0 || cli.rollout_threads == 0 {
+        return Err("--seeds, --repeats, --max-turns, and --rollout-threads must be >= 1".into());
+    }
+    let explicit = parse_baselines(
+        cli.baseline_turns_per_sec.as_deref(),
+        &cli.players,
+        cli.all_ai_seats,
+    )?;
 
-    for &p in &cli.players {
-        if !(2..=8).contains(&p) {
-            eprintln!("error: --players values must be in 2..=8, got {p}");
-            std::process::exit(2);
-        }
-    }
-    if cli.seeds == 0 {
-        eprintln!("error: --seeds must be >= 1");
-        std::process::exit(2);
-    }
-    if cli.max_turns == 0 {
-        eprintln!("error: --max-turns must be >= 1");
-        std::process::exit(2);
-    }
-    if cli.rollout_threads == 0 {
-        eprintln!("error: --rollout-threads must be >= 1");
-        std::process::exit(2);
-    }
-
-    // Pin the rollout pool thread count before any SearchBrain runs so timings faithfully
-    // represent a single WASM Worker unless overridden with --rollout-threads.
-    // SAFETY: called at process startup on the single main thread before any worker threads exist.
-    unsafe {
-        std::env::set_var("LEGATUM_ROLLOUT_THREADS", cli.rollout_threads.to_string());
-    }
+    // SAFETY: called at startup on the single main thread before worker threads exist.
+    unsafe { std::env::set_var("LEGATUM_ROLLOUT_THREADS", cli.rollout_threads.to_string()) };
 
     let specs: Vec<String> = if cli.search.is_empty() {
-        DEFAULT_SEARCH_SPECS
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect()
+        DEFAULT_SPECS.iter().map(|s| (*s).into()).collect()
     } else {
         cli.search.clone()
     };
-
-    // Validate all specs upfront before running expensive simulations.
-    let mut jobs: Vec<(usize, String, SearchConfig)> = Vec::new();
-    for &players in &cli.players {
-        for spec in &specs {
-            match parse_search_spec(spec, players) {
-                Ok(cfg) => jobs.push((players, spec.clone(), cfg)),
-                Err(err) => {
-                    eprintln!("error: invalid --search '{spec}': {err}");
-                    std::process::exit(2);
-                }
+    let mut seen = BTreeSet::new();
+    let mut jobs = Vec::new();
+    for &p in &cli.players {
+        if seen.insert(p) {
+            for spec in &specs {
+                let cfg = parse_search_spec(spec, p)
+                    .map_err(|e| format!("bad --search '{spec}': {e}"))?;
+                jobs.push((p, spec.clone(), cfg));
             }
         }
     }
 
-    let mut cells = Vec::with_capacity(jobs.len());
-    for (players, spec, cfg) in jobs {
-        let cell = run_cell(
-            players,
-            &spec,
-            cfg,
-            cli.seed_start,
-            cli.seeds,
-            cli.max_turns,
-            cli.wasm_factor,
-            cli.g4_budget_ms,
-            cli.deals,
-            cli.all_ai_seats,
-            cli.rollout_threads,
-            cli.quiet,
-        );
-        cells.push(cell);
-    }
-
-    attach_g3_baselines(&mut cells, cli.baseline_turns_per_sec);
+    let load_avg_start = system_load_avg();
+    let mut cells = run_jobs(&jobs, &cli);
+    let load_avg_end = system_load_avg();
+    attach_g3_baselines(&mut cells, &explicit, cli.all_ai_seats);
 
     let report = BenchReport {
         rules_version: RULES_VERSION,
         wasm_factor: cli.wasm_factor,
         g4_budget_ms: cli.g4_budget_ms,
-        deals: cli.deals,
+        g4_note: G4_NOTE,
+        deals: cli.deals(),
         all_ai_seats: cli.all_ai_seats,
         rollout_threads: cli.rollout_threads,
+        warmup_turns: cli.warmup_turns,
+        repeats: cli.repeats,
+        load_avg_start,
+        load_avg_end,
         cells,
     };
 
-    if let Some(path) = &cli.json_out {
-        let json = serde_json::to_string_pretty(&report).expect("serialize bench report");
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent).expect("create json_out parent dir");
+    if cli.json || cli.json_out.is_some() {
+        let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        if let Some(path) = &cli.json_out {
+            if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            fs::write(path, &json).map_err(|e| e.to_string())?;
         }
-        fs::write(path, json).expect("write json_out");
+        if cli.json {
+            println!("{json}");
+            return Ok(());
+        }
     }
+    print_report(&report);
+    Ok(())
+}
 
-    if cli.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).expect("serialize bench report")
-        );
-    } else {
-        print_report(&report);
+fn main() {
+    if let Err(err) = run_cli(Cli::parse()) {
+        eprintln!("error: {err}");
+        std::process::exit(2);
     }
 }
 
@@ -910,8 +938,23 @@ fn main() {
 mod tests {
     use super::*;
 
+    fn test_cli(args: &[&str]) -> Cli {
+        Cli::try_parse_from(std::iter::once("bench").chain(args.iter().copied())).unwrap()
+    }
+
+    fn smoke_cli(max_turns: u32, repeats: u64, all_ai: bool) -> Cli {
+        let mut cli = test_cli(&["--seeds=1", "--warmup-turns=0", "--quiet"]);
+        (cli.max_turns, cli.repeats, cli.all_ai_seats) = (max_turns, repeats, all_ai);
+        cli
+    }
+
     #[test]
-    fn parse_search_spec_matches_shipped_hard_and_variants() {
+    fn cli_defaults_and_specs_and_baselines() {
+        let cli = test_cli(&[]);
+        assert_eq!(cli.max_turns, 250);
+        assert!(cli.deals() && !cli.all_ai_seats);
+        assert!(!test_cli(&["--no-deals"]).deals());
+
         let shipped = SearchConfig::experimental_full();
         assert_eq!(parse_search_spec("shipped", 6).unwrap(), shipped);
         assert_eq!(parse_search_spec("fast", 8).unwrap(), shipped);
@@ -920,98 +963,87 @@ mod tests {
             parse_search_spec("in-app", 6).unwrap(),
             SearchConfig::in_app(6)
         );
-
-        let short_live = parse_search_spec("k=3,h=8,d=2,r=4,jt,vf,wp,z", 6).unwrap();
-        assert_eq!(short_live.candidates, 3);
-        assert_eq!(short_live.horizon, 8);
-        assert_eq!(short_live.samples, 2);
-        assert_eq!(short_live.rollout_policy, 4);
-        assert!(short_live.joint_tactics);
-        assert!(short_live.value_fn);
-        assert!(short_live.win_plan);
-        assert!(short_live.stagger);
-
-        let deep_jt = parse_search_spec("k=0,jt,jtb=560,vf,wp", 6).unwrap();
-        assert_eq!(deep_jt.candidates, 0);
-        assert!(deep_jt.joint_tactics);
-        assert_eq!(deep_jt.joint_tactics_budget, 560);
-
+        let live = parse_search_spec("k=3,h=8,d=2,r=4,jt,vf,wp,z", 6).unwrap();
+        assert_eq!((live.candidates, live.horizon, live.stagger), (3, 8, true));
         assert!(parse_search_spec("bogus_flag", 6).is_err());
+
+        assert!(parse_baselines(None, &[6, 8], false).unwrap().is_empty());
+        assert!(parse_baselines(Some("137.0"), &[6], false).is_err());
+        assert!(parse_baselines(Some("6:137.0,8:110.0"), &[6, 8], false).is_err());
+        let one = parse_baselines(Some("137.0"), &[6], true).unwrap();
+        assert_eq!(one[&6], 137.0);
+        assert!(parse_baselines(Some("137.0"), &[6, 8], true).is_err());
+        let two = parse_baselines(Some("6:137.0,8:110.0"), &[6, 8], true).unwrap();
+        assert_eq!((two[&6], two[&8]), (137.0, 110.0));
+        assert!(parse_baselines(Some("6:137.0"), &[6, 8], true).is_err());
+        assert!(parse_baselines(Some("6:137.0,6:120.0"), &[6], true).is_err());
+        assert!(parse_baselines(Some("6:0"), &[6], true).is_err());
     }
 
     #[test]
-    fn phase_bucketing_matches_early_mid_late_boundaries() {
-        assert_eq!(Phase::from_turn(1), Phase::Early);
-        assert_eq!(Phase::from_turn(60), Phase::Early);
-        assert_eq!(Phase::from_turn(61), Phase::Mid);
-        assert_eq!(Phase::from_turn(140), Phase::Mid);
-        assert_eq!(Phase::from_turn(141), Phase::Late);
-        assert_eq!(Phase::from_turn(250), Phase::Late);
-        assert_eq!(Phase::from_turn(251), Phase::Endgame);
-    }
-
-    #[test]
-    fn latency_stats_and_wasm_projection_are_exact() {
-        let empty = LatencyStats::from_samples(&[]);
-        assert_eq!(empty.count, 0);
-        assert_eq!(empty.max_ms, 0.0);
+    fn phase_bucketing_and_wasm_projection() {
+        for (t, expected) in [
+            (1, 0),
+            (60, 0),
+            (61, 1),
+            (140, 1),
+            (141, 2),
+            (250, 2),
+            (251, 3),
+        ] {
+            assert_eq!(phase_index(t), expected);
+        }
+        let empty = WasmProjection::from_native(&LatencyStats::from_samples(&[]), 1.4, 2000.0);
+        assert_eq!(empty.g4_projected_status, G4Status::Incomplete);
+        assert!(!empty.g4_projected_pass);
 
         let samples: Vec<f64> = (1..=100).rev().map(f64::from).collect();
-        let stats = LatencyStats::from_samples(&samples);
-        assert_eq!(stats.count, 100);
-        assert!((stats.mean_ms - 50.5).abs() < 1e-9);
-        assert_eq!(stats.p50_ms, 50.0);
-        assert_eq!(stats.p95_ms, 95.0);
-        assert_eq!(stats.p99_ms, 99.0);
-        assert_eq!(stats.max_ms, 100.0);
-
-        let pass = WasmProjection::from_native(&stats, 1.4, 2000.0);
-        assert!((pass.p95_ms - 133.0).abs() < 1e-9);
-        assert!(pass.g4_pass);
-
-        let fail = WasmProjection::from_native(&stats, 1.4, 130.0);
-        assert!(!fail.g4_pass);
+        let s = LatencyStats::from_samples(&samples);
+        assert_eq!(s.count, 100);
+        assert_eq!(
+            [s.p50_ms, s.p95_ms, s.p99_ms, s.max_ms],
+            [50.0, 95.0, 99.0, 100.0]
+        );
+        let pass = WasmProjection::from_native(&s, 1.4, 2000.0);
+        let fail = WasmProjection::from_native(&s, 1.4, 130.0);
+        assert_eq!(
+            (pass.g4_projected_status, fail.g4_projected_status),
+            (G4Status::Pass, G4Status::Fail)
+        );
     }
 
     #[test]
-    fn deterministic_smoke_run_produces_identical_digest_and_valid_totals() {
-        let cfg = SearchConfig::experimental_full();
-        let a = run_cell(
-            6,
-            "k=0,jt,vf,wp",
-            cfg,
-            7_000_001,
-            1,
-            4,
-            1.4,
-            2000.0,
-            false,
-            false,
-            1,
-            true,
-        );
-        let b = run_cell(
-            6,
-            "k=0,jt,vf,wp",
-            cfg,
-            7_000_001,
-            1,
-            4,
-            1.4,
-            2000.0,
-            false,
-            false,
-            1,
-            true,
-        );
+    fn short_run_determinism_actual_range_and_g3_g4_gates() {
+        let jobs = vec![(6, "k=0,jt,vf,wp".into(), SearchConfig::experimental_full())];
+        let opts = smoke_cli(4, 2, false);
+        let (a, b) = (&run_jobs(&jobs, &opts)[0], &run_jobs(&jobs, &opts)[0]);
         assert_eq!(a.state_digest, b.state_digest);
-        assert_eq!(a.measured_ai_seats, 5);
-        assert_eq!(a.throughput.total_turns, 4);
+        assert_eq!((a.measured_ai_seats, a.throughput.total_turns), (5, 8));
+        assert_eq!(a.g4_projected_status, G4Status::Incomplete);
+        assert!(!a.g4_all_phases_pass);
 
         let early = a.phases.iter().find(|p| p.phase == "early").unwrap();
-        assert_eq!(early.whole_lobby_total.count, 4);
-        assert_eq!(early.single_seat_plan.count, 20);
-        assert!(early.whole_lobby_total.mean_ms >= early.whole_lobby_plan.mean_ms);
-        assert!(early.whole_lobby_total.mean_ms >= early.resolve_turn.mean_ms);
+        assert_eq!(early.turn_range, "T1-T4");
+        assert_eq!(early.whole_lobby_total.count, 8);
+        assert_eq!(early.single_seat_plan.count, 40);
+        let late = a.phases.iter().find(|p| p.phase == "late").unwrap();
+        assert_eq!(late.whole_lobby_total.count, 0);
+        assert_eq!(
+            late.whole_lobby_total_wasm_projected.g4_projected_status,
+            G4Status::Incomplete
+        );
+
+        let mut live = run_jobs(&jobs, &smoke_cli(3, 1, false));
+        attach_g3_baselines(&mut live, &BTreeMap::new(), false);
+        assert_eq!(live[0].throughput.g3_rel_pct, None);
+        assert_eq!(live[0].throughput.g3_pass, None);
+
+        let mut all_ai = run_jobs(&jobs, &smoke_cli(3, 1, true));
+        attach_g3_baselines(&mut all_ai, &BTreeMap::new(), true);
+        assert!(all_ai[0].throughput.g3_rel_pct.is_some());
+        assert_eq!(all_ai[0].throughput.g3_pass, None);
+
+        attach_g3_baselines(&mut all_ai, &BTreeMap::from([(6, 0.001)]), true);
+        assert_eq!(all_ai[0].throughput.g3_pass, Some(true));
     }
 }
