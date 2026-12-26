@@ -108,7 +108,7 @@ The first measurement is the AWS human-seat gate with these arms:
 ## Open decisions for the designer
 
 1. **Order:** wars first, with the expansion gap after the checkpoint? Or expansion in parallel?
-2. **Turn speed:** is p95 under 1 s for the whole lobby OK? Or should the smarter play become a separate "Hard+"? Measured 10-27 (`docs/sim-results/ai-war/baseline.md`): plain Hard uses 31 ms p95 for the whole 8-AI lobby in WASM at T250, which leaves about 950 ms. Today's Hard+Search takes 2.3–5.0 s p95 late in the game, so the new searches need a hard per-turn time cap. Because turns are simultaneous, the AI could also plan in a Web Worker while the human thinks, which would give it seconds rather than milliseconds.
+2. ~~**Turn speed:** is p95 under 1 s for the whole lobby OK?~~ Answered 2026-12-26 (`docs/design/decisions/2026-12/26-hard-ai-asymmetric-compute-and-operations.md`, #3236): whole-lobby p95 up to 2.0 s (including resolution) is acceptable in live simultaneous play (`Live` profile), while headless simulation/CI (`Fast` profile) keeps `>= 95%` baseline throughput. Measured 10-27 (`docs/sim-results/ai-war/baseline.md`): plain Hard uses 31 ms p95 for the whole 8-AI lobby in WASM at T250, which leaves about 950 ms. Today's Hard+Search takes 2.3–5.0 s p95 late in the game, so the new searches need a hard per-turn rollout-count budget. Because turns are simultaneous, the AI plans in a Web Worker while the human thinks, which gives it seconds rather than milliseconds.
 3. ~~**Rule freeze** on combat, air, siege and VP until the checkpoint?~~ Answered 2026-11-11: lifted.
 4. **His time:** about 6–8 playtests plus 1–2 hours of judging?
 5. **Spend:** OK with the range above, and with the climb program pausing during big batches?

@@ -2,21 +2,22 @@
 
 **Date:** 2026-12-26 (decided by the user, issue 3236)
 
-**Decision.**
-- **Primary objective:** Hard AI competitiveness against skilled human players takes precedence over microsecond live-turn budgets.
-- **Asymmetric performance budget:**
-  - **Headless simulation / training / CI (`Fast` profile):** stay maximally performant (`>= 95%` of current baseline throughput) so large paired sweeps and counterfactual labeling run fast.
-  - **Live human play (`Live` profile, browser/phone/online):** up to **1–2 seconds per turn** (`whole-lobby p95 <= 2.0 s` including turn resolution) is acceptable because turns are simultaneous and human players average more than a second per turn; AI computes asynchronously in background workers while the player thinks, using fixed rollout-count budgets (never wall-clock timers) so native and WASM remain bit-for-bit deterministic.
-- **Execution plan (unanimous 3-model Consensus RFC on #3236):**
-  1. Complete **G0** control parity (`Session`-identical shipped Hard, `T500` natural end) across `>= 8` distinct positions.
-  2. Build **Phase 1** executable operations (`Strike` with anti-thrash commitment, fixed assault pressing, and tested `Prepare` phase; `Defend` with emergency reserves/walls) backed by one enforceable end-to-end `OperationAllocation` record (`gold_floor`, `protected_units`, `reserved_production_cities`, `research_priority`) enforced through `value_fn`, `win_plan`, and `joint_tactics` and verified on final emitted orders.
-  3. Build **Phase 2** counterfactual opportunity validation (**G2**) and a readable additive integer operation ranker (**G3**), keeping the 2026-12-08 explainability and Colab GPU approval rules intact until **G2/G3** justifies an offline GPU challenger or league self-play run.
-  4. Build **Phase 3** `Live` search infrastructure (zero-delay browser worker, authoritative online-host preplanning, hardened background adoption, explicit non-recursive continuation policy) and ship `Live` search only if it beats `Fast` by `>= +2.5 pp` within `p95 <= 2.0 s` (**G4**), culminating in a preregistered human competitiveness bar (**G5**).
+**Decision (user).**
+- Hard AI being competitive against skilled humans matters more than minimal live turn time.
+- **Simulation, training and CI (`Fast`):** keep at least 95% of current baseline throughput.
+- **Live play (`Live`):** whole-lobby p95 of at most 2.0 s per turn, including resolution. This replaces the 1 s target in `plans/ai-war.md`.
+- **The 2026-12-08 rules stay.** Paid GPU or Colab runs need approval per issue, with a cap, and use only public or explicitly approved data. Shipped Hard stays readable. That rule is reopened with the user only if an undistilled neural model beats the best readable one by at least 3 points in held-out full games at matched latency, and distillation loses most of the gain.
+
+**Plan (three-model RFC, [#3236](https://github.com/samcorcos/legatum/issues/3236#issuecomment-8084200018), which holds the full gates).**
+1. **G0:** match an uninterrupted `Session`, play to the natural end, and cover at least 8 positions from at least 6 games.
+2. **G1:** operations (`Strike`, `Defend`) that keep their target and resources through the final orders, with no full-game regression. `Prepare` is a separate test arm.
+3. **G2, G3:** confirm that better choices exist, then ship a readable ranker only at +3 points or more over shipped Hard.
+4. **G4:** after G1 and G3, ship `Live` search only at +2.5 points or more over `Fast` (95% CI above 0), within 2.0 s p95 in WASM. It will plan in the background with fixed rollout counts, never timers.
+5. **G5:** a preregistered series of at least 10 games against the user.
 
 **Why.**
-- Skilled humans consistently snowball past Hard AI (e.g., T18 early war, Keshig/Legionary timing attacks, gold-banked batch upgrades, choke holds) while Hard AIs thrash between targets, fail to execute committed `Strike` assaults, and stay broke/passive on defense.
-- Prior rule-patch nudges (PR #3239 v1/v2) and naive flat 1-hex RL (`#2309`/`#2361`/`#2425`) hit structural walls; separating fast simulation throughput from a 1–2 s live simultaneous-turn search budget unlocks test-time lookahead over executable operations without slowing simulation benchmarks.
+- Turns are simultaneous, and humans average more than a second per turn.
+- In exploratory runs Hard switched targets and missed captures that a fixed target made (Delhi 0/8 against 8/8). These are capture results, not win rates.
+- The bundled human-prior patch (#3239) failed the human benchmark, and flat 1-hex RL (#2309) won no evaluation games. Whether live search helps is unproven; G4 decides.
 
-**What we give up.**
-- Live games that end a turn immediately (before background worker planning finishes) may wait up to ~1–2 s at consequential commitment turns once `Live` search ships.
-- Two reproducible AI profiles (`Fast` and `Live`) must both be tested for native/WASM determinism and benchmarked explicitly as themselves rather than proxying one with the other.
+**What we give up.** A player who ends a turn at once may wait up to about 2 s, occasionally longer, once `Live` ships. Both profiles need their own determinism tests and benchmarks.
