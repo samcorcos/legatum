@@ -1008,6 +1008,9 @@ impl Cloud {
 
     /// A downloaded game was opened (`legatum_client_open_synced`): this phone's copy now goes on from the server's.
     fn opened(&mut self, campaign: &str, ok: bool) -> Result<Value, String> {
+        if !account::is_id(campaign) {
+            return Ok(json!({}));
+        }
         let asked = self.downloading.take().filter(|(c, _)| c == campaign);
         let revision = asked.and_then(|(_, revision)| revision);
         if !ok && self.arrived {
@@ -1281,9 +1284,9 @@ pub unsafe extern "C" fn legatum_cloud_new(
             crate::session::c_dir(state_dir),
         )
     };
-    match dirs {
-        (Ok(saves), Ok(state)) => Box::into_raw(Box::new(Cloud::new(&saves, &state))),
-        _ => std::ptr::null_mut(),
+    match crate::session::guarded(|| Ok(Cloud::new(&dirs.0?, &dirs.1?))) {
+        Ok(cloud) => Box::into_raw(Box::new(cloud)),
+        Err(_) => std::ptr::null_mut(),
     }
 }
 

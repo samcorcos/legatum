@@ -2769,12 +2769,16 @@ impl ClientSession {
         let mut next = self.plan.clone();
         edit(&mut next, &self.view);
         let before = self.validate(&self.plan.orders)?;
-        let refused_before: Vec<&Order> =
-            before.iter().map(|e| &self.plan.orders[e.index]).collect();
-        let after = self.validate(&next.orders)?;
-        let new_error = after
+        let refused_before: Vec<&Order> = before
             .iter()
-            .find(|e| !refused_before.contains(&&next.orders[e.index]));
+            .filter_map(|e| self.plan.orders.get(e.index))
+            .collect();
+        let after = self.validate(&next.orders)?;
+        let new_error = after.iter().find(|e| {
+            next.orders
+                .get(e.index)
+                .is_none_or(|order| !refused_before.contains(&order))
+        });
         match new_error {
             Some(e) => self.notice = Some(e.message.clone()),
             None => self.plan = next,
@@ -4067,7 +4071,10 @@ pub unsafe extern "C" fn legatum_client_cloud_note(client: *mut ClientSession) -
         return std::ptr::null_mut();
     }
     // SAFETY: the caller passes a live session.
-    c_text(unsafe { &mut *client }.cloud_note())
+    let session = unsafe { &mut *client };
+    guarded(|| Ok(session.cloud_note()))
+        .map(c_text)
+        .unwrap_or(std::ptr::null_mut())
 }
 
 /// The "Load an earlier turn" page for this game (`EarlierTurns` as JSON): the kept turns before this
@@ -4233,7 +4240,8 @@ pub unsafe extern "C" fn legatum_client_seal(
     px: u32,
     out_path: *const c_char,
 ) -> i32 {
-    if client.is_null() || terrain_dir.is_null() || out_path.is_null() {
+    if client.is_null() || terrain_dir.is_null() || out_path.is_null() || !(1..=1024).contains(&px)
+    {
         return 0;
     }
     // SAFETY: the caller passes a live session and NUL-terminated strings.
@@ -4247,9 +4255,23 @@ pub unsafe extern "C" fn legatum_client_seal(
     let (Ok(terrain), Ok(out)) = (terrain.to_str(), out.to_str()) else {
         return 0;
     };
-    let faction = session.view.faction_of(session.view.me);
-    legatum_render::pieces::art::seal_png(std::path::Path::new(terrain), faction, px)
-        .is_some_and(|png| std::fs::write(out, png).is_ok()) as i32
+    let written = guarded(|| {
+        let Some(faction) = session
+            .view
+            .players
+            .iter()
+            .find(|p| p.id == session.view.me)
+            .map(|p| p.faction)
+        else {
+            return Ok(false);
+        };
+        Ok(
+            legatum_render::pieces::art::seal_png(std::path::Path::new(terrain), faction, px)
+                .is_some_and(|png| std::fs::write(out, png).is_ok()),
+        )
+    })
+    .unwrap_or(false);
+    i32::from(written)
 }
 
 /// End the session and close its game.

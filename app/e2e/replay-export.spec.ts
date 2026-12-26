@@ -1,8 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { skipEndFilm } from './turnActions';
+import { coreFixture } from '../src/test/coreFixture';
 import { postGameSave } from '../src/test/postGameFixture';
+import { wallsFixture } from '../src/test/wallsFixture';
 import type { useGame } from '../src/store';
 import type { PlayerView } from '../src/types';
 
@@ -27,24 +30,8 @@ async function openMapReplayWithHistory(
   turnCount = 6,
 ) {
   const { game, turn } = postGameSave('swiss-win');
-  await page.addInitScript(({ game, turn }) => {
+  await page.addInitScript(() => {
     if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem(
-      'legatum.autosave.v1',
-      JSON.stringify({
-        format: 'legatum-save',
-        version: 1,
-        client: 'wasm',
-        turn,
-        names: ['Player 1'],
-        savedAt: new Date().toISOString(),
-        game,
-      }),
-    );
-    localStorage.setItem(
-      'legatum.first-game-hints.v2',
-      JSON.stringify({ enabled: false, seen: [] }),
-    );
     const origCreate = URL.createObjectURL.bind(URL);
     const w = window as unknown as LegatumWindow;
     w.__exportedBlobs = [];
@@ -55,11 +42,8 @@ async function openMapReplayWithHistory(
       }
       return url;
     };
-  }, { game, turn });
-
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  });
+  await openGame(page, game, { turn, names: ['Player 1'], waitTurn: false });
   await skipEndFilm(page);
 
   // Inject a valid multi-turn map-replay baseline + border/capital progression onto the loaded finished view.
@@ -293,4 +277,23 @@ test('Download video exports a playable 1920x1080 WebM with start, border change
   } finally {
     await viewer.close();
   }
+});
+
+test('an older save explains itself in the save list and remains on disk', async ({ page }) => {
+  const fixture = wallsFixture().fixture;
+  fixture.players.forEach((p, i) => { p.isHuman = i === 0; fixture.setup.players[i].is_human = i === 0; });
+  const game = coreFixture(fixture).replace(/"save_version":\d+/, '"save_version":5');
+  const save = JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2,
+    names: ['Ada'], playtest: 'Playtest 8.9.19', savedAt: new Date().toISOString(), game });
+  await page.addInitScript((contents) => {
+    if (location.protocol.startsWith('http')) localStorage.setItem('legatum.autosave.v1', contents);
+  }, save);
+  await page.goto('/?client=wasm');
+  const saved = page.getByRole('button', { name: /^Saved game \(older version\)/ });
+  await expect(saved).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText("This game was saved by Playtest 8.9.19 with older rules and can't continue. Starting a new game replaces the autosave.");
+  await expect(page.getByRole('button', { name: /^Continue/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('legatum.autosave.v1'))).toBe(save);
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
 });

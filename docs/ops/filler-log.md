@@ -1,7 +1,11 @@
-# Box filler log
+# Box filler log (historical)
 
-Batches the ops check queues on the cloud box's idle filler (`tools/cloud/filler.sh`), with their purpose and, once
-finished, a one-line result. The climb program's own batches are logged by its daemon, not here.
+> **Historical (retired 2026-12-25, #3161):** The AWS cloud box and its idle filler (formerly
+> `filler.sh`) were retired and superseded by GitHub Actions (`.github/workflows/ai-bench.yml`).
+> Kept as a historical log of Oct–Nov 2026 runs.
+
+Batches the ops check queued on the cloud box's idle filler, with their purpose and, once
+finished, a one-line result. The climb program's own batches were logged by its daemon, not here.
 
 | Queued (UTC) | Batch id | Purpose | Result |
 | --- | --- | --- | --- |
@@ -29,7 +33,7 @@ finished, a one-line result. The climb program's own batches are logged by its d
 - 2026-10-24: the climb's `climb-r2-celts-gen3` batch reached S3 `pending/` at 05:38Z, about a minute before the idle
   filler daemon exited "queue empty" (05:39Z). Submit's `ensure` saw the daemon still alive, so nothing restarted it
   and r2/Celts sat for 45 min with the box idle. The ops check restarted it with `filler.sh ensure` at 06:23Z.
-  Cause: `cmd_run` in `tools/cloud/box/box-filler` exits on idle without a last look at `pending/` after releasing
+  Cause: `cmd_run` in the former `box-filler` exited on idle without a last look at `pending/` after releasing
   its lock. Fix to queue: after unlocking, re-check `pending/` once and re-exec if anything arrived.
 
 ## 2026-10-27 16:20Z

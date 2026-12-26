@@ -22,15 +22,13 @@
 # becomes unsupplied after one turn; see docs/sim-results/ai-war/golden-regression-1104/README.md.
 # Leave the failure visible until a current-rules attack fixture supplies a calibrated floor.
 #
-# Default: builds the war_suite example on the cloud build box, runs it on one spot Graviton
-# server (run-batch.sh --bin war_suite), then writes the report, appends a ledger row and redraws
-# the chart. --local runs on this Mac instead (only when the user allows local CPU).
+# Runs locally (`war_suite` example), writes the report, appends a ledger row and redraws the chart.
 # Runs are seeded by index, so two reports pair run by run:
 #   python3 tools/sim/war-scenarios-report.py --compare BASE.json CANDIDATE.json
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
-brain=hard; runs=64; params=""; seats=seat; ids=""; label=""; mode=cloud; ledger=1; check=0
+brain=hard; runs=64; params=""; seats=seat; ids=""; label=""; ledger=1; check=0
 ATTACK_ID=war-golden-horde-thin; ATTACK_FLOOR=60; ATTACK_DEFENDERS=tools/sim/attack-check-defenders.json
 opponents=""
 while [ $# -gt 0 ]; do
@@ -41,7 +39,7 @@ while [ $# -gt 0 ]; do
     --params-seats) seats="${2:?}"; shift 2;;
     --ids) ids="${2:?}"; shift 2;;
     --label) label="${2:?}"; shift 2;;
-    --local) mode=local; shift;;
+    --local) shift;;
     --no-ledger) ledger=0; shift;;
     --check) check=1; ledger=0; ids="$ATTACK_ID"; opponents="$ATTACK_DEFENDERS"; shift;;
     -h|--help) sed -n 2,20p "$0"; exit 0;;
@@ -75,26 +73,12 @@ sim_args=(--brain "$brain")
 [ -z "$params" ] || sim_args+=(--params-seats "$seats")
 [ -z "$ids" ] || sim_args+=(--ids "$ids")
 
-if [ "$mode" = local ]; then
-  cargo build --release -p legatum-sim --example war_suite
-  local_params=()
-  [ -z "$params" ] || local_params=(--ai-params "$params")
-  [ -z "$opponents" ] || local_params+=(--opponent-params "$opponents")
-  "${CARGO_TARGET_DIR:-target}/release/examples/war_suite" "${sim_args[@]}" ${local_params[@]+"${local_params[@]}"} \
-    --runs "$runs" --threads 6 --report "$report"
-else
-  # WAR_SKIP_BUILD=1 reuses target/cloud/linux-arm64/war_suite from the previous run.
-  [ "${WAR_SKIP_BUILD:-0}" = 1 ] || LEGATUM_CLOUD_EXAMPLES=war_suite tools/cloud/build-linux.sh
-  batch_log="$(mktemp)"; trap 'rm -f "$batch_log"' EXIT
-  batch_params=()
-  [ -z "$params" ] || batch_params=(--ai-params "$params")
-  [ -z "$opponents" ] || batch_params+=(--opponent-params "$opponents")
-  tools/cloud/run-batch.sh --count 1 --max-hours "${WAR_MAX_HOURS:-2}" --bin war_suite ${batch_params[@]+"${batch_params[@]}"} -- \
-    "${sim_args[@]}" --games "$runs" --seed 0 --label "war-$tag" | tee "$batch_log"
-  result_root="$(sed -n 's/^results: \([^ ]*\).*/\1/p' "$batch_log" | tail -1)"
-  [ -n "$result_root" ] || { echo "cloud batch result directory not found" >&2; exit 1; }
-  gzip -dc "$result_root/slice-0/out/war-suite.json.gz" > "$report"
-fi
+cargo build --release -p legatum-sim --example war_suite
+local_params=()
+[ -z "$params" ] || local_params=(--ai-params "$params")
+[ -z "$opponents" ] || local_params+=(--opponent-params "$opponents")
+"${CARGO_TARGET_DIR:-target}/release/examples/war_suite" "${sim_args[@]}" ${local_params[@]+"${local_params[@]}"} \
+  --runs "$runs" --threads 6 --report "$report"
 
 report_args=("$report" --label "${label:-$tag}")
 if [ "$ledger" = 1 ]; then

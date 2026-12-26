@@ -49,15 +49,13 @@ Caveats:
 ## Running it
 
 ```sh
-# After every AI landing (lead), on master. About 14 minutes on the Mac (16 cores, nice) once the cache is warm:
+# Local run (historical; superseded by tools/sim/human_bench.py + .github/workflows/ai-bench.yml):
 python3 tools/decision-audit/designer_seat.py --label "<branch>"
-# Same on the cloud build box (measures this checkout's HEAD; no spot cost); the nightly does this:
-python3 tools/decision-audit/designer_seat.py --where box --label nightly
 # A gene or branch without landing it: --commit REF (local only), --no-history to keep it off the chart
 python3 tools/decision-audit/designer_seat.py chart   # redraw docs/status/designer-seat.png
 ```
 
-Prepared tapes and the recording engines are cached in `~/LegatumRuns/designer-seat/` (first run: about 6 minutes to build three tag engines; one cargo target dir per source tree, because `git archive` stamps files with the commit time and a shared target dir can keep a stale binary). Archived tapes are copied before use; live saves are never touched. `tools/sim/nightly.sh` runs the box form after the war suite and stamps `history.jsonl`. Send the PNG to his phone after every landing (`legatum-show-on-mobile`).
+Prepared tapes and the recording engines are cached in `~/LegatumRuns/designer-seat/` (first run: about 6 minutes to build three tag engines; one cargo target dir per source tree, because `git archive` stamps files with the commit time and a shared target dir can keep a stale binary). Archived tapes are copied before use; live saves are never touched. (The former AWS box mode and nightly script were retired on 2026-12-25, #3161.)
 
 ## Held-out set decision (lead, 2026-11-07)
 Celts 8.9.26 is near the ceiling: Hard wins 34 of 48 from T2 and 88% overall, so it carries little signal. The **held-out set for the checkpoint is Mongols 8.9.25, Swiss 8.9.24 and Celts 8.9.25: 29.0% at control `516cca016`**. Celts 8.9.26 is reported as its own row, not scored. Checkpoint target: held out ≥ 40% (+11 pp).

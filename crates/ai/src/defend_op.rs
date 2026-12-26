@@ -67,8 +67,9 @@ impl<'a> Planner<'a> {
 
     /// True when `defend_city_production` owns production choices for `city_id` this turn, so
     /// downstream production passes (`door_production`, `plan_emergency_production`,
-    /// `plan_threat_defense`, routine/goal/victory/score passes) must not overwrite or duplicate
-    /// its `SetProduction` decision.
+    /// `plan_threat_defense`, `plan_air_guard`, `plan_air_offense_production`,
+    /// routine/goal/victory/score passes) must not overwrite or duplicate its `SetProduction`
+    /// decision.
     pub(crate) fn defend_controls_production(&self, city_id: CityId) -> bool {
         self.active_defend_operation()
             .is_some_and(|(id, _, _)| id == city_id)
@@ -2112,6 +2113,7 @@ mod tests {
             deadline: None,
             expected_value: 200,
             target_was_unwalled: true,
+            target_owner: Some(ENEMY),
         });
         let _ = brain.orders(&siege_view);
         assert!(
@@ -2651,6 +2653,122 @@ mod tests {
                 } if to.distance(home) == 1
             )),
             "ring-2 melee screen must advance onto defensible ring-1 cover despite light exposure: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn defend_protects_in_progress_walls_from_air_production_passes() {
+        let home = off(8, 6);
+        let enemy_city = off(15, 6);
+        let walls = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let fighter = ProductionItem::Unit {
+            unit: UnitKind::Fighter,
+        };
+        let bomber = ProductionItem::Unit {
+            unit: UnitKind::Bomber,
+        };
+
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .known_techs(&[
+                    TechId::Masonry,
+                    TechId::Combustion,
+                    TechId::Flight,
+                    TechId::AirPower,
+                ])
+                .city(1, ME, home, 5)
+                .city(2, ENEMY, enemy_city, 4)
+                // Enemies 4-5 hexes away: THREAT_RADIUS (= 3) sees threat == 0 while Defend
+                // triggers at radius 5 and keeps in-progress Walls.
+                .unit(10, ENEMY, UnitKind::Infantry, off(12, 6))
+                .unit(11, ENEMY, UnitKind::Infantry, off(13, 6))
+                .unit(12, ENEMY, UnitKind::Artillery, off(13, 7))
+                .build(),
+        );
+        v.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::Resource::Oil,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: vec![],
+            used: Default::default(),
+            idle: vec![],
+            held: vec![],
+            spare: 6,
+        });
+        v.air_sightings.push(legatum_core::view::AirSighting {
+            owner: ENEMY,
+            kind: UnitKind::Bomber,
+            city: CityId(2),
+        });
+        {
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.yields.total.production = 20;
+            d.producing = Some(walls);
+            d.production_stored = 20;
+            d.turns_to_complete = Some(4);
+            d.walls_blocked = false;
+            for opt in &mut d.options {
+                if opt.item == walls {
+                    opt.turns = 4;
+                }
+            }
+        }
+
+        // Control: without an active Defend operation, threat == 0 at distance 4-5 so both air
+        // passes would overwrite the 4-turn Walls build.
+        let mut control_guard =
+            Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        control_guard.difficulty = AiDifficulty::Hard;
+        control_guard.decisions.air_guard_fighters = 2;
+        assert_eq!(control_guard.ctx.threat[0], 0);
+        control_guard.plan_air_guard();
+        assert_eq!(
+            control_guard.orders,
+            vec![Order::SetProduction {
+                city: CityId(1),
+                item: fighter,
+            }],
+            "control check: plan_air_guard must fire when Defend is inactive"
+        );
+
+        let mut control_offense =
+            Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        control_offense.difficulty = AiDifficulty::Hard;
+        control_offense.decisions.air_offense_v2 = 2;
+        assert_eq!(control_offense.ctx.threat[0], 0);
+        control_offense.plan_air_offense_production();
+        assert_eq!(
+            control_offense.orders,
+            vec![Order::SetProduction {
+                city: CityId(1),
+                item: bomber,
+            }],
+            "control check: plan_air_offense_production must fire when Defend is inactive"
+        );
+
+        // With Defend active on CityId(1), defend_city_production keeps in-progress Walls and
+        // neither plan_air_guard nor plan_air_offense_production may overwrite it.
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        p.decisions.air_guard_fighters = 2;
+        p.decisions.air_offense_v2 = 2;
+        assert_eq!(p.ctx.threat[0], 0);
+        assert!(p.defend_controls_production(CityId(1)));
+        p.defend_city_production();
+        assert!(
+            p.orders.is_empty(),
+            "Defend must keep in-progress Walls without emitting a redundant SetProduction: {:?}",
+            p.orders
+        );
+        p.plan_air_guard();
+        p.plan_air_offense_production();
+        assert!(
+            p.orders.is_empty(),
+            "neither plan_air_guard nor plan_air_offense_production may overwrite Defend's Walls: {:?}",
             p.orders
         );
     }

@@ -1,9 +1,7 @@
 import { expect, test } from './devServer';
-import { seedSave } from './autosave';
+import { openSave, readSaveFile } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 
 // A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
 // card names what you lost; it stays until closed, and Show losses on map leaves the lost unit's tile clear of the card.
@@ -244,11 +242,8 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
 for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}: in an 8-empire game the fight strip stays above the rivals panel`, async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width, height });
-  const save = gunzipSync(readFileSync(path.resolve('e2e/saves/sidebar-mid-t117.current.legatum.gz'))).toString('utf8');
-  await seedSave(page, save);
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 90_000 });
+  const save = readSaveFile('sidebar-mid-t117.current.legatum.gz');
+  await openSave(page, save, { waitTurn: 117, timeout: 90_000 });
   // The save opens on a veteran's promotion: put it off (Later) so only the map and the HUD are on screen.
   const promo = page.locator('.promo-modal');
   if (await promo.isVisible()) { await page.keyboard.press('Escape'); await expect(promo).toHaveCount(0); }

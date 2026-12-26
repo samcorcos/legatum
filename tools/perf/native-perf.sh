@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# perf profile of the app-path turn loop (turn_profile, one thread, 8 Hard empires); run on the box.
-#   tools/cloud/remote.sh . --with-uncommitted --artifact out -- bash tools/perf/native-perf.sh [seed]
+# perf profile of the app-path turn loop (turn_profile, one thread, 8 Hard empires; Linux perf):
+#   bash tools/perf/native-perf.sh [seed]
 set -e
 seed=${1:-7000001}
 mkdir -p out

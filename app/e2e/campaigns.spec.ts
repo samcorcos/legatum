@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
@@ -30,18 +31,14 @@ async function start(page: Page, size: { width: number; height: number }, turn =
   refreshVision(setup.fixture);
   setup.fixture.turn = turn;
   const game = coreFixture(setup.fixture);
-  await page.addInitScript(({ game, turn }) => {
+  await page.addInitScript(() => {
     if (!location.protocol.startsWith('http')) return;
     (window as unknown as { S: () => unknown }).S = () => (window as unknown as GameWindow).legatum.getState();
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  });
   // First-contact films come from the cinematics host; a stand-in that never answers keeps the test off the network.
   await page.route('https://cinematics.playlegatum.com/**', () => {});
   await page.setViewportSize(size);
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
+  await openGame(page, game, { turn });
   await page.evaluate(() => S().set({ techOpen: false }));
   return { horses: horses.slice(0, 3), spare: horses[3]!, keeper, city: setup.open };
 }

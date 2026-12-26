@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 interface SeatActionProps {
   label: string;
-  /** What a screen reader calls the button, when the label alone does not name the player. */
-  hint?: string;
+  /** What a screen reader calls the button: the label alone does not name the player. */
+  hint: string;
   ask: string;
   keep: string;
   className: string;
@@ -12,21 +12,32 @@ interface SeatActionProps {
   onConfirm: () => void;
 }
 
-/** The host's action on another player's seat. One click asks inline, with focus on the safe choice; Esc takes it too. */
+/** The host's action on another player's seat. One click asks inline, with focus on the safe choice; Esc takes it too, and
+ * either way the focus goes back to the button that asked. */
 function SeatAction({ label, hint, ask, keep, className, danger = false, disabled, onConfirm }: SeatActionProps) {
   const [asking, setAsking] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const kept = useRef(false);
   const safe = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLSpanElement>(null);
   const btn = danger ? 'btn danger' : 'btn';
   useEffect(() => {
-    if (!asking) return;
+    if (!asking) {
+      if (kept.current) opener.current?.focus({ preventScroll: true });
+      kept.current = false;
+      return;
+    }
     safe.current?.focus({ preventScroll: true });
     // The whole question must be in view: a destructive button half under a pinned bar is a trap.
     confirm.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking]);
+  const keepSeat = () => {
+    kept.current = true;
+    setAsking(false);
+  };
   if (!asking) {
     return (
-      <button className={`${btn} ${className}`} disabled={disabled} onClick={() => setAsking(true)} aria-label={hint}>
+      <button ref={opener} className={`${btn} ${className}`} disabled={disabled} onClick={() => setAsking(true)} aria-label={hint}>
         {label}
       </button>
     );
@@ -41,24 +52,26 @@ function SeatAction({ label, hint, ask, keep, className, danger = false, disable
         if (e.key === 'Escape') {
           e.stopPropagation();
           e.preventDefault();
-          setAsking(false);
+          keepSeat();
         }
       }}
     >
       <span className="seat-ask">{ask}</span>
-      <button ref={safe} className="btn" onClick={() => setAsking(false)}>
-        {keep}
-      </button>
-      <button
-        className={`${btn} confirm`}
-        disabled={disabled}
-        onClick={() => {
-          setAsking(false);
-          onConfirm();
-        }}
-      >
-        {label}
-      </button>
+      <span className="seat-answers">
+        <button ref={safe} className="btn" onClick={keepSeat}>
+          {keep}
+        </button>
+        <button
+          className={`${btn} confirm`}
+          disabled={disabled}
+          onClick={() => {
+            setAsking(false);
+            onConfirm();
+          }}
+        >
+          {label}
+        </button>
+      </span>
     </span>
   );
 }
@@ -70,5 +83,5 @@ export function RemoveSeatButton({ name, onRemove, disabled = false }: { name: s
 
 /** Give up the seat held for a player who is not connected, so anyone can take it. */
 export function OpenSeatButton({ name, onOpen, disabled = false }: { name: string; onOpen: () => void; disabled?: boolean }) {
-  return <SeatAction label="Open seat" ask={`Open ${name}'s seat? Another player can then take it.`} keep="Keep it" className="open-seat" disabled={disabled} onConfirm={onOpen} />;
+  return <SeatAction label="Open seat" hint={`Open seat: ${name}`} ask={`Open ${name}'s seat? Another player can then take it.`} keep="Keep it" className="open-seat" disabled={disabled} onConfirm={onOpen} />;
 }

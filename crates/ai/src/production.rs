@@ -1641,6 +1641,7 @@ impl Planner<'_> {
                 if busy
                     || d.resistance > 0
                     || self.ctx.threat[ci] > 0
+                    || self.defend_controls_production(c.id)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -1909,6 +1910,7 @@ impl Planner<'_> {
                 if busy
                     || d.resistance > 0
                     || self.ctx.threat[ci] > 0
+                    || self.defend_controls_production(c.id)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -7331,6 +7333,7 @@ mod bombardment_purchase_tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: true,
+            target_owner: None,
         });
         assert!(sparta.roadworks_value(own_city) >= sparta_value + 300);
     }
