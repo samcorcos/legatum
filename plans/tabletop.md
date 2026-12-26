@@ -44,7 +44,8 @@ the pieces a new game opens with and one solid model per unit class. The full se
 - A unit's badge (class, owner, health), city banners, selection, movement range, routes, target rings and borders always show. A
   mark behind something solid shows through it as an outline.
 - A piece or town standing in front of the hovered hex, the selected unit or a target fades.
-- A garrison, a civilian with a soldier, and aircraft on one hex each keep their own badge, and each can be picked.
+- A garrison and a civilian with a soldier on one hex each keep their own badge, and each can be picked. Aircraft stay in their
+  city; the selected one also stands over it with its own badge.
 - The owner's colour never rests on the base's rim alone, which is thin from a low angle.
 
 ## Pass marks
