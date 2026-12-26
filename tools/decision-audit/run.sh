@@ -43,8 +43,16 @@ done
 [ ${#saves[@]} -gt 0 ] || die "give at least one save"
 mkdir -p "$out"; out="$(cd "$out" && pwd)"
 tmp="$(mktemp -d)"
-cleanup() { [ -d "$tmp/eng" ] && git -C "$root" worktree remove --force "$tmp/eng" >/dev/null 2>&1; rm -rf "$tmp"; }
+lock_dir="$out/.decision-audit.lock"
+lock_held=0
+cleanup() {
+  [ "$lock_held" -eq 1 ] && rmdir "$lock_dir" >/dev/null 2>&1 || true
+  [ -d "$tmp/eng" ] && git -C "$root" worktree remove --force "$tmp/eng" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
 trap cleanup EXIT
+mkdir "$lock_dir" 2>/dev/null || die "output directory is already in use: $out"
+lock_held=1
 python3 "$root/tools/decision-audit/build_tape.py" "$tmp/in" "${saves[@]}" > /dev/null
 for f in "${ship[@]+"${ship[@]}"}"; do cp "$f" "$tmp/in/"; done
 if [ -z "$engine" ]; then

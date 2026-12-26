@@ -206,6 +206,58 @@ class RunShIsolationTest(unittest.TestCase):
             self.assertFalse((root / "audit-in").exists())
             self.assertFalse((root / "audit-out").exists())
 
+    def test_engine_here_shared_out_race_allows_only_one_writer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            _setup_fake_repo(root)
+
+            save_file = Path(tmp) / "game.legatum"
+            save_file.write_text("{}")
+            ship_a = Path(tmp) / "a.json"
+            ship_b = Path(tmp) / "b.json"
+            ship_a.write_text("payload-a")
+            ship_b.write_text("payload-b")
+            shared_out = Path(tmp) / "shared-out"
+            shared_out.mkdir()
+
+            env = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}
+            procs = []
+            for ship in (ship_a, ship_b):
+                procs.append(
+                    subprocess.Popen(
+                        [
+                            "bash",
+                            str(root / "tools" / "decision-audit" / "run.sh"),
+                            "--out",
+                            str(shared_out),
+                            "--engine",
+                            "here",
+                            "--ship",
+                            str(ship),
+                            str(save_file),
+                            "--",
+                            "--alt",
+                            f"params:audit-in/{ship.name}",
+                            "--sleep",
+                            "0.3",
+                        ],
+                        env=env,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                )
+            results = [(p.communicate(), p.returncode) for p in procs]
+            rc_a = results[0][1]
+            rc_b = results[1][1]
+            self.assertEqual(sorted([rc_a, rc_b])[0], 0, msg=results)
+            self.assertNotEqual(sorted([rc_a, rc_b])[1], 0, msg=results)
+            winner_payload = "payload-a" if rc_a == 0 else "payload-b"
+            self.assertEqual((shared_out / "diff.jsonl").read_text(), winner_payload)
+            self.assertTrue((shared_out / "tape-info.json").exists())
+            self.assertIn("# Stub report", (shared_out / "report.md").read_text())
+            self.assertFalse((shared_out / ".decision-audit.lock").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
