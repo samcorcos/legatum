@@ -705,13 +705,25 @@ interface AdvisorState extends AdvisorPreferences {
   setEnabled(enabled: boolean): void;
 }
 
+/** True when `turn` / `gameKey` belongs to a different or rewound game than the advisor store's current per-game history. */
+export function isNewGameScope(
+  s: Pick<AdvisorState, 'gameKey' | 'lastObservedTurn' | 'discoveryTurn' | 'tips'>,
+  turn: number,
+  gameKey?: string | null,
+): boolean {
+  const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
+  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const tipsAhead = effectiveTipLog(s.tips, turn) !== s.tips;
+  const turnRegressed = (s.lastObservedTurn !== null && turn < s.lastObservedTurn) || s.discoveryTurn > turn || tipsAhead;
+  return switchedGame || turnRegressed;
+}
+
 function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | null): AdvisorState {
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
   const nextGameKey = normalizedKey ?? s.gameKey;
   const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
-  const tipsAhead = effectiveTipLog(s.tips, view.turn) !== s.tips;
-  const turnRegressed = (s.lastObservedTurn !== null && view.turn < s.lastObservedTurn) || s.discoveryTurn > view.turn || tipsAhead;
-  const newGame = switchedGame || turnRegressed;
+  const newGame = isNewGameScope(s, view.turn, gameKey);
+  const turnRegressed = newGame && !switchedGame;
   const locks: Record<string, number> = {};
   for (const unit of view.units) {
     if (unit.owner !== view.me || unit.occupation_lock == null) continue;

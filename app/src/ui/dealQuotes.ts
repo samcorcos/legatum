@@ -137,7 +137,8 @@ export function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number)
       });
       requestDealGold.call(reqClient, reqScope.player, to, kind).then(
         (q) => {
-          if (reqPending.get(k) === reqId) reqPending.delete(k);
+          if (inFlight.current.pending !== reqPending || reqPending.get(k) !== reqId) return;
+          reqPending.delete(k);
           if (!activeContext.current.mounted || !sameQuoteScope(activeContext.current.scope, reqScope)) return;
           setCache((c) => {
             const next = setCachedQuote(c, reqScope, k, { status: 'done', quote: q });
@@ -146,7 +147,8 @@ export function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number)
           });
         },
         () => {
-          if (reqPending.get(k) === reqId) reqPending.delete(k);
+          if (inFlight.current.pending !== reqPending || reqPending.get(k) !== reqId) return;
+          reqPending.delete(k);
           if (!activeContext.current.mounted || !sameQuoteScope(activeContext.current.scope, reqScope)) return;
           setCache((c) => {
             const next = setCachedQuote(c, reqScope, k, { status: 'failed' });

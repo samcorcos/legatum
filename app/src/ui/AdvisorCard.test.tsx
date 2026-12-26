@@ -1200,6 +1200,23 @@ it('preserves occupation lock start across Continue (fresh client, same campaign
   expect(useAdvisor.getState().tips).toEqual({});
   expect(useAdvisor.getState().discoveryTurn).toBe(-1);
   expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+
+  // Switching directly from game A (turn 19, locked since turn 10) to game B (turn 20, newly locked) must NOT derive or log a stale garrison tip into B.
+  act(() => {
+    useAdvisor.setState({ locks: { [lockKey]: 10 }, tips: {}, gameKey: 'online:game-a', lastObservedTurn: 19, discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE });
+    useGame.setState({ client: onlineA, views: [lockedView(19)], orders: [[]], errors: [[]], ready: [true] });
+  });
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+  expect(useAdvisor.getState().tips).toEqual({});
+
+  act(() => {
+    useGame.setState({ client: onlineB, views: [lockedView(20)], orders: [[]], errors: [[]], ready: [false] });
+  });
+  expect(useAdvisor.getState().gameKey).toBe('online:game-b');
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 20 });
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe(`tip:garrison:${rival.id}`);
+  expect(useAdvisor.getState().tips).toEqual({});
+  expect(readAdvisorPreferences().tips).toEqual({});
 });
 
 it('establishes the new game scope before recording restored orders so same-turn edits do not double-count practice or show a second discovery lesson', () => {
@@ -1280,4 +1297,58 @@ it('establishes the new game scope before recording restored orders so same-turn
   expect(useAdvisor.getState().discoveryTurn).toBe(12);
   expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('mapYields');
   if (scout) expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('autoExplore');
+});
+
+it('records previous-turn endTurn before restored current-turn orders when the same game advances so editing a move counts once', () => {
+  const mover = view.units.find((u) => u.owner === view.me && u.kind !== 'Settler')!;
+  const [stepA, stepB] = neighbors(mover.pos);
+  const sameGameClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'advance-same' });
+
+  act(() => {
+    useAdvisor.setState({
+      enabled: true,
+      seen: ['welcome', 'report', 'howToWin'],
+      practice: {},
+      turnPractised: EMPTY_TURN_SCOPE,
+      turnSkipped: EMPTY_TURN_SCOPE,
+      tips: {},
+      locks: {},
+      discoveryTurn: -1,
+      gameKey: null,
+      lastObservedTurn: null,
+    });
+    useGame.setState({
+      client: sameGameClient,
+      views: [{ ...view, turn: 12 }],
+      orders: [[]],
+      errors: [[]],
+      ready: [false],
+      selection: null,
+      net: { ...useGame.getState().net, conn: 'open' } as never,
+    });
+  });
+
+  render(<div className="game"><Advisor /></div>);
+  expect(useAdvisor.getState().gameKey).toBe('online:advance-same');
+
+  // Advance from turn 12 to turn 13 in the same game with ready: false and a restored MoveUnit order.
+  act(() => {
+    useGame.setState({
+      views: [{ ...view, turn: 13 }],
+      orders: [[{ type: 'MoveUnit', unit: mover.id, to: stepA! }]],
+      errors: [[]],
+      ready: [false],
+    });
+  });
+  expect(useAdvisor.getState().practice).toEqual({ endTurn: 1, move: 1 });
+  expect(itemsForTurn(useAdvisor.getState().turnPractised, 13)).toContain('move');
+
+  // Editing the move destination on turn 13 must not earn a second move credit.
+  act(() => {
+    useGame.setState({
+      orders: [[{ type: 'MoveUnit', unit: mover.id, to: stepB! }]],
+    });
+  });
+  expect(useAdvisor.getState().practice.move).toBe(1);
+  expect(useAdvisor.getState().practice.endTurn).toBe(1);
 });

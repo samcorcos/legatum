@@ -197,6 +197,68 @@ describe('useHostQuotes', () => {
     await act(async () => { pendingC.shift()!.resolve(quoteC); });
     expect(latestLookup?.(ai.id)).toEqual(quoteC);
   });
+
+  it('ignores a late A1 rejection or success after switching A -> B -> A and resolving A2', async () => {
+    const ai = view.players.find((p) => p.team === 1)!;
+    const pendingA: Array<{ resolve: (q: DealSuggestion) => void; reject: (e: Error) => void }> = [];
+    const pendingB: Array<{ resolve: (q: DealSuggestion) => void; reject: (e: Error) => void }> = [];
+    const reqA = vi.fn((_from: number, to: number) => new Promise<DealSuggestion>((resolve, reject) => {
+      if (to === ai.id) pendingA.push({ resolve, reject });
+    }));
+    const reqB = vi.fn((_from: number, to: number) => new Promise<DealSuggestion>((resolve, reject) => {
+      if (to === ai.id) pendingB.push({ resolve, reject });
+    }));
+    const clientA = makeOnlineClient(reqA);
+    const clientB = makeOnlineClient(reqB);
+    useGame.setState({ client: clientA, views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+
+    let latestLookup: ((to: number) => DealSuggestion | null | undefined) | undefined;
+    function Probe({ v, kind }: { v: PlayerView; kind: TreatyKind }) {
+      latestLookup = useHostQuotes(v, kind);
+      return null;
+    }
+
+    // Round 1: start A1, switch A -> B -> A (same client/player/turn), resolve A2 at 75 Gold, then REJECT A1.
+    const mounted = render(<Probe v={view} kind="OpenBorders" />);
+    expect(pendingA).toHaveLength(1);
+    const a1Reject = pendingA.shift()!;
+
+    act(() => { useGame.setState({ client: clientB }); });
+    expect(pendingB).toHaveLength(1);
+    pendingB.shift();
+
+    act(() => { useGame.setState({ client: clientA }); });
+    expect(pendingA).toHaveLength(1);
+    const a2 = pendingA.shift()!;
+
+    const quoteA2: DealSuggestion = { acceptable: true, gold: 75, affordable: true };
+    await act(async () => { a2.resolve(quoteA2); });
+    expect(latestLookup?.(ai.id)).toEqual(quoteA2);
+
+    await act(async () => { a1Reject.reject(new Error('stale timeout')); });
+    expect(latestLookup?.(ai.id)).toEqual(quoteA2);
+
+    // Round 2 (next turn): start A1, switch A -> B -> A (same client/player/turn), resolve A2 at 75 Gold, then RESOLVE A1 at 15 Gold.
+    const nextTurnView: PlayerView = { ...view, turn: view.turn + 1 };
+    mounted.rerender(<Probe v={nextTurnView} kind="OpenBorders" />);
+    expect(pendingA).toHaveLength(1);
+    const a1Success = pendingA.shift()!;
+
+    act(() => { useGame.setState({ client: clientB }); });
+    expect(pendingB).toHaveLength(1);
+    pendingB.shift();
+
+    act(() => { useGame.setState({ client: clientA }); });
+    expect(pendingA).toHaveLength(1);
+    const a2Next = pendingA.shift()!;
+
+    await act(async () => { a2Next.resolve(quoteA2); });
+    expect(latestLookup?.(ai.id)).toEqual(quoteA2);
+
+    const staleQuoteA1: DealSuggestion = { acceptable: true, gold: 15, affordable: true };
+    await act(async () => { a1Success.resolve(staleQuoteA1); });
+    expect(latestLookup?.(ai.id)).toEqual(quoteA2);
+  });
 });
 
 describe('useDealQuote', () => {

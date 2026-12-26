@@ -26,7 +26,7 @@ import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
-import { advisorSuggestion, eraEntryFromReport, itemsForTurn, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 
@@ -680,14 +680,7 @@ function usePractice(gameKey: string | null) {
     if (view && (tableView === 'normal' ? tableMoved.current : tableView === 'moved' && !tableMoved.current && !asked)) markSeen('tableView', view.turn);
     tableMoved.current = tableView === 'moved';
   }, [tableView, view, markSeen]);
-  useEffect(() => {
-    if (!view || !orders?.length) return;
-    const kinds = orders.filter((_, i) => !errors?.some((e) => e.index === i)).map((o) => practiceKind(o, view)).filter((k): k is PracticeKind => k !== null);
-    if (kinds.length) practise(kinds, view.turn);
-    for (const id of discoveriesUsed(orders.filter((_, i) => !errors?.some((e) => e.index === i)))) {
-      if (!useAdvisor.getState().seen.includes(id)) markSeen(id, view.turn);
-    }
-  }, [orders, errors, view, practise, markSeen]);
+  // Record previous-turn endTurn bookkeeping before current-turn orders so turnPractised keeps the current turn's guard.
   const lastTurn = useRef<{ gameKey: string | null; turn: number } | undefined>(undefined);
   useEffect(() => {
     if (turn === undefined) return;
@@ -697,6 +690,14 @@ function usePractice(gameKey: string | null) {
     }
     lastTurn.current = { gameKey, turn };
   }, [turn, ready, gameKey, practise]);
+  useEffect(() => {
+    if (!view || !orders?.length) return;
+    const kinds = orders.filter((_, i) => !errors?.some((e) => e.index === i)).map((o) => practiceKind(o, view)).filter((k): k is PracticeKind => k !== null);
+    if (kinds.length) practise(kinds, view.turn);
+    for (const id of discoveriesUsed(orders.filter((_, i) => !errors?.some((e) => e.index === i)))) {
+      if (!useAdvisor.getState().seen.includes(id)) markSeen(id, view.turn);
+    }
+  }, [orders, errors, view, practise, markSeen]);
   const researchWasOpen = useRef(false);
   useEffect(() => {
     if (researchWasOpen.current && !techOpen && turn !== undefined && orders?.some((o) => o.type === 'SetResearch' || o.type === 'SetResearchQueue' || o.type === 'SetResearchGoal') && view && researchChosen(orders, view.research)) practise(['closeResearch'], turn);
@@ -747,10 +748,11 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const fightsPlaying = useFightsPlaying();
   // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
   const fightsLoading = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
-  const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
+  const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
-  useEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, observeGame]);
+  const awaitingGameSync = Boolean(view && isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey));
+  useEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
   const tableView = useStance(tableViewOf);
@@ -771,8 +773,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // A timed game's Turn medallion shows its clock in place of "Turn" (mobile/shell/CommandCluster.tsx).
   const turnClock = !!document.querySelector('.m-turn [role="timer"]');
-  // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
-  const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
+  // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
+  const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
     humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, phone: shell, shell, diplomacyTeam, touchQueue, techOpen, mode, turnLabel, turnClock, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
