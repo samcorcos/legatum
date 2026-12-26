@@ -187,6 +187,35 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(seat).toHaveAccessibleName(new RegExp(picked.trim()));
   });
 
+  test(`lobby: faction picker restores focus to its seat button when activated without moving focus at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
+
+    const seat = page.locator('.faction-current').first();
+    const other = page.getByRole('button', { name: '+ Add an AI empire' });
+    const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+    const selectedTile = stage.locator('[role="option"][aria-selected="true"]');
+    const close = stage.getByRole('button', { name: 'Close faction picker' });
+
+    for (const dismiss of [
+      () => page.keyboard.press('Escape'),
+      () => page.keyboard.press('Enter'),
+      () => close.click(),
+    ]) {
+      await other.focus();
+      await expect(other).toBeFocused();
+      // Programmatic .click() activates the seat button without transferring focus (as in WebKit/Safari).
+      await seat.evaluate((el) => (el as HTMLElement).click());
+      await expect(stage).toBeVisible();
+      await expect(selectedTile).toBeFocused();
+      await dismiss();
+      await expect(stage).toHaveCount(0);
+      await expect(seat).toBeFocused();
+    }
+  });
+
   test(`lobby: every faction on a seat row fits the row and the panel at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?client=wasm');

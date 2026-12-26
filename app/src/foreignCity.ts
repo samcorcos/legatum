@@ -4,12 +4,12 @@
 import { isBarbarian } from './barbarians';
 import { attacksInMelee, isNoGoldPlayer, RULES } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
-import { unmetPlayer } from './empires';
+import { declaredWarTeams, unmetPlayer } from './empires';
 import { distance } from './hex';
 import type { CityView, Order, PlayerView, UnitId } from './types';
 
 /** Where you stand with a rival city's empire and whether the selected unit can attack it; null for other cities. */
-export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: UnitId | null, orders: Order[]) {
+export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: UnitId | null, orders: Order[], errors?: readonly { index: number }[]) {
   const owner = view.players.find((p) => p.id === city.owner);
   if (!owner || owner.team === view.team || isBarbarian(city.owner) || view.finished) return null;
   const team = owner.team;
@@ -17,7 +17,7 @@ export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: 
   const state = view.diplomacy?.legacy ? 'War' : relation?.state ?? 'Peace';
   const atWar = state === 'War';
   const war = warDeclaration(view, team);
-  const declared = !atWar && 'action' in war && orders.some((o) => o.type === 'DeclareWar' && o.against === team);
+  const declared = !atWar && 'action' in war && declaredWarTeams(orders, errors).includes(team);
   const unit = attackerId === null ? undefined : view.units.find((u) => u.id === attackerId && u.owner === view.me && u.military);
   // A Keshig shoots or charges; the card's attack is the charge (it can take the city), the shot a second button.
   const bow = !!unit && unit.ranged > 0 && attacksInMelee(unit.kind);

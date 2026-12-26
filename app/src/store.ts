@@ -26,6 +26,7 @@ import type {
   Order,
   OrderError,
   PlayerView,
+  TeamId,
   TechId,
   TurnResult,
   UnitKind,
@@ -85,7 +86,7 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
-import { unmetSeats } from './empires';
+import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
 import { setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
@@ -300,7 +301,7 @@ export interface State {
    * Undo"). Undo restores `before` while the seat's orders are still exactly `after`; any other
    * order edit, a seat change or a new turn clears it.
    */
-  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenTeam?: number } | null;
+  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenTeam?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -1896,10 +1897,22 @@ export const useGame = create<State>((set, get) => {
       validation: (errs, validatedOrders) => {
         if (!active()) return;
         const s = get();
-        if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(s.orders[0] ?? [])) return;
+        const seatOrders = s.orders[0] ?? [];
+        if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(seatOrders)) return;
         const prevErrors = lastValidatedErrors.length ? lastValidatedErrors : (s.errors[0] ?? []);
         lastValidatedErrors = errs;
-        set({ errors: [errs], error: reconcileValidationError(s.error, prevErrors, errs) });
+        const dropNotice = !!s.notice && s.notice.seat === 0 && s.notice.declaredWarTeam !== undefined
+          && s.notice.after === seatOrders
+          && !declaredWarTeams(seatOrders, errs).includes(s.notice.declaredWarTeam);
+        const warError = dropNotice
+          ? errs.find((e) => e.index < 0 || (seatOrders[e.index]?.type === 'DeclareWar' && (seatOrders[e.index] as { against: TeamId }).against === s.notice!.declaredWarTeam))
+          : undefined;
+        set({
+          errors: [errs],
+          error: warError ? warError.message : reconcileValidationError(s.error, prevErrors, errs),
+          ...(dropNotice ? { notice: null } : {}),
+        });
+        if (dropNotice && warError) feel.invalid();
         if (get().screen === 'game' && pendingPurchase && validatedOrders && pendingPurchase.orders === JSON.stringify(validatedOrders) &&
           pendingPurchase.orders === JSON.stringify(get().orders[0])) {
           const pending = pendingPurchase;
@@ -3522,7 +3535,18 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
-  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view));
+  const orders = state.orders[state.seat];
+  const errors = state.errors[state.seat];
+  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat || orders !== previous.orders[previous.seat] || errors !== previous.errors[previous.seat])) {
+    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(withDeclaredWars(view, orders, errors)));
+  }
+  const n = state.notice;
+  if (n?.declaredWarTeam !== undefined && state.errors !== previous.errors) {
+    const seatOrders = state.orders[n.seat];
+    if (seatOrders === n.after && !declaredWarTeams(seatOrders, state.errors[n.seat]).includes(n.declaredWarTeam)) {
+      useGame.setState({ notice: null });
+    }
+  }
 });
 
 useGame.subscribe((state, previous) => {

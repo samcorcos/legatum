@@ -1,4 +1,4 @@
-import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -154,23 +154,24 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const setTerritoryOpen = (open: boolean) => setTerritory({ open, claimHover: territory.claimHover });
   const setClaimHover = (claimHover: boolean) => setTerritory({ claimHover });
   useEffect(() => () => { const s = useGame.getState(); if (s.territory.open || s.territory.claimHover) s.set({ territory: { open: false, claimHover: false } }); }, []);
+  const contactView = useMemo(() => withDeclaredWars(view, orders, errors), [view, orders, errors]);
   const owner = view.players.find((p) => p.id === city.owner);
   /** The faction whose own names its buildings wear; unknown for an empire you have not met (`unmetTeam`). */
-  const shownFaction = unmetPlayer(view, city.owner) ? undefined : owner?.faction;
+  const shownFaction = unmetPlayer(contactView, city.owner) ? undefined : owner?.faction;
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const airHeld = useGame((s) => s.airHeld[view.me]);
   const selection = useGame((s) => s.selection);
   const acceptedOrders = orders.filter((_, i) => !errors.some((e) => e.index === i));
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
-  const fire = city.visible ? cityFireStatus(view, city) : null;
+  const fire = city.visible ? cityFireStatus(contactView, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
-  const reader = observerActive ? unseated(view) : view;
+  const reader = observerActive ? unseated(view) : contactView;
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
-  const bounty = captureBounty(view, city);
+  const bounty = captureBounty(contactView, city);
   const col = playerInk(city.owner);
   const d = city.detail;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -253,7 +254,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const replacedLine = replacementKickerLine(view, city);
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'the unknown';
   const kickerLabel = !observerActive && city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
-    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
+    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(contactView, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
   // cards never hides what the city makes (the 1000x600 laptop opened an idle city with the yields scrolled away).
   const headWith = (yieldsRow?: ReactNode) => (

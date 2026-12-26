@@ -65,6 +65,10 @@ struct ForecastStrip: View {
                 if let warning {
                     ForecastWarning(text: warning)
                 }
+                // The strip hides the map tools and their key, so it carries the Settle key while Settle is on.
+                if let lens = game.snapshot?.lens, lens.settle {
+                    SettleTrayKey(lens: lens)
+                }
                 HStack(alignment: .center, spacing: 8) {
                     if let forecast, forecast.hasWhy {
                         ForecastWhyButton(forecast: forecast)

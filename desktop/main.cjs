@@ -7,7 +7,7 @@
 // in the system browser, and a page that cannot navigate away, open windows or reach Node.
 const path = require('node:path');
 const { app, BrowserWindow, Menu, protocol, session, shell } = require('electron');
-const { serve } = require('./serve.cjs');
+const { serve, safeExternalUrl, isAppUrl, isAllowedPermissionOrigin } = require('./serve.cjs');
 
 const SCHEME = 'legatum';
 const HOST = 'app';
@@ -28,7 +28,8 @@ const PERMISSIONS = new Set(['fullscreen', 'keyboardLock', 'pointerLock', 'clipb
 
 /** Open https links (the privacy notice, credits) in the system browser; never in the app. */
 function openOutside(url) {
-  try { if (new URL(url).protocol === 'https:') shell.openExternal(url).catch(() => {}); } catch { /* not a URL */ }
+  const safe = safeExternalUrl(url);
+  if (safe) shell.openExternal(safe).catch(() => {});
 }
 
 function createWindow() {
@@ -43,11 +44,14 @@ function createWindow() {
   });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (event, url) => {
-    if (url.startsWith(`${ORIGIN}/`)) return;
+  win.webContents.on('will-attach-webview', (event) => { event.preventDefault(); });
+  const guardNav = (event, url) => {
+    if (isAppUrl(url, ORIGIN)) return;
     event.preventDefault();
     openOutside(url);
-  });
+  };
+  win.webContents.on('will-navigate', guardNav);
+  win.webContents.on('will-redirect', guardNav);
   void win.loadURL(START);
   return win;
 }
@@ -70,12 +74,17 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     protocol.handle(SCHEME, (request) => {
-      const url = new URL(request.url);
-      if (url.host !== HOST || !['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 404 });
+      let url;
+      try { url = new URL(request.url); } catch { return new Response(null, { status: 404 }); }
+      if (!isAppUrl(request.url, ORIGIN) || !['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 404 });
       return serve(ROOT, url.pathname, { method: request.method, range: request.headers.get('range') });
     });
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(PERMISSIONS.has(permission)));
-    session.defaultSession.setPermissionCheckHandler((_wc, permission) => PERMISSIONS.has(permission));
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+      callback(PERMISSIONS.has(permission) && isAllowedPermissionOrigin(details?.requestingUrl, wc?.getURL?.(), ORIGIN));
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+      return PERMISSIONS.has(permission) && isAllowedPermissionOrigin(requestingOrigin, wc?.getURL?.(), ORIGIN);
+    });
     Menu.setApplicationMenu(process.platform === 'darwin' ? macMenu() : null);
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

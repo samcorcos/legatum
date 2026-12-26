@@ -245,6 +245,7 @@ impl<'a> Planner<'a> {
         if !self.hard_defense()
             || self.decisions.door_defense <= 0
             || self.decisions.defend_operation == 0
+            || self.op_ranker.is_some_and(|c| !c.weights.is_zero())
         {
             return;
         }

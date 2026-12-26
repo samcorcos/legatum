@@ -15,7 +15,7 @@ import { joinRoute, previewPath, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { headNameIfMet, nameIfMet } from './empires';
+import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { upgradeCheck } from './ui/UnitImprovements';
@@ -87,22 +87,26 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : air ? { type: 'AirStrike', plane: unit, target }
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
-  const name = withThe(nameIfMet(view, team));
   // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration. A team the player already
   // has an order toward (an offer with their own terms) keeps it: the bundle never replaces it.
-  const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
   const offers = allies.flatMap((t) => view.diplomacy.actions.filter((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason).slice(0, 1));
-  // G17: the decision is confirmed over the map, with Undo.
-  answerDecision(attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
-    : fresh(st().orders[st().seat] ?? []).length ? `War declared on ${name}. Alliance offered to ${fresh(st().orders[st().seat] ?? []).map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.${pledgesWithWar(view, team, allies, st().orders[st().seat] ?? []) ? ' You join the coalition next turn.' : ''}`
-    : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
-  (orders) => {
+  const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
+  const beforeOrders = st().orders[st().seat] ?? [];
+  const offeredAllies = fresh(beforeOrders);
+  const joinsCoalition = pledgesWithWar(view, team, allies, beforeOrders);
+  // G17: the decision is confirmed over the map, with Undo, only when the War declaration itself passes validation (#2805).
+  answerDecision(() => {
+    const name = withThe(empireTitle(view, team));
+    return attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
+      : offeredAllies.length ? `War declared on ${name}. Alliance offered to ${offeredAllies.map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.${joinsCoalition ? ' You join the coalition next turn.' : ''}`
+      : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`;
+  }, (orders) => {
     const offered = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
     // Joining the coalition also pledges to the coalition pact against that team (rules 97), when it is open to us.
     const pledge = pledgesWithWar(view, team, allies, offered);
     const declared: Order[] = pledge ? [...offered, { type: 'Coalition', against: team, join: true }] : offered;
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);
-  }, undefined, attack ? 'commitAttack' : 'commit');
+  }, undefined, attack ? 'commitAttack' : 'commit', team);
   if (!attack) return;
   if (air) { st().airAnswered(attack.type === 'AirStrike' ? attack.plane : unit!); return; }
   const selected = st().selection;

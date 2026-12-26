@@ -84,6 +84,36 @@ impl<T: Kind> KindSet<T> {
         self.bits & (1 << kind.index()) != 0
     }
 
+    #[inline(always)]
+    pub const fn bits(&self) -> u64 {
+        self.bits
+    }
+}
+
+impl KindSet<BuildingKind> {
+    /// O(1) bitmask check equivalent to `crate::data::has_building(self, required)`,
+    /// matching `required` or any higher tier in its upgrade chain.
+    #[inline]
+    pub fn has_building(&self, required: BuildingKind) -> bool {
+        static SATISFIERS: std::sync::OnceLock<[u64; 64]> = std::sync::OnceLock::new();
+        let table = SATISFIERS.get_or_init(|| {
+            let mut table = [0u64; 64];
+            for &req in BuildingKind::KINDS {
+                let mut mask = 0u64;
+                for &built in BuildingKind::KINDS {
+                    if crate::data::building_satisfies(built, req) {
+                        mask |= 1u64 << built.index();
+                    }
+                }
+                table[req.index()] = mask;
+            }
+            table
+        });
+        (self.bits & table[required.index()]) != 0
+    }
+}
+
+impl<T: Kind> KindSet<T> {
     /// Length of the contiguous prefix `0..k` present in the set.
     #[inline]
     pub fn trailing_ones(&self) -> usize {
@@ -270,5 +300,26 @@ mod tests {
         assert!(held.insert(BuildingKind::Castle) && held.insert(BuildingKind::StarFort));
         assert_eq!(held.iter().max(), Some(&BuildingKind::KennedySpaceCenter));
         assert_eq!(held.len(), BuildingKind::KINDS.len());
+    }
+
+    #[test]
+    fn has_building_matches_data() {
+        let empty: KindSet<BuildingKind> = KindSet::new();
+        for &req in BuildingKind::KINDS {
+            assert_eq!(
+                empty.has_building(req),
+                crate::data::has_building(&empty, req)
+            );
+        }
+        for &built in BuildingKind::KINDS {
+            let set = KindSet::from([built]);
+            for &req in BuildingKind::KINDS {
+                assert_eq!(
+                    set.has_building(req),
+                    crate::data::has_building(&set, req),
+                    "mismatch for built={built:?}, req={req:?}"
+                );
+            }
+        }
     }
 }
