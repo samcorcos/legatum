@@ -14,8 +14,8 @@ use legatum_client::report::{
 use legatum_core::diplomacy::{Betrayal, ProposalId, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
 use legatum_core::events::{Attacker, Defender, PursuitOutcome, TileContestRule};
-use legatum_core::objectives::{Family, Objective};
-use legatum_core::resources::Resource;
+use legatum_core::objectives::{Family, Levy, Objective};
+use legatum_core::resources::{Resource, SupplyView};
 use legatum_core::rules::movement::{
     ENEMIES_IN_THE_WAY, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX, PEACE_BLOCK_PREFIX,
 };
@@ -2954,6 +2954,44 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .text,
         "Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders."
     );
+    // #1656: under an active Levy affecting Coal (with a positive supplied part), the report
+    // blames the Levy until turn 170 instead of a missing deposit or Mine.
+    let mut levy_v = v.clone();
+    levy_v
+        .players
+        .iter_mut()
+        .find(|p| p.id == PlayerId(0))
+        .unwrap()
+        .levy = Some(Levy {
+        until: 169,
+        resources: vec![Resource::Coal],
+    });
+    levy_v.supply.retain(|s| s.resource != Resource::Coal);
+    levy_v.supply.push(SupplyView {
+        resource: Resource::Coal,
+        revealed_by: None,
+        revealed: true,
+        supplied: breakdown(2, &[("Coal near Hymnal", 2)]),
+        deposits: Vec::new(),
+        used: breakdown(2, &[("Factory in Hymnal", 2)]),
+        idle: Vec::new(),
+        held: Vec::new(),
+        spare: 0,
+    });
+    assert_eq!(
+        format_one(
+            &levy_v,
+            Event::SupplyShortage {
+                player: PlayerId(0),
+                resource: Resource::Coal,
+                idle: 2,
+                supplied: 0,
+                used: 2,
+            }
+        )
+        .text,
+        "Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170."
+    );
     let restored = format_one(
         &v,
         Event::SupplyShortage {
@@ -2971,7 +3009,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     assert_eq!(restored.tone, Tone::Good);
     assert_eq!(
         format_one(
-            &v,
+            &levy_v,
             Event::SupplyShortage {
                 player: PlayerId(0),
                 resource: Resource::Coal,

@@ -1075,19 +1075,24 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
     );
 
     // unit_look (rival unit) occupation lock line names met people with "the" and hides unmet.
+    // Use a distinct third player (Rome, PlayerId(2)) as the garrison owner and keep Rome known,
+    // varying only whether the viewer knows the occupation opponent (Inca, PlayerId(1)), so
+    // looking up the unit owner by mistake fails both assertions.
     // Note: when `occupation_lock == Some(view.me)`, Rust `look::unit_look` currently names the
     // viewer's faction ("India") rather than lowercase "you" (TS #2104 parity gap, documented in PR).
-    v.players[0].faction = Faction::India;
-    let mut locked_v = v.clone();
-    let held = locked_v
-        .units
-        .iter_mut()
-        .find(|u| u.id == attacker)
-        .unwrap();
-    held.owner = PlayerId(1);
-    held.pos = hex(1, 1);
+    let mut s_lock = game_with(
+        &[0, 1, 2],
+        &[Faction::India, Faction::Inca, Faction::Rome],
+        RelationState::War,
+    );
+    let _agra = spawn_city(&mut s_lock, 2, "Agra", hex(1, 1));
+    let _viewer_scout = spawn_unit(&mut s_lock, 0, UnitKind::Scout, hex(2, 1));
+    let held_id = spawn_unit(&mut s_lock, 2, UnitKind::Spearman, hex(1, 1));
+    let mut locked_v = view_of(s_lock, 0);
+    let held = locked_v.units.iter_mut().find(|u| u.id == held_id).unwrap();
+    assert_eq!(held.owner, PlayerId(2));
     held.occupation_lock = Some(PlayerId(1));
-    let look_met = legatum_client::look::unit_look(&locked_v, attacker).unwrap();
+    let look_met = legatum_client::look::unit_look(&locked_v, held_id).unwrap();
     assert!(
         look_met
             .lines
@@ -1097,9 +1102,14 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         look_met.lines
     );
     let mut look_unmet_v = locked_v.clone();
-    look_unmet_v.diplomacy.met.clear();
-    look_unmet_v.diplomacy.relations.clear();
-    let look_unmet = legatum_client::look::unit_look(&look_unmet_v, attacker).unwrap();
+    look_unmet_v.diplomacy.met.retain(|&t| t != TeamId(1));
+    look_unmet_v
+        .diplomacy
+        .relations
+        .retain(|r| r.a != TeamId(1) && r.b != TeamId(1));
+    assert!(look_unmet_v.diplomacy.met.contains(&TeamId(2)));
+    assert!(!look_unmet_v.diplomacy.met.contains(&TeamId(1)));
+    let look_unmet = legatum_client::look::unit_look(&look_unmet_v, held_id).unwrap();
     assert!(
         look_unmet
             .lines

@@ -16,7 +16,7 @@ use legatum_client::diplomacy::{
 };
 use legatum_client::enemy_reach::{EnemyReach, is_threat};
 use legatum_client::lobby::{
-    BETA, FactionChoice, Lobby, LobbyMode, MapSize, MapSizeId, SlotKind, SlotPatch, active_count,
+    FactionChoice, Lobby, LobbyMode, MapSize, MapSizeId, SlotKind, SlotPatch, active_count,
     add_slot, blitz_lines, build_setup, new_lobby, notes, opponents_summary, problems, remove_slot,
     set_difficulty, set_map_size, set_slot, shared_teams, sheet_teams, team_label, teams,
     watching_all,
@@ -71,9 +71,13 @@ fn patch_name(name: &str) -> SlotPatch {
 }
 
 fn retag(mut l: Lobby, f: impl Fn(usize) -> u32) -> Lobby {
-    while l.slots.len() < 8 {
+    for _ in 0..8 {
+        if l.slots.len() >= 8 {
+            break;
+        }
         l = add_slot(&l);
     }
+    assert_eq!(l.slots.len(), 8);
     for i in 0..l.slots.len() {
         l = set_slot(&l, i, &patch_team(f(i)));
     }
@@ -201,7 +205,10 @@ fn lobby_player_ordering_closed_seats_validation_and_host_stability() {
     assert!(problems(&one_team).join(" ").contains("one team"));
     assert!(problems(&solo("abc")).join(" ").contains("seed"));
     let mut two = solo("5");
-    while two.slots.len() > 2 {
+    for _ in 0..8 {
+        if two.slots.len() <= 2 {
+            break;
+        }
         let last = two.slots.len() - 1;
         two = remove_slot(&two, last);
     }
@@ -230,9 +237,13 @@ fn lobby_player_ordering_closed_seats_validation_and_host_stability() {
     );
 
     let mut all_humans = host("5");
-    while all_humans.slots.len() < 8 {
+    for _ in 0..8 {
+        if all_humans.slots.len() >= 8 {
+            break;
+        }
         all_humans = add_slot(&all_humans);
     }
+    assert_eq!(all_humans.slots.len(), 8);
     for i in 1..8 {
         all_humans = set_slot(&all_humans, i, &patch_kind(SlotKind::Human));
     }
@@ -285,9 +296,11 @@ fn lobby_random_factions_deterministic_and_skip_beta_while_manual_beta_allowed()
             .iter()
             .map(|p| p.faction)
             .collect();
-        for beta in BETA {
-            assert!(!picked.contains(&beta), "seed {seed} drew {beta:?}");
-        }
+        assert!(
+            !picked.contains(&Faction::Russia),
+            "seed {seed} drew Russia"
+        );
+        assert!(!picked.contains(&Faction::Inca), "seed {seed} drew Inca");
     }
 
     // Manual beta picks work on both human and AI seats while Random AIs skip beta.
@@ -304,7 +317,7 @@ fn lobby_random_factions_deterministic_and_skip_beta_while_manual_beta_allowed()
     assert!(
         setup.players[2..]
             .iter()
-            .all(|p| !BETA.contains(&p.faction))
+            .all(|p| p.faction != Faction::Russia && p.faction != Faction::Inca)
     );
 }
 

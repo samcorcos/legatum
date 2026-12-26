@@ -545,8 +545,12 @@ fn ordered_strikes_air_defence_priority_and_teammate_ordering() {
         .unwrap()
         .buildings
         .insert(BuildingKind::AirDefence);
+    let mate_id = s_ad.alloc_unit_id();
     let f = spawn_aircraft(&mut s_ad, home_c, UnitKind::Fighter);
     let b = spawn_aircraft(&mut s_ad, home_c, UnitKind::Bomber);
+    assert_ne!(mate_id, f);
+    assert_ne!(mate_id, b);
+    assert!(mate_id < b);
     let mut vad = view_of(s_ad, 0);
     let at_n = |plane: UnitId| Order::AirStrike {
         plane,
@@ -573,7 +577,7 @@ fn ordered_strikes_air_defence_priority_and_teammate_ordering() {
     );
 
     let mut mate_plane = aircraft_view(&vad, f).clone();
-    mate_plane.id = UnitId(1);
+    mate_plane.id = mate_id;
     mate_plane.owner = PlayerId(1);
     mate_plane.kind = UnitKind::Bomber;
     mate_plane.city = mate_c;
@@ -820,6 +824,11 @@ fn rebase_options_any_distance_hangar_cap_disband_and_final_turn_raze() {
     assert_eq!(d_opt.blocker.as_deref(), Some("The hangar is full"));
 
     // Disbanding an aircraft in the full hangar makes room.
+    // Note: rejected-order cases (`app/src/airWing.test.ts:421,437`) are unported because
+    // `rebase_options` takes no error list, and `[Order::Rebase { plane: p3, to: home },
+    // Order::DisbandUnit { unit: p3 }]` (`app/src/airWing.test.ts:438`, where Rust returns
+    // `(1, true)` vs TS `(2, false)` because the first order wins) is tracked in the #3292 /
+    // PR #3294 parity gap list (production fix kept separate).
     let disband = [Order::DisbandUnit { unit: p3 }];
     let d_after = rebase_options(&v_reb, home, &disband)
         .into_iter()
