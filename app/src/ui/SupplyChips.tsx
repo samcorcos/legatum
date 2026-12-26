@@ -6,14 +6,15 @@
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
-import type { Breakdown, Hex, PlayerView, Resource, SupplyView } from '../types';
+import type { Breakdown, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
 import { Icon, MaskIcon } from './bits';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
-import { UNIT_STATS } from '../data';
+import { sameItem, UNIT_STATS } from '../data';
+import { liveResourceBlocker, pendingSupply } from './productionPurchases';
 
 /** True when the buildings and units that need it outnumber the supply: the newest are idle. */
 const isShort = (s: SupplyView): boolean => (s.idle?.length ?? 0) > 0;
@@ -22,10 +23,22 @@ const isShort = (s: SupplyView): boolean => (s.idle?.length ?? 0) > 0;
  * The supply is revealed and none of it is inside your borders, while something here waits on it: a building or unit
  * already short (idle), a build in progress holding it, or a unit whose upgrade needs it.
  */
-function blockedUpgrade(view: Pick<PlayerView, 'units' | 'me' | 'research'>, resource: Resource): boolean {
+function blockedUpgrade(
+  view: Pick<PlayerView, 'units' | 'me' | 'research'>,
+  resource: Resource,
+  orders: readonly Order[] = [],
+  delta = 0,
+  effectiveSpare?: number,
+): boolean {
+  const busy = delta === 0 ? null : new Set<number>(
+    orders.flatMap((o) => (o.type === 'UpgradeUnit' || o.type === 'DisbandUnit') ? [o.unit] : []),
+  );
   return view.units.some((u) => {
-    if (u.owner !== view.me || u.upgrade_need !== resource || !u.upgrade_supply_blocker) return false;
-    const to = UNIT_STATS[u.kind].upgradesTo;
+    if (u.owner !== view.me || u.upgrade_need !== resource) return false;
+    if (busy?.has(u.id)) return false;
+    const blocked = delta === 0 ? !!u.upgrade_supply_blocker : (effectiveSpare ?? 0) <= 0;
+    if (!blocked) return false;
+    const to = u.upgrade_to ?? UNIT_STATS[u.kind].upgradesTo;
     const tech = to && UNIT_STATS[to].requires;
     return !!to && (!tech || view.research.known.includes(tech));
   });
@@ -61,7 +74,7 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
 export const supplyFraction = (s: SupplyView): string => `${Math.max(0, s.spare)}/${s.supplied.total}`;
 
 /** The one-line hover text: the sum, and what is idle when short. */
-export function supplySummary(s: SupplyView, levy: number | null = null): string {
+export function supplySummary(s: SupplyView, levy: number | null = null, queued = 0, freed = 0): string {
   const name = RESOURCE_INFO[s.resource].name;
   if (!s.revealed) return revealHint(s.resource);
   const idle = s.idle?.length ?? 0;
@@ -69,7 +82,10 @@ export function supplySummary(s: SupplyView, levy: number | null = null): string
   if (s.supplied.total === 0) return levy !== null ? `${name}: the Levy takes all your ${name} until turn ${levy}`
     : suppliesAny(s) ? `${name}: all of it is leased out` : `${name}: no deposit inside your borders yet`;
   const spare = Math.max(0, s.spare);
-  return `${name}: ${supplyAtWork(s)} of ${s.supplied.total} at work, ${spare} to spare`;
+  const pending: string[] = [];
+  if (queued > 0) pending.push(`${queued} queued this turn`);
+  if (freed > 0) pending.push(`${freed} freed this turn`);
+  return `${name}: ${supplyAtWork(s)} of ${s.supplied.total} at work, ${pending.length ? `${pending.join(', ')}, ` : ''}${spare} to spare`;
 }
 
 /**
@@ -128,12 +144,12 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
   const many = e.targets.length > 1;
   return <div className={`bd-row supply-user${className ? ` ${className}` : ''}`}>
     <span><span>{e.label}{e.idle ? <span className="neg supply-row-idle">, {e.idle} idle</span> : null}</span></span>
-    <span className="supply-count">{e.count}</span>
+    <span className={`supply-count${e.count < 0 ? ' pos' : ''}`}>{e.count < 0 ? `\u2212${Math.abs(e.count)}` : e.count}</span>
     <span className="supply-show-cell">{e.targets.length > 0 && <button type="button" className="link supply-show-map" onClick={show} aria-label={`Show ${many ? 'the next of your ' : ''}${e.label} on the map`} title={many ? `Each click shows the next one (${e.targets.length} in all)` : undefined}>{many ? 'Show next on map' : 'Show on map'}</button>}</span>
   </div>;
 }
 
-export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me'>; missing?: MissingNote; era?: number }) {
+export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[]; queued?: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me'>; missing?: MissingNote; era?: number }) {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   const levy = view ? levyUntil(view, s) : null;
   const name = RESOURCE_INFO[s.resource].name;
@@ -142,11 +158,12 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
   const list = entries ?? idle.map((label) => ({ label, hex: null }));
   const users = used?.users ?? s.used.parts.map(([label, count]) => ({ label, count, targets: [] }));
   const held = used?.held ?? (s.held ?? []).map((label) => ({ label, count: 1, targets: [] }));
+  const queued = used?.queued ?? [];
   const idleRule = `Idle buildings yield nothing, and idle units fight ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`;
   const noDeposit = s.supplied.parts.length === 0;
   const noDepositLine = noDepositText(s, !!missing);
   // Nothing supplies it and nothing uses it: the title and the no-deposit line say it all.
-  const none = noDeposit && !missing && users.length === 0 && held.length === 0 && idle.length === 0;
+  const none = noDeposit && !missing && users.length === 0 && held.length === 0 && queued.length === 0 && idle.length === 0;
   return <div className="bd supply-tip">
     {missing
       ? <>
@@ -161,11 +178,12 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
     {idle.length > 0 && !missing && <div className="bd-note supply-short-note">
       <Icon name="ui-alert" size={12} className="ui-mark" /> {idleRule}
     </div>}
-    {!none && !(missing && users.length === 0 && held.length === 0) && <div className="bd supply-used">
+    {!none && !(missing && users.length === 0 && held.length === 0 && queued.length === 0) && <div className="bd supply-used">
       <div className="bd-title">{missing ? `What needs ${name}` : `Where your ${name} goes`}</div>
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
       {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={{ ...e, label: `Saved for the ${e.label}` }} className="supply-held" />)}
-      {users.length === 0 && held.length === 0 && <div className="bd-row muted">Nothing uses your {name} yet.</div>}
+      {queued.map((e, i) => <UsedRow key={`queued-${e.label}-${i}`} e={e} className={`supply-held${e.count < 0 ? ' supply-freed' : ' supply-queued'}`} />)}
+      {users.length === 0 && held.length === 0 && queued.length === 0 && <div className="bd-row muted">Nothing uses your {name} yet.</div>}
     </div>}
     {!used && list.length > 0 && <div className="bd-note neg supply-idle-list">
       <div>Idle, newest first:</div>
@@ -230,31 +248,48 @@ export function chipSupplies(view: PlayerView): SupplyView[] {
 export const CLICK_HINT = 'Click to see what uses it.';
 
 /** One supply as a chip shows it: whether it is short or missing, and the tip that explains it (the top bar's chips and the phone's supply coins). */
-export function supplyChip(view: PlayerView, s: SupplyView) {
+export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
+  const pending = orders.length ? pendingSupply(view, orders, errors) : null;
+  const effective = pending ? pending.effectiveSupply(s) : s;
+  const delta = pending?.net.get(s.resource) ?? 0;
+  const queuedCount = pending?.queued.get(s.resource) ?? 0;
+  const freedCount = pending?.freed.get(s.resource) ?? 0;
   const name = RESOURCE_INFO[s.resource].name;
-  const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => o.supply_need === s.resource && !!o.resource_blocker));
-  const upgradeShort = blockedUpgrade(view, s.resource);
-  const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
-  const missing = isMissing(view, s);
-  const tip = <SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s) : undefined} />;
-  const summary = `${missing ? missingLine(view, s) : `${supplySummary(s, levyUntil(view, s))}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
-  return { name, short, missing, tip, summary, idle: isShort(s) ? s.idle!.length : 0 };
+  const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => {
+    if (o.supply_need !== s.resource) return false;
+    if (!pending) return !!o.resource_blocker;
+    if (sameItem(o.item, pending.effectiveProducing.get(c.id) ?? null)) return false;
+    return liveResourceBlocker(view, c, o, pending) !== null;
+  }));
+  const upgradeShort = blockedUpgrade(view, s.resource, orders, delta, effective.spare);
+  const short = effective.used.total > effective.supplied.total || isShort(effective) || (effective.spare <= 0 && (blockedBuild || upgradeShort));
+  const missing = isMissing(view, effective);
+  const rawHeld = heldEntries(view, effective);
+  const held = pending?.replacedCities.size
+    ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedCities.has(t.id)))
+    : rawHeld;
+  const queued: UsedEntry[] = pending
+    ? pending.entries.filter((e) => e.resource === s.resource).map((e) => ({ label: e.label, count: e.delta, targets: e.targets }))
+    : [];
+  const tip = <SupplyTip s={effective} idleEntries={idleEntries(view, effective)} used={{ users: usedEntries(view, effective), held, queued }} view={view} era={view.research.era} missing={missing ? missingNote(view, effective) : undefined} />;
+  const summary = `${missing ? missingLine(view, effective) : `${supplySummary(effective, levyUntil(view, effective), queuedCount, freedCount)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
+  return { name, short, missing, tip, summary, idle: isShort(effective) ? effective.idle!.length : 0, spare: Math.max(0, effective.spare), fraction: supplyFraction(effective) };
 }
 
 /** Chips for revealed supplies. */
-export function SupplyChips({ view }: { view: PlayerView }) {
+export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
   const chips = chipSupplies(view);
   if (!chips.length) return null;
   const mine = eraResourceOf(view);
   return <div className="supplies">
     {chips.map((s) => {
-      const { name, short, missing, tip, summary, idle } = supplyChip(view, s);
+      const { name, short, missing, tip, summary, idle, spare, fraction } = supplyChip(view, s, orders, errors);
       return <Tip key={s.resource} rich content={tip} summary={summary}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>
         {(short || missing) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={missing ? `Missing ${name}` : `No ${name} to spare`} />}
-        <b data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)} aria-label={`${name}: ${supplyFraction(s)} spare and total`}>{supplyFraction(s)}</b>
+        <b data-testid={`supply-${s.resource}`} data-spare={spare} aria-label={`${name}: ${fraction} spare and total`}>{fraction}</b>
         {idle > 0 && <span className="supply-idle neg">{idle} idle</span>}
       </Tip>;
     })}

@@ -13,7 +13,7 @@ import { coreFixture } from '../test/coreFixture';
 import { FakeSocket } from '../test/fakeSocket';
 import type { Order, OrderError, PlayerView, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
-import { pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
+import { liveResourceBlocker, pendingSpend, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
@@ -513,5 +513,49 @@ describe('tile purchases', () => {
     const preview = tilePurchasePreview(city, view, [], []);
     expect(preview.tags).toEqual([]);
     expect(preview.blocker).toContain('Occupied');
+  });
+
+  it('tracks queued production builds in pendingSupply, pendingSpend, and liveResourceBlocker (#3347)', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    const niter = view.supply!.find((entry) => entry.resource === 'Niter')!;
+    niter.revealed = true;
+    niter.supplied = { total: 2, parts: [['Niter near City 1', 2]] };
+    niter.used = { total: 0, parts: [] };
+    niter.held = [];
+    niter.spare = 2;
+    const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
+    const arquebus: ProductionItem = { kind: 'Unit', unit: 'Arquebusier' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    const c1 = view.cities.find((c) => c.id === 1)!;
+    const c2 = view.cities.find((c) => c.id === 2)!;
+    const c1Musket = c1.detail!.options.find((o) => sameItem(o.item, musket))!;
+    const c1Arquebus = c1.detail!.options.find((o) => sameItem(o.item, arquebus))!;
+    const c2Musket = c2.detail!.options.find((o) => sameItem(o.item, musket))!;
+    c1Musket.resource_blocker = null;
+    c1Arquebus.resource_blocker = null;
+    c2Musket.resource_blocker = null;
+
+    // Commit both spare Niter via a city build in City 1 + a BuyItem in City 1.
+    const orders: Order[] = [
+      { type: 'SetProductionQueue', city: 1, queue: [musket] },
+      { type: 'BuyItem', city: 1, item: musket },
+    ];
+    const pending = pendingSupply(view, orders, []);
+    expect(pending.effectiveSupply(niter).spare).toBe(0);
+    expect(pendingSpend(view, orders, []).supply.get('Niter')).toBe(2);
+    // City 2 sees no Niter left to spare; City 1 can still switch its own build to Arquebusier (reusing its own 1 Niter).
+    expect(liveResourceBlocker(view, c2, c2Musket, pending)).toBe('No Niter to spare after your queued orders.');
+    expect(liveResourceBlocker(view, c1, c1Arquebus, pending)).toBeNull();
+
+    // Freeing a start-of-turn held build in City 1 unblocks City 2, while preserving idle-prerequisite blockers.
+    niter.spare = 0;
+    c1.detail!.producing = musket;
+    c2Musket.resource_blocker = 'No Niter to spare.';
+    const freed = pendingSupply(view, [{ type: 'SetProductionQueue', city: 1, queue: [granary] }], []);
+    expect(freed.effectiveSupply(niter).spare).toBe(1);
+    expect(liveResourceBlocker(view, c2, c2Musket, freed)).toBeNull();
+    const idlePrereq = { ...c2Musket, resource_blocker: "This city's Forge is idle (no Iron). A Factory needs a working Forge" };
+    expect(liveResourceBlocker(view, c2, idlePrereq, freed)).toBe(idlePrereq.resource_blocker);
   });
 });

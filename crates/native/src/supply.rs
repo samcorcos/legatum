@@ -6,7 +6,8 @@
 
 use super::ClientSession;
 use legatum_client::supply::{
-    SupplyTarget, UsedEntry, chip_supplies, supplies_any, supply_chip, supply_tip,
+    SupplyTarget, UsedEntry, chip_supplies, pending_supply, supplies_any, supply_chip_with_orders,
+    supply_tip_with_orders,
 };
 use legatum_core::Hex;
 use legatum_core::resources::{self, Resource, UNSUPPLIED_STRENGTH_PERCENT};
@@ -146,15 +147,21 @@ impl ClientSession {
 
     pub(super) fn supply_snapshot(&self) -> SupplySnapshot {
         let view = &self.view;
+        let orders = &self.plan.orders;
         let chips = chip_supplies(view);
+        let pending = (!orders.is_empty()).then(|| pending_supply(view, orders, &[]));
         let coins = chips
             .iter()
             .map(|s| {
-                let chip = supply_chip(view, s);
+                let chip = supply_chip_with_orders(view, s, orders, &[]);
+                let spare = pending
+                    .as_ref()
+                    .map_or(s.spare, |p| p.effective_view(s).spare)
+                    .max(0);
                 SupplyCoin {
                     resource: s.resource,
                     name: chip.name.clone(),
-                    spare: s.spare.max(0),
+                    spare,
                     total: s.supplied.total,
                     alert: chip.short || chip.missing,
                     spoken: chip.summary,
@@ -166,7 +173,7 @@ impl ClientSession {
             .page
             .and_then(|r| chips.iter().find(|s| s.resource == r).copied())
             .map(|s| {
-                let tip = supply_tip(view, s);
+                let tip = supply_tip_with_orders(view, s, orders, &[]);
                 let name = tip.chip.name.clone();
                 let idle = s.idle.len();
                 let missing = tip.missing.is_some();
@@ -175,7 +182,8 @@ impl ClientSession {
                     && !missing
                     && idle == 0
                     && tip.users.is_empty()
-                    && tip.held.is_empty();
+                    && tip.held.is_empty()
+                    && tip.queued.is_empty();
                 let mut rows: Vec<SupplyRow> = tip
                     .users
                     .iter()
@@ -191,6 +199,12 @@ impl ClientSession {
                     .collect();
                 rows.extend(tip.held.iter().map(|e| SupplyRow {
                     label: format!("Saved for the {}", e.label),
+                    count: e.count,
+                    idle: None,
+                    targets: targets(e),
+                }));
+                rows.extend(tip.queued.iter().map(|e| SupplyRow {
+                    label: e.label.clone(),
                     count: e.count,
                     idle: None,
                     targets: targets(e),

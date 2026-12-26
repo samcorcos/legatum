@@ -6,12 +6,14 @@
 
 use legatum_core::data;
 use legatum_core::improvements;
+use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, ERA_RESOURCES, Resource, SupplyView};
 use legatum_core::types::Breakdown;
 use legatum_core::types::ProductionItem;
 use legatum_core::view::PlayerView;
-use legatum_core::{BuildingKind, Faction, Hex, UnitKind};
+use legatum_core::{BuildingKind, CityId, Faction, Hex, TechId, UnitId, UnitKind};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::city::bearing;
 use crate::founding::empire_if_met;
@@ -598,6 +600,16 @@ pub fn supply_fraction(s: &SupplyView) -> String {
 
 /// TS `supplySummary`: the one line, without its last period.
 pub fn supply_summary(s: &SupplyView, levy: Option<u32>) -> String {
+    supply_summary_with_pending(s, levy, 0, 0)
+}
+
+/// TS `supplySummary` with counts of orders queued and freed this turn.
+pub fn supply_summary_with_pending(
+    s: &SupplyView,
+    levy: Option<u32>,
+    queued: i32,
+    freed: i32,
+) -> String {
     let name = rname(s.resource);
     if !s.revealed {
         return reveal_hint(s.resource);
@@ -618,8 +630,20 @@ pub fn supply_summary(s: &SupplyView, levy: Option<u32>) -> String {
             None => format!("{name}: no deposit inside your borders yet"),
         };
     }
+    let mut pending = Vec::new();
+    if queued > 0 {
+        pending.push(format!("{queued} queued this turn"));
+    }
+    if freed > 0 {
+        pending.push(format!("{freed} freed this turn"));
+    }
+    let mid = if pending.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", pending.join(", "))
+    };
     format!(
-        "{name}: {} of {} at work, {} to spare",
+        "{name}: {} of {} at work{mid}, {} to spare",
         supply_at_work(s),
         s.supplied.total,
         s.spare.max(0)
@@ -799,33 +823,566 @@ pub struct SupplyChip {
     pub idle: usize,
 }
 
+fn item_need_for_view(view: &PlayerView, item: Option<ProductionItem>) -> Option<Resource> {
+    let item = item?;
+    match item {
+        ProductionItem::Unit { unit } => resources::unit_need(unit),
+        ProductionItem::Building { building } => {
+            if resources::fusion_waives(building)
+                && view.research.known.contains(&TechId::FusionPower)
+            {
+                None
+            } else {
+                resources::building_need(building)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Strategic supply committed or freed by this turn's valid queued orders (TS `pendingSupply`).
+#[derive(Clone, Debug, Default)]
+pub struct PendingSupply {
+    pub net: BTreeMap<Resource, i32>,
+    pub queued: BTreeMap<Resource, i32>,
+    pub freed: BTreeMap<Resource, i32>,
+    pub entries: Vec<(Resource, UsedEntry)>,
+    pub replaced_cities: BTreeSet<CityId>,
+    pub effective_producing: BTreeMap<CityId, Option<ProductionItem>>,
+}
+
+impl PendingSupply {
+    pub fn effective_view(&self, s: &SupplyView) -> SupplyView {
+        let delta = self.net.get(&s.resource).copied().unwrap_or(0);
+        if delta == 0 {
+            s.clone()
+        } else {
+            let mut out = s.clone();
+            out.spare -= delta;
+            out
+        }
+    }
+}
+
+pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]) -> PendingSupply {
+    let mut out = PendingSupply::default();
+    if orders.is_empty() {
+        return out;
+    }
+    let rejected: BTreeSet<usize> = errors.iter().map(|e| e.index).collect();
+    let faction = me_faction(view);
+
+    // 1. Replay valid SetProduction / SetProductionQueue for owned cities.
+    for c in &view.cities {
+        if c.owner == view.me
+            && let Some(d) = &c.detail
+        {
+            out.effective_producing.insert(c.id, d.producing);
+        }
+    }
+    for (idx, order) in orders.iter().enumerate() {
+        if rejected.contains(&idx) {
+            continue;
+        }
+        match order {
+            Order::SetProduction { city, item } if out.effective_producing.contains_key(city) => {
+                out.effective_producing.insert(*city, Some(*item));
+            }
+            Order::SetProductionQueue { city, queue }
+                if out.effective_producing.contains_key(city) =>
+            {
+                out.effective_producing
+                    .insert(*city, queue.first().copied());
+            }
+            _ => {}
+        }
+    }
+    for c in &view.cities {
+        if c.owner != view.me {
+            continue;
+        }
+        let Some(d) = &c.detail else {
+            continue;
+        };
+        let start_item = d.producing;
+        let end_item = out.effective_producing.get(&c.id).copied().flatten();
+        if start_item == end_item {
+            continue;
+        }
+        if let Some(start_need) = item_need_for_view(view, start_item) {
+            out.replaced_cities.insert(c.id);
+            *out.net.entry(start_need).or_default() -= 1;
+        }
+        if let (Some(end_need), Some(item)) = (item_need_for_view(view, end_item), end_item) {
+            *out.net.entry(end_need).or_default() += 1;
+            *out.queued.entry(end_need).or_default() += 1;
+            out.entries.push((
+                end_need,
+                UsedEntry {
+                    label: format!("Queued: {} in {}", item_name(&item, faction), c.name),
+                    count: 1,
+                    targets: vec![SupplyTarget::City {
+                        id: c.id.0,
+                        hex: c.pos,
+                    }],
+                    idle: None,
+                },
+            ));
+        }
+    }
+
+    // 2. Unit & aircraft disbands freeing existing supply (first action per unit wins).
+    let mut acted: BTreeSet<UnitId> = BTreeSet::new();
+    for (idx, order) in orders.iter().enumerate() {
+        let Some(unit_id) = crate::plan::unit_action(order) else {
+            continue;
+        };
+        if !acted.insert(unit_id) || rejected.contains(&idx) {
+            continue;
+        }
+        if !matches!(order, Order::DisbandUnit { .. }) {
+            continue;
+        }
+        if let Some(u) = view
+            .units
+            .iter()
+            .find(|u| u.id == unit_id && u.owner == view.me)
+        {
+            let name = unit_name(u.kind, faction);
+            let target = vec![SupplyTarget::Unit {
+                id: u.id.0,
+                hex: u.pos,
+            }];
+            if let Some(need) = resources::unit_need(u.kind) {
+                *out.net.entry(need).or_default() -= 1;
+                *out.freed.entry(need).or_default() += 1;
+                out.entries.push((
+                    need,
+                    UsedEntry {
+                        label: format!("Disbanding {name}"),
+                        count: -1,
+                        targets: target.clone(),
+                        idle: None,
+                    },
+                ));
+            }
+            if u.siege && data::SIEGE_USES_IRON {
+                *out.net.entry(Resource::Iron).or_default() -= 1;
+                *out.freed.entry(Resource::Iron).or_default() += 1;
+                out.entries.push((
+                    Resource::Iron,
+                    UsedEntry {
+                        label: format!("Disbanding {name} (Siege)"),
+                        count: -1,
+                        targets: target,
+                        idle: None,
+                    },
+                ));
+            }
+        } else if let Some(a) = view
+            .aircraft
+            .iter()
+            .find(|a| a.id == unit_id && a.owner == view.me)
+            && let Some(need) = resources::unit_need(a.kind)
+        {
+            let hangar = view.cities.iter().find(|c| c.id == a.city);
+            let name = unit_name(a.kind, faction);
+            *out.net.entry(need).or_default() -= 1;
+            *out.freed.entry(need).or_default() += 1;
+            out.entries.push((
+                need,
+                UsedEntry {
+                    label: match hangar {
+                        Some(h) => format!("Disbanding {name} in {}", h.name),
+                        None => format!("Disbanding {name}"),
+                    },
+                    count: -1,
+                    targets: hangar
+                        .map(|h| {
+                            vec![SupplyTarget::Air {
+                                id: a.id.0,
+                                hex: h.pos,
+                            }]
+                        })
+                        .unwrap_or_default(),
+                    idle: None,
+                },
+            ));
+        }
+    }
+
+    // 3. Valid spend orders in resolution phase order, filtering by Gold affordability.
+    let mut quoted: Vec<(u8, usize, usize, i32, &Order)> = Vec::new();
+    for (idx, order) in orders.iter().enumerate() {
+        if rejected.contains(&idx) {
+            continue;
+        }
+        match order {
+            Order::UpgradeUnit { unit } => {
+                let cost = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me)
+                    .and_then(|u| {
+                        u.upgrade_breakdown
+                            .as_ref()
+                            .map(|b| b.total)
+                            .or(u.upgrade_cost)
+                    })
+                    .unwrap_or(0);
+                quoted.push((0, idx, idx, cost, order));
+            }
+            Order::UpgradeSiege { unit } => {
+                let cost = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me)
+                    .and_then(|u| u.siege_offer.as_ref().map(|o| o.price.total))
+                    .unwrap_or(0);
+                quoted.push((0, idx, idx, cost, order));
+            }
+            Order::BuyItem { city, item } => {
+                let cost = crate::purchase::buy_price(view, orders, *city, *item).unwrap_or(0);
+                quoted.push((1, idx, idx, cost, order));
+            }
+            Order::BuyTile { city, tile } => {
+                let cost = view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == *city)
+                    .and_then(|c| c.detail.as_ref())
+                    .and_then(|d| d.buyable_tiles.iter().find(|b| b.tile == *tile))
+                    .map_or(0, |b| b.price);
+                quoted.push((1, idx, idx, cost, order));
+            }
+            Order::UpgradeAircraft { plane, to } => {
+                let cost = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == *plane && a.owner == view.me)
+                    .and_then(|a| {
+                        a.upgrade_options
+                            .iter()
+                            .find(|o| to.is_none_or(|v| o.via == v))
+                            .map(|o| o.cost)
+                            .or(a.upgrade_cost)
+                    })
+                    .unwrap_or(0);
+                quoted.push((2, plane.0 as usize, idx, cost, order));
+            }
+            _ => {}
+        }
+    }
+    quoted.sort_by_key(|(phase, rank, idx, _, _)| (*phase, *rank, *idx));
+    let mut remaining_gold = view.economy.gold;
+    for (_, _, _, cost, order) in quoted {
+        if cost > remaining_gold {
+            continue;
+        }
+        remaining_gold -= cost;
+        match order {
+            Order::UpgradeUnit { unit } => {
+                let Some(u) = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me)
+                else {
+                    continue;
+                };
+                let to = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to);
+                let u_name = unit_name(u.kind, faction);
+                let label = match to {
+                    Some(t) => format!("Upgrading {u_name} to {}", unit_name(t, faction)),
+                    None => format!("Upgrading {u_name}"),
+                };
+                let target = vec![SupplyTarget::Unit {
+                    id: u.id.0,
+                    hex: u.pos,
+                }];
+                if let Some(need) = u.upgrade_need {
+                    *out.net.entry(need).or_default() += 1;
+                    *out.queued.entry(need).or_default() += 1;
+                    out.entries.push((
+                        need,
+                        UsedEntry {
+                            label: label.clone(),
+                            count: 1,
+                            targets: target.clone(),
+                            idle: None,
+                        },
+                    ));
+                }
+                if let (Some(old_need), Some(to_kind)) = (resources::unit_need(u.kind), to)
+                    && resources::unit_need(to_kind) != Some(old_need)
+                {
+                    *out.net.entry(old_need).or_default() -= 1;
+                    *out.freed.entry(old_need).or_default() += 1;
+                    out.entries.push((
+                        old_need,
+                        UsedEntry {
+                            label: label.clone(),
+                            count: -1,
+                            targets: target.clone(),
+                            idle: None,
+                        },
+                    ));
+                }
+                if u.siege && data::SIEGE_USES_IRON && to.is_some_and(data::built_in_siege) {
+                    *out.net.entry(Resource::Iron).or_default() -= 1;
+                    *out.freed.entry(Resource::Iron).or_default() += 1;
+                    out.entries.push((
+                        Resource::Iron,
+                        UsedEntry {
+                            label: format!("{label} (built-in Siege)"),
+                            count: -1,
+                            targets: target,
+                            idle: None,
+                        },
+                    ));
+                }
+            }
+            Order::UpgradeSiege { unit } => {
+                if !data::SIEGE_USES_IRON {
+                    continue;
+                }
+                let u = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me);
+                let u_name = u
+                    .map(|u| unit_name(u.kind, faction))
+                    .unwrap_or_else(|| "Unit".into());
+                *out.net.entry(Resource::Iron).or_default() += 1;
+                *out.queued.entry(Resource::Iron).or_default() += 1;
+                out.entries.push((
+                    Resource::Iron,
+                    UsedEntry {
+                        label: format!("Equipping Siege on {u_name}"),
+                        count: 1,
+                        targets: u
+                            .map(|u| {
+                                vec![SupplyTarget::Unit {
+                                    id: u.id.0,
+                                    hex: u.pos,
+                                }]
+                            })
+                            .unwrap_or_default(),
+                        idle: None,
+                    },
+                ));
+            }
+            Order::BuyItem { city, item } => {
+                let Some(need) = item_need_for_view(view, Some(*item)) else {
+                    continue;
+                };
+                let buying_active_building = matches!(item, ProductionItem::Building { .. })
+                    && out.effective_producing.get(city).copied().flatten() == Some(*item);
+                if buying_active_building {
+                    continue;
+                }
+                let c = view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == *city && c.owner == view.me);
+                *out.net.entry(need).or_default() += 1;
+                *out.queued.entry(need).or_default() += 1;
+                out.entries.push((
+                    need,
+                    UsedEntry {
+                        label: match c {
+                            Some(city_v) => {
+                                format!("Buying {} in {}", item_name(item, faction), city_v.name)
+                            }
+                            None => format!("Buying {}", item_name(item, faction)),
+                        },
+                        count: 1,
+                        targets: c
+                            .map(|city_v| {
+                                vec![SupplyTarget::City {
+                                    id: city_v.id.0,
+                                    hex: city_v.pos,
+                                }]
+                            })
+                            .unwrap_or_default(),
+                        idle: None,
+                    },
+                ));
+            }
+            Order::UpgradeAircraft { plane, to } => {
+                let Some(a) = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == *plane && a.owner == view.me)
+                else {
+                    continue;
+                };
+                let option = a
+                    .upgrade_options
+                    .iter()
+                    .find(|o| to.is_none_or(|v| o.via == v));
+                let old_need = resources::unit_need(a.kind);
+                let new_need = option.and_then(|o| resources::unit_need(o.to));
+                let hangar = view.cities.iter().find(|c| c.id == a.city);
+                let target = hangar
+                    .map(|h| {
+                        vec![SupplyTarget::Air {
+                            id: a.id.0,
+                            hex: h.pos,
+                        }]
+                    })
+                    .unwrap_or_default();
+                let p_name = unit_name(a.kind, faction);
+                let label = match option {
+                    Some(opt) => format!("Upgrading {p_name} to {}", unit_name(opt.to, faction)),
+                    None => format!("Upgrading {p_name}"),
+                };
+                if let Some(need) = new_need
+                    && new_need != old_need
+                {
+                    *out.net.entry(need).or_default() += 1;
+                    *out.queued.entry(need).or_default() += 1;
+                    out.entries.push((
+                        need,
+                        UsedEntry {
+                            label: label.clone(),
+                            count: 1,
+                            targets: target.clone(),
+                            idle: None,
+                        },
+                    ));
+                }
+                if let Some(need) = old_need
+                    && old_need != new_need
+                {
+                    *out.net.entry(need).or_default() -= 1;
+                    *out.freed.entry(need).or_default() += 1;
+                    out.entries.push((
+                        need,
+                        UsedEntry {
+                            label,
+                            count: -1,
+                            targets: target,
+                            idle: None,
+                        },
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// TS `supplyChip`.
 pub fn supply_chip(view: &PlayerView, s: &SupplyView) -> SupplyChip {
+    supply_chip_with_orders(view, s, &[], &[])
+}
+
+/// TS `supplyChip` accounting for pending orders queued this turn.
+pub fn supply_chip_with_orders(
+    view: &PlayerView,
+    s: &SupplyView,
+    orders: &[Order],
+    errors: &[OrderError],
+) -> SupplyChip {
+    let pending = (!orders.is_empty()).then(|| pending_supply(view, orders, errors));
+    let effective = pending
+        .as_ref()
+        .map_or_else(|| s.clone(), |p| p.effective_view(s));
+    let delta = pending
+        .as_ref()
+        .and_then(|p| p.net.get(&s.resource).copied())
+        .unwrap_or(0);
+    let queued = pending
+        .as_ref()
+        .and_then(|p| p.queued.get(&s.resource).copied())
+        .unwrap_or(0);
+    let freed = pending
+        .as_ref()
+        .and_then(|p| p.freed.get(&s.resource).copied())
+        .unwrap_or(0);
     let blocked_build = view.cities.iter().any(|c| {
         c.owner == view.me
             && c.detail.as_ref().is_some_and(|d| {
-                d.options
-                    .iter()
-                    .any(|o| o.supply_need == Some(s.resource) && o.resource_blocker.is_some())
+                d.options.iter().any(|o| {
+                    if o.supply_need != Some(s.resource) {
+                        return false;
+                    }
+                    let Some(p) = &pending else {
+                        return o.resource_blocker.is_some();
+                    };
+                    if p.effective_producing.get(&c.id).copied().flatten() == Some(o.item) {
+                        return false;
+                    }
+                    if let Some(b) = &o.resource_blocker
+                        && b.starts_with("This city's ")
+                    {
+                        return true;
+                    }
+                    let start_own =
+                        i32::from(item_need_for_view(view, d.producing) == Some(s.resource));
+                    let cur_own = i32::from(
+                        item_need_for_view(
+                            view,
+                            p.effective_producing.get(&c.id).copied().flatten(),
+                        ) == Some(s.resource),
+                    );
+                    if delta == 0 && start_own == cur_own {
+                        return o.resource_blocker.is_some();
+                    }
+                    effective.spare + cur_own <= 0
+                })
             })
     });
-    let upgrade_short = blocked_upgrade(view, s.resource);
-    let is_short = !s.idle.is_empty();
-    let short = s.used.total > s.supplied.total
+    let upgrade_short = if delta == 0 {
+        blocked_upgrade(view, s.resource)
+    } else {
+        let busy: BTreeSet<UnitId> = orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::UpgradeUnit { unit } | Order::DisbandUnit { unit } => Some(*unit),
+                _ => None,
+            })
+            .collect();
+        view.units.iter().any(|u| {
+            if u.owner != view.me || u.upgrade_need != Some(s.resource) || busy.contains(&u.id) {
+                return false;
+            }
+            if effective.spare > 0 {
+                return false;
+            }
+            let Some(to) = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to) else {
+                return false;
+            };
+            data::unit_stats(to)
+                .requires
+                .is_none_or(|t| view.research.known.contains(&t))
+        })
+    };
+    let is_short = !effective.idle.is_empty();
+    let short = effective.used.total > effective.supplied.total
         || is_short
-        || (s.spare <= 0 && (blocked_build || upgrade_short));
-    let missing = is_missing(view, s);
+        || (effective.spare <= 0 && (blocked_build || upgrade_short));
+    let missing = is_missing(view, &effective);
     SupplyChip {
         resource: s.resource,
         name: rname(s.resource).into(),
         short,
         missing,
         summary: if missing {
-            missing_line(view, s)
+            missing_line(view, &effective)
         } else {
-            format!("{}.", supply_summary(s, levy_until(view, s)))
+            format!(
+                "{}.",
+                supply_summary_with_pending(
+                    &effective,
+                    levy_until(view, &effective),
+                    queued,
+                    freed
+                )
+            )
         },
-        idle: s.idle.len(),
+        idle: effective.idle.len(),
     }
 }
 
@@ -838,6 +1395,8 @@ pub struct SupplyTip {
     pub missing: Option<MissingNote>,
     pub users: Vec<UsedEntry>,
     pub held: Vec<UsedEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queued: Vec<UsedEntry>,
     pub idle: Vec<IdleEntry>,
     pub spare: i32,
     pub spare_text: String,
@@ -849,21 +1408,58 @@ pub struct SupplyTip {
 
 /// TS `SupplyTip`'s content for one revealed supply.
 pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
+    supply_tip_with_orders(view, s, &[], &[])
+}
+
+/// TS `SupplyTip`'s content for one revealed supply, accounting for pending orders this turn.
+pub fn supply_tip_with_orders(
+    view: &PlayerView,
+    s: &SupplyView,
+    orders: &[Order],
+    errors: &[OrderError],
+) -> SupplyTip {
+    let pending = (!orders.is_empty()).then(|| pending_supply(view, orders, errors));
+    let effective = pending
+        .as_ref()
+        .map_or_else(|| s.clone(), |p| p.effective_view(s));
     let faction = me_faction(view);
-    let levy = levy_until(view, s);
-    let chip = supply_chip(view, s);
+    let levy = levy_until(view, &effective);
+    let chip = supply_chip_with_orders(view, s, orders, errors);
+    let raw_held = held_entries(view, &effective);
+    let held = match &pending {
+        Some(p) if !p.replaced_cities.is_empty() => raw_held
+            .into_iter()
+            .filter(|e| {
+                !e.targets.iter().any(|t| match t {
+                    SupplyTarget::City { id, .. } => p.replaced_cities.contains(&CityId(*id)),
+                    _ => false,
+                })
+            })
+            .collect(),
+        _ => raw_held,
+    };
+    let queued = match &pending {
+        Some(p) => p
+            .entries
+            .iter()
+            .filter(|(r, _)| *r == s.resource)
+            .map(|(_, e)| e.clone())
+            .collect(),
+        None => Vec::new(),
+    };
     SupplyTip {
-        no_deposit: no_deposit_text(s, chip.missing),
-        missing: chip.missing.then(|| missing_note(view, s)),
+        no_deposit: no_deposit_text(&effective, chip.missing),
+        missing: chip.missing.then(|| missing_note(view, &effective)),
         chip,
-        at_work: supply_at_work(s),
-        users: used_entries(view, s),
-        held: held_entries(view, s),
-        idle: idle_entries(view, s),
-        spare: s.spare.max(0),
-        spare_text: spare_text(s, Some(view.research.era), faction, levy),
-        deposits: deposit_rows(s, view, faction),
-        signed: signed_rows(s),
+        at_work: supply_at_work(&effective),
+        users: used_entries(view, &effective),
+        held,
+        queued,
+        idle: idle_entries(view, &effective),
+        spare: effective.spare.max(0),
+        spare_text: spare_text(&effective, Some(view.research.era), faction, levy),
+        deposits: deposit_rows(&effective, view, faction),
+        signed: signed_rows(&effective),
         rule: supply_rule_text(s.resource, faction),
     }
 }
@@ -914,5 +1510,84 @@ mod tests {
         );
         assert_eq!(empire_holds(&["Mongols".into()]), "The Mongols hold");
         assert_eq!(empire_holds(&["Switzerland".into()]), "Switzerland holds");
+    }
+
+    #[test]
+    fn pending_orders_adjust_spare_supply_and_breakdown() {
+        let mut s = legatum_core::game::new_game(&legatum_core::GameSetup::standard(
+            700_001,
+            [Faction::India, Faction::Rome],
+        ));
+        let p0 = legatum_core::PlayerId(0);
+        let settler = if s.cities_of(p0).next().is_none() {
+            s.units_of(p0)
+                .find(|u| u.kind == UnitKind::Settler)
+                .map(|u| u.id)
+        } else {
+            None
+        };
+        if let Some(settler) = settler {
+            let mut orders = BTreeMap::new();
+            orders.insert(p0, vec![Order::FoundCity { unit: settler }]);
+            s = legatum_core::rules::resolve_turn(&s, &orders).0;
+        }
+        s.player_mut(p0).gold = 1000;
+        s.player_mut(p0).techs.insert(TechId::IronWorking);
+        s.player_mut(p0).techs.insert(TechId::Gunpowder);
+        let mut view = legatum_core::view::player_view(&s, p0);
+        if let Some(niter) = view
+            .supply
+            .iter_mut()
+            .find(|x| x.resource == Resource::Niter)
+        {
+            niter.revealed = true;
+            niter.supplied = Breakdown {
+                total: 2,
+                parts: vec![("Niter near Capital".into(), 2)],
+            };
+            niter.used = Breakdown::default();
+            niter.held.clear();
+            niter.spare = 2;
+        }
+        let city_id = view
+            .cities
+            .iter()
+            .find(|c| c.owner == p0)
+            .map(|c| c.id)
+            .unwrap();
+        let musket = ProductionItem::Unit {
+            unit: UnitKind::Musketman,
+        };
+        let orders = vec![
+            Order::SetProductionQueue {
+                city: city_id,
+                queue: vec![musket],
+            },
+            Order::BuyItem {
+                city: city_id,
+                item: musket,
+            },
+        ];
+        let niter_view = view
+            .supply
+            .iter()
+            .find(|x| x.resource == Resource::Niter)
+            .unwrap();
+        let tip = supply_tip_with_orders(&view, niter_view, &orders, &[]);
+        assert_eq!(tip.spare, 0);
+        assert_eq!(tip.queued.len(), 2);
+        assert!(tip.chip.summary.contains("2 queued this turn, 0 to spare"));
+        // Rejecting the second order leaves 1 spare.
+        let tip_err = supply_tip_with_orders(
+            &view,
+            niter_view,
+            &orders,
+            &[OrderError {
+                index: 1,
+                message: "No Niter to spare".into(),
+            }],
+        );
+        assert_eq!(tip_err.spare, 1);
+        assert_eq!(tip_err.queued.len(), 1);
     }
 }

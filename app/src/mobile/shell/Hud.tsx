@@ -167,15 +167,17 @@ function Research({ view }: { view: PlayerView }) {
 }
 
 function SupplyRail({ view, chips, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; extras?: ReactNode }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
       {chips.map((s) => {
-        const { name, short, missing, tip, summary } = supplyChip(view, s);
+        const { name, short, missing, tip, summary, spare } = supplyChip(view, s, orders, errors);
         return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
-          <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${Math.max(0, s.spare)} spare of ${s.supplied.total}`}>
+          <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${spare} spare of ${s.supplied.total}`}>
             <SupplyIcon resource={s.resource} size={24} />
-            <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)}>{Math.max(0, s.spare)}</i>
+            <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={spare}>{spare}</i>
           </span>
         </Tip>;
       })}

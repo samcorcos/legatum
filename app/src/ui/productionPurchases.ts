@@ -1,13 +1,13 @@
 import type { GameClient } from '../client';
-import { itemKey, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
+import { builtInSiege, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
 import { isAircraft } from '../airText';
 import { canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
-import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource } from '../types';
-import { unitNeed } from '../resources';
+import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
+import { itemNeedFor, RESOURCE_INFO, unitNeed, type SupplyTarget } from '../resources';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -84,6 +84,29 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     const need = unitNeed(aircraft.kind);
     if (need) released.set(need, (released.get(need) ?? 0) + 1);
   }
+  // Track each owned city's effective active build after non-rejected production orders so queued
+  // builds reserve supply for other decisions on this turn and buying an active building does not double-count.
+  const effectiveProducing = new Map<number, ProductionItem | null>();
+  for (const c of view.cities) {
+    if (c.owner === view.me && c.detail) effectiveProducing.set(c.id, c.detail.producing ?? null);
+  }
+  for (let i = 0; i < orders.length; i++) {
+    if (rejected.has(i)) continue;
+    const o = orders[i]!;
+    if (o.type === 'SetProduction' && effectiveProducing.has(o.city)) effectiveProducing.set(o.city, o.item);
+    else if (o.type === 'SetProductionQueue' && effectiveProducing.has(o.city)) effectiveProducing.set(o.city, o.queue[0] ?? null);
+  }
+  const citySupplyDelta = new Map<Resource, number>();
+  for (const c of view.cities) {
+    if (c.owner !== view.me || !c.detail) continue;
+    const startItem = c.detail.producing ?? null;
+    const endItem = effectiveProducing.get(c.id) ?? null;
+    if (sameItem(startItem, endItem)) continue;
+    const startNeed = itemNeedFor(view, startItem);
+    const endNeed = itemNeedFor(view, endItem);
+    if (startNeed) citySupplyDelta.set(startNeed, (citySupplyDelta.get(startNeed) ?? 0) - 1);
+    if (endNeed) citySupplyDelta.set(endNeed, (citySupplyDelta.get(endNeed) ?? 0) + 1);
+  }
   const quote = (order: SpendOrder, index: number): { gold: number; supply: Resource | null } => {
     if (order.type === 'UpgradeUnit') {
       const unit = view.units.find((u) => u.id === order.unit);
@@ -97,8 +120,11 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     }
     if (order.type === 'BuyTile') return { gold: view.cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supply: null };
     const option = view.cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
-    if (!option) return { gold: 0, supply: null };
-    return { gold: quotedBuyCost(option, orders, errors, index) ?? 0, supply: option.supply_need ?? null };
+    const gold = option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0;
+    const need = option?.supply_need ?? itemNeedFor(view, order.item);
+    // Buying the building this city is already constructing finishes that build instead of adding a second user.
+    const buyingActiveBuilding = order.item.kind === 'Building' && sameItem(effectiveProducing.get(order.city) ?? null, order.item);
+    return { gold, supply: buyingActiveBuilding ? null : need };
   };
   const rank = (order: SpendOrder, index: number): [number, number] => [phase(order), order.type === 'UpgradeAircraft' ? order.plane : index];
   const earlier = (a: SpendOrder, ai: number, b: SpendOrder, bi: number) => {
@@ -107,17 +133,25 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   };
   const quoted = orders.flatMap((order, index) => isSpend(order) && !rejected.has(index) ? [{ order, index, ...quote(order, index) }] : []);
   quoted.sort((a, b) => { const [ap, an] = rank(a.order, a.index), [bp, bn] = rank(b.order, b.index); return ap - bp || an - bn; });
-  let remaining = view.economy.gold;
+  let remaining = view.economy?.gold ?? 0;
   // Air validation checks the starting treasury; at resolution it runs after city spending.
   // A later unaffordable order therefore reserves neither Gold nor supply.
   const entries = quoted.filter((entry) => { if (entry.gold > remaining) return false; remaining -= entry.gold; return true; });
   const before = (order: SpendOrder, index = orders.length) => {
     const preceding = entries.filter((entry) => earlier(entry.order, entry.index, order, index));
-    return { gold: view.economy.gold - preceding.reduce((n, entry) => n + entry.gold, 0),
-      supply: preceding.reduce((map, entry) => { if (entry.supply) map.set(entry.supply, (map.get(entry.supply) ?? 0) + 1); return map; }, new Map<Resource, number>()) };
+    const map = preceding.reduce((acc, entry) => { if (entry.supply) acc.set(entry.supply, (acc.get(entry.supply) ?? 0) + 1); return acc; }, new Map<Resource, number>());
+    if (phase(order) >= 2) {
+      for (const [r, delta] of citySupplyDelta) {
+        if (delta > 0) map.set(r, (map.get(r) ?? 0) + delta);
+      }
+    }
+    return { gold: (view.economy?.gold ?? 0) - preceding.reduce((n, entry) => n + entry.gold, 0), supply: map };
   };
   const gold = remaining;
   const supply = entries.reduce((map, entry) => { if (entry.supply) map.set(entry.supply, (map.get(entry.supply) ?? 0) + 1); return map; }, new Map<Resource, number>());
+  for (const [r, delta] of citySupplyDelta) {
+    if (delta > 0) supply.set(r, (supply.get(r) ?? 0) + delta);
+  }
   /** Spendable if this action is added now; an already selected action gets its own reservation back. */
   const available = (order: SpendOrder, index = orders.length) => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
@@ -125,7 +159,218 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (own?.supply) held.set(own.supply, (held.get(own.supply) ?? 0) - 1);
     return { gold: gold + (own?.gold ?? 0), supply: held };
   };
-  return { gold, supply, entries, before, available, disbandedAircraft, released };
+  return { gold, supply, entries, before, available, disbandedAircraft, released, effectiveProducing, citySupplyDelta };
+}
+
+/** One queued order this turn that commits (+1) or frees (−1) a unit of strategic supply. */
+export interface PendingSupplyItem {
+  resource: Resource;
+  delta: 1 | -1;
+  label: string;
+  targets: SupplyTarget[];
+  /** True for a city production order (Build/Queue) started this turn. */
+  isBuild?: boolean;
+}
+
+export interface PendingSupply {
+  /** Net change to committed supply per resource (> 0 reduces spare, < 0 frees spare). */
+  net: Map<Resource, number>;
+  /** Count of orders committing supply this turn (for hover summary). */
+  queued: Map<Resource, number>;
+  /** Count of existing-user releases this turn (disbands and upgrade switches, not cancelled builds). */
+  freed: Map<Resource, number>;
+  /** Itemized breakdown rows for SupplyTip. */
+  entries: PendingSupplyItem[];
+  /** Owned cities whose start-of-turn `producing` build was replaced or cleared this turn. */
+  replacedCities: Set<number>;
+  /** Effective active build per owned city after valid SetProduction/SetProductionQueue orders. */
+  effectiveProducing: Map<number, ProductionItem | null>;
+  /** Adjust a start-of-turn SupplyView to reflect live spare supply left for decisions this turn. */
+  effectiveSupply: (s: SupplyView) => SupplyView;
+}
+
+/**
+ * Strategic supply committed or freed by this turn's valid queued orders (builds, purchases,
+ * upgrades, Siege, and disbands), so the top-bar supply chips and city/unit pickers stay in sync.
+ */
+export function pendingSupply(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[] = []): PendingSupply {
+  const orderList = [...orders];
+  const errorList = [...errors];
+  const spend = pendingSpend(view, orderList, errorList);
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const net = new Map<Resource, number>();
+  const queued = new Map<Resource, number>();
+  const freed = new Map<Resource, number>();
+  const entries: PendingSupplyItem[] = [];
+  const replacedCities = new Set<number>();
+  const add = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
+
+  // 1. City production switches (`SetProduction` / `SetProductionQueue`).
+  for (const c of view.cities) {
+    if (c.owner !== view.me || !c.detail) continue;
+    const startItem = c.detail.producing ?? null;
+    const endItem = spend.effectiveProducing.get(c.id) ?? null;
+    if (sameItem(startItem, endItem)) continue;
+    const startNeed = itemNeedFor(view, startItem);
+    const endNeed = itemNeedFor(view, endItem);
+    if (startNeed) {
+      replacedCities.add(c.id);
+      add(net, startNeed, -1);
+    }
+    if (endNeed && endItem) {
+      add(net, endNeed, 1);
+      add(queued, endNeed, 1);
+      entries.push({
+        resource: endNeed,
+        delta: 1,
+        label: `Queued: ${itemName(endItem, faction)} in ${c.name}`,
+        targets: [{ kind: 'city', id: c.id, hex: c.pos }],
+        isBuild: true,
+      });
+    }
+  }
+
+  // 2. Unit & aircraft disbands freeing existing supply.
+  const disbandedUnits = validDisbands(view, orderList, errorList);
+  for (const unitId of disbandedUnits) {
+    const u = view.units.find((x) => x.id === unitId && x.owner === view.me);
+    if (!u) continue;
+    const uName = itemName({ kind: 'Unit', unit: u.kind }, faction);
+    const target: SupplyTarget[] = [{ kind: 'unit', id: u.id, hex: u.pos }];
+    const need = unitNeed(u.kind);
+    if (need) {
+      add(net, need, -1);
+      add(freed, need, 1);
+      entries.push({ resource: need, delta: -1, label: `Disbanding ${uName}`, targets: target });
+    }
+    if (u.siege && SIEGE_USES_IRON) {
+      add(net, 'Iron', -1);
+      add(freed, 'Iron', 1);
+      entries.push({ resource: 'Iron', delta: -1, label: `Disbanding ${uName} (Siege)`, targets: target });
+    }
+  }
+  for (const a of spend.disbandedAircraft) {
+    const need = unitNeed(a.kind);
+    if (!need) continue;
+    const hangar = view.cities.find((c) => c.id === a.city);
+    const aName = itemName({ kind: 'Unit', unit: a.kind }, faction);
+    add(net, need, -1);
+    add(freed, need, 1);
+    entries.push({
+      resource: need,
+      delta: -1,
+      label: `Disbanding ${aName}${hangar ? ` in ${hangar.name}` : ''}`,
+      targets: hangar ? [{ kind: 'air', id: a.id, hex: hangar.pos }] : [],
+    });
+  }
+
+  // 3. Valid, affordable spend orders (`UpgradeUnit`, `UpgradeSiege`, `BuyItem`, `UpgradeAircraft`).
+  for (const entry of spend.entries) {
+    const { order } = entry;
+    if (order.type === 'UpgradeUnit') {
+      const u = view.units.find((x) => x.id === order.unit && x.owner === view.me);
+      if (!u) continue;
+      const to = u.upgrade_to ?? UNIT_STATS[u.kind].upgradesTo;
+      const uName = itemName({ kind: 'Unit', unit: u.kind }, faction);
+      const toName = to ? itemName({ kind: 'Unit', unit: to }, faction) : null;
+      const label = toName ? `Upgrading ${uName} to ${toName}` : `Upgrading ${uName}`;
+      const target: SupplyTarget[] = [{ kind: 'unit', id: u.id, hex: u.pos }];
+      if (entry.supply) {
+        add(net, entry.supply, 1);
+        add(queued, entry.supply, 1);
+        entries.push({ resource: entry.supply, delta: 1, label, targets: target });
+      }
+      const oldNeed = unitNeed(u.kind);
+      if (oldNeed && to && unitNeed(to) !== oldNeed) {
+        add(net, oldNeed, -1);
+        add(freed, oldNeed, 1);
+        entries.push({ resource: oldNeed, delta: -1, label, targets: target });
+      }
+      if (u.siege && SIEGE_USES_IRON && to && builtInSiege(to)) {
+        add(net, 'Iron', -1);
+        add(freed, 'Iron', 1);
+        entries.push({ resource: 'Iron', delta: -1, label: `${label} (built-in Siege)`, targets: target });
+      }
+    } else if (order.type === 'UpgradeSiege') {
+      if (!entry.supply) continue;
+      const u = view.units.find((x) => x.id === order.unit && x.owner === view.me);
+      const uName = u ? itemName({ kind: 'Unit', unit: u.kind }, faction) : 'Unit';
+      add(net, entry.supply, 1);
+      add(queued, entry.supply, 1);
+      entries.push({
+        resource: entry.supply,
+        delta: 1,
+        label: `Equipping Siege on ${uName}`,
+        targets: u ? [{ kind: 'unit', id: u.id, hex: u.pos }] : [],
+      });
+    } else if (order.type === 'BuyItem') {
+      if (!entry.supply) continue;
+      const c = view.cities.find((x) => x.id === order.city && x.owner === view.me);
+      add(net, entry.supply, 1);
+      add(queued, entry.supply, 1);
+      entries.push({
+        resource: entry.supply,
+        delta: 1,
+        label: `Buying ${itemName(order.item, faction)}${c ? ` in ${c.name}` : ''}`,
+        targets: c ? [{ kind: 'city', id: c.id, hex: c.pos }] : [],
+      });
+    } else if (order.type === 'UpgradeAircraft') {
+      const plane = view.aircraft?.find((a) => a.id === order.plane && a.owner === view.me);
+      if (!plane) continue;
+      const option = plane.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
+      const oldNeed = unitNeed(plane.kind);
+      const newNeed = option ? unitNeed(option.to) : null;
+      const hangar = view.cities.find((c) => c.id === plane.city);
+      const target: SupplyTarget[] = hangar ? [{ kind: 'air', id: plane.id, hex: hangar.pos }] : [];
+      const pName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
+      const toName = option ? itemName({ kind: 'Unit', unit: option.to }, faction) : null;
+      const label = toName ? `Upgrading ${pName} to ${toName}` : `Upgrading ${pName}`;
+      if (newNeed && newNeed !== oldNeed) {
+        add(net, newNeed, 1);
+        add(queued, newNeed, 1);
+        entries.push({ resource: newNeed, delta: 1, label, targets: target });
+      }
+      if (oldNeed && oldNeed !== newNeed) {
+        add(net, oldNeed, -1);
+        add(freed, oldNeed, 1);
+        entries.push({ resource: oldNeed, delta: -1, label, targets: target });
+      }
+    }
+  }
+
+  const effectiveSupply = (s: SupplyView): SupplyView => {
+    const delta = net.get(s.resource) ?? 0;
+    return delta === 0 ? s : { ...s, spare: s.spare - delta };
+  };
+
+  return { net, queued, freed, entries, replacedCities, effectiveProducing: spend.effectiveProducing, effectiveSupply };
+}
+
+/**
+ * Live strategic-resource blocker for starting `option` in `city` on this turn, accounting for
+ * queued builds, purchases, upgrades, Siege, and disbands. Returns `option.resource_blocker` verbatim
+ * when no queued order changes this resource's availability for `city` or when a prerequisite tier is idle.
+ */
+export function liveResourceBlocker(
+  view: PlayerView,
+  city: CityView,
+  option: ProductionOption,
+  pending: PendingSupply,
+): string | null {
+  const need = option.supply_need;
+  if (option.resource_blocker && (!need || option.resource_blocker.startsWith("This city's "))) {
+    return option.resource_blocker;
+  }
+  if (!need) return option.resource_blocker ?? null;
+  const delta = pending.net.get(need) ?? 0;
+  const startOwn = itemNeedFor(view, city.detail?.producing ?? null) === need ? 1 : 0;
+  const curOwn = itemNeedFor(view, pending.effectiveProducing.get(city.id) ?? null) === need ? 1 : 0;
+  if (delta === 0 && startOwn === curOwn) return option.resource_blocker ?? null;
+  const s = view.supply?.find((entry) => entry.resource === need);
+  if (!s?.revealed) return option.resource_blocker ?? null;
+  const avail = s.spare - delta + curOwn;
+  if (avail > 0) return null;
+  return option.resource_blocker ?? `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`;
 }
 
 /**

@@ -6,7 +6,7 @@ import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { possessiveName } from './plural';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -69,6 +69,20 @@ export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 
 
 /** The supply a unit uses while it exists (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
+
+const FUSION_WAIVED = new Set<BuildingKind>(['Factory', 'StockExchange', 'ResearchLab']);
+
+/** The supply a building tier uses while it stands (core `resources::building_need_for`: Fusion Power waives Coal/Oil). */
+export const buildingNeedFor = (view: Pick<PlayerView, 'research'>, building: BuildingKind): Resource | null =>
+  FUSION_WAIVED.has(building) && view.research.known.includes('FusionPower') ? null : BUILDING_NEEDS[building] ?? null;
+
+/** The supply a production item adds when it exists (core `resources::item_need_for`). */
+export const itemNeedFor = (view: Pick<PlayerView, 'research'>, item: ProductionItem | null | undefined): Resource | null => {
+  if (!item) return null;
+  if (item.kind === 'Unit') return unitNeed(item.unit);
+  if (item.kind === 'Building') return buildingNeedFor(view, item.building);
+  return null;
+};
 
 const YIELD_WORD: [keyof Yields, string][] = [
   ['food', 'Food'],
