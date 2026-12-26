@@ -11,7 +11,7 @@ Alongside parallel CPU runners on GitHub Actions ([`legatum-ai-bench`](../legatu
 
 | Workload | Use | Why |
 | --- | --- | --- |
-| Pure CPU `legatum-sim` benchmarks, paired win-rate gates, faction censuses | **GitHub Actions (`ai-bench.yml`)** | Free on this public repo; up to 16 × 4-vCPU runners in parallel. |
+| Pure CPU `legatum-sim` benchmarks, paired win-rate gates, faction censuses | **GitHub Actions (`ai-bench.yml`)** | Free on this public repo; up to 20 × 4-vCPU `ubuntu-24.04-arm` runners in parallel. |
 | PyTorch training (`value_fn` MLP, Entity-Attention tactical RL, offline calibration/distillation) | **Colab GPU (`L4` / `A100` / `H100`)** | Fast CUDA training; `L4` also gives 12 vCPUs + 52 GB RAM for Rust `rayon` arena stepping alongside GPU PPO. |
 | Offline MIT-licensed audio generation (`ACE-Step v1.5` per `docs/design/sound-sources.md`) | **Colab GPU (`T4` / `L4`)** | `T4` (16 GB VRAM) generates 15 stings in ~3 minutes. |
 | Approved offline art/vision pilots (only open-licence weights approved in design review) | **Colab GPU (`L4` / `A100` / `G4`)** | High VRAM (`24–96 GB`) for diffusion/LoRA experiments. |
