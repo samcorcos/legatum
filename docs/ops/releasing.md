@@ -8,8 +8,9 @@ only in the repository's Actions settings (Settings â†’ Secrets and variables â†
 
 `.github/workflows/deploy-web.yml` runs on manual dispatch (`workflow_dispatch`) and on pushes to `master` that
 touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`, `crates/core/**`, `crates/ai/**`,
-`crates/wasm/**`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`,
-`scripts/build-web.sh`, `tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
+`crates/wasm/**`, `crates/render/**`, `crates/map-web/**`, `assets/tabletop/**`, `Cargo.toml`, `Cargo.lock`,
+`rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-web.sh`,
+`tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
 Docs-only, skill, sim/analysis, and non-hosted test pushes to `master` intentionally create no deploy run, so they
 neither rebuild an identical bundle nor cancel an in-flight deploy. When checking deploy health against a newer
 `master` commit that has no run of its own, compare the last green deployed commit against the intervening diff

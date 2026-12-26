@@ -165,6 +165,11 @@ jobs:
         run: scripts/build-wasm.sh
         env:
           LEGATUM_PLAYTEST_PROFILE: 1
+      - name: Build the 3D map
+        # In the same artifact as the engine: a site takes the two only from one build.
+        run: scripts/build-map-web.sh
+        env:
+          LEGATUM_PLAYTEST_PROFILE: 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wasm-pkg
@@ -286,6 +291,7 @@ jobs:
         run: scripts/build-web.sh --skip-wasm
         env:
           LEGATUM_RELAY_URL: http://127.0.0.1:8787
+          LEGATUM_WEB_MAP: 1 # as on the live site (deploy-web.yml)
       - name: Browser smoke tests
         run: npx playwright test --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts
         working-directory: app
@@ -296,10 +302,54 @@ jobs:
           path: app/test-results
           retention-days: 7
 
+  map-3d:
+    # The optional 3D map on the built site, under the live site's headers. It needs a graphics card, which the Linux
+    # runners lack: there Chromium's software one loses the device on the second picture.
+    needs: wasm
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      LEGATUM_WEB_MAP: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wasm-pkg
+          path: app/src/wasm-pkg
+      - name: Install pinned Rust toolchain
+        # The build's licence notices read `cargo metadata`.
+        run: rustup show
+      - name: Install app dependencies
+        run: npm ci
+        working-directory: app
+      - name: Install Chromium
+        run: npx playwright install chromium
+        working-directory: app
+      - name: Build the site with the 3D map
+        run: scripts/build-web.sh --skip-wasm
+        env:
+          LEGATUM_RELAY_URL: none
+      - name: 3D map tests
+        run: npm run e2e:hosted -- mapSurface --reporter=list
+        working-directory: app
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: map-3d-results
+          path: app/test-results
+          retention-days: 7
+
   ci-ok:
     # One check to require in branch protection: green when every job passed or was skipped for a docs-only change.
     if: always()
-    needs: [changes, gates, lint, rust-test, wasm, app-test, art-distinct, app-build, e2e-smoke]
+    needs: [changes, gates, lint, rust-test, wasm, app-test, art-distinct, app-build, e2e-smoke, map-3d]
     runs-on: ubuntu-latest
     steps:
       - run: |

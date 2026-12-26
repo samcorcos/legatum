@@ -64,7 +64,7 @@ case "$relay" in ""|http://*|https://*) ;; *) echo "LEGATUM_RELAY_URL must start
 games_url="${LEGATUM_GAMES_URL:-}"
 games_url="${games_url%/}"
 if [ -n "$games_url" ] && ! [[ "$games_url" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
-  echo "LEGATUM_GAMES_URL must be an https origin such as https://games.playlegatum.com" >&2; exit 1
+  echo "LEGATUM_GAMES_URL must be an https origin such as https://archive.playlegatum.com" >&2; exit 1
 fi
 accounts_url="${LEGATUM_ACCOUNTS_URL:-}"
 accounts_url="${accounts_url%/}"

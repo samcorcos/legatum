@@ -45,9 +45,9 @@ snipes, declare-and-strike assaults with 3+ Soldiers, no consolidation, peace on
 stalled army). `--duel-opponent proxy7`; `--proxy 0 --rotate-proxy --proxy-version 7
 --proxy-start peace --barbarians true --difficulty hard` for 8 players. Same seed sets as above.
 
-**Big batches run on the cloud** (`tools/cloud/run-batch.sh`, see `infra/cloud-sims/README.md`):
-2,048 games per side for any keep-or-revert decision expected under 4 points. A duel matrix runs
-on one server (`--count 1`); `report.py` reads the batch's `merged.json.gz`.
+**Big batches run on GitHub Actions** (`.github/workflows/ai-bench.yml`, see
+`.claude/skills/legatum-ai-bench/SKILL.md`; the former AWS spot batch runner was retired on
+2026-12-25): 2,048 games per side for any keep-or-revert decision expected under 4 points.
 
 **Regression check (primary until 2026-10-06): 1v1 score against plain Hard** (`duel_1v1_vs_hard`).
 For a change to plain Hard itself, side A is the new Hard and side B the previous Hard, seated
