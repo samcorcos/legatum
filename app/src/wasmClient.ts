@@ -229,7 +229,7 @@ type EngineSyncState =
 
 export class WasmClient implements GameClient, TrainingEngine {
   readonly kind = 'wasm' as const;
-  private sync: EngineSyncState = { phase: 'uninitialized' };
+  private syncState: EngineSyncState = { phase: 'uninitialized' };
   private generation = 0;
   private liveViews = new WeakMap<PlayerView, { generation: number; player: number }>();
   private saveCache: SaveCacheState = { kind: 'empty' };
@@ -247,7 +247,7 @@ export class WasmClient implements GameClient, TrainingEngine {
 
   /** Current explicit main/worker synchronization phase. */
   get syncPhase(): EngineSyncPhase {
-    return this.sync.phase;
+    return this.syncState.phase;
   }
 
   /** Current explicit save-cache state. */
@@ -256,7 +256,7 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   private get currentGame(): WasmGame | null {
-    switch (this.sync.phase) {
+    switch (this.syncState.phase) {
       case 'uninitialized':
       case 'disposed':
         return null;
@@ -264,7 +264,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       case 'main-ahead':
       case 'worker-syncing':
       case 'main-deferred':
-        return this.sync.game;
+        return this.syncState.game;
     }
   }
 
@@ -273,14 +273,14 @@ export class WasmClient implements GameClient, TrainingEngine {
     // main-thread game (or collide on a future turn), drop cached outputs from the failed
     // turn, and force the Worker to reload from the intact previous main-thread game.
     this.generation++;
-    this.sync = { phase: 'main-ahead', game: previous };
+    this.syncState = { phase: 'main-ahead', game: previous };
     this.worker?.invalidate('Main-thread sync failed');
     this.clearDerivedCaches();
   }
 
   private syncMainNow(): void {
-    if (this.sync.phase === 'main-deferred') {
-      const { game: previous, pendingSave, workerSynced } = this.sync;
+    if (this.syncState.phase === 'main-deferred') {
+      const { game: previous, pendingSave, workerSynced } = this.syncState;
       let replacement: WasmGame;
       try {
         replacement = this.Game.load(pendingSave);
@@ -288,14 +288,14 @@ export class WasmClient implements GameClient, TrainingEngine {
         this.recoverFailedMainSync(previous);
         throw err;
       }
-      this.sync = workerSynced && this.worker?.available
+      this.syncState = workerSynced && this.worker?.available
         ? { phase: 'in-sync', game: replacement, generation: this.generation }
         : { phase: 'main-ahead', game: replacement };
       previous.free?.();
       return;
     }
-    if (this.sync.phase === 'worker-syncing' && this.sync.pendingSave !== null) {
-      const { game: previous, pendingSave } = this.sync;
+    if (this.syncState.phase === 'worker-syncing' && this.syncState.pendingSave !== null) {
+      const { game: previous, pendingSave } = this.syncState;
       let replacement: WasmGame;
       try {
         replacement = this.Game.load(pendingSave);
@@ -303,7 +303,7 @@ export class WasmClient implements GameClient, TrainingEngine {
         this.recoverFailedMainSync(previous);
         throw err;
       }
-      this.sync = { ...this.sync, game: replacement, pendingSave: null };
+      this.syncState = { ...this.syncState, game: replacement, pendingSave: null };
       previous.free?.();
     }
   }
@@ -314,7 +314,7 @@ export class WasmClient implements GameClient, TrainingEngine {
 
   private get g(): WasmGame {
     this.syncMainNow();
-    switch (this.sync.phase) {
+    switch (this.syncState.phase) {
       case 'uninitialized':
         throw new Error('No game in progress');
       case 'disposed':
@@ -323,7 +323,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       case 'main-ahead':
       case 'worker-syncing':
       case 'main-deferred':
-        return this.sync.game;
+        return this.syncState.game;
     }
   }
 
@@ -339,18 +339,18 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   private markWorkerDesynced(): void {
-    switch (this.sync.phase) {
+    switch (this.syncState.phase) {
       case 'in-sync':
-        this.sync = { phase: 'main-ahead', game: this.sync.game };
+        this.syncState = { phase: 'main-ahead', game: this.syncState.game };
         break;
       case 'worker-syncing':
-        this.sync = this.sync.pendingSave !== null
-          ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: false }
-          : { phase: 'main-ahead', game: this.sync.game };
+        this.syncState = this.syncState.pendingSave !== null
+          ? { phase: 'main-deferred', game: this.syncState.game, pendingSave: this.syncState.pendingSave, workerSynced: false }
+          : { phase: 'main-ahead', game: this.syncState.game };
         break;
       case 'main-deferred':
-        if (this.sync.workerSynced) {
-          this.sync = { ...this.sync, workerSynced: false };
+        if (this.syncState.workerSynced) {
+          this.syncState = { ...this.syncState, workerSynced: false };
         }
         break;
       case 'uninitialized':
@@ -362,7 +362,7 @@ export class WasmClient implements GameClient, TrainingEngine {
 
   private mutateMainAhead(game: WasmGame, reason: string, bumpGeneration: boolean): void {
     if (bumpGeneration) this.generation++;
-    this.sync = { phase: 'main-ahead', game };
+    this.syncState = { phase: 'main-ahead', game };
     this.worker?.invalidate(reason);
     this.clearDerivedCaches();
   }
@@ -410,7 +410,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       this.markWorkerDesynced();
       return false;
     }
-    switch (this.sync.phase) {
+    switch (this.syncState.phase) {
       case 'uninitialized':
         throw new Error('No game in progress');
       case 'disposed':
@@ -418,12 +418,12 @@ export class WasmClient implements GameClient, TrainingEngine {
       case 'in-sync':
         return true;
       case 'worker-syncing':
-        return this.sync.promise;
+        return this.syncState.promise;
       case 'main-deferred':
-        if (this.sync.workerSynced) return true;
-        return this.startWorkerSync(this.sync.game, this.sync.pendingSave, this.sync.pendingSave);
+        if (this.syncState.workerSynced) return true;
+        return this.startWorkerSync(this.syncState.game, this.syncState.pendingSave, this.syncState.pendingSave);
       case 'main-ahead': {
-        const game = this.sync.game;
+        const game = this.syncState.game;
         const saveJson = this.save();
         return this.startWorkerSync(game, saveJson, null);
       }
@@ -438,35 +438,37 @@ export class WasmClient implements GameClient, TrainingEngine {
     syncPromise = worker.call('load', { saveJson })
       .then(() => {
         if (
-          this.sync.phase !== 'worker-syncing' ||
-          this.sync.promise !== syncPromise ||
+          this.syncState.phase !== 'worker-syncing' ||
+          this.syncState.promise !== syncPromise ||
           this.generation !== gen ||
           worker.requestEpoch !== epoch
         ) {
           throw new WasmWorkerCancelledError();
         }
-        this.sync = this.sync.pendingSave !== null
-          ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: true }
-          : { phase: 'in-sync', game: this.sync.game, generation: gen };
+        this.syncState = this.syncState.pendingSave !== null
+          ? { phase: 'main-deferred', game: this.syncState.game, pendingSave: this.syncState.pendingSave, workerSynced: true }
+          : { phase: 'in-sync', game: this.syncState.game, generation: gen };
         return true;
       })
       .catch((err) => {
-        const isActiveSync = this.sync.phase === 'worker-syncing' && this.sync.promise === syncPromise;
-        if (isWorkerCancelledError(err) || !isActiveSync || this.generation !== gen || worker.requestEpoch !== epoch) {
-          if (isActiveSync) {
-            this.sync = this.sync.pendingSave !== null
-              ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: false }
-              : { phase: 'main-ahead', game: this.sync.game };
+        const activeSync = this.syncState.phase === 'worker-syncing' && this.syncState.promise === syncPromise
+          ? this.syncState
+          : null;
+        if (isWorkerCancelledError(err) || !activeSync || this.generation !== gen || worker.requestEpoch !== epoch) {
+          if (activeSync) {
+            this.syncState = activeSync.pendingSave !== null
+              ? { phase: 'main-deferred', game: activeSync.game, pendingSave: activeSync.pendingSave, workerSynced: false }
+              : { phase: 'main-ahead', game: activeSync.game };
           }
           throw isWorkerCancelledError(err) ? err : new WasmWorkerCancelledError();
         }
         worker.disable(err instanceof Error ? err : new Error(String(err)));
-        this.sync = this.sync.pendingSave !== null
-          ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: false }
-          : { phase: 'main-ahead', game: this.sync.game };
+        this.syncState = activeSync.pendingSave !== null
+          ? { phase: 'main-deferred', game: activeSync.game, pendingSave: activeSync.pendingSave, workerSynced: false }
+          : { phase: 'main-ahead', game: activeSync.game };
         return false;
       });
-    this.sync = { phase: 'worker-syncing', game, generation: gen, promise: syncPromise, pendingSave };
+    this.syncState = { phase: 'worker-syncing', game, generation: gen, promise: syncPromise, pendingSave };
     return syncPromise;
   }
 
@@ -476,7 +478,7 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   async newGame(setup: GameSetup): Promise<void> {
-    if (this.sync.phase === 'disposed') throw new Error('WASM client disposed');
+    if (this.syncState.phase === 'disposed') throw new Error('WASM client disposed');
     const replacement = new this.Game(JSON.stringify(setup));
     const previous = this.currentGame;
     this.mutateMainAhead(replacement, 'New game started', true);
@@ -710,7 +712,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (!retainedGame) throw new WasmWorkerCancelledError();
     this.generation++;
     const nextGen = this.generation;
-    this.sync = {
+    this.syncState = {
       phase: 'main-deferred',
       game: retainedGame,
       pendingSave: res.save,
@@ -828,7 +830,7 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   load(json: string): void {
-    if (this.sync.phase === 'disposed') throw new Error('WASM client disposed');
+    if (this.syncState.phase === 'disposed') throw new Error('WASM client disposed');
     const replacement = this.Game.load(json);
     const previous = this.currentGame;
     this.mutateMainAhead(replacement, 'Save loaded', true);
@@ -836,9 +838,9 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   dispose(): void {
-    if (this.sync.phase === 'disposed') return;
+    if (this.syncState.phase === 'disposed') return;
     const previous = this.currentGame;
-    this.sync = { phase: 'disposed' };
+    this.syncState = { phase: 'disposed' };
     this.generation++;
     this.clearDerivedCaches();
     this.worker?.dispose();
