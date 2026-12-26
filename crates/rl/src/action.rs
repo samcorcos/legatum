@@ -5,20 +5,23 @@
 //! `rules::battle::ranged_target`, `rules::validate_orders`).
 
 use legatum_core::bitset::BitSet;
-use legatum_core::data::{self, EMBARK_TECH};
+use legatum_core::data;
 use legatum_core::diplomacy::{self, TreatyKind};
 use legatum_core::economy;
 use legatum_core::hex::Hex;
 use legatum_core::orders::Order;
+use legatum_core::resources::{self, Resource};
 use legatum_core::rules;
 use legatum_core::state::{City, GameState, Unit};
 use legatum_core::types::{
-    BuildingKind, IndustryProject, PlayerId, ProductionItem, TechId, Terrain, UnitKind,
+    BuildingKind, IndustryProject, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
 };
 use legatum_core::visibility;
 
 /// Number of technologies in the Research head (`TechId::ALL.len()`).
 pub const RESEARCH_ACTIONS: usize = 50;
+
+const _: () = assert!(TechId::ALL.len() == RESEARCH_ACTIONS);
 /// Maximum own cities controlled by the City Economy head.
 pub const MAX_CITIES: usize = 16;
 /// Number of macro choices per city in the City Economy head:
@@ -164,7 +167,7 @@ impl Default for PlayerActionMasks {
 /// Compute exact legality mask for the 50-tech Research head.
 pub fn research_mask(state: &GameState, player: PlayerId) -> [u8; RESEARCH_ACTIONS] {
     let mut mask = [0u8; RESEARCH_ACTIONS];
-    if !state.player(player).alive {
+    if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
         return mask;
     }
     for (i, &tech) in TechId::ALL.iter().enumerate() {
@@ -311,15 +314,29 @@ pub fn city_mask(state: &GameState, city: &City, remaining_gold: i32) -> [u8; CI
 }
 
 /// Compute exact legality mask for diplomacy actions against one rival.
+///
+/// Strictly gated on diplomatic contact (`met`) to preserve Pillar 6 fog isolation:
+/// unmet rivals always emit `[1, 0, 0, 0]` so live `alive` / war state never leaks
+/// through action masks before contact.
 pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [u8; DIPLO_ACTIONS] {
     let mut mask = [0u8; DIPLO_ACTIONS];
     mask[0] = 1; // no-op always legal
-    if !state.player(player).alive || !state.player(rival).alive {
+    if (player.0 as usize) >= state.players.len()
+        || (rival.0 as usize) >= state.players.len()
+        || !state.player(player).alive
+    {
         return mask;
     }
     let my_team = state.team_of(player);
     let rival_team = state.team_of(rival);
     if my_team == rival_team {
+        return mask;
+    }
+    let met = state
+        .diplomacy
+        .as_ref()
+        .is_some_and(|d| d.met(my_team, rival_team));
+    if !met || !state.player(rival).alive {
         return mask;
     }
 
@@ -361,6 +378,12 @@ pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [
     mask
 }
 
+fn is_standing_in_allied_city(state: &GameState, unit: &Unit) -> bool {
+    state
+        .city_at(unit.pos)
+        .is_some_and(|c| state.allied(c.owner, unit.owner))
+}
+
 fn can_step_to(
     state: &GameState,
     player: PlayerId,
@@ -368,33 +391,32 @@ fn can_step_to(
     to: Hex,
     visible: &BitSet,
 ) -> bool {
+    if rules::occupation::refusal(state, unit).is_some() {
+        return false;
+    }
     let Some(idx) = state.map.index(to) else {
         return false;
     };
-    let tile = &state.map.tiles[idx];
-    let passable = if tile.terrain == Terrain::Coast {
-        state.player(player).techs.contains(&EMBARK_TECH)
-    } else {
-        tile.terrain.move_cost().is_some()
-    };
-    if !passable {
+    if state.tile_move_cost_at_for(player, idx).is_none() {
         return false;
     }
-    if state.passage_allowed(player, unit.kind, tile.owner) {
-        return true;
-    }
-    // Attacking a visible hostile unit or city on an adjacent tile is legal for military units.
-    let stats = data::unit_stats(unit.kind);
-    if !stats.military || !visible.get(idx) {
-        return false;
-    }
-    let hostile_unit = state
-        .units_at(to)
-        .any(|u| rules::hostile(state, player, u.owner));
-    let hostile_city = state
+    if state
         .city_at(to)
-        .is_some_and(|c| rules::hostile(state, player, c.owner));
-    hostile_unit || hostile_city
+        .is_some_and(|c| !state.same_team(player, c.owner) && state.allied(player, c.owner))
+    {
+        return false;
+    }
+    // Read tile ownership fog-safely (visible tiles are live; fogged tiles fall back to memory).
+    let observed_owner = if visible.get(idx) {
+        state.map.tiles[idx].owner
+    } else {
+        state
+            .player(player)
+            .tile_memory
+            .get(idx)
+            .and_then(|m| m.as_ref().and_then(|tm| tm.owner))
+    };
+    state.passage_allowed(player, unit.kind, observed_owner)
 }
 
 fn best_ranged_target(
@@ -403,11 +425,10 @@ fn best_ranged_target(
     unit: &Unit,
     vision: &mut Option<BitSet>,
 ) -> Option<Hex> {
-    let stats = data::unit_stats_for_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(player).faction,
-        unit.kind,
-    );
+    if is_standing_in_allied_city(state, unit) {
+        return None;
+    }
+    let stats = state.unit_stats_of(unit);
     if stats.ranged <= 0 || stats.range <= 0 {
         return None;
     }
@@ -435,15 +456,27 @@ pub fn unit_mask(
     vision_cache: &mut Option<BitSet>,
 ) -> [u8; UNIT_ACTIONS] {
     let mut mask = [0u8; UNIT_ACTIONS];
-    mask[0] = 1; // skip always legal
-    mask[9] = 1; // sleep always legal
+    let in_allied_city = is_standing_in_allied_city(state, unit);
 
+    let mut any_move = false;
     for dir in 0..6 {
         let to = unit.pos.neighbor(dir);
         if can_step_to(state, player, unit, to, visible) {
             mask[1 + dir] = 1;
+            any_move = true;
         }
     }
+
+    if in_allied_city {
+        // Core rules require moving out of an allied city; fall back to skip only if boxed in.
+        if !any_move {
+            mask[0] = 1;
+        }
+        return mask;
+    }
+
+    mask[0] = 1; // skip always legal outside allied cities
+    mask[9] = 1; // sleep always legal outside allied cities
 
     if best_ranged_target(state, player, unit, vision_cache).is_some() {
         mask[7] = 1;
@@ -459,7 +492,7 @@ pub fn unit_mask(
 /// Compute all exact legality masks for `player`.
 pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerActionMasks {
     let mut masks = PlayerActionMasks::default();
-    if !state.player(player).alive {
+    if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
         return masks;
     }
 
@@ -499,6 +532,9 @@ pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerAction
 /// Any illegal or out-of-range action index is cleanly ignored (no-op), guaranteeing
 /// deterministic, panic-free execution against `legatum-core`.
 pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction) -> Vec<Order> {
+    if (player.0 as usize) >= state.players.len() {
+        return Vec::new();
+    }
     let p = state.player(player);
     if !p.alive {
         return Vec::new();
@@ -516,6 +552,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
 
     // 2. City Economy head
     let mut remaining_gold = p.gold;
+    let mut spent_strategic = [0i32; Resource::STRATEGIC.len()];
     for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
         let choice = action.cities[idx];
         match choice {
@@ -583,11 +620,23 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
             }
             7 => {
                 if let Some((item, cost)) = best_buy_item(state, city, remaining_gold) {
-                    remaining_gold = remaining_gold.saturating_sub(cost);
-                    orders.push(Order::BuyItem {
-                        city: city.id,
-                        item,
+                    let res_slot = resources::item_need_for(p, item)
+                        .and_then(|res| Resource::STRATEGIC.iter().position(|&r| r == res));
+                    let supply_ok = res_slot.is_none_or(|slot| {
+                        let spare =
+                            resources::spare(state, player, Resource::STRATEGIC[slot], None);
+                        spent_strategic[slot] < spare
                     });
+                    if supply_ok {
+                        if let Some(slot) = res_slot {
+                            spent_strategic[slot] = spent_strategic[slot].saturating_add(1);
+                        }
+                        remaining_gold = remaining_gold.saturating_sub(cost);
+                        orders.push(Order::BuyItem {
+                            city: city.id,
+                            item,
+                        });
+                    }
                 }
             }
             _ => {}
@@ -596,6 +645,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
 
     // 3. Diplomacy head
     let my_team = p.team;
+    let mut ordered_teams: Vec<TeamId> = Vec::with_capacity(MAX_RIVALS);
     let mut rival_idx = 0usize;
     for other in &state.players {
         if other.id == player {
@@ -606,7 +656,11 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
         }
         let choice = action.diplomacy[rival_idx];
         rival_idx += 1;
-        if !other.alive || other.team == my_team {
+        let met = state
+            .diplomacy
+            .as_ref()
+            .is_some_and(|d| d.met(my_team, other.team));
+        if !met || !other.alive || other.team == my_team || ordered_teams.contains(&other.team) {
             continue;
         }
         match choice {
@@ -616,6 +670,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     breach: false,
                 };
                 if diplomacy::check_order(state, player, &ord).is_ok() {
+                    ordered_teams.push(other.team);
                     orders.push(ord);
                 }
             }
@@ -628,6 +683,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     resources: Vec::new(),
                 };
                 if diplomacy::check_order(state, player, &ord).is_ok() {
+                    ordered_teams.push(other.team);
                     orders.push(ord);
                 }
             }
@@ -644,6 +700,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                         explanation: None,
                     };
                     if diplomacy::check_order(state, player, &ord).is_ok() {
+                        ordered_teams.push(other.team);
                         orders.push(ord);
                     }
                 }
@@ -657,6 +714,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     let mut vision_cache = Some(visible.clone());
     for (idx, unit) in state.units_of(player).take(MAX_UNITS).enumerate() {
         let choice = action.units[idx];
+        let in_allied_city = is_standing_in_allied_city(state, unit);
         match choice {
             1..=6 => {
                 let dir = (choice - 1) as usize;
@@ -665,7 +723,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     orders.push(Order::MoveUnit { unit: unit.id, to });
                 }
             }
-            7 => {
+            7 if !in_allied_city => {
                 if let Some(target) = best_ranged_target(state, player, unit, &mut vision_cache) {
                     orders.push(Order::RangedAttack {
                         unit: unit.id,
@@ -673,21 +731,22 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     });
                 }
             }
-            8 => {
+            8 if !in_allied_city => {
                 let ord = Order::FoundCity { unit: unit.id };
                 if rules::validate_orders(state, player, std::slice::from_ref(&ord)).is_empty() {
                     orders.push(ord);
                 }
             }
-            9 => {
+            9 if !in_allied_city => {
                 orders.push(Order::SleepUnit {
                     unit: unit.id,
                     until_healed: false,
                 });
             }
-            _ => {
+            _ if !in_allied_city => {
                 orders.push(Order::SkipUnit { unit: unit.id });
             }
+            _ => {}
         }
     }
 

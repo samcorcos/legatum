@@ -5,13 +5,73 @@
 
 use crate::action::{ACTION_DIM, MASK_LEN};
 use crate::encoder::{GLOBAL_LEN, MAX_HEIGHT, MAX_WIDTH, SPATIAL_CHANNELS};
-use crate::env::{MAX_ENVS, NUM_PLAYERS, VectorEnv};
+use crate::env::{MAX_ENVS, MIN_HEIGHT, MIN_WIDTH, NUM_PLAYERS, VectorEnv};
+use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::{Mutex, OnceLock};
+
+static LIVE_HANDLES: OnceLock<Mutex<BTreeSet<usize>>> = OnceLock::new();
+
+fn live_handles() -> &'static Mutex<BTreeSet<usize>> {
+    LIVE_HANDLES.get_or_init(|| Mutex::new(BTreeSet::new()))
+}
+
+fn register_handle(ptr: *mut VectorEnv) {
+    let mut guard = live_handles()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.insert(ptr as usize);
+}
+
+fn unregister_handle(ptr: *mut VectorEnv) -> bool {
+    let mut guard = live_handles()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.remove(&(ptr as usize))
+}
+
+#[inline]
+fn valid_env_ptr(env: *const VectorEnv) -> bool {
+    !env.is_null() && env.is_aligned()
+}
+
+#[inline]
+fn valid_input_range<T>(vec_env: &VectorEnv, ptr: *const T, len: usize) -> bool {
+    if ptr.is_null() || !ptr.is_aligned() {
+        return false;
+    }
+    let Some(byte_len) = len.checked_mul(std::mem::size_of::<T>()) else {
+        return false;
+    };
+    if byte_len > isize::MAX as usize {
+        return false;
+    }
+    if (ptr as usize).checked_add(byte_len).is_none() {
+        return false;
+    }
+    !vec_env.overlaps_any_buffer(ptr as usize, byte_len)
+}
+
+#[inline]
+unsafe fn write_out_usize(vec_env: &VectorEnv, out: *mut usize, val: usize) {
+    if !out.is_null()
+        && out.is_aligned()
+        && !vec_env.overlaps_any_buffer(out as usize, std::mem::size_of::<usize>())
+    {
+        // SAFETY: Caller guarantees non-null `out` is writable, and we verified alignment
+        // and non-overlap with `vec_env`.
+        unsafe {
+            *out = val;
+        }
+    }
+}
 
 /// Allocate a new `VectorEnv` with `num_envs` parallel 6-player games.
 ///
-/// Returns null if `num_envs == 0` or `num_envs > MAX_ENVS` (4096), or if initialization panics.
+/// Returns null if `num_envs == 0`, `num_envs > MAX_ENVS` (4096), `width` or `height` is
+/// negative, below `MIN_WIDTH`/`MIN_HEIGHT` (when non-zero), or exceeds `MAX_WIDTH`/`MAX_HEIGHT`,
+/// allocation fails, or initialization panics.
 /// Pass `width = 0` / `height = 0` for the default 48x32 map, and `turn_limit = 0` for no limit.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_vec_new(
@@ -21,7 +81,15 @@ pub extern "C" fn legatum_vec_new(
     height: i32,
     turn_limit: u32,
 ) -> *mut VectorEnv {
-    if num_envs == 0 || num_envs > MAX_ENVS {
+    if num_envs == 0
+        || num_envs > MAX_ENVS
+        || width < 0
+        || height < 0
+        || (width > 0 && width < MIN_WIDTH)
+        || (height > 0 && height < MIN_HEIGHT)
+        || width > MAX_WIDTH as i32
+        || height > MAX_HEIGHT as i32
+    {
         return ptr::null_mut();
     }
     let limit = if turn_limit == 0 {
@@ -30,24 +98,35 @@ pub extern "C" fn legatum_vec_new(
         Some(turn_limit)
     };
     catch_unwind(AssertUnwindSafe(|| {
-        Box::into_raw(Box::new(VectorEnv::new(
-            num_envs, seed, width, height, limit,
-        )))
+        match VectorEnv::try_new(num_envs, seed, width, height, limit) {
+            Ok(vec_env) => {
+                let raw = Box::into_raw(Box::new(vec_env));
+                register_handle(raw);
+                raw
+            }
+            Err(_) => ptr::null_mut(),
+        }
     }))
     .unwrap_or(ptr::null_mut())
 }
 
 /// Free a `VectorEnv` allocated by `legatum_vec_new`.
 ///
+/// Null, misaligned, unknown, or already-freed pointers are safely ignored.
+///
 /// # Safety
-/// `env` must be a valid pointer returned by `legatum_vec_new` (or null), and must not be freed twice.
+/// `env` must be a valid pointer returned by `legatum_vec_new` (or null).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_free(env: *mut VectorEnv) {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Pointer was created by `Box::into_raw` in `legatum_vec_new`.
+        if !unregister_handle(env) {
+            return;
+        }
+        // SAFETY: Pointer was created by `Box::into_raw` in `legatum_vec_new` and removed
+        // atomically from `LIVE_HANDLES`, guaranteeing single ownership and no double-free.
         unsafe {
             drop(Box::from_raw(env));
         }
@@ -60,7 +139,7 @@ pub unsafe extern "C" fn legatum_vec_free(env: *mut VectorEnv) {
 /// `env` must be a valid non-null pointer to a live `VectorEnv`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_reset(env: *mut VectorEnv, seed: u64) {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -72,7 +151,8 @@ pub unsafe extern "C" fn legatum_vec_reset(env: *mut VectorEnv, seed: u64) {
 
 /// Step all environments in `env` by one turn in parallel.
 ///
-/// Returns `0` on success, `-1` on invalid arguments (null `env`, non-null `actions_ptr` with
+/// Returns `0` on success, `-1` on invalid arguments (null/misaligned `env`, misaligned or
+/// buffer-aliasing `actions_ptr`, non-null `actions_ptr` with
 /// `actions_len != num_envs * 6 * ACTION_DIM`, or null `actions_ptr` with `actions_len != 0`)
 /// or if a panic is caught.
 ///
@@ -87,7 +167,7 @@ pub unsafe extern "C" fn legatum_vec_step(
     actions_ptr: *const i32,
     actions_len: usize,
 ) -> i32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return -1;
     }
     catch_unwind(AssertUnwindSafe(|| {
@@ -99,10 +179,12 @@ pub unsafe extern "C" fn legatum_vec_step(
             }
             if vec_env.step(None).is_ok() { 0 } else { -1 }
         } else {
-            if actions_len != vec_env.expected_actions_len() {
+            if actions_len != vec_env.expected_actions_len()
+                || !valid_input_range(vec_env, actions_ptr, actions_len)
+            {
                 return -1;
             }
-            // SAFETY: Caller guarantees `actions_ptr` is valid for `actions_len` `i32` elements.
+            // SAFETY: Alignment, length, bounds, and non-overlap with `vec_env` are verified above.
             let slice = unsafe { std::slice::from_raw_parts(actions_ptr, actions_len) };
             if vec_env.step(Some(slice)).is_ok() {
                 0
@@ -129,34 +211,20 @@ pub unsafe extern "C" fn legatum_vec_obs_shape(
     out_global_dim: *mut usize,
     out_action_dim: *mut usize,
 ) {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Caller guarantees `env` is valid.
         let vec_env = unsafe { &*env };
         unsafe {
-            if !out_num_envs.is_null() {
-                *out_num_envs = vec_env.num_envs();
-            }
-            if !out_num_players.is_null() {
-                *out_num_players = NUM_PLAYERS;
-            }
-            if !out_max_width.is_null() {
-                *out_max_width = MAX_WIDTH;
-            }
-            if !out_max_height.is_null() {
-                *out_max_height = MAX_HEIGHT;
-            }
-            if !out_spatial_ch.is_null() {
-                *out_spatial_ch = SPATIAL_CHANNELS;
-            }
-            if !out_global_dim.is_null() {
-                *out_global_dim = GLOBAL_LEN;
-            }
-            if !out_action_dim.is_null() {
-                *out_action_dim = ACTION_DIM;
-            }
+            write_out_usize(vec_env, out_num_envs, vec_env.num_envs());
+            write_out_usize(vec_env, out_num_players, NUM_PLAYERS);
+            write_out_usize(vec_env, out_max_width, MAX_WIDTH);
+            write_out_usize(vec_env, out_max_height, MAX_HEIGHT);
+            write_out_usize(vec_env, out_spatial_ch, SPATIAL_CHANNELS);
+            write_out_usize(vec_env, out_global_dim, GLOBAL_LEN);
+            write_out_usize(vec_env, out_action_dim, ACTION_DIM);
         }
     }));
 }
@@ -167,7 +235,7 @@ pub unsafe extern "C" fn legatum_vec_obs_shape(
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_spatial_ptr(env: *const VectorEnv) -> *const f32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| {
@@ -183,7 +251,7 @@ pub unsafe extern "C" fn legatum_vec_spatial_ptr(env: *const VectorEnv) -> *cons
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_global_ptr(env: *const VectorEnv) -> *const f32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| {
@@ -199,7 +267,7 @@ pub unsafe extern "C" fn legatum_vec_global_ptr(env: *const VectorEnv) -> *const
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_done_ptr(env: *const VectorEnv) -> *const u8 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| {
@@ -215,7 +283,7 @@ pub unsafe extern "C" fn legatum_vec_done_ptr(env: *const VectorEnv) -> *const u
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_reward_ptr(env: *const VectorEnv) -> *const f32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| {
@@ -237,7 +305,7 @@ pub extern "C" fn legatum_vec_mask_len() -> usize {
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_masks_ptr(env: *const VectorEnv) -> *const u8 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -252,7 +320,7 @@ pub unsafe extern "C" fn legatum_vec_masks_ptr(env: *const VectorEnv) -> *const 
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_city_tiles_ptr(env: *const VectorEnv) -> *const i32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -267,7 +335,7 @@ pub unsafe extern "C" fn legatum_vec_city_tiles_ptr(env: *const VectorEnv) -> *c
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_unit_tiles_ptr(env: *const VectorEnv) -> *const i32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -282,7 +350,7 @@ pub unsafe extern "C" fn legatum_vec_unit_tiles_ptr(env: *const VectorEnv) -> *c
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_alive_ptr(env: *const VectorEnv) -> *const u8 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -297,7 +365,7 @@ pub unsafe extern "C" fn legatum_vec_alive_ptr(env: *const VectorEnv) -> *const 
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_last_winners_ptr(env: *const VectorEnv) -> *const u8 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -312,7 +380,7 @@ pub unsafe extern "C" fn legatum_vec_last_winners_ptr(env: *const VectorEnv) -> 
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_last_ranks_ptr(env: *const VectorEnv) -> *const u8 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -327,7 +395,7 @@ pub unsafe extern "C" fn legatum_vec_last_ranks_ptr(env: *const VectorEnv) -> *c
 /// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_vec_last_turns_ptr(env: *const VectorEnv) -> *const u32 {
-    if env.is_null() {
+    if !valid_env_ptr(env) {
         return ptr::null();
     }
     catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -338,7 +406,8 @@ pub unsafe extern "C" fn legatum_vec_last_turns_ptr(env: *const VectorEnv) -> *c
 
 /// Configure per-seat controller modes (`[num_envs * 6]` u8: 0=neural, 1=hard_scripted, 2=hard_full).
 ///
-/// Returns `0` on success, `-1` on invalid arguments or panic.
+/// Returns `0` on success, `-1` on invalid arguments (null/misaligned `env`, null or
+/// buffer-aliasing `modes_ptr`, `modes_len != num_envs * 6`, or invalid mode enum) or panic.
 ///
 /// # Safety
 /// `env` must be valid and `modes_ptr` must be valid for `modes_len` reads of `u8`.
@@ -348,11 +417,18 @@ pub unsafe extern "C" fn legatum_vec_set_seat_modes(
     modes_ptr: *const u8,
     modes_len: usize,
 ) -> i32 {
-    if env.is_null() || modes_ptr.is_null() {
+    if !valid_env_ptr(env) || modes_ptr.is_null() {
         return -1;
     }
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees `env` is a valid, exclusively-accessed `VectorEnv`.
         let vec_env = unsafe { &mut *env };
+        if modes_len != vec_env.expected_seat_modes_len()
+            || !valid_input_range(vec_env, modes_ptr, modes_len)
+        {
+            return -1;
+        }
+        // SAFETY: Length, bounds, and non-overlap with `vec_env` are verified above.
         let modes = unsafe { std::slice::from_raw_parts(modes_ptr, modes_len) };
         if vec_env.set_seat_modes(modes).is_ok() {
             0

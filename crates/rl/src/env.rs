@@ -37,6 +37,11 @@ pub const NUM_PLAYERS: usize = 6;
 /// Upper bound on parallel environments per `VectorEnv` instance (guards FFI allocations).
 pub const MAX_ENVS: usize = 4096;
 
+/// Minimum non-zero map width supported for 6-player RL environments (prevents mapgen DoS).
+pub const MIN_WIDTH: i32 = 24;
+/// Minimum non-zero map height supported for 6-player RL environments (prevents mapgen DoS).
+pub const MIN_HEIGHT: i32 = 16;
+
 /// Seat controlled by external neural action buffer (`actions_ptr`).
 pub const SEAT_MODE_NEURAL: u8 = 0;
 /// Seat controlled by fast scripted Hard AI (`ScriptedBrain`, no search lookahead).
@@ -95,10 +100,22 @@ fn derive_seed(base_seed: u64, env_idx: usize, episode: u64) -> u64 {
 }
 
 fn spawn_env(seed: u64, width: i32, height: i32, turn_limit: Option<u32>) -> GameState {
-    // Retry deterministic offset seeds if mapgen rejects an unusually constrained seed.
-    for attempt in 0..16u64 {
+    // `try_new_game` already retries up to 1000 mapgen seeds internally; cap outer retries
+    // so constrained dimensions cannot multiply into a long stall before falling back.
+    for attempt in 0..2u64 {
         let setup = six_player_setup(seed.wrapping_add(attempt), width, height, turn_limit);
         if let Ok(state) = game::try_new_game(&setup) {
+            return state;
+        }
+    }
+    for attempt in 0..2u64 {
+        let fallback = six_player_setup(
+            seed.wrapping_add(attempt),
+            MAP_WIDTH,
+            MAP_HEIGHT,
+            turn_limit,
+        );
+        if let Ok(state) = game::try_new_game(&fallback) {
             return state;
         }
     }
@@ -181,7 +198,9 @@ fn write_entity_tiles(
 ) {
     city_out.fill(-1);
     unit_out.fill(-1);
-    let w = state.map.width as usize;
+    let Ok(w) = usize::try_from(state.map.width) else {
+        return;
+    };
     if w == 0 {
         return;
     }
@@ -203,6 +222,38 @@ fn write_entity_tiles(
             }
         }
     }
+}
+
+fn try_alloc_filled<T: Copy>(len: usize, value: T) -> Result<Vec<T>, &'static str> {
+    let byte_len = len
+        .checked_mul(std::mem::size_of::<T>())
+        .ok_or("buffer byte size overflow")?;
+    if byte_len > isize::MAX as usize {
+        return Err("buffer exceeds isize::MAX bytes");
+    }
+    let mut buf = Vec::new();
+    buf.try_reserve_exact(len)
+        .map_err(|_| "buffer allocation failed")?;
+    buf.resize(len, value);
+    Ok(buf)
+}
+
+#[inline]
+fn range_overlaps(a_start: usize, a_len: usize, b_start: usize, b_len: usize) -> bool {
+    if a_len == 0 || b_len == 0 {
+        return false;
+    }
+    let a_end = a_start.saturating_add(a_len);
+    let b_end = b_start.saturating_add(b_len);
+    a_start < b_end && b_start < a_end
+}
+
+#[inline]
+fn slice_overlaps<T>(slice: &[T], ptr: usize, byte_len: usize) -> bool {
+    let Some(slice_bytes) = slice.len().checked_mul(std::mem::size_of::<T>()) else {
+        return true;
+    };
+    range_overlaps(slice.as_ptr() as usize, slice_bytes, ptr, byte_len)
 }
 
 /// Parallel vectorized environment managing `N` independent 6-player `GameState`s.
@@ -233,6 +284,111 @@ pub struct VectorEnv {
 }
 
 impl VectorEnv {
+    /// Fallibly create `num_envs` parallel 6-player environments with strict bounds and
+    /// overflow-checked allocations (used by the C ABI so hostile parameters return `Err`
+    /// cleanly instead of panicking or aborting on OOM).
+    pub fn try_new(
+        num_envs: usize,
+        seed: u64,
+        width: i32,
+        height: i32,
+        turn_limit: Option<u32>,
+    ) -> Result<Self, &'static str> {
+        if num_envs == 0 || num_envs > MAX_ENVS {
+            return Err("num_envs must be in 1..=MAX_ENVS");
+        }
+        if width < 0
+            || height < 0
+            || (width > 0 && width < MIN_WIDTH)
+            || (height > 0 && height < MIN_HEIGHT)
+            || width > MAX_WIDTH as i32
+            || height > MAX_HEIGHT as i32
+        {
+            return Err("map dimensions must be 0 (default) or within MIN..=MAX");
+        }
+        let w = if width == 0 { MAP_WIDTH } else { width };
+        let h = if height == 0 { MAP_HEIGHT } else { height };
+
+        let total_seats = num_envs
+            .checked_mul(NUM_PLAYERS)
+            .ok_or("total seats overflow")?;
+        let spatial_len = total_seats
+            .checked_mul(SPATIAL_LEN)
+            .ok_or("spatial buffer length overflow")?;
+        let global_len = total_seats
+            .checked_mul(GLOBAL_LEN)
+            .ok_or("global buffer length overflow")?;
+        let masks_len = total_seats
+            .checked_mul(MASK_LEN)
+            .ok_or("masks buffer length overflow")?;
+        let city_tiles_len = total_seats
+            .checked_mul(MAX_CITIES)
+            .ok_or("city_tiles buffer length overflow")?;
+        let unit_tiles_len = total_seats
+            .checked_mul(MAX_UNITS)
+            .ok_or("unit_tiles buffer length overflow")?;
+        let _actions_len = total_seats
+            .checked_mul(ACTION_DIM)
+            .and_then(|n| n.checked_mul(std::mem::size_of::<i32>()))
+            .filter(|&b| b <= isize::MAX as usize)
+            .ok_or("actions buffer length overflow")?;
+
+        let spatial = try_alloc_filled(spatial_len, 0.0f32)?;
+        let global = try_alloc_filled(global_len, 0.0f32)?;
+        let masks = try_alloc_filled(masks_len, 0u8)?;
+        let city_tiles = try_alloc_filled(city_tiles_len, -1i32)?;
+        let unit_tiles = try_alloc_filled(unit_tiles_len, -1i32)?;
+        let alive = try_alloc_filled(total_seats, 1u8)?;
+        let rewards = try_alloc_filled(total_seats, 0.0f32)?;
+        let dones = try_alloc_filled(num_envs, 0u8)?;
+        let last_winners = try_alloc_filled(total_seats, 0u8)?;
+        let last_ranks = try_alloc_filled(total_seats, 0u8)?;
+        let last_turns = try_alloc_filled(num_envs, 0u32)?;
+        let seat_modes = try_alloc_filled(total_seats, SEAT_MODE_NEURAL)?;
+        let episodes = try_alloc_filled(num_envs, 0u64)?;
+
+        let envs: Vec<GameState> = (0..num_envs)
+            .into_par_iter()
+            .map(|i| spawn_env(derive_seed(seed, i, 0), w, h, turn_limit))
+            .collect();
+        let prev_vp: Vec<[u32; NUM_PLAYERS]> = envs.iter().map(snapshot_vp).collect();
+        let prev_alive: Vec<[bool; NUM_PLAYERS]> = envs.iter().map(snapshot_alive).collect();
+        let rngs: Vec<u64> = (0..num_envs)
+            .map(|i| derive_seed(seed ^ 0x517c_c1b7_2722_0a95, i, 0))
+            .collect();
+        let brains: Vec<Vec<Option<Box<dyn Brain>>>> = (0..num_envs)
+            .map(|_| (0..NUM_PLAYERS).map(|_| None).collect())
+            .collect();
+
+        let mut vec_env = Self {
+            num_envs,
+            width: w,
+            height: h,
+            turn_limit,
+            base_seed: seed,
+            envs,
+            episodes,
+            rngs,
+            prev_vp,
+            prev_alive,
+            seat_modes,
+            brains,
+            spatial,
+            global,
+            masks,
+            city_tiles,
+            unit_tiles,
+            alive,
+            rewards,
+            dones,
+            last_winners,
+            last_ranks,
+            last_turns,
+        };
+        vec_env.encode_all_observations();
+        Ok(vec_env)
+    }
+
     /// Create `num_envs` parallel 6-player environments (clamped to `1..=MAX_ENVS`)
     /// and encode initial observations.
     pub fn new(
@@ -246,74 +402,44 @@ impl VectorEnv {
         let w = if width <= 0 {
             MAP_WIDTH
         } else {
-            width.min(MAX_WIDTH as i32)
+            width.clamp(MIN_WIDTH, MAX_WIDTH as i32)
         };
         let h = if height <= 0 {
             MAP_HEIGHT
         } else {
-            height.min(MAX_HEIGHT as i32)
+            height.clamp(MIN_HEIGHT, MAX_HEIGHT as i32)
         };
-
-        let envs: Vec<GameState> = (0..num_envs)
-            .into_par_iter()
-            .map(|i| spawn_env(derive_seed(seed, i, 0), w, h, turn_limit))
-            .collect();
-        let prev_vp: Vec<[u32; NUM_PLAYERS]> = envs.iter().map(snapshot_vp).collect();
-        let prev_alive: Vec<[bool; NUM_PLAYERS]> = envs.iter().map(snapshot_alive).collect();
-        let rngs: Vec<u64> = (0..num_envs)
-            .map(|i| derive_seed(seed ^ 0x517c_c1b7_2722_0a95, i, 0))
-            .collect();
-
-        let seat_modes = vec![SEAT_MODE_NEURAL; num_envs * NUM_PLAYERS];
-        let brains: Vec<Vec<Option<Box<dyn Brain>>>> = (0..num_envs)
-            .map(|_| (0..NUM_PLAYERS).map(|_| None).collect())
-            .collect();
-
-        let mut vec_env = Self {
-            num_envs,
-            width: w,
-            height: h,
-            turn_limit,
-            base_seed: seed,
-            envs,
-            episodes: vec![0; num_envs],
-            rngs,
-            prev_vp,
-            prev_alive,
-            seat_modes,
-            brains,
-            spatial: vec![0.0; num_envs * NUM_PLAYERS * SPATIAL_LEN],
-            global: vec![0.0; num_envs * NUM_PLAYERS * GLOBAL_LEN],
-            masks: vec![0; num_envs * NUM_PLAYERS * MASK_LEN],
-            city_tiles: vec![-1; num_envs * NUM_PLAYERS * MAX_CITIES],
-            unit_tiles: vec![-1; num_envs * NUM_PLAYERS * MAX_UNITS],
-            alive: vec![1; num_envs * NUM_PLAYERS],
-            rewards: vec![0.0; num_envs * NUM_PLAYERS],
-            dones: vec![0; num_envs],
-            last_winners: vec![0; num_envs * NUM_PLAYERS],
-            last_ranks: vec![0; num_envs * NUM_PLAYERS],
-            last_turns: vec![0; num_envs],
-        };
-        vec_env.encode_all_observations();
-        vec_env
+        Self::try_new(num_envs, seed, w, h, turn_limit)
+            .expect("VectorEnv::new allocation must succeed")
     }
 
     /// Configure per-seat controller modes (`[num_envs * 6]`):
     /// `0` = neural (`actions_ptr`), `1` = scripted Hard AI, `2` = full SearchBrain Hard AI.
     ///
     /// Note: seats with `mode != SEAT_MODE_NEURAL` skip per-turn spatial/global/mask/tile encoding
-    /// in `step()` to avoid wasted work, so their slice entries remain stale after stepping.
+    /// in `step()` to avoid wasted work. Any seat switched back to `SEAT_MODE_NEURAL` is
+    /// re-encoded immediately so callers always see fresh observations and masks.
     pub fn set_seat_modes(&mut self, modes: &[u8]) -> Result<(), &'static str> {
-        if modes.len() != self.num_envs * NUM_PLAYERS {
+        if modes.len() != self.expected_seat_modes_len() {
             return Err("seat modes length must equal num_envs * NUM_PLAYERS");
         }
         if modes.iter().any(|&m| m > SEAT_MODE_HARD_FULL) {
             return Err("invalid seat mode (expected 0=neural, 1=hard_scripted, 2=hard_full)");
         }
+        let mut need_reencode = false;
+        for (&prev, &next) in self.seat_modes.iter().zip(modes.iter()) {
+            if prev != SEAT_MODE_NEURAL && next == SEAT_MODE_NEURAL {
+                need_reencode = true;
+                break;
+            }
+        }
         self.seat_modes.copy_from_slice(modes);
         for env_idx in 0..self.num_envs {
             let m_slice = &self.seat_modes[env_idx * NUM_PLAYERS..(env_idx + 1) * NUM_PLAYERS];
             self.brains[env_idx] = build_env_brains(&self.envs[env_idx], m_slice);
+        }
+        if need_reencode {
+            self.encode_all_observations();
         }
         Ok(())
     }
@@ -357,6 +483,31 @@ impl VectorEnv {
     /// Expected length of the flat `i32` action slice passed to `step(Some(actions))`.
     pub fn expected_actions_len(&self) -> usize {
         self.num_envs * NUM_PLAYERS * ACTION_DIM
+    }
+
+    /// Expected length of the flat `u8` seat-mode slice passed to `set_seat_modes(modes)`.
+    pub fn expected_seat_modes_len(&self) -> usize {
+        self.num_envs * NUM_PLAYERS
+    }
+
+    /// True if `[ptr, ptr + byte_len)` overlaps `self` or any internal zero-copy buffer.
+    /// Used by the C ABI to prevent aliasing UB when hostile callers pass internal pointers
+    /// back into mutating FFI entrypoints.
+    pub(crate) fn overlaps_any_buffer(&self, ptr: usize, byte_len: usize) -> bool {
+        let self_addr = (self as *const Self) as usize;
+        range_overlaps(self_addr, std::mem::size_of::<Self>(), ptr, byte_len)
+            || slice_overlaps(&self.spatial, ptr, byte_len)
+            || slice_overlaps(&self.global, ptr, byte_len)
+            || slice_overlaps(&self.masks, ptr, byte_len)
+            || slice_overlaps(&self.city_tiles, ptr, byte_len)
+            || slice_overlaps(&self.unit_tiles, ptr, byte_len)
+            || slice_overlaps(&self.alive, ptr, byte_len)
+            || slice_overlaps(&self.rewards, ptr, byte_len)
+            || slice_overlaps(&self.dones, ptr, byte_len)
+            || slice_overlaps(&self.last_winners, ptr, byte_len)
+            || slice_overlaps(&self.last_ranks, ptr, byte_len)
+            || slice_overlaps(&self.last_turns, ptr, byte_len)
+            || slice_overlaps(&self.seat_modes, ptr, byte_len)
     }
 
     /// Step all `N` environments by one turn in parallel using Rayon.
