@@ -654,6 +654,7 @@ describe('AccountDialog', () => {
     expect(dialog.open).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
 
+    await settled(() => expect(typeof resolveImport).toBe('function'));
     await act(async () => resolveImport(Response.json({
       save: { campaignId: 'camp-local', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 2 },
     })));
@@ -691,6 +692,7 @@ describe('AccountDialog', () => {
     await act(async () => { host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
     expect(onClose).not.toHaveBeenCalled();
 
+    await settled(() => expect(typeof resolveDelete).toBe('function'));
     await act(async () => resolveDelete(Response.json({ ok: true })));
     await settled(() => expect(button('Done').disabled).toBe(false));
   });
@@ -722,7 +724,9 @@ describe('AccountDialog', () => {
     signIn();
     const save = { campaignId: 'camp-crash', revision: 1, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
     const validSaveText = JSON.stringify({
+      format: 'legatum-save',
       version: 1,
+      client: 'wasm',
       turn: 18,
       savedAt: '2026-12-13T12:00:00.000Z',
       names: ['Player'],
