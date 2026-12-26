@@ -581,8 +581,8 @@ export function assertSafeSeedRange(startSeed, seeds) {
  * Build a deterministic `GameSetup` JSON payload for `legatum_wasm.Game`.
  * Uses all 13 factions rotated deterministically by seed (up to MAX_PLAYERS=8 per
  * `crates/core/src/validation.rs`), deals ON by default, barbarians ON by default,
- * and shipped Hard (`difficulty: "Hard"`, `search: false`; `GameSetup` has no
- * separate search challenger override).
+ * and Hard (`difficulty: "Hard"`, `search: false`; shipped Hard by default, or an
+ * opt-in challenger via `Game.set_hard_search_spec(...)` when `--search-spec` is set).
  */
 export function buildGameSetup({
   seed,
@@ -1483,9 +1483,13 @@ export function formatSummaryTable(report) {
     lines.push(
       `Profile: ${profileLabel} (profileKind=${profileKind}; searchSpec=${searchSpec}${canonicalSuffix})`,
     );
-  } else {
+  } else if (config.difficulty === 'Hard') {
     lines.push(
       `Baseline: ${profileLabel} (profileKind=${profileKind}; shipped Hard SearchConfig::experimental_full())`,
+    );
+  } else {
+    lines.push(
+      `Baseline: ${profileLabel} (profileKind=${profileKind}; scripted ${config.difficulty} AI)`,
     );
   }
   const searchSpecConfigSuffix = searchSpec ? ` | searchSpec=${searchSpec}` : '';

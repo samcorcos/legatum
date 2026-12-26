@@ -1318,6 +1318,17 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   assert.match(table, /Game\.save\(\)/);
   assert.match(table, /G4 WASM Verdict \(6p\): PASS/);
   assert.match(table, /OVERALL G4 WASM VERDICT: PASS/);
+
+  // Non-Hard baseline summary must NOT mislabel Easy/Normal runs as shipped Hard SearchConfig::experimental_full().
+  const normalReport = buildJsonReport({
+    config: { ...roundTripped.config, difficulty: 'Normal', profileKind: undefined, profileLabel: undefined },
+    environment: roundTripped.environment,
+    lobbies: roundTripped.lobbies,
+  });
+  const normalTable = formatSummaryTable(normalReport);
+  assert.match(normalTable, /Shipped Normal \(non-gating\)/);
+  assert.match(normalTable, /scripted Normal AI/);
+  assert.doesNotMatch(normalTable, /SearchConfig::experimental_full/);
 });
 
 test('runSingleGame drives plan_ahead, advisor stand-in, end_turn, peakRssMb, and frees Game', () => {

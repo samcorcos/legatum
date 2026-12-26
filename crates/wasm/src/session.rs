@@ -303,15 +303,18 @@ impl Session {
 
     /// Override the `SearchConfig` used by every non-training `Hard` scripted AI seat (opt-in for
     /// real-WASM challenger benchmarking). Leaves Easy, Normal, training, human, and stand-in seats
-    /// untouched, preserves each Hard seat's `OpponentMemory`, and resets `ai_plan` to `Idle` so
-    /// subsequent `plan_ahead` / `adopt_planned` calls observe the updated `live_profiles()`.
+    /// untouched, restores each Hard seat's pre-plan `OpponentMemory` snapshot (never leaking
+    /// partial-turn post-plan memory into `save_json` / `plan_source`), and resets `ai_plan` to
+    /// `Idle` so subsequent `plan_ahead` / `adopt_planned` calls observe the updated
+    /// `live_profiles()`. Not persisted by `save_json` / `from_save_json` (reloaded saves run
+    /// shipped Hard and safely refuse mismatched `adopt_planned`).
     pub fn set_hard_search_config(&mut self, config: legatum_ai::search::SearchConfig) {
+        let mut pre_plan = self.pre_plan_memories();
         self.hard_search_override = Some(config);
         for (&player, (kind, brain)) in &mut self.brains {
             if !is_hard_search_seat(&self.state, player, *kind) {
                 continue;
             }
-            let memory = brain.opponent_memory();
             let base = ScriptedBrain::with_difficulty(
                 self.state.player(player).faction,
                 brain_seed(self.state.setup.seed, player),
@@ -319,7 +322,7 @@ impl Session {
                 AiDifficulty::Hard,
             );
             let mut next = hard_with_search(base, config);
-            if let Some(mem) = memory {
+            if let Some(mem) = pre_plan.remove(&player) {
                 next.restore_opponent_memory(mem);
             }
             *brain = next;
@@ -330,7 +333,8 @@ impl Session {
     /// Parse a `SearchConfig` spec string (same syntax as `legatum-sim --search`, e.g.
     /// `"k=0,jt,jtd=2,vf,wp"`) and apply it to every non-training `Hard` AI seat. Rejects empty,
     /// malformed, or diagnostic-only (`omniscient`) specs without mutating state, returning the
-    /// canonical `SearchConfig::label()` on success.
+    /// canonical `SearchConfig::label()` on success. Not persisted by `save_json` / `from_save_json`
+    /// (reloaded saves run shipped Hard and safely refuse mismatched `adopt_planned`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, String> {
         let trimmed = spec.trim();
         if !trimmed.split(',').any(|part| !part.trim().is_empty()) {
@@ -2091,5 +2095,59 @@ mod tests {
                 "adopted hash turn {turn}"
             );
         }
+    }
+
+    #[test]
+    fn set_hard_search_spec_after_partial_plan_ahead_preserves_pre_plan_memory() {
+        let mut session = neighboring_hard_session();
+        let pre_plan_save = session.save_json();
+        let pre_plan_mem0 = session
+            .brain(PlayerId(0))
+            .unwrap()
+            .opponent_memory()
+            .unwrap();
+        assert!(pre_plan_mem0.assessments.rivals.is_empty());
+
+        let remaining = session.plan_ahead();
+        assert_eq!(remaining, 1);
+        assert!(matches!(session.ai_plan, AiPlanState::Partial { .. }));
+        // Seat 0 has planned for this turn, so its live OpponentMemory has already mutated.
+        let post_plan_mem0 = session
+            .brain(PlayerId(0))
+            .unwrap()
+            .opponent_memory()
+            .unwrap();
+        assert_ne!(
+            post_plan_mem0, pre_plan_mem0,
+            "fixture must mutate seat 0 OpponentMemory during partial plan_ahead"
+        );
+
+        let spec = "k=0,jt,jtd=2,vf,wp";
+        session.set_hard_search_spec(spec).unwrap();
+        assert!(matches!(session.ai_plan, AiPlanState::Idle));
+        assert_eq!(
+            session
+                .brain(PlayerId(0))
+                .unwrap()
+                .opponent_memory()
+                .unwrap(),
+            pre_plan_mem0,
+            "set_hard_search_spec must restore pre-plan OpponentMemory, not leak post-plan state"
+        );
+        assert_eq!(
+            session.save_json(),
+            pre_plan_save,
+            "save_json after mid-turn override must match pre-plan save"
+        );
+
+        // Fresh challenger session from the exact same pre-plan state must plan identically.
+        let mut control = neighboring_hard_session();
+        control.set_hard_search_spec(spec).unwrap();
+        let got_orders = session.ai_orders();
+        let want_orders = control.ai_orders();
+        assert_eq!(got_orders, want_orders);
+        session.step(&got_orders);
+        control.step(&want_orders);
+        assert_eq!(session.state_hash(), control.state_hash());
     }
 }

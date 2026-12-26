@@ -450,7 +450,9 @@ impl Game {
 
     /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
     /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
-    /// label on success; invalid specs leave the game unchanged.
+    /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
+    /// `from_save_json` (reloaded saves run shipped Hard and safely refuse mismatched
+    /// `adopt_planned`).
     pub fn set_hard_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
         self.session.set_hard_search_spec(spec)
     }
@@ -1678,7 +1680,8 @@ impl Game {
 
     /// Override the `SearchConfig` used by every non-training `Hard` AI seat (opt-in challenger
     /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
-    /// untouched.
+    /// untouched. Not persisted by `save` / `from_save` (reloaded saves run shipped Hard and
+    /// safely refuse mismatched `adopt_planned_turn`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
         js(guard(|| self.set_hard_search_spec_inner(spec)))
     }
