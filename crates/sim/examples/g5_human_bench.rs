@@ -240,6 +240,14 @@ struct Cli {
     #[arg(long)]
     search: Option<String>,
 
+    /// Fitted Phase 2 operation ranker weights JSON applied when `opr` is enabled in `--search`.
+    #[arg(long)]
+    op_ranker_weights: Option<PathBuf>,
+
+    /// Minimum score margin over `Continue` required to commit an `op_ranker` operation.
+    #[arg(long, default_value_t = 0, requires = "op_ranker_weights")]
+    op_ranker_margin: i64,
+
     /// Apply candidate --ai-params / --search to all non-rusher seats (default: candidate seat only).
     #[arg(long)]
     all_seats: bool,
@@ -286,6 +294,7 @@ struct BrainSpec {
     label: String,
     params: Option<AiParams>,
     search: SearchConfig,
+    op_ranker: Option<legatum_ai::op_ranker::OpRankerConfig>,
 }
 
 impl BrainSpec {
@@ -294,6 +303,7 @@ impl BrainSpec {
             label: "shipped-hard".into(),
             params: None,
             search: SearchConfig::experimental_full(),
+            op_ranker: None,
         }
     }
 }
@@ -1048,6 +1058,9 @@ fn build_seat_brain(
         };
         if let Some(mem) = memory {
             base.restore_opponent_memory(mem);
+        }
+        if let Some(cfg) = spec.op_ranker {
+            base = base.with_op_ranker_config(cfg);
         }
         Box::new(SearchBrain::new(base, spec.search))
     }
@@ -5811,6 +5824,24 @@ fn run(cli: Cli) -> Result<(), String> {
         Some(spec) => SearchConfig::parse(spec)?,
         None => SearchConfig::experimental_full(),
     };
+    if cli.op_ranker_weights.is_some() && !search.op_ranker {
+        return Err(
+            "--op-ranker-weights requires `opr` in --search (e.g. --search k=0,jt,vf,wp,opr)"
+                .into(),
+        );
+    }
+    let op_ranker = match &cli.op_ranker_weights {
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| format!("failed to read op_ranker weights {}: {e}", path.display()))?;
+            let weights = legatum_ai::op_ranker::OpRankerWeights::from_json(&text)?;
+            Some(legatum_ai::op_ranker::OpRankerConfig::new(
+                weights,
+                cli.op_ranker_margin,
+            ))
+        }
+        None => None,
+    };
     let stock_spec = BrainSpec::shipped_hard();
     let eval_cfg = EvalConfig {
         suite: cli.suite,
@@ -5831,6 +5862,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 label: "baseline".into(),
                 params: Some(load_ai_params(p)?),
                 search,
+                op_ranker,
             },
             None => stock_spec.clone(),
         };
@@ -5838,6 +5870,7 @@ fn run(cli: Cli) -> Result<(), String> {
             label: cli.label.clone(),
             params: Some(load_ai_params(cand_params_path)?),
             search,
+            op_ranker,
         };
         eprintln!("Running baseline suite ({})...", base_spec.label);
         let base_recs = evaluate_suite(&positions, &base_spec, &stock_spec, &eval_cfg)?;
@@ -5883,6 +5916,7 @@ fn run(cli: Cli) -> Result<(), String> {
         label: cli.label.clone(),
         params: cli.ai_params.as_deref().map(load_ai_params).transpose()?,
         search,
+        op_ranker,
     };
     let records = evaluate_suite(&positions, &candidate_spec, &stock_spec, &eval_cfg)?;
     let report = build_report(

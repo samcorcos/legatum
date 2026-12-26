@@ -5,7 +5,7 @@
 //! candidate operations strictly from the seat's fog-safe `PlayerView`:
 //! - `continue` (incumbent shipped Hard `SearchConfig::experimental_full()`, unmodified)
 //! - `strike` (`OperationKind::Strike` on top nearest/highest-VP enemy cities within range)
-//! - `defend` (`OperationKind::Pin { plan: PlanKind::Hold { city } }` on threatened own cities)
+//! - `defend` (`OperationKind::Defend { city, reserve: 0 }` on threatened own cities)
 //! - `expand` (`OperationKind::Pin { plan: PlanKind::Economy }`)
 //!
 //! Extracts a 23-feature fog-safe fixed-point `i32` vector (`1000 = 1.0`, matching

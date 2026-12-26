@@ -1907,10 +1907,34 @@ impl Planner<'_> {
     }
 
     pub(crate) fn hold_or_upgrade(&mut self, u: &UnitView) {
+        self.hold_or_upgrade_inner(u, false);
+    }
+
+    /// Hold/upgrade called by an active operation (`OperationKind::Strike` / `OperationKind::Defend`)
+    /// for its own roster unit: still honors explicit `allocation.protected_units` and unwalled
+    /// emergency-buy reserves, without self-blocking on the operation's own roster protection.
+    pub(crate) fn hold_or_upgrade_for_operation(&mut self, u: &UnitView) {
+        self.hold_or_upgrade_inner(u, true);
+    }
+
+    fn hold_or_upgrade_inner(&mut self, u: &UnitView, owned_by_active_op: bool) {
         self.mil_dest.insert(u.pos);
-        let reserve = self.gold_reserve();
+        let reserve = if owned_by_active_op
+            && self.active_defend_operation().is_some()
+            && !self.defend_unwalled_needs_emergency_buy_active()
+        {
+            self.ordinary_gold_reserve().max(self.allocation.gold_floor)
+                + self.air_guard_upgrade_gold()
+        } else {
+            self.gold_reserve()
+        };
+        let blocked_by_protection = if owned_by_active_op {
+            self.allocation.protected_units.contains(&u.id)
+        } else {
+            self.unit_protected_by_allocation(u.id)
+        };
         if let Some(cost) = u.upgrade_cost
-            && !self.unit_protected_by_allocation(u.id)
+            && !blocked_by_protection
             && self.gold_floor_allows(cost)
             && (self.mongol_keshig_upgrade(u) && self.gold_left >= cost
                 || self.gold_left - cost >= reserve)
@@ -1995,7 +2019,7 @@ impl Planner<'_> {
 
     /// An upgrade that uses supply (Phalangite to Pikeman, 1 Iron) is worth the supply it takes
     /// from the Forges waiting for it (`supply_value::unit_outbids_industry`).
-    fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
+    pub(crate) fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
         let (Some(iron), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to) else {
             return true;
         };
@@ -2012,7 +2036,7 @@ impl Planner<'_> {
     /// Whether the upgrade is a better unit. Always along an ordinary line; the Keshig's upgrade
     /// (an ordinary Knight) gives up its bow, so it must gain more than that is worth
     /// (`composition::worth`).
-    fn upgrade_gains(&self, u: &UnitView) -> bool {
+    pub(crate) fn upgrade_gains(&self, u: &UnitView) -> bool {
         if !crate::composition::dual(u.kind, u.ranged) {
             return true;
         }

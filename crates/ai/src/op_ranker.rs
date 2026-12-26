@@ -174,12 +174,13 @@ impl CandidateSpec {
                 strike_radius,
             )),
             Self::Defend { city } => Some(Operation::new(
-                OperationKind::Pin {
-                    plan: PlanKind::Hold { city: *city },
+                OperationKind::Defend {
+                    city: *city,
+                    reserve: 0,
                 },
                 turn,
                 op_turns,
-                strike_radius,
+                strike_radius.min(crate::defend_op::DEFEND_AUTO_RADIUS),
             )),
             Self::Expand => Some(Operation::new(
                 OperationKind::Pin {
@@ -2002,11 +2003,10 @@ mod tests {
             .expect("Defend should be committed when Expand is vetoed");
         assert!(matches!(
             chosen_op.kind,
-            OperationKind::Pin {
-                plan: PlanKind::Hold { .. }
-            }
+            OperationKind::Defend { reserve: 0, .. }
         ));
         assert!(chosen_op.running());
+        assert_eq!(chosen_op.radius, crate::defend_op::DEFEND_AUTO_RADIUS);
         let def_rows: Vec<_> = def_trace
             .decisions
             .iter()
@@ -2445,5 +2445,24 @@ mod tests {
         );
         let term_sum: i32 = active_plan.terms.iter().map(|(_, v)| *v).sum();
         assert_eq!(term_sum, active_plan.value);
+    }
+
+    #[test]
+    fn defend_candidate_materializes_real_defend_operation_with_capped_radius() {
+        let city = CityId(7);
+        let op = CandidateSpec::Defend { city }
+            .to_operation(42, DEFAULT_OP_TURNS, DEFAULT_STRIKE_RADIUS)
+            .expect("Defend candidate must materialize an Operation");
+        assert_eq!(op.kind, OperationKind::Defend { city, reserve: 0 });
+        assert_eq!(op.start_turn, 42);
+        assert_eq!(op.until, 42 + DEFAULT_OP_TURNS);
+        assert_eq!(op.radius, crate::defend_op::DEFEND_AUTO_RADIUS);
+        assert!(!op.auto);
+
+        // Smaller explicit caller radius is respected rather than widened.
+        let small = CandidateSpec::Defend { city }
+            .to_operation(42, 12, 4)
+            .expect("Defend candidate with small radius");
+        assert_eq!(small.radius, 4);
     }
 }

@@ -925,10 +925,10 @@ impl Planner<'_> {
                                 Some(to) => self.go_to(u, to),
                                 None if d > ARRIVED => self.operation_approach(u, pos, true),
                                 None if self.operation_clear_blocker(u, pos, against) => {}
-                                None => self.hold_or_upgrade(u),
+                                None => self.hold_or_upgrade_for_operation(u),
                             }
                         } else if !self.operation_clear_blocker(u, pos, against) {
-                            self.hold_or_upgrade(u);
+                            self.hold_or_upgrade_for_operation(u);
                         }
                     } else if d > ARRIVED {
                         if u.hp >= self.march_min_hp()
@@ -994,7 +994,7 @@ impl Planner<'_> {
             }
             for u in self.free(&active) {
                 if u.pos.distance(pos) <= ASSEMBLED {
-                    self.hold_or_upgrade(u);
+                    self.hold_or_upgrade_for_operation(u);
                 } else {
                     self.operation_approach(u, pos, false);
                 }
@@ -1382,7 +1382,7 @@ impl Planner<'_> {
         let step = safe.or_else(|| pressing.then(|| direct(3).or_else(|| direct(4))).flatten());
         match step {
             Some(to) => self.go_to(u, to),
-            None => self.hold_or_upgrade(u),
+            None => self.hold_or_upgrade_for_operation(u),
         }
     }
 }

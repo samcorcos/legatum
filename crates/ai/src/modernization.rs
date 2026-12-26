@@ -397,7 +397,7 @@ impl Planner<'_> {
 
     /// An upgrade order reaches the most advanced researched form its supply allows in one turn
     /// and pays every step.
-    fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
+    pub(crate) fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
         if !composition::is_combat(u.kind)
             || u.upgrade_supply_blocker.is_some()
             || self.view().actions.retire.as_ref().is_some_and(|r| {
