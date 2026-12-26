@@ -187,3 +187,67 @@ it('clears the claiming guard when the server rejects a seat take so the guest c
   act(() => takeBtns[1].click());
   expect(sock.sent.filter((m) => m.type === 'staging_take')).toHaveLength(2);
 });
+
+it('recovers end-to-end when a confirmed seat disappears in a later snapshot of the same room', () => {
+  const emptyRoom = makeRoom(false);
+  const seatedSeat1 = makeRoom(true);
+  const seatedSeat2: StagingState = {
+    ...emptyRoom,
+    occupants: emptyRoom.occupants.map((o, i) => i === 2
+      ? { name: 'Player', faction: emptyRoom.config.seats[2].faction, ready: false, connected: true, is_host: false }
+      : o),
+  };
+
+  act(() => root.render(<StagingScreen />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: emptyRoom });
+  });
+
+  // Claim seat 1 and confirm it with an occupied snapshot.
+  act(() => host.querySelectorAll<HTMLButtonElement>('button.take-seat')[0].click());
+  expect(host.querySelector('.lobby-dock-note')?.textContent).toBe('Taking your seat…');
+  act(() => {
+    sock.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'token-old' });
+    sock.push({ type: 'staging', state: seatedSeat1 });
+  });
+  expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'token-old' });
+  expect(button('Ready')!.disabled).toBe(false);
+
+  // Deliver a snapshot of the same room with seat 1's occupant missing.
+  act(() => sock.push({ type: 'staging', state: emptyRoom }));
+  expect(useGame.getState()).toMatchObject({ stagingSeat: null, stagingClaiming: false });
+  expect(rememberedSeat()).toBeNull();
+  expect(host.querySelector('.lobby-dock-note')?.textContent).toBe('Take an open seat to play.');
+  const openTakeBtns = [...host.querySelectorAll<HTMLButtonElement>('button.take-seat')];
+  expect(openTakeBtns).toHaveLength(2);
+  expect(openTakeBtns.every((b) => !b.disabled)).toBe(true);
+
+  // Click open seat 2: exactly one new tokenless staging_take goes out and the UI enters claiming.
+  const takesBefore = sock.sent.filter((m) => m.type === 'staging_take').length;
+  act(() => openTakeBtns[1].click());
+  const takesAfter = sock.sent.filter((m) => m.type === 'staging_take');
+  expect(takesAfter).toHaveLength(takesBefore + 1);
+  expect(takesAfter.at(-1)).toMatchObject({ type: 'staging_take', seat: 2 });
+  expect(takesAfter.at(-1)).not.toHaveProperty('token');
+  expect(host.querySelector('.lobby-dock-note')?.textContent).toBe('Taking your seat…');
+
+  // Confirm the new seat credential and verify Ready and Leave seat both work.
+  act(() => {
+    sock.push({ type: 'staging_taken', room_id: 'r1', seat: 2, token: 'token-new' });
+    sock.push({ type: 'staging', state: seatedSeat2 });
+  });
+  expect(rememberedSeat()).toMatchObject({ seat: 2, roomId: 'r1', token: 'token-new' });
+  expect(button('Ready')!.disabled).toBe(false);
+  expect(button('Leave seat')!.disabled).toBe(false);
+
+  act(() => button('Ready')!.click());
+  expect(sock.sent.at(-1)).toEqual({ type: 'staging_ready', ready: true });
+
+  act(() => button('Leave seat')!.click());
+  expect(sock.sent.at(-1)).toEqual({ type: 'staging_leave' });
+  act(() => sock.push({ type: 'staging_left', room_id: 'r1' }));
+  expect(useGame.getState().stagingSeat).toBeNull();
+  expect(rememberedSeat()).toBeNull();
+});

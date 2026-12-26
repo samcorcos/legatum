@@ -174,7 +174,10 @@ it.each(['failed deletion', 'different room', 'game handoff'] as const)('keeps t
   const fetch = vi.fn(async (_url: string, init: RequestInit) => {
     if (init.method === 'POST') {
       const { seed, ...config } = JSON.parse(init.body as string) as StagingConfig;
-      serverRoom = { room_id: 'old-room', seed, config, occupants: [] };
+      serverRoom = {
+        room_id: 'old-room', seed, config,
+        occupants: config.seats.map((s, i) => i === 0 ? { name: s.name, faction: s.faction, connected: true, ready: false, is_host: true } : null),
+      };
     }
     if (init.method === 'DELETE') {
       await closeResponse.promise;

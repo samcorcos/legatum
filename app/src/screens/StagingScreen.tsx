@@ -1,6 +1,6 @@
 // A network player's view of the host's staging room: take an open seat, pick your name and
 // faction in that seat's own row, Ready up from the dock, and wait for the host to start.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useGame } from '../store';
 import { Icon } from '../ui/bits';
 import { JoinCodeField } from '../ui/JoinCodeField';
@@ -23,6 +23,7 @@ export function StagingScreen() {
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
   const connected = useGame((s) => s.stagingConnected);
+  const claiming = useGame((s) => s.stagingClaiming);
   const leaving = useGame((s) => s.stagingLeaving);
   const error = useGame((s) => s.error);
   const locked = useGame((s) => !!s.net?.locked);
@@ -30,17 +31,9 @@ export function StagingScreen() {
   const g = useGame.getState;
   // The name typed on the Multiplayer menu is the name this player sits down with.
   const [name, setName] = useState(() => savedPlayerName()?.slice(0, 24) || 'Player');
-  // Track an active seat claim initiated from this screen so a rapid double-click before the
-  // server's snapshot arrives cannot send a second tokenless take and lose the credential.
-  const [claimingSeat, setClaimingSeat] = useState<number | null>(null);
-  const claimingRef = useRef<number | null>(null);
   useEffect(() => {
     if (mySeat !== null && staging?.occupants[mySeat]) setName(staging.occupants[mySeat]!.name);
   }, [mySeat, staging?.room_id]);
-  useEffect(() => {
-    claimingRef.current = null;
-    setClaimingSeat(null);
-  }, [staging?.room_id]);
 
   useEffect(() => {
     useGame.getState().enterStaging();
@@ -53,20 +46,13 @@ export function StagingScreen() {
   };
 
   const me = staging && mySeat !== null ? staging.occupants[mySeat] ?? null : null;
-  const isClaiming = claimingSeat !== null && mySeat === claimingSeat && !me && !error;
-  useEffect(() => {
-    if (claimingSeat !== null && !isClaiming) {
-      claimingRef.current = null;
-      setClaimingSeat(null);
-    }
-  }, [claimingSeat, isClaiming]);
 
   const phase: StagingUiPhase = !staging
     ? { kind: 'waiting-room' }
     : mySeat !== null && me
       ? { kind: leaving ? 'leaving' : 'seated', seat: mySeat, ready: me.ready, allReady: everyoneReady(staging) }
-      : isClaiming
-        ? { kind: 'claiming', seat: claimingSeat }
+      : claiming && mySeat !== null
+        ? { kind: 'claiming', seat: mySeat }
         : { kind: 'unseated' };
 
   if (phase.kind === 'waiting-room' || !staging) {
@@ -88,9 +74,6 @@ export function StagingScreen() {
     : leaving ? 'Leaving your seat…' : null;
 
   const takeSeat = (seat: number) => {
-    if (claimingRef.current !== null && g().stagingSeat === claimingRef.current) return;
-    claimingRef.current = seat;
-    setClaimingSeat(seat);
     g().takeStagingSeat(seat, name.trim() || 'Player');
   };
 

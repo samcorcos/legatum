@@ -481,8 +481,13 @@ export class StagingClient {
     }
     switch (msg.type) {
       case 'staging': {
-        const roomId = this._seatPhase.kind === 'watching' ? undefined : this._seatPhase.roomId;
-        if (roomId && roomId !== msg.state.room_id) this.forget();
+        const phase = this._seatPhase;
+        if (
+          (phase.kind !== 'watching' && phase.roomId && phase.roomId !== msg.state.room_id)
+          || (phase.kind === 'seated' && !msg.state.occupants[phase.seat])
+        ) {
+          this.forget();
+        }
         this.events.state?.(msg.state);
         break;
       }

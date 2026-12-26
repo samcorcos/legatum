@@ -220,7 +220,9 @@ describe('StagingClient', () => {
     c.update({ faction: 'Byzantium' });
     c.ready(true);
     expect(sockets[0].types()).toEqual(['staging_watch', 'staging_take', 'staging_update', 'staging_ready']);
-    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: room() }) });
+    const occupied = room();
+    occupied.occupants[2] = { name: 'Ben', faction: 'Byzantium', connected: true, ready: true, is_host: false };
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: occupied }) });
     expect(states).toHaveLength(1);
     sockets[0].drop();
     vi.advanceTimersByTime(1000);
@@ -261,7 +263,9 @@ describe('StagingClient', () => {
       { type: 'staging_update', faction: 'Byzantium' },
     ]);
     c.disconnect();
-    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: room() }) });
+    const occupied = room();
+    occupied.occupants[2] = { name: 'Ben', faction: 'Byzantium', connected: true, ready: true, is_host: false };
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: 'staging', state: occupied }) });
     expect(state).not.toHaveBeenCalled();
   });
 
@@ -578,6 +582,42 @@ describe('staging credential persistence', () => {
     expect(claimingEvents).toEqual([true, false, true, false]);
     expect(client.take(2, 'Alice')).toBe(true);
     expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(3);
+    client.disconnect();
+  });
+
+  it('reconciles a confirmed missing occupant back to watching while preserving in-flight claims', () => {
+    const claimingEvents: boolean[] = [];
+    const socket = new FakeSocket('ws://h/ws');
+    const client = new StagingClient({ claiming: (v) => claimingEvents.push(v) }, socket.url, () => socket);
+    client.connect();
+    socket.open();
+
+    // Start claiming seat 1; an empty snapshot before staging_taken must preserve the in-flight claim.
+    expect(client.take(1, 'Alice')).toBe(true);
+    expect(client.seatPhase).toBe('claiming');
+    socket.push({ type: 'staging', state: room() });
+    expect(client.seatPhase).toBe('claiming');
+    expect(client.seat).toBe(1);
+
+    // Confirm seat 1 and deliver a snapshot with seat 1 occupied.
+    socket.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'tok-1' });
+    const occupied = room();
+    occupied.occupants[1] = { name: 'Alice', faction: 'India', connected: true, ready: false, is_host: false };
+    socket.push({ type: 'staging', state: occupied });
+    expect(client.seatPhase).toBe('seated');
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'tok-1' });
+
+    // Deliver a subsequent snapshot of the same room where seat 1's occupant is missing.
+    socket.push({ type: 'staging', state: room() });
+    expect(client.seatPhase).toBe('watching');
+    expect(client.seat).toBeNull();
+    expect(rememberedSeat()).toBeNull();
+
+    // A new claim on another open seat succeeds cleanly without reusing the stale token.
+    expect(client.take(2, 'Alice')).toBe(true);
+    expect(client.seatPhase).toBe('claiming');
+    expect(socket.sent.at(-1)).toEqual({ type: 'staging_take', seat: 2, name: 'Alice' });
+    expect(claimingEvents).toEqual([true, false, true]);
     client.disconnect();
   });
 

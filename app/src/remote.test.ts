@@ -1021,8 +1021,22 @@ describe('online game status', () => {
       expect(client.setReady(true)).toBe(true);
     });
 
-    it('cancels the turn-view watchdog on explicit seat_taken so a delayed close cannot steal the seat back', () => {
-      const { client, sockets } = setup();
+    it('cancels the turn-view watchdog on explicit seat_taken so a delayed first close cannot steal the seat back', () => {
+      class DeferredCloseSocket extends FakeSocket {
+        closeCalls = 0;
+        override close() {
+          this.closeCalls++;
+          this.readyState = 3;
+          // Defer onclose until explicitly delivered so the first close event arrives past the watchdog timeout.
+        }
+      }
+      const sockets: DeferredCloseSocket[] = [];
+      const client = new RemoteClient(1, 'Ben', 'ws://host/ws', (url) => {
+        const s = new DeferredCloseSocket(url);
+        sockets.push(s);
+        return s;
+      });
+      client.token = 'seat-token';
       client.connect();
       sockets[0].open();
       sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
@@ -1032,16 +1046,17 @@ describe('online game status', () => {
 
       // Another window takes the seat while the view is still missing, before the watchdog fires.
       sockets[0].push({ type: 'error', code: 'seat_taken', message: 'Another window took this seat.' });
+      expect(sockets[0].closeCalls).toBe(1);
       expect(client.phase).toBe('taken');
       expect(client.state).toBe('taken');
 
-      // Advance past the turn-view timeout and past normal reconnect delays before the delayed close arrives.
+      // Advance past the turn-view timeout and past normal reconnect delays BEFORE the first onclose arrives.
       vi.advanceTimersByTime(TURN_VIEW_TIMEOUT_MS + 60_000);
       expect(sockets).toHaveLength(1);
       expect(client.phase).toBe('taken');
       expect(client.state).toBe('taken');
 
-      // Delayed close from the old socket is ignored and schedules no reconnect.
+      // Now deliver the delayed first close event from the old socket: ignored and schedules no reconnect.
       sockets[0].drop(1000);
       vi.advanceTimersByTime(60_000);
       expect(sockets).toHaveLength(1);
@@ -1053,6 +1068,26 @@ describe('online game status', () => {
       expect(sockets).toHaveLength(2);
       sockets[1].open();
       expect(sockets[1].sent[0]).toEqual({ type: 'join', seat: 1, name: 'Ben', token: 'seat-token' });
+    });
+
+    it('preserves a reconnecting socket when a 1013 too-many-connections error listener calls rejoin()', () => {
+      const { client, sockets } = joined();
+      client.on({
+        error: (_msg, code) => {
+          if (code === 'too_many_connections') client.rejoin();
+        },
+      });
+      sockets[0].drop(1013, 'too many connections');
+      expect(sockets).toHaveLength(2);
+      expect(client.phase).toBe('joining');
+      expect(client.state).toBe('connecting');
+
+      sockets[1].open();
+      expect(sockets[1].sent[0]).toEqual({ type: 'join', seat: 1, name: 'Ben', token: 'seat-token' });
+      sockets[1].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[1].push({ type: 'view', view: view(4) });
+      expect(client.phase).toBe('open');
+      expect(client.state).toBe('open');
     });
 
     it('does not schedule a 30s retry when a 4029 error listener calls disconnect()', () => {

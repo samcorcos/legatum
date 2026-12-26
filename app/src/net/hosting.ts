@@ -25,6 +25,7 @@ type HostingState =
   | { kind: 'starting'; gen: number; host: BrowserHost | null; resumeKey: string | null; promise: Promise<BrowserHost> }
   | { kind: 'running'; gen: number; host: BrowserHost; resumeKey: string | null };
 
+let nextGen = 0;
 let hosting: HostingState = { kind: 'idle', gen: 0 };
 
 function resumeIdentity(relay: string, resume: HostingRecord | null, fromSave: string | null, joinCode: string | null): string | null {
@@ -97,12 +98,18 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
   // Capture the resumed join code before stopping an earlier host clears session storage.
   const resumeCode = resume?.announce.locked ? savedJoinCode() : null;
   const prev = hosting;
-  const gen = prev.gen + 1;
+  const gen = ++nextGen;
+  // Retire the previous owner before stopping it so any synchronous close listener
+  // cannot observe the old host as still active or share this generation.
+  hosting = { kind: 'idle', gen };
   const prevHost = prev.kind === 'idle' ? null : prev.host;
   if (prevHost) {
     setLocalEndpoint(null);
     remember(null);
     prevHost.stop();
+  }
+  if (hosting.gen !== gen) {
+    return Promise.reject(new Error('Hosting was replaced before it finished starting'));
   }
   const state: Extract<HostingState, { kind: 'starting' }> = {
     kind: 'starting',
@@ -114,7 +121,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
   hosting = state;
   const promise = (async (): Promise<BrowserHost> => {
     const mod = (await loadWasmPackage()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
-    if (hosting.gen !== gen) throw new Error('Hosting was replaced before it finished starting');
+    if (hosting !== state) throw new Error('Hosting was replaced before it finished starting');
     let engine: HostEngine;
     if (fromSave) {
       // A save the player chose: say so when this build cannot host it, never start a different game.
@@ -133,7 +140,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
     const code = joinCode ?? resumeCode;
     if (resume?.announce.locked && !code) {
       engine.free?.();
-      if (hosting.gen === gen) hosting = { kind: 'idle', gen };
+      if (hosting === state) hosting = { kind: 'idle', gen: ++nextGen };
       throw new Error('The join code was lost');
     }
     if (code) engine.set_join_code(code);
@@ -153,24 +160,24 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
         console.warn('game history', e);
         events.error?.('Could not save this game to your history.');
       }),
-      onTunnel: (state, room) => {
+      onTunnel: (tunnelState, room) => {
         if (hosting.kind !== 'running' || hosting.host !== host) return;
-        if (state !== 'closed') remember({ relay, announce, room });
-        events.tunnel?.(state);
+        if (tunnelState !== 'closed') remember({ relay, announce, room });
+        events.tunnel?.(tunnelState);
       },
     });
     state.host = host;
     try {
       await host.start();
     } catch (e) {
-      host.stop();
-      if (hosting.gen === gen) {
-        hosting = { kind: 'idle', gen };
+      if (hosting === state) {
+        hosting = { kind: 'idle', gen: ++nextGen };
         remember(null);
       }
+      host.stop();
       throw e;
     }
-    if (hosting.gen !== gen) {
+    if (hosting !== state) {
       host.stop();
       throw new Error('Hosting was replaced before it finished starting');
     }
@@ -204,7 +211,7 @@ export function hostedGameSave(): string | null {
 /** Closes this tab's room for everyone, if it hosts one. */
 export function stopHosting() {
   const prev = hosting;
-  hosting = { kind: 'idle', gen: prev.gen + 1 };
+  hosting = { kind: 'idle', gen: ++nextGen };
   setLocalEndpoint(null);
   remember(null);
   const prevHost = prev.kind === 'idle' ? null : prev.host;
