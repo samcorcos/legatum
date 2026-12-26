@@ -910,7 +910,7 @@
     },
     {
      "k": "p",
-     "t": "**Jet Fighter and Jet Bomber.** Jet Engines upgrades Fighters to Jet Fighters. A Jet Fighter strikes and guards 6 tiles around its city. Bombers upgrade to Jet Bombers, which strike up to 16 tiles away, with +39 against city health."
+     "t": "**Jet Fighter and Jet Bomber.** Jet Engines upgrades Fighters to Jet Fighters. A Jet Fighter strikes and guards 6 tiles around its city. It strikes at strength 75 and fights other aircraft at 84. Bombers upgrade to Jet Bombers, which strike up to 16 tiles away, with +39 against city health."
     },
     {
      "k": "p",
