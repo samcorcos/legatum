@@ -1048,6 +1048,14 @@ mod tests {
                 .unwrap()
         };
         let mut s = load("p894-rects-t36");
+        // A waiting promotion comes first, and is chosen first (the tour's `choosePromotions`).
+        while let Some(Decision::Promotion { id, .. }) = s.decisions().first() {
+            let id = *id;
+            let unit = s.view.units.iter().find(|u| u.id == id).unwrap();
+            let perk = unit.promotion_choices.unwrap()[0];
+            legatum_client::unit_orders::set_promotion(&mut s.plan.orders, id, perk);
+        }
+        let promoted = s.plan.orders.len();
         // As the app opens a game: with the first waiting unit in hand.
         let mut snap = ask(&mut s, json!({ "m": "next_unit" }));
         for left in (7..10).rev() {
@@ -1070,7 +1078,7 @@ mod tests {
             .turn_list
             .page
             .unwrap();
-        assert_eq!(page.orders.len(), 3);
+        assert_eq!(page.orders.len(), promoted + 3);
     }
 
     #[test]

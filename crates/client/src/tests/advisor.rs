@@ -14,7 +14,7 @@ use legatum_core::*;
 /// Past the turn report and how-to-win lessons.
 fn schooled() -> AdvisorMemory {
     AdvisorMemory {
-        seen: vec!["report".into(), "howToWin".into()],
+        seen: vec!["report".into(), "howToWin".into(), "promotion".into()],
         ..Default::default()
     }
 }
@@ -1144,7 +1144,8 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
     );
 }
 
-/// The promotion lesson shows while the turn button asks for a promotion or its unit is in hand, until it is learned.
+/// The promotion lesson shows while the turn button asks for a promotion, until it is learned; the tray of the unit in
+/// hand is the choice.
 #[test]
 fn a_promotion_is_taught_once_at_the_turn_button() {
     let mut s = game(&[0, 1]);
@@ -1165,7 +1166,8 @@ fn a_promotion_is_taught_once_at_the_turn_button() {
         selected_unit: Some(spear),
         ..Default::default()
     };
-    assert_eq!(ask(&view, &[], None, in_hand, &memory).unwrap().current, 1);
+    let card = ask(&view, &[], None, in_hand, &memory);
+    assert!(card.is_none_or(|card| card.id != "promotion"));
     memory.mark_seen("promotion");
     let card = ask(&view, &[], None, Screen::default(), &memory);
     assert!(card.is_none_or(|card| card.id != "promotion"));

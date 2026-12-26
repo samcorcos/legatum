@@ -60,8 +60,25 @@ extension NativeGame {
         return snapshot.decisions.contains { $0.kind == "unit" && $0.id == unit.id }
     }
 
+    /// Choose the first promotion on offer for every unit that has one: the turn button asks for them before the units.
+    func choosePromotions() async {
+        while let first = snapshot?.decisions.first, first.kind == "promotion", let id = first.id {
+            next()
+            await wait { self.snapshot?.selected?.id == id && self.snapshot?.selected?.promotion?.open == true }
+            guard let perk = snapshot?.selected?.promotion?.choices.first?.perk else { return }
+            unitOrder("promote", unit: id, ["perk": perk])
+            // The same unit may come next for its orders.
+            let chosen = await wait {
+                let now = self.snapshot?.decisions.first
+                return !self.busy && (now?.kind != "promotion" || now?.id != id)
+            }
+            guard chosen else { return }
+        }
+    }
+
     /// Skip up to `count` waiting units, one after another.
     func skipUnits(_ count: Int) async {
+        await choosePromotions()
         for _ in 0..<count {
             guard snapshot?.decisions.first?.kind == "unit" else { return }
             // A game opens, and a Skip leaves it, with a waiting unit in hand: that one is skipped. Next would move on
