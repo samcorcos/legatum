@@ -556,6 +556,14 @@ impl Planner<'_> {
     /// (`settler_route`) in site choice only when the fast `near_ellipse` pre-filter hits an
     /// at-war enemy. Falls back conservatively to the ellipse when no safe path exists.
     ///
+    /// For a multi-city empire (`own_cities.len() >= 2`), at-war major-civ armies and
+    /// remembered at-war threats use `near_war_route` so an enemy on one front cannot poison
+    /// safe rear sites walking away. A single-city empire (`own_cities.len() < 2`) has no rear
+    /// behind the front, so it keeps the conservative `near_ellipse` check (preventing a
+    /// besieged capital's Settler from fleeing across the map to an isolated fallback site
+    /// during an early rush) while still unioning `near_war_route` when an `explicit_path`
+    /// detours outside the ellipse.
+    ///
     /// Note: when `explicit_path` is `None` (site choice, or a `MoveUnit` with no known
     /// engine path), the `near_ellipse` pre-filter still runs first (matching `master`), so
     /// an at-war enemy beside a very wide detour outside the straight-line ellipse is not
@@ -616,6 +624,7 @@ impl Planner<'_> {
                 d <= reach && d <= enemy_turns * speed + 1 + range_bonus
             })
         };
+        let has_rear = self.ctx.own_cities.len() >= 2;
         let mut risk = 0;
         for u in v
             .units
@@ -642,7 +651,13 @@ impl Planner<'_> {
                 speed + 1
             };
             let hit = if war_enemy {
-                near_war_route(u.pos, speed, (u.range - speed).max(0), reach)
+                if has_rear {
+                    near_war_route(u.pos, speed, (u.range - speed).max(0), reach)
+                } else {
+                    near_ellipse(u.pos, reach)
+                        || (explicit_steps.is_some()
+                            && near_war_route(u.pos, speed, (u.range - speed).max(0), reach))
+                }
             } else {
                 near_ellipse(u.pos, reach)
             };
@@ -654,7 +669,12 @@ impl Planner<'_> {
             let moves = legatum_core::data::unit_stats(o.kind).moves.max(1);
             let war_enemy = !o.owner.is_barbarian() && v.at_war(v.me, o.owner);
             let hit = if war_enemy {
-                near_war_route(o.pos, moves, 0, moves + 1)
+                if has_rear {
+                    near_war_route(o.pos, moves, 0, moves + 1)
+                } else {
+                    near_ellipse(o.pos, moves + 1)
+                        || (explicit_steps.is_some() && near_war_route(o.pos, moves, 0, moves + 1))
+                }
             } else {
                 near_ellipse(o.pos, moves + 1)
             };
@@ -3444,6 +3464,7 @@ mod wartime_settler_paralysis_tests {
         let front_site = off(15, 8);
         let view = ViewBuilder::new(30, 20)
             .city(1, ME, city, 3)
+            .city(2, ME, off(15, 18), 3)
             .unit(1, ME, UnitKind::Settler, city)
             .unit(2, ENEMY, UnitKind::Spearman, off(15, 6))
             .unit(3, ENEMY, UnitKind::Spearman, off(14, 6))
@@ -3469,6 +3490,62 @@ mod wartime_settler_paralysis_tests {
     }
 
     #[test]
+    fn single_city_empire_under_wartime_rush_keeps_conservative_ellipse_and_checks_explicit_detours()
+     {
+        // A single-city empire under an early wartime rush has no rear behind the front: an
+        // at-war Spearman within reach of the Settler keeps the conservative ellipse so the
+        // Settler shelters at its capital instead of fleeing across the map to an isolated
+        // distant fallback site (`inca-1` T16 regression). Adding a second city enables
+        // real-path `near_war_route` immediately.
+        let city = off(15, 10);
+        let rear_site = off(15, 14);
+        let one_city = ViewBuilder::new(30, 20)
+            .city(1, ME, city, 3)
+            .unit(1, ME, UnitKind::Settler, city)
+            .unit(2, ENEMY, UnitKind::Spearman, off(15, 6))
+            .build();
+        let p_one = hard(&one_city);
+        assert!(
+            p_one.settler_trip_risk(city, rear_site) >= p_one.decisions.settler_risk_avoid,
+            "single-city empire under direct wartime rush must keep conservative ellipse risk"
+        );
+        let two_cities = ViewBuilder::new(30, 20)
+            .city(1, ME, city, 3)
+            .city(2, ME, off(15, 18), 3)
+            .unit(1, ME, UnitKind::Settler, city)
+            .unit(2, ENEMY, UnitKind::Spearman, off(15, 6))
+            .build();
+        let p_two = hard(&two_cities);
+        assert_eq!(
+            p_two.settler_trip_risk(city, rear_site),
+            0,
+            "once an empire has 2+ cities, safe rear routes walking away clear the ellipse back-lobe"
+        );
+        // Even for a 1-city empire, an explicit detour path outside the straight-line ellipse
+        // must still flag an at-war enemy beside the curved path.
+        let from = off(4, 6);
+        let to = off(12, 6);
+        let wide_enemy = off(8, 14);
+        let mut wide_b = ViewBuilder::new(24, 18)
+            .city(1, ME, off(2, 6), 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, wide_enemy);
+        for row in 0..=11 {
+            wide_b = wide_b.terrain(off(8, row), Terrain::Mountains);
+        }
+        let wide_view = wide_b.build();
+        let p_wide = hard(&wide_view);
+        let (explicit_path, _) = p_wide
+            .settler_route(Some(UnitId(1)), from, to, 2)
+            .expect("detour south of Mountain range");
+        assert!(
+            p_wide.settler_trip_risk_along_path(from, to, Some(&explicit_path))
+                >= p_wide.decisions.settler_risk_avoid,
+            "1-city empire must still catch an at-war enemy beside an explicit wide detour path"
+        );
+    }
+
+    #[test]
     fn wartime_enemy_able_to_catch_on_founding_turn_still_flags_risk() {
         // Safety control: a Spearman 4 hexes ahead of a 1-turn destination can reach `to` on
         // the founding turn (movement resolves before FoundCity), so trip risk stays >= 100.
@@ -3476,6 +3553,7 @@ mod wartime_settler_paralysis_tests {
         let to = Hex::new(6, 6);
         let view = ViewBuilder::new(24, 14)
             .city(1, ME, Hex::new(2, 6), 3)
+            .city(2, ME, Hex::new(2, 11), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
             .build();
@@ -3501,6 +3579,7 @@ mod wartime_settler_paralysis_tests {
         );
         let mut b = ViewBuilder::new(24, 16)
             .city(1, ME, off(2, 6), 3)
+            .city(2, ME, off(2, 12), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, enemy);
         for row in 0..=8 {
@@ -3517,6 +3596,7 @@ mod wartime_settler_paralysis_tests {
         let wide_enemy = off(8, 14);
         let mut wide_b = ViewBuilder::new(24, 18)
             .city(1, ME, off(2, 6), 3)
+            .city(2, ME, off(2, 12), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, wide_enemy);
         for row in 0..=11 {
@@ -3545,6 +3625,7 @@ mod wartime_settler_paralysis_tests {
         let enemy = off(7, 4);
         let mut b = ViewBuilder::new(24, 16)
             .city(1, ME, from, 3)
+            .city(2, ME, off(2, 13), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, enemy);
         for row in 0..=9 {
@@ -3575,6 +3656,7 @@ mod wartime_settler_paralysis_tests {
         // `view.movement_path` (not a land-only route) and hold/guard the Settler.
         let mut gb = ViewBuilder::new(24, 16)
             .city(1, ME, from, 3)
+            .city(2, ME, off(2, 13), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, enemy)
             .unit(3, ME, UnitKind::Spearman, off(3, 8));
@@ -3673,6 +3755,7 @@ mod wartime_settler_paralysis_tests {
         let enemy = off(6, 13);
         let dry = ViewBuilder::new(24, 16)
             .city(1, ME, off(2, 8), 3)
+            .city(2, ME, off(2, 2), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, enemy)
             .build();
@@ -3714,6 +3797,7 @@ mod wartime_settler_paralysis_tests {
 
         let mut guard_view = ViewBuilder::new(24, 16)
             .city(1, ME, off(2, 8), 3)
+            .city(2, ME, off(2, 2), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, enemy)
             .unit(3, ME, UnitKind::Spearman, off(3, 8))
@@ -3761,6 +3845,7 @@ mod wartime_settler_paralysis_tests {
 
         let rough = ViewBuilder::new(24, 16)
             .city(1, ME, Hex::new(2, 8), 3)
+            .city(2, ME, Hex::new(2, 13), 3)
             .terrain(step1, Terrain::Hills)
             .terrain(step2, Terrain::Hills)
             .unit(1, ME, UnitKind::Settler, from)
@@ -3776,6 +3861,7 @@ mod wartime_settler_paralysis_tests {
 
         let flat = ViewBuilder::new(24, 16)
             .city(1, ME, Hex::new(2, 8), 3)
+            .city(2, ME, Hex::new(2, 13), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Spearman, enemy)
             .build();
@@ -3818,6 +3904,7 @@ mod wartime_settler_paralysis_tests {
 
         let rough = ViewBuilder::new(24, 18)
             .city(1, ME, Hex::new(2, 8), 3)
+            .city(2, ME, Hex::new(2, 14), 3)
             .terrain(step1, Terrain::Hills)
             .terrain(step2, Terrain::Forest)
             .unit(1, ME, UnitKind::Settler, from)
@@ -3833,6 +3920,7 @@ mod wartime_settler_paralysis_tests {
 
         let flat = ViewBuilder::new(24, 18)
             .city(1, ME, Hex::new(2, 8), 3)
+            .city(2, ME, Hex::new(2, 14), 3)
             .unit(1, ME, UnitKind::Settler, from)
             .unit(2, ENEMY, UnitKind::Horseman, horse)
             .build();
@@ -3855,6 +3943,7 @@ mod wartime_settler_paralysis_tests {
         let forward_site = Hex::new(10, 6);
         let mut view = ViewBuilder::new(24, 18)
             .city(1, ME, city, 3)
+            .city(2, ME, Hex::new(10, 16), 3)
             .unit(1, ME, UnitKind::Settler, city)
             .build();
         view.turn = 20;
