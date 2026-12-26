@@ -1,7 +1,7 @@
 # iPhone: a unit's promotion is a decision (2026-12-26)
 
-- The iPhone's list of decisions left out land units' promotions, so a sleeping or held veteran's promotion showed only
-  when the player happened to select it. A unit held in a captured city is always asleep and a map tap skips it, so
+- The iPhone's list of decisions left out land and sea units' promotions, so a sleeping or held veteran's promotion showed only
+  when the player happened to select it. A unit held in a captured city never needs orders and a map tap skips it, so
   only the Units list led there.
 - `Decision::Promotion` (`crates/client/src/plan.rs`) now asks for it, as the web's `promotion` kind does. An
   aircraft's promotion stays an `Air` decision.

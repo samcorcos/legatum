@@ -247,7 +247,7 @@ for three turns), worded for taps and pointing at native controls: a gilt ring o
 the research button, the turn number, on the advised build and then its Build button, and on the
 advised technology's card on the Research page and then its Research button. The Hard AI plan it follows runs on a
 background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
-Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
+Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons other than promotion, the new-era card and the economy
 orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
 your seal and ×. The native Guide names only controls the SwiftUI screens have: `GuideContent.tsx` takes `native`,
 and `guideExport.test.tsx` fails on any word for a control native lacks. Each lane that lands a feature natively

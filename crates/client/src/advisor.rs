@@ -6,9 +6,9 @@
 //! the dock's bottom-right slot, the research button at the top, the city page and the pickers.
 //!
 //! Not ported yet (the web still teaches them): strategy tips (`advisorTips.ts`), optional
-//! lessons (`advisorDiscovery.ts`), the new-era card, supporting a city, occupation locks,
-//! barbarian guns, research queues, and orders the native screens cannot give yet (ranged
-//! attacks, pillage, promotions, automation): for those the advisor falls back to the plain
+//! lessons (`advisorDiscovery.ts`) other than promotion, the new-era card, supporting a city,
+//! occupation locks, barbarian guns, research queues, and orders the card has no steps for
+//! (pillage, disband, auto-fire, automation): for those the advisor falls back to the plain
 //! "Give your unit an order" step, as the web does for an order it cannot teach.
 //!
 //! The plan is the caller's (the native session asks the Hard brain for this seat, as the web's
@@ -1324,6 +1324,9 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             // the unit in hand its tray is the choice, and says so.
             Decision::Promotion { id, .. } => {
                 if memory.seen("promotion")
+                    || orders
+                        .iter()
+                        .any(|o| matches!(o, Order::PromoteUnit { .. }))
                     || screen.selected_unit == Some(*id)
                     || !first_decision(&decisions, d)
                 {

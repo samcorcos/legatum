@@ -491,6 +491,8 @@ fn a_held_units_promotion_is_a_decision_the_turn_button_opens() {
         }
         legatum_core::rules::occupation::hold_locked_units(state);
     });
+    let read = json!({"enabled": true, "seen": ["report", "howToWin"], "practice": {}});
+    call(&mut s, json!({"m": "advisor_memory", "memory": read}));
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(10, 8))}));
     assert_ne!(snap["selected"]["id"], json!(held.0), "a tap skips it");
     let snap = call(&mut s, json!({"m": "deselect"}));
@@ -508,6 +510,10 @@ fn a_held_units_promotion_is_a_decision_the_turn_button_opens() {
     // The free one needs orders too, and counts once.
     assert!(of(&snap, "unit").is_empty(), "{}", snap["decisions"]);
     assert_eq!(snap["decisions"][0]["id"], json!(held.0));
+    // The advisor names the turn button by what it reads.
+    assert_eq!(snap["top"]["next"]["kicker"], "Promote");
+    assert_eq!(snap["top"]["next"]["what"], "Spearman");
+    assert_eq!(snap["advisor"]["id"], "promotion", "{}", snap["advisor"]);
 
     let snap = call(&mut s, json!({"m": "open_this_turn"}));
     let rows = snap["turn_list"]["page"]["needs"].as_array().unwrap();
@@ -539,6 +545,9 @@ fn a_held_units_promotion_is_a_decision_the_turn_button_opens() {
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     assert_eq!(of(&snap, "promotion"), [u64::from(free.0)]);
+    // One promotion chosen, the lesson is not repeated for the next.
+    let snap = call(&mut s, json!({"m": "deselect"}));
+    assert_ne!(snap["advisor"]["id"], "promotion");
     // With its promotion chosen, the free unit still asks for its orders.
     let perk =
         call(&mut s, json!({"m": "next_decision"}))["selected"]["promotion"]["choices"][0]["perk"]
@@ -548,4 +557,7 @@ fn a_held_units_promotion_is_a_decision_the_turn_button_opens() {
         json!({"m": "unit_order", "do": "promote", "unit": free.0, "perk": perk}),
     );
     assert_eq!(of(&snap, "unit"), [u64::from(free.0)]);
+    let snap = call(&mut s, json!({"m": "end_turn"}));
+    let seen = snap["advisor_memory"]["seen"].as_array().unwrap();
+    assert!(seen.contains(&json!("promotion")), "{seen:?}");
 }
