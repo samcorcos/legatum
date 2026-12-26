@@ -14,6 +14,7 @@ import { markRaidFilmSeen, useRaidFilm } from '../../celebrate/raidFilmModel';
 import type { UnlockTile } from '../../celebrate/unlockCard';
 import { worldEra } from '../../celebrate/eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/eraCinematic';
+import { useFilmScope } from '../../celebrate/filmScope';
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
@@ -29,7 +30,7 @@ import { FACTION_SHEETS } from '../../factionSheets';
 import { feel } from '../../feel';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { resourceArtUrl } from '../../icons';
-import { currentCampaign, useGame } from '../../store';
+import { useGame } from '../../store';
 import { playerColor } from '../../theme';
 import type { Faction, PlayerView, UnitKind } from '../../types';
 import { unitMiniatureUrl, unitPanelUrl } from '../../unitArt';
@@ -215,13 +216,14 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
  * animations off (the lane leaves the film out then).
  */
 function RaidPlate({ card, dismiss, onFilmDone }: { card: Moment; dismiss(): void; onFilmDone?(): void }) {
+  const filmScope = useFilmScope();
   const { src, phase, finish } = useRaidFilm(dismiss, onFilmDone);
   if (!src || phase === 'done') return null;
   if (phase === 'waiting-combat') {
     return <span className="sr-only" data-testid="raid-film-waiting" data-raid-phase="waiting-combat" />;
   }
   return <div className="moment-film" data-game-overlay="film" role="dialog" aria-modal="true" aria-label={card.title} data-raid-phase="playing">
-    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(currentCampaign(), card.owner)} done={finish} />
+    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(filmScope, card.owner)} done={finish} />
   </div>;
 }
 
@@ -265,12 +267,13 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
 
 /** The era-up (spec section 12): the era's painting and film, what it brings in one line, how far the next era is. */
 function EraPlate({ card, dismiss, reduced }: { card: EraUpCard; dismiss(): void; reduced: boolean }) {
-  const [fresh] = useState(() => !eraFilmPlayed(card.era));
+  const filmScope = useFilmScope();
+  const [fresh] = useState(() => !eraFilmPlayed(card.era, filmScope));
   const film = reduced || !fresh ? null : eraCinematic(card.era);
   const brings = eraBrings(card);
   const pieces = card.brings.map((b) => ({ key: b.key, url: itemArtUrl(b.item, b.faction, 64), x2: itemArtUrl(b.item, b.faction, 128) })).filter((b) => b.url).slice(0, 5);
   const research = card.primary === 'research';
-  return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era)}>
+  return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era, filmScope)}>
     <Plate testId="era-plate" label={`${eraTitle(card.eraName)} begins`} reduced={reduced} art={eraPic(card.era)}
       kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral}`} title={eraTitle(card.eraName)}
       actions={<>

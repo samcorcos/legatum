@@ -394,11 +394,11 @@ export function threatFrom(view: PlayerView, team: TeamId): Threat {
   };
 }
 
-/** Where "To arms" centres the map: their nearest force in sight, else their nearest city, else the lost city. */
+/** Where an alarm's map jump centres the map: the lost city, else their nearest force in sight, else their nearest known city. */
 export function alarmFocus(view: PlayerView, alarms: readonly Alarm[]): Hex | null {
   for (const a of alarms) {
     if (a.kind === 'cityLost') return a.city!.pos;
-    if (a.kind !== 'war' && a.kind !== 'breach') continue;
+    if (a.kind !== 'war' && a.kind !== 'warByYou' && a.kind !== 'breach') continue;
     const t = threatFrom(view, a.team);
     if (t.nearest || t.city) return (t.nearest ?? t.city)!.at;
   }

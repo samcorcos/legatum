@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { feel, useCombatFx } from '../feel';
-import { currentCampaign } from '../store';
 import { Icon } from '../ui/bits';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { cityStem, cityUrl } from '../map/cityArt';
@@ -9,6 +8,7 @@ import type { EraBring } from './eraUp';
 import { itemArtUrl } from '../unlockArt';
 import { eraArt } from './eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from './eraCinematic';
+import { useFilmScope } from './filmScope';
 import { Cinematic } from './Cinematic';
 import { activateEraUp, FILM_SETTLE_MS } from './momentActions';
 import { useFilmSettle } from './useFilmSettle';
@@ -40,13 +40,13 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const animationsOn = useCombatFx((s) => s.enabled);
   const reduced = motionOff || !animationsOn;
   const art = eraArt(card.era);
-  const campaign = currentCampaign();
+  const filmScope = useFilmScope();
   const url = reduced ? null : eraCinematic(card.era);
-  const markPlayed = useCallback(() => markEraFilmPlayed(card.era, campaign), [card.era, campaign]);
+  const markPlayed = useCallback(() => markEraFilmPlayed(card.era, filmScope), [card.era, filmScope]);
   const { playing, settling, playingUrl, finish } = useFilmSettle({
     url,
-    resetKey: `${campaign}:${moment.id}`,
-    alreadyPlayed: eraFilmPlayed(card.era, campaign),
+    resetKey: `${filmScope}:${moment.id}`,
+    alreadyPlayed: eraFilmPlayed(card.era, filmScope),
     onFinish: markPlayed,
   });
   const primary = useRef<HTMLButtonElement>(null);

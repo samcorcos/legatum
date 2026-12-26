@@ -122,6 +122,8 @@ it('shows the eventual outcome after loading an unfinished save', async () => {
 });
 
 it('resets dismissal for an installed online session and a replacement game on the same socket', () => {
+  finishMomentFilm('victory', 'remote:g1');
+  finishMomentFilm('victory', 'remote:g2');
   const socket = new FakeSocket('ws://host/ws');
   vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
   const view = useGame.getState().views![0];

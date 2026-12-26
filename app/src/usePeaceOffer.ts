@@ -1,14 +1,62 @@
 // Which incoming Peace offer or manual diplomacy takeover opens now, shared by the desktop plate
 // (celebrate/PeaceTalks.tsx) and the phone's (mobile/pages/race/RaceLayer.tsx). The turn's story owns the screen first;
 // each pending Peace offer then opens once for this seat, unless a war prompt, Diplomacy or another dialog is up.
-// Valid manually shown offers are also marked seen for this seat so deferring them ("Decide later") does not
-// immediately trigger an automatic reopen, while still allowing deliberate manual reopening. A new game, seat switch,
-// or new turn clears active takeovers, and an offer request whose offer has gone is dropped.
+// Valid manually shown offers (both desktop/phone `diplomacyTakeover` and phone `OfferSheet` via `markPeaceOfferSeen`)
+// are recorded in the shared seen set for this seat so deferring/closing them does not immediately trigger an automatic
+// reopen, while still allowing deliberate manual reopening. A new game, seat switch, or new turn clears active
+// takeovers, and an offer request whose offer has gone is dropped.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { GameClient } from './client';
 import { incomingOffers } from './diplomacy';
-import { useGame } from './store';
+import { useGame, type State } from './store';
 import { pendingDecisions } from './turnFlow';
-import type { PeaceProposal, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind } from './types';
+
+type RemoteLike = GameClient & { gameId?: string | null };
+
+// Shared across desktop `PeaceTalks`, phone `PeaceTalksLayer`, and phone `RaceLayer` (`OfferSheet`).
+// Keyed weakly by `client` (and remote `gameId` inside the key) so a new game or replacement online game starts fresh.
+const seenByClient = new WeakMap<object, Set<string>>();
+const fallbackClientKey = {};
+
+function seenSetFor(client: GameClient | null): Set<string> {
+  const key = client ?? fallbackClientKey;
+  let set = seenByClient.get(key);
+  if (!set) {
+    set = new Set();
+    seenByClient.set(key, set);
+  }
+  return set;
+}
+
+function seenOfferKey(client: GameClient | null, seat: number, id: number): string {
+  const remoteScope = client?.kind === 'remote' ? ((client as RemoteLike).gameId ?? '') : '';
+  return `${remoteScope}:${seat}:${id}`;
+}
+
+function pendingPeaceOffers(
+  view: PlayerView | undefined,
+  seat: number,
+  orders: State['orders'],
+  errors: State['errors'],
+  humans: State['humans'],
+): PeaceProposal[] {
+  if (!view || view.finished) return [];
+  const pending = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors });
+  return incomingOffers(view).filter((p) => (p.kind ?? 'Peace') === 'Peace' && pending.some((d) => d.kind === 'diplomacy' && d.id === p.id));
+}
+
+/**
+ * Record a valid pending Peace offer shown through an explicit phone sheet (`OfferSheet`) in the shared seen set,
+ * so closing the sheet and Diplomacy does not immediately auto-open the full-screen peace plate while deliberate
+ * reopening still works.
+ */
+export function markPeaceOfferSeen(offerId: number): void {
+  const { client, views, seat, orders, errors, humans } = useGame.getState();
+  const view = views?.[seat];
+  if (!pendingPeaceOffers(view, seat, orders, errors, humans).some((p) => p.id === offerId)) return;
+  seenSetFor(client).add(seenOfferKey(client, seat, offerId));
+}
 
 /** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers. */
 export type PeaceTalksScreen =
@@ -52,7 +100,6 @@ export function usePeaceOffer(storyHolds: boolean): {
   const externalDialogOpen = useExternalDialogOpen();
 
   const [automatic, setAutomatic] = useState<number | null>(null);
-  const seen = useRef(new Set<string>());
   const prevClient = useRef(client);
   const prevSeat = useRef(seat);
   const lastTurn = useRef(view?.turn);
@@ -60,7 +107,7 @@ export function usePeaceOffer(storyHolds: boolean): {
   useEffect(() => {
     if (prevClient.current === client) return;
     prevClient.current = client;
-    seen.current.clear();
+    if (!client) seenSetFor(null).clear();
     setAutomatic(null);
     if (useGame.getState().diplomacyTakeover !== null) useGame.getState().set({ diplomacyTakeover: null });
   }, [client]);
@@ -85,11 +132,7 @@ export function usePeaceOffer(storyHolds: boolean): {
     if (request && automatic !== null) setAutomatic(null);
   }, [request, automatic]);
 
-  const offers = useMemo(() => {
-    if (!view || view.finished) return [];
-    const pending = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors });
-    return incomingOffers(view).filter((p) => (p.kind ?? 'Peace') === 'Peace' && pending.some((d) => d.kind === 'diplomacy' && d.id === p.id));
-  }, [view, orders, errors, humans, seat]);
+  const offers = useMemo(() => pendingPeaceOffers(view, seat, orders, errors, humans), [view, orders, errors, humans, seat]);
 
   useEffect(() => {
     if (automatic !== null && !offers.some((p) => p.id === automatic)) setAutomatic(null);
@@ -102,20 +145,21 @@ export function usePeaceOffer(storyHolds: boolean): {
   // immediately auto-open it again when Diplomacy closes, while still allowing deliberate manual reopening.
   useEffect(() => {
     if (request?.mode === 'offer' && offers.some((p) => p.id === request.id)) {
-      seen.current.add(`${seat}:${request.id}`);
+      seenSetFor(client).add(seenOfferKey(client, seat, request.id));
     }
-  }, [request, offers, seat]);
+  }, [client, request, offers, seat]);
 
   useEffect(() => {
     // Recheck the live dialog query immediately before auto-opening: a sibling's layout effect can open
     // a modal dialog in the same commit before the MutationObserver state update reaches this effect.
     if (!view || view.finished || request || automatic !== null || storyHolds || warPrompt || diplomacyOpen || externalDialogOpen || externalDialogQuery()) return;
-    const next = offers.find((p) => !seen.current.has(`${seat}:${p.id}`));
+    const seen = seenSetFor(client);
+    const next = offers.find((p) => !seen.has(seenOfferKey(client, seat, p.id)));
     if (next) {
-      seen.current.add(`${seat}:${next.id}`);
+      seen.add(seenOfferKey(client, seat, next.id));
       setAutomatic(next.id);
     }
-  }, [view, request, automatic, storyHolds, seat, offers, warPrompt, diplomacyOpen, externalDialogOpen]);
+  }, [client, view, request, automatic, storyHolds, seat, offers, warPrompt, diplomacyOpen, externalDialogOpen]);
 
   const closeManual = useCallback(() => {
     useGame.getState().set({ diplomacyTakeover: null });

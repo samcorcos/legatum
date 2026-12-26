@@ -1,28 +1,28 @@
-import { currentCampaign } from '../store';
 import { filmUrl } from './filmManifest';
+import { currentFilmScope } from './filmScope';
 
 export type MomentFilm = 'opening' | 'victory' | 'defeat';
 
-// Scoped per campaign (defaulting to the active campaign id), so reopening a screen in the same
-// campaign never replays the vignette and starting a new campaign never inherits the previous one.
-const playedByCampaign = new Map<string, Set<MomentFilm>>();
-const scopeOf = (campaign?: string) => campaign ?? currentCampaign();
+// Scoped per game (local campaign or online gameId via `currentFilmScope()`), so reopening a screen in the
+// same game never replays the vignette and starting/joining another game never inherits the previous one.
+const playedByScope = new Map<string, Set<MomentFilm>>();
+const scopeOf = (scope?: string) => scope ?? currentFilmScope();
 
-/** Each vignette plays once per campaign. */
-export const momentFilm = (kind: MomentFilm, campaign?: string): string | null =>
-  playedByCampaign.get(scopeOf(campaign))?.has(kind) ? null : filmUrl(kind);
+/** Each vignette plays once per game (local campaign or online game). */
+export const momentFilm = (kind: MomentFilm, scope?: string): string | null =>
+  playedByScope.get(scopeOf(scope))?.has(kind) ? null : filmUrl(kind);
 
-export const finishMomentFilm = (kind: MomentFilm, campaign?: string): void => {
-  const scope = scopeOf(campaign);
-  let set = playedByCampaign.get(scope);
+export const finishMomentFilm = (kind: MomentFilm, scope?: string): void => {
+  const key = scopeOf(scope);
+  let set = playedByScope.get(key);
   if (!set) {
     set = new Set();
-    playedByCampaign.set(scope, set);
+    playedByScope.set(key, set);
   }
   set.add(kind);
 };
 
 /** Tests only. */
 export const resetMomentFilms = (): void => {
-  playedByCampaign.clear();
+  playedByScope.clear();
 };

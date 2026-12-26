@@ -194,3 +194,101 @@ it('cancels pending focus-restore requestAnimationFrame on cleanup and keeps key
     vi.unstubAllGlobals();
   }
 });
+
+it('separates Continue from explicit map jumps: breach Continue preserves holdReopen, explicit Show on map clears it, and warByYou hides Show on map without a destination', () => {
+  const enemyPos = { q: 8, r: 3 };
+  const viewWithEnemy = ageView({ vp: [4, 5, 8] });
+  const enemyPlayerId = viewWithEnemy.players.find((p) => p.team === 1)!.id;
+  viewWithEnemy.units = [{ id: 500, owner: enemyPlayerId, kind: 'Spearman', pos: enemyPos, military: true } as never];
+  viewWithEnemy.cities = [];
+
+  const viewNoEnemy = ageView({ vp: [4, 5, 8] });
+  viewNoEnemy.units = [];
+  viewNoEnemy.cities = [];
+
+  const holdReopen = { team: 2, vp: 8, target: 10, turnsNeeded: 10, near: true };
+  const breachAlarm = {
+    kind: 'breach', team: 1, events: [0],
+    line: { icon: 'war', tone: 'bad', text: 'Rome broke your treaty', details: [], players: [enemyPlayerId], weight: 8, category: 'diplomacy' },
+  } as unknown as Alarm;
+  const warByYouAlarm = {
+    kind: 'warByYou', team: 1, events: [1], effectiveTurn: viewWithEnemy.turn,
+    line: { icon: 'war', tone: 'bad', text: 'You declared war on Rome', details: [], players: [enemyPlayerId], weight: 8, category: 'diplomacy' },
+  } as unknown as Alarm;
+  const warAlarm = {
+    kind: 'war', team: 1, events: [2], effectiveTurn: viewWithEnemy.turn,
+    line: { icon: 'war', tone: 'bad', text: 'Rome declared war on you', details: [], players: [enemyPlayerId], weight: 9, category: 'diplomacy' },
+  } as unknown as Alarm;
+
+  const jumpTo = vi.fn();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    // 1. Final treaty breach with a visible enemy and a queued holdReopen: primary says Continue,
+    // clicking it must step and preserve holdReopen (never treat it as a map jump).
+    useGame.setState({
+      ...useGame.getInitialState(),
+      seat: 0,
+      views: [viewWithEnemy],
+      orders: [[]],
+      reportOpen: true,
+      jumpTo,
+      holdReopen,
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[breachAlarm]] } as never,
+    }, true);
+    act(() => root.render(<AlarmScreen />));
+    expect(host.querySelector('.alarm-primary')?.textContent).toContain('Continue');
+    act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
+    expect(jumpTo).not.toHaveBeenCalled();
+    expect(useGame.getState().holdReopen).toEqual(holdReopen);
+    expect(host.querySelector('[data-testid="alarm-screen"]')?.getAttribute('data-alarm')).toBe('victoryNear');
+
+    // 2. warByYou WITH a visible enemy: explicit Show on map clears holdReopen and jumps to the enemy.
+    jumpTo.mockClear();
+    act(() => useGame.setState({
+      alarmStep: { 0: 0 }, alarmSeen: [], holdReopen, reportOpen: true,
+      views: [viewWithEnemy],
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[warByYouAlarm]] } as never,
+    }));
+    expect(host.querySelector('.alarm-primary')?.textContent).toContain('Continue');
+    const warByYouShow = [...host.querySelectorAll<HTMLButtonElement>('.alarm-actions button')].find((b) => b.textContent === 'Show on map');
+    expect(warByYouShow).toBeDefined();
+    act(() => warByYouShow!.click());
+    expect(jumpTo).toHaveBeenCalledWith(enemyPos);
+    expect(useGame.getState().holdReopen).toBeNull();
+    expect(useGame.getState().reportOpen).toBe(false);
+    expect(host.querySelector('[data-testid="alarm-screen"]')).toBeNull();
+
+    // 3. warByYou with NO destination (no visible units or known cities): do NOT offer a broken Show on map button.
+    jumpTo.mockClear();
+    act(() => useGame.setState({
+      alarmStep: { 0: 0 }, alarmSeen: [], holdReopen, reportOpen: true,
+      views: [viewNoEnemy],
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[warByYouAlarm]] } as never,
+    }));
+    expect(host.querySelector('.alarm-primary')?.textContent).toContain('Continue');
+    const brokenShow = [...host.querySelectorAll<HTMLButtonElement>('.alarm-actions button')].find((b) => b.textContent === 'Show on map');
+    expect(brokenShow).toBeUndefined();
+    act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
+    expect(jumpTo).not.toHaveBeenCalled();
+    expect(useGame.getState().holdReopen).toEqual(holdReopen);
+
+    // 4. Final war alarm with NO destination: primary falls back to Continue and preserves holdReopen.
+    jumpTo.mockClear();
+    act(() => useGame.setState({
+      alarmStep: { 0: 0 }, alarmSeen: [], holdReopen, reportOpen: true,
+      views: [viewNoEnemy],
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[warAlarm]] } as never,
+    }));
+    expect(host.querySelector('.alarm-primary')?.textContent).toContain('Continue');
+    act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
+    expect(jumpTo).not.toHaveBeenCalled();
+    expect(useGame.getState().holdReopen).toEqual(holdReopen);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    useGame.setState(useGame.getInitialState(), true);
+    vi.unstubAllGlobals();
+  }
+});

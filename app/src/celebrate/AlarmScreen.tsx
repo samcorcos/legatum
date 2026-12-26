@@ -62,10 +62,10 @@ export function AlarmScreen() {
   // Re-arm only when the set of alarms really changes, not when the view object is replaced.
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
 
-  const close = (to?: Hex | null) => closeAlarm(pending.length, to);
+  const close = () => closeAlarm(pending.length);
   // One Escape always returns the player to the turn, even if several stories queued up.
   const dismissAll = () => dismissAllAlarms(pending.length);
-  const jumpToMap = (to?: Hex | null) => dismissAlarmsToMap(pending.length, to);
+  const jumpToMap = (to: Hex) => dismissAlarmsToMap(pending.length, to);
   const seeRace = () => openRaceFromAlarm(pending.length);
   const primaryAction = useAlarmPrimary(view, alarms, pending.length);
   const canDeclare = !!primaryAction?.hostile;
@@ -122,6 +122,7 @@ export function AlarmScreen() {
   const isRace = isHold || isNear;
   const stance = (top.hold ?? top.near)?.stance;
   const nearCity = isNear ? view.cities.find((c) => c.visible && empireMembers(view, top.team).some((p) => p.id === c.owner)) : undefined;
+  const warByYouFocus = top.kind === 'warByYou' ? alarmFocus(view, [top]) : null;
   // A hold that has ended is nothing to act on: plain ink and no rays, not the live hold's red or green.
   const ended = top.hold?.held === 0;
   const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${ended ? 'ended' : stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
@@ -169,9 +170,9 @@ export function AlarmScreen() {
         <button ref={primary} className={`btn primary alarm-primary${canDeclare ? ' hostile' : ''}`} onClick={toArms}>
           {primaryLabel}{!touch && <Kbd>Return</Kbd>}
         </button>
-        {(canDeclare || ended) && <button className="btn alarm-diplomacy" onClick={() => close()}>Continue</button>}
-        {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => close(nearCity.pos)}>Show on map</button>}
-        {top.kind === 'warByYou' && <button className="btn alarm-diplomacy" onClick={() => close(alarmFocus(view, [top]))}>Show on map</button>}
+        {(canDeclare || ended) && <button className="btn alarm-diplomacy" onClick={close}>Continue</button>}
+        {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => jumpToMap(nearCity.pos)}>Show on map</button>}
+        {warByYouFocus && <button className="btn alarm-diplomacy" onClick={() => jumpToMap(warByYouFocus)}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {
           close();
           useGame.getState().set({ diplomacyOpen: true, diplomacyTeam, reportOpen: false });
@@ -181,14 +182,17 @@ export function AlarmScreen() {
         {isNear ? <NearDetail alarm={top} view={view} />
           : isHold
           ? lead.map((a) => <HoldDetail key={a.team} alarm={a} view={view} named={lead.length > 1} />)
-          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={close} />)}
+          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={jumpToMap} />)}
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
-          <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
-            <AlarmToneMark tone={a.line.tone} />{a.line.text}
-            {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
-              : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => jumpToMap(a.city?.pos ?? a.line.at)}>Show on map</button>}
-          </li>)}</ul>
+          <ul>{rest.map((a) => {
+            const at = a.city?.pos ?? a.line.at;
+            return <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
+              <AlarmToneMark tone={a.line.tone} />{a.line.text}
+              {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
+                : at && <button className="link alarm-show" onClick={() => jumpToMap(at)}>Show on map</button>}
+            </li>;
+          })}</ul>
         </section>}
       </div>
     </div>

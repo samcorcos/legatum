@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
-import { currentCampaign, useGame } from '../store';
+import { useGame } from '../store';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
 import { MedallionRow, PortraitFrame } from '../ui/premium';
@@ -12,6 +12,7 @@ import { eraArt } from './eraArt';
 import './eraTakeover.css';
 import './peopleIntro.css';
 import { Cinematic } from './Cinematic';
+import { useFilmScope } from './filmScope';
 import { momentFilm, finishMomentFilm } from './momentFilms';
 import { useFilmSettle } from './useFilmSettle';
 
@@ -33,7 +34,7 @@ export function PeopleIntro() {
   const animationsOn = useCombatFx((s) => s.enabled);
   const primary = useRef<HTMLButtonElement>(null);
   const up = intro && !!view && view.turn === 1;
-  const campaign = currentCampaign();
+  const filmScope = useFilmScope();
   const begin = useCallback(() => {
     feel.select();
     useGame.setState((s) => ({ introSeats: s.introSeats.filter((x) => x !== seat) }));
@@ -41,12 +42,12 @@ export function PeopleIntro() {
   const beginRef = useRef(begin);
   beginRef.current = begin;
 
-  const url = up && !motionOff && animationsOn ? momentFilm('opening', campaign) : null;
+  const url = up && !motionOff && animationsOn ? momentFilm('opening', filmScope) : null;
   const { playing, settling, playingUrl, phaseRef, finish } = useFilmSettle({
     active: up,
     url,
-    resetKey: `${campaign}:${seat}`,
-    onFinish: () => finishMomentFilm('opening', campaign),
+    resetKey: `${filmScope}:${seat}`,
+    onFinish: () => finishMomentFilm('opening', filmScope),
   });
 
   // Begin holds focus when the plate opens, and again when How to Play closes over it: its Return chip stays true.

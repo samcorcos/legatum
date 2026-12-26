@@ -6,7 +6,7 @@ import { NamingCeremony, showNamedUnit } from './NamingCeremony';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { currentCampaign, pendingAlarms, useGame, type TurnReport } from '../store';
+import { pendingAlarms, useGame, type TurnReport } from '../store';
 import type { Event as GameEvent } from '../types';
 import { CrestMedallion } from '../brand/ornaments';
 import { RingMedallion, TreatyEmblem } from '../ui/ringMedallion';
@@ -27,6 +27,7 @@ import { ScoreCheck } from './ScoreCheck';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
+import { useFilmScope } from './filmScope';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
 import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
@@ -93,7 +94,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const fightsFirst = useStoryWaits() && !reopened && !reopenedEra;
   // Read once when the turn's report arrives: marking the film seen as it starts must not reshuffle the cards playing.
   const me = view?.me;
-  const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(currentCampaign(), me), [report, me, reduced]);
+  const filmScope = useFilmScope();
+  const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(filmScope, me), [filmScope, report, me, reduced]);
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
@@ -345,6 +347,7 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
   const { active, deferred, reduced, collapsed, postFilmSettling, markFilmDone, dismiss, more } = useCelebration();
+  const filmScope = useFilmScope();
   const lane = useRef<HTMLDivElement>(null);
   const card = active && active.tier !== 'minor' ? active : null;
   // On the phone shell a plate draws this card in place of its desktop takeover; the lane keeps its keys and timing.
@@ -421,7 +424,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'scoreCheck' && <ScoreCheck key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
-      {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={currentCampaign()} dismiss={dismiss} onFilmDone={markFilmDone} />}
+      {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}
       {presentation.kind === 'plate' && Plate && <Suspense fallback={null}><Plate key={presentation.card.id} card={presentation.card} dismiss={dismiss} onFilmDone={markFilmDone} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
       {presentation.kind === 'meeting' && <MomentFilm key={presentation.card.id} moment={presentation.card}><MeetingTakeover moment={presentation.card} dismiss={dismiss} /></MomentFilm>}
       {(presentation.kind === 'wonder' || presentation.kind === 'card') && renderCard(presentation.card)}
