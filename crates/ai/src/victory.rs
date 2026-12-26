@@ -522,15 +522,6 @@ impl Planner<'_> {
                 continue;
             }
             for opt in &d.options {
-                if opt.item
-                    == (ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    })
-                    && !self.opening_admits_settler()
-                    || !self.opening_allows_optional_military(opt.item)
-                {
-                    continue;
-                }
                 // An investment must not become a second defensive buying path that bypasses
                 // the emergency forecast.
                 if self.ctx.threat[ci] > self.local_defense(c) {
@@ -541,7 +532,7 @@ impl Planner<'_> {
                     continue;
                 }
                 let (points, delay) = self.production_points(c, opt);
-                if points == 0 || points < missing && self.opening_choice(c).is_some() {
+                if points == 0 {
                     continue;
                 }
                 // Optional investments must not bypass the city planner's defense

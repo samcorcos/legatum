@@ -281,8 +281,8 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
    flat and checked in green (done), later cards are flat, dashed and quiet (not yet). */
 .tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
 .tree-node.available:hover { box-shadow: 0 3px 0 var(--ink); border-color: var(--ink); }
-.tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #4f7d43; cursor: default; }
-.tree-node.known:hover { border-color: #cfc5ae; }
+.tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #4f7d43; transition: border-color 140ms ease; }
+.tree-node.known:hover { border-color: var(--ink); }
 .tree-node.known .tn-head b { color: var(--ink-2); }
 .tree-node.known .tn-meta { color: #2f5a28; }
 .tree-node.locked { background: var(--panel); border: 1px dashed #b5a789; }

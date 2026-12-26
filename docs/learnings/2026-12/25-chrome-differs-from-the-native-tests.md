@@ -1,0 +1,6 @@
+## 2026-12-25: Chrome treats the 3D board differently from the native tests
+
+- **Its shader compiler is stricter.** `a | b << 16u` passes every native test and Chrome refuses the whole shader: a shift beside another operator needs brackets. `crates/render/tests/shaders.rs` finds that one case. For anything else, a shader change isn't finished until a 3D build has opened once in Chrome with an empty console.
+- **Colour above alpha is out of range on a see-through canvas,** and each browser decides what to show. One showed every unit black. The board's canvas is `opaque`; a mask for the page goes to it separately. Playwright's own Chromium hides this fault, so look in a second browser.
+- **A long loop in one call runs in slow code to its end.** A browser changes to fast code only between calls. Working out a new map's heights fell from 527 to 360 ms once each square of land was a call of its own. `wasm-opt -O` joins such a function to its only caller again; `--one-caller-inline-max-function-size` in `crates/map-web/Cargo.toml` stops that.
+- **Unpacking a picture stops the page.** `createImageBitmap` does it on another thread. With `premultiplyAlpha` and `colorSpaceConversion` both `none`, the numbers stay as they were in the file.

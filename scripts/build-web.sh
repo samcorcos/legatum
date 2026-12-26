@@ -34,7 +34,7 @@ if [ "${1:-}" != "--skip-wasm" ]; then
   if [ "$map" = 1 ]; then scripts/build-map-web.sh; fi
 fi
 [ -f app/src/wasm-pkg/legatum_bg.wasm ] || { echo "app/src/wasm-pkg is missing: run scripts/build-wasm.sh" >&2; exit 1; }
-# app/public/map-gpu is where builds before 2026-12-23 put the 3D map; Vite would copy it into the site.
+# What an earlier build with the 3D map left: Vite would copy its models into an ordinary site.
 rm -rf app/src/map-gpu-pkg app/public/map-gpu
 if [ "$map" = 1 ]; then scripts/build-map-web.sh --stage; fi
 
@@ -76,6 +76,7 @@ LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE
 # Before earlier builds' files join: this build holds the 3D map only when asked.
 found="$(find dist -name 'mapSurface*' -o -name 'legatum_map*' | wc -l | tr -d ' ')"
 if [ "$found" -ne $((map * 3)) ]; then echo "the site holds $found files of the 3D map; expected $((map * 3))" >&2; exit 1; fi
+if [ "$map" = 1 ]; then diff -r ../assets/tabletop dist/map-gpu/board; elif [ -e dist/map-gpu ]; then echo "the site holds the 3D map's models" >&2; exit 1; fi
 
 cp hosted/404.html dist/
 if [ -z "$relay" ]; then

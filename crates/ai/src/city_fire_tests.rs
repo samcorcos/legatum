@@ -167,10 +167,6 @@ fn default_credits_committed_volley_but_a_defeated_city_still_fires_in_that_phas
     for unit in [UnitId(2), UnitId(3)] {
         p.orders.push(Order::RangedAttack { unit, target: CITY });
     }
-    assert!(
-        p.opening.is_none(),
-        "exercise Default, not an opening policy"
-    );
     assert!(p.committed_fire_support(&p.ctx.own_units, CITY) > 0);
     let f = p.melee_forecast(p.ctx.own_units[0], CITY).unwrap();
     assert_eq!(f.defender_hp, 0, "the guaranteed volley defeats the city");

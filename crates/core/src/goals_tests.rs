@@ -396,7 +396,10 @@ fn a_station_on_unclaimed_land_names_its_tile_from_a_city() {
     // The goal's own line doesn't call it unbuilt (#2428).
     let goal = view(&s, P0).unwrap();
     assert_eq!((goal.value, goal.target), (0, 1));
-    assert_eq!(goal.label, "The Yam Relay Station stands on unclaimed land");
+    assert_eq!(
+        goal.label,
+        "The Yam Relay Station stands on unclaimed land: reclaim its tile"
+    );
 }
 
 /// P0's Station, built in a city that is then razed around it: its tile stands, owned by nobody.

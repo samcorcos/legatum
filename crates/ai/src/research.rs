@@ -110,17 +110,6 @@ impl Planner<'_> {
             }
             return;
         }
-        // An opening's own research pick stands, and an opening keeps its technology until
-        // it is done (the opening policies pick one at a time).
-        if self.opening.is_some()
-            && (r.current.is_some()
-                || self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::SetResearch { .. })))
-        {
-            return;
-        }
         if r.current.is_none() && self.prepare_border_defense() {
             return;
         }
