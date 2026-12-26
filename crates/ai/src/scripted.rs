@@ -811,20 +811,11 @@ impl ScriptedBrain {
             rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
-            // A rollout copy never searches, but keeps pricing its plans the same way.
+            // A rollout copy never runs nested lookahead rollouts; its continuation layers
+            // follow the outer config's explicit `RolloutContinuation` policy.
             search: self
                 .search
-                .filter(|c| c.fitted_plan)
-                .map(|c| crate::search::SearchConfig {
-                    candidates: 0,
-                    postures: false,
-                    triggers: false,
-                    stances: false,
-                    joint_tactics: false,
-                    value_fn: false,
-                    win_plan: false,
-                    ..c
-                }),
+                .and_then(|c| c.rollout_continuation.continuation_search_config(c)),
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -1715,6 +1706,35 @@ impl Brain for ScriptedBrain {
     /// Plan and return orders using the scripted policy.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         self.orders_staged(view, &mut OrderTrace::default())
+    }
+
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let feed = |h: &mut u64, bytes: &[u8]| {
+            for &b in bytes {
+                *h ^= u64::from(b);
+                *h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        let payload = serde_json::to_vec(&(
+            self.player,
+            self.faction,
+            self.seed,
+            self.knobs,
+            self.base,
+            self.decisions,
+            self.strategy,
+            self.plan_layer,
+            self.fast,
+        ))
+        .expect("brain profile parameters serialize");
+        feed(&mut hash, &payload);
+        Some(crate::BrainProfile {
+            model_revision: crate::PARAMS_SCHEMA,
+            difficulty: Some(self.difficulty),
+            search: self.search,
+            params_fingerprint: hash,
+        })
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {

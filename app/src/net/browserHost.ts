@@ -28,6 +28,8 @@ export interface HostEngine {
   set_join_code(code?: string | null): void;
   /** The live game's save right now; throws when there is no game. */
   save_game(): string;
+  /** Plan one more AI seat ahead of turn resolution; returns how many AI seats remain. */
+  plan_ahead?(): number;
   take_recordings(): string;
   /** As take_recordings, with every seat under its default name: what a build that uploads games keeps and sends. */
   take_public_recordings?(): string;
@@ -266,6 +268,17 @@ export class BrowserHost {
     }
   }
 
+  /** Plan one more AI seat ahead of turn resolution; returns how many AI seats remain. */
+  planAhead(): number {
+    if (this.stopped || typeof this.engine.plan_ahead !== 'function') return 0;
+    try {
+      return this.engine.plan_ahead();
+    } catch (e) {
+      console.warn('legatum: online host AI preplanning step failed', e);
+      return 0;
+    }
+  }
+
   /** Closes the room for good: `bye`, then the tunnel and every in-tab socket. */
   stop() {
     if (this.stopped) return;
@@ -431,6 +444,7 @@ export class BrowserHost {
     if (this.stopped) return;
     this.engine.tick(this.now());
     this.pump();
+    this.planAhead();
   }
 
   // ---- The relay ----

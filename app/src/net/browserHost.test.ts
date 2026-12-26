@@ -517,3 +517,22 @@ it('does not open a replacement tunnel or ping when onTunnel("reconnecting") or 
   expect(timers.every((t) => t.dead)).toBe(true);
   expect(tunnels).toHaveLength(1);
 });
+
+it('preplans one AI seat per host tick when engine.plan_ahead is exposed', async () => {
+  let remaining = 2;
+  const plan_ahead = vi.fn(() => {
+    remaining = Math.max(0, remaining - 1);
+    return remaining;
+  });
+  (engine as HostEngine).plan_ahead = plan_ahead;
+  const host = new BrowserHost(options());
+  await host.start();
+  const tickTimer = timers.find((t) => t.every && !t.dead)!;
+  tickTimer.f();
+  expect(plan_ahead).toHaveBeenCalledTimes(1);
+  expect(host.planAhead()).toBe(0);
+  expect(plan_ahead).toHaveBeenCalledTimes(2);
+  host.stop();
+  expect(host.planAhead()).toBe(0);
+  expect(plan_ahead).toHaveBeenCalledTimes(2);
+});
