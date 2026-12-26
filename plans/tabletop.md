@@ -62,3 +62,8 @@ and judge the normal view, the unit size and the controls. The full set of looks
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
 was made; the scripts that make them are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
 "Reproduce locally".
+
+Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
+(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
+(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
+Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.

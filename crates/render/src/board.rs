@@ -1832,6 +1832,28 @@ mod tests {
         assert_eq!((gait.rounds, gait.rolled), (2.5, 5.));
     }
 
+    /// Needs no graphics, so a damaged pack fails here on any machine.
+    #[test]
+    fn every_pack_can_be_read_and_the_siege_gear_is_whole() {
+        let packs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop");
+        let packs = std::fs::read_dir(packs).unwrap().map(|p| p.unwrap());
+        for pack in packs.filter(|p| p.path().is_dir()) {
+            let name = pack.file_name().into_string().unwrap();
+            pack::Pack::read(&pack::files(&name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        use packets::Gear as G;
+        let gear = pack::Pack::read(&pack::files(GEAR)).unwrap();
+        for g in [
+            G::Ladders,
+            G::SiegeTower,
+            G::Catapult,
+            G::Trebuchet,
+            G::Bombard,
+        ] {
+            assert!(gear.models.contains_key(g.model()), "{}", g.model());
+        }
+    }
+
     #[test]
     fn another_seat_that_knows_no_land_sees_no_bridge_of_the_last() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());

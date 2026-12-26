@@ -127,7 +127,8 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
 
 ## Art
 
-The art is AI-generated and is licensed as described in `LICENSE-ART`. Real landmarks and historical peoples are
+The art is AI-generated, and the 3D map's models are built by script, most of them after that art. All of it is licensed as
+described in `LICENSE-ART`. Real landmarks and historical peoples are
 shown in generated illustrations; no photographs are used.
 
 The 3D map's foot soldiers walk with a movement by Quaternius (https://quaternius.com), **CC0 1.0**: `Walk_Loop` from the
