@@ -99,6 +99,7 @@ impl<K, V> FlatMap<K, V> {
 }
 
 impl<K: Ord, V> FlatMap<K, V> {
+    #[inline]
     fn find<Q: Ord + ?Sized>(&self, key: &Q) -> Result<usize, usize>
     where
         K: Borrow<Q>,
@@ -106,6 +107,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         self.keys.binary_search_by(|k| k.borrow().cmp(key))
     }
 
+    #[inline]
     pub fn contains_key<Q: Ord + ?Sized>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,
@@ -113,6 +115,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         self.find(key).is_ok()
     }
 
+    #[inline]
     pub fn get<Q: Ord + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: Borrow<Q>,
@@ -120,6 +123,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         self.find(key).ok().map(|i| &self.values[i])
     }
 
+    #[inline]
     pub fn get_mut<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
@@ -128,7 +132,13 @@ impl<K: Ord, V> FlatMap<K, V> {
     }
 
     /// Adds `value` under `key`, returning the value it replaces.
+    #[inline]
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        if self.keys.last().is_none_or(|last| last < &key) {
+            self.keys.push(key);
+            self.values.push(value);
+            return None;
+        }
         match self.find(&key) {
             Ok(i) => Some(std::mem::replace(&mut self.values[i], value)),
             Err(i) => {
@@ -139,6 +149,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         }
     }
 
+    #[inline]
     pub fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<V>
     where
         K: Borrow<Q>,
@@ -151,6 +162,7 @@ impl<K: Ord, V> FlatMap<K, V> {
 
 impl<K: Borrow<Q> + Ord, Q: Ord + ?Sized, V> Index<&Q> for FlatMap<K, V> {
     type Output = V;
+    #[inline]
     fn index(&self, key: &Q) -> &V {
         self.get(key).expect("no entry found for key")
     }

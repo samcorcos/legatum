@@ -594,9 +594,76 @@ struct SearchNode {
     r: i16,
 }
 
+/// Compact binary min-heap of packed `u64` keys with early-stopping top-down sift.
+#[derive(Default)]
+struct MinHeapU64 {
+    data: Vec<u64>,
+}
+
+impl MinHeapU64 {
+    #[inline(always)]
+    fn clear(&mut self) {
+        self.data.clear();
+    }
+
+    #[inline(always)]
+    fn peek(&self) -> Option<u64> {
+        self.data.first().copied()
+    }
+
+    #[inline(always)]
+    fn push(&mut self, val: u64) {
+        let mut i = self.data.len();
+        self.data.push(val);
+        while i > 0 {
+            let p = (i - 1) >> 1;
+            let pv = self.data[p];
+            if val >= pv {
+                break;
+            }
+            self.data[i] = pv;
+            i = p;
+        }
+        self.data[i] = val;
+    }
+
+    #[inline(always)]
+    fn pop(&mut self) -> Option<u64> {
+        let last = self.data.pop()?;
+        if self.data.is_empty() {
+            return Some(last);
+        }
+        let min = self.data[0];
+        let len = self.data.len();
+        // Floyd's bottom-up sift: one comparison per level down to a leaf, then sift `last` up.
+        let mut hole = 0usize;
+        let half = len >> 1;
+        while hole < half {
+            let mut c = (hole << 1) + 1;
+            let r = c + 1;
+            if r < len && self.data[r] < self.data[c] {
+                c = r;
+            }
+            self.data[hole] = self.data[c];
+            hole = c;
+        }
+        while hole > 0 {
+            let p = (hole - 1) >> 1;
+            let pv = self.data[p];
+            if last >= pv {
+                break;
+            }
+            self.data[hole] = pv;
+            hole = p;
+        }
+        self.data[hole] = last;
+        Some(min)
+    }
+}
+
 /// A* buffers for one map size: per-tile costs, parents and static hex/rank metadata packed
 /// into one 16-byte `SearchNode` per tile (stamped by search so only reached tiles are touched),
-/// a neighbour table, and a reusable binary heap of packed keys.
+/// a neighbour table, and a reusable min-heap of packed keys.
 #[derive(Default)]
 struct Scratch {
     width: i32,
@@ -606,7 +673,8 @@ struct Scratch {
     /// Per-tile search state + static `(rank, q, r)` packed into 16 bytes (4 per cache line).
     nodes: Vec<SearchNode>,
     epoch: u32,
-    open: BinaryHeap<Reverse<u64>>,
+    open: MinHeapU64,
+    bfs_queue: Vec<usize>,
 }
 
 impl Scratch {
@@ -696,10 +764,11 @@ impl Scratch {
         self.nodes[start].stamp = epoch;
         self.nodes[start].g = 0;
         let start_rank = self.nodes[start].rank;
-        self.open.push(Reverse(pack(h0, 0, start_rank, start)));
-        while let Some(Reverse(key)) = self.open.pop() {
-            let ci = (key & 0xFFFF) as usize;
-            let cur_g = ((key >> 32) & 0xFFFF) as i32;
+        let min_step = (STEP_SCALE - 1).min(hscale);
+        let mut cur_key = pack(h0, 0, start_rank, start);
+        loop {
+            let ci = (cur_key & 0xFFFF) as usize;
+            let cur_g = ((cur_key >> 32) & 0xFFFF) as i32;
             if ci == goal {
                 let mut path = vec![to];
                 let mut i = goal;
@@ -712,47 +781,65 @@ impl Scratch {
                 return Some(Some(path));
             }
             let cur_node = self.nodes[ci];
+            let mut best_new = u64::MAX;
             // Stamped this search: an entry is only pushed after its tile's g is set.
-            if cur_g > cur_node.g {
-                continue;
-            }
-            let cur = Hex::new(i32::from(cur_node.q), i32::from(cur_node.r));
-            let min_step = (STEP_SCALE - 1).min(hscale);
-            let min_ng = cur_g + min_step;
-            let nbs = self.neighbors[ci];
-            for ni in nbs {
-                if ni == u16::MAX {
-                    continue;
-                }
-                let ni = ni as usize;
-                let prev_node = self.nodes[ni];
-                if prev_node.stamp == epoch && min_ng >= prev_node.g {
-                    continue;
-                }
-                let nb_hex = Hex::new(i32::from(prev_node.q), i32::from(prev_node.r));
-                let Some(step) = cost(ci, ni, cur, nb_hex) else {
-                    continue;
-                };
-                debug_assert!(
-                    step >= min_step,
-                    "A* edge cost {step} below min_step {min_step}"
-                );
-                let ng = cur_g + step;
-                if prev_node.stamp != epoch || ng < prev_node.g {
-                    let dq = i32::from(prev_node.q) - to_q;
-                    let dr = i32::from(prev_node.r) - to_r;
-                    let dist = (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1;
-                    let f = ng.saturating_add(dist.saturating_mul(hscale));
-                    if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
-                        return None;
+            if cur_g <= cur_node.g {
+                let cur = Hex::new(i32::from(cur_node.q), i32::from(cur_node.r));
+                let min_ng = cur_g + min_step;
+                let nbs = self.neighbors[ci];
+                for ni in nbs {
+                    if ni == u16::MAX {
+                        continue;
                     }
-                    let node = &mut self.nodes[ni];
-                    node.stamp = epoch;
-                    node.g = ng;
-                    node.prev = ci as u16;
-                    self.open.push(Reverse(pack(f, ng, prev_node.rank, ni)));
+                    let ni = ni as usize;
+                    let prev_node = self.nodes[ni];
+                    if prev_node.stamp == epoch && min_ng >= prev_node.g {
+                        continue;
+                    }
+                    let nb_hex = Hex::new(i32::from(prev_node.q), i32::from(prev_node.r));
+                    let Some(step) = cost(ci, ni, cur, nb_hex) else {
+                        continue;
+                    };
+                    debug_assert!(
+                        step >= min_step,
+                        "A* edge cost {step} below min_step {min_step}"
+                    );
+                    let ng = cur_g + step;
+                    if prev_node.stamp != epoch || ng < prev_node.g {
+                        let dq = i32::from(prev_node.q) - to_q;
+                        let dr = i32::from(prev_node.r) - to_r;
+                        let dist = (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1;
+                        let f = ng.saturating_add(dist.saturating_mul(hscale));
+                        if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
+                            return None;
+                        }
+                        let node = &mut self.nodes[ni];
+                        node.stamp = epoch;
+                        node.g = ng;
+                        node.prev = ci as u16;
+                        let key = pack(f, ng, prev_node.rank, ni);
+                        if key < best_new {
+                            if best_new != u64::MAX {
+                                self.open.push(best_new);
+                            }
+                            best_new = key;
+                        } else {
+                            self.open.push(key);
+                        }
+                    }
                 }
             }
+            if best_new != u64::MAX {
+                if self.open.peek().is_none_or(|top| best_new < top) {
+                    cur_key = best_new;
+                    continue;
+                }
+                self.open.push(best_new);
+            }
+            let Some(next) = self.open.pop() else {
+                break;
+            };
+            cur_key = next;
         }
         Some(None)
     }
@@ -775,6 +862,7 @@ impl Scratch {
             return None;
         }
         const LIMIT: i32 = 1 << KEY_BITS;
+        let min_step = (STEP_SCALE - 1).min(hscale);
         let h0 = from.distance(to).saturating_mul(hscale);
         if h0 >= LIMIT {
             return None;
@@ -797,11 +885,10 @@ impl Scratch {
         self.nodes[start].stamp = epoch;
         self.nodes[start].g = 0;
         let start_rank = self.nodes[start].rank;
-        self.open.push(Reverse(pack(h0, 0, start_rank, start)));
-        let min_step = (STEP_SCALE - 1).min(hscale);
-        while let Some(Reverse(key)) = self.open.pop() {
-            let ci = (key & 0xFFFF) as usize;
-            let cur_g = ((key >> 32) & 0xFFFF) as i32;
+        let mut cur_key = pack(h0, 0, start_rank, start);
+        loop {
+            let ci = (cur_key & 0xFFFF) as usize;
+            let cur_g = ((cur_key >> 32) & 0xFFFF) as i32;
             if ci == goal {
                 let mut path = vec![to];
                 let mut i = goal;
@@ -813,48 +900,153 @@ impl Scratch {
                 path.reverse();
                 return Some(Some(path));
             }
-            if cur_g > self.nodes[ci].g {
-                continue;
+            let mut best_new = u64::MAX;
+            if cur_g <= self.nodes[ci].g {
+                let nbs = self.neighbors[ci];
+                let min_ng = cur_g + min_step;
+                for (d, ni) in nbs.into_iter().enumerate() {
+                    if ni == u16::MAX {
+                        continue;
+                    }
+                    let ni = ni as usize;
+                    let node = &mut self.nodes[ni];
+                    if node.stamp == epoch && min_ng >= node.g {
+                        continue;
+                    }
+                    let Some(step) = cost.edge_cost(ci, ni, d) else {
+                        continue;
+                    };
+                    debug_assert!(
+                        step >= min_step,
+                        "A* edge cost {step} below min_step {min_step}"
+                    );
+                    let ng = cur_g + step;
+                    if node.stamp != epoch || ng < node.g {
+                        let dq = i32::from(node.q) - to_q;
+                        let dr = i32::from(node.r) - to_r;
+                        let dist = (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1;
+                        let f = ng.saturating_add(dist.saturating_mul(hscale));
+                        if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
+                            return None;
+                        }
+                        if f > max_f {
+                            continue;
+                        }
+                        node.stamp = epoch;
+                        node.g = ng;
+                        node.prev = ci as u16;
+                        let key = pack(f, ng, node.rank, ni);
+                        if key < best_new {
+                            if best_new != u64::MAX {
+                                self.open.push(best_new);
+                            }
+                            best_new = key;
+                        } else {
+                            self.open.push(key);
+                        }
+                    }
+                }
             }
-            let nbs = self.neighbors[ci];
-            let min_ng = cur_g + min_step;
-            for (d, ni) in nbs.into_iter().enumerate() {
+            if best_new != u64::MAX {
+                if self.open.peek().is_none_or(|top| best_new < top) {
+                    cur_key = best_new;
+                    continue;
+                }
+                self.open.push(best_new);
+            }
+            let Some(next) = self.open.pop() else {
+                break;
+            };
+            cur_key = next;
+        }
+        Some(None)
+    }
+
+    fn exit_distances(
+        &mut self,
+        width: i32,
+        height: i32,
+        passable: &impl Fn(usize) -> bool,
+        open: &impl Fn(usize) -> bool,
+        city: &impl Fn(usize) -> bool,
+    ) -> Option<Vec<i32>> {
+        if !self.prepare_dims(width, height) {
+            return None;
+        }
+        let n = self.nodes.len();
+        let mut distances = vec![i32::MAX; n];
+        self.bfs_queue.clear();
+        for (i, distance) in distances.iter_mut().enumerate() {
+            if passable(i) && open(i) {
+                *distance = 0;
+                self.bfs_queue.push(i);
+            }
+        }
+        let mut head = 0usize;
+        while head < self.bfs_queue.len() {
+            let ci = self.bfs_queue[head];
+            head += 1;
+            let next = distances[ci] + 1;
+            for ni in self.neighbors[ci] {
                 if ni == u16::MAX {
                     continue;
                 }
                 let ni = ni as usize;
-                let node = &mut self.nodes[ni];
-                if node.stamp == epoch && min_ng >= node.g {
-                    continue;
-                }
-                let Some(step) = cost.edge_cost(ci, ni, d) else {
-                    continue;
-                };
-                debug_assert!(
-                    step >= min_step,
-                    "A* edge cost {step} below min_step {min_step}"
-                );
-                let ng = cur_g + step;
-                if node.stamp != epoch || ng < node.g {
-                    let dq = i32::from(node.q) - to_q;
-                    let dr = i32::from(node.r) - to_r;
-                    let dist = (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1;
-                    let f = ng.saturating_add(dist.saturating_mul(hscale));
-                    if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
-                        return None;
-                    }
-                    if f > max_f {
-                        continue;
-                    }
-                    node.stamp = epoch;
-                    node.g = ng;
-                    node.prev = ci as u16;
-                    self.open.push(Reverse(pack(f, ng, node.rank, ni)));
+                if next < distances[ni] && passable(ni) && !city(ni) {
+                    distances[ni] = next;
+                    self.bfs_queue.push(ni);
                 }
             }
         }
-        Some(None)
+        Some(distances)
     }
+}
+
+/// Grid-indexed counterpart of [`exit_distances_with_passable`]: reuses `Scratch`'s precomputed
+/// neighbour table and flat BFS queue, avoiding `Hex::neighbors` and `Map::index` inside the flood.
+pub fn exit_distances_on_grid(
+    width: i32,
+    height: i32,
+    passable: impl Fn(usize) -> bool,
+    open: impl Fn(usize) -> bool,
+    city: impl Fn(usize) -> bool,
+) -> Vec<i32> {
+    let n = (width.max(0) as usize).saturating_mul(height.max(0) as usize);
+    let fast = SEARCH.with(|cache| {
+        let mut cache = cache.try_borrow_mut().ok()?;
+        cache
+            .slot_for_dims(width, height, n)
+            .exit_distances(width, height, &passable, &open, &city)
+    });
+    if let Some(distances) = fast {
+        return distances;
+    }
+    let mut distances = vec![i32::MAX; n];
+    let mut queue = Vec::with_capacity(n);
+    for (i, distance) in distances.iter_mut().enumerate() {
+        if passable(i) && open(i) {
+            *distance = 0;
+            queue.push(i);
+        }
+    }
+    let mut head = 0usize;
+    while head < queue.len() {
+        let ci = queue[head];
+        head += 1;
+        let h = grid_hex_at(width, ci);
+        let next = distances[ci] + 1;
+        for nb in h.neighbors() {
+            if let Some(ni) = grid_index(width, height, nb)
+                && next < distances[ni]
+                && passable(ni)
+                && !city(ni)
+            {
+                distances[ni] = next;
+                queue.push(ni);
+            }
+        }
+    }
+    distances
 }
 
 /// Minimum number of passable steps to any legally enterable tile, ignoring units.
@@ -1230,9 +1422,8 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     {
         #[inline(always)]
         fn edge_cost(&self, ai: usize, bi: usize, dir: usize) -> Option<i32> {
-            let (road, coast) = (self.tile_flags)(bi);
             if bi != self.to_idx {
-                if self.avoid_coast && coast {
+                if self.avoid_coast && (self.tile_flags)(bi).1 {
                     return None;
                 }
                 let avoid = (self.blocked)(bi)
@@ -1247,6 +1438,7 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
                     return None;
                 }
             }
+            let (road, coast) = (self.tile_flags)(bi);
             self.cost
                 .edge_cost(ai, bi, dir)
                 .map(|c| c * STEP_SCALE - i32::from(road) + i32::from(coast))
@@ -2026,5 +2218,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn min_heap_u64_matches_binary_heap() {
+        let mut custom = MinHeapU64::default();
+        let mut std_heap: BinaryHeap<Reverse<u64>> = BinaryHeap::new();
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        for step in 0..10_000 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            if step % 3 != 0 {
+                // Mix duplicate and distinct keys to exercise ties and Floyd sift edge cases.
+                let val = if step % 5 == 0 { x % 32 } else { x };
+                custom.push(val);
+                std_heap.push(Reverse(val));
+            } else {
+                assert_eq!(custom.peek(), std_heap.peek().map(|r| r.0));
+                assert_eq!(custom.pop(), std_heap.pop().map(|r| r.0));
+            }
+            if step == 5_000 {
+                custom.clear();
+                std_heap.clear();
+                assert_eq!(custom.peek(), None);
+                assert_eq!(custom.pop(), None);
+            }
+        }
+        while let Some(Reverse(expected)) = std_heap.pop() {
+            assert_eq!(custom.pop(), Some(expected));
+        }
+        assert_eq!(custom.pop(), None);
     }
 }

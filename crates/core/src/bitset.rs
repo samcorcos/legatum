@@ -15,10 +15,12 @@ impl BitSet {
         }
     }
 
+    #[inline]
     pub fn len(&self) -> usize {
         self.len
     }
 
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -29,10 +31,12 @@ impl BitSet {
         self.words.len() == self.len.div_ceil(64)
     }
 
+    #[inline]
     pub fn get(&self, i: usize) -> bool {
         i < self.len && self.words[i / 64] & (1 << (i % 64)) != 0
     }
 
+    #[inline]
     pub fn set(&mut self, i: usize) {
         if i < self.len {
             self.words[i / 64] |= 1 << (i % 64);

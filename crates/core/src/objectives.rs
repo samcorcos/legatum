@@ -332,21 +332,23 @@ impl Objective {
 
 use Objective as O;
 
+const AGE_POOL_ITEMS: [Objective; 7] = [
+    O::Tribute,
+    O::Treatise,
+    O::Triumph,
+    O::Levy,
+    O::Emigration,
+    O::HumbleTheMighty,
+    O::Breach,
+];
+
 /// The cards a World Age (era 2..9) can draw from: the same seven kinds in every Age. What each
 /// asks for comes from the Age (`Objective::price`).
 pub fn age_pool(era: u8) -> Vec<Objective> {
     if !(2..=data::era_count()).contains(&era) {
         return Vec::new();
     }
-    vec![
-        O::Tribute,
-        O::Treatise,
-        O::Triumph,
-        O::Levy,
-        O::Emigration,
-        O::HumbleTheMighty,
-        O::Breach,
-    ]
+    AGE_POOL_ITEMS.to_vec()
 }
 
 /// The Age's whole pool, in `age_pool` order (kept for callers that list the pool; the lobby
@@ -355,62 +357,85 @@ pub fn scaled_pool(_setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> 
     age_pool(era)
 }
 
+/// Compute the drawn `(pool_index, Objective)` for every era `2..=era_count()` for `seed`,
+/// cached per thread so repeated view/objective queries avoid repeated SHA-256 RNG derivations
+/// and heap allocations.
+fn drawn_card_cached(seed: u64, era: u8) -> Option<(usize, Objective)> {
+    let max_era = data::era_count();
+    if era < 2 || era > max_era {
+        return None;
+    }
+    type DrawnCardTable = [Option<(usize, Objective)>; 16];
+    type DrawnCardCache = (u64, bool, DrawnCardTable);
+    thread_local! {
+        static CACHE: std::cell::Cell<DrawnCardCache> =
+            const { std::cell::Cell::new((0, false, [None; 16])) };
+    }
+    let idx = usize::from(era);
+    CACHE.with(|cell| {
+        let (cached_seed, valid, mut table) = cell.get();
+        if valid && cached_seed == seed {
+            return table[idx];
+        }
+        table = [None; 16];
+        let mut used_mask = 0u8;
+        let mut last_idx: Option<usize> = None;
+        for e in 2..=max_era {
+            let mut open = [(0usize, O::Tribute); 7];
+            let mut open_len = 0usize;
+            for (i, &o) in AGE_POOL_ITEMS.iter().enumerate() {
+                if (used_mask & (1u8 << i)) == 0 {
+                    open[open_len] = (i, o);
+                    open_len += 1;
+                }
+            }
+            if open_len == 0 {
+                // A new cycle: every kind is open again except the previous Age's.
+                used_mask = 0;
+                for (i, &o) in AGE_POOL_ITEMS.iter().enumerate() {
+                    if Some(i) != last_idx {
+                        open[open_len] = (i, o);
+                        open_len += 1;
+                    }
+                }
+            }
+            let mut rng = Rng::derive(seed, &[u64::from(e), purpose::OBJECTIVES, 97]);
+            let drawn = open[rng.range(0, open_len as i64 - 1) as usize];
+            used_mask |= 1u8 << drawn.0;
+            last_idx = Some(drawn.0);
+            table[usize::from(e)] = Some(drawn);
+        }
+        cell.set((seed, true, table));
+        table[idx]
+    })
+}
+
 /// The single card drawn for an Age, identical for every empire in a game, with its index in
 /// `age_pool`. No kind is drawn twice until every kind has been drawn: seven kinds over eight
 /// Ages, so only the last Age repeats a kind, and never the kind of the Age before it. Empty
 /// for era 1 and for eras beyond the tree.
 pub fn drawn_from_pool(setup: &crate::state::GameSetup, era: u8) -> Vec<(usize, Objective)> {
-    if era < 2 || era > data::era_count() {
-        return Vec::new();
-    }
-    let mut used: Vec<Objective> = Vec::new();
-    let mut drawn = (0, O::Tribute);
-    for e in 2..=era {
-        let pool = age_pool(e);
-        let mut open: Vec<(usize, Objective)> = pool
-            .iter()
-            .copied()
-            .enumerate()
-            .filter(|(_, o)| !used.contains(o))
-            .collect();
-        if open.is_empty() {
-            // A new cycle: every kind is open again except the previous Age's.
-            let last = used.last().copied();
-            used.clear();
-            open = pool
-                .iter()
-                .copied()
-                .enumerate()
-                .filter(|(_, o)| Some(*o) != last)
-                .collect();
-        }
-        let mut rng = Rng::derive(setup.seed, &[u64::from(e), purpose::OBJECTIVES, 97]);
-        drawn = open[rng.range(0, open.len() as i64 - 1) as usize];
-        used.push(drawn.1);
-    }
-    vec![drawn]
+    drawn_card_cached(setup.seed, era).into_iter().collect()
 }
 
 /// The card of an Age (one per Age), identical for every empire in a game. Empty for era 1 and
 /// for eras beyond the tree.
 pub fn era_objectives(setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
-    drawn_from_pool(setup, era)
-        .into_iter()
+    drawn_card_cached(setup.seed, era)
         .map(|(_, o)| o)
+        .into_iter()
         .collect()
 }
 
 /// The one card of an Age.
 pub fn card_of(setup: &crate::state::GameSetup, era: u8) -> Option<Objective> {
-    era_objectives(setup, era).into_iter().next()
+    drawn_card_cached(setup.seed, era).map(|(_, o)| o)
 }
 
 /// The slot a card takes in its Age's list: always 0 (one card per Age).
 pub fn slot_in(setup: &crate::state::GameSetup, era: u8, objective: Objective) -> u8 {
-    era_objectives(setup, era)
-        .iter()
-        .position(|o| *o == objective)
-        .unwrap_or(0) as u8
+    let _ = (setup, era, objective);
+    0
 }
 
 /// A Treatise being paid: this turn's Science goes to it, not to research, until `paid`
