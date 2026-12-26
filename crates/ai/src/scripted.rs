@@ -157,6 +157,8 @@ pub struct ScriptedBrain {
     pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
     /// What our own air strikes taught us about enemy Fighters (`air::AirMemory`).
     air_memory: std::sync::Mutex<crate::air::AirMemory>,
+    /// Persistent operational resource allocation threaded through all downstream refinements.
+    pub allocation: crate::OperationAllocation,
 }
 
 #[cfg(test)]
@@ -777,7 +779,19 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: Default::default(),
             air_memory: Default::default(),
+            allocation: Default::default(),
         }
+    }
+
+    /// Install an enforceable `OperationAllocation` (gold floor, protected units, reserved
+    /// production cities, and research priority) honored end-to-end across all passes.
+    pub fn set_allocation(&mut self, allocation: crate::OperationAllocation) {
+        self.allocation = allocation;
+    }
+
+    /// Read the currently active operational resource allocation.
+    pub fn allocation(&self) -> &crate::OperationAllocation {
+        &self.allocation
     }
 
     /// Hard+Search: this brain decides its plan review points by rollouts.
@@ -832,6 +846,7 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
+            allocation: self.allocation.clone(),
         }
     }
 
@@ -935,6 +950,7 @@ impl ScriptedBrain {
         p.pass("finish_for_score");
         p.finish_for_score();
         p.release_retiring_units();
+        p.allocation.enforce_gold_floor(view, &mut p.orders);
         p.pass("end");
         p
     }
@@ -949,6 +965,7 @@ impl ScriptedBrain {
         let mut p = Planner::new(view, knobs, self.faction, self.seed);
         p.personality_aggression = self.knobs.aggression;
         p.campaigns = self.campaigns.clone();
+        p.allocation = self.allocation.clone();
         p.opponents = Some(&self.opponents);
         p.difficulty = self.difficulty;
         p.decisions = self.planner_decisions();
@@ -1064,6 +1081,9 @@ pub struct OrderTrace {
     pub production_defense: Vec<crate::production::ProductionDefenseTrace>,
     /// Options seen by the live Hard planner, including gates before valuation.
     pub decisions: Vec<crate::DecisionOption>,
+    /// Resolution snapshot of the turn's selected strategic plan (for truthful trace labels).
+    #[serde(skip)]
+    pub(crate) plan_resolution: crate::decision_trace::PlanResolution,
 }
 
 /// Diagnostics: which planning pass produced each unit order (`Planner::pass`).
@@ -1257,6 +1277,7 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
+            allocation: self.allocation.clone(),
         }
     }
 
@@ -1271,10 +1292,12 @@ impl ScriptedBrain {
         crate::decision_trace::complete_production(&mut trace, view, &orders);
         crate::decision_trace::reconcile(
             &mut trace.decisions,
+            view,
             &orders,
             &trace.stages,
             &trace.passes,
             &trace.city_passes,
+            &trace.plan_resolution,
         );
         (orders, trace)
     }
@@ -1426,7 +1449,7 @@ impl ScriptedBrain {
     }
 }
 
-fn extend_air(orders: &mut Vec<Order>, air: Vec<Order>) {
+fn extend_air(view: &PlayerView, orders: &mut Vec<Order>, air: Vec<Order>, gold_floor: i32) {
     let ordered: BTreeSet<UnitId> = orders
         .iter()
         .filter_map(|o| match o {
@@ -1434,12 +1457,37 @@ fn extend_air(orders: &mut Vec<Order>, air: Vec<Order>) {
             _ => None,
         })
         .collect();
-    orders.extend(air.into_iter().filter(|o| match o {
-        Order::AirStrike { plane, .. }
-        | Order::Rebase { plane, .. }
-        | Order::UpgradeAircraft { plane, .. } => !ordered.contains(plane),
-        _ => true,
-    }));
+    let enforce_floor = gold_floor > 0
+        && !legatum_core::data::no_gold_rules(
+            view.rule_experiments.faction_rules_off,
+            view.faction_of(view.me),
+        );
+    let mut gold_left = if enforce_floor {
+        view.economy.gold - crate::air::planned_gold_spent(view, orders)
+    } else {
+        0
+    };
+    for order in air {
+        let already_ordered = match &order {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => ordered.contains(plane),
+            _ => false,
+        };
+        if already_ordered {
+            continue;
+        }
+        if enforce_floor {
+            let cost = crate::OperationAllocation::order_gold_cost(view, &order);
+            if cost > 0 {
+                if gold_left - cost < gold_floor {
+                    continue;
+                }
+                gold_left -= cost;
+            }
+        }
+        orders.push(order);
+    }
 }
 
 impl ScriptedBrain {
@@ -1477,7 +1525,7 @@ impl ScriptedBrain {
                 self.front_policy(view),
             );
             let before = trace.before(&orders);
-            extend_air(&mut orders, air);
+            extend_air(&affordable, &mut orders, air, self.allocation.gold_floor);
             trace.stage("air", "", before, &orders);
         }
         self.remember_strikes(view, &orders);
@@ -1584,9 +1632,29 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        let byz_city_buy_reserve = p.city_buy_savings;
+        let turn_gold_floor = p.city_buy_savings.max(p.operation_reserve());
+        let mut allocation = self.allocation.with_min_gold_floor(turn_gold_floor);
+        allocation
+            .protected_units
+            .extend(p.active_operation_protected_units());
+        let plan_refusal = p.plan_refusal;
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
+        if trace.active {
+            trace.plan_resolution = crate::decision_trace::PlanResolution {
+                selected: campaigns.plan.active.as_ref().map(|pl| pl.kind.clone()),
+                active_campaign: campaigns
+                    .active
+                    .as_ref()
+                    .map(|c| (c.target, c.committed.clone())),
+                active_operation: campaigns
+                    .operation
+                    .as_ref()
+                    .filter(|op| op.running())
+                    .map(|op| op.kind.clone()),
+                refusal: plan_refusal,
+            };
+        }
         self.campaigns = campaigns;
         self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
@@ -1598,7 +1666,8 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
-                let orders = crate::search::value_fn::refine_macro_orders(view, orders);
+                let orders =
+                    crate::search::value_fn::refine_macro_orders(view, orders, &allocation);
                 trace.stage(
                     "value-fn-macro",
                     "refined by calibrated position value function",
@@ -1616,8 +1685,12 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
-                self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
-                let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
+                let orders = crate::search::win_plan::refine_turn(
+                    &mut self.win_plan,
+                    view,
+                    orders,
+                    &allocation,
+                );
                 trace.stage(
                     "win-plan-macro",
                     "refined by strategic win-plan & macro lookahead",
@@ -1636,7 +1709,7 @@ impl ScriptedBrain {
             Some(config) => {
                 let before = trace.before(&orders);
                 let (orders, event) =
-                    crate::search::joint_tactics::choose(self, &config, view, orders);
+                    crate::search::joint_tactics::choose(self, &config, view, orders, &allocation);
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",
@@ -1680,7 +1753,7 @@ impl Brain for ScriptedBrain {
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
         );
-        extend_air(orders, air);
+        extend_air(view, orders, air, self.allocation.gold_floor);
         self.remember_strikes(view, orders);
     }
 
@@ -1741,6 +1814,7 @@ impl Brain for ScriptedBrain {
             win_plan: self.win_plan,
             air: self.air_memory.lock().expect("air memory").clone(),
             planning_campaigns: self.planning_campaigns.clone(),
+            allocation: self.allocation.clone(),
         })
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
@@ -1752,6 +1826,7 @@ impl Brain for ScriptedBrain {
         self.win_plan = memory.win_plan;
         self.air_memory = std::sync::Mutex::new(memory.air);
         self.planning_campaigns = memory.planning_campaigns;
+        self.allocation = memory.allocation;
     }
 
     fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {
@@ -2008,6 +2083,8 @@ pub(crate) struct Planner<'a> {
     /// Gene `forecast_garrison_holds` 1: the siege forecast is running for the stance pass.
     pub(crate) stance_forecast: std::cell::Cell<bool>,
     pub campaigns: crate::campaign::CampaignMemory,
+    pub allocation: crate::OperationAllocation,
+    pub(crate) plan_refusal: Option<crate::campaign::CampaignRefusal>,
     pub campaign_withdraw: Vec<UnitId>,
     /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
     pub plan_routing: bool,
@@ -2078,6 +2155,41 @@ impl<'a> Planner<'a> {
         }
     }
 
+    pub(crate) fn unit_protected_by_allocation(&self, id: UnitId) -> bool {
+        self.allocation.protected_units.contains(&id)
+            || (self.decisions.operations > 0
+                && self.operation().is_some_and(|op| op.roster.contains(&id)))
+    }
+
+    /// Active running operation roster units not released to home-city defense this turn.
+    pub(crate) fn active_operation_protected_units(&self) -> Vec<UnitId> {
+        if self.decisions.operations == 0 {
+            return Vec::new();
+        }
+        let Some(op) = self.operation() else {
+            return Vec::new();
+        };
+        let v = self.view();
+        let released_cities: Vec<Hex> = op
+            .log
+            .override_events
+            .iter()
+            .filter(|(t, _)| *t == v.turn)
+            .filter_map(|(_, cid)| v.cities.iter().find(|c| c.id == *cid).map(|c| c.pos))
+            .collect();
+        op.roster
+            .iter()
+            .copied()
+            .filter(|&uid| {
+                released_cities.is_empty()
+                    || v.units
+                        .iter()
+                        .find(|u| u.id == uid)
+                        .is_none_or(|u| !released_cities.iter().any(|at| at.distance(u.pos) <= 4))
+            })
+            .collect()
+    }
+
     pub(crate) fn attack_view(&self) -> std::borrow::Cow<'_, PlayerView> {
         projected_attack_view(
             self.view(),
@@ -2140,6 +2252,8 @@ impl<'a> Planner<'a> {
             capture_deferred: Vec::new(),
             stance_forecast: std::cell::Cell::new(false),
             campaigns: Default::default(),
+            allocation: Default::default(),
+            plan_refusal: None,
             campaign_withdraw: Vec::new(),
             plan_routing: false,
             search: None,
@@ -2446,6 +2560,7 @@ impl<'a> Planner<'a> {
             .max(self.siege_savings)
             .max(self.city_buy_savings)
             .max(self.age_card_savings)
+            .max(self.allocation.gold_floor)
             + self.modernization_savings
             + self.operation_reserve()
             + self.air_guard_upgrade_gold()

@@ -1901,6 +1901,9 @@ impl Planner<'_> {
         self.mil_dest.insert(u.pos);
         let reserve = self.gold_reserve();
         if let Some(cost) = u.upgrade_cost
+            && !self.allocation.protected_units.contains(&u.id)
+            && !(self.allocation.gold_floor > 0
+                && self.gold_left - cost < self.allocation.gold_floor)
             && (self.mongol_keshig_upgrade(u) && self.gold_left >= cost
                 || self.gold_left - cost >= reserve)
             && (self.mongol_keshig_upgrade(u) || self.affordable_beyond_runway(cost))

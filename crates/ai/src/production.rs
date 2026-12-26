@@ -1467,6 +1467,123 @@ impl Planner<'_> {
         self.veto_plan_reserve(&defensive_buys);
         self.trim_unfunded_army();
         self.disband_if_this_turn_overspent();
+        self.enforce_reserved_production();
+    }
+
+    /// Enforce `self.allocation.reserved_production_cities` so no city pass overrides a
+    /// committed operation's production reservation. No-op when no cities are reserved.
+    fn enforce_reserved_production(&mut self) {
+        if self.allocation.reserved_production_cities.is_empty() {
+            return;
+        }
+        use crate::allocation::ProductionConstraint;
+        let reservations: Vec<(legatum_core::CityId, ProductionConstraint)> = self
+            .allocation
+            .reserved_production_cities
+            .iter()
+            .map(|(&cid, &constraint)| (cid, constraint))
+            .collect();
+        for (city_id, constraint) in reservations {
+            let Some(city) = self.ctx.own_cities.iter().find(|c| c.id == city_id) else {
+                continue;
+            };
+            let Some(detail) = city.detail.as_ref().filter(|d| d.resistance <= 0) else {
+                continue;
+            };
+            let ordered_item = self.orders.iter().rev().find_map(|o| match *o {
+                Order::SetProduction { city, item } if city == city_id => Some(item),
+                _ => None,
+            });
+            let cleared_queue = self.orders.iter().any(|o| {
+                matches!(o, Order::SetProductionQueue { city, queue } if *city == city_id && queue.is_empty())
+            });
+            let effective =
+                ordered_item.or_else(|| (!cleared_queue).then_some(detail.producing).flatten());
+            let clear_city_prod = |orders: &mut Vec<Order>| {
+                orders.retain(|o| {
+                    !matches!(
+                        o,
+                        Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
+                            if *city == city_id
+                    )
+                });
+            };
+            match constraint {
+                ProductionConstraint::Preserve => {
+                    if detail.producing.is_some() {
+                        clear_city_prod(&mut self.orders);
+                    }
+                }
+                ProductionConstraint::Item(required) => {
+                    if detail.producing == Some(required) {
+                        clear_city_prod(&mut self.orders);
+                    } else if detail
+                        .options
+                        .iter()
+                        .any(|o| o.item == required && o.resource_blocker.is_none())
+                    {
+                        clear_city_prod(&mut self.orders);
+                        self.orders.push(Order::SetProduction {
+                            city: city_id,
+                            item: required,
+                        });
+                    }
+                }
+                ProductionConstraint::MilitaryUnit => {
+                    if effective.is_some_and(ProductionConstraint::is_combat_unit_item) {
+                        if ordered_item.is_none() && cleared_queue {
+                            clear_city_prod(&mut self.orders);
+                        }
+                    } else if let Some(best) = detail
+                        .options
+                        .iter()
+                        .filter_map(|o| match o.item {
+                            ProductionItem::Unit { unit }
+                                if ProductionConstraint::is_combat_unit_item(o.item)
+                                    && o.resource_blocker.is_none() =>
+                            {
+                                Some((
+                                    legatum_core::army::fresh_value(self.faction, unit),
+                                    std::cmp::Reverse(o.turns),
+                                    std::cmp::Reverse(unit),
+                                    o.item,
+                                ))
+                            }
+                            _ => None,
+                        })
+                        .max_by_key(|&(val, turns, unit, _)| (val, turns, unit))
+                        .map(|(_, _, _, item)| item)
+                    {
+                        clear_city_prod(&mut self.orders);
+                        self.orders.push(Order::SetProduction {
+                            city: city_id,
+                            item: best,
+                        });
+                    }
+                }
+                ProductionConstraint::Fortification => {
+                    if effective.is_some_and(ProductionConstraint::is_fortification_item) {
+                        if ordered_item.is_none() && cleared_queue {
+                            clear_city_prod(&mut self.orders);
+                        }
+                    } else if let Some(item) = detail
+                        .options
+                        .iter()
+                        .find(|o| {
+                            ProductionConstraint::is_fortification_item(o.item)
+                                && o.resource_blocker.is_none()
+                        })
+                        .map(|o| o.item)
+                    {
+                        clear_city_prod(&mut self.orders);
+                        self.orders.push(Order::SetProduction {
+                            city: city_id,
+                            item,
+                        });
+                    }
+                }
+            }
+        }
     }
 
     /// Remaining spare Oil after already-queued Oil-consuming upgrades and unit purchases.

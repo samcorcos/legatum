@@ -392,7 +392,9 @@ impl Planner<'_> {
         if !self.obsolete(kind) {
             return self.gold_reserve();
         }
-        (self.ordinary_gold_reserve_with(false)
+        (self
+            .ordinary_gold_reserve_with(false)
+            .max(self.allocation.gold_floor)
             + self.modernization_savings
             + self.operation_reserve())
         .max(self.live_goal_floor())
@@ -526,7 +528,12 @@ impl Planner<'_> {
                 .collect();
             for u in veterans {
                 let Some(cost) = u.upgrade_cost else { continue };
-                if self.has_acted(u.id) || self.gold_left < cost {
+                if self.has_acted(u.id)
+                    || self.allocation.protected_units.contains(&u.id)
+                    || self.gold_left < cost
+                    || (self.allocation.gold_floor > 0
+                        && self.gold_left - cost < self.allocation.gold_floor)
+                {
                     continue;
                 }
                 let order = Order::UpgradeUnit { unit: u.id };
@@ -584,8 +591,12 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
+                || self.allocation.protected_units.contains(&u.id)
                 || self.bomber_oil_blocks_upgrade(u)
-                || (byz_cap && self.gold_left < immediate)
+                || (byz_cap
+                    && (self.gold_left < immediate
+                        || (self.allocation.gold_floor > 0
+                            && self.gold_left - immediate < self.allocation.gold_floor)))
                 || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))

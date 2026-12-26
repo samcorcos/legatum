@@ -14,6 +14,7 @@ pub(crate) const fn tuned(listed_cost: i32) -> i32 {
 mod adaptation;
 mod age_cards;
 mod air;
+pub mod allocation;
 mod analysis;
 mod arena;
 mod army_commit;
@@ -151,8 +152,10 @@ mod tests;
 
 use legatum_core::{Order, PlayerView};
 
+pub use allocation::{OperationAllocation, ProductionConstraint};
 pub use campaign::{
-    Campaign, CampaignEnd, CampaignEvent, CampaignMemory, favorable_visible_capture,
+    Campaign, CampaignEnd, CampaignEvent, CampaignMemory, CampaignRefusal,
+    favorable_visible_capture,
 };
 pub use decision_trace::DecisionOption;
 pub use knobs::Knobs;
@@ -192,6 +195,9 @@ pub struct OpponentMemory {
     /// AI has planned replans the same orders (absent in older saves).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) planning_campaigns: Option<(u32, campaign::CampaignMemory)>,
+    /// Persistent operational resource allocation (absent in older saves).
+    #[serde(default, skip_serializing_if = "OperationAllocation::is_empty")]
+    pub allocation: OperationAllocation,
 }
 
 pub trait Brain: Send {

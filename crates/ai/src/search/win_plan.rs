@@ -20,6 +20,7 @@
 //! - 100% deterministic integer math (no floats, no hash-map iteration order).
 //! - Opt-in behind `SearchConfig::win_plan`; shipped `AiDifficulty::Hard` never calls this module.
 
+use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::experiments::FactionRule;
@@ -53,7 +54,6 @@ pub struct WinPlanMemory {
     last_turn: u32,
     prev_posture: WinPosture,
     prev_committed_turn: u32,
-    pub(crate) byz_city_buy_reserve: i32,
 }
 
 impl WinPlanMemory {
@@ -248,6 +248,7 @@ pub fn refine_turn(
     memory: &mut WinPlanMemory,
     view: &PlayerView,
     mut orders: Vec<Order>,
+    allocation: &OperationAllocation,
 ) -> Vec<Order> {
     let me = view.me;
     let Some(my_pub) = view.players.iter().find(|p| p.id == me && p.alive) else {
@@ -258,22 +259,15 @@ pub fn refine_turn(
     let posture = memory.update(view, &base);
     let ctx = StrategicContext::from_view(view, &base);
 
-    // 1. Value-guided tech queue aligned with committed win-plan.
-    refine_research(view, &base, &ctx, faction, posture, &mut orders);
+    // 1. Value-guided tech queue aligned with committed win-plan and allocation research priority.
+    refine_research(view, &base, &ctx, faction, posture, allocation, &mut orders);
 
     // 2. Strategic diplomacy restraint & peace-seeking when overextended or holding VP.
     refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
 
-    // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
-    refine_gold_spending(
-        view,
-        &base,
-        &ctx,
-        faction,
-        posture,
-        memory.byz_city_buy_reserve,
-        &mut orders,
-    );
+    // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys),
+    // strictly honoring `allocation.gold_floor`, `protected_units`, and reserved production.
+    refine_gold_spending(view, &base, &ctx, faction, posture, allocation, &mut orders);
 
     orders
 }
@@ -286,8 +280,49 @@ fn refine_research(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
+    allocation: &OperationAllocation,
     orders: &mut Vec<Order>,
 ) {
+    // Honor an operational `research_priority` whenever it is currently researchable:
+    // keep it at the front of the queue and never let value scoring clobber it.
+    if let Some(priority) = allocation.research_priority
+        && view.research.available.iter().any(|o| o.tech == priority)
+    {
+        if let Some(idx) = orders
+            .iter()
+            .position(|o| matches!(o, Order::SetResearch { .. }))
+        {
+            if !matches!(orders[idx], Order::SetResearch { tech } if tech == priority) {
+                orders[idx] = Order::SetResearch { tech: priority };
+            }
+            return;
+        }
+        if let Some(idx) = orders
+            .iter()
+            .position(|o| matches!(o, Order::SetResearchQueue { .. }))
+        {
+            if let Order::SetResearchQueue { techs } = &mut orders[idx]
+                && techs.first() != Some(&priority)
+            {
+                techs.retain(|t| *t != priority);
+                techs.insert(0, priority);
+            }
+            return;
+        }
+        let effective_top = view
+            .research
+            .queue
+            .first()
+            .copied()
+            .or(view.research.current);
+        if effective_top != Some(priority) {
+            let mut queue = view.research.queue.clone();
+            queue.retain(|t| *t != priority);
+            queue.insert(0, priority);
+            orders.push(Order::SetResearchQueue { techs: queue });
+        }
+        return;
+    }
     // Keep faction openings intact.
     if view.turn < 12 || view.research.available.len() <= 1 {
         return;
@@ -750,7 +785,7 @@ fn refine_gold_spending(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
-    byz_city_buy_reserve: i32,
+    allocation: &OperationAllocation,
     orders: &mut Vec<Order>,
 ) {
     if view.turn < 15 {
@@ -827,11 +862,7 @@ fn refine_gold_spending(
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard
     };
-    let upgrade_reserve = if net_gpt < 0 {
-        140 + (-net_gpt) * 6
-    } else {
-        80
-    };
+    let gold_floor = allocation.effective_gold_floor(net_gpt);
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
@@ -840,7 +871,7 @@ fn refine_gold_spending(
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
     // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
-    if no_gold || available_gold > upgrade_reserve {
+    if no_gold || available_gold > gold_floor {
         let mut active_units: BTreeSet<UnitId> = BTreeSet::new();
         for o in orders.iter() {
             match *o {
@@ -876,7 +907,7 @@ fn refine_gold_spending(
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
             }
-            if active_units.contains(&u.id) {
+            if active_units.contains(&u.id) || allocation.protected_units.contains(&u.id) {
                 continue;
             }
             let (Some(cost), Some(new_kind)) = (u.upgrade_cost, u.upgrade_to) else {
@@ -909,7 +940,7 @@ fn refine_gold_spending(
 
         for (_, cost, uid, need, new_oil) in candidates {
             if !(no_gold && cost == 0)
-                && (available_gold - cost < upgrade_reserve
+                && (available_gold - cost < gold_floor
                     || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
                 continue;
@@ -952,7 +983,7 @@ fn refine_gold_spending(
         .collect();
 
     // Case 1: Pressing war / VP hold defense military unit buy when army is not already dominant.
-    let mil_buy_reserve = 160;
+    let mil_buy_reserve = 160.max(gold_floor);
     if (matches!(
         posture,
         WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -1061,12 +1092,7 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let econ_buy_reserve =
-        if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
-            220.max(byz_city_buy_reserve)
-        } else {
-            220
-        };
+    let econ_buy_reserve = 220.max(gold_floor);
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     let germ_goal_open =
         faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);
@@ -1097,8 +1123,18 @@ fn refine_gold_spending(
                 let germ_forge_rush = germ_goal_open
                     && matches!(building, BuildingKind::Forge | BuildingKind::Workshop);
                 let india_office_rush = india_goal_open && building == BuildingKind::Market;
-                // Don't buy what the city is already building (except goal prerequisite rushes).
-                if detail.producing == Some(opt.item) && !germ_forge_rush && !india_office_rush {
+                // Don't buy what the city is already building (except goal prerequisite rushes),
+                // and never buy an item that collides with an active city production reservation.
+                let collides_reservation = match allocation.reserved_production_cities.get(&c.id) {
+                    Some(ProductionConstraint::Item(req)) => *req == opt.item,
+                    Some(ProductionConstraint::Preserve) => detail.producing == Some(opt.item),
+                    _ => false,
+                };
+                if collides_reservation
+                    || (detail.producing == Some(opt.item)
+                        && !germ_forge_rush
+                        && !india_office_rush)
+                {
                     continue;
                 }
                 if data::is_great_work(building)
@@ -1242,7 +1278,7 @@ mod tests {
             against: TeamId(1),
             breach: false,
         }];
-        let refined = refine_turn(&mut mem, &view, orders);
+        let refined = refine_turn(&mut mem, &view, orders, &OperationAllocation::default());
         assert!(
             !refined
                 .iter()
@@ -1280,7 +1316,7 @@ mod tests {
             against: TeamId(1),
             breach: false,
         }];
-        let refined = refine_turn(&mut mem, &view, orders);
+        let refined = refine_turn(&mut mem, &view, orders, &OperationAllocation::default());
         assert!(
             refined
                 .iter()
@@ -1352,7 +1388,12 @@ mod tests {
             short_of_gold: 0,
         });
         let mut mem = WinPlanMemory::default();
-        let orders = refine_turn(&mut mem, &view, vec![Order::BuyCity { city: CityId(2) }]);
+        let orders = refine_turn(
+            &mut mem,
+            &view,
+            vec![Order::BuyCity { city: CityId(2) }],
+            &OperationAllocation::default(),
+        );
         assert!(orders.contains(&Order::BuyCity { city: CityId(2) }));
         assert!(
             !orders.contains(&Order::UpgradeUnit { unit: UnitId(7) }),
@@ -1411,13 +1452,16 @@ mod tests {
             let u = v.units.iter_mut().find(|u| u.id == UnitId(7)).unwrap();
             u.upgrade_cost = Some(cost);
             u.upgrade_to = Some(UnitKind::Pikeman);
-            refine_turn(mem, v, incoming.to_vec()).contains(&Order::UpgradeUnit { unit: UnitId(7) })
+            refine_turn(mem, v, incoming.to_vec(), &OperationAllocation::default())
+                .contains(&Order::UpgradeUnit { unit: UnitId(7) })
         };
         let buys = |mem: &mut WinPlanMemory, v: &PlayerView, item| {
-            refine_turn(mem, v, Vec::new()).contains(&Order::BuyItem {
-                city: CityId(1),
-                item,
-            })
+            refine_turn(mem, v, Vec::new(), &OperationAllocation::default()).contains(
+                &Order::BuyItem {
+                    city: CityId(1),
+                    item,
+                },
+            )
         };
 
         // 1. Live-goal off/on control: SwissGoal off buys Factory; live pending Reserve holds it.
@@ -1560,7 +1604,12 @@ mod tests {
         let mut mem = WinPlanMemory::default();
 
         // Turn T: view.research.queue is empty; win_plan overrides scripted order to [Writing, Masonry].
-        let t1 = refine_turn(&mut mem, &view, vec![scripted.clone()]);
+        let t1 = refine_turn(
+            &mut mem,
+            &view,
+            vec![scripted.clone()],
+            &OperationAllocation::default(),
+        );
         let chosen = t1
             .iter()
             .find_map(|o| match o {
@@ -1579,7 +1628,12 @@ mod tests {
         view.research.progress = 10;
         view.research.turns_left = Some(5);
 
-        let t2 = refine_turn(&mut mem, &view, vec![scripted]);
+        let t2 = refine_turn(
+            &mut mem,
+            &view,
+            vec![scripted],
+            &OperationAllocation::default(),
+        );
         assert!(
             !t2.iter()
                 .any(|o| matches!(o, Order::SetResearchQueue { .. })),
@@ -1604,6 +1658,7 @@ mod tests {
             vec![Order::SetResearchQueue {
                 techs: vec![TechId::Horsemanship, TechId::Writing],
             }],
+            &OperationAllocation::default(),
         );
         assert!(
             matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship))
@@ -1667,7 +1722,12 @@ mod tests {
             explanation: None,
         }];
         let accepted = |v: &PlayerView| {
-            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+            refine_turn(
+                &mut WinPlanMemory::default(),
+                v,
+                decline.clone(),
+                &OperationAllocation::default(),
+            )
                 .iter()
                 .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
         };
@@ -1700,6 +1760,7 @@ mod tests {
             vec![Order::SetResearchQueue {
                 techs: vec![TechId::IronWorking, TechId::Writing],
             }],
+            &OperationAllocation::default(),
         );
         assert!(
             matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::IronWorking)),
@@ -1764,7 +1825,12 @@ mod tests {
             explanation: None,
         }];
         let accepted = |v: &PlayerView| {
-            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+            refine_turn(
+                &mut WinPlanMemory::default(),
+                v,
+                decline.clone(),
+                &OperationAllocation::default(),
+            )
                 .iter()
                 .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
         };
@@ -1796,7 +1862,12 @@ mod tests {
         let u = v.units.iter_mut().find(|u| u.id == UnitId(10)).unwrap();
         u.upgrade_cost = Some(0);
         u.upgrade_to = Some(UnitKind::Pikeman);
-        let out = refine_turn(&mut WinPlanMemory::default(), &v, Vec::new());
+        let out = refine_turn(
+            &mut WinPlanMemory::default(),
+            &v,
+            Vec::new(),
+            &OperationAllocation::default(),
+        );
         assert!(
             out.iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
@@ -1892,7 +1963,12 @@ mod tests {
             techs: vec![TechId::AirPower, TechId::Rifling],
         };
         let mut mem = WinPlanMemory::default();
-        let out = refine_turn(&mut mem, &view, vec![scripted]);
+        let out = refine_turn(
+            &mut mem,
+            &view,
+            vec![scripted],
+            &OperationAllocation::default(),
+        );
         let top = out.iter().find_map(|o| match o {
             Order::SetResearchQueue { techs } => techs.first().copied(),
             _ => None,
@@ -1936,7 +2012,7 @@ mod tests {
         }
         // With 2 spare Oil and 0 Bombers, all 2 Oil are reserved for Bombers (<= 3).
         let mut mem = WinPlanMemory::default();
-        let out_reserved = refine_turn(&mut mem, &view, vec![]);
+        let out_reserved = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
         assert!(
             !out_reserved
                 .iter()
@@ -1950,7 +2026,7 @@ mod tests {
             oil.supplied.total = 4;
         }
         let mut mem2 = WinPlanMemory::default();
-        let out_surplus = refine_turn(&mut mem2, &view, vec![]);
+        let out_surplus = refine_turn(&mut mem2, &view, vec![], &OperationAllocation::default());
         assert!(
             out_surplus
                 .iter()
