@@ -1116,7 +1116,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const progressRule = carry > 0 && nextName
       ? `${nextName} starts with ${carry} ${costYield(faction ?? 'India')} from this build`
       : `its progress is kept${nextName ? `, and ${nextName} starts` : ''}`;
-    const blockedNote = first > 0 && rest0 ? `. ${placedName(rest0)} cannot start: ${blockedWhy(rest0)}` : '';
+    const blockedNote = first > 0 && rest0 ? `. ${placedName(rest0)} can't start: ${blockedWhy(rest0)}` : '';
     const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${placedName(rest0)} ${blockedWhy(rest0)}` : '';
     const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
     const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
