@@ -4,7 +4,7 @@
 // how they draw it. Pure apart from React state: no JSX.
 import { useState } from 'react';
 import {
-  clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, mutuallyRevealedResources,
+  clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources,
   offerGoldForecast, offerGptForecast, offerResourcesForecast, theirExportableResource, withDealTerms, type DealForecast,
 } from './deals';
 import { actionLines, type ForYou } from './diplomacyTerms';
@@ -145,10 +145,10 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   // One forecast per lease, in the draft's order.
   const leaseForecast = (t: ResourceTerm) => resForecasts[resources.indexOf(t)];
   const ours = resources.filter((t) => t.amount > 0)
-    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: leaseForecast(t), max: Math.max(t.amount, freeExportableResource(view, rest, t.resource), 1) }));
+    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(t.amount, freeExportableResource(view, rest, t.resource), 1)) }));
   const theirs = resources.filter((t) => t.amount < 0).map((t) => {
     const otherTerms = resources.filter((x) => x.resource !== t.resource);
-    return { resource: t.resource, amount: -t.amount, forecast: leaseForecast(t), max: Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1) };
+    return { resource: t.resource, amount: -t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1)) };
   });
   const ourAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: freeExportableResource(view, rest, r) })).filter((r) => r.spare > 0);
   const theirAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources) })).filter((r) => r.spare > 0);

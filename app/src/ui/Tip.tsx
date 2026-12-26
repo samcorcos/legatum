@@ -7,6 +7,11 @@ import { thousands } from '../score';
 
 type Placement = 'bottom' | 'top' | 'left' | 'right';
 type Mode = 'hover' | 'pinned' | null;
+type TipState =
+  | { mode: null; rect: null }
+  | { mode: 'hover' | 'pinned'; rect: DOMRect };
+
+const CLOSED_TIP: TipState = { mode: null, rect: null };
 
 /** Hover explanations wait this long, so sweeping the pointer across the screen shows nothing. */
 export const SHOW_DELAY = 450;
@@ -144,9 +149,11 @@ export function Tip({
   const ref = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const awaitsMove = useRef(false);
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  const [mode, setMode] = useState<Mode>(null);
+  const [tipState, setTipState] = useState<TipState>(CLOSED_TIP);
+  const { mode, rect } = tipState;
   const modeRef = useRef<Mode>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
   const [ownTrigger, setOwnTrigger] = useState(false);
   const [controlTip, setControlTip] = useState(false);
   const [host, setHost] = useState<Element | null>(null);
@@ -160,31 +167,27 @@ export function Tip({
     cancelShow();
     if (!hasContent || !ref.current) return;
     // Only one explanation at a time: a hover and a focus elsewhere must not stack two bubbles.
-    if (openTip && openTip !== token) openTip.close();
-    openTip = token;
+    claimTip(token);
     const was = modeRef.current;
     modeRef.current = next;
-    setMode(next);
-    setRect(ref.current.getBoundingClientRect());
-    if (!was) onOpenChange?.(true);
+    setTipState({ mode: next, rect: ref.current.getBoundingClientRect() });
+    if (!was) onOpenChangeRef.current?.(true);
   };
   const close = () => {
     cancelShow();
     const was = modeRef.current;
     modeRef.current = null;
-    setMode(null);
-    setRect(null);
-    if (openTip === token) openTip = null;
-    if (was) onOpenChange?.(false);
+    setTipState(CLOSED_TIP);
+    releaseTip(token);
+    if (was) onOpenChangeRef.current?.(false);
   };
   token.close = close;
   token.mode = () => modeRef.current;
   const hoverIn = () => {
     if (!hasContent || modeRef.current) return;
     // A pinned breakdown elsewhere keeps the stage until it is closed.
-    if (openTip && openTip !== token && openTip.mode() === 'pinned') return;
-    const warm = (openTip && openTip !== token) || performance.now() - lastHoverClose < WARM_MS;
-    if (warm) open('hover');
+    if (tipPinnedElsewhere(token)) return;
+    if (tipWarm(token)) open('hover');
     else {
       cancelShow();
       timer.current = setTimeout(() => open('hover'), SHOW_DELAY);
@@ -194,9 +197,19 @@ export function Tip({
     cancelShow();
     if (modeRef.current !== 'hover') return;
     close();
-    lastHoverClose = performance.now();
+    noteTipClosed();
   };
   const togglePin = () => (modeRef.current === 'pinned' ? close() : open('pinned'));
+
+  // If content disappears (becomes null/undefined/false) while open or pinned, immediately release
+  // the global openTip slot so hover tooltips elsewhere on the page are never locked out.
+  useLayoutEffect(() => {
+    if (hasContent) return;
+    cancelShow();
+    if (modeRef.current !== null || openTip === token) {
+      close();
+    }
+  }, [hasContent]);
 
   useLayoutEffect(() => {
     const root = ref.current;
@@ -242,9 +255,16 @@ export function Tip({
     const scrolled = (e: Event) => {
       if (!modeRef.current || document.getElementById(id)?.contains(e.target as Node)) return;
       if (modeRef.current === 'hover') close();
-      else if (ref.current) setRect(ref.current.getBoundingClientRect());
+      else if (ref.current) {
+        const nextRect = ref.current.getBoundingClientRect();
+        setTipState((prev) => (prev.mode ? { mode: prev.mode, rect: nextRect } : prev));
+      }
     };
-    const reposition = () => { if (modeRef.current && ref.current) setRect(ref.current.getBoundingClientRect()); };
+    const reposition = () => {
+      if (!modeRef.current || !ref.current) return;
+      const nextRect = ref.current.getBoundingClientRect();
+      setTipState((prev) => (prev.mode ? { mode: prev.mode, rect: nextRect } : prev));
+    };
     // A phone sheet or tray slides in: a tip placed on the way is measured again where it stops.
     const settled = (e: AnimationEvent) => { if ((e.target as Element).matches('.m-sheet, .m-tray')) reposition(); };
     // A hover tip whose trigger leaves the view without a scroll (a panel collapses, a list reflows) goes too.
@@ -267,9 +287,11 @@ export function Tip({
     };
   }, [mode]);
   useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-    if (openTip === token) openTip = null;
-    if (modeRef.current) onOpenChange?.(false);
+    cancelShow();
+    const was = modeRef.current;
+    modeRef.current = null;
+    releaseTip(token);
+    if (was) onOpenChangeRef.current?.(false);
   }, [token]);
 
   // Controls keep their click for the action: rich content opens from a separate ⓘ, as on touch.

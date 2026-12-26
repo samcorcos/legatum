@@ -154,6 +154,8 @@ export class TrainingDriver {
   private applied: TrainingFinish | null = null;
   private wakers: (() => void)[] = [];
   private urgent = false;
+  private sliceTimer: ReturnType<typeof setTimeout> | null = null;
+  private watchdogTimer: ReturnType<typeof setTimeout> | null = null;
   readonly started = performance.now();
 
   constructor(
@@ -169,13 +171,30 @@ export class TrainingDriver {
   get done(): boolean { return this.settled; }
   get result(): TrainingFinish | null { return this.applied; }
 
-  cancel() { this.cancelled = true; this.wake(); }
+  cancel() {
+    if (this.cancelled) return;
+    this.cancelled = true;
+    this.settled = true;
+    this.clearTimers();
+    this.wake();
+  }
 
   /** End Turn: stop yielding to the planner and wait for the result. */
   finish(): Promise<TrainingFinish | null> {
     this.urgent = true;
     if (this.settled || this.cancelled) return Promise.resolve(this.applied);
     return new Promise((resolve) => this.wakers.push(() => resolve(this.applied)));
+  }
+
+  private clearTimers() {
+    if (this.sliceTimer !== null) {
+      clearTimeout(this.sliceTimer);
+      this.sliceTimer = null;
+    }
+    if (this.watchdogTimer !== null) {
+      clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
   }
 
   private wake() {
@@ -189,6 +208,7 @@ export class TrainingDriver {
   private complete(f: TrainingFinish | null) {
     if (this.cancelled || this.settled) return;
     this.settled = true;
+    this.clearTimers();
     this.applied = f;
     if (f) {
       this.onProgress(f.progress);
@@ -210,25 +230,27 @@ export class TrainingDriver {
   /** At the cap plus `TRAINING_WATCHDOG_MS`, settle on Hard's orders whatever the search is doing. */
   private armWatchdog() {
     const check = () => {
+      this.watchdogTimer = null;
       if (this.cancelled || this.settled) return;
       const held = (globalThis as { legatumTrainingHold?: boolean }).legatumTrainingHold;
       const left = this.capMs + TRAINING_WATCHDOG_MS - this.elapsed();
       if (held || left > 0) {
-        setTimeout(check, held ? 100 : Math.max(10, left));
+        this.watchdogTimer = setTimeout(check, held ? 100 : Math.max(10, left));
         return;
       }
       this.fallBack(`gave no answer by the cap + ${TRAINING_WATCHDOG_MS / 1000} s`);
     };
-    setTimeout(check, Math.max(10, this.capMs + TRAINING_WATCHDOG_MS));
+    this.watchdogTimer = setTimeout(check, Math.max(10, this.capMs + TRAINING_WATCHDOG_MS));
   }
 
   /** Short slices on the main thread, yielding so planning stays smooth. */
   private schedule() {
     const slice = () => {
+      this.sliceTimer = null;
       if (this.cancelled || this.settled) return;
       // The screen tour holds the search to photograph the card (`legatumTrainingHold`).
       if ((globalThis as { legatumTrainingHold?: boolean }).legatumTrainingHold) {
-        setTimeout(slice, 100);
+        this.sliceTimer = setTimeout(slice, 100);
         return;
       }
       try {
@@ -247,8 +269,8 @@ export class TrainingDriver {
         this.fallBack('failed', e);
         return;
       }
-      setTimeout(slice, this.urgent ? 4 : 24);
+      this.sliceTimer = setTimeout(slice, this.urgent ? 4 : 24);
     };
-    setTimeout(slice, 50);
+    this.sliceTimer = setTimeout(slice, 50);
   }
 }

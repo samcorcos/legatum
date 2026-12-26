@@ -22,6 +22,7 @@ import { cancelFeedback, useCombatFx } from '../feel';
 import { knownLegalSite, settlementSite } from '../settlement';
 import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
+import { buildCombatPlan } from './combatFx';
 import { Game } from '../wasm-pkg/legatum.js';
 
 // Settings offers 3D only in a build that asks for it (LEGATUM_WEB_MAP=1), in a browser with a GPU.
@@ -1553,4 +1554,492 @@ it('keeps the saved turn intact and never retargets an unfinished press across a
     saved.free();
     original.free();
   }
+});
+
+describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
+  it('cancels a pending 420ms selection nudge on immediate centerOnWorld snap or keyboard pan', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
+    const { city } = selectSpearmanByCity();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1000, 600);
+      if (this.matches('.report')) return new DOMRect(0, 0, 540, 600);
+      return new DOMRect();
+    });
+    act(() => useGame.setState({ selection: null, focus: { hex: city.pos, seq: 1 } }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'nudge-snap' }), createElement('div', { className: 'report' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    frame(performance.now());
+    const start = { ...camera() };
+
+    // Selecting the covered city arms the 420ms selection nudge timer.
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    // An immediate (non-smooth) minimap snap before 420ms must cancel the pending 420ms nudge.
+    const target = { x: start.x + 12, y: start.y };
+    act(() => centerOnWorld(target.x, target.y, false));
+    act(() => vi.advanceTimersByTime(500));
+    frame(performance.now() + 400);
+    expect(camera().x).toBeCloseTo(target.x);
+    expect(camera().y).toBeCloseTo(target.y);
+
+    // Same for keyboard panning starting before 420ms elapses.
+    act(() => useGame.getState().select(null));
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    key(map, 'ArrowRight');
+    frame(performance.now() + 50);
+    const panned = { ...camera() };
+    act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); });
+    act(() => vi.advanceTimersByTime(500));
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(panned);
+  });
+
+  it('keyboard panning cancels a running glide and a new glide cancels held keyboard panning', () => {
+    const start = { ...camera() };
+    act(() => centerOnWorld(start.x + 300, start.y, true));
+    frame(performance.now() + 50);
+    const afterGlideStep = camera().x;
+    expect(afterGlideStep).toBeGreaterThan(start.x);
+
+    // Pressing ArrowLeft immediately cancels the rightward glide and pans left instead.
+    key(map, 'ArrowLeft');
+    frame(performance.now() + 60);
+    const afterKeyLeft = camera().x;
+    expect(afterKeyLeft).toBeLessThan(afterGlideStep);
+
+    // A new centerOnWorld snap cancels the held keyboard pan so later frames stay put.
+    act(() => centerOnWorld(start.x, start.y, false));
+    frame(performance.now() + 80);
+    expect(camera().x).toBeCloseTo(start.x);
+    frame(performance.now() + 120);
+    expect(camera().x).toBeCloseTo(start.x);
+  });
+
+  it('cancels the phone touchKey reveal glide on cleanup instead of leaking its rAF', async () => {
+    capture();
+    const { setTouchInfo, clearTouch } = await import('./mapTouch');
+    const view = useGame.getState().views![0];
+    const target = view.units[0].pos;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 400, 700);
+      if (this.matches('.m-fl')) return new DOMRect(0, 260, 400, 440);
+      return new DOMRect();
+    });
+    act(() => useGame.setState({ selection: null, focus: { hex: target, seq: 1 } }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'touch-cleanup', shell: true }), createElement('div', { className: 'm-fl' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    frame(performance.now());
+    const start = { ...camera() };
+
+    act(() => setTouchInfo({ hex: target, context: true, placement: 'bottom' }));
+    // First rAF measures card/obstacles and launches the touch glide.
+    const t0 = performance.now();
+    frame(t0);
+    frame(t0 + 80);
+    const midway = { ...camera() };
+    expect(midway.y).not.toBeCloseTo(start.y);
+
+    // Clearing touchInfo triggers the touchKey effect cleanup, which must cancel the running glide rAF.
+    act(() => clearTouch());
+    frame(t0 + 300);
+    expect(camera()).toEqual(midway);
+  });
+
+  it('clears dragTarget when a mouse path drag is interrupted by a second pointer or turn/busy change', () => {
+    capture();
+    const view = useGame.getState().views![0];
+    const unit = view.units[0];
+    const dest = neighbors(unit.pos).find((h) => {
+      const i = tileIndex(h, view.width, view.height);
+      return i >= 0 && view.tiles[i].terrain !== 'Ocean' && view.tiles[i].terrain !== 'Mountains';
+    })!;
+    Object.assign(camera(), hexToPixel(unit.pos, HEX_SIZE));
+    frame(performance.now());
+    const toPt = (h: typeof unit.pos) => (window as unknown as { legatumMap: { toScreen(x: typeof unit.pos): { x: number; y: number } } }).legatumMap.toScreen(h);
+    const fromPt = toPt(unit.pos);
+    const destPt = toPt(dest);
+
+    // Start a mouse path drag from the selected unit to `dest`.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: fromPt.x, clientY: fromPt.y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: destPt.x, clientY: destPt.y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true }));
+    });
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+
+    // A second pointer enters pinch (leaving 'path' phase) -> dragTarget must clear immediately.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: destPt.x + 80, clientY: destPt.y, pointerId: 2, pointerType: 'touch', button: 0, bubbles: true }));
+    });
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).toBeNull();
+
+    // Clean up contacts and test busy change clearing an active dragTarget.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 2, bubbles: true }));
+    });
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: fromPt.x, clientY: fromPt.y, pointerId: 3, pointerType: 'mouse', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: destPt.x, clientY: destPt.y, pointerId: 3, pointerType: 'mouse', button: 0, bubbles: true }));
+    });
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+    act(() => useGame.setState({ busy: 'resolving' }));
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).toBeNull();
+  });
+
+  it('invalidates a displaced mouse path drag on arrow-key takeover so releasing issues no stale order', () => {
+    capture();
+    const client = useGame.getState().client as FixtureClient;
+    client.debugState().terrain.fill('Grassland');
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.owner === view.me)!;
+    const dest = neighbors(unit.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+    act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: unit.id }, orders: [[]] }));
+    Object.assign(camera(), hexToPixel(unit.pos, HEX_SIZE));
+    frame(performance.now());
+    const toPt = (h: typeof unit.pos) => (window as unknown as { legatumMap: { toScreen(x: typeof unit.pos): { x: number; y: number } } }).legatumMap.toScreen(h);
+    const fromPt = toPt(unit.pos);
+    const destPt = toPt(dest);
+
+    // Start a mouse path drag from the unit to `dest`.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: fromPt.x, clientY: fromPt.y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: destPt.x, clientY: destPt.y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true }));
+    });
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+
+    // Pressing ArrowRight takes over camera ownership, cancels the path drag, and pans the map.
+    const camBeforeKey = { ...camera() };
+    key(map, 'ArrowRight');
+    frame(performance.now() + 16);
+    const camAfterKey = { ...camera() };
+    expect(camAfterKey.x).toBeGreaterThan(camBeforeKey.x);
+    expect(vi.mocked(draw).mock.lastCall![1].path).toBeNull();
+
+    // Moving and releasing the displaced pointer over the moving map must not issue a move or jump the camera.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: destPt.x + 20, clientY: destPt.y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: destPt.x + 20, clientY: destPt.y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([]);
+    expect(camera()).toEqual(camAfterKey);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); });
+  });
+
+  it('invalidates an active pinch and hold timer on camera snap so stale fingers never overwrite the camera', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
+    const start = { ...camera() };
+
+    // Begin a two-finger pinch gesture.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: 200, clientY: 200, pointerId: 1, pointerType: 'touch', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 200, pointerId: 2, pointerType: 'touch', button: 0, bubbles: true }));
+    });
+    // Snap the camera elsewhere while both fingers remain down.
+    const snapped = { x: start.x + 600, y: start.y + 400 };
+    act(() => centerOnWorld(snapped.x, snapped.y, false));
+    expect(camera()).toMatchObject(snapped);
+
+    // Moving and releasing the displaced pinch fingers must NOT restore the pre-snap camera or zoom.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: 360, clientY: 200, pointerId: 2, pointerType: 'touch', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: 360, clientY: 200, pointerId: 2, pointerType: 'touch', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, pointerId: 1, pointerType: 'touch', button: 0, bubbles: true }));
+    });
+    expect(camera()).toMatchObject({ x: snapped.x, y: snapped.y, zoom: start.zoom });
+
+    // Single-finger touch hold timer must also be cancelled when a snap takes over.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: 250, clientY: 250, pointerId: 3, pointerType: 'touch', button: 0, bubbles: true }));
+    });
+    act(() => centerOnWorld(snapped.x + 50, snapped.y + 50, false));
+    act(() => vi.advanceTimersByTime(700));
+    expect(document.querySelector('[aria-label="Tile actions"]')).toBeNull();
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: 250, clientY: 250, pointerId: 3, pointerType: 'touch', button: 0, bubbles: true }));
+    });
+  });
+
+  it('guards touch and celebration measurement frames against a newer camera snap', async () => {
+    capture();
+    const { setTouchInfo, clearTouch } = await import('./mapTouch');
+    const view = useGame.getState().views![0];
+    const target = view.units[0].pos;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 400, 700);
+      if (this.matches('.m-fl')) return new DOMRect(0, 260, 400, 440);
+      return new DOMRect();
+    });
+    act(() => useGame.setState({ selection: null, focus: { hex: target, seq: 1 } }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'snap-before-touch', shell: true }), createElement('div', { className: 'm-fl' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    frame(performance.now());
+
+    // Arm the touch measurement rAF, then snap the camera BEFORE that measurement frame runs.
+    act(() => setTouchInfo({ hex: target, context: true, placement: 'bottom' }));
+    const snapped = { x: camera().x + 25, y: camera().y - 15 };
+    act(() => centerOnWorld(snapped.x, snapped.y, false));
+    const t0 = performance.now();
+    frame(t0);
+    frame(t0 + 200);
+    frame(t0 + 400);
+    expect(camera()).toMatchObject(snapped);
+    act(() => clearTouch());
+
+    // Same for legendary celebration measurement frame: a snap before measurement cancels the celebration glide.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1440, 900);
+      if (this.matches('.moment-lane')) return new DOMRect(384, 72, 704, 414);
+      return new DOMRect();
+    });
+    await act(async () => {
+      await celebrationFixture('legendary');
+      root.render(createElement(CelebrationProvider, null, createElement('div', { className: 'game' },
+        createElement(MapCanvas, { key: 'snap-before-celebration' }), createElement(MomentLane))));
+    });
+    const snappedCelebration = { x: camera().x + 30, y: camera().y + 30 };
+    act(() => centerOnWorld(snappedCelebration.x, snappedCelebration.y, false));
+    frame(performance.now());
+    frame(performance.now() + 400);
+    expect(camera()).toMatchObject(snappedCelebration);
+  });
+
+  it('ignores auto-repeat keydown after a snap clears held keys until a fresh press', () => {
+    const start = { ...camera() };
+    key(map, 'ArrowRight');
+    frame(performance.now() + 16);
+    expect(camera().x).toBeGreaterThan(start.x);
+
+    // Snap cancels keyboard panning and clears held keys.
+    const snapped = { x: start.x - 200, y: start.y };
+    act(() => centerOnWorld(snapped.x, snapped.y, false));
+    expect(camera()).toMatchObject(snapped);
+
+    // OS auto-repeat from the still-held ArrowRight must NOT reclaim the camera.
+    act(() => {
+      map.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', repeat: true, bubbles: true, cancelable: true }));
+    });
+    frame(performance.now() + 32);
+    frame(performance.now() + 64);
+    expect(camera()).toMatchObject(snapped);
+
+    // A fresh non-repeat press works again.
+    key(map, 'ArrowRight');
+    frame(performance.now() + 96);
+    expect(camera().x).toBeGreaterThan(snapped.x);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); });
+  });
+
+  it('allows selection reveal during a fight with the combat animation still mounted', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); capture();
+    const { client, city } = selectSpearmanByCity();
+    const view = client.view(0);
+    // Construct a combat queue with an off-screen battle so followQueue actively glides the camera.
+    const fightHex = { q: Math.min(view.width - 1, city.pos.q + 15), r: city.pos.r };
+    const attackerHex = { q: Math.max(0, fightHex.q - 1), r: fightHex.r };
+    const unitA = { ...view.units[0], id: 901, owner: 0, pos: fightHex, hp: 100 };
+    const unitB = { ...view.units[0], id: 902, owner: 2, pos: attackerHex, hp: 100 };
+    const beforeView = { ...view, units: [...view.units, unitA, unitB] };
+    const afterView = { ...view, units: [...view.units, unitB] };
+    const fightEvents = [
+      { type: 'Battle', attacker: 902, attacker_owner: 2, defender: { kind: 'Unit', unit: 901, owner: 0, unit_kind: 'Spearman' }, at: fightHex, attacker_at: attackerHex,
+        damage_to_attacker: 0, damage_to_defender: 100, attacker_hp_after: 100, defender_hp_after: 0, ranged: false, meeting: false },
+      { type: 'UnitDestroyed', unit: 901, owner: 0, unit_kind: 'Spearman', at: fightHex },
+    ] as unknown as import('../types').Event[];
+    const plan = buildCombatPlan(fightEvents, beforeView, afterView, { queue: true })!;
+    const beatStart = plan.queue!.beats[0].start;
+    const t0 = performance.now();
+    const anim = { start: t0, duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1000, 600);
+      if (this.matches('.report')) return new DOMRect(0, 0, 540, 600);
+      return new DOMRect();
+    });
+    act(() => useGame.setState({ views: [afterView], selection: null, focus: { hex: city.pos, seq: 1 }, anim }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'fight-reveal' }), createElement('div', { className: 'report' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    // Advance fake clock to the beat start so followQueue launches its fight glide, then step mid-glide.
+    act(() => vi.advanceTimersByTime(beatStart + 10));
+    frame(performance.now());
+    act(() => vi.advanceTimersByTime(100));
+    frame(performance.now());
+    // Confirm the fight glide actually moved the camera toward the fight.
+    expect(camera().x).toBeGreaterThan(hexToPixel(city.pos, HEX_SIZE).x);
+
+    // Move camera back over the covered city (still mid-fight, with anim mounted) and select the covered city.
+    Object.assign(camera(), hexToPixel(city.pos, HEX_SIZE));
+    const start = { ...camera() };
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    expect(useGame.getState().anim).toBe(anim);
+    // Selection immediately releases the fight glide token so the 420ms reveal fires cleanly.
+    act(() => vi.advanceTimersByTime(420));
+    act(() => vi.advanceTimersByTime(150));
+    frame(performance.now());
+    act(() => vi.advanceTimersByTime(300));
+    frame(performance.now());
+    expect(camera().x).toBeLessThan(start.x);
+    const screenX = (hexToPixel(city.pos, HEX_SIZE).x - camera().x) * camera().zoom + 500;
+    expect(screenX - BANNER.left, 'selection reveal cleared the report panel while anim stayed mounted').toBeGreaterThanOrEqual(550);
+
+    // Also test post-landing selection: mount a fresh fight queue, let its glide finish completely (leaving
+    // anim2 mounted), then select the covered city — the landed fight glide must have released its token.
+    const t1 = performance.now();
+    const anim2 = { start: t1, duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    act(() => useGame.setState({ views: [afterView], selection: null, focus: { hex: city.pos, seq: 1 }, anim: anim2 }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'fight-reveal-landed' }), createElement('div', { className: 'report' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    act(() => vi.advanceTimersByTime(beatStart + 10));
+    frame(performance.now()); // Launches queue glide at t = t1 + beatStart + 10.
+    act(() => vi.advanceTimersByTime(100));
+    frame(performance.now()); // Mid-glide.
+    expect(camera().x).toBeGreaterThan(hexToPixel(city.pos, HEX_SIZE).x);
+    act(() => vi.advanceTimersByTime(400));
+    frame(performance.now()); // Fight glide lands (>= 380ms elapsed) while anim2 remains mounted.
+    Object.assign(camera(), hexToPixel(city.pos, HEX_SIZE));
+    const startAfterLand = { ...camera() };
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    expect(useGame.getState().anim).toBe(anim2);
+    act(() => vi.advanceTimersByTime(420));
+    act(() => vi.advanceTimersByTime(150));
+    frame(performance.now());
+    act(() => vi.advanceTimersByTime(300));
+    frame(performance.now());
+    expect(camera().x).toBeLessThan(startAfterLand.x);
+    const screenX2 = (hexToPixel(city.pos, HEX_SIZE).x - camera().x) * camera().zoom + 500;
+    expect(screenX2 - BANNER.left, 'selection reveal cleared the report panel after fight glide landed').toBeGreaterThanOrEqual(550);
+  });
+
+  it('suppresses a late contextmenu after camera takeover without breaking fresh right-clicks', () => {
+    capture();
+    const client = useGame.getState().client as FixtureClient;
+    client.debugState().terrain.fill('Grassland');
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.owner === view.me)!;
+    const legalNeighbors = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+    const dest1 = legalNeighbors[0];
+    const dest2 = legalNeighbors[1];
+    act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: unit.id }, orders: [[]] }));
+    Object.assign(camera(), hexToPixel(unit.pos, HEX_SIZE));
+    frame(performance.now());
+    const toPt = (h: typeof unit.pos) => (window as unknown as { legatumMap: { toScreen(x: typeof unit.pos): { x: number; y: number } } }).legatumMap.toScreen(h);
+
+    // 1. Secondary mouse press -> ArrowRight pan takeover -> pointerup + contextmenu over a legal tile issues no order.
+    const startPt = toPt(unit.pos);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: startPt.x, clientY: startPt.y, pointerId: 1, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    key(map, 'ArrowRight');
+    frame(performance.now() + 16);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); });
+    const dest1Pt = toPt(dest1);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 1, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: dest1Pt.x, clientY: dest1Pt.y, button: 2, bubbles: true, cancelable: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([]);
+
+    // 2. Fresh normal right-click (pointerup before contextmenu) still commits a move order.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 2, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 2, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: dest1Pt.x, clientY: dest1Pt.y, button: 2, bubbles: true, cancelable: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: dest1 }]);
+
+    // 3. Secondary press -> camera snap takeover -> pointerup + Shift+contextmenu adds no waypoint.
+    const ordersBeforeSnap = [...useGame.getState().orders[0]];
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 3, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    act(() => centerOnWorld(camera().x + 12, camera().y, false));
+    const dest2Pt = toPt(dest2);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: dest2Pt.x, clientY: dest2Pt.y, pointerId: 3, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: dest2Pt.x, clientY: dest2Pt.y, button: 2, shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual(ordersBeforeSnap);
+
+    // 4. Fresh right-click where contextmenu arrives BEFORE pointerup (macOS ordering) also works,
+    //    even after an earlier interrupted secondary press whose contextmenu never arrived.
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: dest1Pt.x, clientY: dest1Pt.y, pointerId: 4, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    act(() => centerOnWorld(camera().x - 12, camera().y, false));
+    const freshDest2Pt = toPt(dest2);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: freshDest2Pt.x, clientY: freshDest2Pt.y, pointerId: 5, pointerType: 'mouse', button: 2, bubbles: true }));
+      map.dispatchEvent(new MouseEvent('contextmenu', { clientX: freshDest2Pt.x, clientY: freshDest2Pt.y, button: 2, bubbles: true, cancelable: true }));
+      map.dispatchEvent(new PointerEvent('pointerup', { clientX: freshDest2Pt.x, clientY: freshDest2Pt.y, pointerId: 5, pointerType: 'mouse', button: 2, bubbles: true }));
+    });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: dest2 }]);
+  });
+
+  it('ignores stale touch pointerup and pointercancel so a newer long press, touch preview, and drag target survive', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
+    const client = useGame.getState().client as FixtureClient;
+    client.debugState().terrain.fill('Grassland');
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.owner === view.me)!;
+    const tileA = emptyBeside(unit);
+    const tileB = emptyBeside(unit, 2);
+    act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: unit.id }, orders: [[]] }));
+    Object.assign(camera(), hexToPixel(unit.pos, HEX_SIZE));
+    frame(performance.now());
+    const toPt = (h: typeof unit.pos) => (window as unknown as { legatumMap: { toScreen(x: typeof unit.pos): { x: number; y: number } } }).legatumMap.toScreen(h);
+
+    // 1. Stale touch A pointerup after snap must NOT cancel newer touch B's hold timer.
+    touch('pointerdown', tileA, 1);
+    act(() => centerOnWorld(camera().x + 8, camera().y, false));
+    touch('pointerdown', tileB, 2);
+    act(() => vi.advanceTimersByTime(200));
+    touch('pointerup', tileA, 1);
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[aria-label="Tile actions"]')).not.toBeNull();
+    touch('pointerup', tileB, 2);
+    act(() => (document.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
+    expect(document.querySelector('[aria-label="Tile actions"]')).toBeNull();
+
+    // 2. Stale touch A pointercancel after snap must NOT cancel newer touch B's hold timer or clear active touch preview.
+    touch('pointerdown', tileA, 3);
+    act(() => centerOnWorld(camera().x - 8, camera().y, false));
+    // Open a touch preview on tileA, then hold touch B on tileB while stale touch A cancels.
+    touch('pointerdown', tileA, 9);
+    touch('pointerup', tileA, 9);
+    expect(document.querySelector('.confirm-order')).not.toBeNull();
+    touch('pointerdown', tileB, 4);
+    act(() => vi.advanceTimersByTime(200));
+    touch('pointercancel', tileA, 3);
+    expect(document.querySelector('.confirm-order')).not.toBeNull();
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[aria-label="Tile actions"]')).not.toBeNull();
+    touch('pointerup', tileB, 4);
+    act(() => (document.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
+
+    // 3. Stale touch A pointercancel after snap must NOT clear an active mouse path dragTarget.
+    touch('pointerdown', tileA, 5);
+    act(() => centerOnWorld(camera().x + 4, camera().y, false));
+    const fromPt = toPt(unit.pos);
+    const destPt = toPt(tileA);
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointerdown', { clientX: fromPt.x, clientY: fromPt.y, pointerId: 6, pointerType: 'mouse', button: 0, bubbles: true }));
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: destPt.x, clientY: destPt.y, pointerId: 6, pointerType: 'mouse', button: 0, bubbles: true }));
+    });
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+    touch('pointercancel', tileA, 5);
+    frame(performance.now());
+    expect(vi.mocked(draw).mock.lastCall![1].path).not.toBeNull();
+    act(() => {
+      map.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 6, pointerType: 'mouse', bubbles: true }));
+    });
+  });
 });

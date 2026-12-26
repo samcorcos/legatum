@@ -55,10 +55,18 @@ describe('camera gestures', () => {
   });
   it('cancellation and lost capture never produce a tap, path order, or later long-press', () => {
     for (const kind of ['mouse', 'touch']) {
-      const result = gesture(down(1, 400, 300, kind, true), move(1, 460), { type: 'cancel', id: 1 }, up(1, 460), { type: 'hold' });
-      expect(result.intent).toBeUndefined();
-      expect(result.state.contacts).toHaveLength(0);
+      const cancelled = gesture(down(1, 400, 300, kind, true), move(1, 460), { type: 'cancel', id: 1 });
+      expect(cancelled.intent).toBeUndefined();
+      expect(cancelled.state).toEqual(emptyGesture());
+      const after = gestureStep(gestureStep(cancelled.state, up(1, 460), cancelled.camera, size).state, { type: 'hold' }, cancelled.camera, size);
+      expect(after.intent).toBeUndefined();
+      expect(after.state).toEqual(emptyGesture());
     }
+    const partialCancel = gesture(down(), down(2, 600), { type: 'cancel', id: 1 });
+    expect(partialCancel.state.phase).toBe('held');
+    expect(partialCancel.state.contacts).toHaveLength(1);
+    const fullCancel = gestureStep(partialCancel.state, { type: 'cancel', id: 2 }, partialCancel.camera, size);
+    expect(fullCancel.state).toEqual(emptyGesture());
     expect(gesture(down(), down(2, 600), { type: 'cancel', id: 1 }, up(2, 600)).intent).toBeUndefined();
   });
   it('long-press opens context only for an unmoved finger and consumes the release', () => {

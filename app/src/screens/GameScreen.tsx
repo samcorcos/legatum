@@ -260,18 +260,19 @@ export function GameScreen({ phone }: { phone: boolean }) {
   }, [mobile]);
 
   useEffect(() => {
-    window.addEventListener('keydown', handleGameKey);
-    // Capture phase: Return and Escape close what covers the map before any panel sees them.
+    // Capture phase first: Return and Escape close what covers the map before any panel or bubble listener sees them.
     window.addEventListener('keydown', handleOverlayKey, true);
     // Capture phase, after the overlay handler: aircraft keys beat map panning and the ground-unit keys (gameKeyHandler.ts).
     window.addEventListener('keydown', handleAircraftKey, true);
+    // Bubble phase: gameplay shortcuts, observer controls, and fallback Escape dismissal (same canonical overlay order).
+    window.addEventListener('keydown', handleGameKey);
     window.addEventListener('pointerdown', notePointerDown, true);
     // Capture phase: runs before the control's own click handler (see gameplayKeys.ts).
     window.addEventListener('click', returnFocusAfterPointer, true);
     return () => {
-      window.removeEventListener('keydown', handleGameKey);
       window.removeEventListener('keydown', handleOverlayKey, true);
       window.removeEventListener('keydown', handleAircraftKey, true);
+      window.removeEventListener('keydown', handleGameKey);
       window.removeEventListener('pointerdown', notePointerDown, true);
       window.removeEventListener('click', returnFocusAfterPointer, true);
     };

@@ -51,34 +51,13 @@ pub struct TechUnlock {
 pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem) -> Breakdown {
     let base = data::item_cost(item);
     let faction = state.player(player).faction;
-    let modified = match item {
-        ProductionItem::Unit { unit } => {
-            state
-                .setup
-                .rule_experiments
-                .unit_stats_for(faction, unit)
-                .cost
-        }
-        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
-            state
-                .setup
-                .rule_experiments
-                .building_stats_for(faction, building)
-                .cost
-        }
-        ProductionItem::Project { .. } => 0,
-        ProductionItem::Improvement { improvement, .. } => {
-            crate::improvements::base_cost(improvement)
-        }
-    };
-    let mut result = Breakdown::default();
-    result.add("Listed cost", base);
-    result.add("Faction", modified - base);
-    let experimental = state
+    let own = state
         .setup
         .rule_experiments
         .base_production_cost(faction, item);
-    result.add("Balance override", experimental - modified);
+    let mut result = Breakdown::default();
+    result.add("Listed cost", base);
+    result.add(economy::own_cost_label(own - base), own - base);
     if item
         == (ProductionItem::Unit {
             unit: UnitKind::Settler,

@@ -129,9 +129,10 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
  * opens in place, ending a treaty follows, and Declare War comes last, below a rule.
  */
 function LeaderActions({ actions, view, forecastView, orders, team }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId }) {
-  const [giving, setGiving] = useState(false);
+  // Tag gift drawer openness by team + turn so changing team or turn closes it without a stale-frame flash.
+  const [giftOpenFor, setGiftOpenFor] = useState<{ team: TeamId; turn: number } | null>(null);
+  const giving = giftOpenFor !== null && giftOpenFor.team === team && giftOpenFor.turn === view.turn;
   const rows = useTradeRows(view, orders);
-  useEffect(() => { setGiving(false); }, [team, view.turn]);
   const one = (a: DiplomaticAction) => <Action key={JSON.stringify(a.order)} action={a} view={forecastView} orders={orders} />;
   // Make a deal opens on the first agreement they would take, else the first that can be offered.
   const kind = TRADE_TREATIES.find((k) => rows.get(k)?.find((r) => r.team === team)?.status === 'willing') ?? firstDealKind(view, team);
@@ -157,7 +158,7 @@ function LeaderActions({ actions, view, forecastView, orders, team }: { actions:
     <div className="leader-actions">
       <button type="button" className="btn primary leader-deal" data-testid="make-deal" disabled={!kind || view.finished} onClick={() => openDeal(kind, null)}>Make a deal</button>
       {!kind && !view.finished && <p className="muted" data-testid="make-deal-why">No agreement can be offered to {withThe(name)} right now.</p>}
-      {gift && <button type="button" className="btn" aria-expanded={giving} data-testid="give-gold-open" onClick={() => setGiving((g) => !g)}>Give Gold</button>}
+      {gift && <button type="button" className="btn" aria-expanded={giving} data-testid="give-gold-open" onClick={() => setGiftOpenFor(giving ? null : { team, turn: view.turn })}>Give Gold</button>}
       {gift && giving && <RivalGift view={view} team={team} orders={orders} />}
       {endings.map(one)}
       {hostile.length > 0 && <div className="diplomacy-hostile">{hostile.map(one)}</div>}
@@ -450,6 +451,8 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
   </article>;
 }
 
+export type DiplomacyTab = 'inbox' | 'trade' | 'relations';
+
 export function DiplomacyPanel() {
   const view = useGame((s) => s.views?.[s.seat]);
   const open = useGame((s) => s.diplomacyOpen);
@@ -467,9 +470,17 @@ export function DiplomacyPanel() {
   const relationRef = useRef<HTMLHeadingElement>(null);
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
-  const [tab, setTab] = useState<'inbox' | 'trade' | 'relations'>('inbox');
+  // Derive inbox reset synchronously when opening for a specific empire so QuickTradeView never flashes/fetches on a stale 'trade' tab.
+  const [tabState, setTabState] = useState<{ tab: DiplomacyTab; open: boolean; selected: TeamId | null }>({
+    tab: 'inbox', open, selected,
+  });
+  let tab: DiplomacyTab = tabState.tab;
+  if (tabState.open !== open || tabState.selected !== selected) {
+    tab = open && selected !== null ? 'inbox' : tabState.tab;
+    setTabState({ tab, open, selected });
+  }
+  const setTab = (next: DiplomacyTab) => setTabState({ tab: next, open, selected });
   const visible = open && !!view;
-  useEffect(() => { if (open && selected !== null) setTab('inbox'); }, [open, selected]);
   useEffect(() => {
     if (!visible) return;
     window.addEventListener('keydown', answerKey, true);

@@ -160,7 +160,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
   }
   const tier = /^Requires (.+)$/.exec(u.reason)?.[1];
   const short = tier ? `Build ${tier} here first` : u.reason;
-  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : short}.` };
+  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : short.replace(/\.$/, '')}.` };
 }
 
 /**

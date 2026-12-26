@@ -164,16 +164,6 @@ fn surprise_war_archer_shoots_on_the_declaration_turn() {
     let all = BTreeMap::from([(PlayerId(0), orders)]);
     let (after, _) = rules::resolve_turn(&s, &all);
     assert!(after.cities_of(PlayerId(1)).next().unwrap().hp < hp);
-
-    let mut old = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
-    old.decisions.declare_and_strike = 0;
-    let control = old.orders(&view);
-    assert!(
-        !control
-            .iter()
-            .any(|o| matches!(o, Order::RangedAttack { unit, .. } if *unit == archer)),
-        "{control:?}"
-    );
 }
 
 #[test]

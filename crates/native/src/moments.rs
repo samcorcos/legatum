@@ -770,11 +770,12 @@ pub fn moments(
                         the(&name)
                     )
                 });
-                if *production > 0 {
-                    m.lines.push(format!(
-                        "You got {gold} Gold back, half the {production} Production {place} had put into it."
-                    ));
-                }
+                m.lines.extend(legatum_client::report::wonder_lost_refund(
+                    *production,
+                    *gold,
+                    &place,
+                    Some(faction),
+                ));
                 let idle = after
                     .cities
                     .iter()
@@ -1734,7 +1735,7 @@ mod tests {
         );
         assert_eq!(
             m.lines[1],
-            format!("You got 60 Gold back, half the 120 Production {name} had put into it.")
+            format!("You got 60 Gold back, half the 120 Food {name} had put into it.")
         );
         let mongols = with_people(&view, rival, Faction::Mongols);
         let theirs = moments(&mongols, &mongols, &[lost(true)]);

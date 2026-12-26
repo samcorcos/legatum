@@ -2198,6 +2198,15 @@ impl BuyQuote {
     }
 }
 
+/// How a cost breakdown names what a people pays above or below the listed cost.
+pub(crate) fn own_cost_label(difference: i32) -> &'static str {
+    if difference > 0 {
+        "Your people pay more"
+    } else {
+        "Your people pay less"
+    }
+}
+
 pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option<BuyQuote> {
     if matches!(item, ProductionItem::Project { .. }) || is_unbuyable(item) {
         return None;
@@ -2218,54 +2227,22 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     } else {
         0
     };
-    let (base, adjusted) = match item {
-        ProductionItem::Building {
+    let experiments = state.setup.rule_experiments;
+    let (base, own) = if item
+        == (ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
-        } => {
-            let cost = data::upgrade_walls_cost(city.walls_upgrades);
-            (cost, cost)
-        }
-        ProductionItem::Unit { unit } => (
-            data::unit_stats(unit).cost,
-            state
-                .setup
-                .rule_experiments
-                .unit_stats_for(player.faction, unit)
-                .cost,
-        ),
-        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => (
-            data::building_stats(building).cost,
-            state
-                .setup
-                .rule_experiments
-                .building_stats_for(player.faction, building)
-                .cost,
-        ),
-        ProductionItem::Improvement { improvement, .. } => {
-            let cost = crate::improvements::base_cost(improvement);
-            (cost, cost)
-        }
-        ProductionItem::Project { .. } => return None,
+        }) {
+        let cost = data::upgrade_walls_cost(city.walls_upgrades);
+        (cost, cost)
+    } else {
+        (
+            data::item_cost(item),
+            experiments.base_production_cost(player.faction, item),
+        )
     };
     let mut production = Breakdown::default();
     production.add("Listed cost", base);
-    production.add("Faction adjustment", adjusted - base);
-    production.add(
-        "Balance override",
-        if item
-            == (ProductionItem::Building {
-                building: BuildingKind::UpgradeWalls,
-            })
-        {
-            0
-        } else {
-            state
-                .setup
-                .rule_experiments
-                .base_production_cost(player.faction, item)
-                - adjusted
-        },
-    );
+    production.add(own_cost_label(own - base), own - base);
     production.add(
         "Additional cities and Settlers",
         if settler {
