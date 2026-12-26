@@ -1222,34 +1222,69 @@ describe('turn-scoped advisor state & new-game resets', () => {
     expect(scope).toEqual({ kind: 'active', turn: 5, items: ['c'] });
   });
 
-  it('resets discoveryTurn, turnSkipped, and turnPractised on turn regression or client switch', async () => {
-    const { view } = await opening();
-    const clientA = { id: 'a' };
-    const clientB = { id: 'b' };
-    useAdvisor.setState({ seen: [], discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE, turnPractised: EMPTY_TURN_SCOPE, gameSession: null, lastObservedTurn: null });
-    useAdvisor.getState().observeGame({ ...view, turn: 6 }, clientA);
-    useAdvisor.getState().markSeen('cities', 6);
-    useAdvisor.getState().skip('city:1', 6);
-    useAdvisor.getState().practise(['move'], 6);
-    expect(useAdvisor.getState().discoveryTurn).toBe(6);
-    expect(itemsForTurn(useAdvisor.getState().turnSkipped, 6)).toEqual(['city:1']);
-    expect(itemsForTurn(useAdvisor.getState().turnPractised, 6)).toEqual(['move']);
+  it('preserves occupation lock start when resuming the same game and clears per-game history when switching games on the same turn', async () => {
+    const { view, unit, city } = await opening();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+    try {
+      const rival = view.players.find((p) => p.team !== view.team)!;
+      view.diplomacy.relations = [{ ...view.diplomacy.relations[0], a: view.team, b: rival.team, state: 'War' as const, declarers: [view.team] }];
+      unit.pos = city.pos;
+      unit.occupation_lock = rival.id;
+      const lockKey = `${unit.id}:${rival.id}`;
 
-    // Advancing within the same game keeps discoveryTurn intact.
-    useAdvisor.getState().observeGame({ ...view, turn: 7 }, clientA);
-    expect(useAdvisor.getState().discoveryTurn).toBe(6);
+      useAdvisor.setState({ seen: [], tips: {}, locks: {}, discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE, turnPractised: EMPTY_TURN_SCOPE, gameKey: null, lastObservedTurn: null });
+      useAdvisor.getState().observeGame({ ...view, turn: 10 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      expect(readAdvisorPreferences().gameKey).toBe('campaign:c1');
 
-    // Regressing to an earlier turn (new game on same client / reload) resets discoveryTurn and turn scopes.
-    useAdvisor.getState().observeGame({ ...view, turn: 1 }, clientA);
-    expect(useAdvisor.getState().discoveryTurn).toBe(-1);
-    expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
-    expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+      // Resuming the same campaign on turn 19 (even after reload / fresh in-memory state) preserves turn 10 start.
+      useAdvisor.setState({ ...readAdvisorPreferences(), lastObservedTurn: null });
+      useAdvisor.getState().observeGame({ ...view, turn: 19 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      const { strategyTip } = await import('./advisorTips');
+      expect(strategyTip({ ...view, turn: 19 }, {}, false, null, [], null, useAdvisor.getState().locks)?.id).not.toBe(`tip:garrison:${rival.id}`);
 
-    // Switching client even on the same turn (turn 1 -> turn 1) also resets discoveryTurn.
-    useAdvisor.getState().markSeen('mapYields', 1);
-    expect(useAdvisor.getState().discoveryTurn).toBe(1);
-    useAdvisor.getState().observeGame({ ...view, turn: 1 }, clientB);
-    expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      // Reaching turn 20 triggers "Free your army" at the documented 10-turn mark.
+      useAdvisor.getState().observeGame({ ...view, turn: 20 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      expect(strategyTip({ ...view, turn: 20 }, {}, false, null, [], null, useAdvisor.getState().locks)).toMatchObject({
+        id: `tip:garrison:${rival.id}`,
+        title: 'Free your army',
+      });
+
+      // Record tips, discoveryTurn, skips, and practice in campaign:c1 on turn 20.
+      useAdvisor.getState().noteTip('gold', 20);
+      useAdvisor.getState().markSeen('cities', 20);
+      useAdvisor.getState().skip('city:1', 20);
+      useAdvisor.getState().practise(['move'], 20);
+      expect(useAdvisor.getState().tips).toEqual({ gold: 20, '#gold': 1 });
+      expect(useAdvisor.getState().discoveryTurn).toBe(20);
+      expect(itemsForTurn(useAdvisor.getState().turnSkipped, 20)).toEqual(['city:1']);
+      expect(itemsForTurn(useAdvisor.getState().turnPractised, 20)).toEqual(['move']);
+
+      // Switching to a different game on the SAME turn (turn 20 -> turn 20) clears tips, locks, discoveryTurn, and turn scopes.
+      useAdvisor.getState().observeGame({ ...view, turn: 20 }, 'campaign:c2');
+      expect(useAdvisor.getState().gameKey).toBe('campaign:c2');
+      expect(useAdvisor.getState().tips).toEqual({});
+      expect(readAdvisorPreferences().tips).toEqual({});
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 20 });
+      expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+      expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+
+      // Turn regression within the same game also resets discoveryTurn and turn scopes.
+      useAdvisor.getState().markSeen('mapYields', 20);
+      useAdvisor.getState().skip('city:1', 20);
+      useAdvisor.getState().practise(['skip'], 20);
+      useAdvisor.getState().observeGame({ ...view, turn: 1 }, 'campaign:c2');
+      expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+      expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+    } finally {
+      useAdvisor.setState({ locks: {}, tips: {}, gameKey: null, lastObservedTurn: null });
+      vi.unstubAllGlobals();
+    }
   });
 });
 

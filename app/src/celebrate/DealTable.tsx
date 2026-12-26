@@ -3,7 +3,7 @@
 // they would accept. "What would it take?" fills in their lowest price. Opened from the leader
 // screen (Make a deal), Quick deals (a price) and Offer Peace.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS } from '../deals';
+import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS } from '../deals';
 import { kindReasons, useDealDraft, type AddableResource, type DealDraft, type DealVerdict, type SideResource } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
@@ -109,7 +109,7 @@ function Side({ title, gold, gpt, resources, addableResources, goldSync, onGold,
           label={`${title}: ${r.resource}`}
           unit={`${r.resource}, ${RESOURCE_DEAL_TURNS} turns`}
           value={r.amount}
-          max={r.max}
+          max={Math.min(r.max, MAX_DEAL_RESOURCE)}
           step={1}
           resource={r.resource}
           onChange={(n) => onResource(r.resource, n)}
@@ -161,6 +161,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
     });
   }, []);
   const termErrors = Object.values(invalidTerms);
+  const hasInvalidTerms = termErrors.length > 0;
   const nonGoldTermError = Object.entries(invalidTerms).find(([k]) => k !== 'gold')?.[1] ?? null;
   const effectiveBlocked = blocked ?? termErrors[0] ?? null;
   const canAsk = canAskDealPrice(d, nonGoldTermError);
@@ -231,14 +232,14 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
         </div>
 
         <footer className="pt-deal-foot dt-foot">
-        {d.forecasts.map((f, i) => (f.error
+        {!hasInvalidTerms && d.forecasts.map((f, i) => (f.error
           ? <p key={i} className="order-error dt-forecast" role="alert" data-testid="deal-forecast"><Amounts text={f.error} /></p>
           : <p key={i} className={`dt-forecast ${f.tone}`} data-testid="deal-forecast"><Amounts text={f.text} /></p>))}
         {termErrors.map((err, i) => (
           <p key={`term-err-${i}`} className="order-error dt-forecast" role="alert" data-testid="deal-term-error">{err}</p>
         ))}
 
-        <Verdict verdict={d.verdict} retry={d.retry} />
+        <Verdict verdict={hasInvalidTerms ? null : d.verdict} retry={d.retry} />
           {engineBlocked && <p className="pt-blocked">{engineBlocked}</p>}
           {d.replaces && <p className="dt-note" data-testid="deal-replaces">{d.replaces}</p>}
           <div className="pt-actions">

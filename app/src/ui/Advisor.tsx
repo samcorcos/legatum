@@ -14,7 +14,8 @@ import { useForecastAim } from '../map/forecastAim';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { perkName } from '../promotion';
-import { useGame } from '../store';
+import { currentCampaign, useGame } from '../store';
+import type { GameClient } from '../client';
 import type { Hex, PlayerView, VeteranPerk } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { FactionMark } from './bits';
@@ -636,8 +637,19 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
 /** A drag counts once it is over. */
 const tableViewOf = ({ stance, held }: { stance: Stance | null; held?: Stance }) => (stance ? (isNormal(held ?? stance) ? 'normal' : 'moved') : undefined);
 
+/** Stable identity for the active game: online `gameId` for remote games, else the local campaign id. */
+export function advisorGameKey(
+  client: (Pick<GameClient, 'kind'> & { gameId?: string | null }) | null,
+  campaignId = currentCampaign(),
+): string | null {
+  if (client?.kind === 'remote') {
+    return typeof client.gameId === 'string' && client.gameId.length > 0 ? `online:${client.gameId}` : null;
+  }
+  return campaignId ? `campaign:${campaignId}` : null;
+}
+
 /** Count the routine steps this player does themselves, so the advisor stops pointing at them once they are known. */
-function usePractice() {
+function usePractice(gameKey: string | null) {
   const view = useGame((s) => s.views?.[s.seat]);
   const orders = useGame((s) => s.orders[s.seat]);
   const errors = useGame((s) => s.errors[s.seat]);
@@ -676,12 +688,15 @@ function usePractice() {
       if (!useAdvisor.getState().seen.includes(id)) markSeen(id, view.turn);
     }
   }, [orders, errors, view, practise, markSeen]);
-  const lastTurn = useRef<number | undefined>(undefined);
+  const lastTurn = useRef<{ gameKey: string | null; turn: number } | undefined>(undefined);
   useEffect(() => {
     if (turn === undefined) return;
-    if (ready || (lastTurn.current !== undefined && turn > lastTurn.current)) practise(['endTurn'], ready ? turn : lastTurn.current!);
-    lastTurn.current = turn;
-  }, [turn, ready, practise]);
+    if (ready) practise(['endTurn'], turn);
+    else if (lastTurn.current && lastTurn.current.gameKey === gameKey && turn > lastTurn.current.turn) {
+      practise(['endTurn'], lastTurn.current.turn);
+    }
+    lastTurn.current = { gameKey, turn };
+  }, [turn, ready, gameKey, practise]);
   const researchWasOpen = useRef(false);
   useEffect(() => {
     if (researchWasOpen.current && !techOpen && turn !== undefined && orders?.some((o) => o.type === 'SetResearch' || o.type === 'SetResearchQueue' || o.type === 'SetResearchGoal') && view && researchChosen(orders, view.research)) practise(['closeResearch'], turn);
@@ -733,11 +748,13 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
   const fightsLoading = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
   const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
-  usePractice();
+  // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
+  const gameKey = advisorGameKey(client);
+  useEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, observeGame]);
+  usePractice(gameKey);
   const overlays = useOverlays();
   const tableView = useStance(tableViewOf);
   const stripAim = useForecastAim((s) => s.aim);
-  useEffect(() => { if (view) observeGame(view, client); }, [view, client, observeGame]);
   // Touch and phone skip the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if ((touch || shell) && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');

@@ -9,8 +9,9 @@ import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, derivePlacementMode, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
-import { EMPTY_TURN_SCOPE, readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { setMapProjector } from '../map/screenPos';
@@ -37,7 +38,7 @@ beforeEach(async () => {
   act(() => {
     useGame.setState(useGame.getInitialState(), true);
     useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false] });
-    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE });
+    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: null, lastObservedTurn: null });
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -1136,26 +1137,147 @@ it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in p
   }
 });
 
-it('resets discoveryTurn and turn-scoped skips when a new game starts', async () => {
+it('preserves occupation lock start across Continue (fresh client, same campaign) and clears per-game history when switching games on the same turn', async () => {
+  expect(advisorGameKey({ kind: 'wasm' }, 'camp-1')).toBe('campaign:camp-1');
+  expect(advisorGameKey({ kind: 'remote', gameId: 'online-1' }, 'camp-1')).toBe('online:online-1');
+  expect(advisorGameKey({ kind: 'remote', gameId: null }, 'camp-1')).toBeNull();
+
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const lockedView = (turn: number): PlayerView => ({
+    ...view,
+    turn,
+    diplomacy: {
+      ...view.diplomacy,
+      relations: [{ ...view.diplomacy.relations[0], a: view.team, b: rival.team, state: 'War' as const, declarers: [view.team] }],
+    },
+    units: view.units.map((u) => (u.id === unit.id ? { ...u, pos: city.pos, occupation_lock: rival.id } : u)),
+  });
+  const lockKey = `${unit.id}:${rival.id}`;
+
   act(() => {
-    useAdvisor.setState({ enabled: true, seen: ['welcome'], turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
-    useGame.setState({ views: [{ ...view, turn: 5 }] });
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'garrisonLock'], locks: {}, tips: {}, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1, gameKey: null, lastObservedTurn: null });
+    useGame.setState({ views: [lockedView(10)] });
   });
   render(<div className="game"><Advisor /></div>);
-  act(() => {
-    useAdvisor.getState().markSeen('cities', 5);
-    useAdvisor.getState().skip('tip:gold', 5);
-  });
-  expect(useAdvisor.getState().discoveryTurn).toBe(5);
-  expect(useAdvisor.getState().turnSkipped).toEqual({ kind: 'active', turn: 5, items: ['tip:gold'] });
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
 
-  // Starting a new game with a new client resets discoveryTurn even if the turn matches or starts at turn 1.
-  const nextClient = new FixtureClient();
-  await nextClient.newGame(await nextClient.standardSetup('4546', 'Athens', 'India', 'Ada', 'Bo'));
-  const nextView = nextClient.view(0);
+  // Continue creates a fresh client for the same local campaign on turn 19: lock start must remain 10, not reset to 19.
+  const resumedClient = new FixtureClient();
+  await resumedClient.newGame(await resumedClient.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
   act(() => {
-    useGame.setState({ client: nextClient, views: [nextView], orders: [[]], errors: [[]], ready: [false] });
+    useGame.setState({ client: resumedClient, views: [lockedView(19)], orders: [[]], errors: [[]], ready: [false] });
   });
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe(`tip:garrison:${rival.id}`);
+
+  // Turn 20 hits the 10-turn threshold for "Free your army".
+  act(() => {
+    useGame.setState({ views: [lockedView(20)] });
+  });
+  expect(screen.getByTestId('advisor').dataset.advisorId).toBe(`tip:garrison:${rival.id}`);
+  expect(screen.getByTestId('advisor').textContent).toContain('Free your army');
+
+  // Switching to a different online game on the SAME turn (turn 20 -> turn 20) clears tips, discoveryTurn, and turn skips.
+  const onlineA = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'game-a' });
+  const onlineB = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'game-b' });
+  act(() => {
+    useGame.setState({ client: onlineA, views: [{ ...view, turn: 20 }], net: { ...useGame.getState().net, conn: 'open' } as never });
+  });
+  act(() => {
+    useAdvisor.getState().noteTip('gold', 20);
+    useAdvisor.getState().markSeen('cities', 20);
+    useAdvisor.getState().skip('tip:gold', 20);
+  });
+  expect(useAdvisor.getState().tips).toEqual({ gold: 20, '#gold': 1 });
+  expect(useAdvisor.getState().discoveryTurn).toBe(20);
+
+  act(() => {
+    useGame.setState({ client: onlineB, views: [{ ...view, turn: 20 }] });
+  });
+  expect(useAdvisor.getState().gameKey).toBe('online:game-b');
+  expect(useAdvisor.getState().tips).toEqual({});
   expect(useAdvisor.getState().discoveryTurn).toBe(-1);
   expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+});
+
+it('establishes the new game scope before recording restored orders so same-turn edits do not double-count practice or show a second discovery lesson', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const mover = view.units.find((u) => u.owner === view.me && u.kind !== 'Settler')!;
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout');
+  const [stepA, stepB] = neighbors(mover.pos);
+  const onlineA = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'restore-a' });
+  const onlineB = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'restore-b' });
+  const turnView: PlayerView = {
+    ...view,
+    turn: 12,
+    cities: view.cities.map((c) => (c.id === city.id ? { ...c, producing: { kind: 'Unit', unit: 'Spearman' } } : c)),
+    research: { ...view.research, current: view.research.available[0]?.tech ?? view.research.current },
+  };
+
+  act(() => {
+    useAdvisor.setState({
+      enabled: true,
+      seen: ['welcome', 'report', 'howToWin', 'diplomacy', 'deals', 'quickTrade'],
+      practice: {},
+      turnPractised: EMPTY_TURN_SCOPE,
+      turnSkipped: EMPTY_TURN_SCOPE,
+      tips: {},
+      locks: {},
+      discoveryTurn: -1,
+      gameKey: null,
+      lastObservedTurn: null,
+    });
+    useGame.setState({
+      client: onlineA,
+      views: [turnView],
+      orders: [[]],
+      errors: [[]],
+      ready: [false],
+      selection: null,
+      net: { ...useGame.getState().net, conn: 'open' } as never,
+    });
+  });
+
+  render(<div className="game"><Advisor /></div>);
+  expect(useAdvisor.getState().gameKey).toBe('online:restore-a');
+
+  // Switch to game B on the same turn with restored orders containing a routine move and a newly discovered action.
+  const restoredOrders = [
+    { type: 'MoveUnit' as const, unit: mover.id, to: stepA! },
+    { type: 'SetCityAutomation' as const, city: city.id, focus: 'Economy' as const },
+  ];
+  act(() => {
+    useGame.setState({
+      client: onlineB,
+      views: [{ ...turnView }],
+      orders: [restoredOrders],
+      errors: [[]],
+      // Opening the city would trigger the mapYields discovery lesson on turn 12 if discoveryTurn were wiped.
+      selection: { kind: 'city', id: city.id },
+    });
+  });
+
+  expect(useAdvisor.getState().gameKey).toBe('online:restore-b');
+  expect(useAdvisor.getState().practice.move).toBe(1);
+  expect(useAdvisor.getState().seen).toContain('cityAutomation');
+  expect(useAdvisor.getState().discoveryTurn).toBe(12);
+  expect(itemsForTurn(useAdvisor.getState().turnPractised, 12)).toContain('move');
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('mapYields');
+  if (scout) expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('autoExplore');
+
+  // Editing orders on the same turn must not count the move a second time or allow a second discovery lesson.
+  act(() => {
+    useGame.setState({
+      orders: [[
+        { type: 'MoveUnit' as const, unit: mover.id, to: stepB! },
+        { type: 'SetCityAutomation' as const, city: city.id, focus: 'Economy' as const },
+      ]],
+    });
+  });
+  expect(useAdvisor.getState().practice.move).toBe(1);
+  expect(useAdvisor.getState().discoveryTurn).toBe(12);
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('mapYields');
+  if (scout) expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('autoExplore');
 });
