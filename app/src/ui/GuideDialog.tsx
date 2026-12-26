@@ -2,27 +2,24 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { Wordmark } from '../brand/ornaments';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
 import { isGuideShortcut, useGuide } from './guideState';
-import { closeTips } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
+import { isDialogTabStopVisible, useModalDialog } from './useModalDialog';
 import './Guide.css';
 import guideArt from '../assets/art/title-keyart-c-road-at-dawn-1600.jpg';
 
 export function GuideDialog() {
   const { open, section, show, close } = useGuide();
-  const dialog = useRef<HTMLDialogElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const touch = useCoarsePointer();
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    if (open && !el.open) {
-      closeTips();
-      el.showModal();
-      closeButton.current?.focus();
-    } else if (!open && el.open) el.close();
-  }, [open]);
+  const { dialogProps } = useModalDialog({
+    open, onClose: close, initialFocus: closeButton,
+    trapKeys: {
+      tabFilter: (el) => isDialogTabStopVisible(el) && el.getClientRects().length > 0,
+      onKeyDown: (e) => { if (isGuideShortcut(e.nativeEvent)) { e.preventDefault(); close(); return true; } },
+    },
+  });
 
   useEffect(() => {
     page.current?.scrollTo(0, 0);
@@ -41,31 +38,12 @@ export function GuideDialog() {
   const chapter = GUIDE_SECTIONS.find((s) => s.id === section)!;
   return (
     <dialog
-      ref={dialog}
+      {...dialogProps}
       className="guide"
       style={{ '--guide-art': `url("${guideArt}")` } as CSSProperties}
       aria-labelledby="guide-title"
       data-testid="guide"
       data-dismissible="guide"
-      onCancel={(e) => { e.preventDefault(); close(); }}
-      onClose={close}
-      onKeyDown={(e) => {
-        // Native dialog makes the background inert; keep window-level game shortcuts inert too.
-        // Keep native scrolling and button activation; loop Tab within the guide.
-        e.stopPropagation();
-        if (e.key === 'Tab') {
-          const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"], a[href], summary')]
-            .filter(el => el.getClientRects().length > 0);
-          const first = stops[0];
-          const last = stops[stops.length - 1];
-          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-        }
-        if (e.key === 'Escape' || isGuideShortcut(e.nativeEvent)) {
-          e.preventDefault();
-          close();
-        }
-      }}
     >
       <header className="guide-head">
         <div>

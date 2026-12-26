@@ -4,7 +4,7 @@
 // picker, where every currently researchable technology is lit (free picks use `tech_available`) and the
 // choice is confirmed. Nothing is chosen for a human. Rules: core `rules::actions`; the order is
 // `Action::ChooseFreeTechs`, which resolves when the turn ends.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { PlayerBadge } from './PlayerBadge';
 import { FACTION_INFO, TECH_NAME } from '../data';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../empires';
@@ -19,6 +19,7 @@ import { Icon, Kbd } from './bits';
 import { PortraitFrame, PortraitRoundel } from './premium';
 import { closeTips } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
+import { useModalDialog } from './useModalDialog';
 import '../celebrate/alarm.css';
 import './goalActions.css';
 
@@ -117,22 +118,16 @@ export function FreeTechPicker() {
   const open = useGame((s) => s.freeTechsOpen);
   const set = useGame((s) => s.set);
   const [chosen, setChosen] = useState<TechId[]>([]);
-  const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const touch = useCoarsePointer();
   const title = useId();
   const up = !observerActive && open && !!view && !!free && !view.finished;
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!up || !el) return;
-    setChosen([]);
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeTips();
-    el.showModal();
+  const close = () => set({ freeTechsOpen: false });
+  const { dialogProps } = useModalDialog({
+    open: up, onClose: close, restoreFocus: true,
     // Always opens at the first era's heading, never wherever a previous visit or the focus left it.
-    el.querySelector('.ftp-body')?.scrollTo(0, 0);
-    return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
-  }, [up]);
+    onOpen: (el) => { setChosen([]); el.querySelector('.ftp-body')?.scrollTo(0, 0); },
+  });
   if (!up || !view || !free) return null;
   const research = view.research;
   const from = free.from !== null ? view.players.find((p) => p.id === free.from) : undefined;
@@ -141,7 +136,6 @@ export function FreeTechPicker() {
   const target = freeTechTarget(view);
   const left = target - chosen.length;
   const cost = (t: TechId) => view.research.catalog.find((o) => o.tech === t)?.cost.total ?? null;
-  const close = () => set({ freeTechsOpen: false });
   const take = () => {
     if (left !== 0) return;
     const techs = chosen;
@@ -151,8 +145,7 @@ export function FreeTechPicker() {
   };
   const visibleCatalog = researchCatalog(research);
   const eras = [...new Set([research.era, ...visibleCatalog.filter((o) => o.researchable).map((o) => o.era)])].sort((a, b) => a - b);
-  return <dialog ref={dialog} className="modal free-tech-picker" aria-labelledby={title} data-testid="free-tech-picker"
-    onCancel={(e) => { e.preventDefault(); close(); }}
+  return <dialog {...dialogProps} className="modal free-tech-picker" aria-labelledby={title} data-testid="free-tech-picker"
     onKeyDown={(e) => { if (e.key === 'Enter' && left === 0 && !(e.target as HTMLElement).closest('.ftp-tech')) { e.preventDefault(); take(); } }}>
     <header className="ftp-head">
       {from && !hidden && <PortraitRoundel faction={from.faction} size={44} color={playerColor(from.id)} />}

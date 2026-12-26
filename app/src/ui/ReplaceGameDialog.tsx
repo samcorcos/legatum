@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useId, useRef } from 'react';
+import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
 
@@ -9,19 +10,11 @@ import './ReplaceGameDialog.css';
  * watching AI empires has a saved game, which is not the one on screen. The title may offer it as Continue or not, so no button is named.
  */
 export function ReplaceGameDialog({ saved, file = false, during, onStart, onCancel }: { saved: { label: string; turn: number }; /** A game chosen from a file, not a new game. */ file?: boolean; during?: 'play' | 'watch'; onStart: () => void; onCancel: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const title = useId();
   const description = useId();
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    back.current?.focus({ preventScroll: true });
-    return () => el.close();
-  }, []);
-  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game" data-testid="replace-game" data-game-overlay="" aria-labelledby={title} aria-describedby={description}
-    onCancel={(e) => { e.preventDefault(); onCancel(); }}>
+  const { dialogProps } = useModalDialog({ onClose: onCancel, initialFocus: back });
+  return <dialog {...dialogProps} className="modal end-turn-confirmation replace-game" data-testid="replace-game" data-game-overlay="" aria-labelledby={title} aria-describedby={description}>
     <h2 id={title}>{during === 'play' ? 'Replace this game?' : 'Replace your saved game?'}</h2>
     <p id={description}>{during === 'play' ? `Loading this file replaces this game: ${saved.label}, turn ${saved.turn}.`
       : `You have a saved game${saved.label ? `: ${saved.label}` : ''}, turn ${saved.turn}. ${file ? 'Loading this file replaces it.' : 'Starting a new game replaces it.'}`}</p>
