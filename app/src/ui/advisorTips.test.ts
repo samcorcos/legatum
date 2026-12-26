@@ -14,7 +14,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
-import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
+import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
 import * as cityFire from '../cityFire';
 import { captureForecast } from '../siege';
@@ -1070,5 +1070,30 @@ describe('Blitz teaching', () => {
     const plain = await game(37);
     plain.turn_limit = 40;
     expect(strategyTip(plain, {})?.id).not.toBe('tip:limit');
+  });
+});
+
+describe('tip rationing state machine', () => {
+  it('classifies active-this-turn, cooling-down, gap-blocked, and ready states explicitly', () => {
+    expect(effectiveTipLog({ gold: 25, '#gold': 1 }, 10)).toEqual({});
+    expect(effectiveTipLog({ gold: 10, '#gold': 1 }, 10)).toEqual({ gold: 10, '#gold': 1 });
+
+    expect(tipRationState({ gold: 10, '#gold': 1 }, 'gold', 'gold', 10)).toEqual({ status: 'active-this-turn' });
+    expect(tipRationState({ gold: 10, '#gold': 1 }, 'gold', 'gold', 15)).toEqual({
+      status: 'cooling-down',
+      untilTurn: 10 + TIP_COOLDOWN.gold,
+    });
+    // Repeat count doubles the wait.
+    expect(tipRationState({ gold: 10, '#gold': 2 }, 'gold', 'gold', 10 + TIP_COOLDOWN.gold)).toEqual({
+      status: 'cooling-down',
+      untilTurn: 10 + TIP_COOLDOWN.gold * 2,
+    });
+    // Inter-tip gap blocks ordinary tips, while card/goal/limit bypass the gap.
+    expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP - 1)).toEqual({
+      status: 'gap-blocked',
+      untilTurn: 10 + TIP_GAP,
+    });
+    expect(tipRationState({ army: 10, '#army': 1 }, 'card:1', 'card', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
+    expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
 });
