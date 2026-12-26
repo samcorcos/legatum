@@ -8,7 +8,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const 
 const files = walk(SRC).filter((f) => !f.includes('/wasm-pkg/'));
 
 /** Shared primitives and view-model modules under ui/ that the phone layer may use. Panels are never on this list. */
-const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'OrderText', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph', 'TallyMarks', 'goalText', 'productionChoices', 'advisorModel', 'ageCard/payDialog', 'useReducedMotion', 'guideState', 'dealQuotes', 'ScoreParts']);
+const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'OrderText', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'useModalDialog', 'unitCardModel', 'glyph', 'TallyMarks', 'goalText', 'productionChoices', 'advisorModel', 'ageCard/payDialog', 'useReducedMotion', 'guideState', 'dealQuotes', 'ScoreParts']);
 /** Pure moment models under celebrate/ (no JSX, no stylesheet) that the phone's moment plates read. The takeovers are never on it. */
 const SHARED_CELEBRATE = new Set(['moments', 'momentActions', 'momentFilms', 'filmManifest', 'filmScope', 'eraArt', 'eraCinematic', 'eraUp', 'scoreCheckCards', 'greetings', 'naming', 'unitIntroModel', 'alarms', 'momentArt', 'raidFilmModel', 'unlockCard', 'vpCards']);
 
