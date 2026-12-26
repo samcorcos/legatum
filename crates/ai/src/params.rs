@@ -1064,6 +1064,16 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "walled_prize", 1),
     (Faction::India, "walls_near_enemy_bonus", 220),
     (Faction::India, "war_siege", 220),
+    // Hard Mongols (#3236): isolated war-tempo genes (no air/era/surplus-buy extras).
+    (Faction::Mongols, "early_campaign_value", 160),
+    (Faction::Mongols, "chain_press", 1),
+    (Faction::Mongols, "open_followup", 1),
+    (Faction::Mongols, "walled_prize", 1),
+    (Faction::Mongols, "storm_forecast", 2),
+    (Faction::Mongols, "war_siege", 220),
+    (Faction::Mongols, "engaged_assault_keep", 1),
+    (Faction::Mongols, "campaign_march_patience", 12),
+    (Faction::Mongols, "recover_hp", 45),
 ];
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
@@ -2974,5 +2984,54 @@ mod tests {
             assert_eq!(other.settler_open_cities, shared.settler_open_cities);
             assert_eq!(other.air_tech, shared.air_tech);
         }
+    }
+
+    #[test]
+    fn hard_mongols_war_tempo_genes_leave_easy_and_normal_unchanged() {
+        let hard = DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Hard);
+        let normal = DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Normal);
+        let easy = DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Easy);
+
+        assert_eq!(hard.early_campaign_value, 160);
+        assert_eq!(hard.chain_press, 1);
+        assert_eq!(hard.open_followup, 1);
+        assert_eq!(hard.walled_prize, 1);
+        assert_eq!(hard.storm_forecast, 2);
+        assert_eq!(hard.war_siege, 220);
+        assert_eq!(hard.engaged_assault_keep, 1);
+        assert_eq!(hard.campaign_march_patience, 12);
+        assert_eq!(hard.recover_hp, 45);
+
+        let shared = DecisionParams::default();
+        assert_eq!(hard.air_tech, shared.air_tech);
+        assert_eq!(hard.era_entry_percent, shared.era_entry_percent);
+        assert_eq!(
+            hard.surplus_purchase_percent,
+            shared.surplus_purchase_percent
+        );
+
+        for other in [normal, easy] {
+            assert_eq!(other.early_campaign_value, shared.early_campaign_value);
+            assert_eq!(other.chain_press, shared.chain_press);
+            assert_eq!(other.open_followup, shared.open_followup);
+            assert_eq!(other.walled_prize, shared.walled_prize);
+            assert_eq!(other.storm_forecast, shared.storm_forecast);
+            assert_eq!(other.war_siege, shared.war_siege);
+            assert_eq!(other.engaged_assault_keep, shared.engaged_assault_keep);
+            assert_eq!(
+                other.campaign_march_patience,
+                shared.campaign_march_patience
+            );
+            assert_eq!(other.recover_hp, shared.recover_hp);
+        }
+
+        let params: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"mongols-override","faction_overrides":{"Mongols":{"war_siege":100,"recover_hp":60}}}"#,
+        )
+        .unwrap();
+        let over = params.decisions_for(Faction::Mongols, AiDifficulty::Hard);
+        assert_eq!(over.war_siege, 100);
+        assert_eq!(over.recover_hp, 60);
+        assert_eq!(over.early_campaign_value, 160);
     }
 }
