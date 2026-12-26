@@ -12,6 +12,7 @@
 
 use crate::data;
 use crate::events::Event;
+use crate::goals::thousands;
 use crate::resources::Resource;
 use crate::rng::{Rng, purpose};
 use crate::scoring;
@@ -266,10 +267,22 @@ impl Objective {
 
     /// The card's rule as printed for Age `card_era` when paid in Age `pay_era`.
     pub fn text(self, card_era: u8, pay_era: u8, scale: u16) -> String {
-        self.describe(self.price(card_era, pay_era, scale))
+        self.printed(&self.price(card_era, pay_era, scale))
     }
 
-    /// The card's rule for this price.
+    /// The card's rule for this price, as players read it: "Tribute: pay 1,400 Gold".
+    pub fn printed(self, price: &Price) -> String {
+        let text = self.describe(price.clone());
+        match price {
+            Price::Gold { amount } | Price::Food { amount } | Price::Science { amount } => {
+                text.replace(&amount.to_string(), &thousands(*amount as i32))
+            }
+            _ => text,
+        }
+    }
+
+    /// The card's rule for this price as the game's history records it, with a plain number. The
+    /// history is part of the state hash, so rewording this changes every tape that scores a card.
     pub fn describe(self, price: Price) -> String {
         let plural = |n: u16, one: &str, many: &str| {
             if n == 1 {
@@ -487,7 +500,7 @@ pub fn price_for(state: &GameState, p: PlayerId, era: u8) -> Option<(Objective, 
     Some((card, price_in_kind(state, p, price)))
 }
 
-/// `text_now` as empire `p` reads it (`price_in_kind`).
+/// The card's rule at the price empire `p` pays (`price_in_kind`), as recorded (`Objective::describe`).
 pub fn text_for(state: &GameState, p: PlayerId, era: u8) -> Option<String> {
     let (card, price) = price_for(state, p, era)?;
     Some(card.describe(price))
@@ -611,8 +624,9 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
         )),
         Price::Gold { amount } => (i64::from(player.gold) < i64::from(amount)).then(|| {
             format!(
-                "The Tribute costs {amount} Gold; you have {}",
-                player.gold.max(0)
+                "The Tribute costs {} Gold; you have {}",
+                thousands(amount as i32),
+                thousands(player.gold.max(0))
             )
         }),
         Price::Food { .. } => player
@@ -713,7 +727,13 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
         Price::Captures { .. } => {}
         Price::Gold { amount } => {
             state.player_mut(p).gold -= amount as i32;
-            score(state, p, era, format!("Paid {amount} Gold"), events);
+            score(
+                state,
+                p,
+                era,
+                format!("Paid {} Gold", thousands(amount as i32)),
+                events,
+            );
         }
         Price::Food { amount } => {
             state.player_mut(p).food_tribute = Some(Treatise {
@@ -835,7 +855,7 @@ pub fn finish_treatise(state: &mut GameState, p: PlayerId, events: &mut Vec<Even
             state,
             p,
             t.era,
-            format!("Spent {} Science", t.price),
+            format!("Spent {} Science", thousands(t.price as i32)),
             events,
         );
     }
@@ -861,7 +881,13 @@ pub fn finish_food_tribute(state: &mut GameState, p: PlayerId, events: &mut Vec<
         .get(&t.era)
         .is_some_and(|r| r.scored.is_none())
     {
-        score(state, p, t.era, format!("Paid {} Food", t.price), events);
+        score(
+            state,
+            p,
+            t.era,
+            format!("Paid {} Food", thousands(t.price as i32)),
+            events,
+        );
     }
     state.player_mut(p).food_tribute = None;
 }

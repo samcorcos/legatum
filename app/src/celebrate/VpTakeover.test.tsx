@@ -30,9 +30,9 @@ describe('a victory point gained', () => {
   });
 
   it('a card worth 2 VP says +2', () => {
-    const view = ageView({ vp: [6, 5, 6], eras: [ageEra(6, 'Machine Age', 'Tribute', 'Tribute', 'Tribute: pay 1400 Gold', { price: 'Gold', amount: 1400 }, null)], paid: [6] });
-    const [m] = momentsForTurn([paid({ era: 6, vp: 2, how: 'Paid 1400 Gold' })], 0, null, view);
-    expect(m.vp).toMatchObject({ amount: 2, total: 6, name: 'Tribute', how: 'Machine Age card. You paid 1400 Gold.' });
+    const view = ageView({ vp: [6, 5, 6], eras: [ageEra(6, 'Machine Age', 'Tribute', 'Tribute', 'Tribute: pay 1,400 Gold', { price: 'Gold', amount: 1400 }, null)], paid: [6] });
+    const [m] = momentsForTurn([paid({ era: 6, vp: 2, how: 'Paid 1,400 Gold' })], 0, null, view);
+    expect(m.vp).toMatchObject({ amount: 2, total: 6, name: 'Tribute', how: 'Machine Age card. You paid 1,400 Gold.' });
     expect(m.effect).toBe('+2 VP, kept for good');
   });
 

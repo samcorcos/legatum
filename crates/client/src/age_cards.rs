@@ -376,7 +376,7 @@ fn active_payment(view: &PlayerView, era: u8) -> Option<(Price, u32, String)> {
             t.paid,
             format!(
                 "Spend {} Science. Research waits until it is paid.",
-                t.price
+                grouped(t.price.into())
             ),
         ));
     }
@@ -386,7 +386,7 @@ fn active_payment(view: &PlayerView, era: u8) -> Option<(Price, u32, String)> {
             t.paid,
             format!(
                 "Pay {} Food. Your cities don't grow until it is paid.",
-                t.price
+                grouped(t.price.into())
             ),
         ));
     }

@@ -1719,9 +1719,11 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Victory,
             format!(
-                "{} began the Treatise of {}: {paid} of {price} Science paid. {} research waits until the rest is paid.",
+                "{} began the Treatise of {}: {} of {} Science paid. {} research waits until the rest is paid.",
                 who(*player),
                 ctx.age(*era),
+                thousands(*paid as i32),
+                thousands(*price as i32),
                 if *player == me { "Your" } else { "Its" }
             ),
         )
@@ -1730,9 +1732,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         Event::TributeBegun { player, era, price } => line(
             Victory,
             format!(
-                "{} began paying the Tribute of {}: {price} Food. {} cities don't grow until it is paid.",
+                "{} began paying the Tribute of {}: {} Food. {} cities don't grow until it is paid.",
                 who(*player),
                 ctx.age(*era),
+                thousands(*price as i32),
                 if *player == me { "Your" } else { "Its" }
             ),
         )
