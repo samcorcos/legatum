@@ -189,7 +189,15 @@ fn plan_memory_defaults_in_old_saves_and_round_trips() {
     let old: crate::CampaignMemory =
         serde_json::from_str(r#"{"active":null,"paused":null,"held_capture":null,"events":[]}"#)
             .unwrap();
-    assert!(old.plan.active.is_none() && old.plan.events.is_empty());
+    assert!(old.plan.active.is_none() && old.plan.events.is_empty() && old.captured_from.is_none());
+    let old_held: crate::CampaignMemory =
+        serde_json::from_str(r#"{"active":null,"paused":null,"held_capture":[2,[1]],"events":[]}"#)
+            .unwrap();
+    assert_eq!(
+        old_held.held_capture,
+        Some((CityId(2), vec![legatum_core::UnitId(1)]))
+    );
+    assert_eq!(old_held.captured_from, None);
     let mut memory = crate::CampaignMemory::default();
     memory.plan.active = Some(Plan {
         kind: PlanKind::Campaign {
