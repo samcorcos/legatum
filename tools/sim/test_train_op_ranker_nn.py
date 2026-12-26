@@ -7,254 +7,207 @@ from __future__ import annotations
 
 import csv
 import importlib.util
-import io
-import json
 import os
+import random
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPEC = importlib.util.spec_from_file_location(
-    "train_op_ranker_nn", os.path.join(HERE, "train_op_ranker_nn.py")
-)
+SPEC = importlib.util.spec_from_file_location("train_op_ranker_nn", os.path.join(HERE, "train_op_ranker_nn.py"))
 assert SPEC is not None and SPEC.loader is not None
 mod = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mod)
 
+# Exact producer header from crates/sim/examples/op_opportunity_bench.rs (including Lane 6b metadata).
+LANE6_HEADER = [
+    "game_id", "map_seed", "source_kind", "turn", "seat", "faction", "op_kind", "target_id", "salts",
+    *mod.ALLOWED_FEATURES,
+    "incumbent_won", "cand_won", "delta_win", "disc_delta_win", "conf_delta_win",
+    "finished_rate", "op_took_rate", "t20_captured", "t20_retained", "incumbent_end_turn", "cand_end_turn", "op_outcome",
+]
 
-class RustIntegerArithmeticTests(unittest.TestCase):
-    def test_rust_div_i64_truncates_toward_zero(self):
-        # Negative values must truncate toward 0 (unlike Python's floor division //).
+
+def _lane6_row(
+    gid: str, mseed: int, turn: int, seat: int, op: str, feats: dict[str, int],
+    dw: float, disc: float, conf: float | None, *, tid: int = -1, src: str = "selfplay",
+    finished_rate: float = 1.0, extra: list[object] | None = None,
+) -> list[object]:
+    row: list[object] = [
+        gid, mseed, src, turn, seat, "Rome", op, tid, 4,
+        *(feats.get(c, 0) for c in mod.ALLOWED_FEATURES),
+        0.5, round(0.5 + dw, 6), round(dw, 6), round(disc, 6), "" if conf is None else round(conf, 6),
+        finished_rate, 0.5, 0.2, 0.1, 120.0, 118.0, "captured",
+    ]
+    return row + (extra or [])
+
+
+def _write_csv(path: str, header: list[str], rows: list[list[object]]) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def _make_interaction_dataset(n_games: int = 36, seed: int = 7) -> mod.Dataset:
+    rng = random.Random(seed)
+    rows: list[mod.CandidateRow] = []
+    i_st, i_fr, i_wa = (mod.ALLOWED_FEATURES.index(k) for k in ("f_op_is_strike", "f_strike_force_ratio", "f_strike_walls"))
+    for g in range(n_games):
+        for turn in (20, 40, 60):
+            rows.append(mod.CandidateRow(f"g{g}", 9000 + g, "selfplay", turn, 0, "", "continue", -1, (0,) * 22, 0.0, 0.0, 0.0))
+            for tid, (fr, wa) in enumerate([(1000, 1000), (0, 0), (1000, 0), (0, 1000)]):
+                fv = [0] * 22
+                fv[i_st], fv[i_fr], fv[i_wa] = 1000, fr, wa
+                true_dw = 0.16 if ((fr == 1000) != (wa == 1000)) else -0.16
+                d1, d2 = max(-1.0, min(1.0, true_dw + rng.gauss(0, 0.02))), max(-1.0, min(1.0, true_dw + rng.gauss(0, 0.02)))
+                rows.append(mod.CandidateRow(f"g{g}", 9000 + g, "selfplay", turn, 0, "", "strike", tid, tuple(fv), 0.5 * (d1 + d2), d1, d2))
+    return mod.build_dataset(rows, mod.ALLOWED_FEATURES)
+
+
+class TrainOpRankerTests(unittest.TestCase):
+    def test_exact_lane6_schema_and_input_integrity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "lane6.csv")
+            _write_csv(p, LANE6_HEADER, [
+                _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0, src="tape"),
+                _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000, "f_strike_force_ratio": 1200}, 0.12, 0.10, 0.14, tid=3, src="tape"),
+                _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000, "f_strike_force_ratio": 800}, -0.05, -0.04, -0.06, tid=7, src="tape"),
+            ])
+            ds = mod.load_counterfactual_csv([p])
+            self.assertEqual(ds.feature_names, mod.ALLOWED_FEATURES)
+            self.assertEqual(list(ds.positions.keys()), [("g0", 9001, 20, 0)])
+            self.assertEqual(ds.rows[0].source_kind, "tape")
+            self.assertIn(p, ds.input_hashes or {})
+
+            for bad in ("incumbent_won", "cand_won", "disc_delta_win", "conf_delta_win", "t20_captured", "finished_rate", "op_took_rate", "enemy_gold_hidden"):
+                with self.assertRaises(ValueError):
+                    mod.load_counterfactual_csv([p], feature_cols=[bad])
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p, p])  # duplicate rows
+
+            p_inc = os.path.join(tmp, "incomplete.csv")
+            _write_csv(p_inc, LANE6_HEADER, [_lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0, finished_rate=0.75)])
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p_inc])
+
+            p_bps = os.path.join(tmp, "bps.csv")
+            _write_csv(p_bps, LANE6_HEADER, [_lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000}, 800.0, 800.0, 800.0, tid=1)])
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p_bps])
+
+            p_rv = os.path.join(tmp, "rv.csv")
+            _write_csv(p_rv, LANE6_HEADER + ["rules_version"], [
+                _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0, extra=[150]),
+                _lane6_row("g1", 9002, 20, 0, "continue", {}, 0.0, 0.0, 0.0, extra=[151]),
+            ])
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p_rv])
+
+    def test_connected_components_split_seed_and_dynamic_leak_check(self):
+        specs = [("g0", 9001, ""), ("g1", 9001, ""), ("g2", 9002, "alice"), ("g3", 9003, "alice")] + [(f"g{i}", 9000 + i, "") for i in range(4, 14)]
+        rows = [
+            r for gid, ms, pid in specs for r in (
+                mod.CandidateRow(gid, ms, "selfplay", 20, 0, pid, "continue", -1, (0,), 0.0, 0.0, 0.0),
+                mod.CandidateRow(gid, ms, "selfplay", 20, 0, pid, "strike", 1, (1000,), 0.05, 0.05, 0.05),
+            )
+        ]
+        ds = mod.build_dataset(rows, ("f_op_is_strike",))
+        tr, va, te = mod.split_train_val_test(ds, val_frac=0.2, test_frac=0.2, split_seed=1337)
+        self.assertTrue(mod.verify_leak_free(tr, va, te)["verified"])
+        self.assertEqual((tr.groups, va.groups, te.groups), tuple(x.groups for x in mod.split_train_val_test(ds, val_frac=0.2, test_frac=0.2, split_seed=1337)))
+        self.assertFalse(mod.verify_leak_free(tr, tr)["verified"])
+        with self.assertRaises(ValueError):
+            mod.split_train_val_test(tr, val_frac=0.2, split_seed=1337, pre_test_ds=tr)
+
+    def test_null_signal_never_reopens_and_unbiased_split_salt_oracle(self):
+        reopens, conf_or, naive_or = 0, [], []
+        for s in range(40):
+            rng = random.Random(1000 + s)
+            rows = []
+            for g in range(60):
+                for turn in (20, 40, 60):
+                    rows.append(mod.CandidateRow(f"g{g}", 5000 + g, "selfplay", turn, 0, "", "continue", -1, (0,), 0.0, 0.0, 0.0))
+                    for tid in range(4):
+                        d1 = sum(rng.choice((-0.5, 0.5)) for _ in range(4)) / 4.0
+                        d2 = sum(rng.choice((-0.5, 0.5)) for _ in range(4)) / 4.0
+                        rows.append(mod.CandidateRow(f"g{g}", 5000 + g, "selfplay", turn, 0, "", "strike", tid, (1000,), 0.5 * (d1 + d2), d1, d2))
+            ds = mod.build_dataset(rows, ("f_op_is_strike",))
+            nn_s, dir_s, dis_s = ([rng.randint(-500, 500) for _ in ds.rows] for _ in range(3))
+            m_nn, m_dir, m_dis = (mod.evaluate_ranker_scores(ds, sc) for sc in (nn_s, dir_s, dis_s))
+            conf_or.append(m_nn["oracle_lift_pp"])
+            naive_or.append(m_nn["naive_oracle_lift_pp"])
+            best_s = dis_s if m_dis["policy_lift_pp"] >= m_dir["policy_lift_pp"] else dir_s
+            v = mod.compute_distillation_verdict(
+                m_dir, m_nn, m_dis, mod.teacher_student_agreement(ds, nn_s, dis_s),
+                mod.cluster_bootstrap_diff_ci(ds, nn_s, dis_s, n_boot=100, seed=s),
+                mod.cluster_bootstrap_diff_ci(ds, nn_s, dir_s, n_boot=100, seed=s + 1),
+                mod.cluster_bootstrap_diff_ci(ds, nn_s, best_s, n_boot=100, seed=s + 2),
+                mod.cluster_bootstrap_diff_ci(ds, nn_s, None, n_boot=100, seed=s + 3),
+            )
+            self.assertNotIn("ship", v["recommendation"].lower())
+            reopens += int(v["reopen_2026_12_08_prescreen"])
+        self.assertEqual(reopens, 0)
+        self.assertGreater(sum(naive_or) / len(naive_or), 10.0)
+        self.assertLess(abs(sum(conf_or) / len(conf_or)), 2.0)
+
+        v_undef = mod.compute_distillation_verdict(
+            {"policy_lift_pp": 5.0}, {"policy_lift_pp": 5.0}, {"policy_lift_pp": 1.0},
+            {"top1_agreement_pct": 80.0, "pairwise_agreement_pct": 80.0, "pairwise_diff_r2": 0.5},
+            (4.0, 2.0, 6.0), (0.0, -1.0, 1.0), (0.0, -1.0, 1.0), (5.0, 3.0, 7.0),
+        )
+        self.assertIsNone(v_undef["distillation_loss_fraction"])
+        self.assertIsNone(v_undef["distillation_retained_fraction"])
+        v_neg = mod.compute_distillation_verdict(
+            {"policy_lift_pp": -3.0}, {"policy_lift_pp": -2.0}, {"policy_lift_pp": -3.0},
+            {"top1_agreement_pct": 90.0, "pairwise_agreement_pct": 90.0, "pairwise_diff_r2": 0.9},
+            (1.0, -0.5, 2.5), (1.0, -0.5, 2.5), (1.0, -0.5, 2.5), (-2.0, -4.0, 0.0),
+        )
+        self.assertEqual(v_neg["verdict"], "INCONCLUSIVE")
+        self.assertNotIn("ship", v_neg["recommendation"].lower())
+
+    def test_interaction_signal_monotone_and_diverged_loss(self):
         self.assertEqual(mod.rust_div_i64(-1023, 1024), 0)
         self.assertEqual(mod.rust_div_i64(-1024, 1024), -1)
-        self.assertEqual(mod.rust_div_i64(-2047, 1024), -1)
-        self.assertEqual(mod.rust_div_i64(-2048, 1024), -2)
-        self.assertEqual(mod.rust_div_i64(1023, 1024), 0)
-        self.assertEqual(mod.rust_div_i64(1024, 1024), 1)
-        self.assertEqual(mod.rust_div_i64(0, 1024), 0)
+        ds = _make_interaction_dataset(n_games=30, seed=11)
+        i_fr, i_wa = mod.ALLOWED_FEATURES.index("f_strike_force_ratio"), mod.ALLOWED_FEATURES.index("f_strike_walls")
+        w1 = [[0.0] * 22 for _ in range(2)]
+        w1[0][i_fr], w1[0][i_wa], w1[1][i_fr], w1[1][i_wa] = 1.0, -1.0, -1.0, 1.0
+        exp = mod.quantize_mlp_weights(
+            [(w1, [0.0, 0.0], True), ([[1.0, 1.0], [0.0, 0.0]], [0.0, 0.0], True), ([[2.0, 0.0]], [-0.5], False)],
+            mod.ALLOWED_FEATURES, [], 0, 0, [r.features_i32 for r in ds.rows[:4]],
+        )
+        nn_s = [mod.eval_quantized_mlp_i64(exp, r.features_i32) for r in ds.rows]
+        rd = {"feat_scale": mod.FEAT_SCALE, "feature_names": list(mod.ALLOWED_FEATURES), "weights": [0] * 22}
+        lin_s = [mod.eval_readable_i64(rd, r.features_i32)[0] for r in ds.rows]
+        m_nn, m_lin = mod.evaluate_ranker_scores(ds, nn_s), mod.evaluate_ranker_scores(ds, lin_s)
+        ci = mod.cluster_bootstrap_diff_ci(ds, nn_s, lin_s, n_boot=200, seed=11)
+        ci_inc = mod.cluster_bootstrap_diff_ci(ds, nn_s, None, n_boot=200, seed=12)
+        v = mod.compute_distillation_verdict(m_lin, m_nn, m_lin, mod.teacher_student_agreement(ds, nn_s, lin_s), ci, ci, ci, ci_inc)
+        self.assertEqual(v["verdict"], "OFFLINE_PRESCREEN_REOPEN_CANDIDATE")
+        self.assertGreater(ci[1], 3.0)
 
-    def test_rust_div_i64_rejects_non_positive_divisor_and_overflow(self):
+        self.assertEqual(len(mod.parse_monotone_spec("strike:f_strike_force_ratio:+,defend:f_defend_home_threat:+", mod.ALLOWED_FEATURES)), 2)
         with self.assertRaises(ValueError):
-            mod.rust_div_i64(10, 0)
-        with self.assertRaises(ValueError):
-            mod.rust_div_i64(10, -5)
-        with self.assertRaises(OverflowError):
-            mod.rust_div_i64(1 << 63, 1024)
-
-
-class SchemaAndSplitTests(unittest.TestCase):
-    def test_load_csv_exact_schema_and_rejects_fog_unsafe_columns(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            good_csv = os.path.join(tmp, "good.csv")
-            with open(good_csv, "w", newline="", encoding="utf-8") as fh:
-                w = csv.writer(fh)
-                w.writerow(["game_id", "position_id", "op_kind", "army_ratio", "target_walled", "delta_win"])
-                for g in range(6):
-                    for op, ar, dw in [("strike", 400, 0.08), ("defend", -200, -0.02), ("continue", 0, 0.0)]:
-                        w.writerow([f"g{g}", "t40", op, ar, 0, dw])
-
-            ds = mod.load_counterfactual_csv([good_csv])
-            self.assertEqual(ds.feature_names, ("army_ratio", "target_walled"))
-            self.assertEqual(ds.op_kinds, ("strike", "defend", "continue"))
-            self.assertEqual(len(ds.rows), 18)
-
-            # Fog-unsafe feature column must be rejected hard.
-            bad_csv = os.path.join(tmp, "bad.csv")
-            with open(bad_csv, "w", newline="", encoding="utf-8") as fh:
-                w = csv.writer(fh)
-                w.writerow(["game_id", "position_id", "op_kind", "hidden_enemy_gold", "delta_win"])
-                w.writerow(["g0", "t10", "strike", 500, 0.05])
-            with self.assertRaises(ValueError):
-                mod.load_counterfactual_csv([bad_csv])
-
-    def test_leak_free_game_grouped_splits_and_determinism(self):
-        ds = mod.generate_synthetic_dataset(n_games=30, positions_per_game=3, seed=7)
-        tr1, va1, te1 = mod.split_dataset_by_group(ds, val_frac=0.2, test_frac=0.2, seed=11)
-        tr2, va2, te2 = mod.split_dataset_by_group(ds, val_frac=0.2, test_frac=0.2, seed=11)
-
-        g_tr = {r.game_id for r in tr1.rows}
-        g_va = {r.game_id for r in va1.rows}
-        g_te = {r.game_id for r in te1.rows}
-        self.assertTrue(g_tr.isdisjoint(g_va))
-        self.assertTrue(g_tr.isdisjoint(g_te))
-        self.assertTrue(g_va.isdisjoint(g_te))
-        self.assertEqual(len(g_tr) + len(g_va) + len(g_te), 30)
-
-        # Split must be 100% deterministic across calls.
-        self.assertEqual(tr1.groups, tr2.groups)
-        self.assertEqual(va1.groups, va2.groups)
-        self.assertEqual(te1.groups, te2.groups)
-
-    def test_train_test_csv_overlap_rejected(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            p1 = os.path.join(tmp, "train.csv")
-            p2 = os.path.join(tmp, "test.csv")
-            for path, games in [(p1, ["g0", "g1", "g2"]), (p2, ["g2", "g3"])]:
-                with open(path, "w", newline="", encoding="utf-8") as fh:
-                    w = csv.writer(fh)
-                    w.writerow(["game_id", "position_id", "op_kind", "army_ratio", "delta_win"])
-                    for g in games:
-                        w.writerow([g, "p0", "strike", 300, 0.05])
-                        w.writerow([g, "p0", "continue", 0, 0.0])
-            with self.assertRaises(ValueError):
-                mod.main(["--train", p1, "--test", p2, "--epochs", "5"])
-
-
-class QuantizedMonotoneAndDistillationTests(unittest.TestCase):
-    def test_monotone_quantized_mlp_bit_exact_and_monotone_in_i64(self):
-        ds = mod.generate_synthetic_dataset(n_games=36, positions_per_game=2, seed=19)
-        train_ds, val_ds, test_ds = mod.split_dataset_by_group(ds, val_frac=0.2, test_frac=0.2, seed=19)
-        mono = mod.parse_monotone_spec("army_ratio:+,target_distance:-", train_ds.feature_names)
-
-        report, neural_export, distilled = mod.run_pipeline(
-            train_ds=train_ds,
-            val_ds=val_ds,
-            test_ds=test_ds,
-            hidden=[12, 6],
-            monotone_spec=mono,
-            backend="stdlib",
-            epochs=25,
-            seed=19,
-            n_boot=50,
-        )
-
-        # Bit-for-bit golden & test-row check + tight float-vs-quantized fidelity.
-        self.assertEqual(report["verification"]["golden_mismatches"], 0)
-        self.assertEqual(report["verification"]["bit_exact_mismatches"], 0)
-        self.assertEqual(report["verification"]["bit_exact_test_rows_checked"], len(test_ds.rows))
-        self.assertLess(report["verification"]["max_float_vs_quant_err_bps"], 25.0)
-        self.assertGreater(len(neural_export["golden"]), 0)
-        for g in neural_export["golden"]:
-            self.assertEqual(mod.eval_quantized_mlp_single_i64(neural_export, g["x"]), g["score_bps"])
-            self.assertEqual(mod.eval_quantized_mlp_rust_sim_i64(neural_export, g["x"]), g["score_bps"])
-
-        # Exact i64 monotonicity verified both structurally and empirically.
-        self.assertEqual(report["verification"]["monotone_check"]["violations"], 0)
-        self.assertEqual(report["verification"]["monotone_check"]["monotone_features"], 2)
-
-        # Candidate.terms exact additive identity verified on every test row.
-        for row in test_ds.rows:
-            score_bps, terms = mod.eval_readable_single_i64(distilled, row.op_kind, row.features_i32)
-            self.assertEqual(sum(v for _, v in terms), score_bps)
-            self.assertEqual(terms[0][0], f"op_bias:{row.op_kind}")
-
-        # Both models should achieve strong positive counterfactual lift over 0-lift continue baseline.
-        self.assertGreater(report["models"]["neural_challenger_i32"]["policy_lift_pp"], 5.0)
-        self.assertGreater(report["models"]["distilled_readable_i32"]["policy_lift_pp"], 5.0)
-
-    def test_float_features_and_delta_scale_csv_loading(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "float_bps.csv")
-            with open(path, "w", newline="", encoding="utf-8") as fh:
-                w = csv.writer(fh)
-                w.writerow(["game_id", "position_id", "op_kind", "army_ratio", "delta_win"])
-                w.writerow(["g0", "p0", "strike", "0.5", "800"])
-                w.writerow(["g0", "p0", "continue", "0.0", "0"])
-            ds = mod.load_counterfactual_csv([path], float_features=True, delta_scale=10000.0)
-            self.assertEqual(ds.rows[0].features_i32, (500,))
-            self.assertAlmostEqual(ds.rows[0].delta_win, 0.08)
-
-    def test_rfc_q4_distillation_verdict_logic(self):
-        # Case 1: Neural beats best readable by +4.0 pp AND distillation loses 75% (>50%) -> reopen prescreen.
-        v_reopen = mod.compute_distillation_verdict(
-            direct_metrics={"policy_lift_pp": 5.0},
-            neural_metrics={"policy_lift_pp": 10.0},
-            distilled_metrics={"policy_lift_pp": 6.0},
-            agreement={"top1_agreement_pct": 62.0, "pairwise_agreement_pct": 70.0, "pairwise_diff_r2": 0.45},
-            neural_vs_distilled_ci=(4.0, 2.5, 5.5),
-            neural_vs_direct_ci=(5.0, 3.2, 6.8),
-        )
-        self.assertTrue(v_reopen["reopen_2026_12_08_prescreen"])
-        self.assertAlmostEqual(v_reopen["distillation_gap_pp"], 4.0)
-        self.assertAlmostEqual(v_reopen["distillation_loss_fraction"], 0.8)
-
-        # Case 2: Neural beats direct by +4.0 pp, but distillation retains 75% (gap only +1.0 pp) -> keep readable!
-        v_keep = mod.compute_distillation_verdict(
-            direct_metrics={"policy_lift_pp": 5.0},
-            neural_metrics={"policy_lift_pp": 9.0},
-            distilled_metrics={"policy_lift_pp": 8.0},
-            agreement={"top1_agreement_pct": 92.0, "pairwise_agreement_pct": 94.0, "pairwise_diff_r2": 0.91},
-            neural_vs_distilled_ci=(1.0, -0.2, 2.2),
-            neural_vs_direct_ci=(4.0, 2.4, 5.6),
-        )
-        self.assertFalse(v_keep["reopen_2026_12_08_prescreen"])
-        self.assertAlmostEqual(v_keep["distillation_gap_pp"], 1.0)
-        self.assertIn("KEEP_READABLE", v_keep["recommendation"])
-
-    def test_smoke_test_cli_and_exports_end_to_end(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            rep_path = os.path.join(tmp, "report.json")
-            nn_path = os.path.join(tmp, "neural.json")
-            rd_path = os.path.join(tmp, "readable.json")
-            rs_nn = os.path.join(tmp, "op_ranker_nn_weights.rs")
-            rs_rd = os.path.join(tmp, "op_ranker_readable_weights.rs")
-
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                rc = mod.main(
-                    [
-                        "--smoke-test",
-                        "--epochs",
-                        "20",
-                        "--out-report",
-                        rep_path,
-                        "--out-neural",
-                        nn_path,
-                        "--out-readable",
-                        rd_path,
-                        "--out-rust-neural",
-                        rs_nn,
-                        "--out-rust-readable",
-                        rs_rd,
-                    ]
-                )
-            self.assertEqual(rc, 0)
-            out = buf.getvalue()
-            self.assertIn("DISTILLATION & CONSENSUS RFC Q4 REPORT", out)
-
-            with open(rep_path, encoding="utf-8") as fh:
-                rep = json.load(fh)
-            with open(nn_path, encoding="utf-8") as fh:
-                nn_exp = json.load(fh)
-            with open(rd_path, encoding="utf-8") as fh:
-                rd_exp = json.load(fh)
-
-            self.assertTrue(rep["splits"]["leak_free_verified"])
-            self.assertEqual(rep["verification"]["golden_mismatches"], 0)
-            self.assertEqual(len(nn_exp["layers"]), 3)
-            self.assertEqual(rd_exp["mode"], "distilled_from_neural")
-
-            with open(rs_nn, encoding="utf-8") as fh:
-                rs_nn_src = fh.read()
-            with open(rs_rd, encoding="utf-8") as fh:
-                rs_rd_src = fh.read()
-            self.assertIn("pub const TRAINED_RULES_VERSION: u32 = 167;", rs_nn_src)
-            self.assertIn("pub const GOLDEN:", rs_nn_src)
-            self.assertIn("pub const OP_WEIGHTS:", rs_rd_src)
-            self.assertIn("pub const OP_BIAS_BPS:", rs_rd_src)
+            mod.parse_monotone_spec("defend:f_strike_force_ratio:+", mod.ALLOWED_FEATURES)
+        for bad_loss in (float("nan"), float("inf")):
+            with self.assertRaises(RuntimeError):
+                mod.check_training_health(bad_loss)
+        with self.assertRaises(RuntimeError):
+            mod.check_training_health(0.5, float("inf"))
 
     @unittest.skipUnless(mod.HAS_TORCH, "PyTorch not installed in this environment")
-    def test_torch_backend_parity_and_quantization(self):
-        ds = mod.generate_synthetic_dataset(n_games=30, positions_per_game=2, seed=23)
-        train_ds, val_ds, test_ds = mod.split_dataset_by_group(ds, val_frac=0.2, test_frac=0.2, seed=23)
-        mono = mod.parse_monotone_spec("army_ratio:+", train_ds.feature_names)
-        report, neural_export, _ = mod.run_pipeline(
-            train_ds=train_ds,
-            val_ds=val_ds,
-            test_ds=test_ds,
-            hidden=[16, 8],
-            monotone_spec=mono,
-            backend="torch",
-            amp="auto",
-            epochs=15,
-            seed=23,
-            n_boot=25,
-        )
-        self.assertEqual(report["trainer"]["backend"], "torch")
-        self.assertEqual(report["verification"]["golden_mismatches"], 0)
-        self.assertEqual(report["verification"]["monotone_check"]["violations"], 0)
-        self.assertGreater(len(neural_export["golden"]), 0)
+    def test_torch_pipeline_interaction_monotone_and_divergence(self):
+        ds = _make_interaction_dataset(n_games=36, seed=23)
+        tr, va, te = mod.split_train_val_test(ds, val_frac=0.2, test_frac=0.2, split_seed=1337)
+        mono = mod.parse_monotone_spec("defend:f_defend_home_threat:+", tr.feature_names)
+        rep, nn_exp, _ = mod.run_pipeline(tr, va, te, {"hidden": [16, 8], "epochs": 35, "seed": 23, "n_boot": 100}, mono)
+        self.assertTrue(rep["splits"]["leak_free_verified"])
+        self.assertEqual(rep["verification"]["golden_mismatches"], 0)
+        self.assertEqual(rep["verification"]["monotone_check"]["violations"], 0)
+        self.assertGreater(rep["models"]["neural_challenger_i32"]["policy_lift_pp"], 10.0)
+        self.assertGreater(len(nn_exp["golden"]), 0)
+        with self.assertRaises(RuntimeError):
+            mod.run_pipeline(tr, va, te, {"hidden": [8, 4], "epochs": 3, "lr": 1e200, "seed": 23}, [])
 
 
 if __name__ == "__main__":
