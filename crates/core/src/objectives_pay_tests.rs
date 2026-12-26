@@ -450,6 +450,18 @@ fn a_treatise_the_bank_covers_scores_the_turn_it_is_ordered() {
 }
 
 #[test]
+fn a_late_treatise_says_its_price_with_a_comma() {
+    let mut s = card_game(Objective::Treatise, 8, 8);
+    let price = treatise_price(&s, 8);
+    assert!((1_000..10_000).contains(&price));
+    s.player_mut(P0).researching = None;
+    s.player_mut(P0).science_stored = price as i32;
+    let (_, events) = turn(&s, vec![pay(8)]);
+    let words = format!("Spent {},{:03} Science", price / 1000, price % 1000);
+    assert_eq!(scores(&events, P0), [(8, 2, words)]);
+}
+
+#[test]
 fn science_that_reaches_the_bank_during_a_treatise_goes_to_the_card() {
     let s = card_game(Objective::Treatise, 2, 2);
     let price = treatise_price(&s, 2);

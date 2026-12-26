@@ -855,7 +855,7 @@ pub fn finish_treatise(state: &mut GameState, p: PlayerId, events: &mut Vec<Even
             state,
             p,
             t.era,
-            format!("Spent {} Science", t.price),
+            format!("Spent {} Science", thousands(t.price as i32)),
             events,
         );
     }
