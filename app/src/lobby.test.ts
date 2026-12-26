@@ -508,10 +508,12 @@ describe('lobby', () => {
 
         l = removeSlot(l, 7);
         expect(spy).toHaveBeenCalledTimes(7);
-        // Protected seat 0 and out-of-bounds indices -> 0 calls and same reference.
+        // Protected seat 0, out-of-bounds, and non-integer indices -> 0 calls and same reference.
         expect(removeSlot(l, 0)).toBe(l);
         expect(removeSlot(l, 99)).toBe(l);
         expect(removeSlot(l, -1)).toBe(l);
+        expect(removeSlot(l, Number.NaN)).toBe(l);
+        expect(removeSlot(l, 1.5)).toBe(l);
         expect(spy).toHaveBeenCalledTimes(7);
 
         while (l.slots.length > 2) l = removeSlot(l, l.slots.length - 1);

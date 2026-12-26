@@ -227,7 +227,7 @@ export function addSlot(l: Lobby): Lobby {
 
 /** Remove or close a seat (`crates/client/src/lobby.rs::remove_slot`). */
 export function removeSlot(l: Lobby, i: number): Lobby {
-  if (i <= 0 || i >= l.slots.length || l.slots.length <= MIN_SEATS) return l;
+  if (!Number.isInteger(i) || i <= 0 || i >= l.slots.length || l.slots.length <= MIN_SEATS) return l;
   return applyLobbyChange(l, { m: 'remove_slot', seat: i });
 }
 
