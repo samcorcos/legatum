@@ -53,10 +53,10 @@ The focus and last automated choice are private city detail; capture clears both
 
 | Yield | Sources |
 |---|---|
-| Food | City center (2) + Fresh water on a river (+2, `rivers::RIVER_CITY_FOOD`) + terrain + river-adjacent passable land tiles (+1, `rivers::RIVER_TILE_FOOD`) + Wheat/Cattle/Fish + Granary family + Irrigation (+1/city); grows population; German cities lose 1 per Production building on its own stat line (including retained upgrade tiers and Production wonders: Venetian Arsenal, Highland Park Ford Plant, Fab 18) |
-| Production | City center (1) + terrain + Stone/Iron/Niter/Coal/Oil/Silicon; floor of 3; Workshop family |
+| Food | City center (2) + Fresh water on a river (+2, `rivers::RIVER_CITY_FOOD`) + terrain + river-adjacent passable land tiles (+1, `rivers::RIVER_TILE_FOOD`) + Wheat/Cattle/Fish/Niter + Granary family + Irrigation (+1/city); grows population; German cities lose 1 per Production building on its own stat line (including retained upgrade tiers and Production wonders: Venetian Arsenal, Highland Park Ford Plant, Fab 18) |
+| Production | City center (1) + capital (+2) + terrain + Stone/Iron/Niter/Coal/Oil/Silicon; floor of 3; Workshop family |
 | Gold | City center (1) + Coast/Desert/Copper/Oil + Market family; Switzerland +1 per 2 population "tolls" and treasury interest; buys items |
-| Science | Capital +2 base; other cities +pop/2; Silicon + Library family + Philosophy (+1/city); cuts research cost. Every faction's city Science accrues (the Byzantium's did not before 2026-10-10). |
+| Science | Every city +floor(pop/2) + capital (+2 base) + Silicon + Library family + Philosophy (+1/city); cuts research cost. Every faction's city Science accrues (the Byzantium's did not before 2026-10-10). |
 
 There are four yields. **Influence no longer exists** (removed 2026-10-03, user decision: fewer
 currencies, every trade-off priced in Gold). Saves from another rules version do not load.

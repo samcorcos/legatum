@@ -9,7 +9,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 **Rules 167 (2026-12-25).** A Jet Fighter's strike design strength 58 became 52 (84 to 75), so a level-3 one no longer destroys full-health level-1 Mechanised Infantry in one strike; its strength in a duel stays 84 (`air.md` "Jet Fighter strikes", #2292). Save shape is unchanged.
 
-**Rules 166 (2026-12-23).** Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`) for faster simulations (#2553). No rule changes, and the saved JSON is the same.
+**Rules 166 (2026-12-22).** Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`) for faster simulations (#2553). No rule changes, and the saved JSON is the same.
 
 **Rules 165 (2026-12-22).** Sparta balance (#2303; `combat.md`, `factions.md`): removed Sparta's unit-kill heal (`rules/battle.rs::heal_sparta_killers` and `Event::SpartaKillHeal`); kept Sparta's city-capture heal (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`) for melee units within 2 tiles. Save shape is unchanged.
 
