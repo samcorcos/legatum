@@ -145,7 +145,7 @@ impl Planner<'_> {
                 }
             }
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        if self.view().turn >= 120 {
             let view = self.view();
             let peace: Vec<&UnitView> = self
                 .ctx
@@ -297,9 +297,7 @@ impl Planner<'_> {
                     .orders
                     .iter()
                     .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id));
-                let urgent = self.decisions.invasion_defense > 0
-                    && self.view().turn >= 120
-                    && f.arrival <= 2;
+                let urgent = self.view().turn >= 120 && f.arrival <= 2;
                 if self.door_part(DOOR_BUY)
                     && !bought_here
                     && d.resistance <= 0
@@ -456,7 +454,7 @@ impl Planner<'_> {
         if fronts.is_empty() {
             return;
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        if self.view().turn >= 120 {
             self.invasion_sorties(army, &fronts);
         }
         self.rotate_exposed_garrisons(army, &fronts);
@@ -466,7 +464,7 @@ impl Planner<'_> {
         if self.door_part(DOOR_REINFORCE) {
             self.door_reinforce(army, &fronts);
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        if self.view().turn >= 120 {
             self.invasion_field_support(army, &fronts);
         }
     }

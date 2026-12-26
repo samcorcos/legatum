@@ -765,7 +765,7 @@ impl Planner<'_> {
                             })
                             .count()
                             >= 4;
-                    // With Siege to cover the force (gene `siege_for_walls`) a rising wall is a
+                    // With Siege to cover the force a rising wall is a
                     // price in the forecast, not the end of the campaign.
                     let covered = self.walls_are_a_price();
                     if wall_rose_early

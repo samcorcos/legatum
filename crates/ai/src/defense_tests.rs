@@ -537,7 +537,6 @@ fn rome_planner(view: &PlayerView) -> Planner<'_> {
     p.difficulty = AiDifficulty::Hard;
     p.decisions.roman_hunt_radius = 8;
     p.decisions.roman_soldier_route = 1;
-    p.decisions.roman_veteran_retreat = 1;
     p.decisions.roman_promotion_value = 100;
     p
 }
@@ -596,13 +595,14 @@ fn rome_pulls_a_wounded_veteran_out_of_reach_to_heal() {
         matches!(o, Order::MoveUnit { unit, to } if *unit == UnitId(1) && to.distance(Hex::new(13, 8)) > 1)
     });
     assert!(moved, "{:?}", p.orders);
+    // Out of the enemy's reach it stays where it is and rests.
+    view.units.retain(|u| u.owner != ENEMY);
     let mut p = rome_planner(&view);
-    p.decisions.roman_veteran_retreat = 0;
     p.plan_settlers();
     assert!(
         !p.orders
             .iter()
-            .any(|o| format!("{o:?}").contains("UnitId(1)")),
+            .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == UnitId(1))),
         "{:?}",
         p.orders
     );

@@ -765,8 +765,7 @@ impl Planner<'_> {
             // has them (`rules::movement`, step 5: claimants that share an owner advance by
             // unit id): the lower id advances and the other waits this round with its moves
             // intact. A mover that waits holds its tile, so a mover entering that tile waits
-            // too. Neither is a conflict: the resolver does the same and both still arrive (gene
-            // `movement_wait`; at 0 the lower-priority mover loses its whole turn).
+            // too. Neither is a conflict: the resolver does the same and both still arrive.
             let mut waiting_now: BTreeSet<UnitId> = BTreeSet::new();
             loop {
                 let mut claimed: BTreeMap<_, _> = ctx
@@ -788,11 +787,10 @@ impl Planner<'_> {
                 let Some((id, other)) = clash else {
                     break;
                 };
-                let take_turns = self.decisions.movement_wait > 0;
-                let loser = if take_turns && positions[&other] != next[&other] {
+                let loser = if positions[&other] != next[&other] {
                     // Both arrive this round.
                     id.max(other)
-                } else if take_turns && waiting_now.contains(&other) {
+                } else if waiting_now.contains(&other) {
                     // The occupant is a mover that waits this round: the chain behind it waits.
                     id
                 } else {
@@ -1115,21 +1113,6 @@ mod tests {
             planner.orders = orders.clone();
             planner.dedupe_first_steps();
             assert_eq!(planner.orders, orders);
-            // Gene at 0: the lower-priority mover loses its turn.
-            let mut old = Planner::new(
-                &view,
-                Knobs::for_faction(Faction::Switzerland),
-                Faction::Switzerland,
-                1,
-            );
-            old.orders = orders.clone();
-            old.decisions.movement_wait = 0;
-            old.dedupe_first_steps();
-            assert!(
-                old.orders
-                    .iter()
-                    .any(|o| matches!(o, Order::SkipUnit { .. }))
-            );
         }
     }
 }

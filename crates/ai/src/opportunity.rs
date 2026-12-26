@@ -769,8 +769,8 @@ impl Planner<'_> {
             }
         }
         // Walls halve every attack the force makes unless its unit bought Siege: count the units
-        // that have it, and (gene `siege_for_walls`) the ones we would buy it for, priced below.
-        let cover = if self.hard_defense() && self.decisions.siege_for_walls > 0 {
+        // that have it, and the ones we would buy it for, priced below.
+        let cover = if self.hard_defense() {
             let ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
             self.add_siege_cover(&mut sim, city, &ids, true)
         } else {

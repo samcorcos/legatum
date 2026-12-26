@@ -558,27 +558,25 @@ impl Planner<'_> {
             for u in healing {
                 self.unit_order(u.id, Order::SkipUnit { unit: u.id });
             }
-            // Gene `roman_veteran_retreat`: a wounded veteran is a city waiting on its health.
+            // A wounded veteran is a city waiting on its health.
             // Under threat it steps out of reach rather than fighting on at low HP, unless it
             // is the last defender a threatened city has.
-            if self.decisions.roman_veteran_retreat > 0 {
-                let exposed: Vec<_> = self
-                    .ctx
-                    .own_units
-                    .iter()
-                    .copied()
-                    .filter(|u| {
-                        wounded(u)
-                            && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
-                            && !self.has_acted(u.id)
-                            && self.exposure_at(u.pos) > 0
-                            && self.roman_unit_can_leave(u)
-                            && !in_siege(u)
-                    })
-                    .collect();
-                for u in exposed {
-                    self.retreat(u);
-                }
+            let exposed: Vec<_> = self
+                .ctx
+                .own_units
+                .iter()
+                .copied()
+                .filter(|u| {
+                    wounded(u)
+                        && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
+                        && !self.has_acted(u.id)
+                        && self.exposure_at(u.pos) > 0
+                        && self.roman_unit_can_leave(u)
+                        && !in_siege(u)
+                })
+                .collect();
+            for u in exposed {
+                self.retreat(u);
             }
         }
         if found_now {

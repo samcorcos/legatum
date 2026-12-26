@@ -177,17 +177,10 @@ fn late_invasion_prepares_for_a_visible_peace_army_without_spending_in_the_old_p
             .cities
             .remove(0),
     );
-    let mut old = planner(&v, 100);
-    old.decisions.invasion_defense = 0;
-    assert!(old.saving_for_goal());
-    assert_eq!(old.ordinary_gold_reserve(), 5000);
-    assert!(old.military_upgrade_hold(old.ctx.own_cities[0]));
-    assert!(old.door_fronts().is_empty());
-    old.plan_door_defense();
-    assert!(buys(&old.orders).is_empty());
-
     let mut active = planner(&v, 100);
-    active.decisions.invasion_defense = 1;
+    assert!(active.saving_for_goal());
+    assert_eq!(active.ordinary_gold_reserve(), 5000);
+    assert!(active.military_upgrade_hold(active.ctx.own_cities[0]));
     assert!(
         active
             .door_fronts()
@@ -201,8 +194,9 @@ fn late_invasion_prepares_for_a_visible_peace_army_without_spending_in_the_old_p
 
     v.turn = 50;
     let mut early = planner(&v, 100);
-    early.decisions.invasion_defense = 1;
     assert!(early.door_fronts().is_empty());
+    early.plan_door_defense();
+    assert!(buys(&early.orders).is_empty());
 }
 
 #[test]
