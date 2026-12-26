@@ -748,7 +748,8 @@ pub struct FactionGoalView {
     pub done: bool,
 }
 
-fn thousands(n: i32) -> String {
+/// Thousands grouped, as every price reads ("1,200").
+pub(crate) fn thousands(n: i32) -> String {
     let digits = n.abs().to_string();
     let mut out = String::new();
     for (i, ch) in digits.chars().enumerate() {

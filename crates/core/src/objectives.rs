@@ -12,6 +12,7 @@
 
 use crate::data;
 use crate::events::Event;
+use crate::goals::thousands;
 use crate::resources::Resource;
 use crate::rng::{Rng, purpose};
 use crate::scoring;
@@ -279,12 +280,20 @@ impl Objective {
             }
         };
         match (self, price) {
-            (_, Price::Gold { amount }) => format!("Tribute: pay {amount} Gold"),
+            (_, Price::Gold { amount }) => {
+                format!("Tribute: pay {} Gold", thousands(amount as i32))
+            }
             (_, Price::Food { amount }) => {
-                format!("Tribute: pay {amount} Food. Your cities don't grow until it is paid")
+                format!(
+                    "Tribute: pay {} Food. Your cities don't grow until it is paid",
+                    thousands(amount as i32)
+                )
             }
             (_, Price::Science { amount }) => {
-                format!("Treatise: spend {amount} Science. Research waits until it is paid")
+                format!(
+                    "Treatise: spend {} Science. Research waits until it is paid",
+                    thousands(amount as i32)
+                )
             }
             (_, Price::Veterans { units, level }) => format!(
                 "Triumph: retire {} with {level} promotions",
@@ -611,8 +620,9 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
         )),
         Price::Gold { amount } => (i64::from(player.gold) < i64::from(amount)).then(|| {
             format!(
-                "The Tribute costs {amount} Gold; you have {}",
-                player.gold.max(0)
+                "The Tribute costs {} Gold; you have {}",
+                thousands(amount as i32),
+                thousands(player.gold.max(0))
             )
         }),
         Price::Food { .. } => player
@@ -713,7 +723,13 @@ pub fn pay(state: &mut GameState, p: PlayerId, era: u8, units: &[UnitId], events
         Price::Captures { .. } => {}
         Price::Gold { amount } => {
             state.player_mut(p).gold -= amount as i32;
-            score(state, p, era, format!("Paid {amount} Gold"), events);
+            score(
+                state,
+                p,
+                era,
+                format!("Paid {} Gold", thousands(amount as i32)),
+                events,
+            );
         }
         Price::Food { amount } => {
             state.player_mut(p).food_tribute = Some(Treatise {
@@ -861,7 +877,13 @@ pub fn finish_food_tribute(state: &mut GameState, p: PlayerId, events: &mut Vec<
         .get(&t.era)
         .is_some_and(|r| r.scored.is_none())
     {
-        score(state, p, t.era, format!("Paid {} Food", t.price), events);
+        score(
+            state,
+            p,
+            t.era,
+            format!("Paid {} Food", thousands(t.price as i32)),
+            events,
+        );
     }
     state.player_mut(p).food_tribute = None;
 }

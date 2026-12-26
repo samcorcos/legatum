@@ -302,7 +302,7 @@ fn a_two_vp_card_scores_two_vp() {
     let before = scoring::team_vp(&s, s.team_of(P0));
     let (control, _) = turn(&s, Vec::new());
     let (after, events) = turn(&s, vec![pay(8)]);
-    assert_eq!(scores(&events, P0), [(8, 2, "Paid 1900 Gold".to_string())]);
+    assert_eq!(scores(&events, P0), [(8, 2, "Paid 1,900 Gold".to_string())]);
     assert_eq!(after.player(P0).gold, control.player(P0).gold - 1900);
     assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     assert_eq!(scoring::team_vp(&after, after.team_of(P0)), before + 2);

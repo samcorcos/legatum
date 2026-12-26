@@ -8,6 +8,7 @@ use super::{
 };
 use crate::session::production_page::turns_text;
 use legatum_client::age_cards::{AgeCard, Status, age_cards, price_words};
+use legatum_client::deals::thousands;
 use legatum_client::report::age_name;
 use legatum_core::data::{VP_HOLD_TURNS, building_name, is_great_work};
 use legatum_core::goals::{GoalKind, spec};
@@ -403,8 +404,12 @@ fn status(view: &PlayerView, c: &AgeCard) -> String {
         }
         (_, _) if !c.paid => "Not captured yet".into(),
         (Status::Ready, _) => "Ready to pay".into(),
-        (_, Some(Price::Gold { amount })) => {
-            format!("You have {} of {amount} Gold", view.economy.gold.max(0))
+        (_, Some(price @ Price::Gold { .. })) => {
+            format!(
+                "You have {} of {}",
+                thousands(view.economy.gold.max(0)),
+                price_words(price)
+            )
         }
         _ => match &c.blocker {
             Some(b) => b.trim_end_matches('.').to_string(),

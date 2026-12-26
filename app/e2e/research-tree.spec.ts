@@ -227,6 +227,17 @@ test('the finished tree opens on its last era, and a click opens no hover card b
   await expect(tree.locator('.tree-era.current .tree-era-pips')).toBeInViewport({ ratio: .98 });
   await expect(tree.locator('.tree-node.selected')).toBeInViewport({ ratio: .98 });
   await shot(page, size, '08-finished-tree');
+  // A researched card can be clicked to read it, so it looks clickable: a hand, and an ink border under the pointer.
+  // The selected card keeps its ink outline there.
+  const border = (el: Element) => getComputedStyle(el).borderTopColor;
+  const outline = await tree.locator('.tree-node.selected').evaluate(border);
+  const other = tree.locator('.tree-node.known:not(.selected)').last();
+  await expect(other).toHaveCSS('cursor', 'pointer');
+  await expect(other).not.toHaveCSS('border-top-color', outline);
+  for (const node of [other, tree.locator('.tree-node.selected')]) {
+    await node.hover();
+    await expect(node).toHaveCSS('border-top-color', outline);
+  }
   // With the details put away, clicking a card on the right brings them back under the pointer, which has not moved.
   await page.getByTestId('tree-details-toggle').click();
   const card = tree.locator('.tree-node[data-tech="FusionPower"]');

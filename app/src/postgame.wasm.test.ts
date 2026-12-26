@@ -87,7 +87,7 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     const turn = 203;
     view.history!.chronicle = [
       { kind: 'Objective', turn, player: view.me, era: 5, objective: 'Tribute: pay 900 Gold' },
-      { kind: 'Objective', turn, player: view.me, era: 8, objective: 'Tribute: pay 1900 Gold' },
+      { kind: 'Objective', turn, player: view.me, era: 8, objective: 'Tribute: pay 1,900 Gold' },
       { kind: 'Razed', turn, by: foe.id, from: mate.id, city: 'Alpha' },
       { kind: 'Razed', turn, by: foe.id, from: mate.id, city: 'Beta', bombed: true },
       { kind: 'Razed', turn, by: foe.id, from: view.me, city: 'Gamma' },

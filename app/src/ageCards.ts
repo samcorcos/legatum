@@ -204,11 +204,11 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
 export function activeAgePayment(player: PlayerPublic | undefined, era: number) {
   if (player?.treatise?.era === era) {
     const { price, paid } = player.treatise;
-    return { price: { price: 'Science', amount: price }, paid, rule: `Spend ${price} Science. Research waits until it is paid.` } as const;
+    return { price: { price: 'Science', amount: price }, paid, rule: `Spend ${thousands(price)} Science. Research waits until it is paid.` } as const;
   }
   if (player?.food_tribute?.era === era) {
     const { price, paid } = player.food_tribute;
-    return { price: { price: 'Food', amount: price }, paid, rule: `Pay ${price} Food. Your cities don't grow until it is paid.` } as const;
+    return { price: { price: 'Food', amount: price }, paid, rule: `Pay ${thousands(price)} Food. Your cities don't grow until it is paid.` } as const;
   }
   return null;
 }
