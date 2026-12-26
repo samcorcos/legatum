@@ -58,6 +58,7 @@ pub enum OperationKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
+    Prepare,
     Assemble,
     Strike,
     Storm,
@@ -108,6 +109,12 @@ pub struct OperationLog {
     /// (turn, city) of each home-defence release.
     pub override_events: Vec<(u32, CityId)>,
     pub end_turn: Option<u32>,
+    /// Turns spent in peace-time `Phase::Prepare` (`strike_prepare.rs`).
+    #[serde(default)]
+    pub prepare_turns: u32,
+    /// Unit/Siege upgrades issued during `Phase::Prepare`.
+    #[serde(default)]
+    pub prepare_upgrades: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +137,12 @@ pub struct Operation {
     pub at_war_seen: bool,
     pub outcome: OperationOutcome,
     pub log: OperationLog,
+    /// Last turn of the bounded peace-time `Phase::Prepare` window (inclusive), 0 when unused.
+    #[serde(default)]
+    pub prepare_until: u32,
+    /// Number of units bought specifically during `Phase::Prepare`.
+    #[serde(default)]
+    pub prepare_buys: u8,
 }
 
 /// Roster units this close to the staging ring's target count as assembled.
@@ -157,7 +170,34 @@ impl Operation {
             at_war_seen: false,
             outcome: OperationOutcome::Running,
             log: OperationLog::default(),
+            prepare_until: 0,
+            prepare_buys: 0,
         }
+    }
+
+    /// Create a `Strike` operation starting in the bounded peace-time `Phase::Prepare` window
+    /// (`strike_prepare.rs`). Can be invoked directly by `op_opportunity_bench` or live Hard.
+    pub fn new_prepare(
+        against: TeamId,
+        target: CityId,
+        buy: bool,
+        start_turn: u32,
+        turns: u32,
+        radius: i32,
+    ) -> Self {
+        let mut op = Self::new(
+            OperationKind::Strike {
+                against,
+                target,
+                buy,
+            },
+            start_turn,
+            turns,
+            radius,
+        );
+        op.phase = Phase::Prepare;
+        op.prepare_until = start_turn.saturating_add(crate::strike_prepare::PREPARE_MAX_TURNS);
+        op
     }
 
     /// The plan the operation holds.
@@ -176,6 +216,13 @@ impl Operation {
     pub fn running(&self) -> bool {
         self.outcome == OperationOutcome::Running
     }
+
+    /// True when this operation originated from peace-time `Phase::Prepare`
+    /// (`Operation::new_prepare`). Stays true after launching into `Strike`/`Storm` and on end.
+    #[inline]
+    pub fn from_prepare(&self) -> bool {
+        self.prepare_until > 0
+    }
 }
 
 impl Planner<'_> {
@@ -183,7 +230,9 @@ impl Planner<'_> {
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
             // Gene `runaway_coalition` bits 2 and 16 commit second-front strikes (`runaway.rs`).
-            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 18 != 0)
+            (self.decisions.operations > 0
+                || self.decisions.runaway_coalition & 18 != 0
+                || self.strike_prepare_enabled())
                 && op.running()
         })
     }
@@ -204,25 +253,62 @@ impl Planner<'_> {
             .is_some_and(|(against, _)| against == team)
     }
 
-    /// A running bought strike keeps the treasury for its own purchases (`gold_reserve`).
+    /// A running bought strike keeps the treasury for its own purchases (`gold_reserve`);
+    /// a `Phase::Prepare` strike (and any `Prepare`-originated strike after launch) keeps only
+    /// a bounded buildup / reinforcement floor (`strike_prepare_reserve`).
     pub(crate) fn operation_reserve(&self) -> i32 {
-        match self.operation().map(|op| &op.kind) {
-            Some(OperationKind::Strike { buy: true, .. }) => self.view().economy.gold.max(0),
+        match self.operation() {
+            Some(op) if op.phase == Phase::Prepare => self.strike_prepare_reserve(),
+            Some(op)
+                if op.from_prepare()
+                    && matches!(op.kind, OperationKind::Strike { buy: true, .. }) =>
+            {
+                self.strike_prepare_post_launch_reserve(op)
+            }
+            Some(op) if matches!(op.kind, OperationKind::Strike { buy: true, .. }) => {
+                self.view().economy.gold.max(0)
+            }
             _ => 0,
         }
     }
 
     pub(crate) fn end_operation(&mut self, outcome: OperationOutcome) {
         let turn = self.view().turn;
+        let from_prepare = self
+            .campaigns
+            .operation
+            .as_ref()
+            .is_some_and(Operation::from_prepare);
         if let Some(op) = self.campaigns.operation.as_mut() {
             op.outcome = outcome;
             op.log.end_turn = Some(turn);
+        }
+        // Apply cooldown on every terminal outcome of a Prepare-originated operation
+        // (`Expired`, `Peace`, `Captured`, `RosterLost`, `TargetTaken`, `PlanEnded`, etc.),
+        // matching `start_second_front`'s `end_turn + COOLDOWN` guard.
+        if from_prepare && outcome != OperationOutcome::Running {
+            let until = turn.saturating_add(crate::strike_prepare::PREPARE_COOLDOWN_TURNS);
+            self.campaigns.strike_prepare_cooldown_until = Some(
+                self.campaigns
+                    .strike_prepare_cooldown_until
+                    .map_or(until, |prev| prev.max(until)),
+            );
         }
     }
 
     /// Before the plan is chosen: check the budget and the abort conditions. Only these end
     /// an operation; the plan layer cannot.
     pub(crate) fn review_operation(&mut self) {
+        if self.campaigns.strike_prepare_aborted_target.is_some()
+            && self
+                .campaigns
+                .strike_prepare_cooldown_until
+                .is_none_or(|until| self.view().turn >= until)
+            && !self.endangered()
+            && !self.any_home_city_at_risk()
+        {
+            self.campaigns.strike_prepare_aborted_target = None;
+        }
         let Some(op) = self.operation().cloned() else {
             return;
         };
@@ -255,9 +341,14 @@ impl Planner<'_> {
                 self.end_operation(OperationOutcome::DeclarationBlocked);
                 return;
             }
+            if op.phase == Phase::Prepare && self.review_strike_prepare() {
+                return;
+            }
             // The campaign the strike runs is its own: the reconciler leaves it alone, and a
             // capture or a lost city is judged above.
-            if v.teams_at_war(v.team, against) && op.phase != Phase::Assemble {
+            if v.teams_at_war(v.team, against)
+                && !matches!(op.phase, Phase::Assemble | Phase::Prepare)
+            {
                 self.campaign_withdraw.retain(|id| !op.roster.contains(id));
             }
         }
@@ -423,6 +514,14 @@ impl Planner<'_> {
         let Some(op) = self.operation().cloned() else {
             return;
         };
+        if op.phase == Phase::Prepare {
+            self.strike_prepare_buys();
+            return;
+        }
+        if op.from_prepare() && matches!(op.kind, OperationKind::Strike { buy: true, .. }) {
+            self.strike_prepare_post_launch_buys(&op);
+            return;
+        }
         let OperationKind::Strike {
             target, buy: true, ..
         } = op.kind
@@ -488,9 +587,20 @@ impl Planner<'_> {
 
     /// The operation's military pass, before every other one: order the roster.
     pub(crate) fn execute_operation(&mut self) {
-        let Some(op) = self.operation().cloned() else {
+        let Some(mut op) = self.operation().cloned() else {
             return;
         };
+        let mut launched_from_prepare = false;
+        if op.phase == Phase::Prepare {
+            if !self.execute_strike_prepare() {
+                return;
+            }
+            let Some(updated) = self.operation().cloned() else {
+                return;
+            };
+            op = updated;
+            launched_from_prepare = true;
+        }
         let OperationKind::Strike {
             against, target, ..
         } = op.kind
@@ -508,8 +618,12 @@ impl Planner<'_> {
             .filter_map(|id| self.ctx.own_units.iter().find(|u| u.id == *id).copied())
             .collect();
         if units.is_empty() && op.started {
-            let can_buy =
-                matches!(op.kind, OperationKind::Strike { buy: true, .. }) && self.gold_left > 0;
+            let can_buy = if op.from_prepare() {
+                matches!(op.kind, OperationKind::Strike { buy: true, .. })
+                    && self.strike_prepare_post_launch_can_buy(&op, city)
+            } else {
+                matches!(op.kind, OperationKind::Strike { buy: true, .. }) && self.gold_left > 0
+            };
             if !can_buy {
                 self.end_operation(OperationOutcome::RosterLost);
                 return;
@@ -691,6 +805,9 @@ impl Planner<'_> {
             }
             if commit_close {
                 self.operation_group_melee_strike(&active, pos);
+            }
+            if launched_from_prepare && !at_war && declared {
+                self.strike_prepare_launch_advance(&active, city);
             }
             for u in self.free(&active) {
                 let d = u.pos.distance(pos);

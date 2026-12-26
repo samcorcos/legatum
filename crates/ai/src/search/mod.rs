@@ -79,18 +79,23 @@ impl RolloutContinuation {
                 joint_tactics_budget: 0,
                 value_fn: false,
                 win_plan: false,
+                strike_prepare: false,
                 ..base
             }),
-            Self::MacroRefined => (outer.fitted_plan || outer.value_fn || outer.win_plan)
-                .then_some(SearchConfig {
-                    joint_tactics: false,
-                    joint_tactics_budget: 0,
-                    ..base
-                }),
-            Self::FullNonRecursive => {
-                (outer.fitted_plan || outer.value_fn || outer.win_plan || outer.joint_tactics)
-                    .then_some(base)
+            Self::MacroRefined => {
+                (outer.fitted_plan || outer.value_fn || outer.win_plan || outer.strike_prepare)
+                    .then_some(SearchConfig {
+                        joint_tactics: false,
+                        joint_tactics_budget: 0,
+                        ..base
+                    })
             }
+            Self::FullNonRecursive => (outer.fitted_plan
+                || outer.value_fn
+                || outer.win_plan
+                || outer.joint_tactics
+                || outer.strike_prepare)
+                .then_some(base),
         }
     }
 
@@ -194,6 +199,10 @@ pub struct SearchConfig {
     /// value-guided tech queue, surplus gold upgrades/buys, and diplomacy restraint).
     #[serde(default)]
     pub win_plan: bool,
+    /// `sp`: RFC #3236 Phase 1 Step 1d opt-in arm — peace-time `Strike::Prepare`
+    /// buildup, home upgrades, bounded Gold floor, and non-trespassing border staging.
+    #[serde(default)]
+    pub strike_prepare: bool,
     /// `rc=`: explicit non-recursive rollout continuation policy (`plain` [default], `macro`,
     /// `full`). Controls whether rollout seats keep `vf`/`wp` (and optionally `jt`) while
     /// strictly disabling nested lookahead rollouts.
@@ -232,6 +241,7 @@ impl Default for SearchConfig {
             joint_tactics_depth: 0,
             value_fn: false,
             win_plan: false,
+            strike_prepare: false,
             rollout_continuation: RolloutContinuation::LegacyPlain,
         }
     }
@@ -319,6 +329,7 @@ impl SearchConfig {
                 "jtd" => c.joint_tactics_depth = num()?.min(2) as u8,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
+                "sp" => c.strike_prepare = true,
                 "rc" => {
                     c.rollout_continuation = match value {
                         "plain" | "0" => RolloutContinuation::LegacyPlain,
@@ -334,7 +345,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, rc, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, sp, rc, omniscient)"
                     ));
                 }
             }
@@ -409,6 +420,9 @@ impl SearchConfig {
         }
         if self.win_plan {
             s += "-wp";
+        }
+        if self.strike_prepare {
+            s += "-sp";
         }
         match self.rollout_continuation {
             RolloutContinuation::LegacyPlain => {}

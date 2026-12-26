@@ -985,6 +985,7 @@ impl ScriptedBrain {
         p.choose_rome_opening();
         p.choose_rome_second_war();
         p.note_operation_took();
+        p.maybe_start_strike_prepare();
         p
     }
 
@@ -1557,6 +1558,17 @@ impl ScriptedBrain {
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
         let byz_city_buy_reserve = p.city_buy_savings;
+        let prepare_reserve = p.strike_prepare_win_plan_reserve();
+        let committed_strike_war = p.operation().and_then(|op| {
+            if op.from_prepare() && op.phase != crate::operation::Phase::Prepare {
+                match op.kind {
+                    crate::operation::OperationKind::Strike { against, .. } => Some(against),
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        });
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
         self.campaigns = campaigns;
@@ -1589,7 +1601,13 @@ impl ScriptedBrain {
             Some(_) => {
                 let before = trace.before(&orders);
                 self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
-                let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
+                let orders = crate::search::win_plan::refine_turn_with_ops(
+                    &mut self.win_plan,
+                    view,
+                    orders,
+                    prepare_reserve,
+                    committed_strike_war,
+                );
                 trace.stage(
                     "win-plan-macro",
                     "refined by strategic win-plan & macro lookahead",

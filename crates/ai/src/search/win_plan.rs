@@ -247,7 +247,22 @@ fn score_posture(
 pub fn refine_turn(
     memory: &mut WinPlanMemory,
     view: &PlayerView,
+    orders: Vec<Order>,
+) -> Vec<Order> {
+    refine_turn_with_ops(memory, view, orders, 0, None)
+}
+
+/// Internal entry point for `ScriptedBrain::plan_staged`: threads active `Strike::Prepare`
+/// Gold reserve (0 when `sp` is off or no Prepare is running) and any committed Prepare-launched
+/// `Strike` target team (`None` when `sp` is off or no Prepare-launched Strike is active) so
+/// `win_plan` neither spends Prepare's staged Gold floor nor strips a committed launch
+/// `DeclareWar` behind `operation.rs`'s back.
+pub(crate) fn refine_turn_with_ops(
+    memory: &mut WinPlanMemory,
+    view: &PlayerView,
     mut orders: Vec<Order>,
+    prepare_reserve: i32,
+    committed_strike_war: Option<TeamId>,
 ) -> Vec<Order> {
     let me = view.me;
     let Some(my_pub) = view.players.iter().find(|p| p.id == me && p.alive) else {
@@ -262,7 +277,15 @@ pub fn refine_turn(
     refine_research(view, &base, &ctx, faction, posture, &mut orders);
 
     // 2. Strategic diplomacy restraint & peace-seeking when overextended or holding VP.
-    refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
+    refine_diplomacy(
+        view,
+        &base,
+        &ctx,
+        faction,
+        posture,
+        committed_strike_war,
+        &mut orders,
+    );
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
     refine_gold_spending(
@@ -272,6 +295,7 @@ pub fn refine_turn(
         faction,
         posture,
         memory.byz_city_buy_reserve,
+        prepare_reserve,
         &mut orders,
     );
 
@@ -565,11 +589,14 @@ fn refine_diplomacy(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
+    committed_strike_war: Option<TeamId>,
     orders: &mut Vec<Order>,
 ) {
     // A. Veto suicidal new war declarations when already at war and not clearly stronger,
     // or when defending our own VP hold. Never veto wars against a rival in a VP hold or
-    // approaching victory, and never veto a war with a same-turn attack.
+    // approaching victory, never veto a committed Prepare-launched Strike declaration
+    // (stripping it would leave `Phase::Strike` stuck at peace with illegal border moves),
+    // and never veto a war with a same-turn attack.
     let best_rival_vp = view
         .standings
         .iter()
@@ -580,6 +607,9 @@ fn refine_diplomacy(
     let mut vetoed_targets: BTreeSet<TeamId> = BTreeSet::new();
     for o in orders.iter() {
         if let Order::DeclareWar { against, .. } = *o {
+            if committed_strike_war == Some(against) {
+                continue;
+            }
             let target_standing = view.standings.iter().find(|s| s.team == against);
             let target_in_hold = target_standing.is_some_and(|s| s.victory_hold.is_some());
             let target_vp = target_standing.map_or(0, |s| s.vp as i32);
@@ -643,7 +673,10 @@ fn refine_diplomacy(
                 let threat = s.is_some_and(|s| s.victory_hold.is_some())
                     || vp + 4 >= ctx.vp_target
                     || (vp == best_rival_vp && vp >= ctx.my_vp + 3);
-                if !threat && !has_same_turn_attack_against(view, orders, against) {
+                if !threat
+                    && committed_strike_war != Some(against)
+                    && !has_same_turn_attack_against(view, orders, against)
+                {
                     vetoed_targets.insert(against);
                 }
             }
@@ -744,6 +777,7 @@ fn has_same_turn_attack_against(view: &PlayerView, orders: &[Order], target_team
 }
 
 /// 3. Value-guided strategic gold spending: unit upgrades & surplus high-ROI buys.
+#[allow(clippy::too_many_arguments)]
 fn refine_gold_spending(
     view: &PlayerView,
     base: &PositionFeatures,
@@ -751,6 +785,7 @@ fn refine_gold_spending(
     faction: Faction,
     posture: WinPosture,
     byz_city_buy_reserve: i32,
+    prepare_reserve: i32,
     orders: &mut Vec<Order>,
 ) {
     if view.turn < 15 {
@@ -827,11 +862,12 @@ fn refine_gold_spending(
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard
     };
-    let upgrade_reserve = if net_gpt < 0 {
+    let upgrade_reserve = (if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
-    };
+    })
+    .max(prepare_reserve);
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
@@ -952,7 +988,7 @@ fn refine_gold_spending(
         .collect();
 
     // Case 1: Pressing war / VP hold defense military unit buy when army is not already dominant.
-    let mil_buy_reserve = 160;
+    let mil_buy_reserve = 160.max(prepare_reserve);
     if (matches!(
         posture,
         WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -1066,7 +1102,8 @@ fn refine_gold_spending(
             220.max(byz_city_buy_reserve)
         } else {
             220
-        };
+        }
+        .max(prepare_reserve);
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     let germ_goal_open =
         faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);
