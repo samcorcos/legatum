@@ -301,12 +301,14 @@ final class NativeGame: ObservableObject {
     func continueGame() {
         guard !busy, !refreshing, let save = saved, !save.hasOtherPlayers else { return }
         continuing = true
-        launch(expecting: save.turn) { $0.continueGame() }
+        launch(expecting: save.turn, sync: false) { $0.continueGame() }
     }
 
     /// Open a game on the engine thread. `expecting` is the turn Continue named, to say so if an older one opened.
+    /// `sync`: mark the game as having progress to send to the account (`false` on Continue, which only reopens a kept
+    /// turn and must not re-upload an already-synced turn against a newer turn from another device).
     /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
-    func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
+    func launch(expecting: Int? = nil, sync: Bool = true, then done: ((EngineError?) -> Void)? = nil,
                 _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
         guard !busy, !refreshing else {
             done?(EngineError("Could not open this game right now. Try again in a moment."))
@@ -321,7 +323,7 @@ final class NativeGame: ObservableObject {
             let noted: (on: Bool, notes: Int, last: String?)
             var earliest: Int?
             if case .success = result {
-                if engine.autosave() { NativeAccount.shared.kept(engine.cloudNote()) }
+                if engine.autosave(), sync { NativeAccount.shared.kept(engine.cloudNote()) }
                 engine.queueUpload()
                 noted = engine.feedbackState()
                 earliest = engine.earliestKeptTurn()

@@ -157,13 +157,19 @@ private extension NativeGame {
         try? await Task.sleep(nanoseconds: 500_000_000)
         await wait { !self.isSettling }
         if let unit = snapshot?.unitsNeedingOrders.first {
+            if snapshot?.selected?.isUnit != true || snapshot?.selected?.id != unit {
+                selectUnit(unit)
+                await wait { self.snapshot?.selected?.isUnit == true && self.snapshot?.selected?.id == unit }
+            }
             send(["m": "skip", "unit": Int(unit), "on": true])
             await wait { !self.busy && !(self.snapshot?.orders.isEmpty ?? true) }
         }
+        let orders = snapshot?.orders.count ?? 0
         backToTitle()
         await wait { self.screen == .title && !self.refreshing && !self.account.refreshing }
         account.refresh()
         await wait { !self.account.refreshing }
+        ScreenTourScene.log("Title orders: \(orders), status: \(account.state?.status ?? "nil"), held: \(account.state?.held_offer ?? "nil")")
     }
 
     /// Ask the test server something the app does not.

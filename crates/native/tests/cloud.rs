@@ -1900,3 +1900,102 @@ fn same_turn_synced_open_warns_only_with_orders_or_unsent_progress() {
         "Turn 2 on this phone is not synced. Opening the synced copy replaces it."
     );
 }
+
+/// Reproduces the AccountTour sequence (`account` -> `account-offer` -> `account-title-orders` -> `account-chosen`
+/// -> `account-refused` -> `account-remove`) on the tour's Turn 20 save fixture:
+/// - Continuing an already-synced turn does NOT re-mark it as unsent (`sync: false` on Continue), so giving an order
+///   and returning to the title keeps `status == "Synced"`, sets `offer == None`, and surfaces `held_offer`.
+/// - Then continuing again and ending the turn to Turn 22 DOES mark it unsent, hits 409 Conflict, and surfaces the
+///   refused detail and removal warning.
+#[test]
+fn continuing_a_synced_turn_to_give_orders_shows_held_offer_without_breaking_refused() {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+    let text = std::fs::read_to_string(&fixture).unwrap();
+    let mut server = Server::default();
+    let mut phone = Phone::new("tour-title-orders");
+
+    // 1. Open the tour save (Turn 20), sign in, sync it, and play 1 turn to Turn 21.
+    let mut s = ClientSession::open_file(&text).unwrap();
+    s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    s.autosave(&phone.saves(), 1_000).unwrap();
+    phone.sign_in("acc-1");
+    phone.list(&server);
+    let campaign = phone.ok(json!({"m": "sync_local"}))["campaign"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(campaign, s.campaign());
+    assert_eq!(phone.push(&mut server), 1);
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    assert_eq!(server.saves[&campaign].turn, 21);
+    assert_eq!(server.saves[&campaign].revision, 2);
+    assert_eq!(phone.page()["status"], "Synced");
+
+    // 2. Another phone updates Turn 21 (`account-offer`), then advances the server copy to Turn 22.
+    server.saves.get_mut(&campaign).unwrap().revision = 3;
+    phone.list(&server);
+    assert_eq!(phone.page()["offer"]["turn"], 21);
+
+    let stored = server.saves.get_mut(&campaign).unwrap();
+    stored.turn = 22;
+    stored.revision = 4;
+    stored.saved_at = legatum_client::envelope::iso_timestamp(3_000);
+
+    // 3. `account-title-orders`: continue local Turn 21 without marking it unsent, select a waiting unit, give a skip
+    //    order, save on backToTitle (also without marking unsent), and refresh.
+    let mut resumed = ClientSession::continue_newest(&phone.saves()).unwrap();
+    resumed.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    resumed.autosave(&phone.saves(), 4_000).unwrap();
+    let snap = resumed.call(r#"{"m":"snapshot"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    resumed
+        .call(&json!({"m": "select_unit", "unit": unit}).to_string())
+        .unwrap();
+    let after_skip = resumed
+        .call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    assert!(
+        !after_skip.orders.is_empty(),
+        "skipping the selected unit must queue an order"
+    );
+    resumed.autosave(&phone.saves(), 5_000).unwrap();
+
+    phone.list(&server);
+    assert_eq!(
+        phone.push(&mut server),
+        0,
+        "Continue must not re-upload Turn 21"
+    );
+    let page = phone.page();
+    assert_eq!(page["status"], "Synced");
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["held_offer"],
+        "Turn 22 is synced. Open it in Settings, under Account."
+    );
+    assert_eq!(
+        page["games"][0]["forecast"],
+        "Opening turn 22 loses the orders you gave here in turn 21."
+    );
+
+    // 4. `account-refused` & `account-remove`: continue Turn 21 again, end turn to Turn 22 -> hits 409 Conflict.
+    let mut continued = ClientSession::continue_newest(&phone.saves()).unwrap();
+    continued.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    end_turn(&mut continued);
+    phone.keep(&mut continued, 6_000, &mut server);
+    phone.list(&server);
+    let page = phone.page();
+    assert_eq!(page["status"], "1 game not synced");
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(page["held_offer"], Value::Null);
+    assert_eq!(
+        page["games"][0]["detail"],
+        "Turn 22 here is not synced. To keep it, remove the synced game, then tap Sync."
+    );
+    assert_eq!(
+        page["games"][0]["removal"],
+        "Tap × again. The synced game at turn 22 is removed from your account."
+    );
+}
