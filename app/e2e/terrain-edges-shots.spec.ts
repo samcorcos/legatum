@@ -1,6 +1,6 @@
 // Review shots only (EDGE_SHOTS=<dir>, EDGE_PREFIX=before|after, EDGE_SAVE=<path to a .legatum save>, EDGE_NAME=<label>):
 // edge hexes of every painted feature in a real save, read-only, at both window sizes with a 2x crop.
-import { expect, test } from './devServer';
+import { test } from './devServer';
 import { openSave } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -21,9 +21,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     test('feature edges', async ({ page }) => {
       test.skip(!shots, 'shots only: set EDGE_SHOTS');
       test.setTimeout(240_000);
-      await openSave(page, raw);
-      await expect(page.getByTestId('turn-number')).toHaveText(turn, { timeout: 90_000 });
-      await expect(page.locator('.loading-screen')).toHaveCount(0);
+      await openSave(page, raw, { waitTurn: Number(turn), timeout: 90_000 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await mkdir(shots!, { recursive: true });
       // Per feature: an explored, all-neighbours-explored tile of that terrain with one or two open (other-terrain land) neighbours, and one with three or more, the closest to the player's first city.

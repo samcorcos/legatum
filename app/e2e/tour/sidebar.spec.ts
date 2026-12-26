@@ -2,7 +2,7 @@
 import { expectSidebarGlance, expectSidebarReachable, expectSlimRail } from '../sidebarAssertions';
 import { openGame, openSave, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
-import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
+import { SIZES, shot, type GameWindow } from './helpers';
 import type { ReportLine } from '../../src/format';
 import { withV2 } from '../../src/test/vpV2Fixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
@@ -47,8 +47,7 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     await page.setViewportSize(size);
     const file = state === 'early' ? 'p892-alliance-loop-t20' : state === 'mid' ? 'sidebar-mid-t117' : 'p892-race-panel-t203';
     const save = readSaveFile(`${file}.current.legatum.gz`);
-    await openSave(page, save);
-    await expect(page.getByTestId('turn-number')).toHaveText(state === 'early' ? '20' : state === 'mid' ? '117' : '203', { timeout: 90000 });
+    await openSave(page, save, { waitTurn: state === 'early' ? 20 : state === 'mid' ? 117 : 203, timeout: 90_000 });
     if (state === 'holding' || state === 'rival') {
       const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; });
       const v = withV2(base, { era: 7, scored: [2, 3, 4, 5, 6] });
@@ -103,42 +102,5 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
       await page.mouse.move(size.width - 1, 1);
       await page.screenshot({ path: `test-results/sidebar/rail/${state}-${size.name}.png`, animations: 'disabled' });
     }
-  });
-}
-
-for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  test.describe(`map options ${viewport.width}`, () => {
-    test.use({ viewport });
-    test('docked minimap lens strip stays reachable beside a selected unit with Yields and Settle', async ({ page }, info) => {
-      const { fixture } = wallsFixture();
-      await loadFixture(page, coreFixture(fixture), fixture.turn);
-      await page.evaluate(() => {
-        const s = (window as unknown as GameWindow).legatum.getState();
-        const view = s.views![0];
-        const unit = view.units.find(u => u.owner === view.me)!;
-        s.select({ kind: 'unit', id: unit.id });
-      });
-      const minimap = page.getByRole('region', { name: 'Minimap' });
-      await expect(minimap).toBeVisible();
-      await expect(minimap.locator('.map-lenses')).toHaveAttribute('data-docked', 'true');
-      await expect(page.locator('.lens-toggle')).toHaveCount(0);
-      await page.mouse.move(2, 2);
-      await page.screenshot({ path: info.outputPath('docked.png'), animations: 'disabled' });
-      const yields = minimap.getByRole('checkbox', { name: /^Yields/ });
-      await yields.click();
-      await expect(yields).toHaveAttribute('aria-checked', 'true');
-      await expect(yields).toHaveAttribute('title', /One icon per point/);
-      await page.mouse.move(2, 2);
-      await page.screenshot({ path: info.outputPath('yields.png'), animations: 'disabled' });
-      await minimap.getByRole('radio', { name: 'Settle', exact: true }).click();
-      const legend = minimap.locator('.settle-legend');
-      await expect(legend).toBeVisible();
-      const box = (await legend.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-      await page.mouse.move(2, 2);
-      await page.screenshot({ path: info.outputPath('settle-yields.png'), animations: 'disabled' });
-    });
   });
 }

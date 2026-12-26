@@ -243,8 +243,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   test.setTimeout(180_000);
   await page.setViewportSize({ width, height });
   const save = readSaveFile('sidebar-mid-t117.current.legatum.gz');
-  await openSave(page, save);
-  await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 90_000 });
+  await openSave(page, save, { waitTurn: 117, timeout: 90_000 });
   // The save opens on a veteran's promotion: put it off (Later) so only the map and the HUD are on screen.
   const promo = page.locator('.promo-modal');
   if (await promo.isVisible()) { await page.keyboard.press('Escape'); await expect(promo).toHaveCount(0); }

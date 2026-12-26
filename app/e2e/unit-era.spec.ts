@@ -32,7 +32,7 @@ async function openUnpromoted(page: Page, game: string, turn: number, names?: st
   // Leave the veteran unpromoted so the forecast or rank insignia uses its staged state.
   const promotion = page.getByTestId('promotion-modal');
   await promotion.getByRole('button', { name: /^Later/ }).click();
-  await expect(promotion).toBeHidden();
+  await expect(promotion).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 

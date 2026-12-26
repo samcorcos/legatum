@@ -500,8 +500,7 @@ test.describe('the 8.9.2 save', () => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const text = SAVE;
-      await openSave(page, text);
-      await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });
+      await openSave(page, text, { timeout: 60_000 });
       await expect(page.getByTestId('turn-number')).toHaveText('207');
       const planeCity = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].aircraft?.[0]?.city ?? null; });
       expect(planeCity).not.toBeNull();
@@ -540,8 +539,7 @@ test.describe('the 8.9.5 Bomber save', () => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const text = SAVE_BOMBER;
-      await openSave(page, text);
-      await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });
+      await openSave(page, text, { timeout: 60_000 });
       // Return reaches the Bomber like any unit that needs orders.
       for (let i = 0; i < 40 && (await store(page, (s) => s.air.plane)) === null; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(150); }
       const bomberId = await store(page, (s) => s.views![s.seat].aircraft?.find((a) => a.kind === 'Bomber')?.id ?? null);

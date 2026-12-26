@@ -119,6 +119,7 @@ test.describe('phone bombardment', () => {
 
   async function startPhone(page: Page) {
     await openGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], phone: true });
+    await expect(page.locator('[data-game-map]')).toBeVisible();
     await mkdir(shots, { recursive: true });
   }
 

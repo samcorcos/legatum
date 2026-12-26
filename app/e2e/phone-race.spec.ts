@@ -24,6 +24,7 @@ const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock
 
 async function openLate(page: Page, hints: { except: string } | null = null) {
   await openSave(page, save(), { phone: true, waitTurn: 203, hints: hints ? { enabled: true, seen: LESSONS.filter((l) => l !== hints.except) } : false });
+  await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
 

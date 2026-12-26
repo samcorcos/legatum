@@ -25,6 +25,7 @@ const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'pro
 async function openLate(page: Page, lesson?: string) {
   const hints = lesson ? { enabled: true, seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== lesson)] } : { enabled: false, seen: [] };
   await openSave(page, save(), { phone: true, waitTurn: 203, hints });
+  await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
   // A loaded game opens with its capital selected: put it away, as tapping the map does.
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }

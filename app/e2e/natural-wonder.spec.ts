@@ -1,0 +1,54 @@
+import { expect, test } from './devServer';
+import { openGame } from './autosave';
+import { mkdir } from 'node:fs/promises';
+import type { useGame } from '../src/store';
+import { coreFixture } from '../src/test/coreFixture';
+import { mapArtFixture } from '../src/test/mapArtFixture';
+
+type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(h: { q: number; r: number }): { x: number; y: number } } };
+const setup = mapArtFixture();
+const wonderIndex = setup.fixture.wonder!.findIndex((w) => w !== null);
+const wonder0 = (() => {
+  const row = Math.floor(wonderIndex / setup.fixture.width);
+  const col = wonderIndex % setup.fixture.width;
+  return { q: col - Math.floor((row - (row & 1)) / 2), r: row };
+})();
+
+const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }] as const;
+for (const size of SIZES) {
+  test(`natural wonder on the strategic map at ${size.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    expect(wonderIndex).toBeGreaterThanOrEqual(0);
+    await openGame(page, coreFixture(setup.fixture), { turn: 12 });
+    await page.evaluate((at) => {
+      const w = window as unknown as MapWindow;
+      w.legatum.getState().jumpTo(at);
+      w.legatumMap.camera.zoom = 0.9;
+      w.legatumMap.redraw();
+    }, wonder0);
+    await page.waitForTimeout(650);
+    await mkdir('test-results/natural-wonder', { recursive: true });
+    await page.screenshot({ path: `test-results/natural-wonder/${size.name}.png`, animations: 'disabled' });
+  });
+}
+
+// All eight landmarks side by side on the map, so each cutout's edge is judged against real terrain.
+test('all eight natural wonders on the map at 1440x900', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fx = mapArtFixture();
+  const W = fx.fixture.width;
+  const all = ['MountFuji', 'VictoriaFalls', 'GrandCanyon', 'GiantsCauseway', 'Uluru', 'HaLongBay', 'IguazuFalls', 'GreatBarrierReef'] as const;
+  const wonder = fx.fixture.wonder!.map(() => null) as (typeof all[number] | null)[];
+  all.forEach((w, k) => { wonder[wonderIndex + (k % 4) * 3 + Math.floor(k / 4) * 3 * W] = w; });
+  fx.fixture.wonder = wonder;
+  await openGame(page, coreFixture(fx.fixture), { turn: 12 });
+  await page.evaluate((at) => {
+    const w = window as unknown as MapWindow;
+    w.legatum.getState().jumpTo({ q: at.q + 5, r: at.r + 3 });
+    w.legatumMap.camera.zoom = 0.9;
+    w.legatumMap.redraw();
+  }, wonder0);
+  await page.waitForTimeout(650);
+  await mkdir('test-results/natural-wonder', { recursive: true });
+  await page.screenshot({ path: 'test-results/natural-wonder/all-eight-1440x900.png', animations: 'disabled' });
+});

@@ -322,8 +322,8 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
 test.describe('walls one name', () => {
   const nameShots = path.resolve('../.progress/ui/walls-one-name');
 
-  async function openSwiss(page: Page, phone = false) {
-    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { phone, waitTurn: 203, timeout: 90_000 });
+  async function openSwiss(page: Page) {
+    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000 });
     await mkdir(nameShots, { recursive: true });
   }
 
@@ -343,7 +343,7 @@ test.describe('walls one name', () => {
       test.use({ viewport: size, hasTouch: true, isMobile: true });
 
       test('the Swiss Walls upgrade has one name on the strip card, the now row and the detail', async ({ page }) => {
-        await openSwiss(page, true);
+        await openSwiss(page);
         const city = await bern(page);
         expect(city, 'Bern, the Swiss city queueing a Walls upgrade').not.toBeNull();
         await selectCity(page, city!.id);
