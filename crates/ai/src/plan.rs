@@ -2507,8 +2507,7 @@ impl Planner<'_> {
         {
             teams.push(t);
         }
-        if self.decisions.leader_war > 0
-            && let Some(t) = self.urgent_vp_contender()
+        if let Some(t) = self.urgent_vp_contender()
             && !teams.contains(&t)
         {
             teams.push(t);
@@ -2595,61 +2594,41 @@ impl Planner<'_> {
                 let army_reach = army_near.map_or(0, |d| (15 - d).clamp(0, 10));
                 let own_force = strength(v, v.team) * army_reach / 10;
                 let theirs = self.war_side_strength(t, v.team, false).max(1);
-                let coalition: i32 = if self.decisions.coalition_push > 0 {
-                    own_force
-                        + v.standings
-                            .iter()
-                            .filter(|s| {
-                                alive(v, s.team) && s.team != v.team && v.teams_at_war(s.team, t)
-                            })
-                            // Public army is useful only if that empire has a visible front
-                            // near a city of the leader. A remote or unseen army cannot be
-                            // borrowed to justify our own costly declaration.
-                            .map(|s| {
-                                let distance = v
-                                    .units
-                                    .iter()
-                                    .filter(|u| {
-                                        u.military
-                                            && u.kind != UnitKind::Scout
-                                            && v.team_of(u.owner) == s.team
-                                    })
-                                    .flat_map(|u| {
-                                        v.cities
-                                            .iter()
-                                            .filter(|c| v.team_of(c.owner) == t)
-                                            .map(move |c| u.pos.distance(c.pos))
-                                    })
-                                    .min()
-                                    .unwrap_or(99);
-                                strength(v, s.team) * (15 - distance).clamp(0, 10) / 10
-                            })
-                            .sum::<i32>()
-                } else {
-                    let own_side = v.diplomacy.side(v.team);
-                    self.war_side_strength(v.team, t, true)
-                        + v.standings
-                            .iter()
-                            .filter(|s| {
-                                alive(v, s.team)
-                                    && !own_side.contains(&s.team)
-                                    && v.teams_at_war(s.team, t)
-                            })
-                            .map(|s| strength(v, s.team))
-                            .sum::<i32>()
-                };
+                let coalition: i32 = own_force
+                    + v.standings
+                        .iter()
+                        .filter(|s| {
+                            alive(v, s.team) && s.team != v.team && v.teams_at_war(s.team, t)
+                        })
+                        // Public army is useful only if that empire has a visible front
+                        // near a city of the leader. A remote or unseen army cannot be
+                        // borrowed to justify our own costly declaration.
+                        .map(|s| {
+                            let distance = v
+                                .units
+                                .iter()
+                                .filter(|u| {
+                                    u.military
+                                        && u.kind != UnitKind::Scout
+                                        && v.team_of(u.owner) == s.team
+                                })
+                                .flat_map(|u| {
+                                    v.cities
+                                        .iter()
+                                        .filter(|c| v.team_of(c.owner) == t)
+                                        .map(move |c| u.pos.distance(c.pos))
+                                })
+                                .min()
+                                .unwrap_or(99);
+                            strength(v, s.team) * (15 - distance).clamp(0, 10) / 10
+                        })
+                        .sum::<i32>();
                 // The war slows their race only where armies can meet: full effect within 5
                 // hexes of their nearest known city, none beyond 15.
                 let ratio = (coalition * 100 / theirs).min(100);
-                let old_army_near = army_near;
-                let distance = crate::diplomacy::nearest_known(v, t).unwrap_or(99).min(
-                    if self.decisions.coalition_push > 0 {
-                        army_near
-                    } else {
-                        old_army_near
-                    }
-                    .unwrap_or(99),
-                );
+                let distance = crate::diplomacy::nearest_known(v, t)
+                    .unwrap_or(99)
+                    .min(army_near.unwrap_or(99));
                 let reach = (15 - distance).clamp(0, 10);
                 let ours = strength(v, v.team).max(1);
                 let mut deny = self.war_footing(base, h, 30);
@@ -2664,18 +2643,7 @@ impl Planner<'_> {
                 // zero; otherwise a coalition capable of breaking a hold is priced at
                 // zero by the empire with the army best placed to do it.
                 let contribution = own_force * 100 / coalition.max(1);
-                let race = self.leader_race(
-                    c_footing,
-                    &deny,
-                    t,
-                    ratio,
-                    if self.decisions.coalition_push > 0 {
-                        army_reach
-                    } else {
-                        reach
-                    },
-                    contribution,
-                );
+                let race = self.leader_race(c_footing, &deny, t, ratio, army_reach, contribution);
                 let attrition =
                     base.team(v.team).map_or(0, |f| f.army) * (theirs * 100 / ours).min(200) / 2000;
                 let mut worn = deny.clone();
@@ -2704,20 +2672,9 @@ impl Planner<'_> {
                     // range can force a held goal loss inside the countdown.
                     let remaining =
                         crate::hold::rival_hold_of(v, t).map_or(10, |h| h.turns_left as i32);
-                    let front = (remaining * 2
-                        - if self.decisions.coalition_push > 0 {
-                            army_near.unwrap_or(99)
-                        } else {
-                            distance
-                        })
-                    .clamp(0, 10);
-                    let pressure = ratio * front * self.decisions.vp_hold_break / 100
-                        * if self.decisions.coalition_push > 0 {
-                            contribution
-                        } else {
-                            100
-                        }
-                        / 100;
+                    let front = (remaining * 2 - army_near.unwrap_or(99)).clamp(0, 10);
+                    let pressure =
+                        ratio * front * self.decisions.vp_hold_break / 100 * contribution / 100;
                     terms.push(("contest the hold".into(), pressure));
                 }
                 let q = self.retaliation_permille(t, &[]);
@@ -2763,12 +2720,11 @@ impl Planner<'_> {
             return None;
         }
         let v = self.view();
-        // Gene `runaway_read`: a strict leader showing the public signs of an economic runaway
+        // A strict leader showing the public signs of an economic runaway
         // is containable from 30% of its target.
-        if self.decisions.runaway_read > 0
-            && v.standings
-                .iter()
-                .any(|s| s.team != v.team && crate::threat::runaway_signs(v, s.team, 0) >= 20)
+        if v.standings
+            .iter()
+            .any(|s| s.team != v.team && crate::threat::runaway_signs(v, s.team, 0) >= 20)
         {
             percent = percent.min(30);
         }
@@ -2810,7 +2766,7 @@ impl Planner<'_> {
     /// runaway signs of 20 or more counting its hollowness (`threat::runaway_signs`). It is
     /// containable without a strict VP lead (8.9.15 Swiss review rec 2).
     pub(crate) fn hollow_leader(&self) -> Option<TeamId> {
-        if self.decisions.hollow_read == 0 || self.decisions.runaway_read == 0 {
+        if self.decisions.hollow_read == 0 {
             return None;
         }
         let v = self.view();
@@ -2868,11 +2824,6 @@ impl Planner<'_> {
         theirs.me = team;
         theirs.runway_short = 0;
         let p = theirs.chance().clamp(0, 10_000) as i64;
-        if self.decisions.coalition_push == 0 {
-            let p = p.min(9_000);
-            let taken = share as i64 * ratio as i64 * reach as i64 / 1000;
-            return (ours as i64 * taken * p / ((10_000 - p) * 1000)) as i32;
-        }
         let survivors = facts
             .teams
             .iter()
@@ -3507,9 +3458,6 @@ impl Planner<'_> {
             .collect();
         teams.sort_unstable();
         teams.dedup();
-        if self.decisions.coalition_push == 0 {
-            return teams.len() as i32;
-        }
         let mut fronts = 0;
         for team in teams {
             if let Some(city) = cities.iter().copied().find(|c| {
@@ -3882,8 +3830,7 @@ impl Planner<'_> {
             // A decisive public race can outrank the next conquest even while our army
             // is committed elsewhere. Require a clear valuation gap and a marchable
             // front; an ordinary speculative war still uses every reachable_wars gate.
-            let urgent_front = if self.decisions.leader_war > 0 && self.decisions.reachable_wars > 0
-            {
+            let urgent_front = if self.decisions.reachable_wars > 0 {
                 let top = candidates.iter().max_by_key(|c| c.value);
                 top.and_then(|c| match &c.kind {
                     PlanKind::Contain { against } if !v.teams_at_war(v.team, *against) => {
@@ -5108,8 +5055,6 @@ mod walled_siege_continuation_tests {
         assert_eq!(planner.leader_race(0, &facts, target, 100, 0, 100), 0);
         assert_eq!(planner.leader_race(0, &facts, target, 0, 10, 100), 0);
         assert_eq!(planner.leader_race(0, &facts, target, 100, 10, 0), 0);
-        planner.decisions.coalition_push = 0;
-        assert_eq!(planner.leader_race(0, &facts, target, 100, 10, 100), 0);
     }
 
     #[test]

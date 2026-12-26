@@ -188,9 +188,6 @@ impl Planner<'_> {
     /// units from this city; an absent front contributes nothing. This is a plan
     /// price, not a combat override: the siege forecast still decides the assault.
     pub(crate) fn coalition_city_push(&self, city: &legatum_core::view::CityView) -> i32 {
-        if self.decisions.coalition_push == 0 {
-            return 0;
-        }
         let v = self.view();
         let target = v.team_of(city.owner);
         if !v.teams_at_war(v.team, target)

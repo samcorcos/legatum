@@ -172,8 +172,7 @@ impl Planner<'_> {
     /// wartime threat. Price the two-sided loss of a colony by the local force
     /// ratio and public reasons for a declaration. This reads only this PlayerView.
     fn peace_army_site_risk(&self, site: Hex) -> i32 {
-        if self.decisions.peace_army_sites == 0
-            || self.difficulty != legatum_core::AiDifficulty::Hard
+        if self.difficulty != legatum_core::AiDifficulty::Hard
             || !self
                 .ctx
                 .peace_armies
@@ -1904,11 +1903,11 @@ impl Planner<'_> {
         });
         // The planner takes its best site, even if its score is negative.
         let preferred_choice = timeout_best.or(best);
-        // Gene `fallback_risk`: the far fallback is checked for the trip risk the preferred
-        // sites were dropped for; a fallback no safer than the least risky of them loses to it.
+        // Far fallbacks are checked for the trip risk the preferred sites were dropped for;
+        // a fallback no safer than the least risky of them loses to it.
         let fallback = match (preferred_choice, fallback, dropped_for_risk) {
             (None, Some((_, site)), Some((dropped_risk, value, near)))
-                if self.decisions.fallback_risk > 0 && self.hard_defense() && !first_city =>
+                if self.hard_defense() && !first_city =>
             {
                 let fallback_risk = self.settler_trip_risk(s.pos, site);
                 settler_note(s.id, || {
@@ -2187,7 +2186,7 @@ impl Planner<'_> {
     /// Explore toward a unit we actually saw from the public leader's other war. A city
     /// must be found before the second-front plan can pass its reachability gate.
     fn busy_leader_scout_target(&self, scout: &UnitView) -> Option<Hex> {
-        if !self.hard_defense() || self.decisions.busy_leader_front == 0 {
+        if !self.hard_defense() {
             return None;
         }
         let v = self.view();
@@ -3093,17 +3092,10 @@ mod fallback_risk_tests {
             .unit(1, ME, UnitKind::Settler, off(5, 8))
             .unit(2, ENEMY, UnitKind::Spearman, off(5, 12))
             .build();
-        let notes = |gene: i32| {
-            let mut p = crate::fixture::planner(&view, 7);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.fallback_risk = gene;
-            trace_settler(UnitId(1), None, || p.plan_settlers()).1
-        };
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        let on_notes = trace_settler(UnitId(1), None, || p.plan_settlers()).1;
         let max = crate::DecisionParams::default().settler_max_site_distance;
-        let off_notes = notes(0);
-        let far = chosen(&off_notes).expect("a site");
-        assert!(far.distance(city) > max, "{off_notes:?}");
-        let on_notes = notes(1);
         let near = chosen(&on_notes).expect("a site");
         assert!(near.distance(city) <= max, "{on_notes:?}");
         assert!(
@@ -3323,7 +3315,7 @@ mod peace_army_site_tests {
     }
 
     #[test]
-    fn t87_visible_peace_army_prices_the_exposed_site_and_gene_zero_restores_it() {
+    fn t87_visible_peace_army_prices_the_exposed_site_on_hard_only() {
         let view = t87_border();
         let mut p = planner(&view, 7);
         p.difficulty = AiDifficulty::Hard;
@@ -3335,7 +3327,7 @@ mod peace_army_site_tests {
         assert_eq!(p.ctx.peace_armies.len(), 1);
         assert!(p.peace_army_site_risk(exposed) > p.peace_army_site_risk(distant));
         assert!(p.peace_army_site_score(exposed, 98) < 29);
-        p.decisions.peace_army_sites = 0;
+        p.difficulty = AiDifficulty::Normal;
         assert_eq!(p.peace_army_site_score(exposed, 98), 98);
         assert_eq!(p.peace_army_site_score(distant, 29), 29);
     }
@@ -3353,7 +3345,7 @@ mod peace_army_site_tests {
         let exposed = Hex::new(19, 22);
         assert_eq!(exposed.distance(Hex::new(16, 18)), 7);
         assert!(p.peace_army_site_score(exposed, 98) < 29);
-        p.decisions.peace_army_sites = 0;
+        p.difficulty = AiDifficulty::Normal;
         assert_eq!(p.peace_army_site_score(exposed, 98), 98);
     }
 

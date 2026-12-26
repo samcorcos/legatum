@@ -48,13 +48,11 @@ fn brain(state: &GameState, player: PlayerId) -> ScriptedBrain {
     common::brain(state, player, AiDifficulty::Normal)
 }
 
-/// `brain` with the Settler-destination genes (`border_explained`, `fallback_risk`, default 1 since
-/// 2026-10-31) off: the archived state is about the repeated route circuit, and with them on the
-/// Settler founds its city on T150 instead of walking.
+/// `brain` with `border_explained` off: the archived state is about the repeated route circuit,
+/// and with it on the Settler founds its city on T150 instead of walking.
 fn route_brain(state: &GameState, player: PlayerId) -> ScriptedBrain {
     let mut brain = brain(state, player);
     brain.decisions.border_explained = 0;
-    brain.decisions.fallback_risk = 0;
     brain
 }
 

@@ -100,7 +100,6 @@ fn the_hollow_leader_becomes_the_top_threat_only_with_the_gene() {
     let v = hollow_view(30);
     let score = |hollow: i32| {
         let mut model = OpponentAssessments::default();
-        model.threats.runaway_read = 1;
         model.threats.hollow_read = hollow;
         model.update(&v);
         (
@@ -138,7 +137,6 @@ fn the_hollow_leader_is_containable_and_wars_on_it_persist() {
 #[test]
 fn one_bought_defender_does_not_end_the_hollow_read() {
     let mut model = OpponentAssessments::default();
-    model.threats.runaway_read = 1;
     model.threats.hollow_read = 1;
     let mut v = hollow_view(30);
     let enemy = v.team_of(ENEMY);

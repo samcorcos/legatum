@@ -8,7 +8,7 @@ impl Planner<'_> {
     /// Give a reachable, high-value stale conquest nominee a current sighting. This uses only
     /// the remembered city position and explored, legal ground in this player's view.
     pub(crate) fn refresh_stale_nominee(&mut self) {
-        if !self.hard_defense() || self.decisions.stale_nominee == 0 {
+        if !self.hard_defense() {
             return;
         }
         let Some(id) = self.choose_conquest_city(false) else {
@@ -101,26 +101,9 @@ mod athens_8947_tests {
             include_bytes!("fixtures/athens-8947/T61-p4.memory.json.gz").as_slice(),
         ))
         .unwrap();
-        let mut old =
-            ScriptedBrain::with_difficulty(Faction::Celts, 7, view.me, AiDifficulty::Hard);
-        old.decisions.stale_nominee = 0;
-        // Supported defence also moves these idle units; off in both arms so the re-scout is what is tested.
-        old.decisions.supported_defence = 0;
-        old.restore_opponent_memory(memory.clone());
-        let old_orders = old.orders(&view);
-        assert!(
-            old_orders
-                .iter()
-                .any(|o| matches!(o, Order::SkipUnit { unit } if *unit == UnitId(14)))
-        );
-        assert!(
-            old_orders
-                .iter()
-                .any(|o| matches!(o, Order::SkipUnit { unit } if *unit == UnitId(77)))
-        );
-
         let mut new =
             ScriptedBrain::with_difficulty(Faction::Celts, 7, view.me, AiDifficulty::Hard);
+        // Supported defence also moves these idle units; off so the re-scout is what is tested.
         new.decisions.supported_defence = 0;
         // Rules 140: Metallurgy now needs Gunpowder, so the best technology Eleusis's captive
         // offer can teach is worth less and Trebizond outranks it on the default weight. Raise

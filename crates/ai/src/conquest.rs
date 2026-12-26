@@ -7,7 +7,7 @@ impl Planner<'_> {
     pub(crate) fn conquest_city(&self) -> Option<&CityView> {
         let id = *self
             .conquest_city
-            .get_or_init(|| self.choose_conquest_city(self.decisions.stale_nominee > 0));
+            .get_or_init(|| self.choose_conquest_city(true));
         self.view().cities.iter().find(|c| Some(c.id) == id)
     }
 
@@ -484,13 +484,6 @@ mod tests {
             _ => None,
         });
         assert!(to.is_some_and(|h| h.distance(off(11, 6)) <= legatum_core::data::UNIT_SIGHT));
-
-        let mut old = hard(&v);
-        old.campaigns.city_seen.insert(CityId(3), 44);
-        old.decisions.stale_nominee = 0;
-        assert_eq!(old.conquest_city().map(|c| c.id), Some(CityId(3)));
-        old.refresh_stale_nominee();
-        assert!(old.orders.is_empty());
     }
 
     #[test]

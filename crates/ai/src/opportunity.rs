@@ -1039,51 +1039,29 @@ impl Planner<'_> {
                 .collect();
             melee.sort();
             crate::analysis::damage_tile_defender(&mut sim, city.pos, volley);
-            // The Hard Sparta wall forecast must price its concentrated melee assault
-            // by the engine's split counterattack. Keep other strike forecasts on their
-            // established policy while this siege-specific change is measured.
-            // Gene `storm_forecast` prices the same split on unwalled cities (1: Sparta,
-            // 2: every faction; playtest 8.9.2: the user stormed seven unwalled cities with
-            // 2 to 4 Hoplites a turn; the AI waited for shooters).
-            let storm = self.hard_defense()
-                && match self.decisions.storm_forecast {
-                    1 => self.faction == Faction::Sparta,
-                    2 => true,
-                    _ => false,
-                };
-            let split = if self.sparta_walled_prize(city)
-                || storm
-                || self.decisions.split_counterattack > 0
-            {
-                melee.len().max(1) as i32
-            } else {
-                1
-            };
-            // The resolver takes the counter from the strongest attack in the simultaneous
-            // snapshot, divides it evenly, and gives its remainder to that attacker.
+            // Simultaneous melee attackers share one city counterattack: the resolver takes
+            // the counter from the strongest attack, divides it evenly, and gives the
+            // remainder to that attacker.
+            let split = melee.len().max(1) as i32;
             counters.clear();
-            if self.decisions.split_counterattack > 0 {
-                let strongest = melee
-                    .iter()
-                    .filter_map(|(_, id)| {
-                        forecast_attack_mode_quiet(&sim, *id, city.pos, AttackMode::Melee).map(
-                            |f| {
-                                (
-                                    *id,
-                                    f.attacker_strength.total,
-                                    f.expected_damage_to_attacker,
-                                )
-                            },
+            let strongest = melee
+                .iter()
+                .filter_map(|(_, id)| {
+                    forecast_attack_mode_quiet(&sim, *id, city.pos, AttackMode::Melee).map(|f| {
+                        (
+                            *id,
+                            f.attacker_strength.total,
+                            f.expected_damage_to_attacker,
                         )
                     })
-                    .max_by_key(|(id, strength, _)| (*strength, std::cmp::Reverse(*id)));
-                if let Some((strongest_id, _, total)) = strongest {
-                    for &(_, id) in &melee {
-                        counters.push((
-                            id,
-                            total / split + i32::from(id == strongest_id) * (total % split),
-                        ));
-                    }
+                })
+                .max_by_key(|(id, strength, _)| (*strength, std::cmp::Reverse(*id)));
+            if let Some((strongest_id, _, total)) = strongest {
+                for &(_, id) in &melee {
+                    counters.push((
+                        id,
+                        total / split + i32::from(id == strongest_id) * (total % split),
+                    ));
                 }
             }
             for (_, id) in melee {
@@ -1269,17 +1247,24 @@ mod sparta_wound_tests {
             .build();
         let city = v.cities.iter().find(|c| c.owner != ME).unwrap();
         let force: Vec<_> = v.units.iter().map(|u| (u, u.pos, 0)).collect();
-        let mut old = crate::fixture::planner(&v, 7);
-        old.decisions.split_counterattack = 0;
-        let old = old.forecast_siege(&v, city, &force).unwrap();
         let default = crate::fixture::planner(&v, 7)
             .forecast_siege(&v, city, &force)
             .unwrap();
+        let single_counter = forecast_attack_mode_quiet(&v, UnitId(1), city.pos, AttackMode::Melee)
+            .unwrap()
+            .expected_damage_to_attacker;
+        let cost = crate::tuned(
+            v.rule_experiments
+                .unit_stats_for(Faction::India, UnitKind::Spearman)
+                .cost,
+        );
+        // Three unsplit attackers would pay 3x one city counterattack in round 1 alone.
+        let unsplit_round_loss = 3 * single_counter * cost / legatum_core::data::UNIT_HP;
         assert!(
-            default.losses < old.losses,
-            "the default forecast must charge one split counter, not three: {} vs {}",
+            default.losses < unsplit_round_loss,
+            "the forecast must charge one split counter, not three: {} vs {}",
             default.losses,
-            old.losses
+            unsplit_round_loss
         );
     }
 

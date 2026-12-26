@@ -220,10 +220,7 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
     let mut v = walled_victim_after_capture();
     let mut p = hard(&v, 1);
     p.campaigns.rome_victim = Some(ENEMY);
-    p.decisions.rome_walled_peace = 0;
     let enemy_team = v.team_of(ENEMY);
-    assert!(p.rome_finish_refuses_peace(enemy_team));
-    p.decisions.rome_walled_peace = 1;
     assert!(p.rome_walled_peace(enemy_team));
     assert!(!p.rome_finish_refuses_peace(enemy_team));
     assert_eq!(p.wants_peace_why(enemy_team), (true, "Roman victim walled"));
@@ -236,7 +233,6 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
         .unwrap()
         .walls = false;
     let mut open = hard(&v, 1);
-    open.decisions.rome_walled_peace = 1;
     open.campaigns.rome_victim = Some(ENEMY);
     assert!(!open.rome_walled_peace(enemy_team));
     v.cities
@@ -250,7 +246,6 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
         .unwrap()
         .walls = true;
     let mut no_capture = hard(&v, 1);
-    no_capture.decisions.rome_walled_peace = 1;
     no_capture.campaigns.rome_victim = Some(ENEMY);
     assert!(!no_capture.rome_walled_peace(enemy_team));
 }
@@ -261,7 +256,6 @@ fn only_walled_peace_opens_the_second_war_early() {
     let mut p = hard(&v, 1);
     p.campaigns.rome_victim = Some(ENEMY);
     assert!(!p.rome_second_on());
-    p.decisions.rome_walled_peace = 1;
     p.choose_rome_second_war();
     assert!(p.campaigns.rome_walled_peace_window);
     assert!(p.rome_second_on());
@@ -277,7 +271,6 @@ fn hard_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
         .occupation_lock = None;
     let enemy_team = v.team_of(ENEMY);
     let mut p = hard(&v, 1);
-    p.decisions.rome_walled_peace = 1;
     p.campaigns.rome_victim = Some(ENEMY);
     assert!(p.rome_walled_no_siege_peace(enemy_team));
     assert!(!p.rome_finish_refuses_peace(enemy_team));
@@ -288,7 +281,6 @@ fn hard_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
         .unwrap()
         .hp = 50;
     let mut near_fall = hard(&v, 1);
-    near_fall.decisions.rome_walled_peace = 1;
     near_fall.campaigns.rome_victim = Some(ENEMY);
     assert!(!near_fall.rome_walled_no_siege_peace(enemy_team));
 }

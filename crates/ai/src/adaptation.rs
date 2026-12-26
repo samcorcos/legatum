@@ -29,7 +29,6 @@ pub(crate) fn early(v: &PlayerView) -> bool {
 
 impl ScriptedBrain {
     pub(crate) fn assess_opponents(&mut self, v: &PlayerView) {
-        self.opponents.threats.runaway_read = self.decisions.runaway_read;
         self.opponents.threats.hollow_read = self.decisions.hollow_read;
         self.opponents.update(v);
         let threat = self.opponents.threatening_neighbor();

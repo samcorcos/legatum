@@ -536,8 +536,7 @@ mod tests {
             // Nor the army-commitment genes (default 1 since 2026-10-31).
             brain.decisions.capture_hold = 0;
             brain.decisions.strike_kill = 0;
-            // The recorded plan also predates stale-target re-scouting and live defend operations.
-            brain.decisions.stale_nominee = 0;
+            // The recorded plan also predates live defend operations.
             brain.decisions.defend_operation = 0;
             brain.decisions.raid_arrival_weight = weight;
             let orders = brain.orders(&view);

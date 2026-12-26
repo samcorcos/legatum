@@ -134,9 +134,6 @@ pub struct ThreatTracker {
     /// The current top threat. Once named it stays until its score falls 20 below
     /// `TOP_THREAT`, so one lost sighting does not flip alliances and wars on and off.
     top_rival: Option<PlayerId>,
-    /// Gene `runaway_read`, set by the brain before each observation (never saved).
-    #[serde(skip)]
-    pub runaway_read: i32,
     /// Gene `hollow_read`, set by the brain before each observation (never saved).
     #[serde(skip)]
     pub hollow_read: i32,
@@ -753,20 +750,16 @@ impl ThreatTracker {
                 .into_iter()
                 .flatten()
                 .min();
-                let signs = if self.runaway_read > 0 {
-                    runaway_signs(
-                        view,
-                        p.team,
-                        if self.hollow_read > 0 {
-                            self.hollow_floor(p.team)
-                        } else {
-                            0
-                        },
-                    )
-                } else {
-                    0
-                };
-                // Gene `runaway_read`: the strict VP leader's race is everyone's problem, so it
+                let signs = runaway_signs(
+                    view,
+                    p.team,
+                    if self.hollow_read > 0 {
+                        self.hollow_floor(p.team)
+                    } else {
+                        0
+                    },
+                );
+                // The strict VP leader's race is everyone's problem, so it
                 // is not discounted by distance (the Swiss leader stood 22 hexes from Sparta).
                 let proximity = match distance {
                     _ if signs > 0 => 100,
@@ -806,11 +799,9 @@ impl ThreatTracker {
                     .map(|s| (100 * s.vp / s.target) as i32)
                     .max()
                     .unwrap_or(0);
-                // Gene `runaway_read` starts the race at 30% of the target and adds the public
-                // signs of an economic runaway.
-                let start = if self.runaway_read > 0 { 30 } else { 40 };
-                let race =
-                    (progress - start).max(0) + (progress - runner_up).clamp(0, 30) / 2 + signs;
+                // Start the race at 30% of the target and add the public signs of an economic
+                // runaway.
+                let race = (progress - 30).max(0) + (progress - runner_up).clamp(0, 30) / 2 + signs;
                 // A team counting down to victory (public) is everyone's top threat, more so
                 // as its clock runs (`hold.rs`).
                 let race = race
@@ -2156,10 +2147,10 @@ mod tests {
         let mut model = OpponentAssessments::default();
         model.update(&v);
         let t = model.threats.get(ENEMY).unwrap();
-        // 80% with a 40-point lead: 40 + 15, not scaled down by distance.
-        assert_eq!(t.race, 55);
+        // 80% with a 40-point lead (race starts at 30%): 50 + 15, not scaled down by distance.
+        assert_eq!(t.race, 65);
         assert!(t.score >= WATCH_THREAT, "{t:?}");
-        assert_eq!(model.threats.get(THIRD).unwrap().race, 0);
+        assert_eq!(model.threats.get(THIRD).unwrap().race, 10);
     }
 
     #[test]
