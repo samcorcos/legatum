@@ -1,0 +1,359 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchStatus, hostingHere } from '../remote';
+import { setOnlineApi } from '../platform/online';
+import { useGame } from '../store';
+import type { HostEngine } from './browserHost';
+
+const createdEngines: { freed: boolean; joinCode?: string | null }[] = [];
+const createdTunnels: StubWebSocket[] = [];
+let wasmQueue: Array<{ resolve: () => void }> = [];
+
+vi.mock('../wasmClient', () => ({
+  loadWasmPackage: () => new Promise((resolve) => {
+    const finish = () => resolve({
+      BrowserHost: class FakeWasmHost implements HostEngine {
+        freed = false;
+        joinCode: string | null | undefined;
+        constructor() { createdEngines.push(this); }
+        connect() { return 1; }
+        receive() {}
+        disconnect() {}
+        tick() {}
+        drain() { return '[]'; }
+        status() { return '{"mode":"server","has_game":false,"turn":0,"seats":[],"is_local":true}'; }
+        summary() { return '{"players":1}'; }
+        new_game() {}
+        load_game() {}
+        configure_staging() {}
+        close_staging() {}
+        start_staging() { return ''; }
+        take_save() { return undefined; }
+        open_guest_seats() {}
+        set_join_code(code?: string | null) { this.joinCode = code; }
+        save_game() { return 'save'; }
+        take_recordings() { return '[]'; }
+        free() { this.freed = true; }
+      },
+    });
+    if (wasmQueue.length > 0) {
+      const gate = wasmQueue.shift()!;
+      gate.resolve = finish;
+    } else {
+      finish();
+    }
+  }),
+}));
+
+vi.mock('../platform/archive', () => ({ recordGameHistory: vi.fn(async () => {}) }));
+vi.mock('../platform/gameUpload', () => ({ uploadsGames: () => false }));
+
+import { hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
+
+class StubWebSocket {
+  binaryType = '';
+  readyState = 1;
+  onopen: ((ev: unknown) => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onclose: ((ev: unknown) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  closed = false;
+  constructor(public url: string) { createdTunnels.push(this); }
+  send() {}
+  close() { this.closed = true; this.readyState = 3; }
+}
+
+const announce = { name: 'Host', build: 'test', rules_version: 1, protocol: 1 };
+
+describe('hosting lifecycle', () => {
+  beforeEach(() => {
+    createdEngines.length = 0;
+    createdTunnels.length = 0;
+    wasmQueue = [];
+    const store = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    vi.stubGlobal('WebSocket', StubWebSocket);
+  });
+
+  afterEach(() => {
+    stopHosting();
+    setOnlineApi();
+    useGame.setState(useGame.getInitialState(), true);
+    vi.unstubAllGlobals();
+  });
+
+  it('stops and rejects an earlier startHosting() when an overlapping call supersedes it during announce()', async () => {
+    const resolves: Array<(room: string) => void> = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      resolves.push((room: string) => resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ room, host_key: `key-${room}` }),
+        text: async () => JSON.stringify({ room, host_key: `key-${room}` }),
+      }));
+    })));
+
+    const first = startHosting('https://relay.test', announce);
+    await vi.waitFor(() => expect(resolves).toHaveLength(1));
+
+    const second = startHosting('https://relay.test', announce);
+    await vi.waitFor(() => expect(resolves).toHaveLength(2));
+
+    // The earlier engine was stopped and freed as soon as the second call took over.
+    expect(createdEngines[0].freed).toBe(true);
+
+    // Resolving the superseded announcement must reject without clobbering the second host.
+    resolves[0]('room-old');
+    await expect(first).rejects.toThrow(/replaced/i);
+
+    resolves[1]('room-new');
+    const host = await second;
+    expect(host.room?.room).toBe('room-new');
+    expect(hostedRoomId()).toBe('room-new');
+    expect(hostingRecord()?.room.room).toBe('room-new');
+    expect(hostingHere()).toBe(true);
+    expect(createdEngines[1].freed).toBe(false);
+  });
+
+  it('does not leak an engine or install a host when stopHosting() interrupts startHosting()', async () => {
+    let resolveFetch!: () => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      resolveFetch = () => resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ room: 'room-aborted', host_key: 'k' }),
+        text: async () => '',
+      });
+    })));
+
+    const pending = startHosting('https://relay.test', announce);
+    await vi.waitFor(() => expect(resolveFetch).toBeDefined());
+    stopHosting();
+    expect(createdEngines[0].freed).toBe(true);
+
+    resolveFetch();
+    await expect(pending).rejects.toThrow(/replaced/i);
+    expect(hostedRoomId()).toBeNull();
+    expect(hostingHere()).toBe(false);
+  });
+
+  it('aborts an earlier call superseded during WASM loading without constructing its engine', async () => {
+    const gate = { resolve: () => {} };
+    wasmQueue.push(gate);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ room: 'room-winner', host_key: 'k' }),
+      text: async () => '',
+    })));
+
+    const first = startHosting('https://relay.test', announce);
+    const second = startHosting('https://relay.test', announce);
+    const winner = await second;
+    expect(winner.room?.room).toBe('room-winner');
+    expect(createdEngines).toHaveLength(1);
+
+    gate.resolve();
+    await expect(first).rejects.toThrow(/replaced/i);
+    expect(createdEngines).toHaveLength(1);
+    expect(hostedRoomId()).toBe('room-winner');
+  });
+
+  it('coalesces two overlapping boot() resumes on a saved locked room with one live endpoint and intact session data', async () => {
+    const gate = { resolve: () => {} };
+    wasmQueue.push(gate);
+    const lockedAnnounce = { ...announce, locked: true };
+    const savedRecord = { relay: 'https://relay.test', announce: lockedAnnounce, room: { room: 'room-locked', host_key: 'secret-key' } };
+    sessionStorage.setItem('legatum.online.hosting', JSON.stringify(savedRecord));
+    sessionStorage.setItem('legatum.online.save', 'saved-locked-game');
+    sessionStorage.setItem('legatum.online.joincode', 'WOLF42');
+
+    let infoResolves: Array<() => void> = [];
+    setOnlineApi({
+      info: () => new Promise((resolve) => {
+        infoResolves.push(() => resolve({ relay: 'https://relay.test', build: 'test', rules_version: 1, protocol: 1 }));
+      }),
+    });
+
+    // Simulate React StrictMode double-mount calling boot() twice before either completes.
+    const boot1 = useGame.getState().boot();
+    const boot2 = useGame.getState().boot();
+    await vi.waitFor(() => expect(infoResolves).toHaveLength(2));
+    infoResolves[0]();
+    infoResolves[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Release the single coalesced WASM load.
+    gate.resolve();
+    await Promise.all([boot1, boot2]);
+
+    // Exactly one live engine/endpoint exists and all session data remains intact.
+    expect(createdEngines).toHaveLength(1);
+    expect(createdEngines[0].freed).toBe(false);
+    expect(createdEngines[0].joinCode).toBe('WOLF42');
+    expect(hostingHere()).toBe(true);
+    expect(hostedRoomId()).toBe('room-locked');
+    expect(hostedJoinCode()).toBe('WOLF42');
+    expect(hostingRecord()).toEqual(savedRecord);
+    expect(sessionStorage.getItem('legatum.online.save')).toBe('saved-locked-game');
+    expect(sessionStorage.getItem('legatum.online.joincode')).toBe('WOLF42');
+    const status = await fetchStatus();
+    expect(status?.is_local).toBe(true);
+  });
+
+  it('returns the already-running host when a duplicate resume arrives right after startup finishes', async () => {
+    const lockedAnnounce = { ...announce, locked: true };
+    const savedRecord = { relay: 'https://relay.test', announce: lockedAnnounce, room: { room: 'room-locked', host_key: 'secret-key' } };
+    sessionStorage.setItem('legatum.online.hosting', JSON.stringify(savedRecord));
+    sessionStorage.setItem('legatum.online.save', 'saved-locked-game');
+    sessionStorage.setItem('legatum.online.joincode', 'WOLF42');
+
+    const first = await startHosting('https://relay.test', lockedAnnounce, savedRecord);
+    const second = await startHosting('https://relay.test', lockedAnnounce, savedRecord);
+
+    expect(second).toBe(first);
+    expect(createdEngines).toHaveLength(1);
+    expect(createdEngines[0].freed).toBe(false);
+    expect(hostingHere()).toBe(true);
+    expect(hostedJoinCode()).toBe('WOLF42');
+    expect(sessionStorage.getItem('legatum.online.save')).toBe('saved-locked-game');
+  });
+
+  it('retires the old host before stop() so a tunnel closed listener cannot spawn a competing start during replacement', async () => {
+    let fetchCount = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const n = ++fetchCount;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ room: `room-${n}`, host_key: `key-${n}` }),
+        text: async () => JSON.stringify({ room: `room-${n}`, host_key: `key-${n}` }),
+      };
+    }));
+
+    let reentrant: Promise<unknown> | undefined;
+    const first = await startHosting('https://relay.test', announce, null, {
+      tunnel: (state) => {
+        if (state === 'closed') reentrant = startHosting('https://relay.test', announce);
+      },
+    });
+    expect(first.room?.room).toBe('room-1');
+
+    const second = await startHosting('https://relay.test', announce);
+    expect(reentrant).toBeUndefined();
+    expect(second.room?.room).toBe('room-2');
+    expect(createdEngines.filter((e) => !e.freed)).toHaveLength(1);
+    expect(createdTunnels.filter((t) => !t.closed)).toHaveLength(1);
+    expect(hostedRoomId()).toBe('room-2');
+    expect(hostingRecord()?.room.room).toBe('room-2');
+    expect(hostingHere()).toBe(true);
+    expect((await fetchStatus())?.is_local).toBe(true);
+  });
+
+  it('prevents engine/tunnel leaks when a close listener during replacement calls startHosting() and starts resolve out of order', async () => {
+    const resolves: Array<(room: string) => void> = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      resolves.push((room: string) => resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ room, host_key: `key-${room}` }),
+        text: async () => JSON.stringify({ room, host_key: `key-${room}` }),
+      }));
+    })));
+
+    // Start host 1 and attach a synchronous close hook on its tunnel that calls startHosting().
+    const firstP = startHosting('https://relay.test', announce);
+    await vi.waitFor(() => expect(resolves).toHaveLength(1));
+    resolves[0]('room-1');
+    await firstP;
+
+    let syncReentrant: Promise<Awaited<typeof firstP>> | undefined;
+    const origClose = createdTunnels[0].close.bind(createdTunnels[0]);
+    createdTunnels[0].close = () => {
+      origClose();
+      syncReentrant = startHosting('https://relay.test', announce);
+    };
+
+    // Replace host 1: prevHost.stop() synchronously triggers the close hook which calls startHosting().
+    // Because the old owner was retired with a monotonic generation before stop(), secondP rejects
+    // immediately without clobbering syncReentrant.
+    const secondP = startHosting('https://relay.test', announce);
+    expect(syncReentrant).toBeDefined();
+    await expect(secondP).rejects.toThrow(/replaced/i);
+
+    // Wait for the re-entrant start's announce, then supersede it with another start and resolve OUT OF ORDER.
+    await vi.waitFor(() => expect(resolves).toHaveLength(2));
+    const finalP = startHosting('https://relay.test', announce);
+    await vi.waitFor(() => expect(resolves).toHaveLength(3));
+
+    // Resolve the winner first and the superseded start second (out of order).
+    resolves[2]('room-final');
+    const winner = await finalP;
+    resolves[1]('room-reentrant');
+    await expect(syncReentrant!).rejects.toThrow(/replaced/i);
+
+    // Exactly one live engine, one live tunnel, one live local endpoint, and matching session record survive.
+    expect(winner.room?.room).toBe('room-final');
+    expect(createdEngines.filter((e) => !e.freed)).toHaveLength(1);
+    expect(createdTunnels.filter((t) => !t.closed)).toHaveLength(1);
+    expect(createdTunnels.find((t) => !t.closed)?.url).toContain('/rooms/room-final/');
+    expect(hostedRoomId()).toBe('room-final');
+    expect(hostingRecord()?.room.room).toBe('room-final');
+    expect(hostingHere()).toBe(true);
+    expect((await fetchStatus())?.is_local).toBe(true);
+  });
+
+  it('prevents leaks when direct host.stop() fires tunnel closed -> startHosting() and races out of order', async () => {
+    const resolves: Array<(room: string) => void> = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      resolves.push((room: string) => resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ room, host_key: `key-${room}` }),
+        text: async () => JSON.stringify({ room, host_key: `key-${room}` }),
+      }));
+    })));
+
+    let restartFromClosed: Promise<Awaited<ReturnType<typeof startHosting>>> | undefined;
+    const firstP = startHosting('https://relay.test', announce, null, {
+      tunnel: (state) => {
+        if (state === 'closed') restartFromClosed = startHosting('https://relay.test', announce);
+      },
+    });
+    await vi.waitFor(() => expect(resolves).toHaveLength(1));
+    resolves[0]('room-1');
+    const first = await firstP;
+
+    // Directly stopping the running host triggers its closed tunnel listener -> startHosting().
+    first.stop();
+    expect(restartFromClosed).toBeDefined();
+    await vi.waitFor(() => expect(resolves).toHaveLength(2));
+
+    // A newer startHosting() supersedes it and resolves first; the earlier restart resolves last.
+    const newerP = startHosting('https://relay.test', announce);
+    await vi.waitFor(() => expect(resolves).toHaveLength(3));
+    resolves[2]('room-winner');
+    const winner = await newerP;
+    resolves[1]('room-stale');
+    await expect(restartFromClosed!).rejects.toThrow(/replaced/i);
+
+    expect(winner.room?.room).toBe('room-winner');
+    expect(createdEngines.filter((e) => !e.freed)).toHaveLength(1);
+    expect(createdTunnels.filter((t) => !t.closed)).toHaveLength(1);
+    expect(createdTunnels.find((t) => !t.closed)?.url).toContain('/rooms/room-winner/');
+    expect(hostedRoomId()).toBe('room-winner');
+    expect(hostingRecord()?.room.room).toBe('room-winner');
+    expect(hostingHere()).toBe(true);
+    expect((await fetchStatus())?.is_local).toBe(true);
+  });
+});

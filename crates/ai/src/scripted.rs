@@ -216,9 +216,8 @@ mod sparta_war_policy_tests {
 
     #[test]
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
-        // Hard Sparta retune (Refs #1050): keeps sparta_rome_opening / sparta_chain_opening and
-        // capture-heal valuation while clearing legacy pre-upkeep war-bloat overrides and raising
-        // the recovery floor to 50.
+        // Hard Sparta retune (Refs #1050): keeps the conquest opening and capture-heal valuation
+        // while clearing legacy pre-upkeep war-bloat overrides and raising the recovery floor to 50.
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
         let hard = brain.planner_decisions();
@@ -812,20 +811,11 @@ impl ScriptedBrain {
             rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
-            // A rollout copy never searches, but keeps pricing its plans the same way.
+            // A rollout copy never runs nested lookahead rollouts; its continuation layers
+            // follow the outer config's explicit `RolloutContinuation` policy.
             search: self
                 .search
-                .filter(|c| c.fitted_plan)
-                .map(|c| crate::search::SearchConfig {
-                    candidates: 0,
-                    postures: false,
-                    triggers: false,
-                    stances: false,
-                    joint_tactics: false,
-                    value_fn: false,
-                    win_plan: false,
-                    ..c
-                }),
+                .and_then(|c| c.rollout_continuation.continuation_search_config(c)),
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -1005,24 +995,7 @@ impl ScriptedBrain {
         p: &mut Planner<'_>,
         log: &mut Vec<crate::threat::ThreatEvent>,
     ) -> Vec<Order> {
-        let mut orders = std::mem::take(&mut p.orders);
-        if p.decisions.declare_and_strike == 0 {
-            // Control arm: preserve the old first-volley delay.
-            for order in &mut orders {
-                if let Order::RangedAttack { unit, target } = *order
-                    && !view
-                        .units
-                        .iter()
-                        .any(|u| u.military && u.pos == target && view.at_war(view.me, u.owner))
-                    && !view
-                        .cities
-                        .iter()
-                        .any(|c| c.pos == target && view.at_war(view.me, c.owner))
-                {
-                    *order = Order::SkipUnit { unit };
-                }
-            }
-        }
+        let orders = std::mem::take(&mut p.orders);
         let orders = difficulty::lapse(orders, self.difficulty, self.seed, view, &p.assault_groups);
         p.adopt_started_siege(view, &orders);
         p.note_war_fights(&orders);
@@ -1463,8 +1436,7 @@ impl ScriptedBrain {
             &orders,
         );
         if self.difficulty != AiDifficulty::Easy {
-            let attack_view =
-                projected_attack_view(&affordable, &orders, self.decisions.declare_and_strike > 0);
+            let attack_view = projected_attack_view(&affordable, &orders);
             let air = crate::air::air_orders_with_offense(
                 &attack_view,
                 true,
@@ -1667,8 +1639,7 @@ impl Brain for ScriptedBrain {
         if self.difficulty == AiDifficulty::Easy {
             return;
         }
-        let attack_view =
-            projected_attack_view(view, orders, self.decisions.declare_and_strike > 0);
+        let attack_view = projected_attack_view(view, orders);
         let air = crate::air::air_orders_with_offense(
             &attack_view,
             true,
@@ -1729,6 +1700,35 @@ impl Brain for ScriptedBrain {
     /// Plan and return orders using the scripted policy.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         self.orders_staged(view, &mut OrderTrace::default())
+    }
+
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let feed = |h: &mut u64, bytes: &[u8]| {
+            for &b in bytes {
+                *h ^= u64::from(b);
+                *h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        let payload = serde_json::to_vec(&(
+            self.player,
+            self.faction,
+            self.seed,
+            self.knobs,
+            self.base,
+            self.decisions,
+            self.strategy,
+            self.plan_layer,
+            self.fast,
+        ))
+        .expect("brain profile parameters serialize");
+        feed(&mut hash, &payload);
+        Some(crate::BrainProfile {
+            model_revision: crate::PARAMS_SCHEMA,
+            difficulty: Some(self.difficulty),
+            search: self.search,
+            params_fingerprint: hash,
+        })
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
@@ -2033,11 +2033,7 @@ pub(crate) struct Planner<'a> {
 pub(crate) fn projected_attack_view<'a>(
     view: &'a PlayerView,
     orders: &[Order],
-    enabled: bool,
 ) -> std::borrow::Cow<'a, PlayerView> {
-    if !enabled {
-        return std::borrow::Cow::Borrowed(view);
-    }
     let declarations: Vec<_> = orders
         .iter()
         .filter_map(|o| match o {
@@ -2079,11 +2075,7 @@ impl<'a> Planner<'a> {
     }
 
     pub(crate) fn attack_view(&self) -> std::borrow::Cow<'_, PlayerView> {
-        projected_attack_view(
-            self.view(),
-            &self.orders,
-            self.decisions.declare_and_strike > 0,
-        )
+        projected_attack_view(self.view(), &self.orders)
     }
     pub fn new(view: &'a PlayerView, knobs: Knobs, faction: Faction, seed: u64) -> Self {
         Self::with_ctx(view, Ctx::new(view), knobs, faction, seed)

@@ -145,11 +145,7 @@ fn best_city(view: &PlayerView, item: &ProductionItem) -> Option<(CityId, String
 
 /// What `tech` gives you, the most worth wanting first, each with its painting.
 fn unlocks(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<MomentUnlock> {
-    let paid_in = if faction == Faction::Egypt {
-        "Food"
-    } else {
-        "Production"
-    };
+    let paid_in = legatum_client::city::cost_yield(Some(faction));
     let price = |u: &TechUnlock| match best_city(view, &u.item) {
         Some((_, city, cost, turns)) if turns > 0 => format!(
             "{cost} {paid_in} · {turns} {} in {city}",

@@ -5,7 +5,13 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 168 (2026-12-25).** Mounted Tier 3 *Pursuit* rose from `+15%` to `+25%` attack against wounded units (`rules/promotion.rs::attack_perk_bonuses,perk_summary`, `combat.md`, #3242), so it is no longer strictly dominated by *Outflank* (`+15%` attack). Save shape is unchanged.
+
 **Rules 167 (2026-12-25).** A Jet Fighter's strike design strength 58 became 52 (84 to 75), so a level-3 one no longer destroys full-health level-1 Mechanised Infantry in one strike; its strength in a duel stays 84 (`air.md` "Jet Fighter strikes", #2292). Save shape is unchanged.
+
+**Rules 166 (2026-12-22).** Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`) for faster simulations (#2553). No rule changes, and the saved JSON is the same.
+
+**Rules 165 (2026-12-22).** Sparta balance (#2303; `combat.md`, `factions.md`): removed Sparta's unit-kill heal (`rules/battle.rs::heal_sparta_killers` and `Event::SpartaKillHeal`); kept Sparta's city-capture heal (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`) for melee units within 2 tiles. Save shape is unchanged.
 
 **Rules 164 (2026-12-20).** Air balance (`air.md` "Guard radius" and "Bomber strikes on units"): a Fighter or Biplane guards as far as it strikes (`data::fighter_guard_radius`: Biplane 3, Fighter 5, Jet Fighter 6, Stealth Fighter 7; `FIGHTER_RANGE` and `BIPLANE_GUARD_RANGE` removed); Bomber strike design strength 64 became 61, 57 and 62 (Bomber, Jet Bomber, Stealth Bomber) so a level-3 Bomber no longer destroys a full-health level-1 same-era melee-line unit in one strike while a level-4 one does; `siege_city_bonus` design 20 became 23, 27 and 22 so strikes on city health are unchanged. Save shape is unchanged.
 
@@ -20,6 +26,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 **Rules 159 (2026-12-16).** Russia's starting capital begins at population 2 (#2080; `setup.md`, `factions.md`): `game::try_new_game` raises it to 2 and claims its grown tile with `settle_territory` (`game::starts_at_population_2`, ablation `FactionRule::RussiaStartPopulation`), so Mass Conscription's population-2 gate allows a land military unit on turn 1. Cities founded later still start at 1. The save format is unchanged.
 
 **Rules 158 (2026-12-16).** Upgrade lines follow the tech tree (#1996; `research-and-eras.md`): six new direct prerequisites in `eras::TECHS` (Gunpowder gains Feudalism, Metallurgy Chivalry, Combustion Military Science, Steel Ballistics, Heavy Ordnance Steel, Autonomous Systems Composite Armour), checked by `eras_tests::upgrade_lines_follow_the_tech_tree`. The save format is unchanged.
+
+**Rules 157 (2026-12-16).** Inca start with a Warak'aq (`UnitKind::Archer`) instead of a Spearman (`game::starting_units`, ablation `FactionRule::IncaStartWarakaq`) and all non-barbarian Inca units spend 1 move to enter Hills or Forest while preserving roads, Coast, bridges, and river costs (`data::ignores_rough_terrain_rules`, ablation `FactionRule::IncaTerrainMobility`; #2000; `setup.md`, `movement.md`, `factions.md`). The save format is unchanged.
 
 **Rules 156 (2026-12-14).** The Levy World Age card's unit requirement also counts hangared aircraft that use a held levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). The save format is unchanged.
 

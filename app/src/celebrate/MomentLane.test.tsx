@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CelebrationProvider, CounterDelta, MomentLane } from './MomentLane';
+import { CelebrationProvider, CounterDelta, MomentLane, momentPresentation } from './MomentLane';
 import { celebrationFixture, unlockCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { SeatBar } from '../ui/SeatBar';
@@ -451,9 +451,9 @@ describe('the Losses card (#2097)', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     const { Advisor } = await import('../ui/Advisor');
-    const { useAdvisor } = await import('../ui/advisorModel');
+    const { EMPTY_TURN_SCOPE, useAdvisor } = await import('../ui/advisorModel');
     await lossesCelebrationFixture();
-    act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
+    act(() => useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE }));
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
     const advisor = () => host.querySelector('[data-testid="advisor"]');
     // No gap: not while the fights play, nor between the last beat and the card (#2119 advisor review).
@@ -691,5 +691,138 @@ describe('the Losses card (#2097)', () => {
     click('.losses-toast-open');
     expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });
     expect(host.querySelector('[data-testid="losses-toast"]')).toBeNull();
+  });
+});
+
+describe('celebration lane state machine safety (#3251)', () => {
+  it('pauses timed moment auto-advance and ignores clicks inside a modal dialog, returning to the same card and advancing to the next on resume', async () => {
+    const report = useGame.getState().report!;
+    const cards = report.moments![0].map((m, i) => (
+      i === 0 ? { ...m, id: 'story-1', title: 'First Story Card' }
+        : i === 1 ? { ...m, id: 'story-2', title: 'Second Story Card' }
+        : m
+    ));
+    useGame.setState({ report: { ...report, moments: [cards] } });
+    render();
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
+
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    const innerAction = dialog.appendChild(document.createElement('button'));
+    innerAction.textContent = 'Dialog action';
+    const closeBtn = dialog.appendChild(document.createElement('button'));
+    closeBtn.textContent = 'Close dialog';
+    closeBtn.addEventListener('click', () => { dialog.removeAttribute('open'); dialog.remove(); });
+    await act(async () => { dialog.setAttribute('open', ''); await Promise.resolve(); });
+
+    // Clicking a real control inside the open modal must NOT interrupt or discard the timed story.
+    act(() => {
+      innerAction.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      innerAction.click();
+    });
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
+
+    // Even well past DURATION.notable (3500ms), the timed card does not expire behind the open dialog.
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
+
+    // Clicking the dialog's Close button closes the modal without discarding the queue; the same card returns.
+    await act(async () => {
+      closeBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      closeBtn.click();
+      await Promise.resolve();
+    });
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
+
+    // After the dialog closes, the timed card resumes and advances to the distinct second card on schedule.
+    act(() => vi.advanceTimersByTime(3499));
+    expect(card()?.querySelector('h2')?.textContent).toBe('First Story Card');
+    act(() => vi.advanceTimersByTime(1));
+    expect(card()?.querySelector('h2')?.textContent).toBe('Second Story Card');
+    expect(useGame.getState().reportOpen).toBe(false);
+  });
+
+  it('prevents multi-takeover render collisions when a moment has both vp and another held variant', () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const report = useGame.getState().report!;
+    const base = report.moments![0][0];
+    const fakeVp = { amount: 1, total: 2, target: 10, name: 'Wonder', how: 'You built it.', keep: '', teammate: null, next: null, also: null, hold: null, track: [], ours: [0], scoreVp: null } as never;
+    const collision = { ...base, id: 'nw-with-vp', naturalWonder: 'IguazuFalls' as const, vp: fakeVp, title: 'Iguazu Falls' };
+    expect(momentPresentation(collision, false, false)).toEqual({ kind: 'wonder', card: collision });
+
+    useGame.setState({ report: { ...report, moments: [[collision]] } });
+    render();
+    // Only the wonder film/card renders — never VpTakeover alongside it.
+    expect(host.querySelector('[data-testid="vp-takeover"]')).toBeNull();
+    const skip = host.querySelector<HTMLButtonElement>('.et-skip');
+    if (skip) act(() => skip.click());
+    expect(host.querySelector('[data-testid="vp-takeover"]')).toBeNull();
+    expect(host.querySelector('.moment-world-wonder')).not.toBeNull();
+  });
+
+  it('keys consecutive EraUpTakeover moments by card.id so local state resets cleanly', async () => {
+    const { eraUpCardFor } = await import('./eraUp');
+    const view = useGame.getState().views![0];
+    const report = useGame.getState().report!;
+    const base = report.moments![0][0];
+    const era1 = { ...base, id: 'era-1', tier: 'major' as const, eraUp: eraUpCardFor(view, 0, false) };
+    const era2 = { ...base, id: 'era-2', tier: 'major' as const, eraUp: eraUpCardFor(view, 1, true) };
+    useGame.setState({ report: { ...report, moments: [[era1, era2]] } });
+    render();
+    const firstEl = host.querySelector('[data-testid="era-takeover"]');
+    expect(firstEl?.getAttribute('data-era')).toBe('0');
+
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    const secondEl = host.querySelector('[data-testid="era-takeover"]');
+    expect(secondEl?.getAttribute('data-era')).toBe('1');
+    // Distinct DOM instance confirms remount via key={card.id}.
+    expect(secondEl).not.toBe(firstEl);
+  });
+
+  it('protects NamingCeremony rename mode even when focus leaves the form', () => {
+    const report = useGame.getState().report!;
+    const base = report.moments![0][0];
+    const namingCard = {
+      ...base,
+      id: 'naming-1',
+      tier: 'major' as const,
+      naming: {
+        unit: 42,
+        kind: 'Spearman' as const,
+        faction: 'Rome' as const,
+        name: 'First Legion',
+        level: 3,
+        at: { q: 1, r: 1 },
+        air: false,
+        deed: 'TookCity' as const,
+        place: 'Roma',
+        record: { battles: 5, kills: 3, cities: 1 },
+      },
+    };
+    useGame.setState({ report: { ...report, moments: [[namingCard]] } });
+    render();
+    expect(host.querySelector('[data-testid="naming-ceremony"]')).not.toBeNull();
+
+    // Open rename mode, then move focus outside the <form>.
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="naming-rename"]')!.click());
+    expect(host.querySelector('[data-naming-rename]')).not.toBeNull();
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    // Enter outside the form must NOT dismiss NamingCeremony.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => { window.dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(true);
+    expect(host.querySelector('[data-testid="naming-ceremony"]')).not.toBeNull();
+    expect(host.querySelector('[data-naming-rename]')).not.toBeNull();
+
+    // Escape outside the form cancels rename mode without dismissing NamingCeremony.
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => { window.dispatchEvent(esc); });
+    expect(esc.defaultPrevented).toBe(true);
+    expect(host.querySelector('[data-naming-rename]')).toBeNull();
+    expect(host.querySelector('[data-testid="naming-ceremony"]')).not.toBeNull();
+    outside.remove();
   });
 });

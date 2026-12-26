@@ -283,7 +283,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   CapitalFell: (p) => ({ player: p.player(false), captor: p.player(), capital: p.city(), cities: Array.from({ length: p.int(2) }, () => p.city()) }),
   ProductionCompleted: (p) => ({ city: p.city(), owner: p.player(false), item: p.item() }),
   MegaprojectStarted: (p) => ({ city: p.city(), owner: p.player(false), building: p.building() }),
-  WonderRaceLost: (p) => ({ city: p.city(), owner: p.player(false), winner: p.player(false), building: p.building(), production: p.of([0, 1240]), gold: 620, active: p.chance() }),
+  WonderRaceLost: (p) => ({ city: p.city(), owner: p.player(false), winner: p.player(false), building: p.building(), production: p.of([0, 1240]), gold: p.of([0, 620]), active: p.chance() }),
   TechResearched: (p) => ({ player: p.player(false), tech: p.tech() }),
   EraEntered: (p) => ({ player: p.player(false), era: 1 + p.int(9), first: p.chance() }),
   ResearchQueueAdvanced: (p) => ({ player: p.player(false), next: p.chance() ? p.tech() : null }),

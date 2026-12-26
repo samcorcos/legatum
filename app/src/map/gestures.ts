@@ -101,7 +101,8 @@ export function gestureStep(state: Gesture, event: GestureEvent, camera: Camera,
   if (!contact) return { state, camera };
   if (event.type === 'cancel') {
     // Keep other captured fingers inert until lifted, even when a third finger interrupted a pinch.
-    return { state: { contacts: state.contacts.filter((p) => p.id !== event.id), phase: 'held' }, camera };
+    const contacts = state.contacts.filter((p) => p.id !== event.id);
+    return { state: contacts.length ? { contacts, phase: 'held' } : emptyGesture(), camera };
   }
   let next = { ...state, contacts: state.contacts.map((p) => p.id === event.id ? { ...p, point: event.point } : p) };
   if (state.phase === 'pinch' && state.pinch && next.contacts.length >= 2) {

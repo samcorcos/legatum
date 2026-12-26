@@ -127,6 +127,7 @@ export function useLiveFeedback() {
 
   useEffect(() => {
     if (!enabled || !consented) {
+      autoPausedRef.current = false;
       ctrlRef.current?.stop();
       ctrlRef.current = null;
       setSnap(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
@@ -160,6 +161,7 @@ export function useLiveFeedback() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      autoPausedRef.current = false;
       ctrl.stop();
       if (ctrlRef.current === ctrl) ctrlRef.current = null;
     };
@@ -185,6 +187,7 @@ export function useLiveFeedback() {
   }, [offlineSince]);
 
   const startWithGesture = useCallback(() => {
+    autoPausedRef.current = false;
     if (!ctrlRef.current) {
       const ctrl = createController();
       ctrlRef.current = ctrl;
