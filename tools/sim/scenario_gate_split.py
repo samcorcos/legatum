@@ -5,7 +5,8 @@
     scenario_gate_split.py --add          # assign new cards by the rule below; never moves a card
 
 Split file: docs/sim-results/scenario-gate/split.json. Tune and search only on `train`; `held_out`
-is read only to accept a change (`scenario-gate.sh --set held_out`). A card keeps its set for life:
+is read only to accept a change (the former scenario-gate runner was retired in #3161, while the
+train / held-out split policy stays intact). A card keeps its set for life:
 deleting a card removes it from the file, and a new card is assigned once by the rule.
 
 Rule (2026-11-09): cards are grouped by kind (Lab or war suite) and by whose position the seat is
