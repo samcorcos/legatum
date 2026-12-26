@@ -6,7 +6,7 @@ import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
 import { OWN_EVERYTHING, canPlay, empireCap, owned, type Owned } from './purchases';
 import { colorFactions } from './theme';
-import type { AiDifficulty, Faction, GameSetup, PlayerSetup } from './types';
+import type { AiDifficulty, Faction, GameSetup } from './types';
 import { lobbyCall } from './wasmClient';
 
 /** Solo: you and AI empires. Host: other humans join online. */
@@ -150,16 +150,6 @@ export function mapSizeLabel(size: MapSize): string {
   return typeof size === 'string' ? size : `Custom ${size.width}×${size.height}`;
 }
 
-function defaultName(kind: SlotKind, index: number): string {
-  if (kind === 'ai') return `AI ${index + 1}`;
-  if (kind === 'closed') return '';
-  return `Player ${index + 1}`;
-}
-
-function isDefaultName(name: string): boolean {
-  return /^(AI|Player) \d+$/.test(name) || name === '';
-}
-
 const humanKind = (k: SlotKind) => k === 'you' || k === 'human';
 const isActive = (s: Slot) => s.kind !== 'closed';
 
@@ -168,46 +158,31 @@ export function slotKinds(mode: LobbyMode): SlotKind[] {
   return mode === 'solo' ? ['ai'] : ['human', 'ai', 'closed'];
 }
 
-function ai(i: number, team: number, level: AiLevel): Slot {
-  const { difficulty, search } = levelFields(level);
-  return { kind: 'ai', name: defaultName('ai', i), faction: 'Random', team, difficulty, ...(search ? { search } : {}) };
-}
-
-/**
- * The starting seats: a free-for-all at the map size's default empire count, every seat on its
- * own team. Solo seats you (or no one, when observing); Host Game seats you and one other person.
- */
-function freeForAll(l: Lobby): Lobby {
-  const humans = l.mode === 'host' ? 2 : Number(!l.observer);
-  const seats = Math.max(MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default, humans);
-  const slots: Slot[] = [];
-  for (let i = 0; i < seats; i++) {
-    const kind: SlotKind = i === 0 ? 'you' : 'human';
-    slots.push(i < humans ? { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty } : ai(i, i, levelOf(l)));
-  }
-  return { ...l, slots };
-}
-
+/** Create a new lobby through `crates/client::lobby` (`Game.lobby_call`), restoring the saved AI level preference. */
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
-  const lobby = freeForAll({ mode, slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
-  rememberDifficulty(lobby);
-  return lobby;
+  const { difficulty, search } = levelFields(preference?.level ?? 'Hard');
+  const page = lobbyCall<{ lobby: Lobby }>({
+    m: 'new',
+    mode,
+    seed,
+    level: difficulty,
+    ...(search ? { search } : {}),
+  });
+  if (!page) throw new Error('Game engine unavailable');
+  rememberDifficulty(page.lobby);
+  return page.lobby;
 }
 
-/** Edit one seat. In a solo lobby, making every active seat AI automatically enters observer mode. */
+/** Edit one seat (`crates/client/src/lobby.rs::set_slot`). In a solo lobby, making every active seat AI automatically enters observer mode. */
 export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
-  const slots = l.slots.map((s, j) => {
-    if (j !== i) return s;
-    const next = { ...s, ...(patch.kind === 'ai' && s.kind !== 'ai' ? levelFields(levelOf(l)) : {}), ...patch };
-    if (patch.kind && patch.kind !== s.kind && isDefaultName(s.name)) next.name = defaultName(patch.kind, i);
-    return next;
-  });
+  if (!Number.isInteger(i) || i < 0 || i >= l.slots.length) return l;
+  const next = applyLobbyChange(l, { m: 'set_slot', seat: i, patch });
   if (l.mode === 'solo') {
-    const observer = !slots.some((s) => humanKind(s.kind));
-    return { ...l, slots, observer, liveFeedback: observer ? false : l.liveFeedback };
+    const observer = Boolean(next.observer);
+    return { ...next, observer, liveFeedback: observer ? false : next.liveFeedback };
   }
-  return { ...l, slots };
+  return next;
 }
 
 /** Apply a lobby edit through `crates/client::lobby` (`Game.lobby_call`), preserving web-only Training gating. */
@@ -231,10 +206,23 @@ export function removeSlot(l: Lobby, i: number): Lobby {
   return applyLobbyChange(l, { m: 'remove_slot', seat: i });
 }
 
-/** Set the default difficulty and apply it to every AI seat. */
+/** Set the default difficulty and apply it to every AI seat (`crates/client/src/lobby.rs::set_difficulty_with_search`). */
 export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
-  const fields = levelFields(level);
-  return { ...l, ...fields, slots: l.slots.map((s) => (s.kind === 'ai' ? { ...s, ...fields } : s)) };
+  const { difficulty, search } = levelFields(level);
+  if (
+    l.difficulty === difficulty &&
+    Boolean(l.search) === search &&
+    l.slots.every((s) => s.kind !== 'ai' || (s.difficulty === difficulty && Boolean(s.search) === search))
+  ) {
+    return l;
+  }
+  const page = lobbyCall<{ lobby: Lobby }>({
+    m: 'apply',
+    lobby: l,
+    change: { m: 'set_difficulty', level: difficulty, ...(search ? { search } : {}) },
+  });
+  if (!page) throw new Error('Game engine unavailable');
+  return page.lobby;
 }
 
 export function activeCount(l: Lobby): number {
@@ -385,29 +373,16 @@ export function notes(l: Lobby): string[] {
   return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
+/** Build the engine `GameSetup` (`crates/client/src/lobby.rs::build_setup_with`), passing owned-faction filtering when paywalled and Training gating. */
 export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
-  const ts = teams(l);
-  const factions = resolveFactions(l, own);
-  const teamOf = (slot: number) => ts.find((t) => t.slots.includes(slot))!.team;
-  const players: PlayerSetup[] = playerOrder(l).map((slot) => {
-    const s = l.slots[slot];
-    const p: PlayerSetup = {
-      name: s.name.trim() || defaultName(s.kind, slot),
-      faction: factions[slot],
-      team: teamOf(slot),
-      is_human: humanKind(s.kind),
-    };
-    if (s.kind === 'ai' && s.difficulty !== 'Normal') p.difficulty = s.difficulty;
-    if (s.kind === 'ai' && levelOf(s) === 'Training') p.search = true;
-    return p;
+  const ownedList = own.factions.size < FACTIONS.length ? FACTIONS.filter((f) => canPlay(own, f)) : undefined;
+  const setup = lobbyCall<GameSetup>({
+    m: 'setup',
+    lobby: l,
+    ...(ownedList ? { owned: ownedList } : {}),
+    ...(trainingOffered() ? { allow_search: true } : {}),
   });
-  const size = mapDimensions(l.mapSize);
-  const setup: GameSetup = { seed: l.seed, width: size.width, height: size.height, players, turn_limit: null, barbarians: true,
-    // Teams chosen in the lobby are the only starting alliances: new setups never set `ai_alliances`.
-    // Deals (rules 61): Gold in offers, gifts to met empires, Open Borders. On in every new game; a loaded save keeps its own setup.
-    deals: true };
-  // Blitz: the engine sets the turn limit and the rules itself, so the setup says only that.
-  if (l.blitz) setup.blitz = true;
+  if (!setup) throw new Error('Game engine unavailable');
   return setup;
 }
 

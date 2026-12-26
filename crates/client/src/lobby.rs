@@ -1,10 +1,11 @@
 //! The game setup ("lobby") as plain data: seats and game settings, and the GameSetup they produce. A port of
 //! `app/src/lobby.ts` and `app/src/lobbySeats.ts` (and the phone's `opponentsSummary`), kept in step by
 //! `app/src/lobby.wasm.test.ts`. The native phone screens build their New game page from it, and the web routes
-//! seat-count, map-size, and Blitz edits (`addSlot`, `removeSlot`, `setMapSize`, `setBlitz`) through `lobby_call`.
+//! lobby creation, edits, and setup construction (`newLobby`, `setSlot`, `setDifficulty`, `addSlot`, `removeSlot`,
+//! `setMapSize`, `setBlitz`, `buildSetup`) through `lobby_call`.
 //!
-//! Every faction is owned here (the web's paywall stays in TypeScript), and Training's `search` flag is preserved
-//! on Hard lobbies when the caller passes it in (gated by the web's development switch).
+//! Owned-faction filtering for random human seats (`owned`) and Training's `search` flag (`search` / `allow_search`)
+//! are optional request parameters that default to everything-owned and `false` for native callers.
 use legatum_core::state::{GameSetup, PlayerSetup};
 use legatum_core::{AiDifficulty, Faction, TeamId};
 use serde::{Deserialize, Serialize};
@@ -208,6 +209,17 @@ fn ai(i: usize, team: u32, difficulty: AiDifficulty, search: bool) -> Slot {
 /// A new lobby: a free-for-all at the Standard map's default count, every seat on its own team, the AIs at `level`.
 /// Solo seats you (Switzerland, the first faction); Host seats you and one other person.
 pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
+    new_lobby_with_search(mode, seed, level, false)
+}
+
+/// Same as `new_lobby`, preserving Hard+search (Training) when `search` is enabled by the caller.
+pub fn new_lobby_with_search(
+    mode: LobbyMode,
+    seed: String,
+    level: AiDifficulty,
+    search: bool,
+) -> Lobby {
+    let search = level == AiDifficulty::Hard && search;
     let mut lobby = Lobby {
         mode,
         turn_timer_seconds: None,
@@ -215,7 +227,7 @@ pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
         map_size: MapSize::Id(MapSizeId::Standard),
         seed,
         difficulty: level,
-        search: false,
+        search,
         live_feedback: false,
         observer: false,
         blitz: false,
@@ -239,7 +251,7 @@ pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
                 search: false,
             }
         } else {
-            ai(i, i as u32, level, false)
+            ai(i, i as u32, level, search)
         });
     }
     lobby
@@ -252,6 +264,8 @@ pub struct SlotPatch {
     pub name: Option<String>,
     pub faction: Option<FactionChoice>,
     pub team: Option<u32>,
+    pub difficulty: Option<AiDifficulty>,
+    pub search: Option<bool>,
 }
 
 /// Edit one seat. In a solo lobby, making every active seat AI enters observer mode.
@@ -274,6 +288,12 @@ pub fn set_slot(l: &Lobby, i: usize, patch: &SlotPatch) -> Lobby {
         }
         if let Some(team) = patch.team {
             s.team = team;
+        }
+        if let Some(difficulty) = patch.difficulty {
+            s.difficulty = difficulty;
+        }
+        if let Some(search) = patch.search {
+            s.search = search;
         }
         if let Some(kind) = patch.kind
             && kind != old_kind
@@ -335,13 +355,19 @@ fn remove_seat(l: &Lobby, i: usize) -> Lobby {
 
 /// Set the default level and apply it to every AI seat.
 pub fn set_difficulty(l: &Lobby, level: AiDifficulty) -> Lobby {
+    set_difficulty_with_search(l, level, false)
+}
+
+/// Same as `set_difficulty`, preserving Hard+search (Training) when `search` is enabled by the caller.
+pub fn set_difficulty_with_search(l: &Lobby, level: AiDifficulty, search: bool) -> Lobby {
+    let search = level == AiDifficulty::Hard && search;
     let mut next = l.clone();
     next.difficulty = level;
-    next.search = false;
+    next.search = search;
     for s in &mut next.slots {
         if s.kind == SlotKind::Ai {
             s.difficulty = level;
-            s.search = false;
+            s.search = search;
         }
     }
     next
@@ -408,6 +434,7 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
                     name: Some(default_name(SlotKind::Ai, closed)),
                     faction: Some(FactionChoice::Random),
                     team: None,
+                    ..SlotPatch::default()
                 },
             );
             next.slots[closed].difficulty = level;
@@ -493,8 +520,14 @@ pub fn faction_choice_index(seed: u64, i: usize, size: usize) -> usize {
 /// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`).
 pub const BETA: [Faction; 2] = [Faction::Russia, Faction::Inca];
 
-/// Each active seat's faction, with Random drawn from the seed (`lobby.ts::resolveFactions`, everything owned).
-fn resolve_factions(l: &Lobby, seed: u64) -> Vec<Option<Faction>> {
+/// Each active seat's faction, with Random drawn from the seed (`lobby.ts::resolveFactions`).
+/// When `owned` is `Some`, human Random seats draw only from `owned` (still excluding Beta factions);
+/// AI seats may draw any non-Beta faction.
+fn resolve_factions(
+    l: &Lobby,
+    seed: u64,
+    owned: Option<&[Faction]>,
+) -> Result<Vec<Option<Faction>>, String> {
     let order = player_order(l);
     let mut resolved: Vec<Option<Faction>> = l
         .slots
@@ -518,20 +551,27 @@ fn resolve_factions(l: &Lobby, seed: u64) -> Vec<Option<Faction>> {
         if resolved[slot].is_some() {
             continue;
         }
-        let counts: Vec<usize> = random_pool
+        let is_human = l.slots[slot].kind.human();
+        let eligible = |f: &Faction| !is_human || owned.is_none_or(|o| o.contains(f));
+        let seat_pool: Vec<Faction> = random_pool.iter().copied().filter(eligible).collect();
+        if seat_pool.is_empty() {
+            return Err("No eligible random factions for human seat.".into());
+        }
+        let counts: Vec<usize> = seat_pool
             .iter()
             .map(|f| resolved.iter().filter(|x| **x == Some(*f)).count())
             .collect();
         let least = counts.iter().copied().min().unwrap_or(0);
-        let available: Vec<Faction> = if pool.is_empty() {
-            random_pool
+        let unused: Vec<Faction> = pool.iter().copied().filter(eligible).collect();
+        let available: Vec<Faction> = if unused.is_empty() {
+            seat_pool
                 .iter()
                 .zip(&counts)
                 .filter(|(_, c)| **c == least)
                 .map(|(f, _)| *f)
                 .collect()
         } else {
-            pool.clone()
+            unused
         };
         let f = available[faction_choice_index(seed, slot, available.len())];
         resolved[slot] = Some(f);
@@ -539,7 +579,7 @@ fn resolve_factions(l: &Lobby, seed: u64) -> Vec<Option<Faction>> {
             pool.remove(at);
         }
     }
-    resolved
+    Ok(resolved)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -651,12 +691,22 @@ pub fn notes(l: &Lobby) -> Vec<String> {
 
 /// The game the lobby describes. Errs when `problems` is not empty.
 pub fn build_setup(l: &Lobby) -> Result<GameSetup, String> {
+    build_setup_with(l, None, false)
+}
+
+/// Build a `GameSetup` with optional owned-faction filtering for random human seats and optional
+/// Hard+search (Training) propagation.
+pub fn build_setup_with(
+    l: &Lobby,
+    owned: Option<&[Faction]>,
+    allow_search: bool,
+) -> Result<GameSetup, String> {
     if let Some(problem) = problems(l).into_iter().next() {
         return Err(problem);
     }
     let seed = seed_value(&l.seed).ok_or("The map seed must be a whole number.")?;
     let ts = teams(l);
-    let factions = resolve_factions(l, seed);
+    let factions = resolve_factions(l, seed, owned)?;
     let players = player_order(l)
         .into_iter()
         .map(|slot| {
@@ -681,7 +731,7 @@ pub fn build_setup(l: &Lobby) -> Result<GameSetup, String> {
                 } else {
                     AiDifficulty::Normal
                 },
-                search: false,
+                search: allow_search && is_ai && s.difficulty == AiDifficulty::Hard && s.search,
                 experimental: false,
             }
         })
@@ -865,6 +915,8 @@ pub enum Change {
     },
     SetDifficulty {
         level: AiDifficulty,
+        #[serde(default)]
+        search: bool,
     },
     SetMapSize {
         size: MapSizeId,
@@ -890,6 +942,10 @@ pub struct SlotPatchJson {
     pub faction: Option<FactionChoice>,
     #[serde(default)]
     pub team: Option<u32>,
+    #[serde(default)]
+    pub difficulty: Option<AiDifficulty>,
+    #[serde(default)]
+    pub search: Option<bool>,
 }
 
 pub fn apply(l: &Lobby, change: Change) -> Lobby {
@@ -902,11 +958,13 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
                 name: patch.name,
                 faction: patch.faction,
                 team: patch.team,
+                difficulty: patch.difficulty,
+                search: patch.search,
             },
         ),
         Change::AddSlot => add_slot(l),
         Change::RemoveSlot { seat } => remove_slot(l, seat),
-        Change::SetDifficulty { level } => set_difficulty(l, level),
+        Change::SetDifficulty { level, search } => set_difficulty_with_search(l, level, search),
         Change::SetMapSize { size } => set_map_size(l, size),
         Change::SetBlitz { on } => set_blitz(l, on),
         Change::SetSeed { seed } => {
@@ -924,10 +982,10 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
     }
 }
 
-/// The lobby's JSON calls, for the native screens and the parity test:
-/// - `{"m":"new","mode":"solo","seed":"…","level":"Hard"}` → page
+/// The lobby's JSON calls, for the native screens, web lobby, and parity tests:
+/// - `{"m":"new","mode":"solo","seed":"…","level":"Hard","search":false}` → page
 /// - `{"m":"apply","lobby":{…},"change":{"m":"set_map_size","size":"Small"}}` → page
-/// - `{"m":"setup","lobby":{…}}` → GameSetup, its seed as text
+/// - `{"m":"setup","lobby":{…},"owned":[…],"allow_search":false}` → GameSetup, its seed as text
 pub fn lobby_call(request: &str) -> Result<String, String> {
     let req: Value = serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
     let field = |name: &str| {
@@ -945,7 +1003,8 @@ pub fn lobby_call(request: &str) -> Result<String, String> {
             let seed = field("seed")?.as_str().unwrap_or_default().to_string();
             let level: AiDifficulty =
                 serde_json::from_value(field("level")?).map_err(|e| format!("bad level: {e}"))?;
-            page(&new_lobby(mode, seed, level))
+            let search = req.get("search").and_then(Value::as_bool).unwrap_or(false);
+            page(&new_lobby_with_search(mode, seed, level, search))
         }
         Some("apply") => {
             let change: Change =
@@ -953,8 +1012,19 @@ pub fn lobby_call(request: &str) -> Result<String, String> {
             page(&apply(&lobby()?, change))
         }
         Some("setup") => {
+            let owned: Option<Vec<Faction>> = match req.get("owned") {
+                Some(Value::Null) | None => None,
+                Some(v) => {
+                    Some(serde_json::from_value(v.clone()).map_err(|e| format!("bad owned: {e}"))?)
+                }
+            };
+            let allow_search = req
+                .get("allow_search")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let mut setup =
-                serde_json::to_value(build_setup(&lobby()?)?).map_err(|e| e.to_string())?;
+                serde_json::to_value(build_setup_with(&lobby()?, owned.as_deref(), allow_search)?)
+                    .map_err(|e| e.to_string())?;
             // As the web's setups carry it: a 64-bit seed is exact only as text.
             setup["seed"] = Value::String(setup["seed"].to_string());
             setup
@@ -1183,5 +1253,134 @@ mod tests {
         let mut normal = new_lobby(LobbyMode::Solo, "9".into(), AiDifficulty::Normal);
         normal.search = true;
         assert!(!add_slot(&normal).slots.last().unwrap().search);
+    }
+
+    #[test]
+    fn new_set_difficulty_set_slot_and_build_setup_support_training_and_owned_factions() {
+        // `new` with Hard+search sets search on lobby and AI seats only; non-Hard ignores search.
+        let training =
+            new_lobby_with_search(LobbyMode::Solo, "42".into(), AiDifficulty::Hard, true);
+        assert!(training.search);
+        assert!(!training.slots[0].search);
+        assert!(training.slots[1..].iter().all(|s| s.search));
+        let non_hard =
+            new_lobby_with_search(LobbyMode::Solo, "42".into(), AiDifficulty::Normal, true);
+        assert!(!non_hard.search);
+        assert!(non_hard.slots.iter().all(|s| !s.search));
+
+        // `set_difficulty_with_search` sets or clears search on the lobby and AI seats.
+        let back_to_hard = set_difficulty_with_search(&training, AiDifficulty::Hard, false);
+        assert!(!back_to_hard.search);
+        assert!(back_to_hard.slots.iter().all(|s| !s.search));
+        let re_enabled = set_difficulty_with_search(&back_to_hard, AiDifficulty::Hard, true);
+        assert!(re_enabled.search);
+        assert!(re_enabled.slots[1..].iter().all(|s| s.search));
+
+        // `SlotPatch` can override per-seat difficulty and search, and out-of-bounds is a no-op.
+        let patched = set_slot(
+            &re_enabled,
+            2,
+            &SlotPatch {
+                difficulty: Some(AiDifficulty::Easy),
+                search: Some(false),
+                ..Default::default()
+            },
+        );
+        assert_eq!(patched.slots[2].difficulty, AiDifficulty::Easy);
+        assert!(!patched.slots[2].search);
+        assert_eq!(set_slot(&patched, 99, &SlotPatch::default()), patched);
+
+        // `build_setup_with` emits search only when `allow_search` is true.
+        let setup_allowed = build_setup_with(&patched, None, true).unwrap();
+        assert!(!setup_allowed.players[0].search);
+        assert!(setup_allowed.players[1].search);
+        assert!(!setup_allowed.players[2].search);
+        let setup_disallowed = build_setup_with(&patched, None, false).unwrap();
+        assert!(setup_disallowed.players.iter().all(|p| !p.search));
+
+        // Owned-faction filtering restricts human Random seats while leaving AI seats free.
+        let starters = [
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Germany,
+            Faction::Sparta,
+            Faction::Athens,
+            Faction::Aztecs,
+        ];
+        let mut saw_non_starter_ai = false;
+        for seed in 1..=40u64 {
+            let l = set_slot(
+                &new_lobby(LobbyMode::Solo, seed.to_string(), AiDifficulty::Hard),
+                0,
+                &SlotPatch {
+                    faction: Some(FactionChoice::Random),
+                    ..Default::default()
+                },
+            );
+            let s = build_setup_with(&l, Some(&starters), false).unwrap();
+            assert!(starters.contains(&s.players[0].faction));
+            if s.players[1..]
+                .iter()
+                .any(|p| !starters.contains(&p.faction))
+            {
+                saw_non_starter_ai = true;
+            }
+        }
+        assert!(saw_non_starter_ai);
+
+        // More than 6 Random human seats repeat starters deterministically without panicking.
+        let mut eight_humans = set_map_size(
+            &new_lobby(LobbyMode::Host, "11".into(), AiDifficulty::Hard),
+            MapSizeId::Large,
+        );
+        for i in 0..MAX_PLAYERS {
+            eight_humans = set_slot(
+                &eight_humans,
+                i,
+                &SlotPatch {
+                    kind: Some(if i == 0 {
+                        SlotKind::You
+                    } else {
+                        SlotKind::Human
+                    }),
+                    faction: Some(FactionChoice::Random),
+                    team: Some(i as u32),
+                    ..Default::default()
+                },
+            );
+        }
+        let first = build_setup_with(&eight_humans, Some(&starters), false).unwrap();
+        let second = build_setup_with(&eight_humans, Some(&starters), false).unwrap();
+        assert_eq!(first.players.len(), MAX_PLAYERS);
+        assert!(first.players.iter().all(|p| starters.contains(&p.faction)));
+        assert_eq!(
+            first.players.iter().map(|p| p.faction).collect::<Vec<_>>(),
+            second.players.iter().map(|p| p.faction).collect::<Vec<_>>()
+        );
+
+        // Empty owned slice returns a clean error instead of panicking.
+        assert!(build_setup_with(&eight_humans, Some(&[]), false).is_err());
+
+        // JSON `lobby_call` round-trips optional `search`, `owned`, and `allow_search`.
+        let created: Value = serde_json::from_str(
+            &lobby_call(r#"{"m":"new","mode":"solo","seed":"19","level":"Hard","search":true}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(created["lobby"]["search"], true);
+        let setup_json: Value = serde_json::from_str(
+            &lobby_call(
+                &json!({
+                    "m": "setup",
+                    "lobby": created["lobby"],
+                    "owned": starters,
+                    "allow_search": true,
+                })
+                .to_string(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(setup_json["players"][1]["search"], true);
     }
 }

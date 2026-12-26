@@ -316,10 +316,9 @@ export function useLobbyFlow() {
       });
       return;
     }
-    const setup = buildSetup(current);
-    if (mode === 'host') { hostNewGame(setup); return; }
+    if (mode === 'host') { hostNewGame(buildSetup(current)); return; }
     // Observer games do not overwrite the player's human autosave, so start immediately.
-    if (current.observer) { startGame(setup, { liveFeedback: false }); return; }
+    if (current.observer) { startGame(buildSetup(current), { liveFeedback: false }); return; }
     // A saved game is only replaced after asking; the new game's first save is what replaces it.
     if (checking.current) return;
     checking.current = true;
