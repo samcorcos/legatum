@@ -722,6 +722,12 @@ fn exhaustive_masked_legal_bits_validate_cleanly_across_rollouts() {
 
                 let sampled = sample_masked_action(&masks, &mut rng);
                 let orders = decode_orders(&state, pid, &sampled);
+                let joint_errs = rules::validate_orders(&state, pid, &orders);
+                assert!(
+                    joint_errs.is_empty(),
+                    "seed={seed} turn={turn} p={p} sampled joint action failed validation: {joint_errs:?} (cities={:?}, orders={orders:?})",
+                    &sampled.cities[..masks.num_cities]
+                );
                 if !orders.is_empty() {
                     all_orders.insert(pid, orders);
                 }
@@ -1416,5 +1422,135 @@ fn two_city_strategic_supply_contention_and_release_match_core_validation() {
             errs.is_empty(),
             "two-city reserved building buy validation errors: {errs:?}"
         );
+    }
+}
+
+#[test]
+fn two_city_empire_unique_imperial_diwan_joint_actions_validate_cleanly() {
+    for &with_masonry in &[false, true] {
+        let mut setup = six_player_setup(1, 48, 32, Some(100));
+        setup.players[0].faction = Faction::India;
+        let mut state = game::new_game(&setup);
+        let p0 = PlayerId(0);
+
+        {
+            let player = state.player_mut(p0);
+            player.techs.insert(TechId::Currency);
+            if with_masonry {
+                player.techs.insert(TechId::Masonry);
+            }
+            player.gold = 5_000;
+        }
+
+        let city_a = state.capital_of(p0).expect("p0 capital").id;
+        let city_a_pos = state.cities[&city_a].pos;
+
+        // Found a second Indian city at least 5 hexes away.
+        let pos_b = (0..state.map.tiles.len())
+            .map(|i| state.map.hex_at(i))
+            .find(|&h| {
+                h.distance(city_a_pos) >= 5
+                    && state.tile_move_cost_for(p0, h).is_some()
+                    && state.city_at(h).is_none()
+                    && state.units.values().all(|u| u.pos != h)
+                    && (0..6).any(|d| state.tile_move_cost_for(p0, h.neighbor(d)).is_some())
+            })
+            .expect("second city site >= 5 hexes away");
+        let mut c2 = state.cities[&city_a].clone();
+        let city_b = state.alloc_city_id();
+        c2.id = city_b;
+        c2.name = "City B".into();
+        c2.pos = pos_b;
+        c2.is_capital = false;
+        c2.original_capital = false;
+        c2.producing = None;
+        c2.production_queue.clear();
+        state.cities.insert(city_b, c2);
+        let idx_b = state.map.index(pos_b).expect("pos_b idx");
+        state.map.tiles[idx_b].owner = Some(p0);
+        state.map.tiles[idx_b].city = Some(city_b);
+
+        for cid in [city_a, city_b] {
+            let c = state.cities.get_mut(&cid).expect("city");
+            c.producing = None;
+            c.production_queue.clear();
+            c.buildings.insert(BuildingKind::Granary);
+            c.buildings.insert(BuildingKind::Market);
+        }
+
+        block_city_military_spawn(&mut state, p0, city_a_pos);
+        block_city_military_spawn(&mut state, p0, pos_b);
+
+        let diwan = ProductionItem::Building {
+            building: BuildingKind::ImperialDiwan,
+        };
+
+        // Sanity check: both cities independently see buy bit = 1 and can buy Imperial Diwan.
+        let masks = compute_action_masks(&state, p0);
+        assert_eq!(masks.num_cities, 2);
+        assert_eq!(masks.cities[0][7], 1, "with_masonry={with_masonry}");
+        assert_eq!(masks.cities[1][7], 1, "with_masonry={with_masonry}");
+        for (c0, c1, expected_city) in [(7, 0, city_a), (0, 7, city_b)] {
+            let mut single = PlayerAction::default();
+            single.cities[0] = c0;
+            single.cities[1] = c1;
+            let orders = decode_orders(&state, p0, &single);
+            assert!(
+                orders.contains(&Order::BuyItem {
+                    city: expected_city,
+                    item: diwan,
+                }),
+                "with_masonry={with_masonry} [{c0},{c1}] expected BuyItem(ImperialDiwan), got {orders:?}"
+            );
+            assert!(rules::validate_orders(&state, p0, &orders).is_empty());
+        }
+
+        // Joint multi-city combinations: [7,7], [5,5], [5,7], [7,5] must all validate cleanly
+        // and preserve the first city's Imperial Diwan order whenever city 0 chooses it.
+        for (c0, c1) in [(7, 7), (5, 5), (5, 7), (7, 5)] {
+            let mut act = PlayerAction::default();
+            act.cities[0] = c0;
+            act.cities[1] = c1;
+            let orders = decode_orders(&state, p0, &act);
+            let errs = rules::validate_orders(&state, p0, &orders);
+            assert!(
+                errs.is_empty(),
+                "with_masonry={with_masonry} [{c0},{c1}] failed core validation: {errs:?} (orders={orders:?})"
+            );
+
+            if c0 == 7 {
+                assert!(
+                    orders.contains(&Order::BuyItem {
+                        city: city_a,
+                        item: diwan,
+                    }),
+                    "with_masonry={with_masonry} [{c0},{c1}] must preserve city_a BuyItem(ImperialDiwan), got {orders:?}"
+                );
+            } else if !with_masonry {
+                // Without Masonry, Imperial Diwan is the only/cheapest legal building for city_a.
+                assert!(
+                    orders.contains(&Order::SetProduction {
+                        city: city_a,
+                        item: diwan,
+                    }),
+                    "with_masonry={with_masonry} [{c0},{c1}] must preserve city_a SetProduction(ImperialDiwan), got {orders:?}"
+                );
+            }
+
+            let diwan_orders = orders
+                .iter()
+                .filter(|o| {
+                    matches!(
+                        o,
+                        Order::SetProduction { item, .. } | Order::BuyItem { item, .. }
+                            if *item == diwan
+                    )
+                })
+                .count();
+            assert!(
+                diwan_orders <= 1,
+                "with_masonry={with_masonry} [{c0},{c1}] emitted {diwan_orders} ImperialDiwan orders: {orders:?}"
+            );
+        }
     }
 }

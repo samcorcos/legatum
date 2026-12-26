@@ -763,6 +763,14 @@ pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerAction
     masks
 }
 
+#[inline]
+fn is_building_or_wonder(item: ProductionItem) -> bool {
+    matches!(
+        item,
+        ProductionItem::Building { .. } | ProductionItem::Wonder { .. }
+    )
+}
+
 /// Deterministically decode a `PlayerAction` into legal `legatum_core::orders::Order`s.
 ///
 /// Any illegal or out-of-range action index is cleanly ignored (no-op), guaranteeing
@@ -796,8 +804,38 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     let mut projected: Option<GameState> = None;
     let mut remaining_gold = p.gold;
     let mut supply_tracker = StrategicSupplyTracker::default();
+    let mut building_projection_pending = false;
+    let project_city_orders =
+        |orders_slice: &[Order],
+         projected: &mut Option<GameState>,
+         remaining_gold: &mut i32,
+         supply_tracker: &mut StrategicSupplyTracker,
+         building_projection_pending: &mut bool| {
+            let (errs, next_state) =
+                rules::cities::validate_city_orders_projected(state, player, orders_slice);
+            debug_assert!(
+                errs.is_empty(),
+                "decoded city orders failed core validation: {errs:?}"
+            );
+            *remaining_gold = next_state.player(player).gold;
+            *supply_tracker = StrategicSupplyTracker::default();
+            *projected = Some(next_state);
+            *building_projection_pending = false;
+        };
     for (idx, &city_id) in city_ids.iter().enumerate() {
         let choice = action.cities[idx];
+        // Re-project through core before later building/buy choices whenever an earlier city
+        // changed a building/wonder commitment, so empire-wide rules (e.g. Imperial Diwan,
+        // Yam Relay Station, Great Works) are enforced by core without duplicating them here.
+        if building_projection_pending && matches!(choice, 5 | 7) {
+            project_city_orders(
+                &orders[city_orders_start..],
+                &mut projected,
+                &mut remaining_gold,
+                &mut supply_tracker,
+                &mut building_projection_pending,
+            );
+        }
         let mut needs_projection = false;
         {
             let cur_state = projected.as_ref().unwrap_or(state);
@@ -805,129 +843,85 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                 continue;
             };
             let cur_player = cur_state.player(player);
-            match choice {
-                1 => {
-                    if let Some(item) = best_melee_or_mounted(cur_state, city, &mut supply_tracker)
-                        && city.producing != Some(item)
-                    {
-                        supply_tracker.record_set_production(cur_player, city, item);
-                        orders.push(Order::SetProduction {
-                            city: city.id,
-                            item,
-                        });
-                    }
-                }
-                2 => {
-                    if let Some(item) = best_ranged(cur_state, city, &mut supply_tracker)
-                        && city.producing != Some(item)
-                    {
-                        supply_tracker.record_set_production(cur_player, city, item);
-                        orders.push(Order::SetProduction {
-                            city: city.id,
-                            item,
-                        });
-                    }
-                }
+            let set_prod: Option<ProductionItem> = match choice {
+                1 => best_melee_or_mounted(cur_state, city, &mut supply_tracker),
+                2 => best_ranged(cur_state, city, &mut supply_tracker),
                 3 => {
                     let item = ProductionItem::Unit {
                         unit: UnitKind::Settler,
                     };
-                    if economy::can_produce(cur_state, city, item) && city.producing != Some(item) {
-                        supply_tracker.record_set_production(cur_player, city, item);
-                        orders.push(Order::SetProduction {
-                            city: city.id,
-                            item,
-                        });
-                    }
+                    economy::can_produce(cur_state, city, item).then_some(item)
                 }
                 4 => {
                     let item = ProductionItem::Unit {
                         unit: UnitKind::Scout,
                     };
-                    if economy::can_produce(cur_state, city, item) && city.producing != Some(item) {
-                        supply_tracker.record_set_production(cur_player, city, item);
-                        orders.push(Order::SetProduction {
-                            city: city.id,
-                            item,
-                        });
-                    }
+                    economy::can_produce(cur_state, city, item).then_some(item)
                 }
-                5 => {
-                    if let Some(item) = best_building(cur_state, city, &mut supply_tracker)
-                        && city.producing != Some(item)
-                    {
-                        supply_tracker.record_set_production(cur_player, city, item);
-                        orders.push(Order::SetProduction {
-                            city: city.id,
-                            item,
-                        });
-                    }
+                5 => best_building(cur_state, city, &mut supply_tracker),
+                6 => best_project(cur_state, city),
+                _ => None,
+            };
+            if let Some(item) = set_prod
+                && city.producing != Some(item)
+            {
+                if is_building_or_wonder(item)
+                    || city.producing.is_some_and(is_building_or_wonder)
+                    || city
+                        .production_queue
+                        .iter()
+                        .copied()
+                        .any(is_building_or_wonder)
+                {
+                    building_projection_pending = true;
                 }
-                6 => {
-                    if let Some(item) = best_project(cur_state, city)
-                        && city.producing != Some(item)
-                    {
-                        supply_tracker.record_set_production(cur_player, city, item);
-                        orders.push(Order::SetProduction {
-                            city: city.id,
-                            item,
-                        });
-                    }
+                supply_tracker.record_set_production(cur_player, city, item);
+                orders.push(Order::SetProduction {
+                    city: city.id,
+                    item,
+                });
+            } else if choice == 7
+                && let Some((item, cost)) =
+                    best_buy_item(cur_state, city, remaining_gold, &mut supply_tracker)
+            {
+                let has_remaining_city_actions =
+                    ((idx + 1)..city_ids.len()).any(|j| (1..=7).contains(&action.cities[j]));
+                if has_remaining_city_actions {
+                    let building_buy = matches!(
+                        item,
+                        ProductionItem::Building { .. }
+                            | ProductionItem::Wonder { .. }
+                            | ProductionItem::Improvement { .. }
+                    );
+                    let conscription_shrink =
+                        economy::russia_conscription_applies(cur_state, player, item);
+                    let close_spawn_overlap = matches!(
+                        item,
+                        ProductionItem::Unit { unit } if !data::is_aircraft(unit)
+                    ) && city_ids[idx + 1..].iter().any(|&other_id| {
+                        cur_state
+                            .cities
+                            .get(&other_id)
+                            .is_some_and(|other| city.pos.distance(other.pos) <= 2)
+                    });
+                    needs_projection = building_buy || conscription_shrink || close_spawn_overlap;
                 }
-                7 => {
-                    if let Some((item, cost)) =
-                        best_buy_item(cur_state, city, remaining_gold, &mut supply_tracker)
-                    {
-                        let has_remaining_city_actions = ((idx + 1)..city_ids.len())
-                            .any(|j| (1..=7).contains(&action.cities[j]));
-                        if has_remaining_city_actions {
-                            let queue_advance = city.producing == Some(item)
-                                && !city.production_queue.is_empty()
-                                && matches!(
-                                    item,
-                                    ProductionItem::Building { .. }
-                                        | ProductionItem::Wonder { .. }
-                                        | ProductionItem::Improvement { .. }
-                                );
-                            let conscription_shrink =
-                                economy::russia_conscription_applies(cur_state, player, item);
-                            let close_spawn_overlap =
-                                matches!(
-                                    item,
-                                    ProductionItem::Unit { unit } if !data::is_aircraft(unit)
-                                ) && city_ids[idx + 1..].iter().any(|&other_id| {
-                                    cur_state
-                                        .cities
-                                        .get(&other_id)
-                                        .is_some_and(|other| city.pos.distance(other.pos) <= 2)
-                                });
-                            needs_projection =
-                                queue_advance || conscription_shrink || close_spawn_overlap;
-                        }
-                        supply_tracker.record_buy(cur_player, city, item);
-                        remaining_gold = remaining_gold.saturating_sub(cost);
-                        orders.push(Order::BuyItem {
-                            city: city.id,
-                            item,
-                        });
-                    }
-                }
-                _ => {}
+                supply_tracker.record_buy(cur_player, city, item);
+                remaining_gold = remaining_gold.saturating_sub(cost);
+                orders.push(Order::BuyItem {
+                    city: city.id,
+                    item,
+                });
             }
         }
         if needs_projection {
-            let (errs, next_state) = rules::cities::validate_city_orders_projected(
-                state,
-                player,
+            project_city_orders(
                 &orders[city_orders_start..],
+                &mut projected,
+                &mut remaining_gold,
+                &mut supply_tracker,
+                &mut building_projection_pending,
             );
-            debug_assert!(
-                errs.is_empty(),
-                "decoded city orders failed core validation: {errs:?}"
-            );
-            remaining_gold = next_state.player(player).gold;
-            supply_tracker = StrategicSupplyTracker::default();
-            projected = Some(next_state);
         }
     }
 

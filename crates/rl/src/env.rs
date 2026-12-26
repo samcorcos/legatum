@@ -285,8 +285,10 @@ pub struct VectorEnv {
 
 impl VectorEnv {
     /// Fallibly create `num_envs` parallel 6-player environments with strict bounds and
-    /// overflow-checked allocations (used by the C ABI so invalid parameters return `Err`
-    /// cleanly instead of panicking or aborting on OOM).
+    /// overflow-checked, fallible reservation (`try_reserve_exact`) for the large flat tensor
+    /// and metadata buffers (used by the C ABI so invalid parameters or oversized tensor
+    /// buffer reservations return `Err` cleanly). Internal `GameState` and AI brain allocations
+    /// during game creation still use standard Rust heap allocation.
     pub fn try_new(
         num_envs: usize,
         seed: u64,
