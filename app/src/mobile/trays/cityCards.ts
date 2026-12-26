@@ -437,7 +437,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     const stats = unitStatsFor(faction ?? 'India', item.unit);
     const cls = unitClass(item.unit);
     classLine = cls ? CLASS_NAME[cls] : stats.military ? 'Military unit' : 'Civilian';
-    if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} in attack and defence.` });
+    if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} ${cls === 'Air' ? 'against other aircraft' : 'in attack and defence'}.` });
     if (stats.ranged > 0) tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(stats.ranged), word: hasUnlimitedAirRange(item.unit) ? 'map range' : `range ${stats.range}`,
       tip: `Ranged strength ${stats.ranged}${hasUnlimitedAirRange(item.unit) ? '. Strikes anywhere on the map' : `, up to ${stats.range} tile${stats.range === 1 ? '' : 's'} away`}.` });
     // An aircraft flies from its hangar and never moves on the map: its reach is its range.

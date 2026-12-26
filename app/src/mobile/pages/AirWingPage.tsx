@@ -82,7 +82,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
 
   // The strike's rules in a few words; a blocked upgrade says why here, as the unit page does for a blocked order.
   const rules: string[] = [
-    c.unlimited ? 'Strikes and scouts anywhere on the map.' : c.fighter ? `Strikes up to ${stats.range} tiles from ${city.name} with its own strength, and guards ${guardRange(plane.kind)} tiles around it.`
+    c.unlimited ? 'Strikes and scouts anywhere on the map.' : c.fighter ? `Strikes up to ${stats.range} tiles from ${city.name}, and guards ${guardRange(plane.kind)} tiles around it.`
       : `Strikes up to ${stats.range} tiles from ${city.name}, +${siegeBonusOf(plane.kind)} against city health.`,
     'The target can’t hit back.',
     plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop it.' : c.fighter ? 'A Fighter that strikes does not intercept that turn.' : 'A Fighter on guard can intercept it.',
