@@ -1977,6 +1977,57 @@ impl Planner<'_> {
         result
     }
 
+    /// Whether our field army can press a follow-up city of an enemy we are already at war
+    /// with while holding a freshly captured city: the capture is not under immediate assault
+    /// and a healthy offensive wing outside its garrison still outweighs `city`'s local defence.
+    pub(crate) fn can_press_capture_followup(&self, city: &CityView) -> bool {
+        let v = self.view();
+        let Some((held_id, _)) = &self.campaigns.held_capture else {
+            return false;
+        };
+        if city.owner.is_barbarian()
+            || v.same_team(v.me, city.owner)
+            || !v.at_war(v.me, city.owner)
+            || self.endangered()
+        {
+            return false;
+        }
+        let Some(held) = self.ctx.own_cities.iter().find(|c| c.id == *held_id) else {
+            return false;
+        };
+        let held_threatened = self
+            .ctx
+            .threat_units
+            .iter()
+            .any(|e| e.military && e.kind != UnitKind::Scout && e.pos.distance(held.pos) <= 2);
+        let held_garrisoned = self
+            .ctx
+            .own_units
+            .iter()
+            .any(|u| u.military && u.pos == held.pos);
+        if held_threatened || (!held_garrisoned && held.hp < 40) {
+            return false;
+        }
+        let reach = self.decisions.siege_reach.max(10);
+        let field: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && u.hp >= self.march_min_hp()
+                    && u.pos != held.pos
+                    && u.pos.distance(city.pos) <= reach
+                    && self.ctx.reachable(u.pos, city.pos)
+            })
+            .collect();
+        field.len() >= 3
+            && field.iter().any(|u| crate::composition::charges(u.kind))
+            && self.attack_force(&field) >= self.city_defence_weight(city)
+    }
+
     fn campaign_outlook_uncached(&self, city: &CityView) -> Option<CampaignOutlook> {
         let v = self.view();
         if city.owner.is_barbarian() || v.same_team(v.me, city.owner) {
@@ -1985,8 +2036,12 @@ impl Planner<'_> {
         if !v.at_war(v.me, city.owner) && !legal_declaration(v, v.team_of(city.owner)) {
             return None;
         }
-        // No new campaign begins while the army holds a captured city (`reconcile_campaign`).
-        if self.campaigns.held_capture.is_some() && !self.sparta_chain_target(city) {
+        // No new campaign begins while the army holds a captured city unless a healthy field
+        // wing can press a follow-up in the same war (`reconcile_campaign`).
+        if self.campaigns.held_capture.is_some()
+            && !self.sparta_chain_target(city)
+            && !self.can_press_capture_followup(city)
+        {
             return None;
         }
         if !v.at_war(v.me, city.owner) && self.stale_city(city) {
@@ -2060,8 +2115,49 @@ impl Planner<'_> {
         {
             cities.push((city.id, None));
         }
-        if let Some(PlanKind::Campaign { target, .. }) = self.routed_plan().map(|p| &p.kind) {
+        if let Some(PlanKind::Campaign { against, target }) = self.routed_plan().map(|p| &p.kind) {
             cities.push((*target, None));
+            // Just captured our target: nominate reachable remaining cities of the same enemy
+            // so a healthy offensive force can press follow-through instead of flipping straight
+            // to `Peace (Captured)`.
+            if v.teams_at_war(v.team, *against)
+                && v.cities
+                    .iter()
+                    .any(|c| c.id == *target && v.same_team(v.me, c.owner))
+            {
+                let mut followups: Vec<(bool, i32, CityId)> = v
+                    .cities
+                    .iter()
+                    .filter(|c| {
+                        !c.owner.is_barbarian()
+                            && v.team_of(c.owner) == *against
+                            && (self.campaigns.held_capture.is_none()
+                                || self.can_press_capture_followup(c))
+                    })
+                    .filter_map(|c| {
+                        let d = self
+                            .ctx
+                            .own_units
+                            .iter()
+                            .filter(|u| {
+                                u.military
+                                    && u.kind != UnitKind::Scout
+                                    && u.hp >= self.march_min_hp()
+                                    && self.ctx.reachable(u.pos, c.pos)
+                            })
+                            .map(|u| u.pos.distance(c.pos))
+                            .min()?;
+                        (d <= self.decisions.siege_reach.max(10)).then_some((c.walls, d, c.id))
+                    })
+                    .collect();
+                followups.sort();
+                cities.extend(
+                    followups
+                        .into_iter()
+                        .take(FRONT_TARGETS)
+                        .map(|(_, _, id)| (id, None)),
+                );
+            }
         }
         // A wall siege already at war may have no short-horizon capture forecast after
         // city fire. Keep it on the candidate list while a field force assembles.
@@ -3190,12 +3286,10 @@ impl Planner<'_> {
         out
     }
 
-    /// Gene `campaign_commit`: a Campaign war we declared, on a target still standing open,
-    /// is a commitment. Any plan that walks away from it, for peace or another war, is charged
-    /// the gene's value: the march and the declaration are spent and the defender walls up
-    /// (playtest 8.9.2 Sparta what-ifs: AI Sparta declared on India at T15, switched its plan to
-    /// Nicaea the next turn without declaring there, and made peace with India at T24 having
-    /// fought neither).
+    /// Gene `campaign_commit`: a Campaign war we declared or are actively pressing is a
+    /// commitment. Walking away from an open declared target pays the full weight; switching
+    /// targets mid-war while our army is already staging or damaging `target` pays a
+    /// repositioning penalty so single-turn forecast jitter does not thrash between rival cities.
     fn campaign_commitment(&self, out: &mut [Candidate]) {
         let weight = self.decisions.campaign_commit;
         if weight <= 0 || !self.hard_defense() {
@@ -3206,22 +3300,83 @@ impl Planner<'_> {
         else {
             return;
         };
+        let Some(city) = v
+            .cities
+            .iter()
+            .find(|c| c.id == *target && v.team_of(c.owner) == *against)
+        else {
+            return;
+        };
         let declared = v.diplomacy.relations.iter().any(|r| {
             r.between(v.team, *against)
                 && r.state == RelationState::War
                 && r.declarers.contains(&v.team)
         });
-        let open = v
-            .cities
-            .iter()
-            .any(|c| c.id == *target && v.team_of(c.owner) == *against && !c.walls);
-        if !declared || !open {
+        if declared && !city.walls {
+            for c in out.iter_mut() {
+                if c.kind.war_target() != Some(*against) {
+                    c.terms.push(("abandons a declared war".into(), -weight));
+                    c.value -= weight;
+                }
+            }
+        }
+        if !v.teams_at_war(v.team, *against) {
             return;
         }
+        let reach = self.decisions.siege_reach.max(8);
+        let committed_force = city.hp < city.max_hp
+            || self
+                .campaigns
+                .active
+                .as_ref()
+                .is_some_and(|c| c.target == *target)
+            || self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    u.military
+                        && u.kind != UnitKind::Scout
+                        && u.hp >= self.march_min_hp()
+                        && u.pos.distance(city.pos) <= reach
+                })
+                .count()
+                >= 2;
+        if !committed_force {
+            return;
+        }
+        let reaim_cost = if city.hp < city.max_hp
+            || self
+                .campaigns
+                .active
+                .as_ref()
+                .is_some_and(|c| c.target == *target)
+        {
+            weight
+        } else {
+            weight / 2
+        };
         for c in out.iter_mut() {
-            if c.kind.war_target() != Some(*against) {
-                c.terms.push(("abandons a declared war".into(), -weight));
-                c.value -= weight;
+            if let PlanKind::Campaign {
+                against: other_team,
+                target: other_city,
+            } = &c.kind
+                && *other_team == *against
+                && *other_city != *target
+            {
+                let softer_open = city.walls
+                    && city.hp == city.max_hp
+                    && v.cities.iter().any(|o| o.id == *other_city && !o.walls);
+                let breaks_hold = v.cities.iter().any(|o| {
+                    o.id == *other_city
+                        && crate::hold::rival_hold_of(v, *other_team).is_some()
+                        && self.hold_city_points(o) > 0
+                });
+                if !softer_open && !breaks_hold {
+                    c.terms
+                        .push(("retargets committed campaign".into(), -reaim_cost));
+                    c.value -= reaim_cost;
+                }
             }
         }
     }
@@ -3537,6 +3692,130 @@ impl Planner<'_> {
             .is_some_and(|margin| margin >= self.decisions.war_siege)
     }
 
+    /// Whether a running wartime Campaign should absorb a single-turn challenger swing
+    /// before switching (`plan.misses == 0`), avoiding target thrashing on one-turn forecast
+    /// wobbles without delaying defensive `Hold`s, victory-hold breaks, or bankruptcies.
+    fn holds_campaign_wobble(&self, plan: &Plan, best: &Candidate) -> bool {
+        if plan.misses > 0 || !self.hard_defense() {
+            return false;
+        }
+        let v = self.view();
+        if v.turn >= plan.review_turn {
+            return false;
+        }
+        let PlanKind::Campaign { against, target } = &plan.kind else {
+            return false;
+        };
+        if !v.teams_at_war(v.team, *against)
+            || self.gold_runway().is_some_and(|r| r < self.runway_floor())
+        {
+            return false;
+        }
+        if matches!(best.kind, PlanKind::Hold { .. }) {
+            return false;
+        }
+        let Some(city) = v
+            .cities
+            .iter()
+            .find(|c| c.id == *target && v.team_of(c.owner) == *against)
+        else {
+            return false;
+        };
+        // Only hold against same-war target switches or premature Peace while our force is
+        // actively marching/engaged on `target`.
+        let same_war_or_peace = matches!(
+            &best.kind,
+            PlanKind::Campaign { against: a, target: t } if *a == *against && *t != *target
+        ) || matches!(&best.kind, PlanKind::Peace { with } if *with == *against);
+        if !same_war_or_peace {
+            return false;
+        }
+        if let PlanKind::Campaign {
+            against: a,
+            target: t,
+        } = &best.kind
+        {
+            let urgent_other = v.cities.iter().any(|o| {
+                o.id == *t
+                    && ((city.walls && city.hp == city.max_hp && !o.walls)
+                        || (crate::hold::rival_hold_of(v, *a).is_some()
+                            && self.hold_city_points(o) > 0))
+            });
+            if urgent_other {
+                return false;
+            }
+        }
+        let reach = self.decisions.siege_reach.max(8);
+        let near: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && u.hp >= self.march_min_hp()
+                    && u.pos.distance(city.pos) <= reach
+                    && self.ctx.reachable(u.pos, city.pos)
+            })
+            .collect();
+        city.hp < city.max_hp
+            || (near.len() >= 2 && near.iter().any(|u| crate::composition::charges(u.kind)))
+    }
+
+    /// Whether a transient `CampaignEnd::InsufficientArmy` (counted only within 4 hexes by
+    /// `campaign_force`) should keep a still-positive wartime Campaign plan while its marching
+    /// force is converging on `target`.
+    fn keeps_marching_campaign(&self, plan: &Plan, candidate: &Candidate) -> bool {
+        let PlanKind::Campaign { against, target } = &plan.kind else {
+            return false;
+        };
+        let v = self.view();
+        if !candidate.kind.same_objective(&plan.kind)
+            || candidate.value <= 0
+            || !v.teams_at_war(v.team, *against)
+        {
+            return false;
+        }
+        let transient_end = self
+            .campaigns
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.turn == v.turn && e.target == *target && e.end.is_some())
+            .is_some_and(|e| {
+                matches!(
+                    e.end,
+                    Some(CampaignEnd::InsufficientArmy | CampaignEnd::WallsBeforeArrival)
+                )
+            });
+        if !transient_end {
+            return false;
+        }
+        let Some(city) = v
+            .cities
+            .iter()
+            .find(|c| c.id == *target && v.team_of(c.owner) == *against)
+        else {
+            return false;
+        };
+        let reach = self.decisions.siege_reach.max(8);
+        let near: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && u.hp >= self.march_min_hp()
+                    && u.pos.distance(city.pos) <= reach
+                    && self.ctx.reachable(u.pos, city.pos)
+            })
+            .collect();
+        near.len() >= 3 && near.iter().any(|u| crate::composition::charges(u.kind))
+    }
+
     /// Choose this turn's plan (Hard only), after the campaign is reconciled. The current
     /// plan stands unless it has become infeasible or a challenger beats it by the margin.
     pub(crate) fn choose_plan(&mut self) {
@@ -3669,7 +3948,8 @@ impl Planner<'_> {
                             .find(|c| c.kind.same_objective(&plan.kind));
                         if reason == PlanReason::CampaignEnded
                             && let Some(same) = same
-                            && self.keeps_walled_siege(plan, same)
+                            && (self.keeps_walled_siege(plan, same)
+                                || self.keeps_marching_campaign(plan, same))
                         {
                             Decision::Stand(same.clone())
                         } else {
@@ -3707,9 +3987,13 @@ impl Planner<'_> {
                             if !best.kind.same_objective(&plan.kind)
                                 && best.value > same.value + margin
                             {
-                                Decision::Better {
-                                    best,
-                                    same: same.clone(),
+                                if self.holds_campaign_wobble(plan, &best) {
+                                    Decision::Miss
+                                } else {
+                                    Decision::Better {
+                                        best,
+                                        same: same.clone(),
+                                    }
                                 }
                             } else {
                                 Decision::Stand(same.clone())
@@ -4586,7 +4870,8 @@ impl Planner<'_> {
                 && !self.routed_plan().is_some_and(|plan| {
                     matches!(&plan.kind, PlanKind::Campaign { target, .. }
                         if self.view().cities.iter().any(|city| city.id == *target
-                            && self.sparta_chain_target(city)))
+                            && (self.sparta_chain_target(city)
+                                || self.can_press_capture_followup(city))))
                 }))
             || !self.campaign_withdraw.is_empty()
         {
@@ -5110,6 +5395,164 @@ mod march_past_reach_tests {
             p.campaign_outlook(city),
             p.campaign_outlook_uncached(city),
             "post-mutation outlook must reflect held_capture without stale cache hits"
+        );
+    }
+
+    #[test]
+    fn committed_wartime_campaign_penalizes_same_enemy_retarget_and_absorbs_wobble() {
+        let mut v = ViewBuilder::new(30, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, off(3, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .city(3, ENEMY, off(16, 8), 4)
+            .unit(1, ME, UnitKind::Cataphract, off(11, 5))
+            .unit(2, ME, UnitKind::Cataphract, off(11, 6))
+            .unit(3, ME, UnitKind::Cataphract, off(11, 4))
+            .build();
+        v.turn = 40;
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 38,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![v.team],
+        });
+        for cid in [CityId(2), CityId(3)] {
+            v.cities.iter_mut().find(|c| c.id == cid).unwrap().walls = true;
+        }
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Campaign {
+                against,
+                target: CityId(2),
+            },
+            start_turn: 38,
+            review_turn: 48,
+            reserve: 0,
+            value: 200,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+
+        let mut cands = vec![
+            Candidate {
+                kind: PlanKind::Campaign {
+                    against,
+                    target: CityId(2),
+                },
+                value: 100,
+                terms: Vec::new(),
+                reserve: 0,
+                breach: false,
+            },
+            Candidate {
+                kind: PlanKind::Campaign {
+                    against,
+                    target: CityId(3),
+                },
+                value: 250,
+                terms: Vec::new(),
+                reserve: 0,
+                breach: false,
+            },
+        ];
+        p.campaign_commitment(&mut cands);
+        assert!(
+            cands[1].value < 250,
+            "switching from committed walled target CityId(2) to same-enemy walled CityId(3) must pay commitment penalty: {:?}",
+            cands[1]
+        );
+        let plan = p.campaigns.plan.active.clone().unwrap();
+        assert!(
+            p.holds_campaign_wobble(&plan, &cands[1]),
+            "first-turn challenger swing before review_turn must be absorbed (misses == 0)"
+        );
+        let mut second_turn = plan;
+        second_turn.misses = 1;
+        assert!(
+            !p.holds_campaign_wobble(&second_turn, &cands[1]),
+            "sustained second-turn challenger swing must be allowed to switch (misses >= 1)"
+        );
+    }
+
+    #[test]
+    fn healthy_field_force_can_press_capture_followup_when_capture_is_safe() {
+        let mut v = ViewBuilder::new(30, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, off(3, 5), 4)
+            .city(2, ME, off(10, 5), 3) // freshly captured city
+            .city(3, ENEMY, off(15, 5), 2) // remaining weak enemy city
+            .unit(1, ME, UnitKind::Cataphract, off(10, 5)) // garrison in captured city
+            .unit(2, ME, UnitKind::Cataphract, off(12, 5))
+            .unit(3, ME, UnitKind::Cataphract, off(12, 6))
+            .unit(4, ME, UnitKind::Cataphract, off(12, 4))
+            .build();
+        v.turn = 30;
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 20,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![v.team],
+        });
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.campaigns.held_capture =
+            Some((CityId(2), vec![UnitId(1), UnitId(2), UnitId(3), UnitId(4)]));
+        let next_city = v.cities.iter().find(|c| c.id == CityId(3)).unwrap();
+        assert!(
+            p.can_press_capture_followup(next_city),
+            "healthy field wing outside safe held capture must be allowed to press weak follow-up city"
+        );
+
+        // If an enemy military unit threatens within 2 tiles of the captured city, refuse follow-up.
+        let mut v_threat = v.clone();
+        let threat = ViewBuilder::new(30, 20)
+            .unit(9, ENEMY, UnitKind::Spearman, off(11, 5))
+            .build()
+            .units
+            .remove(0);
+        v_threat.units.push(threat);
+        let mut p_threat = Planner::new(
+            &v_threat,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            1,
+        );
+        p_threat.difficulty = AiDifficulty::Hard;
+        p_threat.plan_routing = true;
+        p_threat.campaigns.held_capture =
+            Some((CityId(2), vec![UnitId(1), UnitId(2), UnitId(3), UnitId(4)]));
+        let next_city_threat = v_threat.cities.iter().find(|c| c.id == CityId(3)).unwrap();
+        assert!(
+            !p_threat.can_press_capture_followup(next_city_threat),
+            "must NOT press follow-up while an enemy unit directly threatens the freshly captured city"
         );
     }
 }

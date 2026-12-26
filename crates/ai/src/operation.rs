@@ -34,7 +34,10 @@ use crate::opportunity::legal_declaration;
 use crate::plan::PlanKind;
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, UnitView};
-use legatum_core::{CityId, Hex, Order, ProductionItem, TeamId, Terrain, UnitId, UnitKind, data};
+use legatum_core::{
+    AttackMode, CityId, Hex, Order, ProductionItem, TeamId, Terrain, UnitId, UnitKind, data,
+    forecast_attack_mode_quiet,
+};
 use serde::{Deserialize, Serialize};
 
 /// What the operation does.
@@ -513,6 +516,7 @@ impl Planner<'_> {
             }
         }
         // A home city under attack takes the roster units near it this turn (logged).
+        // Barbarians cannot capture cities, so exclude them from pulling away a strike force.
         let attacked: Vec<(CityId, Hex)> = self
             .ctx
             .own_cities
@@ -520,6 +524,7 @@ impl Planner<'_> {
             .filter(|c| {
                 self.ctx.threat_units.iter().any(|e| {
                     e.military
+                        && !e.owner.is_barbarian()
                         && (e.pos.distance(c.pos) <= 1
                             || c.hp < c.max_hp && e.pos.distance(c.pos) <= 2)
                 })
@@ -619,25 +624,65 @@ impl Planner<'_> {
             }
             // A coordinated assault first (it storms a city at 0 HP), then each unit strikes.
             self.operation_assault(&active, pos);
+            // Critically wounded units standing in a living city's fire step out to survive.
+            if city.hp > 0 {
+                for u in self.free(&active) {
+                    let dmg_now = self.city_damage_now(u);
+                    if dmg_now > 0
+                        && (u.hp < self.decisions.recover_hp
+                            || u.hp <= self.max_city_damage_at(u, u.pos))
+                        && let Some(to) = self.out_of_city_range(u, Some(city))
+                    {
+                        self.go_to(u, to);
+                    }
+                }
+            }
             let commit_close = target_visible && local_viable;
+            // Wear down a living target with ranged and dual-attack (Keshig vs Walls) fire
+            // before melee commits; `strike()` treats charging dual units as melee-only.
+            if commit_close && city.hp > 0 {
+                self.operation_ranged_siege(&active, city);
+            }
             if commit_close {
                 self.operation_group_melee_strike(&active, pos);
             }
             for u in self.free(&active) {
-                if u.pos.distance(pos) <= ARRIVED {
-                    if commit_close
-                        && crate::composition::charges(u.kind)
-                        && !(u.pos.distance(pos) <= 2 && self.reaches_this_turn(u, pos))
-                    {
-                        match self.operation_close_spot(u, pos) {
-                            Some(to) => self.go_to(u, to),
-                            None => self.hold_or_upgrade(u),
+                let d = u.pos.distance(pos);
+                if d <= ARRIVED || (commit_close && d <= ASSEMBLED) {
+                    if commit_close && crate::composition::charges(u.kind) {
+                        if d <= 2 && self.reaches_this_turn(u, pos) && !self.too_risky(u, pos) {
+                            self.strike(u, pos, false);
+                        } else if d > 1 {
+                            match self.operation_close_spot(u, pos) {
+                                Some(to) => self.go_to(u, to),
+                                None if d > ARRIVED => self.operation_approach(u, pos, true),
+                                None if self.operation_clear_blocker(u, pos, against) => {}
+                                None => self.hold_or_upgrade(u),
+                            }
+                        } else if !self.operation_clear_blocker(u, pos, against) {
+                            self.hold_or_upgrade(u);
                         }
+                    } else if d > ARRIVED {
+                        if u.hp >= self.march_min_hp()
+                            && self.operation_clear_blocker(u, pos, against)
+                        {
+                            // Cleared a hostile field unit blocking the approach.
+                        } else {
+                            self.operation_approach(u, pos, true);
+                        }
+                    } else if u.hp >= self.march_min_hp()
+                        && self.operation_clear_blocker(u, pos, against)
+                    {
+                        // Cleared a hostile field unit blocking the siege ring.
                     } else {
                         self.strike(u, pos, false);
                     }
+                } else if u.hp >= self.march_min_hp()
+                    && self.operation_clear_blocker(u, pos, against)
+                {
+                    // Cleared a hostile field unit blocking the approach.
                 } else {
-                    self.operation_approach(u, pos);
+                    self.operation_approach(u, pos, true);
                 }
             }
         } else {
@@ -683,7 +728,7 @@ impl Planner<'_> {
                 if u.pos.distance(pos) <= ASSEMBLED {
                     self.hold_or_upgrade(u);
                 } else {
-                    self.operation_approach(u, pos);
+                    self.operation_approach(u, pos, false);
                 }
             }
         }
@@ -872,9 +917,141 @@ impl Planner<'_> {
         }
     }
 
-    /// A survivable assault-closing tile on ring 1 (else ring 2) for a melee unit in a viable
-    /// Strike operation. `campaign_staging_spot(u, pos, 1)` requires `exposure_at == 0`, which
-    /// is always false around a living city.
+    /// Fire or position ranged units (and dual-attack units like Keshigs against a walled
+    /// city) onto survivable firing tiles in `ring(1..=u.range)` to wear down `city`.
+    fn operation_ranged_siege(&mut self, active: &[&UnitView], city: &CityView) {
+        let pos = city.pos;
+        let reach = self.decisions.siege_reach.max(8);
+        let av = self.attack_view().into_owned();
+        let mut shooters: Vec<&UnitView> = self
+            .free(active)
+            .into_iter()
+            .filter(|u| {
+                u.ranged > 0
+                    && u.range > 0
+                    && (crate::composition::shooter_only(u.kind, u.ranged)
+                        || (city.walls && crate::composition::dual(u.kind, u.ranged)))
+            })
+            .collect();
+        shooters.sort_by_key(|u| (u.pos.distance(pos), u.id));
+        for u in shooters {
+            let d = u.pos.distance(pos);
+            if d >= 1
+                && d <= u.range
+                && u.hp >= self.decisions.recover_hp
+                && self.ranged_unit_clear(u, u.pos, pos)
+                && forecast_attack_mode_quiet(&av, u.id, pos, AttackMode::Ranged).is_some()
+            {
+                self.mil_dest.insert(u.pos);
+                self.unit_order(
+                    u.id,
+                    Order::RangedAttack {
+                        unit: u.id,
+                        target: pos,
+                    },
+                );
+                continue;
+            }
+            if u.hp < self.march_min_hp() || d > reach {
+                continue;
+            }
+            let spot = (1..=u.range)
+                .rev()
+                .flat_map(|r| pos.ring(r))
+                .filter(|h| {
+                    self.free_tile_for(u, *h)
+                        && (*h == u.pos || self.ctx.reachable(u.pos, *h))
+                        && self.ranged_unit_clear(u, *h, pos)
+                        && u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
+                            >= self.decisions.recover_hp
+                })
+                .min_by_key(|h| {
+                    let terrain = self.view().tile(*h).and_then(|t| t.terrain);
+                    (
+                        u.range - h.distance(pos),
+                        self.enemy_exposure_key(*h),
+                        self.city_damage_at(u, *h),
+                        std::cmp::Reverse(terrain == Some(Terrain::Hills)),
+                        std::cmp::Reverse(terrain == Some(Terrain::Forest)),
+                        h.distance(u.pos),
+                        *h,
+                    )
+                });
+            if let Some(to) = spot {
+                self.go_to(u, to);
+            }
+        }
+    }
+
+    /// Engage a hostile field unit blocking the siege ring or approach corridor (never the
+    /// city tile itself, and never pulling the unit away from `pos`).
+    fn operation_clear_blocker(&mut self, u: &UnitView, pos: Hex, against: TeamId) -> bool {
+        let v = self.view();
+        let u_dist = u.pos.distance(pos);
+        if u.ranged > 0 && u.range > 0 {
+            let av = self.attack_view().into_owned();
+            let shot = self
+                .ctx
+                .enemy_units
+                .iter()
+                .copied()
+                .filter(|e| {
+                    e.military
+                        && e.pos != pos
+                        && (v.team_of(e.owner) == against || v.at_war(v.me, e.owner))
+                        && u.pos.distance(e.pos) <= u.range
+                        && e.pos.distance(pos) <= u_dist + 2
+                        && self.ranged_unit_clear(u, u.pos, e.pos)
+                })
+                .filter_map(|e| {
+                    let f = forecast_attack_mode_quiet(&av, u.id, e.pos, AttackMode::Ranged)?;
+                    let kills = f.expected_damage_to_defender >= e.hp;
+                    Some((std::cmp::Reverse(kills), e.pos.distance(pos), e.hp, e.pos))
+                })
+                .min();
+            if let Some((_, _, _, target)) = shot {
+                self.mil_dest.insert(u.pos);
+                self.unit_order(u.id, Order::RangedAttack { unit: u.id, target });
+                return true;
+            }
+        }
+        if crate::composition::charges(u.kind) {
+            let charge = self
+                .ctx
+                .enemy_units
+                .iter()
+                .copied()
+                .filter(|e| {
+                    e.military
+                        && e.pos != pos
+                        && (v.team_of(e.owner) == against || v.at_war(v.me, e.owner))
+                        && e.pos.distance(pos) <= u_dist.max(4)
+                        && self.reaches_this_turn(u, e.pos)
+                        && !self.too_risky(u, e.pos)
+                })
+                .filter_map(|e| {
+                    let f = self.melee_forecast(u, e.pos)?;
+                    let kills = f.expected_damage_to_defender >= e.hp || f.win_chance >= 60;
+                    kills.then_some((e.pos.distance(pos), e.hp, e.pos))
+                })
+                .min();
+            if let Some((_, _, target)) = charge {
+                self.unit_order(
+                    u.id,
+                    Order::MoveUnit {
+                        unit: u.id,
+                        to: target,
+                    },
+                );
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A survivable assault-closing tile on ring 1 (else ring 2 when outside ring 2) for a
+    /// melee unit in a viable Strike operation. `campaign_staging_spot(u, pos, 1)` requires
+    /// `exposure_at == 0`, which is always false around a living city.
     fn operation_close_spot(&self, u: &UnitView, pos: Hex) -> Option<Hex> {
         if u.hp < self.march_min_hp() {
             return None;
@@ -901,23 +1078,39 @@ impl Planner<'_> {
                     )
                 })
         };
-        best_on(1).or_else(|| best_on(2))
+        if u.pos.distance(pos) <= 2 {
+            best_on(1)
+        } else {
+            best_on(1).or_else(|| best_on(2))
+        }
     }
 
-    /// Close on the target: a safe staging tile on the ring of 3, else the ring of 4, else
-    /// straight at it.
-    fn operation_approach(&mut self, u: &UnitView, pos: Hex) {
-        let step = self
-            .campaign_staging_spot(u, pos, 3)
-            .or_else(|| self.campaign_staging_spot(u, pos, 4))
-            .or_else(|| self.campaign_approach(u, pos));
-        // No safe way in: the nearest open tile on the ring of 3, safe or not.
-        let step = step.or_else(|| {
-            pos.ring(3)
+    /// Close on the target without drifting backward around field threats: during `Assemble`
+    /// take a safe staging route that strictly closes distance; during `Strike`/`Storm` march
+    /// directly onto the nearest open ring-3 tile (using full movement) when safe routing
+    /// would stall or detour away from `pos`.
+    fn operation_approach(&mut self, u: &UnitView, pos: Hex, pressing: bool) {
+        let cur_d = u.pos.distance(pos);
+        let direct = |radius: i32| {
+            pos.ring(radius)
                 .into_iter()
                 .filter(|h| self.ctx.move_cost(*h).is_some() && self.free_tile_for(u, *h))
-                .min_by_key(|h| (h.distance(u.pos), *h))
-        });
+                .min_by_key(|h| (h.distance(u.pos), self.enemy_exposure_key(*h), *h))
+        };
+        let safe = self
+            .campaign_staging_spot(u, pos, 3)
+            .or_else(|| self.campaign_staging_spot(u, pos, 4))
+            .or_else(|| self.campaign_approach(u, pos))
+            .filter(|to| {
+                to.distance(pos) < cur_d
+                    && (!pressing
+                        || to.distance(pos) <= ARRIVED
+                        || to.distance(u.pos) >= u.max_moves.min(cur_d - ARRIVED))
+            });
+        let step = safe
+            .or_else(|| direct(3))
+            .or_else(|| direct(4))
+            .or_else(|| self.ctx.reachable(u.pos, pos).then_some(pos));
         match step {
             Some(to) => self.go_to(u, to),
             None => self.hold_or_upgrade(u),
@@ -1793,6 +1986,248 @@ mod tests {
             "chosen ring-2 sighting tile {:?} must reveal {:?} after engine resolution",
             to,
             target
+        );
+    }
+
+    #[test]
+    fn strike_keshigs_bow_siege_walled_target_instead_of_skipping() {
+        let target = off(18, 5);
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, target, 4)
+            .unit(1, ME, UnitKind::Cataphract, off(16, 5))
+            .unit(2, ME, UnitKind::Cataphract, off(17, 6))
+            .unit(3, ME, UnitKind::Cataphract, off(17, 4))
+            .unit(9, ENEMY, UnitKind::Phalangite, target)
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .walls = true;
+
+        let mut op = Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(2),
+                buy: false,
+            },
+            v.turn,
+            20,
+            20,
+        );
+        op.phase = Phase::Strike;
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.operations = 1;
+        p.decisions.runaway_coalition = 0;
+        p.campaigns.operation = Some(op);
+        p.review_operation();
+        p.update_roster();
+        p.reconcile_campaign();
+        p.choose_plan();
+        p.note_operation_took();
+        p.execute_operation();
+
+        let ranged_hits = p
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::RangedAttack { target: t, .. } if *t == target))
+            .count();
+        assert!(
+            ranged_hits >= 2,
+            "Mongol Cataphracts (Keshigs) on ring 2 must bow-siege walled target instead of skipping; orders={:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn strike_ring_two_melee_closes_to_ring_one_when_solo_too_risky() {
+        let target = off(18, 5);
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Russia)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, target, 4)
+            // One Pikeman on ring 1 (round 1), one on ring 2 (round 2): neither round has 2
+            // attackers yet, so the ring-2 Pikeman must close to ring 1 instead of skipping.
+            .unit(1, ME, UnitKind::Pikeman, off(17, 5))
+            .unit(2, ME, UnitKind::Pikeman, off(16, 5))
+            .unit(3, ME, UnitKind::Pikeman, off(15, 5))
+            .unit(4, ME, UnitKind::Pikeman, off(15, 6))
+            .unit(9, ENEMY, UnitKind::Knight, target)
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .walls = true;
+
+        let mut op = Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(2),
+                buy: false,
+            },
+            v.turn,
+            20,
+            20,
+        );
+        op.phase = Phase::Strike;
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.operations = 1;
+        p.decisions.runaway_coalition = 0;
+        p.campaigns.operation = Some(op);
+        p.review_operation();
+        p.update_roster();
+        p.reconcile_campaign();
+        p.choose_plan();
+        p.note_operation_took();
+        p.execute_operation();
+
+        let u2_closed_to_ring1 = p.orders.iter().any(|o| {
+            matches!(o, Order::MoveUnit { unit, to } if *unit == UnitId(2) && to.distance(target) == 1)
+        });
+        assert!(
+            u2_closed_to_ring1,
+            "ring-2 Pikeman that fails solo too_risky must close to ring 1 instead of deadlocking; orders={:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn strike_approach_does_not_drift_backward_around_field_blocker() {
+        let target = off(18, 5);
+        let start = off(12, 5);
+        assert_eq!(start.distance(target), 6);
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Mongols)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, target, 3)
+            .unit(1, ME, UnitKind::Cataphract, start)
+            .unit(2, ME, UnitKind::Cataphract, off(16, 5))
+            .unit(3, ME, UnitKind::Cataphract, off(16, 6))
+            // Enemy field unit standing near the north/front corridor creating exposure.
+            .unit(9, ENEMY, UnitKind::Spearman, off(14, 5))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+
+        let mut op = Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(2),
+                buy: false,
+            },
+            v.turn,
+            20,
+            20,
+        );
+        op.phase = Phase::Strike;
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.operations = 1;
+        p.decisions.runaway_coalition = 0;
+        p.campaigns.operation = Some(op);
+        p.review_operation();
+        p.update_roster();
+        p.reconcile_campaign();
+        p.choose_plan();
+        p.note_operation_took();
+        p.execute_operation();
+
+        let u1_order = p
+            .orders
+            .iter()
+            .find(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(1)))
+            .cloned()
+            .expect("U1 must receive an order");
+        match u1_order {
+            Order::MoveUnit { to, .. } => assert!(
+                to.distance(target) < start.distance(target),
+                "Strike approach must strictly close distance toward target instead of drifting backward: {start:?} -> {to:?}"
+            ),
+            Order::RangedAttack { target: t, .. } => assert!(
+                t.distance(target) <= start.distance(target),
+                "clearing a blocker on the corridor is valid"
+            ),
+            other => panic!("unexpected order for advancing Cataphract: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn strike_barbarian_near_home_city_does_not_release_roster() {
+        let mut v = sparta_view();
+        let barb = ViewBuilder::new(40, 20)
+            .unit(
+                9,
+                legatum_core::PlayerId::BARBARIAN,
+                UnitKind::Spearman,
+                off(4, 5),
+            )
+            .build()
+            .units
+            .into_iter()
+            .find(|u| u.id == UnitId(9))
+            .unwrap();
+        v.units.push(barb);
+        let mut p = planner(&v, 1, strike(&v));
+        p.plan_military();
+        let op = p.campaigns.operation.unwrap();
+        assert_eq!(
+            op.log.overrides, 0,
+            "barbarians cannot capture cities and must not pull roster units off a Strike"
         );
     }
 }
