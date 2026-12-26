@@ -16,11 +16,12 @@ const SPAWN_BLOCKER = 'No room for the new unit: move a unit away from the city'
 
 function validDisbands(view: PlayerView, orders: Order[], errors: OrderError[]): Set<number> {
   const disbanded = new Set<number>();
-  if (!view.players.find((p) => p.id === view.me)?.alive) return disbanded;
+  if (!(view.players ?? []).find((p) => p.id === view.me)?.alive) return disbanded;
+  const units = view.units ?? [];
   const acted = new Set<number>();
   orders.forEach((order, index) => {
     const unit = orderUnit(order);
-    if (unit === null || !view.units.some((u) => u.id === unit && u.owner === view.me) || acted.has(unit)) return;
+    if (unit === null || !units.some((u) => u.id === unit && u.owner === view.me) || acted.has(unit)) return;
     // Core reserves the action even when that first order fails. An empty online error
     // cache is not validation: ownership and action conflicts must be checked here.
     acted.add(unit);
@@ -86,8 +87,10 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   }
   // Track each owned city's effective active build after non-rejected production orders so queued
   // builds reserve supply for other decisions on this turn and buying an active building does not double-count.
+  const cities = view.cities ?? [];
+  const units = view.units ?? [];
   const effectiveProducing = new Map<number, ProductionItem | null>();
-  for (const c of view.cities) {
+  for (const c of cities) {
     if (c.owner === view.me && c.detail) effectiveProducing.set(c.id, c.detail.producing ?? null);
   }
   for (let i = 0; i < orders.length; i++) {
@@ -97,7 +100,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     else if (o.type === 'SetProductionQueue' && effectiveProducing.has(o.city)) effectiveProducing.set(o.city, o.queue[0] ?? null);
   }
   const citySupplyDelta = new Map<Resource, number>();
-  for (const c of view.cities) {
+  for (const c of cities) {
     if (c.owner !== view.me || !c.detail) continue;
     const startItem = c.detail.producing ?? null;
     const endItem = effectiveProducing.get(c.id) ?? null;
@@ -109,17 +112,17 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   }
   const quote = (order: SpendOrder, index: number): { gold: number; supply: Resource | null } => {
     if (order.type === 'UpgradeUnit') {
-      const unit = view.units.find((u) => u.id === order.unit);
+      const unit = units.find((u) => u.id === order.unit);
       return { gold: unit?.upgrade_breakdown?.total ?? unit?.upgrade_cost ?? 0, supply: unit?.upgrade_need ?? null };
     }
-    if (order.type === 'UpgradeSiege') return { gold: view.units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0, supply: SIEGE_USES_IRON ? 'Iron' : null };
+    if (order.type === 'UpgradeSiege') return { gold: units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0, supply: SIEGE_USES_IRON ? 'Iron' : null };
     if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane);
       const option = plane?.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
       return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supply: option && plane && unitNeed(option.to) !== unitNeed(plane.kind) ? unitNeed(option.to) : null };
     }
-    if (order.type === 'BuyTile') return { gold: view.cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supply: null };
-    const option = view.cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
+    if (order.type === 'BuyTile') return { gold: cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supply: null };
+    const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
     const gold = option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0;
     const need = option?.supply_need ?? itemNeedFor(view, order.item);
     // Buying the building this city is already constructing finishes that build instead of adding a second user.
@@ -197,7 +200,9 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const orderList = [...orders];
   const errorList = [...errors];
   const spend = pendingSpend(view, orderList, errorList);
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const cities = view.cities ?? [];
+  const units = view.units ?? [];
+  const faction = (view.players ?? []).find((p) => p.id === view.me)?.faction;
   const net = new Map<Resource, number>();
   const queued = new Map<Resource, number>();
   const freed = new Map<Resource, number>();
@@ -206,7 +211,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const add = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
 
   // 1. City production switches (`SetProduction` / `SetProductionQueue`).
-  for (const c of view.cities) {
+  for (const c of cities) {
     if (c.owner !== view.me || !c.detail) continue;
     const startItem = c.detail.producing ?? null;
     const endItem = spend.effectiveProducing.get(c.id) ?? null;
@@ -233,7 +238,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   // 2. Unit & aircraft disbands freeing existing supply.
   const disbandedUnits = validDisbands(view, orderList, errorList);
   for (const unitId of disbandedUnits) {
-    const u = view.units.find((x) => x.id === unitId && x.owner === view.me);
+    const u = units.find((x) => x.id === unitId && x.owner === view.me);
     if (!u) continue;
     const uName = itemName({ kind: 'Unit', unit: u.kind }, faction);
     const target: SupplyTarget[] = [{ kind: 'unit', id: u.id, hex: u.pos }];
@@ -252,7 +257,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   for (const a of spend.disbandedAircraft) {
     const need = unitNeed(a.kind);
     if (!need) continue;
-    const hangar = view.cities.find((c) => c.id === a.city);
+    const hangar = cities.find((c) => c.id === a.city);
     const aName = itemName({ kind: 'Unit', unit: a.kind }, faction);
     add(net, need, -1);
     add(freed, need, 1);
@@ -268,7 +273,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   for (const entry of spend.entries) {
     const { order } = entry;
     if (order.type === 'UpgradeUnit') {
-      const u = view.units.find((x) => x.id === order.unit && x.owner === view.me);
+      const u = units.find((x) => x.id === order.unit && x.owner === view.me);
       if (!u) continue;
       const to = u.upgrade_to ?? UNIT_STATS[u.kind].upgradesTo;
       const uName = itemName({ kind: 'Unit', unit: u.kind }, faction);
@@ -293,7 +298,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       }
     } else if (order.type === 'UpgradeSiege') {
       if (!entry.supply) continue;
-      const u = view.units.find((x) => x.id === order.unit && x.owner === view.me);
+      const u = units.find((x) => x.id === order.unit && x.owner === view.me);
       const uName = u ? itemName({ kind: 'Unit', unit: u.kind }, faction) : 'Unit';
       add(net, entry.supply, 1);
       add(queued, entry.supply, 1);
@@ -305,7 +310,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       });
     } else if (order.type === 'BuyItem') {
       if (!entry.supply) continue;
-      const c = view.cities.find((x) => x.id === order.city && x.owner === view.me);
+      const c = cities.find((x) => x.id === order.city && x.owner === view.me);
       add(net, entry.supply, 1);
       add(queued, entry.supply, 1);
       entries.push({
@@ -320,7 +325,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       const option = plane.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
       const oldNeed = unitNeed(plane.kind);
       const newNeed = option ? unitNeed(option.to) : null;
-      const hangar = view.cities.find((c) => c.id === plane.city);
+      const hangar = cities.find((c) => c.id === plane.city);
       const target: SupplyTarget[] = hangar ? [{ kind: 'air', id: plane.id, hex: hangar.pos }] : [];
       const pName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
       const toName = option ? itemName({ kind: 'Unit', unit: option.to }, faction) : null;
