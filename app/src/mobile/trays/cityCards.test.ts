@@ -364,14 +364,15 @@ describe('a Settler\'s city upkeep', () => {
     expect(keys('u:Fighter')).not.toContain('moves');
   });
 
-  it('says a build\'s progress as the city panel does: so far while it is made, kept while it waits', async () => {
+  it('says a build\'s progress as the city panel does: so far, kept or carried over', async () => {
     const { detailFacts } = await import('./cityCards');
-    const tip = (banked: number) => {
-      const city = cityWith({ options: [opt(spearman, 40, 10, { production_stored: 12, production_banked: banked })] });
+    const tip = (banked: number, over = {}) => {
+      const city = cityWith({ ...over, options: [opt(spearman, 40, 10, { production_stored: 12, production_banked: banked })] });
       const view = viewWith(city);
       return detailFacts(buildCards({ view, city, orders: [] }, null)[0], view, city).tiles.find((t) => t.key === 'cost')!.tip;
     };
-    expect(tip(0)).toBe('Costs 40 Production. 12 so far.');
+    expect(tip(0, { producing: spearman })).toBe('Costs 40 Production. 12 so far.');
+    expect(tip(0)).toBe('Costs 40 Production. 12 carried over.');
     expect(tip(12)).toBe('Costs 40 Production. 12 kept.');
   });
 

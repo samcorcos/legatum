@@ -801,7 +801,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
     // What the tile makes for this people (Egypt: Food, never Production).
     const wonderLost = o.wonder ? nileYields(owner?.faction, o.wonder.lost) : null;
-    const effect = site && wonderLost && !unplaced ? `Replaces ${yieldsText(wonderLost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
+    const effect = site && wonderLost && !unplaced ? `Replaces ${YIELD_KEYS.some((k) => wonderLost[k]) ? yieldsText(wonderLost) : 'nothing'} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
       terrainChange ? `This tile: ${terrainChange}` : gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(preview.upgrade && upgradeGain && YIELD_KEYS.some((k) => upgradeGain[k]) ? [`Later: ${preview.upgrade.name} with ${TECH_NAME[preview.upgrade.tech]}, ${yieldsText(upgradeGain)}`] : []),
     ].filter(Boolean).join(' · ') : null;
@@ -1116,7 +1116,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const progressRule = carry > 0 && nextName
       ? `${nextName} starts with ${carry} ${costYield(faction ?? 'India')} from this build`
       : `its progress is kept${nextName ? `, and ${nextName} starts` : ''}`;
-    const blockedNote = first > 0 && rest0 ? ` (${placedName(rest0)} cannot start: ${blockedWhy(rest0)})` : '';
+    const blockedNote = first > 0 && rest0 ? `. ${placedName(rest0)} cannot start: ${blockedWhy(rest0)}` : '';
     const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${placedName(rest0)} ${blockedWhy(rest0)}` : '';
     const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
     const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
@@ -1168,7 +1168,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
         {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
-        {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
+        {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start ${theName(placedName(queue[1]))}.`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city keeps this progress for later. Switch an active unit to a newer form to carry its progress over.">

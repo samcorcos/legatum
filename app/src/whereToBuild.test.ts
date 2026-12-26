@@ -63,6 +63,13 @@ describe('where to build', () => {
     expect(whereToBuild(view([a, b, c], [gl]), GL, []).sites.map((s) => s.name)).toEqual(['Eridu', 'Kish', 'Ur']);
   });
 
+  it('tells a build\'s own progress from Production no build owns', () => {
+    const over = option(GL, 600, 50, 10), own = { ...option(GL, 600, 50, 10), production_banked: 40 };
+    const banked = (o: typeof over) => whereToBuild(view([city({ id: 1, name: 'Ur', options: [o] })], [gl]), GL, []).sites[0].banked;
+    expect(banked({ ...over, production_banked: 0 })).toBe(0);
+    expect(banked(own)).toBe(40);
+  });
+
   it('never picks a city with no output as the fastest, and says so when none can build it', () => {
     const stuck = city({ id: 1, name: 'Ur', options: [option(GL, 600, 0, -1)] });
     const w = whereToBuild(view([stuck, basel()], [gl]), GL, []);

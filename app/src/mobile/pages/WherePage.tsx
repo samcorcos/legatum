@@ -8,6 +8,7 @@ import { feel } from '../../feel';
 import { useGame } from '../../store';
 import type { PlayerView, ProductionItem } from '../../types';
 import { Icon } from '../../ui/index';
+import { progressWord } from '../../ui/productionChoices';
 import { siteOffers, turnsWord, whereNeedsTile, whereOrders, whereSummary, whereToBuild, type BuildSite } from '../../whereToBuild';
 import { LineIcon } from '../kit/lineIcons';
 
@@ -15,10 +16,10 @@ import { LineIcon } from '../kit/lineIcons';
 function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
   if (s.short) return `${s.reason} · queued #${s.position}`;
-  if (s.waits) return `Waits for the tomb${s.position ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${s.stored} of ${cost} ${s.state === 'building' ? 'so far' : 'kept'}` : ''}`;
+  if (s.waits) return `Waits for the tomb${s.position ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${s.stored} of ${cost} ${progressWord(false, s.banked)}` : ''}`;
   const turns = s.turns === null ? 'No output' : turnsWord(s.turns);
   const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts at turn end' : 'building it now')
-    : s.state === 'queued' ? `queued #${s.position}` : s.stored > 0 ? `${s.stored} of ${cost} kept` : s.replaces ? `pauses ${s.replaces}` : s.idle ? 'city is idle' : '';
+    : s.state === 'queued' ? `queued #${s.position}` : s.stored > 0 ? `${s.stored} of ${cost} ${progressWord(false, s.banked)}` : s.replaces ? `pauses ${s.replaces}` : s.idle ? 'city is idle' : '';
   return state ? `${turns} · ${state}` : turns;
 }
 
