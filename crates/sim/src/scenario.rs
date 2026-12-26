@@ -167,12 +167,69 @@ fn is_economy(o: &Order) -> bool {
     )
 }
 
-/// Reject unrepresentable scenario deadlines (`start_turn + turns > u32::MAX`) before
-/// writing a card or passing it to `legatum_core::scenario::Objective::end_turn`.
+/// Maximum scenario window length accepted by `legatum-sim` commands (`scenario-cut`,
+/// `scenario-check`, `scenario`, and `card-loop`). Well above any realistic match length
+/// while keeping `turns_left as i32` non-negative and leaving ample headroom below `i32::MAX`
+/// for weighted score terms in `legatum_core::scenario::evaluate`.
+pub(crate) const MAX_SCENARIO_TURNS: u32 = 100_000;
+
+/// Reject scenario deadlines that overflow `u32` (`start_turn + turns`) or exceed the safe
+/// scored-window cap (`MAX_SCENARIO_TURNS`).
 pub(crate) fn validate_deadline(start_turn: u32, turns: u32) -> Result<u32, String> {
-    start_turn.checked_add(turns).ok_or_else(|| {
+    let end_turn = start_turn.checked_add(turns).ok_or_else(|| {
         format!("objective deadline overflows u32 (turn {start_turn} + {turns} turns)")
-    })
+    })?;
+    if turns > MAX_SCENARIO_TURNS {
+        return Err(format!(
+            "objective window exceeds safe scoring limit ({turns} > {MAX_SCENARIO_TURNS} turns)"
+        ));
+    }
+    Ok(end_turn)
+}
+
+/// Validate both the scenario deadline and that the objective's score terms cannot wrap
+/// `turns_left as i32` or overflow the `i32` score sum in `legatum_core::scenario::evaluate`.
+pub(crate) fn validate_objective_window(
+    start_turn: u32,
+    objective: &legatum_core::scenario::Objective,
+) -> Result<u32, String> {
+    use legatum_core::scenario::Metric;
+    let end_turn = validate_deadline(start_turn, objective.turns)?;
+    const MAX_COUNT_METRIC: i128 = 10_000;
+    let mut max_pos: i128 = 0;
+    let mut min_neg: i128 = 0;
+    for term in &objective.score {
+        let w = i128::from(term.weight);
+        let (lo, hi) = match term.metric {
+            Metric::TurnsLeft => (0, i128::from(objective.turns)),
+            Metric::ObjectiveMet | Metric::OwnCity(_) => (0, 1),
+            Metric::VpGained | Metric::RivalVpGained(_) => (-MAX_COUNT_METRIC, MAX_COUNT_METRIC),
+            _ => (0, MAX_COUNT_METRIC),
+        };
+        let p1 = lo * w;
+        let p2 = hi * w;
+        let term_min = p1.min(p2);
+        let term_max = p1.max(p2);
+        if term_min < i128::from(i32::MIN) || term_max > i128::from(i32::MAX) {
+            return Err(format!(
+                "objective score term {:?} (weight {}) with {} turns overflows i32 scoring",
+                term.metric, term.weight, objective.turns
+            ));
+        }
+        if term_max > 0 {
+            max_pos += term_max;
+        }
+        if term_min < 0 {
+            min_neg += term_min;
+        }
+    }
+    if max_pos > i128::from(i32::MAX) || min_neg < i128::from(i32::MIN) {
+        return Err(format!(
+            "objective score sum with {} turns can overflow i32 scoring (bounds {min_neg}..={max_pos})",
+            objective.turns
+        ));
+    }
+    Ok(end_turn)
 }
 
 /// Play one baseline run: every empire, the seat included, is the scripted AI.
@@ -184,7 +241,7 @@ pub fn play(
     opts: SeatOptions,
 ) -> Result<RunResult, String> {
     let mut start = file.prepare()?;
-    let end_turn = validate_deadline(start.turn, file.objective.turns)?;
+    let end_turn = validate_objective_window(start.turn, &file.objective)?;
     start.setup.seed = run_seed(start.setup.seed, run);
     start.setup.players[file.seat.0 as usize].difficulty = difficulty;
     let active = ActiveScenario::new(file.clone(), start.clone());
@@ -627,7 +684,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         std::fs::read_to_string(&cli.file).map_err(|e| format!("{}: {e}", cli.file.display()))?;
     let file = ScenarioFile::parse(&text)?;
     let start = file.prepare()?;
-    validate_deadline(start.turn, file.objective.turns)?;
+    validate_objective_window(start.turn, &file.objective)?;
     if cli.runs == 0 {
         return Err("--runs must be at least 1".into());
     }
@@ -1004,11 +1061,65 @@ mod tests {
     }
 
     #[test]
-    fn play_rejects_unrepresentable_deadline_before_evaluation() {
+    fn play_rejects_unrepresentable_or_overflowing_scored_deadlines_before_evaluation() {
+        use super::{MAX_SCENARIO_TURNS, validate_deadline, validate_objective_window};
+
+        // Exact boundary right inside vs right above MAX_SCENARIO_TURNS.
+        assert_eq!(
+            validate_deadline(132, MAX_SCENARIO_TURNS),
+            Ok(132 + MAX_SCENARIO_TURNS)
+        );
+        assert!(validate_deadline(132, MAX_SCENARIO_TURNS + 1).is_err());
+        assert!(validate_deadline(132, 110_000_000).is_err());
+        assert!(validate_deadline(132, 4_294_967_163).is_err());
+        assert!(validate_deadline(u32::MAX - 5, 10).is_err());
+
+        // Turn-132 scenario with immediate `cities:1` win + TurnsLeft(20) scoring.
         let mut file =
-            ScenarioFile::parse(include_str!("../../../scenarios/opening-race.json")).unwrap();
-        file.objective.turns = u32::MAX;
-        let err = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap_err();
-        assert!(err.contains("overflow"), "{err}");
+            ScenarioFile::parse(include_str!("../../../scenarios/lab/swiss-hold-biel.json"))
+                .unwrap();
+        file.objective.win = vec![legatum_core::scenario::Condition::MinCities(1)];
+        file.objective.end_on_win = true;
+        file.objective.keep.clear();
+        file.objective.score = vec![
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::ObjectiveMet,
+                weight: 300,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::TurnsLeft,
+                weight: 20,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::Cities,
+                weight: 50,
+            },
+            legatum_core::scenario::ScoreTerm {
+                metric: legatum_core::scenario::Metric::StartingCitiesHeld,
+                weight: 100,
+            },
+        ];
+
+        // Exact safe boundary succeeds cleanly with positive non-wrapped score.
+        file.objective.turns = MAX_SCENARIO_TURNS;
+        let res = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap();
+        assert_eq!(res.outcome, super::Outcome::Won);
+        assert!(res.score > 2_000_000, "unexpected score {}", res.score);
+
+        // Right above boundary, weighted-TurnsLeft overflow, i32-cast wrap, and u32 overflow all fail cleanly.
+        for bad_turns in [MAX_SCENARIO_TURNS + 1, 110_000_000, 4_294_967_163, u32::MAX] {
+            file.objective.turns = bad_turns;
+            let err = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap_err();
+            assert!(
+                err.contains("limit") || err.contains("overflow"),
+                "turns={bad_turns}: {err}"
+            );
+        }
+
+        // Even within MAX_SCENARIO_TURNS, extreme TurnsLeft weights that would overflow i32 are rejected.
+        file.objective.turns = MAX_SCENARIO_TURNS;
+        file.objective.score[1].weight = 30_000;
+        let weight_err = validate_objective_window(132, &file.objective).unwrap_err();
+        assert!(weight_err.contains("overflows i32"), "{weight_err}");
     }
 }

@@ -1067,10 +1067,23 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
     );
 
     if let Some(offset) = meta.difficulty_rotation {
-        o += &format!(
-            "Difficulty rotation offset {offset}: seat `s` uses `[Easy, Normal, Hard][(s + {offset}) % 3]`. \
-             Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
-        );
+        let mirrored =
+            records.iter().any(|r| r.mirrored) || meta.command.iter().any(|a| a == "--mirror");
+        if mirrored {
+            let last_seat = meta.first_setup.players.len().saturating_sub(1);
+            o += &format!(
+                "Difficulty rotation offset {offset} (mirrored): in unmirrored games seat `s` uses \
+                 `[Easy, Normal, Hard][(s + {offset}) % 3]`; in mirrored games (`mirrored: true`), \
+                 seat `s` uses `[Easy, Normal, Hard][({last_seat} - s + {offset}) % 3]` (reversing \
+                 seat difficulties alongside policies while keeping map and factions fixed). \
+                 Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
+            );
+        } else {
+            o += &format!(
+                "Difficulty rotation offset {offset}: seat `s` uses `[Easy, Normal, Hard][(s + {offset}) % 3]`. \
+                 Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
+            );
+        }
     }
     if let Some(proxy) = &s.proxy {
         o += &crate::proxy_benchmark::render(proxy, meta.proxy);
@@ -1797,5 +1810,55 @@ mod tests {
             assert!(s.avg_eliminations.is_finite());
             assert!(s.world_war_share.is_finite());
         }
+    }
+
+    #[test]
+    fn difficulty_rotation_markdown_reflects_mirrored_seats() {
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        let meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-26".into(),
+            started_at: "2026-12-26T00:00:00Z".into(),
+            games: 2,
+            first_seed: "552001".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            difficulty_rotation: Some(1),
+            proxy: None,
+            proxy_version: None,
+            safety_cap: 1,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: SourceRevision::default(),
+            command: vec![],
+            first_setup: setup,
+        };
+        let unmirrored_recs = vec![game(0, Some(0), Outcome::Stalled, 1)];
+        let unmirrored_md = render_markdown(&meta, &summarize(&unmirrored_recs), &unmirrored_recs);
+        assert!(
+            unmirrored_md.contains(
+                "Difficulty rotation offset 1: seat `s` uses `[Easy, Normal, Hard][(s + 1) % 3]`"
+            ),
+            "{unmirrored_md}"
+        );
+        assert!(!unmirrored_md.contains("mirrored: true"));
+
+        let mut mirrored_game = game(1, Some(0), Outcome::Stalled, 1);
+        mirrored_game.mirrored = true;
+        let mirrored_recs = vec![game(0, Some(0), Outcome::Stalled, 1), mirrored_game];
+        let mirrored_md = render_markdown(&meta, &summarize(&mirrored_recs), &mirrored_recs);
+        assert!(
+            mirrored_md.contains("Difficulty rotation offset 1 (mirrored):"),
+            "{mirrored_md}"
+        );
+        assert!(
+            mirrored_md.contains("[Easy, Normal, Hard][(1 - s + 1) % 3]"),
+            "{mirrored_md}"
+        );
     }
 }

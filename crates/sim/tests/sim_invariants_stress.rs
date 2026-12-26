@@ -376,68 +376,106 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
     );
     assert_eq!(strip_wall_clock_fields(s1), strip_wall_clock_fields(s4));
 
-    // 3) Mirrored --difficulty-rotation + --search --search-rotation: difficulty must reverse
-    // alongside search so Hard+search stays paired on the mirrored seat (not dropped onto Easy).
-    let run_mixed_search = |threads: &str| {
-        let out_dir = tmp.path().join(format!("mixed-search-{threads}"));
-        run_sim_ok(
-            &[
-                "--players",
-                "2",
-                "--map-size",
-                "small",
-                "--mirror",
-                "--games",
-                "1",
-                "--seed",
-                "552001",
-                "--difficulty-rotation",
-                "2",
-                "--search",
-                "k=2,h=4,d=1",
-                "--search-rotation",
-                "--safety-cap",
-                "1",
-                "--threads",
-                threads,
-                "--label",
-                "mixed-search",
-                "--out-dir",
-                out_dir.to_str().unwrap(),
-            ],
-            &[("RAYON_NUM_THREADS", threads)],
+    // 3) Mirrored --difficulty-rotation (both offsets 1 and 2) + --search --search-rotation
+    // across 2 pairs (indices 0, 1 -> seed 552001; indices 2, 3 -> seed 552002) with
+    // candidate/opponent params: every game in every pair must have a live Hard+search seat,
+    // reverse cleanly on mirror, match 1 vs 4 threads, and document mirrored seats in Markdown.
+    for (offset, unmirrored_diffs, unmirrored_hard_seat) in [
+        ("1", ["Normal", "Hard"], 1usize),
+        ("2", ["Hard", "Easy"], 0usize),
+    ] {
+        let run_mixed_search = |threads: &str| {
+            let out_dir = tmp
+                .path()
+                .join(format!("mixed-search-off{offset}-{threads}"));
+            let label = format!("mixed-search-{offset}");
+            run_sim_ok(
+                &[
+                    "--players",
+                    "2",
+                    "--map-size",
+                    "small",
+                    "--mirror",
+                    "--games",
+                    "2",
+                    "--seed",
+                    "552001",
+                    "--difficulty-rotation",
+                    offset,
+                    "--ai-params",
+                    cand_path.to_str().unwrap(),
+                    "--opponent-params",
+                    opp_path.to_str().unwrap(),
+                    "--search",
+                    "k=2,h=4,d=1",
+                    "--search-rotation",
+                    "--safety-cap",
+                    "1",
+                    "--threads",
+                    threads,
+                    "--label",
+                    &label,
+                    "--out-dir",
+                    out_dir.to_str().unwrap(),
+                ],
+                &[("RAYON_NUM_THREADS", threads)],
+            );
+            find_report_files(&out_dir, &label)
+        };
+        let (ms1, md1) = run_mixed_search("1");
+        let (ms4, _md4) = run_mixed_search("4");
+        assert_eq!(ms1["games"].as_array().unwrap().len(), 4);
+        assert!(
+            md1.contains(&format!("Difficulty rotation offset {offset} (mirrored):"))
+                && md1.contains(&format!("[Easy, Normal, Hard][(1 - s + {offset}) % 3]")),
+            "mirrored difficulty rotation formula missing for offset {offset}:\n{md1}"
         );
-        find_report_files(&out_dir, "mixed-search").0
-    };
-    let ms1 = run_mixed_search("1");
-    let ms4 = run_mixed_search("4");
-    assert_eq!(
-        ms1["games"][0]["players"][0]["faction"],
-        ms1["games"][1]["players"][0]["faction"]
-    );
-    assert_eq!(
-        ms1["games"][0]["players"][1]["faction"],
-        ms1["games"][1]["players"][1]["faction"]
-    );
-    assert_eq!(ms1["games"][0]["players"][0]["difficulty"], "Hard");
-    assert_eq!(ms1["games"][0]["players"][1]["difficulty"], "Easy");
-    assert!(
-        ms1["games"][0]["players"][0]["brain"]
-            .as_str()
-            .unwrap()
-            .starts_with("scripted+search:")
-    );
-    assert_eq!(ms1["games"][0]["players"][1]["brain"], "scripted");
-    assert_eq!(ms1["games"][1]["players"][0]["difficulty"], "Easy");
-    assert_eq!(ms1["games"][1]["players"][1]["difficulty"], "Hard");
-    assert_eq!(ms1["games"][1]["players"][0]["brain"], "scripted");
-    assert!(
-        ms1["games"][1]["players"][1]["brain"]
-            .as_str()
-            .unwrap()
-            .starts_with("scripted+search:")
-    );
-    assert_eq!(strip_wall_clock_fields(ms1), strip_wall_clock_fields(ms4));
+        let mirrored_hard_seat = 1 - unmirrored_hard_seat;
+        for pair in 0..2 {
+            let a = &ms1["games"][pair * 2];
+            let b = &ms1["games"][pair * 2 + 1];
+            let expected_seed = (552001 + pair).to_string();
+            assert_eq!(a["seed"], expected_seed);
+            assert_eq!(b["seed"], expected_seed);
+            assert!(!a["mirrored"].as_bool().unwrap_or(false));
+            assert_eq!(b["mirrored"], true);
+            assert_eq!(a["players"][0]["faction"], b["players"][0]["faction"]);
+            assert_eq!(a["players"][1]["faction"], b["players"][1]["faction"]);
+            assert_eq!(a["players"][0]["difficulty"], unmirrored_diffs[0]);
+            assert_eq!(a["players"][1]["difficulty"], unmirrored_diffs[1]);
+            assert_eq!(b["players"][0]["difficulty"], unmirrored_diffs[1]);
+            assert_eq!(b["players"][1]["difficulty"], unmirrored_diffs[0]);
+            assert!(
+                a["players"][unmirrored_hard_seat]["brain"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("scripted+search:"),
+                "offset {offset} pair {pair} unmirrored: {a}"
+            );
+            assert!(
+                a["players"][1 - unmirrored_hard_seat]["brain"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("scripted@"),
+                "offset {offset} pair {pair} unmirrored non-search: {a}"
+            );
+            assert!(
+                b["players"][mirrored_hard_seat]["brain"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("scripted+search:"),
+                "offset {offset} pair {pair} mirrored: {b}"
+            );
+            assert!(
+                b["players"][1 - mirrored_hard_seat]["brain"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("scripted@"),
+                "offset {offset} pair {pair} mirrored non-search: {b}"
+            );
+        }
+        assert_eq!(strip_wall_clock_fields(ms1), strip_wall_clock_fields(ms4));
+    }
 }
 
 #[test]
@@ -827,6 +865,25 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         vec!["--difficulty-rotation", "0", "--difficulty", "hard"],
         vec!["--difficulty-rotation", "0", "--brain", "random"],
         vec!["--difficulty-rotation", "3"],
+        // Regression tests: --search-rotation with zero eligible scripted Hard seats must fail.
+        vec![
+            "--players",
+            "2",
+            "--difficulty-rotation",
+            "0",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+        ],
+        vec![
+            "--players",
+            "2",
+            "--difficulty",
+            "normal",
+            "--search",
+            "k=2,h=4,d=1",
+            "--search-rotation",
+        ],
         vec!["--diversity-check", "--diversity-basis", "assigned"],
         // Bad --ai-params / --opponent-params / tape / replay / retrain paths
         vec!["--ai-params", missing.to_str().unwrap()],
@@ -975,6 +1032,191 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         skip_stderr.contains("1 skipped"),
         "expected malformed line to be skipped cleanly, got:\n{skip_stderr}"
     );
+
+    // Regression tests: --retrain must refuse direct, hard-link, and symlink aliasing without
+    // truncating or modifying the source file.
+    let alias_src = tmp.path().join("alias-source.jsonl");
+    let alias_bytes = b"{\"kind\":\"sentinel\",\"seq\":1}\n{\"kind\":\"sentinel\",\"seq\":2}\n";
+    fs::write(&alias_src, alias_bytes).unwrap();
+    let alias_hard = tmp.path().join("alias-hard.jsonl");
+    fs::hard_link(&alias_src, &alias_hard).unwrap();
+    let mut alias_targets = vec![alias_src.clone(), alias_hard];
+    #[cfg(unix)]
+    {
+        let alias_sym = tmp.path().join("alias-sym.jsonl");
+        std::os::unix::fs::symlink(&alias_src, &alias_sym).unwrap();
+        alias_targets.push(alias_sym);
+    }
+    for alias_out in &alias_targets {
+        run_sim_err(&[
+            "--retrain",
+            alias_src.to_str().unwrap(),
+            "--retrain-out",
+            alias_out.to_str().unwrap(),
+        ]);
+        assert_eq!(
+            fs::read(&alias_src).unwrap(),
+            alias_bytes,
+            "--retrain truncated or altered source when aliased via {}",
+            alias_out.display()
+        );
+    }
+
+    // Regression tests: scored-window overflow/wrap deadlines (100_001, 110_000_000, 4_294_967_163)
+    // must be rejected cleanly across scenario-cut, scenario-check, scenario, and card-loop,
+    // while the exact safe boundary (100_000) succeeds cleanly with positive non-wrapped scoring.
+    let swiss_card_text = fs::read_to_string(&base_card_path).unwrap();
+    let swiss_file = legatum_wasm::scenario::ScenarioFile::parse(&swiss_card_text).unwrap();
+    let swiss_state = swiss_file.prepare().unwrap();
+    assert_eq!(swiss_state.turn, 132);
+    let swiss_state_path = tmp.path().join("swiss-t132-state.json");
+    fs::write(
+        &swiss_state_path,
+        legatum_wasm::json::state_to_json(&swiss_state),
+    )
+    .unwrap();
+
+    for (tag, bad_turns) in [
+        ("over-cap", 100_001u32),
+        ("weighted-wrap", 110_000_000u32),
+        ("i32-cast-wrap", 4_294_967_163u32),
+    ] {
+        let turns_str = bad_turns.to_string();
+        let bad_cut_dir = tmp.path().join(format!("cut-{tag}"));
+        run_sim_err(&[
+            "scenario-cut",
+            "--state",
+            swiss_state_path.to_str().unwrap(),
+            "--seat",
+            "0",
+            "--title",
+            "Probe",
+            "--id",
+            tag,
+            "--objective",
+            "cities:1",
+            "--turns",
+            &turns_str,
+            "--out",
+            bad_cut_dir.to_str().unwrap(),
+        ]);
+        assert!(!bad_cut_dir.join(format!("{tag}.json")).exists());
+
+        let mut bad_card: Value = serde_json::from_str(&swiss_card_text).unwrap();
+        bad_card["objective"]["turns"] = json!(bad_turns);
+        bad_card["objective"]["win"] = json!([{"MinCities": 1}]);
+        bad_card["objective"]["end_on_win"] = json!(true);
+        bad_card["objective"]["keep"] = json!([]);
+        bad_card["objective"]["score"] = json!([
+            {"metric": "ObjectiveMet", "weight": 300},
+            {"metric": "TurnsLeft", "weight": 20},
+            {"metric": "Cities", "weight": 50},
+            {"metric": "StartingCitiesHeld", "weight": 100},
+        ]);
+        let bad_card_path = tmp.path().join(format!("card-{tag}.json"));
+        fs::write(
+            &bad_card_path,
+            serde_json::to_string_pretty(&bad_card).unwrap(),
+        )
+        .unwrap();
+
+        run_sim_err(&["scenario-check", bad_card_path.to_str().unwrap()]);
+        let bad_scen_out = tmp.path().join(format!("scen-out-{tag}"));
+        run_sim_err(&[
+            "scenario",
+            bad_card_path.to_str().unwrap(),
+            "--runs",
+            "1",
+            "--threads",
+            "1",
+            "--out",
+            bad_scen_out.to_str().unwrap(),
+        ]);
+        assert!(!bad_scen_out.exists());
+
+        let bad_loop_out = tmp.path().join(format!("loop-out-{tag}"));
+        run_sim_err(&[
+            "card-loop",
+            bad_card_path.to_str().unwrap(),
+            "--score-only",
+            "--fresh",
+            "1",
+            "--threads",
+            "1",
+            "--out",
+            bad_loop_out.to_str().unwrap(),
+        ]);
+        assert!(!bad_loop_out.exists());
+    }
+
+    // Exact boundary (100_000 turns) succeeds cleanly across all four commands with positive score.
+    let ok_cut_dir = tmp.path().join("cut-max-safe");
+    run_sim_ok(
+        &[
+            "scenario-cut",
+            "--state",
+            swiss_state_path.to_str().unwrap(),
+            "--seat",
+            "0",
+            "--title",
+            "Boundary Probe",
+            "--id",
+            "max-safe",
+            "--objective",
+            "cities:1",
+            "--turns",
+            "100000",
+            "--out",
+            ok_cut_dir.to_str().unwrap(),
+        ],
+        &[],
+    );
+    let ok_card_path = ok_cut_dir.join("max-safe.json");
+    run_sim_ok(&["scenario-check", ok_card_path.to_str().unwrap()], &[]);
+    let ok_scen_out = tmp.path().join("scen-out-max-safe");
+    run_sim_ok(
+        &[
+            "scenario",
+            ok_card_path.to_str().unwrap(),
+            "--runs",
+            "1",
+            "--threads",
+            "1",
+            "--out",
+            ok_scen_out.to_str().unwrap(),
+        ],
+        &[],
+    );
+    let scen_json: Value = serde_json::from_str(
+        &fs::read_to_string(ok_scen_out.join("max-safe-baseline.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        scen_json["scores"]["median"].as_i64().unwrap() > 2_000_000,
+        "unexpected boundary scenario score: {scen_json}"
+    );
+    let ok_loop_out = tmp.path().join("loop-out-max-safe");
+    run_sim_ok(
+        &[
+            "card-loop",
+            ok_card_path.to_str().unwrap(),
+            "--score-only",
+            "--fresh",
+            "1",
+            "--threads",
+            "1",
+            "--out",
+            ok_loop_out.to_str().unwrap(),
+        ],
+        &[],
+    );
+    let loop_json: Value =
+        serde_json::from_str(&fs::read_to_string(ok_loop_out.join("result.json")).unwrap())
+            .unwrap();
+    assert!(
+        loop_json["hard_mean"].as_f64().unwrap() > 2_000_000.0,
+        "unexpected boundary card-loop score: {loop_json}"
+    );
 }
 
 #[test]
@@ -989,6 +1231,12 @@ fn cli_valid_edge_cases_zero_games_max_seed_label_sanitization_and_print_json() 
     let status_json = tmp.path().join("existing.json");
     let status_json_sentinel = tmp.path().join("existing.json.tmp");
     fs::write(&status_json_sentinel, "do-not-clobber-json").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::write(&status_json, r#"{"prior":true}"#).unwrap();
+        fs::set_permissions(&status_json, fs::Permissions::from_mode(0o600)).unwrap();
+    }
     run_sim_ok(
         &[
             "--games",
@@ -1007,6 +1255,15 @@ fn cli_valid_edge_cases_zero_games_max_seed_label_sanitization_and_print_json() 
         "do-not-clobber-json",
         "existing.json.tmp sentinel must survive --status-file existing.json"
     );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&status_json).unwrap().permissions().mode() & 0o777,
+            0o600,
+            "--status-file must preserve existing 0600 permissions"
+        );
+    }
     let status_json_val: Value =
         serde_json::from_str(&fs::read_to_string(&status_json).unwrap()).unwrap();
     assert_eq!(status_json_val["games_total"], json!(0));

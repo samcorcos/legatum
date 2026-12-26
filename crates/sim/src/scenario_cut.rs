@@ -347,6 +347,7 @@ fn objective(
             ));
         }
     };
+    crate::scenario::validate_objective_window(state.turn, &objective)?;
     Ok(objective)
 }
 

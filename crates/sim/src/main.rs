@@ -172,7 +172,8 @@ struct Cli {
     /// With --training or --retrain: rollouts per battle (deterministic budget; 0 = until converged).
     #[arg(long, default_value_t = 4096)]
     training_budget: u64,
-    /// With --search: one search seat per game (seat = game index mod players), the rest plain.
+    /// With --search: one search seat per game (rotating across eligible scripted Hard seats),
+    /// the rest plain.
     #[arg(long, requires = "search")]
     search_rotation: bool,
     /// 1v1 over all 64 ordered faction pairs (needs --players 2): game i plays pair
@@ -442,7 +443,8 @@ fn sanitize(label: &str) -> String {
 }
 
 /// Write via an exclusively created unique sibling temp file + rename so readers never see a
-/// half-written file and pre-existing sibling `.tmp` files are never clobbered.
+/// half-written file, pre-existing sibling `.tmp` files are never clobbered, and an existing
+/// target's file permissions (e.g., `0600`) are preserved.
 fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -457,6 +459,10 @@ fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
         .map(|n| n.to_os_string())
         .unwrap_or_else(|| std::ffi::OsString::from("atomic"));
     let pid = std::process::id();
+    let existing_perms = fs::symlink_metadata(path)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.permissions());
 
     let (tmp, mut file) = loop {
         let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -464,16 +470,29 @@ fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
         name.push(&stem);
         name.push(format!(".tmp.{pid}.{seq}"));
         let candidate = parent.join(name);
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        if existing_perms.is_some() {
+            use std::os::unix::fs::OpenOptionsExt;
+            // Create restrictively first so existing tight modes (e.g. 0600) are never widened
+            // even briefly before `set_permissions` applies the target's exact mode.
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
             Ok(file) => break (candidate, file),
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(err) => return Err(err),
         }
     };
+
+    if let Some(perms) = existing_perms
+        && let Err(err) = file.set_permissions(perms)
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
 
     if let Err(err) = file
         .write_all(contents.as_bytes())
@@ -673,6 +692,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             || cli.export_replays.is_some_and(|n| n > 0),
         determinism: cli.determinism,
     };
+    runner::validate_search_schedule(&opts)?;
     if let Some(dir) = &cli.tape_out {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
@@ -1003,6 +1023,32 @@ fn replay_tapes(dir: &Path) -> Result<ExitCode, String> {
     }
 }
 
+/// Return true when `input` and `output` refer to the same underlying file (directly, via
+/// symlink, or via hard link on Unix) so callers can refuse before truncating.
+fn paths_refer_to_same_file(input: &Path, input_meta: &fs::Metadata, output: &Path) -> bool {
+    if input == output {
+        return true;
+    }
+    if let (Ok(ca), Ok(cb)) = (fs::canonicalize(input), fs::canonicalize(output))
+        && ca == cb
+    {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(out_meta) = fs::metadata(output)
+            && input_meta.dev() == out_meta.dev()
+            && input_meta.ino() == out_meta.ino()
+        {
+            return true;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = input_meta;
+    false
+}
+
 /// `--retrain LOG`: search every logged battle again, at full width, with variants.
 fn retrain(
     log: &std::path::Path,
@@ -1020,19 +1066,34 @@ fn retrain(
         source: "retrain".into(),
         ..Default::default()
     };
-    let input = match std::fs::File::open(log) {
+    let (input, in_meta) = match std::fs::File::open(log) {
         Ok(f) => {
-            if f.metadata().is_ok_and(|m| m.is_dir()) {
+            let meta = match f.metadata() {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("cannot stat {}: {e}", log.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            if meta.is_dir() {
                 eprintln!("cannot read {}: is a directory", log.display());
                 return ExitCode::FAILURE;
             }
-            std::io::BufReader::new(f)
+            (std::io::BufReader::new(f), meta)
         }
         Err(e) => {
             eprintln!("cannot read {}: {e}", log.display());
             return ExitCode::FAILURE;
         }
     };
+    if paths_refer_to_same_file(log, &in_meta, &out) {
+        eprintln!(
+            "refusing to overwrite input {}: --retrain-out ({}) refers to the same file",
+            log.display(),
+            out.display()
+        );
+        return ExitCode::FAILURE;
+    }
     let file = match std::fs::File::create(&out) {
         Ok(f) => f,
         Err(e) => {
@@ -1127,6 +1188,69 @@ mod tests {
             .filter(|n| n.starts_with('.'))
             .collect();
         assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_preserves_existing_restrictive_permissions() {
+        use super::*;
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("legatum-write-atomic-perms-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("secret-status.json");
+        fs::write(&target, "before").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        write_atomic(&target, r#"{"ok":true}"#).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"{"ok":true}"#);
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600,
+            "write_atomic must preserve existing 0600 mode"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retrain_refuses_direct_symlink_and_hardlink_aliasing_without_truncating() {
+        use super::*;
+        let dir =
+            std::env::temp_dir().join(format!("legatum-retrain-alias-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let src = dir.join("battle.jsonl");
+        let payload = b"{\"sentinel\":true}\n{\"second\":42}\n";
+        fs::write(&src, payload).unwrap();
+
+        // Direct path aliasing.
+        assert_eq!(retrain(&src, Some(&src), 16, false), ExitCode::FAILURE);
+        assert_eq!(fs::read(&src).unwrap(), payload);
+
+        // Hard-link aliasing.
+        let hard = dir.join("battle-hard.jsonl");
+        fs::hard_link(&src, &hard).unwrap();
+        assert_eq!(retrain(&src, Some(&hard), 16, false), ExitCode::FAILURE);
+        assert_eq!(fs::read(&src).unwrap(), payload);
+
+        // Symlink aliasing.
+        #[cfg(unix)]
+        {
+            let sym = dir.join("battle-sym.jsonl");
+            std::os::unix::fs::symlink(&src, &sym).unwrap();
+            assert_eq!(retrain(&src, Some(&sym), 16, false), ExitCode::FAILURE);
+            assert_eq!(fs::read(&src).unwrap(), payload);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }
