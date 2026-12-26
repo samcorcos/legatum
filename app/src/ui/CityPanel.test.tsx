@@ -1778,20 +1778,18 @@ it('scopes razeConfirm and placementReturnScroll by city.id so switching cities 
   // placementReturnScroll: enter placement mode from a scrolled City A, then switch to City B and clear place.
   const panelA = container.querySelector<HTMLDivElement>('.city-panel')!;
   panelA.scrollTop = 240;
-  const buyTileBtn = container.querySelector<HTMLButtonElement>('[data-testid="buy-tile-btn"]')
-    ?? [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Buy a tile'));
-  if (buyTileBtn) {
-    act(() => buyTileBtn.click());
-    expect(useGame.getState().place?.city).toBe(cityA.id);
+  const buyTileBtn = container.querySelector<HTMLButtonElement>('button[data-testid="city-buy-tile"]');
+  expect(buyTileBtn).not.toBeNull();
+  expect(buyTileBtn!.disabled).toBe(false);
+  act(() => buyTileBtn!.click());
+  expect(useGame.getState().place?.city).toBe(cityA.id);
 
-    // Switch to City B while clearing place: City B's scrollTop must NOT be overwritten with City A's 240.
-    act(() => {
-      useGame.setState({ place: null });
-      root.render(<CityPanel city={cityB} view={view2} />);
-    });
-    const panelB = container.querySelector<HTMLDivElement>('.city-panel')!;
-    expect(panelB.scrollTop).not.toBe(240);
-  }
+  // Switch to City B while clearing place: City B's scrollTop must NOT be overwritten with City A's 240.
+  act(() => {
+    useGame.setState({ place: null });
+    root.render(<CityPanel city={cityB} view={view2} />);
+  });
+  const panelB = container.querySelector<HTMLDivElement>('.city-panel')!;
+  expect(panelB.scrollTop).not.toBe(240);
 });
-
 

@@ -127,22 +127,28 @@ export function ObserverBar() {
       requestStopRecording(view.turn);
       return;
     }
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]');
-    if (!canvas) {
-      const message = 'Map canvas is not ready to record.';
+    const failRec = (message: string) => {
       setRec({ phase: 'error', message });
       set({ error: message });
+    };
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-game-map]');
+    if (!canvas) {
+      failRec('Map canvas is not ready to record.');
       return;
     }
     const seq = ++recSeqRef.current;
     let settled = false;
     try {
       const handle = startTimelapseRecording(canvas, view.turn, {
-        onStop: (filename) => {
+        onStop: (filename, bytes) => {
           if (recSeqRef.current !== seq) return;
           settled = true;
           recorderRef.current = null;
-          setRec({ phase: 'done', filename });
+          if (bytes > 0) {
+            setRec({ phase: 'done', filename });
+          } else {
+            failRec('No video was saved. Try again.');
+          }
         },
         onCancel: () => {
           if (recSeqRef.current !== seq) return;
@@ -154,8 +160,7 @@ export function ObserverBar() {
           if (recSeqRef.current !== seq) return;
           settled = true;
           recorderRef.current = null;
-          setRec({ phase: 'error', message: msg });
-          set({ error: msg });
+          failRec(msg);
         },
       });
       if (!settled && recSeqRef.current === seq) {
@@ -165,9 +170,7 @@ export function ObserverBar() {
     } catch (e) {
       if (recSeqRef.current !== seq) return;
       recorderRef.current = null;
-      const message = e instanceof Error ? e.message : 'Could not start timelapse recording.';
-      setRec({ phase: 'error', message });
-      set({ error: message });
+      failRec(e instanceof Error ? e.message : 'Could not start timelapse recording.');
     }
   };
 

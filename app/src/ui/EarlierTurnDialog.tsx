@@ -11,24 +11,35 @@ type EarlierTurnState =
   | { phase: 'empty' }
   | { phase: 'load-error'; problem: string }
   | { phase: 'ready'; turns: AutosaveTurn[]; chosen: string; problem: string | null }
-  | { phase: 'opening'; turns: AutosaveTurn[]; chosen: string };
+  | { phase: 'opening'; turns: AutosaveTurn[]; chosen: string; fromTurn: number };
+
+const LOAD_ERROR_PROBLEM = 'Could not read saved turns. Close this window and try again.';
+const OPEN_ERROR_PROBLEM = 'Could not open that turn. Try again or choose another turn.';
 
 /**
  * "Load an earlier turn" (local games only): the turns this browser kept for one game, newest first, below the turn
  * being left. Choosing one opens it at its start; the turns after it are discarded (store.ts rewindTo).
  */
 export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: string; /** The turn being left: shown turns are earlier. */ current: number; onClose: () => void }) {
-  const leaving = useGame((s) => leavingTurn(s.views?.[s.seat], current));
-  const orders = useGame(ordersGiven);
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const mountedRef = useRef(true);
-  const requestSeqRef = useRef(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const openSeqRef = useRef(0);
+  const activeOpenRef = useRef<{ seq: number; campaign: string; targetTurn: number } | null>(null);
   const title = useId();
   const [state, setState] = useState<EarlierTurnState>({ phase: 'loading' });
+  const displayCurrent = state.phase === 'opening' ? state.fromTurn : current;
+  const leaving = useGame((s) => leavingTurn(s.views?.[s.seat], displayCurrent));
+  const orders = useGame(ordersGiven);
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      activeOpenRef.current = null;
+      openSeqRef.current += 1;
+    };
   }, []);
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -38,8 +49,14 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
     return () => el.close();
   }, []);
   useEffect(() => {
+    const activeOpen = activeOpenRef.current;
+    // Rewinding updates the store's live turn before openEarlierTurn resolves: keep the picker locked and wait for close.
+    if (activeOpen && activeOpen.campaign === campaign && activeOpen.targetTurn === current) return;
+    if (activeOpen) {
+      activeOpenRef.current = null;
+      openSeqRef.current += 1;
+    }
     let live = true;
-    requestSeqRef.current += 1;
     setState({ phase: 'loading' });
     void (async () => {
       try {
@@ -50,13 +67,9 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
           return;
         }
         setState({ phase: 'ready', turns: earlier, chosen: earlier[0]!.id, problem: null });
-      } catch (err) {
+      } catch {
         if (!live) return;
-        const detail = err instanceof Error && err.message ? err.message : null;
-        setState({
-          phase: 'load-error',
-          problem: detail ? `Could not read saved turns: ${detail}` : 'Could not read saved turns.',
-        });
+        setState({ phase: 'load-error', problem: LOAD_ERROR_PROBLEM });
       }
     })();
     return () => { live = false; };
@@ -69,22 +82,19 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
   const goBack = async () => {
     if (state.phase !== 'ready' || !pick) return;
     const { turns: currentTurns, chosen: currentChosen } = state;
-    const seq = ++requestSeqRef.current;
-    setState({ phase: 'opening', turns: currentTurns, chosen: currentChosen });
+    const seq = ++openSeqRef.current;
+    activeOpenRef.current = { seq, campaign, targetTurn: pick.turn };
+    setState({ phase: 'opening', turns: currentTurns, chosen: currentChosen, fromTurn: current });
     try {
       const result = await openEarlierTurn(campaign, pick);
-      if (!mountedRef.current || requestSeqRef.current !== seq) return;
-      if (result.ok) { onClose(); return; }
+      if (!mountedRef.current || openSeqRef.current !== seq) return;
+      activeOpenRef.current = null;
+      if (result.ok) { onCloseRef.current(); return; }
       setState({ phase: 'ready', turns: currentTurns, chosen: currentChosen, problem: result.problem });
-    } catch (err) {
-      if (!mountedRef.current || requestSeqRef.current !== seq) return;
-      const detail = err instanceof Error && err.message ? err.message : null;
-      setState({
-        phase: 'ready',
-        turns: currentTurns,
-        chosen: currentChosen,
-        problem: detail ? `Could not open that saved turn: ${detail}` : 'Could not open that saved turn.',
-      });
+    } catch {
+      if (!mountedRef.current || openSeqRef.current !== seq) return;
+      activeOpenRef.current = null;
+      setState({ phase: 'ready', turns: currentTurns, chosen: currentChosen, problem: OPEN_ERROR_PROBLEM });
     }
   };
   return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-phase={state.phase} data-game-overlay="" aria-labelledby={title}
@@ -106,7 +116,7 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
           ))}
         </div>
       </> : null}
-    {pick && <p className="earlier-turn-forecast">{earlierTurnForecast(pick.turn, current, orders)}</p>}
+    {pick && <p className="earlier-turn-forecast">{earlierTurnForecast(pick.turn, displayCurrent, orders)}</p>}
     {problem && <p className="earlier-turn-problem" role="alert">{problem}</p>}
     <div className="end-turn-actions">
       {pick && <button className="btn primary" disabled={opening} onClick={() => void goBack()}>{opening ? 'Opening…' : `Go back to turn ${pick.turn}`}</button>}

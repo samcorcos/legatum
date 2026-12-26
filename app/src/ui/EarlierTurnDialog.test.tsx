@@ -65,7 +65,7 @@ it('says so when no earlier turn is kept, with Cancel as the only action', async
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel']);
 });
 
-it('catches rejections from openEarlierTurn/rewindTo without locking the modal (#3256)', async () => {
+it('catches rejections from openEarlierTurn/rewindTo without locking the modal or leaking raw error text (#3256)', async () => {
   await writeAutosave({ campaign: 'g', turn: 2, savedAt: new Date(Date.UTC(2026, 10, 22, 10, 2)).toISOString(), label: 'Ann', text: save(2) });
   const rewindTo = vi.fn(async () => { throw new Error('disk failure'); });
   useGame.setState({ rewindTo });
@@ -77,7 +77,8 @@ it('catches rejections from openEarlierTurn/rewindTo without locking the modal (
   const cancelBtn = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancel')!;
   await act(async () => primary().click());
 
-  await vi.waitFor(() => expect(host.querySelector('.earlier-turn-problem')?.textContent).toContain('disk failure'));
+  await vi.waitFor(() => expect(host.querySelector('.earlier-turn-problem')?.textContent).toBe('Could not open that turn. Try again or choose another turn.'));
+  expect(host.querySelector('.earlier-turn-problem')?.textContent).not.toContain('disk failure');
   expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('ready');
   expect(primary().disabled).toBe(false);
   expect(cancelBtn().disabled).toBe(false);
@@ -88,11 +89,12 @@ it('catches rejections from openEarlierTurn/rewindTo without locking the modal (
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it('surfaces load errors when reading earlier turns rejects and leaves Cancel unlocked (#3256)', async () => {
+it('surfaces plain-language load errors when reading earlier turns rejects and leaves Cancel unlocked (#3256)', async () => {
   const spy = vi.spyOn(earlierTurnsMod, 'earlierTurns').mockRejectedValueOnce(new Error('IDB unavailable'));
   const onClose = vi.fn();
   await act(async () => root.render(<EarlierTurnDialog campaign="g" current={5} onClose={onClose} />));
-  await vi.waitFor(() => expect(host.querySelector('.earlier-turn-problem')?.textContent).toContain('Could not read saved turns'));
+  await vi.waitFor(() => expect(host.querySelector('.earlier-turn-problem')?.textContent).toBe('Could not read saved turns. Close this window and try again.'));
+  expect(host.querySelector('.earlier-turn-problem')?.textContent).not.toContain('IDB unavailable');
   expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('load-error');
   const cancelBtn = host.querySelector<HTMLButtonElement>('button')!;
   expect(cancelBtn.textContent).toBe('Cancel');
@@ -100,4 +102,76 @@ it('surfaces load errors when reading earlier turns rejects and leaves Cancel un
   await act(async () => cancelBtn.click());
   expect(onClose).toHaveBeenCalledOnce();
   spy.mockRestore();
+});
+
+it('keeps the picker locked and closes once when rewind publishes the target turn before resolving (#3256)', async () => {
+  for (let turn = 1; turn <= 5; turn++) await writeAutosave({ campaign: 'g', turn, savedAt: new Date(Date.UTC(2026, 10, 22, 10, turn)).toISOString(), label: 'Ann', text: save(turn) });
+  let resolveRewind!: () => void;
+  const rewindTo = vi.fn(() => new Promise<void>((resolve) => { resolveRewind = resolve; }));
+  useGame.setState({ rewindTo });
+  const listSpy = vi.spyOn(earlierTurnsMod, 'earlierTurns');
+  const onClose = vi.fn();
+
+  await act(async () => root.render(<EarlierTurnDialog campaign="g" current={5} onClose={onClose} />));
+  await vi.waitFor(() => expect(host.querySelectorAll('.earlier-turn-row')).toHaveLength(4));
+  expect(listSpy).toHaveBeenCalledTimes(1);
+
+  // Choose Turn 2 and begin rewinding.
+  await act(async () => host.querySelectorAll<HTMLInputElement>('.earlier-turn-row input')[2].click());
+  const primary = () => host.querySelector<HTMLButtonElement>('.btn.primary')!;
+  const cancelBtn = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancel')!;
+  await act(async () => primary().click());
+  await vi.waitFor(() => expect(rewindTo).toHaveBeenCalledOnce());
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('opening');
+  expect(primary().disabled).toBe(true);
+  expect(cancelBtn().disabled).toBe(true);
+
+  // Simulate store.afterLoad publishing turn 2 and React flushing effects before openEarlierTurn resolves.
+  await act(async () => root.render(<EarlierTurnDialog campaign="g" current={2} onClose={onClose} />));
+  expect(listSpy).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('opening');
+  expect(primary().disabled).toBe(true);
+  expect(cancelBtn().disabled).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+
+  // Resolving the rewind closes the dialog once.
+  await act(async () => {
+    resolveRewind();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  listSpy.mockRestore();
+});
+
+it('ignores a stale open request that resolves after switching campaigns (#3256)', async () => {
+  for (let turn = 1; turn <= 5; turn++) await writeAutosave({ campaign: 'g', turn, savedAt: new Date(Date.UTC(2026, 10, 22, 10, turn)).toISOString(), label: 'Ann', text: save(turn) });
+  let resolveRewind!: () => void;
+  const rewindTo = vi.fn(() => new Promise<void>((resolve) => { resolveRewind = resolve; }));
+  useGame.setState({ rewindTo });
+  const onClose = vi.fn();
+
+  await act(async () => root.render(<EarlierTurnDialog campaign="g" current={5} onClose={onClose} />));
+  await vi.waitFor(() => expect(host.querySelectorAll('.earlier-turn-row')).toHaveLength(4));
+
+  // Choose Turn 2 on campaign 'g' and start opening.
+  await act(async () => host.querySelectorAll<HTMLInputElement>('.earlier-turn-row input')[2].click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.btn.primary')!.click());
+  await vi.waitFor(() => expect(rewindTo).toHaveBeenCalledOnce());
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('opening');
+
+  // Switch to campaign 'h' (even with current === 2 matching the old targetTurn) while 'g' is still in flight.
+  await writeAutosave({ campaign: 'h', turn: 1, savedAt: new Date(Date.UTC(2026, 10, 22, 11, 1)).toISOString(), label: 'Bo', text: save(1) });
+  await act(async () => root.render(<EarlierTurnDialog campaign="h" current={2} onClose={onClose} />));
+  await vi.waitFor(() => expect([...host.querySelectorAll('.earlier-turn-name')].map((n) => n.textContent)).toEqual(['Turn 1']));
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('ready');
+
+  // Stale request from campaign 'g' resolves: must neither close nor overwrite campaign 'h'.
+  await act(async () => {
+    resolveRewind();
+    await Promise.resolve();
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(host.querySelector('dialog')?.getAttribute('data-phase')).toBe('ready');
+  expect([...host.querySelectorAll('.earlier-turn-name')].map((n) => n.textContent)).toEqual(['Turn 1']);
+  expect(host.querySelector('.earlier-turn-problem')).toBeNull();
 });

@@ -620,11 +620,13 @@ describe('timelapseRecorder', () => {
           this.state = 'inactive';
           this.onerror?.();
         } else if (mode === 'sync-stop') {
+          this.ondataavailable?.({ data: new Blob(['ok'], { type: 'video/webm' }) } as BlobEvent);
           this.state = 'inactive';
           this.onstop?.();
         }
       }
       stop() {
+        this.ondataavailable?.({ data: new Blob(['ok'], { type: 'video/webm' }) } as BlobEvent);
         this.state = 'inactive';
         this.onstop?.();
       }
@@ -648,12 +650,13 @@ describe('timelapseRecorder', () => {
       expect(recBtn.getAttribute('data-rec-phase')).toBe('error');
       expect(useGame.getState().error).toBe('Could not record the timelapse video.');
 
-      // Synchronous onstop during start() must NOT leave ObserverBar stuck in recording.
+      // Synchronous onstop with non-empty data during start() completes cleanly.
       mode = 'sync-stop';
       fireEvent.click(recBtn);
       expect(recBtn.textContent).toContain('Rec');
       expect(recBtn.disabled).toBe(false);
       expect(recBtn.getAttribute('data-rec-phase')).toBe('done');
+      expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
 
       // A subsequent normal click starts and stops cleanly.
       mode = 'normal';
@@ -661,6 +664,85 @@ describe('timelapseRecorder', () => {
       expect(recBtn.textContent).toContain('Stop');
       expect(recBtn.getAttribute('data-rec-phase')).toBe('recording');
       fireEvent.click(recBtn);
+      expect(recBtn.textContent).toContain('Rec');
+      expect(recBtn.getAttribute('data-rec-phase')).toBe('done');
+      expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(2);
+    } finally {
+      canvas.remove();
+      (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream = origCapture;
+      globalThis.MediaRecorder = origMR;
+      URL.createObjectURL = origCreateUrl;
+      URL.revokeObjectURL = origRevokeUrl;
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+  });
+
+  it('treats a zero-byte recording stop as an error without downloading and keeps Rec usable (#3256)', () => {
+    const stopTrack = vi.fn();
+    const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('data-game-map', '');
+    document.body.appendChild(canvas);
+
+    const origCapture = (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream;
+    const origMR = globalThis.MediaRecorder;
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    const origClick = HTMLAnchorElement.prototype.click;
+    (HTMLCanvasElement.prototype as unknown as { captureStream: (fps?: number) => MediaStream }).captureStream = vi.fn(() => fakeStream);
+    URL.createObjectURL = vi.fn(() => 'blob:mock-empty');
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+
+    let emitData = false;
+    class MaybeEmptyRecorder {
+      static isTypeSupported = () => true;
+      mimeType = 'video/webm';
+      state: 'inactive' | 'recording' = 'inactive';
+      ondataavailable: ((e: BlobEvent) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        if (emitData) {
+          this.ondataavailable?.({ data: new Blob(['frame-bytes'], { type: 'video/webm' }) } as BlobEvent);
+        }
+        this.onstop?.();
+      }
+    }
+    globalThis.MediaRecorder = MaybeEmptyRecorder as unknown as typeof MediaRecorder;
+
+    try {
+      useGame.setState({
+        views: [mockView(5)],
+        seat: 0,
+        observer: createObserverState(5, '{}', 'h'),
+        error: null,
+      });
+      const { getByTestId } = render(<ObserverBar />);
+      const recBtn = getByTestId('obs-record') as HTMLButtonElement;
+
+      // Empty recording: no download, surfaces error, returns to unlocked Rec button.
+      emitData = false;
+      fireEvent.click(recBtn);
+      expect(recBtn.getAttribute('data-rec-phase')).toBe('recording');
+      fireEvent.click(recBtn);
+      expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(recBtn.disabled).toBe(false);
+      expect(recBtn.textContent).toContain('Rec');
+      expect(recBtn.getAttribute('data-rec-phase')).toBe('error');
+      expect(useGame.getState().error).toBe('No video was saved. Try again.');
+
+      // Rec still works cleanly afterwards when real bytes arrive.
+      emitData = true;
+      fireEvent.click(recBtn);
+      expect(recBtn.getAttribute('data-rec-phase')).toBe('recording');
+      expect(recBtn.textContent).toContain('Stop');
+      fireEvent.click(recBtn);
+      expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+      expect(recBtn.getAttribute('data-rec-phase')).toBe('done');
       expect(recBtn.textContent).toContain('Rec');
     } finally {
       canvas.remove();
