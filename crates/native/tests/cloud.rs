@@ -1999,3 +1999,73 @@ fn continuing_a_synced_turn_to_give_orders_shows_held_offer_without_breaking_ref
         "Tap × again. The synced game at turn 22 is removed from your account."
     );
 }
+
+/// A newer turn of a *different* synced campaign must not trigger `held_offer` when this phone's newest game has
+/// local orders (opening the other game would leave the local orders unreachable without warning), while a newer turn
+/// of the *same* campaign still surfaces `held_offer`.
+#[test]
+fn a_newer_other_game_is_not_recommended_while_this_game_has_orders() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("two-camp-one"), Phone::new("two-camp-two"));
+    one.sign_in("acc-1");
+    two.sign_in("acc-1");
+
+    // 1. Phone one syncs campaign A at turn 1, then queues a local SkipUnit order and autosaves without ending the turn.
+    let mut a = game();
+    let camp_a = a.campaign().to_string();
+    one.keep(&mut a, 1_000, &mut server);
+    let snap = a.call(r#"{"m":"next_unit"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    a.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    a.autosave(&one.saves(), 2_000).unwrap();
+
+    // 2. Phone two syncs a different campaign B at turn 2 later than A's autosave.
+    let mut b = game();
+    let camp_b = b.campaign().to_string();
+    assert_ne!(camp_a, camp_b);
+    end_turn(&mut b);
+    two.keep(&mut b, 5_000, &mut server);
+
+    // 3. Refresh phone one: neither `offer` nor `held_offer` recommends switching to B.
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(page["held_offer"], Value::Null);
+    assert_eq!(page["strands"], Value::Null);
+    let rows = page["games"].as_array().unwrap();
+    let row_b = rows.iter().find(|r| r["campaign"] == camp_b).unwrap();
+    assert_eq!(row_b["forecast"], Value::Null);
+    assert_eq!(row_b["newest_here"], false);
+    let row_a = rows.iter().find(|r| r["campaign"] == camp_a).unwrap();
+    assert_eq!(row_a["newest_here"], true);
+    assert_eq!(
+        row_a["forecast"],
+        "Turn 1 opens as it was synced. Orders you gave on this phone are lost."
+    );
+
+    // 4. When phone two advances campaign A itself to turn 2, phone one still surfaces `held_offer` for A.
+    two.list(&server);
+    let mut a2 = ClientSession::open_synced(&server.saves[&camp_a].text, &camp_a).unwrap();
+    two.opened(&camp_a, true);
+    end_turn(&mut a2);
+    two.keep(&mut a2, 6_000, &mut server);
+
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["held_offer"],
+        "Turn 2 is synced. Open it in Settings, under Account."
+    );
+    let row_a = page["games"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["campaign"] == camp_a)
+        .unwrap();
+    assert_eq!(
+        row_a["forecast"],
+        "Opening turn 2 loses the orders you gave here in turn 1."
+    );
+}

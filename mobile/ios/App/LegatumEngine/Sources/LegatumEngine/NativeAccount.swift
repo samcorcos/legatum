@@ -85,7 +85,19 @@ final class NativeAccount: ObservableObject {
         case opening(String)
     }
 
-    @Published var state: AccountState?
+    @Published var state: AccountState? {
+        didSet {
+            // Disarm a row if a refresh removes it or changes its turn, name, or removal warning,
+            // so a second tap never removes a different turn than the first tap announced.
+            guard let key = armed, key != Self.deleteKey else { return }
+            let before = oldValue?.games.first { $0.campaign == key }
+            let after = state?.games.first { $0.campaign == key }
+            if after == nil || before?.turn != after?.turn || before?.removal != after?.removal
+                || before?.name != after?.name {
+                armed = nil
+            }
+        }
+    }
     @Published private(set) var step = Step.email
     @Published var email = ""
     @Published var code = ""

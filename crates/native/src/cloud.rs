@@ -1113,6 +1113,18 @@ impl Cloud {
         self.lost_downloads >= 2 && self.newest_here().is_some()
     }
 
+    /// Whether a listed synced copy is newer than this phone's local copy of the same game.
+    fn is_newer_same_game(&self, listed: &CloudSave, local: &SaveMeta) -> bool {
+        let known = self.games().find(|g| g.campaign == listed.campaign);
+        match (listed.revision, known.and_then(|g| g.revision)) {
+            (Some(t), Some(k)) => t > k,
+            _ => {
+                listed.turn > local.turn
+                    || (listed.turn == local.turn && listed.saved_ms > local.when())
+            }
+        }
+    }
+
     /// TS TitleScreen `newestCloud`: the synced game Continue opens when it is newer than what this phone keeps.
     /// Never one that would drop progress or orders only this phone has, or `strands` a game: the Account page says what
     /// that costs. The next one that costs nothing is taken instead.
@@ -1128,16 +1140,7 @@ impl Cloud {
         })?;
         let newer = match saves::latest(&self.saves) {
             None => true,
-            Some(local) if local.campaign == top.campaign => {
-                let known = self.games().find(|g| g.campaign == top.campaign);
-                match (top.revision, known.and_then(|g| g.revision)) {
-                    (Some(t), Some(k)) => t > k,
-                    _ => {
-                        top.turn > local.turn
-                            || (top.turn == local.turn && top.saved_ms > local.when())
-                    }
-                }
-            }
+            Some(local) if local.campaign == top.campaign => self.is_newer_same_game(top, &local),
             // The Account page opens the phone's game again as it was synced, so without its orders.
             Some(local) => top.saved_ms > local.when() && !local.orders && self.strands().is_none(),
         };
@@ -1148,53 +1151,31 @@ impl Cloud {
         })
     }
 
-    /// A newer synced turn held back from Continue because this phone's newest game has orders not ended yet.
+    /// A newer synced turn of this phone's newest game held back from Continue because that game has orders not ended
+    /// yet.
     fn held_offer(&self) -> Option<String> {
         if self.local_takes_over() || self.offer().is_some() {
             return None;
         }
         let local = self.newest_here().filter(|m| m.orders)?;
-        if let Some(same) = self.list.iter().find(|s| {
+        let same = self.list.iter().find(|s| {
             s.campaign == local.campaign
                 && !s.has_other_players()
                 && !self.failed.contains(&(s.campaign.clone(), s.revision))
                 && !self.only_here(&s.campaign)
-        }) {
-            let known = self.games().find(|g| g.campaign == same.campaign);
-            let newer = match (same.revision, known.and_then(|g| g.revision)) {
-                (Some(t), Some(k)) => t > k,
-                _ => {
-                    same.turn > local.turn
-                        || (same.turn == local.turn && same.saved_ms > local.when())
-                }
-            };
-            if newer {
-                return Some(if same.turn == local.turn {
-                    format!(
-                        "A newer turn {} is synced. Open it in Settings, under Account.",
-                        same.turn
-                    )
-                } else {
-                    format!(
-                        "Turn {} is synced. Open it in Settings, under Account.",
-                        same.turn
-                    )
-                });
-            }
-        }
-        let top = self.list.iter().find(|s| {
-            s.campaign != local.campaign
-                && !s.has_other_players()
-                && !self.failed.contains(&(s.campaign.clone(), s.revision))
-                && !self.only_here(&s.campaign)
-                && !self.orders_here(&s.campaign)
         })?;
-        (top.saved_ms > local.when() && self.strands().is_none()).then(|| {
-            format!(
-                "{} · Turn {} is synced. Open it in Settings, under Account.",
-                self.name(top),
-                top.turn
-            )
+        self.is_newer_same_game(same, &local).then(|| {
+            if same.turn == local.turn {
+                format!(
+                    "A newer turn {} is synced. Open it in Settings, under Account.",
+                    same.turn
+                )
+            } else {
+                format!(
+                    "Turn {} is synced. Open it in Settings, under Account.",
+                    same.turn
+                )
+            }
         })
     }
 
@@ -1543,17 +1524,15 @@ mod tests {
         assert_eq!(page.offer, None);
         assert_eq!(page.held_offer, None);
 
-        // Different synced game is newer while this phone's game has orders: name the other game.
+        // A different synced game is newer while this phone's game has orders: do not recommend
+        // switching away from local orders without warning.
         box_.set_list(vec![
             listed("c1", 20, 2, 1_000, "Egypt"),
             listed("c2", 15, 1, 6_000, "Rome"),
         ]);
         let page = box_.cloud.page(9_000, 0, false);
         assert_eq!(page.offer, None);
-        assert_eq!(
-            page.held_offer.as_deref(),
-            Some("Rome · Turn 15 is synced. Open it in Settings, under Account.")
-        );
+        assert_eq!(page.held_offer, None);
 
         // Unsent local progress (not just orders): no held_offer notice.
         box_.set_synced("c1", 2, true);
