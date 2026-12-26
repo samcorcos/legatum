@@ -213,4 +213,46 @@ describe('lobby_call render isolation and per-edit call counts', () => {
     expect(hydrated.difficulty).toBe('Normal');
     expect(hydrated.slots.filter((s) => s.kind === 'ai').every((s) => s.difficulty === 'Normal')).toBe(true);
   });
+
+  it('disables Start and shows the validation message when Seat 1 name is U+0085 (NEL)', () => {
+    act(() => { root.render(createElement(LobbyScreen)); });
+    const nameInput = container.querySelector<HTMLInputElement>('input[aria-label="Seat 1 name"]');
+    expect(nameInput).not.toBeNull();
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(nameInput, '\u0085');
+      nameInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.querySelector('.lobby-problem')?.textContent).toBe('Every human seat needs a name.');
+    const startBtn = container.querySelector<HTMLButtonElement>('button.lobby-go');
+    expect(startBtn?.disabled).toBe(true);
+  });
+
+  it('surfaces buildSetup failures visibly in store and UI without an unhandled rejection', async () => {
+    const startGame = vi.fn(async () => {});
+    useGame.setState({ startGame });
+    const rejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { rejections.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      act(() => { root.render(createElement(LobbyScreen)); });
+      lobbyCallSpy.mockImplementation((request: string) => {
+        const parsed = JSON.parse(request) as { m: string };
+        if (parsed.m === 'setup') throw new Error('Setup rejected by engine');
+        return origLobbyCall!(request);
+      });
+      click(container.querySelector('button.lobby-go'), 'Start game button');
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(startGame).not.toHaveBeenCalled();
+      expect(useGame.getState().screen).toBe('setup');
+      expect(useGame.getState().error).toBe('Could not start the game: Setup rejected by engine');
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not start the game: Setup rejected by engine');
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

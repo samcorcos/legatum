@@ -634,6 +634,12 @@ pub fn game_line(l: &Lobby) -> String {
     }
 }
 
+/// Trim leading/trailing seat-name whitespace using the exact union of Rust `char::is_whitespace`
+/// (which includes `U+0085`) and ECMAScript `String.prototype.trim` (which includes `U+FEFF`).
+fn trim_seat_name(name: &str) -> &str {
+    name.trim_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}')
+}
+
 /// Problems that block starting the game.
 pub fn problems(l: &Lobby) -> Vec<String> {
     let mut p = Vec::new();
@@ -651,7 +657,7 @@ pub fn problems(l: &Lobby) -> Vec<String> {
     }
     if actives
         .iter()
-        .any(|s| s.kind.human() && s.name.trim().is_empty())
+        .any(|s| s.kind.human() && trim_seat_name(&s.name).is_empty())
     {
         p.push("Every human seat needs a name.".into());
     }
@@ -715,7 +721,7 @@ pub fn build_setup_with(
                 .iter()
                 .find(|t| t.slots.contains(&slot))
                 .map_or(0, |t| t.team);
-            let name = s.name.trim();
+            let name = trim_seat_name(&s.name);
             let is_ai = s.kind == SlotKind::Ai;
             PlayerSetup {
                 name: if name.is_empty() {
@@ -1382,5 +1388,42 @@ mod tests {
         )
         .unwrap();
         assert_eq!(setup_json["players"][1]["search"], true);
+    }
+
+    #[test]
+    fn seat_name_trimming_handles_nel_and_bom() {
+        let base = new_lobby(LobbyMode::Solo, "42".into(), AiDifficulty::Hard);
+        for blank in ["\u{0085}", "\u{FEFF}", " \u{0085}\u{FEFF}\t "] {
+            let l = set_slot(
+                &base,
+                0,
+                &SlotPatch {
+                    name: Some(blank.into()),
+                    ..Default::default()
+                },
+            );
+            assert_eq!(problems(&l), vec!["Every human seat needs a name."]);
+            assert_eq!(
+                build_setup(&l).unwrap_err(),
+                "Every human seat needs a name."
+            );
+        }
+
+        for (raw, expected) in [
+            ("\u{FEFF}Alice\u{FEFF}", "Alice"),
+            ("\u{0085}Bob\u{0085}", "Bob"),
+            (" \u{FEFF}\u{0085}Cara\u{0085}\u{FEFF} ", "Cara"),
+        ] {
+            let l = set_slot(
+                &base,
+                0,
+                &SlotPatch {
+                    name: Some(raw.into()),
+                    ..Default::default()
+                },
+            );
+            assert!(problems(&l).is_empty());
+            assert_eq!(build_setup(&l).unwrap().players[0].name, expected);
+        }
     }
 }

@@ -26,6 +26,7 @@ import {
   setMapSize,
   setSlot,
   teams,
+  trimSeatName,
 } from './lobby';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -597,6 +598,37 @@ describe('lobby', () => {
       const paid = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
       expect(problems(paid, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose a starter faction or Random.']);
       expect(problems(paid, OWN_EVERYTHING)).toEqual([]);
+    });
+
+    it('aligns seat-name whitespace trimming between JS problems() and Rust buildSetup() for U+0085 and U+FEFF without bridge calls in problems()', () => {
+      profile();
+      const base = newLobby('solo', '42');
+      const g = globalThis as { __legatumLobbyCall?: (request: string) => string };
+      const orig = g.__legatumLobbyCall!;
+
+      for (const blank of ['\u0085', '\uFEFF', ' \u0085\uFEFF\t ']) {
+        const l = setSlot(base, 0, { name: blank });
+        const spy = vi.fn(orig);
+        g.__legatumLobbyCall = spy;
+        try {
+          expect(problems(l)).toEqual(['Every human seat needs a name.']);
+          expect(spy).toHaveBeenCalledTimes(0);
+        } finally {
+          g.__legatumLobbyCall = orig;
+        }
+        expect(() => buildSetup(l)).toThrow('Every human seat needs a name.');
+      }
+
+      for (const [raw, expected] of [
+        ['\uFEFFAlice\uFEFF', 'Alice'],
+        ['\u0085Bob\u0085', 'Bob'],
+        [' \uFEFF\u0085Cara\u0085\uFEFF ', 'Cara'],
+      ] as const) {
+        const l = setSlot(base, 0, { name: raw });
+        expect(trimSeatName(raw)).toBe(expected);
+        expect(problems(l)).toEqual([]);
+        expect(buildSetup(l).players[0].name).toBe(expected);
+      }
     });
   });
 });

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from './store';
 import { listAutosaves } from './platform/autosaveStore';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
-import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, type Lobby, type LobbyMode } from './lobby';
+import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, trimSeatName, type Lobby, type LobbyMode } from './lobby';
 import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
 import { randomSeed } from './screens/lobby/randomSeed';
 
@@ -252,7 +252,7 @@ export function useLobbyFlow() {
       reclaimedRoom.current === rawStaging.room_id
     ) return;
     reclaimedRoom.current = rawStaging.room_id;
-    const hostName = rawStaging.config.seats[0]?.name.trim()
+    const hostName = trimSeatName(rawStaging.config.seats[0]?.name ?? '')
       ? rawStaging.config.seats[0].name
       : rawStaging.occupants[0]?.name || savedPlayerName() || 'Player 1';
     useGame.getState().takeStagingSeat(0, hostName);
@@ -303,7 +303,18 @@ export function useLobbyFlow() {
   else if (phase.kind === 'syncing') blockers.push('Saving the latest settings…');
   else if (phase.kind === 'ready' && staging && !everyoneReady(staging)) blockers.push('Waiting for every online seat to be taken and Ready.');
 
-  const begin = (l: Lobby) => startGame(buildSetup(l), { liveFeedback: l.liveFeedback === true });
+  const buildOrReport = (l: Lobby) => {
+    try {
+      return buildSetup(l);
+    } catch (e) {
+      set({ busy: null, error: `Could not start the game: ${e instanceof Error ? e.message : String(e)}` });
+      return null;
+    }
+  };
+  const begin = (l: Lobby) => {
+    const setup = buildOrReport(l);
+    if (setup) void startGame(setup, { liveFeedback: l.liveFeedback === true });
+  };
   const start = () => {
     if (draft.kind !== 'editing' || blockers.length || busy) return;
     const current = draft.lobby;
@@ -316,9 +327,17 @@ export function useLobbyFlow() {
       });
       return;
     }
-    if (mode === 'host') { hostNewGame(buildSetup(current)); return; }
+    if (mode === 'host') {
+      const setup = buildOrReport(current);
+      if (setup) void hostNewGame(setup);
+      return;
+    }
     // Observer games do not overwrite the player's human autosave, so start immediately.
-    if (current.observer) { startGame(buildSetup(current), { liveFeedback: false }); return; }
+    if (current.observer) {
+      const setup = buildOrReport(current);
+      if (setup) void startGame(setup, { liveFeedback: false });
+      return;
+    }
     // A saved game is only replaced after asking; the new game's first save is what replaces it.
     if (checking.current) return;
     checking.current = true;
@@ -326,6 +345,9 @@ export function useLobbyFlow() {
       checking.current = false;
       if (newest) setReplacing({ label: newest.faction || newest.label, turn: newest.turn });
       else begin(current);
+    }, (e) => {
+      checking.current = false;
+      set({ busy: null, error: `Could not start the game: ${e instanceof Error ? e.message : String(e)}` });
     });
   };
   /** The player agreed to replace the saved game. */
@@ -367,7 +389,7 @@ function useStagingHost(room: boolean, lobby: Lobby | null, writeSettings: boole
       const live = useGame.getState().staging;
       const host = isValidStagingSnapshot(live) ? live.occupants[0] : undefined;
       const me = config.seats[0];
-      if (host && me && (host.name !== (me.name.trim() || 'Player') || host.faction !== me.faction)) {
+      if (host && me && (host.name !== (trimSeatName(me.name) || 'Player') || host.faction !== me.faction)) {
         useGame.getState().updateStagingSeat({ name: me.name, faction: me.faction });
       }
       setAcknowledged(config);

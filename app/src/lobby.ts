@@ -343,6 +343,16 @@ export function teams(l: Lobby): TeamSummary[] {
   return out;
 }
 
+const SEAT_NAME_EDGE_WHITESPACE = /^[\s\u0085\uFEFF]+|[\s\u0085\uFEFF]+$/g;
+
+/**
+ * Trim leading/trailing seat-name whitespace using the exact union of ECMAScript `\s` (which
+ * includes `U+FEFF`) and Rust `char::is_whitespace()` (which includes `U+0085`).
+ */
+export function trimSeatName(name: string): string {
+  return name.replace(SEAT_NAME_EDGE_WHITESPACE, '');
+}
+
 /** Problems that block starting the game, locally or on the online host. */
 export function problems(l: Lobby, own: Owned = owned()): string[] {
   const p: string[] = [];
@@ -356,7 +366,7 @@ export function problems(l: Lobby, own: Owned = owned()): string[] {
     }
   }
   if (teams(l).length < 2) p.push('Everyone is on one team: put at least one empire on another team.');
-  if (active.some((s) => humanKind(s.kind) && !s.name.trim())) p.push('Every human seat needs a name.');
+  if (active.some((s) => humanKind(s.kind) && !trimSeatName(s.name))) p.push('Every human seat needs a name.');
   if (!/^\d{1,20}$/.test(l.seed) || BigInt(l.seed) >= 2n ** 64n) p.push('The map seed must be a whole number.');
   return p;
 }
