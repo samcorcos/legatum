@@ -25,8 +25,8 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
   const choice = foreignCityChoice(view, city, attackerId, orders);
   if (!choice) return null;
   const { team, relation, state, atWar, war, declared, unit, ranged, bow, canShoot, tiles, reach, inRange, canAttack } = choice;
-  // A city on fogged land can belong to an empire you have not met: it goes unnamed (`unmetTeam`).
-  const unmet = unmetTeam(view, team);
+  // A city on fogged land can belong to an empire you have not met: it goes unnamed (`unmetTeam`), until you declare War on it (#2805).
+  const unmet = unmetTeam(view, team) && !declared;
   const name = unmet ? UNKNOWN_EMPIRE : empireTitle(view, team);
   const them = withThe(name);
   const starts = 'action' in war && war.action.effective_turn === view.turn ? 'this turn' : 'next turn';

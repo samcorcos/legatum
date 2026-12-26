@@ -369,6 +369,19 @@ it("targets desktop Diplomacy and the shell's race pill", () => {
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('m-race');
   expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('m-race');
   phone.unmount();
+
+  // At 1000x600 Rivals is collapsed behind the small toggle: the instruction names opening Rivals first (#2805).
+  const collapsed = render(<div className="game"><section className="panel vp"><button data-testid="leader-ribbon-toggle">▼</button></section></div>);
+  const toggle = targetElement({ kind: 'control', name: 'diplomacy' });
+  expect(toggle?.dataset.testid).toBe('leader-ribbon-toggle');
+  const step = { instruction: 'Make Peace with Switzerland in Diplomacy to free your garrison.', target: { kind: 'control' as const, name: 'diplomacy' as const } };
+  expect(stepInstruction(step, toggle)).toBe('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
+  collapsed.unmount();
+
+  const open = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
+  const dipBtn = targetElement({ kind: 'control', name: 'diplomacy' });
+  expect(stepInstruction(step, dipBtn)).toBe('Make Peace with Switzerland in Diplomacy to free your garrison.');
+  open.unmount();
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {

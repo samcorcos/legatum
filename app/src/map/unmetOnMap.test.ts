@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { unmetSeats } from '../empires';
+import { unmetSeats, withDeclaredWars } from '../empires';
 import { fromOffset } from '../hex';
 import { playerColor, playerInk, setSeatFactions } from '../theme';
 import type { PlayerView, UnitView } from '../types';
@@ -113,5 +113,26 @@ describe('an empire not met yet on the map', () => {
     expect(stale).toEqual([]);
     marks.update(view([1]));
     expect(stale).toHaveLength(1);
+  });
+
+  it('reveals colours, emblem, unit figure and borders once War is queued, and reverts on undo (#2805)', () => {
+    const base = view([]);
+    const declared = withDeclaredWars(base, [{ type: 'DeclareWar', against: 1 }]);
+    show(base);
+    expect(mapPlayerColor(1)).toBe(GREY);
+    expect(factionsOnMap(base).get(1)).toBeUndefined();
+    expect(ownerGlyph(factionsOnMap(base).get(1))).toBe('mark-invalid');
+
+    show(declared);
+    expect(mapPlayerColor(1)).not.toBe(GREY);
+    expect([...unmetSeats(declared)]).toEqual([]);
+    expect(factionsOnMap(declared).get(1)).toBe('Switzerland');
+    expect(ownerGlyph(factionsOnMap(declared).get(1))).toBe('glyph-switzerland');
+    expect(unitPiece(declared, { id: 1, owner: 1, kind: 'Pikeman', pos: fromOffset(1, 1), military: true } as UnitView).faction).toBe('Switzerland');
+
+    const undone = withDeclaredWars(base, []);
+    show(undone);
+    expect(mapPlayerColor(1)).toBe(GREY);
+    expect([...unmetSeats(undone)]).toEqual([1]);
   });
 });

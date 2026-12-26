@@ -327,9 +327,14 @@ function reachableInstruction(
       return step.instruction.replace(/^(Click|Tap) (.+?) in the leader ribbon/, '$1 $2 in Rivals');
     }
   }
-  if (step.target?.kind === 'control' && step.target.name === 'diplomacy' && kind === 'rivals-diplomacy') {
-    return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
-      `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
+  if (step.target?.kind === 'control' && step.target.name === 'diplomacy') {
+    if (kind === 'rivals-toggle') {
+      return step.instruction.replace(/^Make Peace /, 'Open Rivals, then make Peace ');
+    }
+    if (kind === 'rivals-diplomacy') {
+      return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
+        `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
+    }
   }
   return step.instruction;
 }

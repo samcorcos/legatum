@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { declaredWarTeams, unmetTeam } from '../empires';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { playerColor } from '../theme';
@@ -104,14 +105,18 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
       || next.players.length !== view.players.length || next.players.some((p, i) => p.faction !== view.players[i].faction)) return;
     nextBase.current = { tiles: next.tiles, me: next.me, layout, dpr, base: minimapBase(next, layout, dpr) };
   }), []);
+  const orders = useGame((st) => st.orders[st.seat]);
+  const orderErrors = useGame((st) => st.errors[st.seat]);
+  // A War queued on an unmet empire recolours its territory at once (#2805).
+  const declaredUnmetKey = declaredWarTeams(orders, orderErrors).filter((t) => unmetTeam(view, t)).join(',');
   const base = useMemo(() => {
     const early = nextBase.current;
     nextBase.current = null;
-    const { canvas, drawn } = early && early.tiles === view.tiles && early.me === view.me && early.layout === layout && early.dpr === dpr
+    const { canvas, drawn } = !declaredUnmetKey && early && early.tiles === view.tiles && early.me === view.me && early.layout === layout && early.dpr === dpr
       ? early.base : minimapBase(view, layout, dpr);
     if (drawn) baseRetries.current = 0;
     return canvas;
-  }, [view.tiles, view.me, layout, dpr, baseEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view.tiles, view.me, layout, dpr, baseEpoch, declaredUnmetKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Free previous offscreen minimap canvas immediately (Safari holds canvas memory until GC otherwise).
   useEffect(() => () => { base.width = 0; base.height = 0; }, [base]);

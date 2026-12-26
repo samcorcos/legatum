@@ -6,14 +6,18 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { awayLine, awayPlayers } from './awayPlayers';
 import { capitalLine, unseated, type CapitalMark } from './capitalMark';
+import { declareWarAndAttack } from './commands';
+import { withDeclaredWars } from './empires';
 import { captureBounty } from './foreignCity';
 import { blockerText } from './map/settleAdvice';
+import { RacePage } from './mobile/pages/race/RacePage';
 import { seatLine } from './mobile/sheets/TurnExtras';
 import { CityLookTray } from './mobile/trays/CityLookTray';
 import { seatRows } from './onlineSeats';
 import { foundCityBlocker, registerLiveView } from './settlement';
 import { useGame, type NetState, type State } from './store';
-import type { CityView, PlayerView } from './types';
+import type { CityView, Order, PlayerView } from './types';
+import { CityPanel } from './ui/CityPanel';
 import { ForeignCityActions } from './ui/ForeignCityActions';
 import { TileCard } from './ui/TileCard';
 
@@ -143,4 +147,47 @@ it('the online seat lists show the player but not the people they lead', () => {
   const away = (met: number[]) => awayLine(awayPlayers({ client: { kind: 'remote' }, net, views: [view(met)], seat: 0 } as unknown as State), 'until');
   expect(away([])).toBe("Alice is not connected, so a Hard AI plays Alice's empire until Alice rejoins.");
   expect(away([1])).toBe('Alice is not connected, so a Hard AI plays Switzerland until Alice rejoins.');
+});
+
+it('once War on a stranger is queued, cards, race page and notice all name them (#2805)', async () => {
+  const warAction = { order: { type: 'DeclareWar', against: 1 }, effective_turn: 9, cost: 0, blocked_reason: null };
+  const base = view([], {
+    cities: [city],
+    economy: { gold: 0 } as unknown as PlayerView['economy'],
+    players: [
+      { id: 0, team: 0, faction: 'India', name: 'You', alive: true, vp_sources: [], era: 1 },
+      { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true, vp_sources: [], era: 1 },
+    ] as unknown as PlayerView['players'],
+    standings: [
+      { team: 0, members: [0], vp: 0, target: 10, rank: 1 },
+      { team: 1, members: [1], vp: 0, target: 10, rank: 1 },
+    ] as unknown as PlayerView['standings'],
+    diplomacy: { met: [], relations: [{ a: 0, b: 1, state: 'Peace', effective_turn: 1, guarantee_until: 0 }], actions: [warAction], proposals: [] } as unknown as PlayerView['diplomacy'],
+  });
+  const declare: Order[] = [{ type: 'DeclareWar', against: 1 }];
+
+  // Refused declaration does not reveal the empire.
+  expect(withDeclaredWars(base, declare, [{ index: 0 }])).toBe(base);
+
+  // Queued declaration names them across city panel, foreign actions, phone city tray, tile card, and phone race page.
+  useGame.setState({ seat: 0, views: [base], orders: [declare], errors: [[]] });
+  for (const el of [
+    <CityPanel city={city} view={base} />,
+    <ForeignCityActions city={city} view={base} />,
+    <CityLookTray city={city} view={base} />,
+    <TileCard view={base} hex={hex} />,
+    <RacePage view={base} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />,
+  ]) {
+    const text = await shown(el);
+    expect(text).toContain('Switzerland');
+    expect(text).not.toMatch(/unknown empire/i);
+  }
+  const actionsText = await shown(<ForeignCityActions city={city} view={base} />);
+  expect(actionsText).toContain('War declared on Switzerland this turn; it starts this turn.');
+  expect(actionsText).toContain('Diplomacy with Switzerland');
+
+  // Confirming Declare War on a stranger names them in the confirmation notice too.
+  useGame.setState({ seat: 0, views: [base], orders: [[]], errors: [[]], notice: null });
+  declareWarAndAttack(null, city.pos, 1);
+  expect(useGame.getState().notice?.text).toBe('War declared on Switzerland; it starts this turn');
 });

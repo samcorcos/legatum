@@ -15,7 +15,7 @@ import { joinRoute, previewPath, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { headNameIfMet, nameIfMet } from './empires';
+import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { upgradeCheck } from './ui/UnitImprovements';
@@ -87,7 +87,8 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : air ? { type: 'AirStrike', plane: unit, target }
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
-  const name = withThe(nameIfMet(view, team));
+  // Once War is queued, every screen names the empire (#2805).
+  const name = withThe(empireTitle(view, team));
   // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration. A team the player already
   // has an order toward (an offer with their own terms) keeps it: the bundle never replaces it.
   const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
