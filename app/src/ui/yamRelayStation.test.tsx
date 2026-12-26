@@ -57,8 +57,6 @@ describe('the Station in the race panel', () => {
     const goal = () => buildVpModel(view).goals.find((g) => g.only === glass().id)!;
     view.tiles[i] = { ...view.tiles[i], visible: true, landmark: { building: 'YamRelayStation', city: 999, of: glass().id } };
     expect(goal()).toMatchObject({ holdNote: 'The Yam Relay Station stands on unclaimed land', heldAt: hexAt(i, view.width), owners: [] });
-    view.tiles[i].visible = false;
-    expect(goal().holdNote).toBe('The Yam Relay Station stands on unclaimed land · last seen');
     view.tiles[i].explored = false;
     expect(goal().holdNote).toBe('Nobody holds the Yam Relay Station');
     expect(goal().heldAt).toBeUndefined();

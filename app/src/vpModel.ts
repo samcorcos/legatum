@@ -406,7 +406,7 @@ export function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { p
     const hall = view.courier_halls?.find((h) => h.of === of);
     const city = hall && view.cities.find((c) => c.id === hall.city);
     if (city) return { pos: city.pos, seen: city.visible, city: city.name };
-    // Its city is gone but its tile still stands, and nobody owns it.
+    // No city holds it, but its tile still stands and nobody owns it.
     const i = hall ? -1 : view.tiles.findIndex((t) => t.explored && t.owner == null && t.landmark?.building === 'YamRelayStation' && t.landmark.of === of);
     return i < 0 ? undefined : { pos: hexAt(i, view.width), seen: view.tiles[i].visible };
   }
@@ -430,7 +430,7 @@ function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], a
   const list = listEmpires(holders.map(name)), names = upperFirst(list);
   const verb = holders.length > 1 || holders.includes(view.me) ? 'hold' : verbFor(list, 'hold');
   if (faction === 'Mongols') {
-    if (!holders.length) return at ? `The Yam Relay Station stands on unclaimed land${at.seen ? '' : ' · last seen'}` : 'Nobody holds the Yam Relay Station';
+    if (!holders.length) return at ? 'The Yam Relay Station stands on unclaimed land' : 'Nobody holds the Yam Relay Station';
     return `${names} ${verb} the Yam Relay Station${at?.city ? ` in ${at.city}` : ''}${at ? (at.seen ? ' · in view' : ' · last seen') : ''}`;
   }
   if (faction === 'India') {

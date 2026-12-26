@@ -840,7 +840,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
             let holds = hall_holder(state, p) == Some(p);
             let site = crate::landmarks::site(state, p, BuildingKind::YamRelayStation);
             let label = match hall_city(state, p).map(|c| (c.owner, c.name.as_str())) {
-                // Its city is gone but its tile still stands, and nobody owns it.
+                // No city holds it, but its tile still stands and nobody owns it.
                 _ if matches!(site, Some((_, None))) => {
                     "The Yam Relay Station stands on unclaimed land: reclaim its tile".to_string()
                 }
