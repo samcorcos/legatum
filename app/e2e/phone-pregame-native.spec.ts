@@ -439,6 +439,16 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await expect(roomPage.getByTestId('room-ready')).toHaveClass(/quiet/);
     expect(await filled(page)).toBe(0);
 
+    // A player who dropped out keeps the seat, and the row says so whole, in the seat list's words.
+    await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum, room = g.getState().staging!;
+      const away = { name: 'Bartholomew of the Hills', faction: 'India', ready: false, connected: false, is_host: false };
+      g.setState({ staging: { ...room, occupants: room.occupants.map((o, i) => (i === 2 ? away : o)) as never } });
+    });
+    await expect(roomPage.getByTestId('room-seat').nth(2)).toContainText('Bartholomew of the Hills · not connected');
+    await fits(page);
+    await snap(page, 'room-away');
+
     // The host's room before it opens online: every seat a row, the settings a row that opens a sheet.
     // The guest's room client goes first, or its retries would clear the room staged below.
     await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum; g.getState().exitStaging(); g.setState({ screen: 'setup', setupMode: 'host', staging: null, stagingSeat: null }); });
