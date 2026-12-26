@@ -1196,11 +1196,7 @@ impl Planner<'_> {
         let v = self.view();
         if self.decisions.peace_redeclare == 0
             || !v.teams_at_war(v.team, team)
-            || (if self.decisions.peace_pair_scope > 0 {
-                self.endangered_by(team)
-            } else {
-                self.endangered()
-            })
+            || self.endangered_by(team)
             || !(self.campaigns.held_capture.is_some()
                 || self.decisions.peace_redeclare >= 2
                     && self
@@ -2944,9 +2940,9 @@ impl Planner<'_> {
         pairs
     }
 
-    /// Gene `stalk_contact` (with `settler_stalk` on): a Snipe declares only on contact.
+    /// With `settler_stalk` on, a Snipe declares only on contact.
     pub(crate) fn stalk_contact(&self) -> bool {
-        self.decisions.settler_stalk > 0 && self.decisions.stalk_contact > 0
+        self.decisions.settler_stalk > 0
     }
 
     /// Gene `settler_stalk`: close on an exposed rival Settler at Peace that is beyond this

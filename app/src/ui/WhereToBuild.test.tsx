@@ -87,6 +87,11 @@ it('while the Royal Tomb stops every city, a row waits for it and only offers Qu
   const after = rows(list).find((row) => row.dataset.city === String(cityIds[1]))!;
   expect(after.textContent).toContain('queued #1');
   expect(after.querySelector('.wtb-act')).toBeNull();
+  // The build a city was already making is not "queued": its row says what it keeps.
+  const making = view.cities.find((c) => c.id === cityIds[1])!.detail!;
+  making.producing = item;
+  const row = rows(render(view, item)).find((r) => r.dataset.city === String(cityIds[1]))!;
+  expect([...row.querySelectorAll('.wtb-what > *')].map((x) => x.textContent)).toEqual(['Waits for the tomb', '40/400 kept']);
 });
 
 it('shows a blocked city with a readable reason', async () => {

@@ -431,4 +431,82 @@ describe('replayExporter', () => {
     expect(onCompleteDelayedHold).toHaveBeenCalledOnce();
     expect(onErrorDelayedHold).not.toHaveBeenCalled();
   });
+
+  it('allows cancelling while recorder finalization is pending asynchronously, suppressing completion and download (#3256)', () => {
+    stubCanvas2D();
+    const stopTrack = vi.fn();
+    const captureStream = vi.fn(() => ({ getTracks: () => [{ stop: stopTrack }] }) as unknown as MediaStream);
+    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+      configurable: true,
+      writable: true,
+      value: captureStream,
+    });
+
+    const finishAsyncStop: { fn: (() => void) | null } = { fn: null };
+    class AsyncFinalizeMediaRecorder {
+      static isTypeSupported = vi.fn(() => true);
+      state: 'inactive' | 'recording' = 'inactive';
+      mimeType = 'video/webm';
+      ondataavailable: ((ev: BlobEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() { this.state = 'recording'; }
+      stop() {
+        if (this.state === 'inactive') return;
+        this.state = 'inactive';
+        finishAsyncStop.fn = () => {
+          this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3])], { type: 'video/webm' }) } as BlobEvent);
+          this.onstop?.();
+        };
+      }
+    }
+    vi.stubGlobal('MediaRecorder', AsyncFinalizeMediaRecorder);
+
+    const view = makeReplayView(sampleHistory);
+    const pg = postGame(view)!;
+
+    let clock = 0;
+    const frames: Array<() => void> = [];
+    const onFinalizing = vi.fn();
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+    const onError = vi.fn();
+
+    const handle = exportReplayVideo(
+      view,
+      pg,
+      { onFinalizing, onComplete, onCancel, onError },
+      {
+        width: 640,
+        height: 360,
+        minTurnMs: 200,
+        maxTurnMs: 200,
+        targetBodyMs: 800,
+        finalHoldMs: 400,
+        suppressDownload: true,
+        now: () => clock,
+        scheduleFrame: (cb) => frames.push(cb),
+        cancelFrame: () => {},
+      },
+    );
+
+    // Advance through all turns + hold so exporter transitions into async finalizing.
+    for (const t of [200, 400, 600, 800, 1200]) {
+      clock = t;
+      frames.shift()?.();
+    }
+    expect(onFinalizing).toHaveBeenCalledOnce();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    // Cancel while MediaRecorder is still finalizing.
+    handle.cancel();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(stopTrack).toHaveBeenCalled();
+
+    // When MediaRecorder's async onstop eventually fires, onComplete must NOT fire and onCancel must not fire twice.
+    finishAsyncStop.fn?.();
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
 });

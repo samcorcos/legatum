@@ -19,7 +19,7 @@ const madeText = (s: BuildSite, cost: number) => `${s.stored}\u00a0of\u00a0${cos
 function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
   if (s.short) return `${s.reason} · queued #${s.position}`;
-  if (s.waits) return `Waits for the tomb${s.position ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${madeText(s, cost)}` : ''}`;
+  if (s.waits) return `Waits for the tomb${s.state === 'queued' || s.pending ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${madeText(s, cost)}` : ''}`;
   const turns = s.turns === null ? 'No output' : turnsWord(s.turns);
   const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts at turn end' : 'building it now')
     : s.state === 'queued' ? `queued #${s.position}` : s.stored > 0 ? madeText(s, cost) : s.replaces ? `pauses ${s.replaces}` : s.idle ? 'city is idle' : '';

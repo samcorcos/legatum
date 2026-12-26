@@ -67,3 +67,23 @@ it.each([
   useGuide.getState().close();
   unmount();
 });
+
+it('keeps Settings dialog open when focus blurs outside .menu while using a single openDialog union (#3256)', () => {
+  owner = null;
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  });
+  const { container, unmount } = render(<><button type="button" data-testid="outside">Outside</button><GameMenu /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  expect(container.querySelector('#game-menu')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  // Menu popover closed atomically and Settings dialog opened.
+  expect(container.querySelector('#game-menu')).toBeNull();
+  expect(container.querySelector('dialog')).not.toBeNull();
+  // Moving focus to an element outside .menu must NOT close the Settings dialog.
+  const menu = container.querySelector('.menu')!;
+  fireEvent.blur(menu, { relatedTarget: screen.getByTestId('outside') });
+  expect(container.querySelector('dialog')).not.toBeNull();
+  unmount();
+  showModal.mockRestore();
+});

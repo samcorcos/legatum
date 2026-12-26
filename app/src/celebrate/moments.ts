@@ -814,7 +814,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         push(i, e.owner, { tier: 'major', at: cities.get(e.city)?.pos ?? null, title: BUILDING_NAME[e.building], kicker: 'Wonder race lost', place: cityName(e.city), choose: detail?.wonder_lost ? e.city : undefined,
           effect: `${Empire(e.winner)} completed it first`,
           lore: 'Another empire raised it before you.',
-          details: [wonderLostLine(empire(e.winner), e.building, cityName(e.city), e.production, e.gold, e.active ?? true),
+          details: [wonderLostLine(empire(e.winner), e.building, cityName(e.city), e.production, e.gold, e.active ?? true, faction(e.owner)),
             ...(detail?.wonder_lost ? [`Choose what ${cityName(e.city)} builds next.${blocked ? ` ${blocked}` : ''}`] : [])],
           deltas: [], loss: true, emblem: 'greatwork' });
         break;
