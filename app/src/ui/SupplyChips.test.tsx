@@ -456,3 +456,73 @@ it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked ti
   expect(tipHtml).toContain('outpost needs a garrison');
   expect(tipHtml).not.toContain('You have seen no Iron deposit yet');
 });
+
+it('explains both enemy occupation and missing garrison when a contested deposit belongs to an unguarded outpost', () => {
+  const outpostPos = { q: 5, r: 5 };
+  const minePos = { q: 3, r: 7 };
+  const baseView = {
+    me: 0,
+    team: 0,
+    width: 12,
+    height: 12,
+    players: [{ id: 0, team: 0, faction: 'Switzerland' }],
+    tiles: [],
+    cities: [{ id: 2, owner: 0, name: 'Lausanne', pos: outpostPos, detail: { options: [] } }],
+    units: [],
+    aircraft: [],
+    research: { era: 2, known: ['IronWorking'] },
+  } as unknown as PlayerView;
+  const contested = iron({
+    deposits: [{ hex: minePos, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 }],
+    supplied: { total: 0, parts: [['Iron near Lausanne (enemy on tile)', 0]] },
+    used: { total: 0, parts: [] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+
+  // Deposit row shows both causes.
+  const rows = depositRows(contested, baseView);
+  expect(rows.parts[0][0]).toContain('(occupied by the enemy; outpost needs a garrison)');
+
+  // Without demand: hover summary and spare advice name clearing the enemy and garrisoning Lausanne.
+  const expectedAdvice = 'Clear the enemy from the Iron deposit and garrison Lausanne with one of your military units.';
+  expect(supplySummary(contested, null, baseView)).toBe(
+    'Iron: clear the enemy from the Iron deposit and garrison Lausanne with one of your military units',
+  );
+  expect(spareText(contested, 2, 'Switzerland', null, baseView)).toBe(expectedAdvice);
+  const idleTipHtml = renderToStaticMarkup(<SupplyTip s={contested} view={baseView} era={2} />);
+  expect(idleTipHtml).toContain(expectedAdvice);
+  expect(idleTipHtml).not.toContain('Bring an Iron deposit inside your borders');
+  expect(idleTipHtml).not.toContain('no deposit inside your borders yet');
+
+  // With demand (missing resource): chip summary and expanded tip name both steps + Show on map,
+  // never contradicting with "You have seen no Iron deposit yet. Explore for one."
+  const shortContested: SupplyView = {
+    ...contested,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  };
+  const chip = supplyChip(baseView, shortContested);
+  expect(chip.missing).toBe(true);
+  expect(chip.summary).toContain(expectedAdvice);
+  expect(chip.summary).not.toContain('You have seen no Iron deposit yet');
+  const tipHtml = renderToStaticMarkup(chip.tip);
+  expect(tipHtml).toContain(expectedAdvice);
+  expect(tipHtml).toContain('occupied by the enemy; outpost needs a garrison');
+  expect(tipHtml).toContain('Show on map');
+  expect(tipHtml).not.toContain('You have seen no Iron deposit yet');
+
+  // Prefers an unblocked unguarded outpost when both exist.
+  const mixed: SupplyView = {
+    ...contested,
+    deposits: [
+      { hex: minePos, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: outpostPos, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 },
+    ],
+  };
+  expect(spareText(mixed, 2, 'Switzerland', null, baseView)).toBe(
+    'Garrison Lausanne with one of your military units to use its Iron.',
+  );
+});

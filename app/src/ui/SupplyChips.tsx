@@ -60,24 +60,37 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
 /** "1/6": free supply over total supply. Negative spare is shown as zero; the idle count explains the shortage. */
 export const supplyFraction = (s: SupplyView): string => `${Math.max(0, s.spare)}/${s.supplied.total}`;
 
-/** Advice naming an ungarrisoned occupied outpost whose deposit is dormant until garrisoned. */
+/** Advice naming an ungarrisoned occupied outpost whose deposit is dormant until garrisoned (and cleared if enemy-held). */
 function unguardedOutpostAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>): { text: string; target: Hex } | null {
-  const unguarded = s.deposits?.filter((d) => !d.blocked && d.unguarded_outpost) ?? [];
-  const first = unguarded[0];
+  const unblocked = s.deposits?.filter((d) => !d.blocked && d.unguarded_outpost) ?? [];
+  const contested = unblocked.length ? [] : (s.deposits?.filter((d) => d.blocked && d.unguarded_outpost) ?? []);
+  const deposits = unblocked.length ? unblocked : contested;
+  const first = deposits[0];
   if (!first) return null;
   const name = RESOURCE_INFO[s.resource].name;
   const cityNames = [...new Set(
-    unguarded
+    deposits
       .map((d) => (d.city != null ? view?.cities.find((c) => c.id === d.city)?.name : undefined))
       .filter((n): n is string => !!n),
   )];
-  const target = (first.city != null ? view?.cities.find((c) => c.id === first.city)?.pos : undefined) ?? first.hex;
-  const text = cityNames.length === 1
-    ? `Garrison ${cityNames[0]} with one of your military units to use its ${name}.`
+  if (unblocked.length) {
+    const target = (first.city != null ? view?.cities.find((c) => c.id === first.city)?.pos : undefined) ?? first.hex;
+    const text = cityNames.length === 1
+      ? `Garrison ${cityNames[0]} with one of your military units to use its ${name}.`
+      : cityNames.length > 1
+        ? `Garrison ${cityNames.join(' or ')} with one of your military units to use their ${name}.`
+        : `Garrison your occupied outpost with one of your military units to use its ${name}.`;
+    return { text, target };
+  }
+  const garrisonTarget = cityNames.length === 1
+    ? cityNames[0]
     : cityNames.length > 1
-      ? `Garrison ${cityNames.join(' or ')} with one of your military units to use their ${name}.`
-      : `Garrison your occupied outpost with one of your military units to use its ${name}.`;
-  return { text, target };
+      ? cityNames.join(' or ')
+      : 'your occupied outpost';
+  return {
+    text: `Clear the enemy from the ${name} deposit and garrison ${garrisonTarget} with one of your military units.`,
+    target: first.hex,
+  };
 }
 
 /** The one-line hover text: the sum, and what is idle when short. */
@@ -109,8 +122,8 @@ export function depositRows(s: SupplyView, view?: Pick<PlayerView, 'cities'>, fa
     const cause = [
       d.pillaged && 'pillaged',
       d.blocked && 'occupied by the enemy',
-      !d.blocked && d.unguarded_outpost && 'outpost needs a garrison',
-    ].filter(Boolean).join(' and ');
+      d.unguarded_outpost && 'outpost needs a garrison',
+    ].filter(Boolean).join(d.blocked && d.unguarded_outpost ? '; ' : ' and ');
     const label = `${name}${d.mined ? ` with ${aWorks(s.resource)}` : ''}, ${placeName(view, d.hex) ?? 'in your land'}${cause ? ` (${cause})` : ''}`;
     if (faction === 'Germany' && d.supply % 2 === 0) parts.push([label, d.supply / 2], [GERMANY_DOUBLE_ROW, d.supply / 2]);
     else parts.push([label, d.supply]);
