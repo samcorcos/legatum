@@ -34,14 +34,14 @@ export function payRows(view: PlayerView, card: AgeCard): PayRow[] {
       return [
         { label: 'Gold now', value: thousands(card.current) },
         { label: 'Gold after', value: thousands(card.current - price.amount), tone: 'neg' },
-        { label: 'Your income', value: `${income >= 0 ? '+' : '−'}${Math.abs(income)} a turn` },
-        ...(income > 0 ? [{ label: 'Turns to earn it back', value: `${Math.ceil(price.amount / income)}` }] : []),
+        { label: 'Your income', value: `${income >= 0 ? '+' : '−'}${thousands(Math.abs(income))} a turn` },
+        ...(income > 0 ? [{ label: 'Turns to earn it back', value: thousands(Math.ceil(price.amount / income)) }] : []),
       ];
     }
     case 'Food': {
       const perTurn = tributeFoodPerTurn(view);
       return [
-        { label: 'Your surplus Food', value: `+${perTurn} a turn` },
+        { label: 'Your surplus Food', value: `+${thousands(perTurn)} a turn` },
         ...(perTurn > 0 ? [{ label: 'Cities stop growing', value: `about ${counted(Math.ceil(price.amount / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
       ];
     }
@@ -52,7 +52,7 @@ export function payRows(view: PlayerView, card: AgeCard): PayRow[] {
       return [
         { label: 'Science stored, paid at once', value: thousands(now) },
         { label: 'Still to pay', value: thousands(left), tone: left > 0 ? 'neg' : undefined },
-        { label: 'Your Science', value: `+${perTurn} a turn` },
+        { label: 'Your Science', value: `+${thousands(perTurn)} a turn` },
         ...(left > 0 && perTurn > 0 ? [{ label: 'Research waits', value: `about ${counted(Math.ceil(left / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
       ];
     }

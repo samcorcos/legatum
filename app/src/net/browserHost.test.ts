@@ -384,3 +384,136 @@ it('a build that uploads games takes each history without typed names', async ()
   expect(recordings).toEqual(['public {"history":1}']);
   host.stop();
 });
+
+it('tracks explicit TunnelPhase transitions instead of inferring from backoff', async () => {
+  const states: string[] = [];
+  const host = new BrowserHost(options({ onTunnel: (s) => states.push(s) }));
+  expect(host.tunnelPhase).toBe('idle');
+  await host.start();
+  expect(host.tunnelPhase).toBe('connecting');
+  expect(states).toEqual(['connecting']);
+  tunnels[0].open();
+  expect(host.tunnelPhase).toBe('open');
+  // First drop after being open resets backoff to MIN_BACKOFF_MS, yet the next attempt must still report 'reconnecting'.
+  tunnels[0].drop();
+  expect(host.tunnelPhase).toBe('reconnecting');
+  await fireReconnect();
+  expect(host.tunnelPhase).toBe('connecting');
+  expect(states.at(-1)).toBe('reconnecting');
+  tunnels[1].open();
+  expect(host.tunnelPhase).toBe('open');
+  host.stop();
+  expect(host.tunnelPhase).toBe('closed');
+});
+
+it('does not leak tickTimer or open a tunnel when stop() races start() announce()', async () => {
+  let resolveAnnounce!: (res: { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }) => void;
+  const host = new BrowserHost(options({
+    fetch: () => new Promise((r) => { resolveAnnounce = r; }),
+  }));
+  const started = host.start();
+  expect(host.tunnelPhase).toBe('announcing');
+  host.stop();
+  expect(host.tunnelPhase).toBe('closed');
+  resolveAnnounce({ ok: true, status: 200, json: async () => ({ room: 'room1', host_key: 'k' }), text: async () => '' });
+  await started;
+  expect(tunnels).toHaveLength(0);
+  expect(timers.every((t) => t.dead)).toBe(true);
+  expect(host.tunnelPhase).toBe('closed');
+});
+
+it('LoopbackSocket stops microtask message delivery after close() and emits onclose once', async () => {
+  const host = new BrowserHost(options());
+  await host.start();
+  const sock = host.socket();
+  const received: string[] = [];
+  const closed = vi.fn();
+  sock.onmessage = (ev) => received.push(String(ev.data));
+  sock.onclose = closed;
+  await Promise.resolve();
+
+  // Queue delivery, then close before the microtask drains.
+  sock.send('msg1');
+  sock.close();
+  await Promise.resolve();
+  expect(received).toEqual([]);
+  expect(closed).toHaveBeenCalledTimes(1);
+
+  // Stopping the host afterwards must not fire onclose a second time.
+  host.stop();
+  await Promise.resolve();
+  expect(closed).toHaveBeenCalledTimes(1);
+});
+
+it('LoopbackSocket stops delivering remaining messages if onmessage calls close()', async () => {
+  const host = new BrowserHost(options());
+  await host.start();
+  const sock = host.socket();
+  const received: string[] = [];
+  const closed = vi.fn();
+  sock.onmessage = (ev) => {
+    received.push(String(ev.data));
+    sock.close();
+  };
+  sock.onclose = closed;
+  await Promise.resolve();
+
+  engine.out.set(1, { texts: ['first', 'second'], close: false });
+  host.pump();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(received).toEqual(['first']);
+  expect(closed).toHaveBeenCalledTimes(1);
+  host.stop();
+});
+
+it('does not open a tunnel or leave timers alive when onTunnel("connecting") calls stop()', async () => {
+  let host!: BrowserHost;
+  host = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'connecting') host.stop();
+    },
+  }));
+  await host.start();
+  expect(host.tunnelPhase).toBe('closed');
+  expect(engine.freed).toBe(true);
+  expect(tunnels).toHaveLength(0);
+  expect(timers.every((t) => t.dead)).toBe(true);
+});
+
+it('does not open a replacement tunnel or ping when onTunnel("reconnecting") or onTunnel("open") calls stop()', async () => {
+  // Stop from onTunnel('open'): pingTimer and tickTimer must be stopped and no reconnect scheduled.
+  let host1!: BrowserHost;
+  host1 = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'open') host1.stop();
+    },
+  }));
+  await host1.start();
+  tunnels[0].open();
+  expect(host1.tunnelPhase).toBe('closed');
+  expect(engine.freed).toBe(true);
+  expect(timers.every((t) => t.dead)).toBe(true);
+  expect(tunnels).toHaveLength(1);
+  // Even if the stopped socket's onclose fires later, no reconnect timer is scheduled.
+  tunnels[0].drop();
+  expect(timers.every((t) => t.dead)).toBe(true);
+
+  // Stop from onTunnel('reconnecting'): reconnect timer must be cleared and no new tunnel opened.
+  engine = new FakeEngine();
+  tunnels = [];
+  timers = [];
+  let host2!: BrowserHost;
+  host2 = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'reconnecting') host2.stop();
+    },
+  }));
+  await host2.start();
+  tunnels[0].open();
+  tunnels[0].drop();
+  expect(host2.tunnelPhase).toBe('closed');
+  expect(engine.freed).toBe(true);
+  expect(timers.every((t) => t.dead)).toBe(true);
+  expect(tunnels).toHaveLength(1);
+});

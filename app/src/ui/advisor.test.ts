@@ -10,7 +10,7 @@ import { itemName } from '../data';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/targetTags';
 import type { DiplomaticAction } from '../types';
-import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
 async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
@@ -539,6 +539,9 @@ describe('one decision at a time', () => {
     view.units.push({ ...ownMilitary, id: ownMilitary.id + 1000 });
     view.cities.push({ ...city, id: city.id + 1000 });
     expect(advisorWhy(military, view, city)).toBe('You have 2 military units for 2 cities.');
+    const wonder: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', building: 'GrandCanal', tile: city.pos } };
+    expect(advisorWhy(wonder, view, city)).toBe(`${city.name} can put its Production to work.`);
+    expect(advisorWhy(wonder, { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Egypt' as const } : p)) }, city)).toBe(`${city.name} can put its Food to work.`);
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -557,7 +560,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.
     const besieged = { ...capped, detail: { ...capped.detail!, walls_blocked: true } };
-    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. Production waits.`);
+    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. The build waits.`);
     expect(advisorWhy({ ...upgrade, item: { kind: 'Building', building: 'WallsOfConstantinople' } }, view, besieged)).toMatch(/^No Walls of Constantinople work can finish while /);
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
@@ -813,7 +816,7 @@ describe('one decision at a time', () => {
     expect(lines()).toEqual([
       `Upgrade Alpine Redoubt adds +10% health to ${city.name}'s Alpine Redoubt.`,
       `This build repairs ${city.name}'s damaged Alpine Redoubt right away.`,
-      `No Alpine Redoubt work can finish while ${city.name} is under attack. Production waits.`,
+      `No Alpine Redoubt work can finish while ${city.name} is under attack. The build waits.`,
     ]);
     me.faction = 'Rome';
     expect(lines()[1]).toBe(`This build repairs ${city.name}'s damaged Castrum right away.`);
@@ -1036,7 +1039,7 @@ describe('practice counting', () => {
   it('counts each routine once per turn, persists it, and can be reset', () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
-    useAdvisor.setState({ practice: {}, practised: [], practisedTurn: -1 });
+    useAdvisor.setState({ practice: {}, turnPractised: { kind: 'empty' } });
     const { practise } = useAdvisor.getState();
     practise(['move', 'move'], 3);
     practise(['move', 'skip'], 3);
@@ -1207,5 +1210,84 @@ it('names enemy units using the enemy owner faction rather than the viewer facti
     [],
   );
   expect(athensRangedCard?.steps[2].instruction).toBe('Click the Spartan Hoplite.');
+});
+
+describe('turn-scoped advisor state & new-game resets', () => {
+  it('pairs skipped and practised items with their turn and expires them on other turns', () => {
+    let scope = addTurnItems(EMPTY_TURN_SCOPE, 4, ['a', 'a']);
+    expect(scope).toEqual({ kind: 'active', turn: 4, items: ['a'] });
+    expect(itemsForTurn(scope, 4)).toEqual(['a']);
+    expect(itemsForTurn(scope, 5)).toEqual([]);
+    scope = addTurnItems(scope, 4, ['b']);
+    expect(itemsForTurn(scope, 4)).toEqual(['a', 'b']);
+    // Moving to a new turn replaces prior turn items atomically.
+    scope = addTurnItems(scope, 5, ['c']);
+    expect(scope).toEqual({ kind: 'active', turn: 5, items: ['c'] });
+  });
+
+  it('preserves occupation lock start when resuming the same game and clears per-game history when switching games on the same turn', async () => {
+    const { view, unit, city } = await opening();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+    try {
+      const rival = view.players.find((p) => p.team !== view.team)!;
+      view.diplomacy.relations = [{ ...view.diplomacy.relations[0], a: view.team, b: rival.team, state: 'War' as const, declarers: [view.team] }];
+      unit.pos = city.pos;
+      unit.occupation_lock = rival.id;
+      const lockKey = `${unit.id}:${rival.id}`;
+
+      useAdvisor.setState({ seen: [], tips: {}, locks: {}, discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE, turnPractised: EMPTY_TURN_SCOPE, gameKey: null, lastObservedTurn: null });
+      useAdvisor.getState().observeGame({ ...view, turn: 10 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      expect(readAdvisorPreferences().gameKey).toBe('campaign:c1');
+
+      // Resuming the same campaign on turn 19 (even after reload / fresh in-memory state) preserves turn 10 start.
+      useAdvisor.setState({ ...readAdvisorPreferences(), lastObservedTurn: null });
+      useAdvisor.getState().observeGame({ ...view, turn: 19 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      const { strategyTip } = await import('./advisorTips');
+      expect(strategyTip({ ...view, turn: 19 }, {}, false, null, [], null, useAdvisor.getState().locks)?.id).not.toBe(`tip:garrison:${rival.id}`);
+
+      // Reaching turn 20 triggers "Free your army" at the documented 10-turn mark.
+      useAdvisor.getState().observeGame({ ...view, turn: 20 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      expect(strategyTip({ ...view, turn: 20 }, {}, false, null, [], null, useAdvisor.getState().locks)).toMatchObject({
+        id: `tip:garrison:${rival.id}`,
+        title: 'Free your army',
+      });
+
+      // Record tips, discoveryTurn, skips, and practice in campaign:c1 on turn 20.
+      useAdvisor.getState().noteTip('gold', 20);
+      useAdvisor.getState().markSeen('cities', 20);
+      useAdvisor.getState().skip('city:1', 20);
+      useAdvisor.getState().practise(['move'], 20);
+      expect(useAdvisor.getState().tips).toEqual({ gold: 20, '#gold': 1 });
+      expect(useAdvisor.getState().discoveryTurn).toBe(20);
+      expect(itemsForTurn(useAdvisor.getState().turnSkipped, 20)).toEqual(['city:1']);
+      expect(itemsForTurn(useAdvisor.getState().turnPractised, 20)).toEqual(['move']);
+
+      // Switching to a different game on the SAME turn (turn 20 -> turn 20) clears tips, locks, discoveryTurn, and turn scopes.
+      useAdvisor.getState().observeGame({ ...view, turn: 20 }, 'campaign:c2');
+      expect(useAdvisor.getState().gameKey).toBe('campaign:c2');
+      expect(useAdvisor.getState().tips).toEqual({});
+      expect(readAdvisorPreferences().tips).toEqual({});
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 20 });
+      expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+      expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+
+      // Turn regression within the same game also resets discoveryTurn and turn scopes.
+      useAdvisor.getState().markSeen('mapYields', 20);
+      useAdvisor.getState().skip('city:1', 20);
+      useAdvisor.getState().practise(['skip'], 20);
+      useAdvisor.getState().observeGame({ ...view, turn: 1 }, 'campaign:c2');
+      expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+      expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+    } finally {
+      useAdvisor.setState({ locks: {}, tips: {}, gameKey: null, lastObservedTurn: null });
+      vi.unstubAllGlobals();
+    }
+  });
 });
 

@@ -378,6 +378,9 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const rustDecisions = call<{ kind: string; id?: number }[]>(view, { m: 'pending_decisions', orders: [] });
         const tsDecisions = pendingDecisions(view, []).filter((d) => d.kind === 'unit' || d.kind === 'city' || d.kind === 'research');
         expect(rustDecisions.filter((d) => d.kind === 'unit').map((d) => d.id)).toEqual(tsDecisions.filter((d) => d.kind === 'unit' && !d.released).map((d) => 'id' in d && d.id));
+        // Land and sea units' promotions (an aircraft's is an `air` decision there).
+        expect(rustDecisions.filter((d) => d.kind === 'promotion').map((d) => d.id))
+          .toEqual(pendingDecisions(view, []).flatMap((d) => (d.kind === 'promotion' && view.units.some((u) => u.id === d.id) ? [d.id] : [])));
         expect(rustDecisions.some((d) => d.kind === 'research')).toBe(tsDecisions.some((d) => d.kind === 'research'));
         // An emptied queue asks, unless a goal will fill it.
         const goalTech = view.research.catalog.find((t) => !view.research.known.includes(t.tech))?.tech ?? null;

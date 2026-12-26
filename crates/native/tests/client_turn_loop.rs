@@ -12,7 +12,7 @@ use legatum_native::{call_as, legatum_engine_free};
 use serde_json::{Value, json};
 
 mod press;
-use press::press;
+use press::{choose_promotions, press};
 use std::ffi::{CStr, CString, c_char};
 use std::time::Instant;
 
@@ -245,6 +245,7 @@ fn decide(c: &Client, rec: &mut Record, save_after: Option<usize>) {
                 rec.research += 1;
             }
             "unit" => order_unit(c, &d["id"], rec),
+            "promotion" => choose_promotions(|request| c.call(request)),
             // An offer or a call to arms: the bot declines (client_diplomacy.rs plays the rest).
             "diplomacy" => {
                 let after = c.call(json!({ "m": "answer", "proposal": d["id"], "accept": false }));

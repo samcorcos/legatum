@@ -68,6 +68,8 @@ it('explains a population gate with the growth forecast, or what to do when not 
   const hydro: UnavailableOption = { item: { kind: 'Building', building: 'Mill' }, cost: 100, reason: 'Requires Granary', production_banked: 0 };
   expect(unavailableText(hydro, 'Hymnal', 2, null, 'Mill')).toMatchObject({ line: 'Build Granary here first', growth: null });
   const lab: UnavailableOption = { item: { kind: 'Building', building: 'ResearchLab' }, cost: 360, reason: 'Requires University', production_banked: 0 };
+  // A core reason that is a whole sentence keeps one full stop.
+  expect(unavailableText({ ...lab, reason: 'Needs Walls to upgrade.' }, 'Hymnal', 8, null, 'Research Lab').full).toBe("Research Lab can't be built in Hymnal now: Needs Walls to upgrade.");
   expect(unavailableText(lab, 'Hymnal', 8, null, 'Research Lab').full).toBe("Research Lab can't be built in Hymnal now: build a University here first.");
 });
 it('labels progress by whose it is', () => {

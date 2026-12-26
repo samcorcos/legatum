@@ -566,7 +566,7 @@ export function wallsBarLine(city: Pick<CityView, 'walls' | 'walls_level' | 'wal
   const n = Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES);
   return `${bar} (level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades).`;
 }
-export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Production waits.";
+export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. The build waits.";
 
 /**
  * Your own damaged city's healing, for the city card: how much it regains and how soon it is
@@ -1712,7 +1712,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
-      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true), {
+      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true, ctx.playerFaction?.(e.owner)), {
         players: [e.owner], at: ctx.cityPos(e.city), weight: 2, tone: mine(e.owner) ? 'bad' : 'good',
       });
     case 'TechResearched':

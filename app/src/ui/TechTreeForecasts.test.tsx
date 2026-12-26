@@ -38,3 +38,30 @@ it('counts the older technologies still missing, one or many', () => {
   cleanup();
   expect(show({ ...view, research: { ...view.research, catalog } })).toBe('Complete 1 older technology');
 });
+
+it('resets hovered and hoverAppend state when TechTree closes so reopening shows no stale preview (#3256)', () => {
+  const props = {
+    view,
+    faction: 'Athens' as const,
+    queue: ['BronzeWorking' as const],
+    schedule: [],
+    goal: null,
+    locked: false,
+    onResearchNow: () => {},
+    onReplace: () => {},
+    onQueue: () => {},
+    onRemove: () => {},
+    onGoal: () => {},
+  };
+  const { container, rerender } = render(<TechTree {...props} open={true} />);
+  const addBtn = container.querySelector<HTMLButtonElement>('[data-tech-add="Masonry"]')!;
+  fireEvent.pointerEnter(addBtn, { pointerType: 'mouse' });
+  expect(container.querySelector('[data-testid="tree-status"]')?.textContent).toContain('Click to add Masonry to queue');
+  expect(container.querySelector('[data-testid="tree-preview-badge"]')).not.toBeNull();
+
+  // Close without firing pointerLeave, then reopen: stale hover/append preview must be gone.
+  rerender(<TechTree {...props} open={false} />);
+  rerender(<TechTree {...props} open={true} />);
+  expect(container.querySelector('[data-testid="tree-status"]')?.textContent).not.toContain('Click to add Masonry');
+  expect(container.querySelector('[data-testid="tree-preview-badge"]')).toBeNull();
+});

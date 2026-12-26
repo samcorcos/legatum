@@ -14,7 +14,7 @@ use legatum_core::*;
 /// Past the turn report and how-to-win lessons.
 fn schooled() -> AdvisorMemory {
     AdvisorMemory {
-        seen: vec!["report".into(), "howToWin".into()],
+        seen: vec!["report".into(), "howToWin".into(), "promotion".into()],
         ..Default::default()
     }
 }
@@ -148,13 +148,13 @@ fn walls_work_under_attack_names_the_work_that_waits() {
     for building in [BuildingKind::Walls, BuildingKind::UpgradeWalls] {
         assert_eq!(
             why(&view, building),
-            "No Alpine Redoubt work can finish while City 1 is under attack. Production waits."
+            "No Alpine Redoubt work can finish while City 1 is under attack. The build waits."
         );
     }
     // The wonder is Walls work too, under its own name.
     assert_eq!(
         why(&view, BuildingKind::WallsOfConstantinople),
-        "No Walls of Constantinople work can finish while City 1 is under attack. Production waits."
+        "No Walls of Constantinople work can finish while City 1 is under attack. The build waits."
     );
     // Other work goes on, and so says nothing of the attack.
     assert!(!why(&view, BuildingKind::Granary).contains("under attack"));
@@ -1142,4 +1142,56 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
         !words.contains("gold") && !words.contains("gilt"),
         "{words}"
     );
+}
+
+#[test]
+fn a_wonder_reads_what_its_builder_pays_with() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let mut view = view_of(s, 0);
+    let own = view.cities.iter().find(|v| v.id == c).unwrap().clone();
+    let wonder = ProductionItem::Wonder {
+        building: BuildingKind::MaribDam,
+        tile: hex(3, 4),
+    };
+    assert_eq!(
+        production_why(&view, &own, Some(&wonder)),
+        "City 1 can put its Production to work."
+    );
+    let me = view.me;
+    let mine = view.players.iter_mut().find(|p| p.id == me).unwrap();
+    mine.faction = Faction::Egypt;
+    assert_eq!(
+        production_why(&view, &own, Some(&wonder)),
+        "City 1 can put its Food to work."
+    );
+}
+
+/// The promotion lesson shows while the turn button asks for a promotion, until it is learned; the tray of the unit in
+/// hand is the choice.
+#[test]
+fn a_promotion_is_taught_once_at_the_turn_button() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(3, 3));
+    let spear = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+    s.units.get_mut(&spear).unwrap().xp = 20;
+    s.turn = 3;
+    let view = view_of(s, 0);
+    let mut memory = AdvisorMemory::default();
+    memory.mark_seen("report");
+    memory.mark_seen("howToWin");
+    let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
+    assert_eq!(card.id, "promotion");
+    assert_eq!(card.steps[0].instruction, "Tap Promote Spearman.");
+    assert_eq!(control_of(&card, 0), Some(Control::Turn));
+    assert_eq!(card.current, 0);
+    let in_hand = Screen {
+        selected_unit: Some(spear),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], None, in_hand, &memory);
+    assert!(card.is_none_or(|card| card.id != "promotion"));
+    memory.mark_seen("promotion");
+    let card = ask(&view, &[], None, Screen::default(), &memory);
+    assert!(card.is_none_or(|card| card.id != "promotion"));
 }

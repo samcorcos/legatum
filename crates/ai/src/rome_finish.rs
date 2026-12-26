@@ -40,8 +40,7 @@ impl Planner<'_> {
     /// Whether this seat may chain the opening to another unwalled capital after eliminating
     /// its first victim.
     fn rome_can_chain_opening(&self) -> bool {
-        self.faction == Faction::Rome
-            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0)
+        matches!(self.faction, Faction::Rome | Faction::Sparta)
     }
 
     /// The last turn the opening runs.
@@ -69,7 +68,7 @@ impl Planner<'_> {
             && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
     }
 
-    /// Hard Rome / Hard Sparta (`sparta_rome_opening`): even before taking a city, if every known
+    /// Hard Rome / Hard Sparta: even before taking a city, if every known
     /// city of the opening victim has finished Walls (with none about to fall) and we have no
     /// Siege unit, end the unwinnable opening war instead of stalling until turn 50.
     pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {

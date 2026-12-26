@@ -12,7 +12,7 @@ use legatum_client::alarms::{AlarmKind, city_alarms};
 use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{treaty_name, unmet_team};
 use legatum_client::pickers::{item_name, unit_name};
-use legatum_client::plan::Decision;
+use legatum_client::plan::{Decision, units_needing_orders};
 use legatum_client::rel::relation_with;
 use legatum_client::report::{cap, with_the};
 use legatum_client::supply::place_name;
@@ -444,6 +444,26 @@ impl ClientSession {
                         self.unit_called(u),
                         "needs orders",
                         self.place(u.pos),
+                    )
+                }
+            }
+            Decision::Promotion { id, label } => {
+                let Some(u) = view.units.iter().find(|u| u.id == *id) else {
+                    return words(label);
+                };
+                // One row for a unit that needs orders too, as on the web.
+                let waits = units_needing_orders(view, &self.plan.orders)
+                    .iter()
+                    .any(|w| w.id == *id);
+                let parts = [waits.then(|| "Needs orders".to_string()), self.place(u.pos)];
+                let sub = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                TurnRow {
+                    pos: Some(u.pos),
+                    ..row(
+                        unit_picture(u.kind, faction),
+                        self.unit_called(u),
+                        "can be promoted",
+                        (!sub.is_empty()).then_some(sub),
                     )
                 }
             }
@@ -1028,6 +1048,14 @@ mod tests {
                 .unwrap()
         };
         let mut s = load("p894-rects-t36");
+        // A waiting promotion comes first, and is chosen first (the tour's `choosePromotions`).
+        while let Some(Decision::Promotion { id, .. }) = s.decisions().first() {
+            let id = *id;
+            let unit = s.view.units.iter().find(|u| u.id == id).unwrap();
+            let perk = unit.promotion_choices.unwrap()[0];
+            legatum_client::unit_orders::set_promotion(&mut s.plan.orders, id, perk);
+        }
+        let promoted = s.plan.orders.len();
         // As the app opens a game: with the first waiting unit in hand.
         let mut snap = ask(&mut s, json!({ "m": "next_unit" }));
         for left in (7..10).rev() {
@@ -1050,7 +1078,7 @@ mod tests {
             .turn_list
             .page
             .unwrap();
-        assert_eq!(page.orders.len(), 3);
+        assert_eq!(page.orders.len(), promoted + 3);
     }
 
     #[test]

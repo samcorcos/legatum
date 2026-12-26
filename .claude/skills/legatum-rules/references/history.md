@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 168 (2026-12-25).** A city that takes an unclaimed Yam Relay Station's tile when it is founded, or with its Code of Laws claim, holds the Station (`landmarks::attach_city`, #3231; `factions.md` "The Open Road"). Save shape is unchanged.
+**Rules 169 (2026-12-25).** A city that takes an unclaimed Yam Relay Station's tile when it is founded, or with its Code of Laws claim, holds the Station (`landmarks::attach_city`, #3231; `factions.md` "The Open Road"). Save shape is unchanged.
+
+**Rules 168 (2026-12-25).** Mounted Tier 3 *Pursuit* rose from `+15%` to `+25%` attack against wounded units (`rules/promotion.rs::attack_perk_bonuses,perk_summary`, `combat.md`, #3242), so it is no longer strictly dominated by *Outflank* (`+15%` attack). Save shape is unchanged.
 
 **Rules 167 (2026-12-25).** A Jet Fighter's strike design strength 58 became 52 (84 to 75), so a level-3 one no longer destroys full-health level-1 Mechanised Infantry in one strike; its strength in a duel stays 84 (`air.md` "Jet Fighter strikes", #2292). Save shape is unchanged.
 

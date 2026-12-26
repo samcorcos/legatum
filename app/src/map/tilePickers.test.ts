@@ -127,3 +127,66 @@ describe('the tile that holds a wonder\'s progress', () => {
     expect(overlay([at(1), at(2), at(3, 'GreatLibrary', 90)])!.kept).toBeUndefined();
   });
 });
+
+describe('pickerClick off-candidate dismissal', () => {
+  it('clears an open air picker when clicking off-candidate tiles, matching place dismissal', () => {
+    const view = {
+      me: 0,
+      team: 0,
+      finished: false,
+      width: 10,
+      height: 10,
+      tiles: [],
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'India', name: 'A' },
+        { id: 1, team: 1, alive: true, faction: 'Rome', name: 'B' },
+      ],
+      units: [{ id: 50, owner: 1, kind: 'Warrior', pos: { q: 3, r: 2 }, hp: 100 }],
+      aircraft: [{ id: 9, owner: 0, kind: 'Bomber', city: 1, hp: 100 }],
+      cities: [{ id: 1, owner: 0, pos: { q: 2, r: 2 }, detail: { producing: null, production_queue: [], buyable_tiles: [], options: [] } }],
+      diplomacy: { relations: [{ a: 0, b: 1, state: 'War' }], proposals: [] },
+    } as unknown as PlayerView;
+
+    useGame.setState({
+      views: [view],
+      seat: 0,
+      selection: { kind: 'air', id: 9 },
+      orders: [[]],
+      errors: [[]],
+      place: null,
+      air: { plane: 9, what: 'strike', hover: { q: 3, r: 2 } },
+    } as never);
+
+    // Clicking a tile that is not a strike candidate closes the air picker and lets the map handle the click.
+    expect(pickerClick({ q: 8, r: 8 })).toBe(false);
+    expect(useGame.getState().air).toEqual({ plane: null, what: null, hover: null });
+  });
+
+  it('clears a stale air picker even when selection is no longer a city or aircraft', () => {
+    const view = {
+      me: 0,
+      team: 0,
+      finished: false,
+      width: 10,
+      height: 10,
+      tiles: [],
+      players: [{ id: 0, team: 0, alive: true, faction: 'India', name: 'A' }],
+      units: [],
+      aircraft: [],
+      cities: [],
+    } as unknown as PlayerView;
+
+    useGame.setState({
+      views: [view],
+      seat: 0,
+      selection: null,
+      orders: [[]],
+      errors: [[]],
+      place: null,
+      air: { plane: 9, what: 'recon', hover: null },
+    } as never);
+
+    expect(pickerClick({ q: 4, r: 4 })).toBe(false);
+    expect(useGame.getState().air).toEqual({ plane: null, what: null, hover: null });
+  });
+});

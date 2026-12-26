@@ -90,6 +90,7 @@ export interface ExportProgress {
 
 export interface ExportReplayCallbacks {
   onProgress?: (progress: ExportProgress) => void;
+  onFinalizing?: () => void;
   onComplete?: (filename: string, bytes: number) => void;
   onCancel?: () => void;
   onError?: (message: string) => void;
@@ -610,12 +611,6 @@ export function exportReplayVideo(
 
   // Paint frame 0 before starting MediaRecorder so the stream starts with a full frame.
   const firstSample = renderAt(0);
-  callbacks.onProgress?.({
-    progress: 0,
-    turn: firstSample.turn,
-    lastTurn: schedule.lastTurn,
-    holding: firstSample.holding,
-  });
 
   const now = opts.now ?? (() => performance.now());
   const scheduleFrame = opts.scheduleFrame ?? (
@@ -629,9 +624,10 @@ export function exportReplayVideo(
       : (id: number) => clearTimeout(id)
   );
 
+  type ExportPhase = 'recording' | 'finalizing' | 'cancelling' | 'done' | 'cancelled' | 'error';
+
   let rafId: number | null = null;
-  let stopped = false;
-  let abortedWithError = false;
+  let phase: ExportPhase = 'recording';
   let lastDrawnTurn = schedule.firstTurn;
   let holdStartedAt: number | null = null;
   let recorder: TimelapseRecorderHandle;
@@ -639,7 +635,7 @@ export function exportReplayVideo(
   const FOREGROUND_RETRY_MESSAGE = 'Keep this tab in front and try again.';
 
   const onVisibilityChange = () => {
-    if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
+    if (phase === 'recording' && typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
       abortWithError(FOREGROUND_RETRY_MESSAGE);
     }
   };
@@ -655,9 +651,8 @@ export function exportReplayVideo(
   };
 
   const abortWithError = (message: string) => {
-    if (stopped) return;
-    stopped = true;
-    abortedWithError = true;
+    if (phase !== 'recording' && phase !== 'finalizing') return;
+    phase = 'error';
     stopLoop();
     recorder.cancel();
     callbacks.onError?.(message);
@@ -669,32 +664,45 @@ export function exportReplayVideo(
     {
       suppressDownload: opts.suppressDownload,
       onStop: (filename, bytes) => {
+        if (phase !== 'recording' && phase !== 'finalizing') return;
+        phase = 'done';
         stopLoop();
-        stopped = true;
         callbacks.onComplete?.(filename, bytes);
       },
       onCancel: () => {
         stopLoop();
-        stopped = true;
-        if (!abortedWithError) callbacks.onCancel?.();
+        if (phase === 'cancelling' || phase === 'recording' || phase === 'finalizing') {
+          phase = 'cancelled';
+          callbacks.onCancel?.();
+        }
       },
       onError: (message) => {
+        if (phase !== 'recording' && phase !== 'finalizing') return;
+        phase = 'error';
         stopLoop();
-        stopped = true;
         callbacks.onError?.(message);
       },
     },
     fps,
   );
 
-  if (typeof document !== 'undefined') {
+  if (phase === 'recording') {
+    callbacks.onProgress?.({
+      progress: 0,
+      turn: firstSample.turn,
+      lastTurn: schedule.lastTurn,
+      holding: firstSample.holding,
+    });
+  }
+
+  if (phase === 'recording' && typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
   }
 
   const startedAt = now();
   const tick = () => {
     rafId = null;
-    if (stopped) return;
+    if (phase !== 'recording') return;
     if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
       abortWithError(FOREGROUND_RETRY_MESSAGE);
       return;
@@ -730,20 +738,23 @@ export function exportReplayVideo(
       schedule.finalHoldMs <= 0
       || (holdStartedAt !== null && holdElapsed >= schedule.finalHoldMs);
     if (bodyDone && holdDone) {
-      stopped = true;
+      phase = 'finalizing';
       stopLoop();
+      callbacks.onFinalizing?.();
       recorder.stop(schedule.lastTurn);
       return;
     }
     rafId = scheduleFrame(tick);
   };
 
-  rafId = scheduleFrame(tick);
+  if (phase === 'recording') {
+    rafId = scheduleFrame(tick);
+  }
 
   return {
     cancel() {
-      if (stopped) return;
-      stopped = true;
+      if (phase !== 'recording' && phase !== 'finalizing') return;
+      phase = 'cancelling';
       stopLoop();
       recorder.cancel();
     },

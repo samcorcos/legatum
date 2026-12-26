@@ -107,11 +107,11 @@ export function useActivePlayClock() {
   }, [onlineKey, onlineConnected]);
 }
 
+type OpenDialog = 'none' | 'menu' | 'settings' | 'account' | 'earlier';
+
 export function GameMenu() {
-  const [open, setOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [earlier, setEarlier] = useState(false);
+  const [openDialog, setOpenDialog] = useState<OpenDialog>('none');
+  const open = openDialog === 'menu';
   const accountNow = useAccount();
   const { session } = accountNow;
   const syncState = shownSync(accountNow);
@@ -140,7 +140,7 @@ export function GameMenu() {
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (!ref.current?.contains(e.target as Node)) setOpenDialog((cur) => (cur === 'menu' ? 'none' : cur));
     };
     window.addEventListener('pointerdown', close);
     ref.current?.querySelector<HTMLElement>('.menu-pop button')?.focus();
@@ -148,11 +148,18 @@ export function GameMenu() {
   }, [open]);
   // A closing <dialog> gives focus back to whatever held it when it opened, and the menu row is gone by then. So the
   // Menu button takes focus first, or the map after a click, as in returnFocusAfterPointer: Return then plays on.
-  const openWindow = (show: (open: boolean) => void) => (e: MouseEvent) => {
+  const focusOpener = (e: MouseEvent) => {
     const opener = e.detail === 0 ? trigger.current : document.querySelector<HTMLElement>('[data-game-map]');
     opener?.focus({ preventScroll: true });
-    setOpen(false);
-    show(true);
+  };
+  const openDialogFromMenu = (dialog: Exclude<OpenDialog, 'none' | 'menu'>) => (e: MouseEvent) => {
+    focusOpener(e);
+    setOpenDialog(dialog);
+  };
+  const openWindow = (show: () => void) => (e: MouseEvent) => {
+    focusOpener(e);
+    setOpenDialog('none');
+    show();
   };
   return (
     <div className="menu" ref={ref} data-game-overlay={open ? '' : undefined}
@@ -161,7 +168,7 @@ export function GameMenu() {
         e.stopPropagation();
         if (e.key === 'Escape') {
           e.preventDefault();
-          setOpen(false);
+          setOpenDialog('none');
           trigger.current?.focus();
         }
       }}
@@ -173,65 +180,65 @@ export function GameMenu() {
         // focus moving to a real element outside the menu closes it here; a mouse press outside is the
         // window pointerdown listener, and Escape is above.
         const to = e.relatedTarget;
-        if (to instanceof Node && !e.currentTarget.contains(to)) setOpen(false);
+        if (open && to instanceof Node && !e.currentTarget.contains(to)) setOpenDialog('none');
       }}
     >
-      <button ref={trigger} className="icon-btn" onClick={() => setOpen(!open)} aria-label="Menu" title="Menu" aria-expanded={open} aria-controls={open ? 'game-menu' : undefined}>
+      <button ref={trigger} className="icon-btn" onClick={() => setOpenDialog((cur) => (cur === 'menu' ? 'none' : 'menu'))} aria-label="Menu" title="Menu" aria-expanded={open} aria-controls={open ? 'game-menu' : undefined}>
         <svg width="18" height="18" viewBox="0 0 18 18">
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
       {loadFile.question}
-      {earlier && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setEarlier(false)} />}
+      {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}
       {open && (
         <div className="menu-pop" id="game-menu">
           {kind !== 'remote' && (
             <>
-              <button onClick={() => (saveGameToFile(), setOpen(false))}>Save to file…</button>
+              <button onClick={() => (saveGameToFile(), setOpenDialog('none'))}>Save to file…</button>
               <button onClick={openWindow(loadFile.pick)}>Load from file…</button>
               {/* Going back is for games on this screen only: an online game's host would rewind everyone.
                   A watched game keeps no earlier turns. */}
               {kind === 'wasm' && !watching && turn !== undefined && turn > 1 &&
-                <button onClick={openWindow(setEarlier)}>Load an earlier turn…</button>}
+                <button onClick={openDialogFromMenu('earlier')}>Load an earlier turn…</button>}
               <hr />
             </>
           )}
           {kind === 'remote' && hostHere && (
             <>
-              <button onClick={() => (saveHostedGameToFile(), setOpen(false))}>Save to file…</button>
+              <button onClick={() => (saveHostedGameToFile(), setOpenDialog('none'))}>Save to file…</button>
               <hr />
             </>
           )}
           {accountsEnabled() && (
-            <button onClick={openWindow(setAccountOpen)}>
+            <button onClick={openDialogFromMenu('account')}>
               {signedIn ? [account.label, account.sub].filter(Boolean).join(' · ') : 'Sign in…'}
             </button>
           )}
-          <button onClick={openWindow(setSettingsOpen)}>Settings</button>
+          <button onClick={openDialogFromMenu('settings')}>Settings</button>
           {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button
               role="menuitemcheckbox"
               aria-checked={liveFeedbackEnabled}
               data-testid="menu-live-feedback"
-              onClick={() => { setLiveFeedbackEnabled(!liveFeedbackEnabled); setOpen(false); }}
+              onClick={() => { setLiveFeedbackEnabled(!liveFeedbackEnabled); setOpenDialog('none'); }}
             >
               Live game feedback · {liveFeedbackEnabled ? 'On' : 'Off'}
             </button>
           )}
           <button onClick={openWindow(() => openGuide())}>How to Play <span className="menu-key">(?)</span></button>
-          {godView && <button onClick={openWindow((techOpen) => set({ techOpen }))}>Research</button>}
+          {godView && <button onClick={openWindow(() => set({ techOpen: true }))}>Research</button>}
           <hr />
           {kind === 'remote' ? (
             hostHere ? (
               <button onClick={() => {
-                setOpen(false);
+                setOpenDialog('none');
                 if (window.confirm('End this game for everyone? Other players go back to the title, and the game cannot be resumed.')) leaveOnline();
               }}>End the game for everyone</button>
             ) : (
-              <button onClick={() => (leaveOnline(), setOpen(false))}>Leave the game (free this seat)</button>
+              <button onClick={() => (leaveOnline(), setOpenDialog('none'))}>Leave the game (free this seat)</button>
             )
           ) : (
-            <button onClick={() => (goto('title'), setOpen(false))}>Exit to title</button>
+            <button onClick={() => (goto('title'), setOpenDialog('none'))}>Exit to title</button>
           )}
           <div className="menu-foot">
             {kind !== 'remote'
@@ -248,7 +255,7 @@ export function GameMenu() {
             <summary>Advanced</summary>
             {kind === 'wasm' && <>
               <button onClick={() => {
-                setOpen(false);
+                setOpenDialog('none');
                 void exportRetainedHistories(useGame.getState().client?.archive?.()).catch((e) => set({ error: String(e) }));
               }}>Export game history</button>
             </>}
@@ -259,8 +266,8 @@ export function GameMenu() {
           </details>
         </div>
       )}
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
+      {openDialog === 'settings' && <SettingsDialog onClose={() => setOpenDialog('none')} />}
+      {openDialog === 'account' && <AccountDialog onClose={() => setOpenDialog('none')} />}
     </div>
   );
 }

@@ -12003,7 +12003,7 @@
       },
       "Pursuit": {
         "name": "Pursuit",
-        "summary": "+15% attack against wounded units"
+        "summary": "+25% attack against wounded units"
       },
       "Raider": {
         "name": "Raider",
@@ -12207,7 +12207,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 168,
+  "saveVersion": 169,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

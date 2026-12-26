@@ -2838,6 +2838,12 @@ impl ClientSession {
                 self.economy.page = Some(economy::EconomyPage::FreeTechs { chosen });
             }
             Decision::Unit { id, .. } => self.select(Some(Selection::Unit(*id))),
+            // The unit's tray is the choice, put off this turn or not. It is the only way from the map to a unit held in
+            // a captured city, which taps skip (`cycle.rs`).
+            Decision::Promotion { id, .. } => {
+                self.unit_orders.show_promotion(*id);
+                self.select(Some(Selection::Unit(*id)));
+            }
         }
     }
 
@@ -2882,6 +2888,11 @@ impl ClientSession {
         // The routines this turn practised (TS `practise`), then the new turn's advice.
         let practised = legatum_client::advisor::practised(&before, &self.plan.orders);
         self.advisor.practise(&practised);
+        // Once a unit is promoted, the lesson is learned (TS `discoveriesUsed`).
+        let promoted = |o: &Order| matches!(o, Order::PromoteUnit { .. });
+        if self.plan.orders.iter().any(promoted) {
+            self.advisor.mark_seen("promotion");
+        }
         self.advisor_skipped.clear();
         if let Advice::Running(_) = std::mem::replace(&mut self.advice, Advice::Idle) {
             // A plan still running is let go (its brain with it): End turn never waits for advice.
@@ -3535,9 +3546,18 @@ impl ClientSession {
         self.publish_marks();
     }
 
-    /// What still needs a decision: the web's 2a subset, then aircraft with a target in reach.
+    /// What still needs a decision: the web's 2a subset, then aircraft with a target in reach. A unit with a promotion
+    /// to choose that also needs orders counts once, by its promotion (TS `decisionRows`).
     fn decisions(&self) -> Vec<Decision> {
         let mut out = pending_decisions(&self.view, &self.plan.orders);
+        let promoting: Vec<UnitId> = out
+            .iter()
+            .filter_map(|d| match d {
+                Decision::Promotion { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        out.retain(|d| !matches!(d, Decision::Unit { id, .. } if promoting.contains(id)));
         let at = out
             .iter()
             .rposition(|d| matches!(d, Decision::Unit { .. }))
