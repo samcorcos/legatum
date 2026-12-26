@@ -4255,8 +4255,16 @@ pub unsafe extern "C" fn legatum_client_seal(
     let (Ok(terrain), Ok(out)) = (terrain.to_str(), out.to_str()) else {
         return 0;
     };
-    let faction = session.view.faction_of(session.view.me);
     let written = guarded(|| {
+        let Some(faction) = session
+            .view
+            .players
+            .iter()
+            .find(|p| p.id == session.view.me)
+            .map(|p| p.faction)
+        else {
+            return Ok(false);
+        };
         Ok(
             legatum_render::pieces::art::seal_png(std::path::Path::new(terrain), faction, px)
                 .is_some_and(|png| std::fs::write(out, png).is_ok()),

@@ -12,7 +12,7 @@
 
 use legatum_client::envelope::{EnvelopeInfo, build_envelope};
 use legatum_core::view::PlayerView;
-use legatum_core::{Hex, RULES_VERSION};
+use legatum_core::{Hex, Order, RULES_VERSION};
 use legatum_native::cloud::{legatum_cloud_call, legatum_cloud_new};
 use legatum_native::fonts::legatum_font_unpack;
 use legatum_native::icons::legatum_icon;
@@ -26,7 +26,7 @@ use legatum_native::map::{
 use legatum_native::observer::{
     legatum_observer_call, legatum_observer_free, legatum_observer_new,
 };
-use legatum_native::online::seat::{Conn, SeatLink, backoff_ms};
+use legatum_native::online::seat::{Conn, GameEvent, SeatLink, backoff_ms};
 use legatum_native::online::wire::{
     KIND_CLOSE, KIND_DATA, KIND_OPEN, Reassembly, chunk_text, decode_frame, encode_frame,
     parse_lobby,
@@ -47,7 +47,8 @@ use legatum_native::session::{
     legatum_client_seal, legatum_save_humans, legatum_saves_keep, legatum_saves_latest,
 };
 use legatum_native::worldmap::{
-    WorldMap, legatum_map_minimap, legatum_map_minimap_free, legatum_map_minimap_go, world_snapshot,
+    WorldMap, legatum_map_minimap, legatum_map_minimap_free, legatum_map_minimap_go,
+    world_snapshot, write_minimap_raw,
 };
 use legatum_native::{
     PROTOCOL, call_as, legatum_engine_call, legatum_engine_free, legatum_engine_release,
@@ -281,11 +282,34 @@ fn ffi_engine_null_utf8_malformed_and_boundary_inputs_never_panic() {
         }
     }
 
-    // Regression: huge float integers like 1e30 / -1e30 must not silently saturate in Args::int.
-    let huge_int = engine_c_call(owner, r#"{"m":"production_cost","a":["{}",1e30,"{}"]}"#);
-    assert_eq!(huge_int["ok"], false);
-    let neg_huge_int = engine_c_call(owner, r#"{"m":"settlement_sites","a":["{}",-1e30,"{}"]}"#);
-    assert_eq!(neg_huge_int["ok"], false);
+    // Regression: huge float integers like 1e30 / -1e30 / 2^63 must fail in `Args::int` itself
+    // ("must be a whole number"), distinct from downstream narrowing errors ("is out of range").
+    for req in [
+        r#"{"m":"production_cost","a":["{}",1e30,"{}"]}"#,
+        r#"{"m":"production_cost","a":["{}",9223372036854775808.0,"{}"]}"#,
+        r#"{"m":"settlement_sites","a":["{}",-1e30,"{}"]}"#,
+    ] {
+        let res = engine_c_call(owner, req);
+        assert_eq!(res["ok"], false, "expected rejection for {req}");
+        let err = res["e"].as_str().unwrap();
+        assert!(
+            err.contains("must be a whole number"),
+            "expected Args::int rejection for {req}, got: {err}"
+        );
+    }
+    // Contrast: valid in-range i64 integers that exceed u8/u32 bounds hit downstream narrowing.
+    for req in [
+        r#"{"m":"production_cost","a":["{}",256,"{}"]}"#,
+        r#"{"m":"settlement_sites","a":["{}",-1,"{}"]}"#,
+    ] {
+        let res = engine_c_call(owner, req);
+        assert_eq!(res["ok"], false, "expected narrowing rejection for {req}");
+        let err = res["e"].as_str().unwrap();
+        assert!(
+            err.contains("is out of range"),
+            "expected narrowing error for {req}, got: {err}"
+        );
+    }
 
     // Create a live game handle and exercise EVERY game method with adversarial args,
     // cross-owner isolation, double-free, and release teardown.
@@ -961,12 +985,16 @@ impl GuestHarness {
         assert_eq!(parsed["ok"], true);
     }
 
-    fn receive_json(&self, msg: Value, now: f64) {
+    fn try_receive_json(&self, msg: Value, now: f64) -> Value {
         let s = msg.to_string();
-        let parsed: Value = serde_json::from_str(&take_cstr(unsafe {
+        serde_json::from_str(&take_cstr(unsafe {
             legatum_online_receive(self.online, self.gen_id, s.as_ptr(), s.len(), now)
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    fn receive_json(&self, msg: Value, now: f64) {
+        let parsed = self.try_receive_json(msg, now);
         assert_eq!(parsed["ok"], true, "{parsed}");
     }
 }
@@ -1061,9 +1089,8 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         json!({"m": "open_tech", "tech": "BronzeWorking"}),
         json!({"m": "close_tech", "all": true}),
         json!({"m": "close_picker"}),
-        // Production page with invalid city.
+        // Production page with invalid city (picker stays closed).
         json!({"m": "open_production", "city": 999_999}),
-        json!({"m": "close_build"}),
         json!({"m": "close_picker"}),
         // Rivals, ledger, empire, deals, diplomacy & coalition.
         json!({"m": "open_rivals"}),
@@ -1114,18 +1141,16 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         json!({"m": "dismiss_moment", "rest": true}),
         // Supplies & lenses.
         json!({"m": "open_supply", "resource": "Iron"}),
-        json!({"m": "open_supply", "resource": "Horses"}),
+        json!({"m": "open_supply", "resource": "Niter"}),
         json!({"m": "open_supply", "resource": "Coal"}),
         json!({"m": "open_supply", "resource": "Oil"}),
+        json!({"m": "open_supply", "resource": "Silicon"}),
         json!({"m": "close_page"}),
     ];
 
-    for lens in [
-        "Off", "Yields", "Supply", "Settle", "Borders", "Threats", "Terrain",
-    ] {
+    for lens in ["settle", "default"] {
         requests.push(json!({"m": "set_lens", "lens": lens}));
     }
-    requests.push(json!({"m": "set_lens", "lens": "Off"}));
 
     if let Some(city) = own_city {
         requests.extend([
@@ -1133,6 +1158,7 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
             json!({"m": "open_city", "city": city}),
             json!({"m": "buy_tile", "city": city, "tile": {"q": 999, "r": 999}, "on": true}),
             json!({"m": "open_production", "city": city}),
+            json!({"m": "close_build"}),
             json!({"m": "close_picker"}),
             json!({"m": "automate", "city": city, "on": true}),
             json!({"m": "automate", "city": city, "on": false}),
@@ -1150,13 +1176,18 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
     if let Some(unit) = own_unit {
         requests.extend([
             json!({"m": "select_unit", "unit": unit}),
-            json!({"m": "unit_order", "do": "page"}),
+            json!({"m": "unit_order", "unit": unit, "do": "page"}),
             json!({"m": "close_page"}),
             json!({"m": "skip", "unit": unit, "on": true}),
+            json!({"m": "select_unit", "unit": unit}),
             json!({"m": "skip", "unit": unit, "on": false}),
+            json!({"m": "select_unit", "unit": unit}),
             json!({"m": "sleep", "unit": unit, "on": true}),
+            json!({"m": "select_unit", "unit": unit}),
             json!({"m": "sleep", "unit": unit, "on": false}),
+            json!({"m": "select_unit", "unit": unit}),
             json!({"m": "found", "unit": unit, "on": true}),
+            json!({"m": "select_unit", "unit": unit}),
             json!({"m": "found", "unit": unit, "on": false}),
         ]);
     }
@@ -1182,28 +1213,40 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         ]);
     }
 
+    // Every valid request in the sweep MUST dispatch cleanly and serialize to a JSON object.
     for req in requests {
         let raw = req.to_string();
-        match session.call(&raw) {
-            Ok(snap) => {
-                let val = serde_json::to_value(&snap).unwrap_or_else(|e| {
-                    panic!("{label}: snapshot serialize failed for {raw}: {e}")
-                });
-                assert!(val.is_object(), "{label}: snapshot must be JSON object");
-            }
-            Err(e) => {
-                // Only genuinely bad/unknown requests may error; valid ones should succeed, and
-                // no error may ever be an internal panic.
-                assert!(
-                    !e.starts_with("internal error:"),
-                    "{label}: panic on {raw}: {e}"
-                );
-            }
-        }
+        let snap = session
+            .call(&raw)
+            .unwrap_or_else(|e| panic!("{label}: valid request failed for {raw}: {e}"));
+        let val = serde_json::to_value(&snap)
+            .unwrap_or_else(|e| panic!("{label}: snapshot serialize failed for {raw}: {e}"));
+        assert!(val.is_object(), "{label}: snapshot must be JSON object");
+    }
+
+    // Separate expected-error probes: invalid enums, missing required fields, and unknown methods
+    // must fail cleanly with a structured error (never an internal panic).
+    let expected_error_probes = [
+        json!({"m": "set_lens", "lens": "InvalidLens"}),
+        json!({"m": "unit_order", "do": "page"}),
+        json!({"m": "close_build"}),
+        json!({"m": "open_supply", "resource": "Horses"}),
+        json!({"m": "unknown_screen_request"}),
+    ];
+    for probe in expected_error_probes {
+        let raw = probe.to_string();
+        let err = session
+            .call(&raw)
+            .expect_err(&format!("{label}: expected error for probe {raw}"));
+        assert!(
+            !err.starts_with("internal error:"),
+            "{label}: panic on probe {raw}: {err}"
+        );
     }
 
     // Also exercise WorldMap (minimap & world_snapshot) directly against this view, including
-    // regression checks for NaN/Inf/0/negative sizes that previously panicked in f32::clamp!
+    // regression checks for NaN/Inf/0/negative sizes, checked pixel budgets, and live null
+    // output-pointer guards.
     let _ws = world_snapshot(&view);
     let mut wm = WorldMap::default();
     wm.set_view(Arc::new(view));
@@ -1223,12 +1266,58 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         (120.0, 90.0, -2.0, 0.0, 0.0),
         (120.0, 90.0, f32::NAN, 0.0, 0.0),
         (120.0, 90.0, f32::INFINITY, f32::NAN, f32::INFINITY),
+        // Large finite scaled sizes that exceed MAX_MINIMAP_DIM or MAX_MINIMAP_PIXELS:
+        (10_000.0, 10_000.0, 2.0, 0.0, 0.0),
+        (3_500.0, 3_500.0, 1.0, 0.0, 0.0),
+        (120.0, 90.0, 1e10, 0.0, 0.0),
+        (f32::MAX, f32::MAX, 3.0, 0.0, 0.0),
     ] {
         assert!(
             wm.draw(mw, mh, dpr, None).is_none(),
-            "{label}: invalid draw dims ({mw}, {mh}, {dpr}) must return None"
+            "{label}: invalid or oversized draw dims ({mw}, {mh}, {dpr}) must return None"
         );
         let _ = wm.world_point(mw, mh, x, y);
+    }
+
+    // Exercise the exact output-pointer null guard used by `legatum_map_minimap` against a LIVE
+    // non-null `WorldMap` (not just a null `NativeMap`).
+    unsafe {
+        let mut w: u32 = 0xDEAD_BEEF;
+        let mut h: u32 = 0xCAFE_BABE;
+        assert!(
+            write_minimap_raw(&mut wm, 120.0, 90.0, 2.0, None, ptr::null_mut(), &mut h).is_null()
+        );
+        assert_eq!(
+            h, 0xCAFE_BABE,
+            "{label}: height must stay untouched on null width"
+        );
+        assert!(
+            write_minimap_raw(&mut wm, 120.0, 90.0, 2.0, None, &mut w, ptr::null_mut()).is_null()
+        );
+        assert_eq!(
+            w, 0xDEAD_BEEF,
+            "{label}: width must stay untouched on null height"
+        );
+        assert!(
+            write_minimap_raw(
+                &mut wm,
+                120.0,
+                90.0,
+                2.0,
+                None,
+                ptr::null_mut(),
+                ptr::null_mut()
+            )
+            .is_null()
+        );
+
+        let px = write_minimap_raw(&mut wm, 120.0, 90.0, 2.0, None, &mut w, &mut h);
+        assert!(
+            !px.is_null(),
+            "{label}: live write_minimap_raw must render valid dims"
+        );
+        assert!(w > 0 && h > 0);
+        legatum_map_minimap_free(px, w, h);
     }
 }
 
@@ -1366,7 +1455,7 @@ fn session_multiturn_screen_sweep_determinism_and_boundary_views() {
     let mut elim_guest = GuestHarness::with_view("elim", &eliminated_view, json!([]));
     sweep_all_screens(elim_guest.session_mut(), &eliminated_view, "eliminated");
 
-    let mut finished_fog_view = base_view;
+    let mut finished_fog_view = base_view.clone();
     finished_fog_view.finished = true;
     finished_fog_view.cities.clear();
     finished_fog_view.units.clear();
@@ -1380,6 +1469,71 @@ fn session_multiturn_screen_sweep_determinism_and_boundary_views() {
         fin_guest.session_mut(),
         &finished_fog_view,
         "finished-all-fog",
+    );
+
+    // Regression: a live guest session receiving a hostile view update with no player matching
+    // `view.me` must NOT abort/panic in `legatum_client_seal`; it must return 0 without writing.
+    let seal_guest = GuestHarness::with_view("seal-missing-me", &base_view, json!([]));
+    let terrain_c = CString::new(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/public/terrain")
+            .to_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let ok_seal_path = tmp.path().join("guest-seal-ok.png");
+    let ok_seal_c = CString::new(ok_seal_path.to_str().unwrap()).unwrap();
+    let client_ptr = unsafe { legatum_online_client(seal_guest.online) };
+    assert!(!client_ptr.is_null());
+    assert_eq!(
+        unsafe { legatum_client_seal(client_ptr, terrain_c.as_ptr(), 32, ok_seal_c.as_ptr()) },
+        1
+    );
+    assert!(ok_seal_path.exists());
+
+    let mut missing_me_view = base_view;
+    missing_me_view
+        .players
+        .retain(|p| p.id != missing_me_view.me);
+    let _recv = seal_guest.try_receive_json(
+        json!({
+            "type": "view",
+            "view": missing_me_view,
+            "observer": false,
+            "perspective": null
+        }),
+        400.0,
+    );
+    let missing_seal_path = tmp.path().join("guest-seal-missing-me.png");
+    let missing_seal_c = CString::new(missing_seal_path.to_str().unwrap()).unwrap();
+    let client_ptr_after = unsafe { legatum_online_client(seal_guest.online) };
+    assert!(!client_ptr_after.is_null());
+    // Verify the live session actually holds the view missing `me` (guarded snapshot hits `known player`).
+    let snap_req = CString::new(r#"{"m":"snapshot"}"#).unwrap();
+    let snap_ans: Value = serde_json::from_str(&take_cstr(unsafe {
+        legatum_client_call(client_ptr_after, snap_req.as_ptr())
+    }))
+    .unwrap();
+    assert_eq!(snap_ans["ok"], false);
+    assert!(
+        snap_ans["e"].as_str().unwrap().contains("known player"),
+        "expected missing-me view precondition in snapshot, got: {snap_ans}"
+    );
+    assert_eq!(
+        unsafe {
+            legatum_client_seal(
+                client_ptr_after,
+                terrain_c.as_ptr(),
+                32,
+                missing_seal_c.as_ptr(),
+            )
+        },
+        0,
+        "legatum_client_seal must return 0 cleanly when view.me is absent from players"
+    );
+    assert!(
+        !missing_seal_path.exists(),
+        "legatum_client_seal must not write a file when view.me is missing"
     );
 }
 
@@ -1495,12 +1649,25 @@ fn online_protocol_frames_chunks_timestamps_and_validation_fuzzing() {
     for c in &hostile_chunks {
         let _ = r.take(c);
     }
-    // Oversized reassembly (>16 MB) is dropped cleanly.
+    // Oversized reassembly (>16 MB): deliver ALL 40/40 chunks so the sequence would have
+    // completed if the 16 MB cap were absent, asserting every chunk returns None.
     let big_piece = "x".repeat(512 * 1024);
-    for i in 0..34u64 {
+    for i in 0..40u64 {
         let msg = format!(r#"{{"type":"chunk","id":99,"i":{i},"n":40,"data":"{big_piece}"}}"#);
-        assert!(r.take(&msg).is_none());
+        assert!(
+            r.take(&msg).is_none(),
+            "oversized chunk {i}/40 must never complete"
+        );
     }
+    // Reassembly recovers cleanly for a subsequent valid chunked message.
+    let recovery = chunk_text("recovered-after-oversize", 100, 8);
+    let mut recovered = None;
+    for c in &recovery {
+        if let Some(done) = r.take(c) {
+            recovered = Some(done);
+        }
+    }
+    assert_eq!(recovered.as_deref(), Some("recovered-after-oversize"));
 
     // Lobby JSON parser fuzzing.
     for body in [
@@ -1513,11 +1680,62 @@ fn online_protocol_frames_chunks_timestamps_and_validation_fuzzing() {
         let _ = parse_lobby(body);
     }
 
-    // ---- SeatLink adversarial message & reconnect fuzzing ----
+    // ---- SeatLink adversarial message, checked perspective/timer casts & reconnect fuzzing ----
+    let base_session = ClientSession::new(&fast_setup(555, 1)).unwrap();
+    let view = local_player_view(&base_session);
+
     let mut link = SeatLink::new("Tester", false);
-    assert!(backoff_ms(0).is_finite());
-    assert!(backoff_ms(u32::MAX).is_finite());
+    assert_eq!(backoff_ms(0), 500.0);
+    assert_eq!(backoff_ms(u32::MAX), 8000.0);
     link.opened(0.0);
+
+    // Checked casts on a VALID deserializable PlayerView + seats message:
+    // perspective=256 must map to None (never truncate to Some(0)), and
+    // turn_seconds_left=u64::MAX must map to None (never truncate to u32::MAX).
+    link.receive(
+        &json!({"type": "welcome", "seat": 0, "game_id": "g-checked", "orders": []}).to_string(),
+    );
+    link.receive(
+        &json!({"type": "view", "view": &view, "observer": true, "perspective": 256}).to_string(),
+    );
+    match link.events.pop_front() {
+        Some(GameEvent::View { watch, .. }) => {
+            assert!(watch.observer);
+            assert_eq!(
+                watch.perspective, None,
+                "perspective 256 must not truncate to player 0"
+            );
+        }
+        other => panic!("expected GameEvent::View for perspective=256, got {other:?}"),
+    }
+    link.receive(
+        &json!({"type": "view", "view": &view, "observer": true, "perspective": 2}).to_string(),
+    );
+    match link.events.pop_front() {
+        Some(GameEvent::View { watch, .. }) => {
+            assert!(watch.observer);
+            assert_eq!(watch.perspective, Some(2));
+        }
+        other => panic!("expected GameEvent::View for perspective=2, got {other:?}"),
+    }
+    link.receive(&json!({"type": "seats", "seats": [], "turn_seconds_left": u64::MAX}).to_string());
+    assert_eq!(link.seconds_left, None);
+    match link.events.pop_front() {
+        Some(GameEvent::Seats { seconds_left, .. }) => {
+            assert_eq!(
+                seconds_left, None,
+                "u64::MAX turn_seconds_left must not truncate to u32::MAX"
+            );
+        }
+        other => panic!("expected GameEvent::Seats for u64::MAX timer, got {other:?}"),
+    }
+    link.receive(&json!({"type": "seats", "seats": [], "turn_seconds_left": 90}).to_string());
+    assert_eq!(link.seconds_left, Some(90));
+    match link.events.pop_front() {
+        Some(GameEvent::Seats { seconds_left, .. }) => assert_eq!(seconds_left, Some(90)),
+        other => panic!("expected GameEvent::Seats for valid timer, got {other:?}"),
+    }
+
     let bad_server_msgs = [
         "",
         "{truncated",
@@ -1550,19 +1768,21 @@ fn online_protocol_frames_chunks_timestamps_and_validation_fuzzing() {
     assert!(link.stopped);
 
     // ---- Regression: hostile online validation error with OOB index in edit_plan ----
-    let base_session = ClientSession::new(&fast_setup(555, 1)).unwrap();
-    let view = local_player_view(&base_session);
     let unit = view.units.iter().find(|u| u.owner == view.me).unwrap().id;
     let mut guest = GuestHarness::with_view("oob-val", &view, json!([]));
-    // Select our unit and queue an order so `pump()` transmits it to the host and pushes it onto `validating`.
+    // Select our unit and queue SkipUnit so `pump()` transmits it to the host and pushes it onto `validating`.
     guest
         .session_mut()
         .call(&json!({"m": "select_unit", "unit": unit}).to_string())
         .unwrap();
-    guest
+    let after_skip = guest
         .session_mut()
         .call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
         .unwrap();
+    assert!(
+        after_skip.orders.contains(&Order::SkipUnit { unit }),
+        "expected SkipUnit to be queued before validation"
+    );
     guest.pump(400.0);
     // Host replies with a hostile validation error whose `index` (99999) is out of bounds.
     guest.receive_json(
@@ -1572,15 +1792,90 @@ fn online_protocol_frames_chunks_timestamps_and_validation_fuzzing() {
         }),
         450.0,
     );
-    // Subsequent `edit_plan` reads those cached validation errors and must NOT panic on OOB index!
-    let _ = guest
+    // Assert the host notice arrived and SkipUnit remained queued despite the OOB error index.
+    let after_val = guest.session_mut().call(r#"{"m":"snapshot"}"#).unwrap();
+    assert_eq!(
+        after_val.notice.as_deref(),
+        Some("hostile out-of-bounds error")
+    );
+    assert!(after_val.orders.contains(&Order::SkipUnit { unit }));
+
+    // Skip advanced selection to another unit; explicitly reselect `unit` so SleepUnit actually
+    // enters `edit_plan` (and reads the cached OOB validation error without panicking!).
+    let reselected = guest
+        .session_mut()
+        .call(&json!({"m": "select_unit", "unit": unit}).to_string())
+        .unwrap();
+    assert!(matches!(
+        reselected.selected,
+        Some(legatum_native::session::Selected::Unit { id, .. }) if id == unit
+    ));
+    let after_sleep = guest
         .session_mut()
         .call(&json!({"m": "sleep", "unit": unit, "on": true}).to_string())
         .unwrap();
-    let _ = guest
+    assert_eq!(after_sleep.notice, None);
+    assert!(
+        !after_sleep.orders.contains(&Order::SkipUnit { unit }),
+        "SkipUnit must be replaced by SleepUnit via edit_plan"
+    );
+    assert!(
+        after_sleep.orders.contains(&Order::SleepUnit {
+            unit,
+            until_healed: false,
+        }),
+        "expected SleepUnit after edit_plan transition, got: {:?}",
+        after_sleep.orders
+    );
+    // Reselect and clear SleepUnit cleanly too.
+    guest
+        .session_mut()
+        .call(&json!({"m": "select_unit", "unit": unit}).to_string())
+        .unwrap();
+    let after_clear = guest
         .session_mut()
         .call(&json!({"m": "sleep", "unit": unit, "on": false}).to_string())
         .unwrap();
+    assert!(!after_clear.orders.contains(&Order::SleepUnit {
+        unit,
+        until_healed: false,
+    }));
+
+    // Regression: guest reconnect deadline must remain finite (now + 500ms) after NaN/±Inf clocks.
+    let call_guest = |req: Value, now: f64| -> Value {
+        let c = CString::new(req.to_string()).unwrap();
+        let raw = unsafe { legatum_online_call(guest.online, c.as_ptr(), now) };
+        serde_json::from_str(&take_cstr(raw)).unwrap()
+    };
+    assert_eq!(call_guest(json!({"m": "tick"}), 1000.0)["ok"], true);
+    assert_eq!(call_guest(json!({"m": "tick"}), f64::NAN)["ok"], true);
+    assert_eq!(call_guest(json!({"m": "tick"}), f64::INFINITY)["ok"], true);
+    assert_eq!(
+        call_guest(json!({"m": "tick"}), f64::NEG_INFINITY)["ok"],
+        true
+    );
+    let closed_guest = call_guest(
+        json!({"m": "closed", "gen": guest.gen_id, "code": 1006, "reason": "drop"}),
+        f64::INFINITY,
+    );
+    assert_eq!(closed_guest["ok"], true);
+    assert!(closed_guest["v"]["socket"].is_null());
+    assert_eq!(closed_guest["v"]["connection"], "reconnecting");
+    // Before 1000 + 500ms: still waiting.
+    let before_due = call_guest(json!({"m": "tick"}), 1499.0);
+    assert_eq!(before_due["ok"], true);
+    assert!(
+        before_due["v"]["socket"].is_null(),
+        "guest must not reconnect before 1500ms"
+    );
+    // Exactly at 1000 + 500ms: reconnect socket opens with next gen!
+    let at_due = call_guest(json!({"m": "tick"}), 1500.0);
+    assert_eq!(at_due["ok"], true);
+    assert_eq!(
+        at_due["v"]["socket"]["gen"].as_u64(),
+        Some(u64::from(guest.gen_id) + 1),
+        "guest must reconnect at exact 1500ms deadline after non-finite clocks"
+    );
 
     // ---- Full Online C-ABI state-machine fuzzing (host + guest + NaN/Inf clocks + bad frames) ----
     let cfg = CString::new(
@@ -1707,15 +2002,28 @@ fn online_protocol_frames_chunks_timestamps_and_validation_fuzzing() {
         unsafe { legatum_online_free_bytes(ptr, len) };
     }
 
-    // Tunnel disconnect, reconnect tick, and leave cleanup.
-    assert_eq!(
-        call_online(
-            json!({"m": "closed", "gen": gen_id, "code": 1006, "reason": "drop"}),
-            3500.0
-        )["ok"],
-        true
+    // Tunnel disconnect after non-finite clocks: reconnect deadline must be 3500 + 1000ms = 4500ms.
+    assert_eq!(call_online(json!({"m": "tick"}), f64::NAN)["ok"], true);
+    assert_eq!(call_online(json!({"m": "tick"}), f64::INFINITY)["ok"], true);
+    let closed_host = call_online(
+        json!({"m": "closed", "gen": gen_id, "code": 1006, "reason": "drop"}),
+        3500.0,
     );
-    assert_eq!(call_online(json!({"m": "tick"}), 10_000.0)["ok"], true);
+    assert_eq!(closed_host["ok"], true);
+    assert!(closed_host["v"]["socket"].is_null());
+    let host_before = call_online(json!({"m": "tick"}), 4499.0);
+    assert_eq!(host_before["ok"], true);
+    assert!(
+        host_before["v"]["socket"].is_null(),
+        "host tunnel must not reconnect before 4500ms"
+    );
+    let host_due = call_online(json!({"m": "tick"}), 4500.0);
+    assert_eq!(host_due["ok"], true);
+    assert_eq!(
+        host_due["v"]["socket"]["gen"].as_u64(),
+        Some(u64::from(gen_id) + 1),
+        "host tunnel must reconnect at exact 4500ms deadline"
+    );
     assert_eq!(call_online(json!({"m": "leave"}), 11_000.0)["ok"], true);
 
     unsafe { legatum_online_free(online) };
