@@ -12,7 +12,7 @@ import {
 import { sharedTeams, teamCount, teamLabels, sheetTeams, watchingAll } from './lobbySeats';
 import { opponentsSummary } from './mobile/pregame/OpponentsPage';
 import { blitzCardLines } from './score';
-import { OWN_EVERYTHING } from './purchases';
+import { OWN_EVERYTHING, STARTERS_ONLY, STARTER_FACTIONS } from './purchases';
 import type { AiDifficulty } from './types';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -139,4 +139,28 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
       }
     }
   }, 60_000);
+
+  it('agrees on owned-faction filtering for Random human seats (including >6 human starter repetition)', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const l = setSlot(tsNew(String(seed), 'Hard'), 0, { faction: 'Random' });
+      const ts = buildSetup(l, STARTERS_ONLY);
+      const rust = call<{ players: { faction: string; is_human: boolean }[] }>({
+        m: 'setup',
+        lobby: l,
+        owned: [...STARTER_FACTIONS],
+      });
+      expect(ts.players.map((p) => p.faction)).toEqual(rust.players.map((p) => p.faction));
+      expect(STARTER_FACTIONS).toContain(ts.players[0]!.faction);
+    }
+    let eight = setMapSize(newLobby('host', '11'), 'Large');
+    for (let i = 0; i < 8; i++) eight = setSlot(eight, i, { kind: i === 0 ? 'you' : 'human', faction: 'Random', team: i });
+    const tsEight = buildSetup(eight, STARTERS_ONLY);
+    const rustEight = call<{ players: { faction: string }[] }>({
+      m: 'setup',
+      lobby: eight,
+      owned: [...STARTER_FACTIONS],
+    });
+    expect(tsEight.players.map((p) => p.faction)).toEqual(rustEight.players.map((p) => p.faction));
+    expect(tsEight.players.every((p) => STARTER_FACTIONS.includes(p.faction))).toBe(true);
+  });
 });

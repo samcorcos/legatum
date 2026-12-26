@@ -103,6 +103,12 @@ pub struct LookSnapshot {
     pub unit: Option<UnitCard>,
 }
 
+impl LookSnapshot {
+    pub(crate) fn is_open(&self) -> bool {
+        self.tile.is_some() || self.city.is_some() || self.unit.is_some()
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct TileCard {
     #[serde(flatten)]

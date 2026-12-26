@@ -3459,10 +3459,26 @@ impl ClientSession {
         }
     }
 
+    /// Whether the selected unit's promotion chooser currently holds the tray.
+    fn promotion_open(&self) -> bool {
+        self.selected_unit().is_some_and(|u| {
+            u.promotion_choices.is_some()
+                && legatum_client::unit_orders::pending_promotion(&self.plan.orders, u.id).is_none()
+                && !self.unit_orders.is_put_off(u.id)
+        })
+    }
+
     /// The advisor's suggestion for this moment.
     fn advice_now(&self) -> Option<Suggestion> {
-        // The advisor is off in online games for now.
-        if self.online.is_some() {
+        // The advisor is off in online games for now, and silent while a moment, look card, aircraft aim, campaign
+        // offer, or promotion chooser holds the screen so the tip and both rings hide together.
+        if self.online.is_some()
+            || !self.moments.is_empty()
+            || self.air_aiming()
+            || self.campaign_offer().is_some()
+            || self.look_snapshot().is_open()
+            || self.promotion_open()
+        {
             return None;
         }
         let plan = match &self.advice {
