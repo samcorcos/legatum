@@ -138,6 +138,9 @@ export function withUnavailable<T>(rows: T[], itemOf: (row: T) => ProductionItem
 
 const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
+/** Plain sentence starters safe to lowercase after a colon; proper nouns, unit/building names and acronyms stay untouched. */
+const SENTENCE_STARTER = /^(?:Build|Needs|Requires|Only|Already|Wait(?:s|ing)?|Can['’]t|Cannot|Not|Your|The|This|That|One|Must|No|Does|Choose)\b/;
+
 /**
  * Why an item can't be chosen here yet, in plain words with what fixes it. `short` fits the card;
  * `growth` is the forecast for population gates (null otherwise); `taken` is what takes the city's surplus Food, when
@@ -161,8 +164,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
   const tier = /^Requires (.+)$/.exec(u.reason)?.[1];
   const short = tier ? `Build ${tier} here first` : u.reason;
   const reason = short.replace(/\.$/, '');
-  const afterColon = /^(?:Walls|Mongols|Aztecs|Egypt|India|Sparta|Athens|Rome|Switzerland|China|Inca|Russia|Celts)\b/.test(reason)
-    ? reason : `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
+  const afterColon = SENTENCE_STARTER.test(reason) ? `${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : reason;
   return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : afterColon}.` };
 }
 

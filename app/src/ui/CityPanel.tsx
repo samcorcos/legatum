@@ -1304,11 +1304,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const underAttack = !!d.walls_blocked && isWallsWork(item);
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 const unavail = !queued && !nthWalls ? unavailable.find((u) => sameItem(u.item, item)) : undefined;
-                const otherWonderCity = !queued && !nthWalls && !unavail && item.kind === 'Wonder' && isGreatWork(item.building)
-                  ? view.cities.find((c) => c.id !== city.id && c.owner === city.owner
-                    && ((c.detail?.producing?.kind === 'Wonder' && isGreatWork(c.detail.producing.building))
-                      || c.detail?.production_queue?.some((q) => q.kind === 'Wonder' && isGreatWork(q.building))))
-                  : undefined;
                 const noTurns = tombStopped ? { label: 'waits for the tomb', title: 'Egypt’s Royal Tomb stops every city’s build while it is under way.' }
                   : unavail ? {
                     label: unavail.prerequisite_building && queue.slice(0, i).some((q) => q.kind === 'Building' && q.building === unavail.prerequisite_building)
@@ -1316,8 +1311,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                       : lowerFirst(whyUnavailable(unavail).short).replace(/\.$/, ''),
                     title: whyUnavailable(unavail).full,
                   }
+                  : queued && item.kind === 'Project' && !isGrow(item)
+                    ? { label: projectRate(item, queued.yields), title: undefined }
                   : queued || nthWalls ? { label: 'no output', title: `${city.name} has no ${costYield(faction ?? 'India')} for this build at current yields.` }
-                  : otherWonderCity ? { label: 'one wonder per empire', title: `${otherWonderCity.name} is already building a world wonder; each empire builds only one.` }
+                  : item.kind === 'Wonder' && isGreatWork(item.building) && otherWonder
+                    ? { label: 'one wonder per empire', title: otherWonder.now
+                      ? `${otherWonder.city.name} is already building a world wonder; each empire builds only one.`
+                      : `${otherWonder.city.name} already has a world wonder queued; each empire builds only one.` }
                   : item.kind === 'Wonder' && isGreatWork(item.building) && ownCompletedWonder?.completed
                     ? { label: 'one wonder per empire', title: `You already built ${theName(baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction))}; each empire builds only one.` }
                   : { label: "can't start here now", title: `${city.name} can't start this build right now, so no turn count can be shown.` };

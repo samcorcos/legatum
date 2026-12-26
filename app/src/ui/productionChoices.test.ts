@@ -74,6 +74,18 @@ it('explains a population gate with the growth forecast, or what to do when not 
   expect(unavailableText(upgradeWalls, 'Hymnal', 4, null, 'Upgrade Walls').full).toBe("Upgrade Walls can't be built in Hymnal now: build Walls first.");
   expect(unavailableText({ ...upgradeWalls, reason: 'Walls are at maximum fortification (+50%).' }, 'Hymnal', 4, null, 'Upgrade Walls').full)
     .toBe("Upgrade Walls can't be built in Hymnal now: Walls are at maximum fortification (+50%).");
+  expect(unavailableText({ ...upgradeWalls, reason: "Only in Byzantium's first capital" }, 'Hymnal', 4, null, 'Walls of Constantinople').full)
+    .toBe("Walls of Constantinople can't be built in Hymnal now: only in Byzantium's first capital.");
+  expect(unavailableText({ ...upgradeWalls, reason: 'The Walls of Constantinople keep these Walls' }, 'Hymnal', 4, null, 'Upgrade Walls').full)
+    .toBe("Upgrade Walls can't be built in Hymnal now: the Walls of Constantinople keep these Walls.");
+  // Unit names, wonders, resources, yields and acronyms keep their own casing after the colon.
+  const conscriptSpear: UnavailableOption = { item: { kind: 'Unit', unit: 'Spearman' }, cost: 20, reason: 'Spearman needs population 2 (Mass Conscription; currently 1).', production_banked: 0 };
+  expect(unavailableText(conscriptSpear, 'Astra', 1, null, 'Spearman').full)
+    .toBe("Spearman can't be built in Astra now: Spearman needs population 2 (Mass Conscription; currently 1).");
+  for (const preserved of ['Royal Tomb is under way.', 'Iron is needed here.', 'Food is short here.', 'XP threshold not met.', 'VP limit reached.']) {
+    expect(unavailableText({ ...lab, reason: preserved }, 'Astra', 4, null, 'Research Lab').full)
+      .toBe(`Research Lab can't be built in Astra now: ${preserved}`);
+  }
   expect(unavailableText(lab, 'Hymnal', 8, null, 'Research Lab').full).toBe("Research Lab can't be built in Hymnal now: build a University here first.");
 });
 it('labels progress by whose it is', () => {

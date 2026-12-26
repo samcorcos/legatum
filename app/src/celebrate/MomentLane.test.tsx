@@ -853,11 +853,15 @@ describe('celebration lane state machine safety (#3251)', () => {
     expect(card.querySelector('.moment-details')!.textContent).toContain('70 Gold back');
     expect(card.textContent!.match(/completed/gi)?.length).toBe(1);
 
-    // On the phone strip, the refund is shown right after the loss line without styling the refund as a red penalty.
+    // On the phone strip, the refund is shown right after the loss line without styling the refund as a red penalty,
+    // and keep-details lifts the 3-line clamp so queued wonder refunds fit at 320x568.
     act(() => root.render(<CelebrationProvider><MomentLane phone={{ draws: () => true, Plate: PhoneMoment }} /></CelebrationProvider>));
     const strip = host.querySelector('[data-testid="moment-strip"]')!;
+    expect(strip.classList.contains('keep-details')).toBe(true);
     expect(strip.textContent).toContain('India completed it first.');
     expect(strip.textContent).toContain('You got 70 Gold back, half the 140 Food Thebes had put into it.');
     expect(strip.querySelector('small .m-neg')!.textContent).toBe('India completed it first.');
+    const phoneCss = readFileSync(join(__dirname, '../mobile/moments/moments.css'), 'utf8');
+    expect(phoneCss).toMatch(/\.m-moment-strip\.keep-details \.m-ms-text small \{[^}]*-webkit-line-clamp:\s*unset/);
   });
 });

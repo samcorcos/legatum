@@ -10,6 +10,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
 import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
+import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
@@ -261,7 +262,41 @@ it("Egypt's upgrade line is priced in Food, and kept progress on a wonder it can
   const other = { ...city, id: city.id + 99, name: 'Memphis', detail: { ...city.detail!, producing: canal, production_queue: [] } };
   act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view, cities: [...view.cities, other] }} />));
   expect(container.querySelector('[data-testid="production-queue"] .queue-turns')!.textContent).toBe('one wonder per empire');
-  expect(container.querySelector('[data-testid="production-queue"] .queue-turns')!.getAttribute('title')).toContain('Memphis');
+  expect(container.querySelector('[data-testid="production-queue"] .queue-turns')!.getAttribute('title')).toContain('Memphis is already building');
+
+  // When another city has a world wonder only queued (producing Granary), say it is queued rather than building.
+  const zurich = { ...city, id: city.id + 100, name: 'Zurich', detail: { ...city.detail!, producing: { kind: 'Building' as const, building: 'Granary' as const }, production_queue: [canal] } };
+  act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view, cities: [...view.cities, zurich] }} />));
+  const zurichTurns = container.querySelector('[data-testid="production-queue"] .queue-turns')!;
+  expect(zurichTurns.textContent).toBe('one wonder per empire');
+  expect(zurichTurns.getAttribute('title')).toContain('Zurich');
+  expect(zurichTurns.getAttribute('title')).toContain('queued');
+  expect(zurichTurns.getAttribute('title')).not.toContain('is already building');
+});
+
+it('shows a queued non-Grow project yield instead of no output after reordering', async () => {
+  const { client, city } = await renderCity('Switzerland', undefined, 4);
+  const state = client.debugState();
+  const rawCity = state.cities.find((c) => c.id === city.id)!;
+  for (const h of neighbors(rawCity.pos)) state.terrain[tileIndex(h, state.width, state.height)] = 'Hills';
+  rawCity.buildings.push('Workshop');
+  const view = client.view(0);
+  const productive = view.cities.find((c) => c.id === city.id)!;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<CityPanel city={productive} view={view} />));
+  const scienceOpt = productive.detail!.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Science')!;
+  const expectedRate = projectRate('Science', scienceOpt.yields, 'Switzerland', productive.population, productive.detail!);
+  expect(expectedRate).toMatch(/^\+[1-9]\d* Science\/turn$/);
+  // Start the Science project, queue Spearman behind it, then move Spearman up so Science is queued #2.
+  act(() => container.querySelector<HTMLButtonElement>('[data-item="p:Science"] button.prod')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.queue-add')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Move Spearman up"]')!.click());
+  const row = container.querySelector('[data-testid="production-queue"] li')!;
+  expect(row.querySelector('.queue-name')!.textContent).toBe('Science project');
+  const turns = row.querySelector('.queue-turns')!;
+  expect(turns.textContent).toBe(expectedRate);
+  expect(turns.textContent).not.toBe('no output');
+  expect(turns.getAttribute('title')).toBeNull();
 });
 
 it('queues a nested building upgrade after its prerequisite', async () => {

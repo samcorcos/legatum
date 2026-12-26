@@ -264,6 +264,8 @@
 .m-ms-text b, .m-ms-text small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .m-ms-text b { font: 600 16px/1.12 var(--display); }
 .m-ms-text small { font-size: 12px; font-weight: 500; line-height: 1.25; color: var(--ink-2); -webkit-line-clamp: 3; }
+/* Strips with essential details (such as a wonder-race refund) never clip behind the 3-line cap on 320 px screens. */
+.m-moment-strip.keep-details .m-ms-text small { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
 .m-ms-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
 .m-ms-head b { flex: 0 1 auto; min-width: 0; }
 /* The count of cards behind: a quiet 12 px link on the title row, its 44 px target drawn by ::after. */

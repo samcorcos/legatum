@@ -307,33 +307,54 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
   });
 });
 
-test.describe('world wonder race phone 390x844', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+for (const phoneSize of [{ name: '390x844', width: 390, height: 844 }, { name: '320x568', width: 320, height: 568 }]) {
+  test.describe(`world wonder race phone ${phoneSize.name}`, () => {
+    test.use({ viewport: { width: phoneSize.width, height: phoneSize.height }, hasTouch: true, isMobile: true });
 
-  test('the lost-race strip shows the refund without repeating the loss (#2650)', async ({ page }) => {
-    const fixture = improvementCity({ techs: ['Masonry'] });
-    await openGame(page, coreFixture(fixture), { turn: 12, phone: true, tap: false, waitTurn: false });
-    const city = fixture.cities[0];
-    const rivalId = await page.evaluate(() => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      const v = s.views![s.seat];
-      return v.players.find((p) => p.id !== v.me && v.diplomacy.met?.includes(p.team))!.id;
+    test('the lost-race strip shows the active and queued refunds without clipping or repeating the loss (#2650)', async ({ page }) => {
+      const fixture = improvementCity({ techs: ['Masonry'] });
+      await openGame(page, coreFixture(fixture), { turn: 12, phone: true, tap: false, waitTurn: false });
+      const city = fixture.cities[0];
+      const rivalId = await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const v = s.views![s.seat];
+        return v.players.find((p) => p.id !== v.me && v.diplomacy.met?.includes(p.team))!.id;
+      });
+      const activeEvent: Event = { type: 'WonderRaceLost', city: city.id, owner: 0, winner: rivalId, building: 'MaribDam', production: 140, gold: 70, active: true };
+      await page.evaluate(({ events, cityId, rivalId }) => {
+        const st = (window as unknown as GameWindow).legatum.getState();
+        const v = st.views![st.seat];
+        const views = [...st.views!];
+        views[st.seat] = { ...v, cities: v.cities.map((c) => c.id !== cityId || !c.detail ? c : { ...c, detail: { ...c.detail,
+          producing: null, production_stored: 0,
+          wonder_lost: { turn: v.turn - 1, winner: rivalId, building: 'MaribDam', production: 140, gold: 70 } } }) };
+        st.set({ views, report: { turn: v.turn, hash: 'wrl-phone-active', events: [events], lines: [[]] }, reportOpen: false });
+      }, { events: [activeEvent], cityId: city.id, rivalId });
+      const strip = page.getByTestId('moment-strip');
+      await expect(strip).toBeVisible();
+      await expect(strip).toContainText('completed it first.');
+      await expect(strip).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
+      expect((await strip.innerText()).match(/completed/gi)?.length).toBe(1);
+      const activeFit = await strip.locator('.m-ms-text small').evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+      expect(activeFit.scrollHeight, `active strip small fits without clipping: ${JSON.stringify(activeFit)}`).toBeLessThanOrEqual(activeFit.clientHeight);
+      await shot(page, phoneSize as unknown as (typeof SIZES)[number], 'phone-wonder-race-lost-strip');
+
+      // Queued wonder lost with a long city name (Constantinople) and no wonder_lost on the city: every word fits without clipping.
+      const queuedEvent: Event = { type: 'WonderRaceLost', city: city.id, owner: 0, winner: rivalId, building: 'MaribDam', production: 140, gold: 70, active: false };
+      await page.evaluate(({ events, cityId }) => {
+        const st = (window as unknown as GameWindow).legatum.getState();
+        const v = st.views![st.seat];
+        const views = [...st.views!];
+        views[st.seat] = { ...v, cities: v.cities.map((c) => c.id !== cityId || !c.detail ? c : { ...c, name: 'Constantinople', detail: { ...c.detail, wonder_lost: null } }) };
+        st.set({ views, report: { turn: v.turn, hash: 'wrl-phone-queued', events: [events], lines: [[]] }, reportOpen: false });
+      }, { events: [queuedEvent], cityId: city.id });
+      await expect(strip).toBeVisible();
+      await expect(strip).toContainText('completed it first.');
+      await expect(strip).toContainText("Taken out of Constantinople's queue.");
+      await expect(strip).toContainText('You got 70 Gold back, half the 140 Production Constantinople had put into it.');
+      const queuedFit = await strip.locator('.m-ms-text small').evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+      expect(queuedFit.scrollHeight, `queued strip small fits without clipping: ${JSON.stringify(queuedFit)}`).toBeLessThanOrEqual(queuedFit.clientHeight);
+      await shot(page, phoneSize as unknown as (typeof SIZES)[number], 'phone-wonder-race-lost-queued-strip');
     });
-    const event: Event = { type: 'WonderRaceLost', city: city.id, owner: 0, winner: rivalId, building: 'MaribDam', production: 140, gold: 70, active: true };
-    await page.evaluate(({ events, cityId, rivalId }) => {
-      const st = (window as unknown as GameWindow).legatum.getState();
-      const v = st.views![st.seat];
-      const views = [...st.views!];
-      views[st.seat] = { ...v, cities: v.cities.map((c) => c.id !== cityId || !c.detail ? c : { ...c, detail: { ...c.detail,
-        producing: null, production_stored: 0,
-        wonder_lost: { turn: v.turn - 1, winner: rivalId, building: 'MaribDam', production: 140, gold: 70 } } }) };
-      st.set({ views, report: { turn: v.turn, hash: 'wrl-phone', events: [events], lines: [[]] }, reportOpen: false });
-    }, { events: [event], cityId: city.id, rivalId });
-    const strip = page.getByTestId('moment-strip');
-    await expect(strip).toBeVisible();
-    await expect(strip).toContainText('completed it first.');
-    await expect(strip).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
-    expect((await strip.innerText()).match(/completed/gi)?.length).toBe(1);
-    await shot(page, { name: '390x844', width: 390, height: 844 } as unknown as (typeof SIZES)[number], 'phone-wonder-race-lost-strip');
   });
-});
+}

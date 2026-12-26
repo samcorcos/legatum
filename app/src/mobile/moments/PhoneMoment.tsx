@@ -114,7 +114,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
     seen.observe(el);
     return () => seen.disconnect();
   }, [card.id, more?.count]);
-  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
+  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}${detail ? ' keep-details' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
     {/* The whole strip is one tap (the go button lies under its words); the count of cards behind it is a quiet link on
         the title row, so it never adds a row of its own to a one-line strip. */}
     <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`} />
