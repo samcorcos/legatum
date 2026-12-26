@@ -1887,6 +1887,47 @@ pub fn settler_production_cost_for(
     discounted + first_settler_discount(item, scale, discounted)
 }
 
+/// Authoritative Production cost of `item` given `(rules, faction, has_military_science,
+/// settler_scale, is_repair)`. Shared by [`production_cost`] and client-side production
+/// projections.
+pub fn production_cost_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    has_military_science: bool,
+    item: ProductionItem,
+    settler_scale: i32,
+    is_repair: bool,
+) -> i32 {
+    if item
+        == (ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        })
+    {
+        return settler_production_cost_for(rules, faction, has_military_science, settler_scale);
+    }
+    if matches!(item, ProductionItem::Project { .. }) {
+        return 0;
+    }
+    let faction_cost = rules.base_production_cost(faction, item);
+    let full = if sparta_nonmilitary_premium_for(rules, faction, item) {
+        (faction_cost * 3 + 1) / 2
+    } else if mongols_horse_discount_for(rules, faction, item) {
+        faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
+    } else if russia_conscription_applies_for(rules, faction, item) {
+        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
+    } else {
+        faction_cost
+    };
+    let full = if is_repair { full / 2 } else { full };
+    if has_military_science
+        && matches!(item, ProductionItem::Unit { unit } if data::unit_class(unit) != Some(UnitClass::Air))
+    {
+        full * 90 / 100
+    } else {
+        full
+    }
+}
+
 /// `production_cost` as if the owner had trained `trained` Settlers.
 fn production_cost_after(
     state: &GameState,
@@ -1894,20 +1935,20 @@ fn production_cost_after(
     item: ProductionItem,
     trained: i32,
 ) -> i32 {
-    if item
-        == (ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        })
-    {
-        return settler_production_cost_for(
-            &state.setup.rule_experiments,
-            state.player(owner).faction,
-            state.player(owner).techs.contains(&TechId::MilitaryScience),
-            trained,
-        );
-    }
-    let full = undiscounted_production_cost(state, owner, item, trained);
-    full + first_settler_discount(item, trained, full)
+    let player = state.player(owner);
+    let is_repair = matches!(
+        item,
+        ProductionItem::Improvement { improvement, tile }
+            if crate::improvements::is_repair_kind(state, tile, improvement)
+    );
+    production_cost_for(
+        &state.setup.rule_experiments,
+        player.faction,
+        player.techs.contains(&TechId::MilitaryScience),
+        item,
+        trained,
+        is_repair,
+    )
 }
 
 fn undiscounted_production_cost(
@@ -1959,6 +2000,16 @@ fn undiscounted_production_cost(
 /// pre-Modern horse-mounted units (#463: 33% off, integer floor).
 pub const MONGOLS_HORSE_COST_PERCENT: i32 = 67;
 
+fn mongols_horse_discount_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    faction == Faction::Mongols
+        && !rules.rule_off(FactionRule::MongolsHorseDiscount)
+        && matches!(item, ProductionItem::Unit { unit } if data::is_horse_mounted(unit))
+}
+
 /// The Mongols' 33% discount applies to pre-Modern horse-mounted units (`data::is_horse_mounted`:
 /// Horseman, Keshig, Knight, Cuirassier and Cavalry), naturally expiring at Early Tank.
 pub fn mongols_horse_discount(
@@ -1966,12 +2017,22 @@ pub fn mongols_horse_discount(
     owner: crate::types::PlayerId,
     item: ProductionItem,
 ) -> bool {
-    state.player(owner).faction == Faction::Mongols
-        && !state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::MongolsHorseDiscount)
-        && matches!(item, ProductionItem::Unit { unit } if data::is_horse_mounted(unit))
+    mongols_horse_discount_for(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
+}
+
+/// State-free [`russia_conscription_applies`].
+pub fn russia_conscription_applies_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    faction == Faction::Russia
+        && !rules.rule_off(FactionRule::RussiaConscription)
+        && matches!(item, ProductionItem::Unit { unit } if data::is_conscript_unit(unit))
 }
 
 /// Russia's Mass Conscription (#1217): halves Production (and Gold) cost of land military units
@@ -1982,12 +2043,22 @@ pub fn russia_conscription_applies(
     owner: crate::types::PlayerId,
     item: ProductionItem,
 ) -> bool {
-    state.player(owner).faction == Faction::Russia
-        && !state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::RussiaConscription)
-        && matches!(item, ProductionItem::Unit { unit } if data::is_conscript_unit(unit))
+    russia_conscription_applies_for(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
+}
+
+/// State-free [`consumes_population`].
+pub fn consumes_population_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    item == ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    } || russia_conscription_applies_for(rules, faction, item)
 }
 
 /// Whether completing or buying `item` consumes 1 city population (and requires population >= 2).
@@ -1996,9 +2067,11 @@ pub fn consumes_population(
     owner: crate::types::PlayerId,
     item: ProductionItem,
 ) -> bool {
-    item == ProductionItem::Unit {
-        unit: UnitKind::Settler,
-    } || russia_conscription_applies(state, owner, item)
+    consumes_population_for(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
 }
 
 pub(crate) fn military_science_discount(
@@ -2010,6 +2083,17 @@ pub(crate) fn military_science_discount(
         && matches!(item, ProductionItem::Unit { unit } if data::unit_class(unit) != Some(UnitClass::Air))
 }
 
+fn sparta_nonmilitary_premium_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    faction == Faction::Sparta
+        && !rules.rule_off(FactionRule::SpartaPremium)
+        && !matches!(item, ProductionItem::Unit { unit } if data::unit_stats(unit).military)
+        && !matches!(item, ProductionItem::Building { building } if data::building_stats(building).war_building)
+}
+
 /// The Sparta surcharge applies to civilian production, every Settler included, except
 /// war buildings.
 pub fn sparta_nonmilitary_premium(
@@ -2017,13 +2101,11 @@ pub fn sparta_nonmilitary_premium(
     owner: crate::types::PlayerId,
     item: ProductionItem,
 ) -> bool {
-    state.player(owner).faction == Faction::Sparta
-        && !state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::SpartaPremium)
-        && !matches!(item, ProductionItem::Unit { unit } if data::unit_stats(unit).military)
-        && !matches!(item, ProductionItem::Building { building } if data::building_stats(building).war_building)
+    sparta_nonmilitary_premium_for(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
 }
 
 /// A purchased item's quoted cost stays fixed until it completes or the purchase is forfeited.

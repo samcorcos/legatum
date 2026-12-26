@@ -1302,18 +1302,14 @@ pub(crate) fn upgrade_blocker_with_supply(
     shortage_after_with_supply(state, p, need, None, earlier, supply)
 }
 
-/// Whether `unit` upgrading to `to` has enough supply, without formatting a reason string.
-pub(crate) fn upgrade_has_supply(
+/// Whether `p` has enough spare supply of `need` after `earlier` competing reservations.
+pub(crate) fn has_supply_with(
     state: &GameState,
     p: PlayerId,
-    unit: &Unit,
-    to: UnitKind,
+    need: Resource,
     earlier: i32,
     supply: Option<&ViewSupply>,
 ) -> bool {
-    let Some(need) = unit_upgrade_need_to(unit, to) else {
-        return true;
-    };
     if !known_to(need, &state.player(p).techs) {
         return false;
     }
@@ -1324,9 +1320,27 @@ pub(crate) fn upgrade_has_supply(
     avail - earlier >= 1
 }
 
+/// Whether `unit` upgrading to `to` has enough supply, without formatting a reason string.
+pub(crate) fn upgrade_has_supply(
+    state: &GameState,
+    p: PlayerId,
+    unit: &Unit,
+    to: UnitKind,
+    earlier: i32,
+    supply: Option<&ViewSupply>,
+) -> bool {
+    unit_upgrade_need_to(unit, to)
+        .is_none_or(|need| has_supply_with(state, p, need, earlier, supply))
+}
+
+/// Additional supply for the final form of a multi-step upgrade from `from` to `to`.
+pub fn unit_upgrade_need_for(from: UnitKind, to: UnitKind) -> Option<Resource> {
+    unit_need(to).filter(|need| unit_need(from) != Some(*need))
+}
+
 /// Additional supply for the final form of a multi-step upgrade.
 pub fn unit_upgrade_need_to(unit: &Unit, to: UnitKind) -> Option<Resource> {
-    unit_need(to).filter(|need| unit_need(unit.kind) != Some(*need))
+    unit_upgrade_need_for(unit.kind, to)
 }
 
 /// "No Iron to spare: …" when no supply is left for one more user.
