@@ -40,8 +40,17 @@ const OTHER_PLAYERS_OFFLINE = 'This game has other players. Online play is unava
 
 /** The launch another build opened this page with (platform/versions.ts) is acted on once. */
 let launchHandled = false;
+/** Reset one-shot launch consumption in tests. */
+export function resetTitleLaunchForTest() { launchHandled = false; }
 /** The title's arrival plays once per launch; coming back to it from another screen is a plain fade. */
 let titleArrived = false;
+
+/** Explicit state machine for the Multiplayer menu's Host / Host-from-save actions. */
+export type MultiAction =
+  | { kind: 'idle' }
+  | { kind: 'hosting' }
+  | { kind: 'resuming' }
+  | { kind: 'failed'; source: 'hosting' | 'resuming'; error: string };
 
 // The phone-native pages the title opens (mobile/): loaded when first opened, never with the title.
 const SettingsPage = lazy(() => import('../mobile/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -54,10 +63,14 @@ const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').t
 export function TitleScreen({ phone = false }: { phone?: boolean }) {
   const [menu, setMenu] = useState<'main' | 'multi' | 'host'>(() => {
     const launch = pageLaunch();
-    return useGame.getState().titleMenu ?? (launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main');
+    return useGame.getState().titleMenu ?? (!launchHandled && launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main');
   });
-  // Asked for once: the next visit to the title opens the main menu again.
-  useEffect(() => { useGame.setState({ titleMenu: null }); }, []);
+  // Asked for once: the next visit to the title opens the main menu again (including after a `?menu=multi` launch).
+  useEffect(() => {
+    useGame.setState({ titleMenu: null });
+    const launch = pageLaunch();
+    if (launch?.kind === 'menu' && launch.menu === 'multi') launchHandled = true;
+  }, []);
   // A save with more than one human player (an old hot-seat game) chosen from the main menu: it opens
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
@@ -280,14 +293,17 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
     if (failure) refresh((n) => n + 1);
   };
   // A page another build opened: continue its autosave, open the save it handed over, or start what was asked.
+  const launchActions = useRef({ usable, continueAuto, continueAutosave, loadSave, openSetup, set });
+  launchActions.current = { usable, continueAuto, continueAutosave, loadSave, openSetup, set };
   useEffect(() => {
     const launch = pageLaunch();
-    if (!launch || launchHandled || launch.kind === 'menu' && launch.menu === 'multi') return;
+    if (!launch || launchHandled || (launch.kind === 'menu' && launch.menu === 'multi')) return;
+    const actions = launchActions.current;
     if (launch.kind === 'continue') {
       if (records === null) return;
       launchHandled = true;
-      const slot = usable.find((s) => s.record.campaign === launch.campaign);
-      if (slot?.save) void continueAuto(slot.record, slot.save);
+      const slot = actions.usable.find((s) => s.record.campaign === launch.campaign);
+      if (slot?.save) void actions.continueAuto(slot.record, slot.save);
     } else if (launch.kind === 'open') {
       launchHandled = true;
       void takeHandedOffEntry().then((entry) => {
@@ -298,7 +314,7 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
             if (typeof entry.baseRevision === 'number') {
               setRecordBaseRevision(entry.campaign, save.turn, save.savedAt, entry.baseRevision);
             }
-            void continueAutosave(
+            void actions.continueAutosave(
               {
                 id: `${entry.campaign}:${save.turn}`,
                 campaign: entry.campaign,
@@ -310,22 +326,22 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
               save,
             );
           } else {
-            void loadSave(save, true);
+            void actions.loadSave(save, true);
           }
         } catch (e) {
-          set({ error: loadErrorMessage(e) });
+          actions.set({ error: loadErrorMessage(e) });
         }
       });
     } else if (launch.kind === 'join') {
       if (!online?.relay) return;
       launchHandled = true;
-      void useGame.getState().joinOnline(online.relay, launch.room).then((problem) => { if (problem) set({ error: problem }); });
+      void useGame.getState().joinOnline(online.relay, launch.room).then((problem) => { if (problem) actions.set({ error: problem }); });
     } else {
       // Never sent on again from here: the page that asked already chose this version.
       launchHandled = true;
-      openSetup('solo');
+      actions.openSetup('solo');
     }
-  });
+  }, [records, online?.relay]);
   // A file chosen with Load Game replaces the saved game, so it asks first, like a new game does.
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number } } | null>(null);
   const askThenLoad = async (save: SaveFile) => {
@@ -415,12 +431,13 @@ function MultiplayerMenu({ hostSave, hostFirst, onBack }: { hostSave: SaveFile |
   const error = useGame((s) => s.error);
   const online = useGame((s) => s.online);
   const refusal = useGame((s) => s.hostRefusal);
-  // Host Game runs the game in this tab and opens its online room.
-  const [hosting, setHosting] = useState<'idle' | 'starting' | 'failed'>('idle');
-  // Host from a save has its own busy and failed state, so a retry stays on the button the player pressed.
-  const [resuming, setResuming] = useState<'idle' | 'starting' | 'failed'>('idle');
-  const busy = hosting === 'starting' || resuming === 'starting';
-  const [hostError, setHostError] = useState<string | null>(null);
+  // Single state machine for Host Game and Host from a save: mutually exclusive and carries its own fresh error.
+  const [action, setAction] = useState<MultiAction>({ kind: 'idle' });
+  const actionSeq = useRef(0);
+  useEffect(() => () => { actionSeq.current += 1; }, []);
+  const busy = action.kind === 'hosting' || action.kind === 'resuming';
+  const hostFailed = action.kind === 'failed' && action.source === 'hosting';
+  const resumeFailed = action.kind === 'failed' && action.source === 'resuming';
   const [name, setName] = useState(() => savedPlayerName() ?? DEFAULT_PLAYER_NAME);
   // An optional code that locks the game: guests type it once to take a seat. It stays in this tab.
   const [code, setCode] = useState('');
@@ -429,52 +446,55 @@ function MultiplayerMenu({ hostSave, hostFirst, onBack }: { hostSave: SaveFile |
   const [openGames, setOpenGames] = useState<number | null>(null);
   // How many of the games it shows can be joined from here (not full, same version).
   // After a refusal that pressing Host Game again cannot fix, Host Game is not the next action: Join Game is.
-  const hostCannotRetry = hosting === 'failed' && !!refusal && retryWouldFail(refusal.kind);
-  const hostPrimary = (hosting === 'failed' || hostFirst) && !views && !hostCannotRetry;
+  const hostCannotRetry = hostFailed && !!refusal && retryWouldFail(refusal.kind);
+  const hostPrimary = (hostFailed || hostFirst) && !views && !hostCannotRetry && !busy;
   // A save brought from the main menu makes hosting it the next action.
-  const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
+  const savePrimary = !views && (!!hostSave || resumeFailed) && !hostPrimary && !busy;
   // The doors are equal until the game knows which one this player needs: Host after "Host a game" on Hosted games,
   // Join after a refusal Host Game cannot fix.
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
   const hostOnline = async () => {
-    if (codeNote) return;
+    if (busy || codeNote) return;
     const who = name.trim().slice(0, MAX_PLAYER_NAME) || DEFAULT_PLAYER_NAME;
     rememberPlayerName(who);
-    setHosting('starting');
-    setResuming('idle');
-    setHostError(null);
+    const seq = ++actionSeq.current;
+    useGame.setState({ error: null });
+    setAction({ kind: 'hosting' });
     const failure = await useGame.getState().hostOnline(who, code || undefined);
-    if (failure) {
-      setHostError(failure);
-      setHosting('failed');
-    }
+    if (actionSeq.current !== seq) return;
+    setAction(failure ? { kind: 'failed', source: 'hosting', error: failure } : { kind: 'idle' });
   };
 
   const hostFromSave = () => {
-    if (codeNote) return;
+    if (busy || codeNote) return;
     const who = name.trim().slice(0, MAX_PLAYER_NAME) || DEFAULT_PLAYER_NAME;
     rememberPlayerName(who);
-    setHostError(null);
-    setHosting('idle');
+    const seq = ++actionSeq.current;
+    useGame.setState({ error: null });
+    setAction({ kind: 'idle' });
     const host = async (save: SaveFile) => {
-      setResuming('starting');
+      if (actionSeq.current !== seq) return;
+      setAction({ kind: 'resuming' });
       const failure = await useGame.getState().hostOnlineFromSave(who, save, code || undefined);
-      if (failure) {
-        setHostError(failure);
-        setResuming('failed');
-      }
+      if (actionSeq.current !== seq) return;
+      setAction(failure ? { kind: 'failed', source: 'resuming', error: failure } : { kind: 'idle' });
     };
     // The save chosen on the main menu is hosted as it is; otherwise pick the file here.
     if (hostSave) void host(hostSave);
-    else void pickSaveFile(host, (message) => { setHostError(message); setResuming('failed'); });
+    else void pickSaveFile(host, (message) => {
+      if (actionSeq.current !== seq) return;
+      setAction({ kind: 'failed', source: 'resuming', error: message });
+    });
   };
+  // Fresh host/resume failures take precedence over any stale store error so they are never masked.
+  const noticeError = action.kind === 'failed' ? action.error : error;
 
   return (
     <>
       <div className="title-actions">
         {/* A notice and Resume share one row when both show, so the doors and Back still fit at 1000x600. */}
         <div className="mp-top">
-          <TitleNotice error={error ?? hostError} />
+          <TitleNotice error={noticeError} />
           <ResumeButton />
         </div>
         {online?.relay ? (
@@ -523,8 +543,8 @@ function MultiplayerMenu({ hostSave, hostFirst, onBack }: { hostSave: SaveFile |
                   <button className={`btn big mp-door-main ${savePrimary ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostFromSave}>
                     Host this save
                     <span className="btn-sub">
-                      {resuming === 'starting' ? <><span className="spinner" /> Opening your game…</>
-                        : resuming === 'failed' ? 'Try again'
+                      {action.kind === 'resuming' ? <><span className="spinner" /> Opening your game…</>
+                        : resumeFailed ? 'Try again'
                         : `${peoplesLabel(undefined, hostSave.names)} · Turn ${hostSave.turn}`}
                     </span>
                   </button>
@@ -532,19 +552,19 @@ function MultiplayerMenu({ hostSave, hostFirst, onBack }: { hostSave: SaveFile |
                   <button className={`btn big mp-door-main ${hostPrimary ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
                     Host Game
                     <span className="btn-sub">
-                      {hosting === 'starting' ? <><span className="spinner" /> Opening your game…</>
-                        : hosting === 'failed' ? (refusal ? retryLine(refusal.kind, refusal.retryAfterS) : 'Try again') : 'Start a new game'}
+                      {action.kind === 'hosting' ? <><span className="spinner" /> Opening your game…</>
+                        : hostFailed ? (refusal ? retryLine(refusal.kind, refusal.retryAfterS) : 'Try again') : 'Start a new game'}
                     </span>
                   </button>
                 )}
                 {hostSave ? (
                   <button className="mp-door-link" disabled={busy || !!codeNote} onClick={hostOnline}>
-                    {hosting === 'starting' ? <><span className="spinner" /> Opening your game…</>
+                    {action.kind === 'hosting' ? <><span className="spinner" /> Opening your game…</>
                       : 'Host a new game instead'}
                   </button>
                 ) : (
                   <button className="mp-door-link" disabled={busy || !!codeNote} onClick={hostFromSave}>
-                    {resuming === 'starting' ? <><span className="spinner" /> Opening your saved game…</>
+                    {action.kind === 'resuming' ? <><span className="spinner" /> Opening your saved game…</>
                       : 'Host a saved game…'}
                   </button>
                 )}

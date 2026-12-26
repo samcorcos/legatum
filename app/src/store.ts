@@ -433,6 +433,8 @@ export interface State {
   /** The online staging room: the room as last broadcast, and this browser's seat in it. */
   staging: StagingState | null;
   stagingSeat: number | null;
+  /** Room ID confirmed by a server `staging_taken` acknowledgment on the current connection. */
+  stagingRoomId: string | null;
   stagingConnected: boolean;
   stagingLeaving: boolean;
   booted: boolean;
@@ -1732,7 +1734,7 @@ export const useGame = create<State>((set, get) => {
     staging = null;
     dropRemote();
     stopHosting();
-    set({ net: null, staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false });
+    set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingLeaving: false });
   };
 
   /** A guest's room on the relay is over: forget it and go back to the app's own state. */
@@ -1745,7 +1747,7 @@ export const useGame = create<State>((set, get) => {
     setServerBase('');
     rememberRoom(null);
     setJoinCode('');
-    set({ net: null, staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
+    set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
   };
 
   /**
@@ -2258,6 +2260,7 @@ export const useGame = create<State>((set, get) => {
     hostRefusal: null,
     staging: null,
     stagingSeat: null,
+    stagingRoomId: null,
     stagingConnected: false,
     stagingLeaving: false,
     booted: false,
@@ -2558,22 +2561,26 @@ export const useGame = create<State>((set, get) => {
     enterStaging: (host = false) => {
       if (staging) return;
       staging = new StagingClient({
-        connection: (connected) => set({ stagingConnected: connected }),
+        connection: (connected) => set((s) => ({
+          stagingConnected: connected,
+          stagingRoomId: connected ? s.stagingRoomId : null,
+        })),
         leaving: (leaving) => set({ stagingLeaving: leaving }),
-        left: () => set({ stagingSeat: null, error: null }),
+        left: () => set({ stagingSeat: null, stagingRoomId: null, error: null }),
+        taken: (seat, roomId) => set({ stagingSeat: seat, stagingRoomId: roomId, error: null }),
         state: (state) => set((s) => ({
-          staging: state, stagingSeat: staging?.seat ?? null,
+          staging: state, stagingSeat: staging?.seat ?? null, stagingRoomId: staging?.confirmedRoomId ?? null,
           net: s.net ? { ...s.net, status: { ...s.net.status, staging: state } } : null,
         })),
         started: (seat, _gameId, token) => {
           const name = staging?.name ?? `Player ${seat + 1}`;
           staging = null;
-          set({ staging: null, stagingSeat: null, busy: 'Joining…' });
+          set({ staging: null, stagingSeat: null, stagingRoomId: null, busy: 'Joining…' });
           connectRemote(seat, name, token);
         },
-        seatLost: (message) => set({ stagingSeat: null, error: message }),
+        seatLost: (message) => set({ stagingSeat: null, stagingRoomId: null, error: message }),
         closed: () => set((s) => ({
-          staging: null, stagingSeat: null, error: 'The host closed the game room.',
+          staging: null, stagingSeat: null, stagingRoomId: null, error: 'The host closed the game room.',
           net: s.net ? { ...s.net, status: { ...s.net.status, staging: null } } : null,
         })),
         error: (message, code) => set((s) => ({
@@ -2582,6 +2589,7 @@ export const useGame = create<State>((set, get) => {
             ? { joinCodeRejected: s.joinCodeText, joinCodeLockout: code === 'wrong_join_code' ? null : message, error: null }
             : { error: message }),
           stagingSeat: staging?.seat ?? null,
+          stagingRoomId: staging?.confirmedRoomId ?? null,
           net: s.net && (code === 'join_code_needed' || code === 'wrong_join_code') ? { ...s.net, locked: true } : s.net,
         })),
       }, undefined, undefined, host);
@@ -2591,13 +2599,13 @@ export const useGame = create<State>((set, get) => {
     exitStaging: () => {
       staging?.disconnect();
       staging = null;
-      set({ staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false });
+      set({ staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingLeaving: false });
     },
 
     takeStagingSeat: (seat, name) => {
       rememberPlayerName(name);
-      set({ error: null, stagingSeat: seat });
       staging?.take(seat, name);
+      set({ error: null, stagingSeat: seat, stagingRoomId: staging?.confirmedRoomId ?? null });
     },
 
     releaseStagingSeat: (seat) => {

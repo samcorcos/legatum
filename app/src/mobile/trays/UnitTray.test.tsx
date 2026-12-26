@@ -146,3 +146,15 @@ it("a rival's unit names its class, with the class rule behind a tap", () => {
   }
   expect(line('Settler', false).textContent).toBe(UNIT_STATS.Settler.blurb);
 });
+
+it('keeps the Cancel order orb visible on a busy unit with a queued order', () => {
+  const { unit, v } = busy();
+  act(() => {
+    useGame.setState({ orders: [[{ type: 'SkipUnit', unit: unit.id }]] });
+  });
+  render(<UnitTray unit={unit} view={v} onMore={() => {}} />);
+  const shown = orbs(document);
+  expect(shown).toContain('cancel');
+  expect(shown.at(-1)).toBe('more');
+  expect(shown.length).toBeLessThanOrEqual(5);
+});
