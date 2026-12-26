@@ -246,3 +246,30 @@ it('draws the flat map in the same frame the renderer fails, and never asks it a
   for (const [, input] of vi.mocked(draw).mock.calls) expect(input.cam.table).toBeUndefined();
   expect(asked).not.toHaveBeenCalled();
 });
+
+it.each(['toggle', 'device loss'] as const)('repaints 2D banners and clears 3D hit targets immediately on %s without waiting for rAF', (reason) => {
+  const city = useGame.getState().views![0]!.cities[0]!;
+  const rect3d = { x: 655, y: 375, w: 129, h: 25 };
+  const rect2d = { x: 656, y: 358, w: 129, h: 25 };
+  const unitBox = { x: 100, y: 100, w: 20, h: 20 };
+  vi.mocked(draw).mockImplementation((_ctx, input) => ({
+    ...drawn,
+    bannerHits: [{ city, rect: input.cam.table ? rect3d : rect2d, cover: input.cam.table ? rect3d : rect2d, parts: [input.cam.table ? rect3d : rect2d], far: false }],
+    unitHits: input.cam.table ? [{ id: other.id, hex: other.pos, rect: unitBox }] : [],
+  }) as never);
+  stand({ lean: 35, turn: 40 });
+  const mapHook = hook() as Hook & { banners: { city: number; rect: typeof rect2d }[]; unitBadges: unknown[] };
+  expect(mapHook.banners[0]!.rect).toEqual(rect3d);
+  expect(mapHook.unitBadges).toHaveLength(1);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.mocked(draw).mockClear();
+  if (reason === 'toggle') act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+  else act(() => { vi.mocked(createMapSurface).mock.lastCall![1]('lost'); });
+  // No requestAnimationFrame has fired yet — 2D must already be painted with 2D banners and no stale 3D badges.
+  expect(map.dataset.mapMode).toBe('2d');
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(draw).mock.lastCall![1].cam.table).toBeUndefined();
+  expect(mapHook.camera.table).toBeUndefined();
+  expect(mapHook.banners[0]!.rect).toEqual(rect2d);
+  expect(mapHook.unitBadges).toEqual([]);
+});

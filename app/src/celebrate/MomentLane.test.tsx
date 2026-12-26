@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider, CounterDelta, MomentLane, momentPresentation } from './MomentLane';
+import PhoneMoment from '../mobile/moments/PhoneMoment';
 import { celebrationFixture, unlockCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { SeatBar } from '../ui/SeatBar';
@@ -824,5 +825,43 @@ describe('celebration lane state machine safety (#3251)', () => {
     expect(host.querySelector('[data-naming-rename]')).toBeNull();
     expect(host.querySelector('[data-testid="naming-ceremony"]')).not.toBeNull();
     outside.remove();
+  });
+
+  it('keeps Wonder race lost refund details visible without lore on desktop and includes the refund on the phone strip (#2650)', () => {
+    const report = useGame.getState().report!;
+    const base = report.moments![0][0];
+    const lost = {
+      ...base,
+      id: 'wrl-1',
+      tier: 'major' as const,
+      kicker: 'Wonder race lost',
+      title: 'Marib Dam',
+      place: 'Thebes',
+      effect: 'India completed it first',
+      gains: undefined,
+      lore: '',
+      keepDetails: true as const,
+      details: ['You got 70 Gold back, half the 140 Food Thebes had put into it.', 'Choose what Thebes builds next.'],
+      loss: true,
+      emblem: 'greatwork' as const,
+    };
+    useGame.setState({ report: { ...report, moments: [[lost]] } });
+    render();
+    const card = host.querySelector('.moment-card')!;
+    expect(card.classList.contains('keep-details')).toBe(true);
+    expect(card.querySelector('.moment-lore')).toBeNull();
+    expect(card.querySelector('.moment-details')!.textContent).toContain('70 Gold back');
+    expect(card.textContent!.match(/completed/gi)?.length).toBe(1);
+
+    // On the phone strip, the refund is shown right after the loss line without styling the refund as a red penalty,
+    // and keep-details lifts the 3-line clamp so queued wonder refunds fit at 320x568.
+    act(() => root.render(<CelebrationProvider><MomentLane phone={{ draws: () => true, Plate: PhoneMoment }} /></CelebrationProvider>));
+    const strip = host.querySelector('[data-testid="moment-strip"]')!;
+    expect(strip.classList.contains('keep-details')).toBe(true);
+    expect(strip.textContent).toContain('India completed it first.');
+    expect(strip.textContent).toContain('You got 70 Gold back, half the 140 Food Thebes had put into it.');
+    expect(strip.querySelector('small .m-neg')!.textContent).toBe('India completed it first.');
+    const phoneCss = readFileSync(join(__dirname, '../mobile/moments/moments.css'), 'utf8');
+    expect(phoneCss).toMatch(/\.m-moment-strip\.keep-details \.m-ms-text small \{[^}]*-webkit-line-clamp:\s*unset/);
   });
 });

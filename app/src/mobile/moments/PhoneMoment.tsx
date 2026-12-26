@@ -89,7 +89,9 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   const portrait = people ? leaderPortraitUrl(people, true) : null;
   // A treaty's terms (its deal Gold and the upkeep that starts now) are what the strip says; both and the effect would be cut at 320 px.
   const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join('. ');
-  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || card.effect;
+  const detail = card.keepDetails ? card.details[0] : null;
+  const effectSentence = card.effect.endsWith('.') ? card.effect : `${card.effect}.`;
+  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || (detail ? `${effectSentence} ${detail}` : card.effect);
   const go = () => {
     feel.select();
     const s = useGame.getState();
@@ -112,7 +114,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
     seen.observe(el);
     return () => seen.disconnect();
   }, [card.id, more?.count]);
-  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
+  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}${detail ? ' keep-details' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
     {/* The whole strip is one tap (the go button lies under its words); the count of cards behind it is a quiet link on
         the title row, so it never adds a row of its own to a one-line strip. */}
     <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`} />
@@ -127,7 +129,10 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
           <b aria-hidden="true">{card.title}</b>
           {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" data-wrapped={wrapped || undefined} onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
         </span>
-        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={keepNameTogether(line)} /></small>
+        <small className={card.loss && !detail ? 'm-neg' : undefined} aria-hidden="true">
+          {card.loss && detail ? <><span className="m-neg"><Amounts text={keepNameTogether(effectSentence)} /></span> <Amounts text={keepNameTogether(detail)} /></>
+            : <Amounts text={keepNameTogether(line)} />}
+        </small>
       </span>
     </span>
     <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>

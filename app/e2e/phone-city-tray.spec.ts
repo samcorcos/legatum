@@ -316,7 +316,8 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect(ring).toBeVisible();
     expect((await trayState(page)).height, 'the tray with the advisor\'s line').toBeLessThanOrEqual(TRAY_MAX);
     await expect.poll(() => clearMap(page), { message: 'clear map with the advisor\'s line in the tray' }).toBeGreaterThanOrEqual(size.clear);
-    // Scroll the strip to its far end: the ringed card leaves the screen, and the advisor brings it back.
+    // Once the ringed card has been shown, scrolling the strip away belongs to the player (#2131 / #3237):
+    // the ring hides instead of floating over another card or pulling the strip back, and returns when scrolled back.
     const item = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>('[data-testid="advisor-ring"]')!.getBoundingClientRect();
       const hit = [...document.querySelectorAll<HTMLElement>('[data-testid="build-card"]')].find((c) => {
@@ -327,11 +328,24 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
       return hit?.dataset.item ?? null;
     });
     expect(item, 'the ring sits on a build card').not.toBeNull();
-    await expect.poll(() => page.evaluate((item) => {
+    await expect(ring).toHaveCount(0);
+    // Past AdvisorRing's 500 ms retry window, the player's scroll still holds.
+    await page.waitForTimeout(1_200);
+    const scrolledAway = await page.evaluate((item) => {
       const r = document.querySelector(`[data-testid="build-card"][data-item="${item}"]`)!.getBoundingClientRect();
-      return r.left >= 0 && r.right <= innerWidth;
-    }, item), { message: 'the ringed card is brought back into view', timeout: 6_000 }).toBe(true);
+      return r.right <= 0;
+    }, item);
+    expect(scrolledAway, 'scrolling away after seeing the ring is not undone').toBe(true);
+    await expect(ring).toHaveCount(0);
+    // Scrolling back to the card restores the ring right on that card.
+    await page.evaluate(() => { document.querySelector('.m-bcards')!.scrollLeft = 0; });
     await expect(ring).toBeVisible();
+    const backOnItem = await page.evaluate((item) => {
+      const el = document.querySelector<HTMLElement>('[data-testid="advisor-ring"]')?.getBoundingClientRect();
+      const cardEl = document.querySelector<HTMLElement>(`[data-testid="build-card"][data-item="${item}"]`)?.getBoundingClientRect();
+      return !!el && !!cardEl && cardEl.left >= el.left - 1 && cardEl.right <= el.right + 1;
+    }, item);
+    expect(backOnItem, 'the ring returns onto the same build card').toBe(true);
   });
 });
 

@@ -458,8 +458,8 @@ test.describe('optional Rust map surface', () => {
     await mode(page, '3d');
     await requestMode(page, '2d');
     await mode(page, '2d');
-    // The page says 2D a moment before the first 2D frame moves the banners back.
-    await expect.poll(() => snapshot(page), { timeout: 1_000 }).toEqual(before);
+    // Leaving 3D repaints the flat map and its banners before the page reports 2D.
+    expect(await snapshot(page)).toEqual(before);
     expect(errors).toEqual([]);
   });
 

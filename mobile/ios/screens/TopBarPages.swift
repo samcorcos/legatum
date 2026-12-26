@@ -141,12 +141,17 @@ extension NativeGame {
             if let made = await madeUp("lists-long.current.legatum", bar(race.merging(change) { $1 })) { cases.append(made) }
         }
         let long = ["top": ["next": ["kicker": "Next", "what": "Answer the Ottomans"]]]
-        guard cases.count == 3, let foot = await madeUp("lists-long.current.legatum", long) else { return }
-        ScreenTourScene.show(WidestTopBars(cases: cases, foot: foot, game: self))
+        let readyOnline: [String: Any] = [
+            "seats": [], "ready": true, "waiting_for": ["Amélie"], "away_names": [], "connection": "open", "host": false,
+        ]
+        guard cases.count == 3,
+              let foot = await madeUp("lists-long.current.legatum", long),
+              let readyFoot = await madeUp("lists-long.current.legatum", ["online": readyOnline]) else { return }
+        ScreenTourScene.show(WidestTopBars(cases: cases, foot: foot, readyFoot: readyFoot, game: self))
         TopBarCases.made = true
     }
 
-    /// This turn while you are Ready online, and under it the turn button that takes it back.
+    /// This turn while you are Ready online (outlined Keep planning above filled Back to the map).
     func showReadyTurn() async {
         let online: [String: Any] = [
             "seats": [], "ready": true, "waiting_for": ["Amélie"], "away_names": [], "connection": "open", "host": false,
@@ -154,10 +159,7 @@ extension NativeGame {
         let change: [String: Any] = ["online": online, "turn_list": ["page": ["kicker": "You are Ready"]]]
         guard let ready = await madeUp("lists-long.current.legatum", change, after: ["m": "open_this_turn"]),
               let page = ready.turnList?.page else { return }
-        ScreenTourScene.show(VStack(spacing: 0) {
-            TurnListPageView(page: page, snapshot: ready, game: self)
-            Foot(snapshot: ready, game: self).padding(8).background(Atlas.paper)
-        })
+        ScreenTourScene.show(TurnListPageView(page: page, snapshot: ready, game: self))
         TopBarCases.made = true
     }
 
@@ -197,6 +199,7 @@ extension NativeGame {
 private struct WidestTopBars: View {
     let cases: [Snapshot]
     let foot: Snapshot
+    let readyFoot: Snapshot
     let game: NativeGame
 
     var body: some View {
@@ -211,6 +214,10 @@ private struct WidestTopBars: View {
                             .border(Atlas.rule)
                     }
                     Foot(snapshot: foot, game: game)
+                        .padding(.horizontal, 8)
+                        .frame(width: CGFloat(width))
+                        .border(Atlas.rule)
+                    Foot(snapshot: readyFoot, game: game)
                         .padding(.horizontal, 8)
                         .frame(width: CGFloat(width))
                         .border(Atlas.rule)

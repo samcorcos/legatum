@@ -1,4 +1,5 @@
 import { test, expect, soloContext } from '../fixtures';
+import { openGame } from '../autosave';
 import { GREAT_WORK_VP } from '../../src/data';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
@@ -47,13 +48,24 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     await expect(opened).toContainText(`${upperFirst(withThe(empireOfPlayer(view, rival.id)))} completed the Marib Dam first: ${city.name} stopped building it.`);
     await expect(opened).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
     await shot(page, size, 'marib-dam-race-report');
-    // The same event as a held moment card (the lost-race card with the next-step line).
-    await page.evaluate(({ events }) => {
+    // The same event as a held moment card (the lost-race card with the refund and next-step line).
+    await page.evaluate(({ events, cityId, rivalId }) => {
       const st = (window as unknown as GameWindow).legatum.getState();
       const v = st.views![st.seat];
-      st.set({ report: { turn: v.turn, hash: 'wrl', events: [events], lines: [[]] }, reportOpen: false });
-    }, { events: [event] });
-    await expect(page.locator('.moment-card', { hasText: 'Wonder race lost' })).toBeVisible();
+      const views = [...st.views!];
+      views[st.seat] = { ...v, cities: v.cities.map((c) => c.id !== cityId || !c.detail ? c : { ...c, detail: { ...c.detail,
+        producing: null, production_stored: 0,
+        wonder_lost: { turn: v.turn - 1, winner: rivalId, building: 'MaribDam', production: 140, gold: 70 } } }) };
+      st.set({ views, report: { turn: v.turn, hash: 'wrl', events: [events], lines: [[]] }, reportOpen: false });
+    }, { events: [event], cityId: city.id, rivalId: rival.id });
+    const cardLost = page.locator('.moment-card', { hasText: 'Wonder race lost' });
+    await expect(cardLost).toBeVisible();
+    // Both 1000x600 and 1440x900 keep the refund visible and say the loss only once (no duplicate lore/headline).
+    await expect(cardLost.locator('.moment-details')).toBeVisible();
+    await expect(cardLost.locator('.moment-details')).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
+    await expect(cardLost.locator('.moment-details')).toContainText(`Choose what ${city.name} builds next.`);
+    await expect(cardLost.locator('.moment-lore')).toHaveCount(0);
+    expect((await cardLost.innerText()).match(/completed/gi)?.length).toBe(1);
     await page.mouse.move(5, size.height / 2);
     // The card owns Return: the turn dock steps back and drops its key chip (one primary on screen).
     expect(await primaries(page), 'one primary with a moment card up').toBe(1);
@@ -294,3 +306,55 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     }
   });
 });
+
+for (const phoneSize of [{ name: '390x844', width: 390, height: 844 }, { name: '320x568', width: 320, height: 568 }]) {
+  test.describe(`world wonder race phone ${phoneSize.name}`, () => {
+    test.use({ viewport: { width: phoneSize.width, height: phoneSize.height }, hasTouch: true, isMobile: true });
+
+    test('the lost-race strip shows the active and queued refunds without clipping or repeating the loss (#2650)', async ({ page }) => {
+      const fixture = improvementCity({ techs: ['Masonry'] });
+      await openGame(page, coreFixture(fixture), { turn: 12, phone: true, tap: false, waitTurn: false });
+      const city = fixture.cities[0];
+      const rivalId = await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const v = s.views![s.seat];
+        return v.players.find((p) => p.id !== v.me && v.diplomacy.met?.includes(p.team))!.id;
+      });
+      const activeEvent: Event = { type: 'WonderRaceLost', city: city.id, owner: 0, winner: rivalId, building: 'MaribDam', production: 140, gold: 70, active: true };
+      await page.evaluate(({ events, cityId, rivalId }) => {
+        const st = (window as unknown as GameWindow).legatum.getState();
+        const v = st.views![st.seat];
+        const views = [...st.views!];
+        views[st.seat] = { ...v, cities: v.cities.map((c) => c.id !== cityId || !c.detail ? c : { ...c, detail: { ...c.detail,
+          producing: null, production_stored: 0,
+          wonder_lost: { turn: v.turn - 1, winner: rivalId, building: 'MaribDam', production: 140, gold: 70 } } }) };
+        st.set({ views, report: { turn: v.turn, hash: 'wrl-phone-active', events: [events], lines: [[]] }, reportOpen: false });
+      }, { events: [activeEvent], cityId: city.id, rivalId });
+      const strip = page.getByTestId('moment-strip');
+      await expect(strip).toBeVisible();
+      await expect(strip).toContainText('completed it first.');
+      await expect(strip).toContainText(`You got 70 Gold back, half the 140 Production ${city.name} had put into it.`);
+      expect((await strip.innerText()).match(/completed/gi)?.length).toBe(1);
+      const activeFit = await strip.locator('.m-ms-text small').evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+      expect(activeFit.scrollHeight, `active strip small fits without clipping: ${JSON.stringify(activeFit)}`).toBeLessThanOrEqual(activeFit.clientHeight);
+      await shot(page, phoneSize as unknown as (typeof SIZES)[number], 'phone-wonder-race-lost-strip');
+
+      // Queued wonder lost with a long city name (Constantinople) and no wonder_lost on the city: every word fits without clipping.
+      const queuedEvent: Event = { type: 'WonderRaceLost', city: city.id, owner: 0, winner: rivalId, building: 'MaribDam', production: 140, gold: 70, active: false };
+      await page.evaluate(({ events, cityId }) => {
+        const st = (window as unknown as GameWindow).legatum.getState();
+        const v = st.views![st.seat];
+        const views = [...st.views!];
+        views[st.seat] = { ...v, cities: v.cities.map((c) => c.id !== cityId || !c.detail ? c : { ...c, name: 'Constantinople', detail: { ...c.detail, wonder_lost: null } }) };
+        st.set({ views, report: { turn: v.turn, hash: 'wrl-phone-queued', events: [events], lines: [[]] }, reportOpen: false });
+      }, { events: [queuedEvent], cityId: city.id });
+      await expect(strip).toBeVisible();
+      await expect(strip).toContainText('completed it first.');
+      await expect(strip).toContainText("Taken out of Constantinople's queue.");
+      await expect(strip).toContainText('You got 70 Gold back, half the 140 Production Constantinople had put into it.');
+      const queuedFit = await strip.locator('.m-ms-text small').evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+      expect(queuedFit.scrollHeight, `queued strip small fits without clipping: ${JSON.stringify(queuedFit)}`).toBeLessThanOrEqual(queuedFit.clientHeight);
+      await shot(page, phoneSize as unknown as (typeof SIZES)[number], 'phone-wonder-race-lost-queued-strip');
+    });
+  });
+}

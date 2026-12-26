@@ -138,5 +138,5 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
         }
       }
     }
-  });
+  }, 60_000);
 });

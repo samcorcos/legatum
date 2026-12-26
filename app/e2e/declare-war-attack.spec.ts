@@ -89,11 +89,16 @@ async function afterConfirm(page: Page, spearman: number) {
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await acknowledgeWarDeclaredByYou(page);
-  // The report says what the Spearman is doing instead of a silent bounce.
+  // Show on map dismisses the alarm straight to the map with the report shut (#3263); reopen it to verify what the Spearman did.
   const report = page.getByRole('complementary', { name: 'Turn report' });
   await expect.poll(async () => {
+    if (await report.isVisible()) return true;
     // A moment card holds the report back; L opens it (the card has no Turn report button).
     if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
+    else {
+      const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
+      if (await lastTurn.isVisible()) await lastTurn.click({ timeout: 2_000 }).catch(() => undefined);
+    }
     return report.isVisible();
   }).toBe(true);
   // War started this turn and the attack resolved now: the Scout was hit (standing or pulling

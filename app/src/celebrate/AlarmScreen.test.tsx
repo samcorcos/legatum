@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { useGame } from '../store';
-import { ageView } from './ageCardFixture';
+import { ageView } from '../test/ageCardFixture';
 import { AlarmScreen } from './AlarmScreen';
 import { confirmEndTurn, requestReady } from '../turnReady';
 import { buildCombatPlan } from '../map/combatFx';

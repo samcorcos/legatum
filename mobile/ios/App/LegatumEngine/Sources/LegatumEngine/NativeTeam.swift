@@ -278,7 +278,7 @@ struct TeammatePageView: View {
                   onBack: { game.openRivals() }) {
             PeopleBanner(faction: page.faction, fades: true)
                 .padding([.horizontal, .top], -16)
-                .padding(.bottom, -24)
+                .padding(.bottom, -6)
             figures
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Give Gold")
@@ -371,25 +371,31 @@ struct AgePayPageView: View {
     @State private var painting: UIImage?
 
     var body: some View {
-        PageFrame(title: page.title, kicker: page.kicker, dismiss: .back, onBack: { game.closePage() }) {
-            art
-            side(head: "You pay", value: page.cost, valueColour: Atlas.bad, rows: page.rows.map { ($0.label, $0.value, $0.tone) })
-            side(head: "You get", value: "+\(page.vp) VP", valueColour: Atlas.vp,
-                 rows: [("Your VP", page.vpLine, "vp"), ("When", page.when, nil)])
-            if !page.veterans.isEmpty { veterans }
-            TeamNote(text: page.risk)
-        } dock: {
-            // The blocker leads: a choice still to make is the dock's line, above a quiet Pay that says it again.
-            TeamDock(notice: snapshot.notice ?? game.problem, note: page.blocker ?? page.replaces) {
-                if page.blocker != nil {
-                    Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
-                        .buttonStyle(AtlasButtonStyle())
-                        .accessibilityLabel(page.spoken)
-                        .accessibilityHint(page.blocker ?? "")
-                } else {
-                    Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
-                        .accessibilityLabel(page.spoken)
+        GeometryReader { screen in
+            let short = screen.size.height < 600
+            PageFrame(title: page.title, kicker: page.kicker, dismiss: .back, onBack: { game.closePage() }) {
+                art(short: short)
+                VStack(alignment: .leading, spacing: short ? 10 : 18) {
+                    side(head: "You pay", value: page.cost, valueColour: Atlas.bad,
+                         rows: page.rows.map { ($0.label, $0.value, $0.tone) }, short: short)
+                    side(head: "You get", value: "+\(page.vp) VP", valueColour: Atlas.vp,
+                         rows: [("Your VP", page.vpLine, "vp"), ("When", page.when, nil)], short: short)
+                    if !page.veterans.isEmpty { veterans }
+                    TeamNote(text: page.risk)
+                }
+            } dock: {
+                // The blocker leads: a choice still to make is the dock's line, above a quiet Pay that says it again.
+                TeamDock(notice: snapshot.notice ?? game.problem, note: page.blocker ?? page.replaces) {
+                    if page.blocker != nil {
+                        Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
+                            .buttonStyle(AtlasButtonStyle())
+                            .accessibilityLabel(page.spoken)
+                            .accessibilityHint(page.blocker ?? "")
+                    } else {
+                        Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
+                            .buttonStyle(AtlasButtonStyle(filled: true))
+                            .accessibilityLabel(page.spoken)
+                    }
                 }
             }
         }
@@ -398,10 +404,11 @@ struct AgePayPageView: View {
     }
 
     /// The Age's painting at the top, faded into the page, as the teammate's page shows its people.
-    @ViewBuilder private var art: some View {
+    /// Shorter on a 320×568 phone so the risk warning stays cleanly above the dock.
+    @ViewBuilder private func art(short: Bool) -> some View {
         if let painting {
             Color.clear
-                .aspectRatio(2, contentMode: .fit)
+                .aspectRatio(short ? 2.8 : 2, contentMode: .fit)
                 .overlay(Image(uiImage: painting).resizable().scaledToFill(), alignment: .center)
                 .clipped()
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
@@ -409,7 +416,7 @@ struct AgePayPageView: View {
                 .frame(maxWidth: 430)
                 .frame(maxWidth: .infinity)
                 .padding([.horizontal, .top], -16)
-                .padding(.bottom, -24)
+                .padding(.bottom, short ? -18 : -24)
                 .accessibilityHidden(true)
         }
     }
@@ -423,7 +430,7 @@ struct AgePayPageView: View {
         }
     }
 
-    private func side(head: String, value: String, valueColour: Color, rows: [(String, String, String?)]) -> some View {
+    private func side(head: String, value: String, valueColour: Color, rows: [(String, String, String?)], short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(head).font(Atlas.title(17)).foregroundColor(Atlas.ink)
@@ -442,7 +449,7 @@ struct AgePayPageView: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(12)
+        .padding(short ? 10 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Atlas.ink, lineWidth: 1))
     }

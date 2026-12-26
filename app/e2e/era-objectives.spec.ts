@@ -153,10 +153,12 @@ for (const size of SIZES) {
         const v = structuredClone(s.views![s.seat]);
         v.eras = v.eras!.filter((e) => e.era === 2 || e.era === 3);
         v.eras[0].objectives = [{ slot: 0, family: 'Fight', name: 'Breach', vp: 1, text: 'Breach: capture a city with Walls', target: 1, price: { price: 'Captures', cities: 1 }, objective: { kind: 'Breach' } }];
+        // gate-allow: mock engine text in page.evaluate; test-only ageCardFixture.ts moved to app/src/test/
         v.eras[1].objectives = [{ slot: 0, family: 'Pay', name: 'Tribute', vp: 1, text: 'Tribute: pay 450 Gold', target: 450, price: { price: 'Gold', amount: 450 }, next_price: { price: 'Gold', amount: 600 }, objective: { kind: 'Tribute' } }];
         for (const e of v.eras) e.scored_by = [];
         v.objective_progress = [
           { era: 2, slot: 0, current: 0, target: 1, entered: true, era_scored: false, ready: false },
+          // gate-allow: mock engine text in page.evaluate; test-only ageCardFixture.ts moved to app/src/test/
           { era: 3, slot: 0, current: 300, target: 450, entered: true, era_scored: false, ready: false, blocker: 'The Tribute costs 450 Gold; you have 300' },
         ];
         store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });

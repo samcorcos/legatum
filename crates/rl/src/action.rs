@@ -5,20 +5,23 @@
 //! `rules::battle::ranged_target`, `rules::validate_orders`).
 
 use legatum_core::bitset::BitSet;
-use legatum_core::data::{self, EMBARK_TECH};
+use legatum_core::data;
 use legatum_core::diplomacy::{self, TreatyKind};
 use legatum_core::economy;
 use legatum_core::hex::Hex;
 use legatum_core::orders::Order;
+use legatum_core::resources::{self, Resource};
 use legatum_core::rules;
-use legatum_core::state::{City, GameState, Unit};
+use legatum_core::state::{City, GameState, Player, Unit};
 use legatum_core::types::{
-    BuildingKind, IndustryProject, PlayerId, ProductionItem, TechId, Terrain, UnitKind,
+    BuildingKind, CityId, IndustryProject, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
 };
 use legatum_core::visibility;
 
 /// Number of technologies in the Research head (`TechId::ALL.len()`).
 pub const RESEARCH_ACTIONS: usize = 50;
+
+const _: () = assert!(TechId::ALL.len() == RESEARCH_ACTIONS);
 /// Maximum own cities controlled by the City Economy head.
 pub const MAX_CITIES: usize = 16;
 /// Number of macro choices per city in the City Economy head:
@@ -164,7 +167,7 @@ impl Default for PlayerActionMasks {
 /// Compute exact legality mask for the 50-tech Research head.
 pub fn research_mask(state: &GameState, player: PlayerId) -> [u8; RESEARCH_ACTIONS] {
     let mut mask = [0u8; RESEARCH_ACTIONS];
-    if !state.player(player).alive {
+    if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
         return mask;
     }
     for (i, &tech) in TechId::ALL.iter().enumerate() {
@@ -175,7 +178,177 @@ pub fn research_mask(state: &GameState, player: PlayerId) -> [u8; RESEARCH_ACTIO
     mask
 }
 
-fn best_melee_or_mounted(state: &GameState, city: &City) -> Option<ProductionItem> {
+/// Tracks projected strategic resource supply across sequential city orders in one turn
+/// without cloning `GameState` on the common path.
+#[derive(Default)]
+struct StrategicSupplyTracker {
+    /// Lazily cached `resources::spare(state, player, res, None)` per `Resource::STRATEGIC`.
+    base_spare: [Option<i32>; Resource::STRATEGIC.len()],
+    /// Cumulative delta to unreserved spare supply from earlier city orders decoded this turn.
+    delta: [i32; Resource::STRATEGIC.len()],
+}
+
+impl StrategicSupplyTracker {
+    fn is_clean(&self) -> bool {
+        self.delta.iter().all(|&d| d == 0)
+    }
+
+    fn slot_of(player: &Player, item: ProductionItem) -> Option<usize> {
+        resources::item_need_for(player, item)
+            .and_then(|res| Resource::STRATEGIC.iter().position(|&r| r == res))
+    }
+
+    fn spare_for_city(
+        &mut self,
+        state: &GameState,
+        player: PlayerId,
+        resource: Resource,
+        except: Option<&City>,
+    ) -> i32 {
+        let Some(slot) = Resource::STRATEGIC.iter().position(|&r| r == resource) else {
+            return resources::spare(state, player, resource, except.map(|c| c.id));
+        };
+        let base = *self.base_spare[slot]
+            .get_or_insert_with(|| resources::spare(state, player, resource, None));
+        let returned = except
+            .and_then(|c| c.producing)
+            .and_then(|item| resources::item_need_for(state.player(player), item))
+            .filter(|&r| r == resource)
+            .map_or(0, |_| 1);
+        base + self.delta[slot] + returned
+    }
+
+    fn record_set_production(&mut self, player: &Player, city: &City, item: ProductionItem) {
+        if city.producing == Some(item) {
+            return;
+        }
+        if let Some(old_slot) = city.producing.and_then(|old| Self::slot_of(player, old)) {
+            self.delta[old_slot] += 1;
+        }
+        if let Some(new_slot) = Self::slot_of(player, item) {
+            self.delta[new_slot] -= 1;
+        }
+    }
+
+    fn record_buy(&mut self, player: &Player, city: &City, item: ProductionItem) {
+        let Some(slot) = Self::slot_of(player, item) else {
+            return;
+        };
+        // Buying an actively-produced building installs it (+1 in_use) and clears
+        // `city.producing` (-1 reserved), leaving net spare supply unchanged when the
+        // production queue is empty (non-empty queues project through core). Buying a unit
+        // (even when `city.producing == Some(item)`) or a non-active building adds 1 in_use
+        // without clearing `city.producing`.
+        let clears_own_reservation = city.producing == Some(item)
+            && matches!(
+                item,
+                ProductionItem::Building { .. }
+                    | ProductionItem::Wonder { .. }
+                    | ProductionItem::Improvement { .. }
+            );
+        if !clears_own_reservation {
+            self.delta[slot] -= 1;
+        }
+    }
+}
+
+/// Exact equivalent of `resources::start_check::<economy::Blocked>(sim, city, item).is_none()`
+/// against projected strategic supply in `tracker`.
+fn start_supply_ok(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    tracker: &mut StrategicSupplyTracker,
+) -> bool {
+    let p = state.player(city.owner);
+    let Some(need) = resources::item_need_for(p, item) else {
+        return true;
+    };
+    if let ProductionItem::Building { building } = item
+        && let Some(below) = data::building_predecessor(building)
+        && resources::idle_tier(p, city.id, below).is_some()
+    {
+        return false;
+    }
+    if !resources::known_to(need, &p.techs) {
+        return false;
+    }
+    let ok = tracker.spare_for_city(state, city.owner, need, Some(city)) >= 1;
+    if tracker.is_clean() {
+        debug_assert_eq!(
+            ok,
+            resources::start_check::<economy::Blocked>(state, city, item).is_none()
+        );
+    }
+    ok
+}
+
+fn can_start_or_keep(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    tracker: &mut StrategicSupplyTracker,
+) -> bool {
+    economy::can_produce(state, city, item)
+        && (city.producing == Some(item) || start_supply_ok(state, city, item, tracker))
+}
+
+/// Exact equivalent of `resources::buy_check::<economy::Blocked>(sim, city, item).is_none()`
+/// against projected strategic supply in `tracker`.
+fn buy_supply_ok(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    tracker: &mut StrategicSupplyTracker,
+) -> bool {
+    let p = state.player(city.owner);
+    let Some(need) = resources::item_need_for(p, item) else {
+        return true;
+    };
+    if !resources::known_to(need, &p.techs) {
+        return false;
+    }
+    let except = (city.producing == Some(item)).then_some(city);
+    let ok = tracker.spare_for_city(state, city.owner, need, except) >= 1;
+    if tracker.is_clean() {
+        debug_assert_eq!(
+            ok,
+            resources::buy_check::<economy::Blocked>(state, city, item).is_none()
+        );
+    }
+    ok
+}
+
+/// Exact buyability check against `remaining_gold` and projected strategic supply in `tracker`.
+fn can_buy_item(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    remaining_gold: i32,
+    tracker: &mut StrategicSupplyTracker,
+) -> Option<i32> {
+    if !buy_supply_ok(state, city, item, tracker) {
+        return None;
+    }
+    let cost = economy::buy_cost_for(state, city, item)?;
+    if cost > remaining_gold {
+        return None;
+    }
+    match economy::buy_block(state, city, item) {
+        None => Some(cost),
+        // `economy::buy_block` checks resource supply against the unmutated `state` BEFORE
+        // checking gold; when an earlier city freed strategic supply this turn, `buy_supply_ok`
+        // and `cost <= remaining_gold` supersede the stale `BuyBlock::Resource` result.
+        Some(economy::BuyBlock::Resource) => Some(cost),
+        Some(_) => None,
+    }
+}
+
+fn best_melee_or_mounted(
+    state: &GameState,
+    city: &City,
+    tracker: &mut StrategicSupplyTracker,
+) -> Option<ProductionItem> {
     let mut best: Option<(i32, ProductionItem)> = None;
     let faction = state.player(city.owner).faction;
     let off = state.setup.rule_experiments.faction_rules_off;
@@ -191,7 +364,7 @@ fn best_melee_or_mounted(state: &GameState, city: &City) -> Option<ProductionIte
             continue;
         }
         let item = ProductionItem::Unit { unit: kind };
-        if economy::can_produce(state, city, item)
+        if can_start_or_keep(state, city, item, tracker)
             && best.is_none_or(|(best_str, _)| stats.strength > best_str)
         {
             best = Some((stats.strength, item));
@@ -200,7 +373,11 @@ fn best_melee_or_mounted(state: &GameState, city: &City) -> Option<ProductionIte
     best.map(|(_, item)| item)
 }
 
-fn best_ranged(state: &GameState, city: &City) -> Option<ProductionItem> {
+fn best_ranged(
+    state: &GameState,
+    city: &City,
+    tracker: &mut StrategicSupplyTracker,
+) -> Option<ProductionItem> {
     let mut best: Option<(i32, ProductionItem)> = None;
     let faction = state.player(city.owner).faction;
     let off = state.setup.rule_experiments.faction_rules_off;
@@ -210,7 +387,7 @@ fn best_ranged(state: &GameState, city: &City) -> Option<ProductionItem> {
             continue;
         }
         let item = ProductionItem::Unit { unit: kind };
-        if economy::can_produce(state, city, item)
+        if can_start_or_keep(state, city, item, tracker)
             && best.is_none_or(|(best_r, _)| stats.ranged > best_r)
         {
             best = Some((stats.ranged, item));
@@ -219,11 +396,15 @@ fn best_ranged(state: &GameState, city: &City) -> Option<ProductionItem> {
     best.map(|(_, item)| item)
 }
 
-fn best_building(state: &GameState, city: &City) -> Option<ProductionItem> {
+fn best_building(
+    state: &GameState,
+    city: &City,
+    tracker: &mut StrategicSupplyTracker,
+) -> Option<ProductionItem> {
     let mut best: Option<(i32, ProductionItem)> = None;
     for &b in &BuildingKind::ALL {
         let item = ProductionItem::Building { building: b };
-        if economy::can_produce(state, city, item) {
+        if can_start_or_keep(state, city, item, tracker) {
             let cost = economy::city_production_cost(state, city, item);
             // Prefer cheaper foundational economy/science/defense buildings deterministically.
             if best.is_none_or(|(best_cost, _)| cost < best_cost) {
@@ -253,31 +434,82 @@ fn best_buy_item(
     state: &GameState,
     city: &City,
     remaining_gold: i32,
+    tracker: &mut StrategicSupplyTracker,
 ) -> Option<(ProductionItem, i32)> {
-    let candidates = [
-        best_melee_or_mounted(state, city),
-        best_ranged(state, city),
-        best_building(state, city),
-    ];
-    for item in candidates.into_iter().flatten() {
-        if economy::buy_block(state, city, item).is_none()
-            && let Some(cost) = economy::buy_cost_for(state, city, item)
-            && cost <= remaining_gold
+    if city.resistance > 0 || city.last_purchase_turn == Some(state.turn) {
+        return None;
+    }
+    let faction = state.player(city.owner).faction;
+    let off = state.setup.rule_experiments.faction_rules_off;
+
+    // 1. Strongest buyable melee/mounted unit.
+    let mut best_melee: Option<(i32, ProductionItem, i32)> = None;
+    for &kind in &UnitKind::ALL {
+        if matches!(
+            kind,
+            UnitKind::Scout | UnitKind::Settler | UnitKind::HeirToTheThrone
+        ) {
+            continue;
+        }
+        let stats = data::unit_stats_for_rules(off, faction, kind);
+        if !stats.military || stats.ranged > 0 {
+            continue;
+        }
+        let item = ProductionItem::Unit { unit: kind };
+        if let Some(cost) = can_buy_item(state, city, item, remaining_gold, tracker)
+            && best_melee.is_none_or(|(best_str, _, _)| stats.strength > best_str)
         {
-            return Some((item, cost));
+            best_melee = Some((stats.strength, item, cost));
         }
     }
-    None
+    if let Some((_, item, cost)) = best_melee {
+        return Some((item, cost));
+    }
+
+    // 2. Strongest buyable ranged unit.
+    let mut best_rng: Option<(i32, ProductionItem, i32)> = None;
+    for &kind in &UnitKind::ALL {
+        let stats = data::unit_stats_for_rules(off, faction, kind);
+        if !stats.military || stats.ranged <= 0 {
+            continue;
+        }
+        let item = ProductionItem::Unit { unit: kind };
+        if let Some(cost) = can_buy_item(state, city, item, remaining_gold, tracker)
+            && best_rng.is_none_or(|(best_r, _, _)| stats.ranged > best_r)
+        {
+            best_rng = Some((stats.ranged, item, cost));
+        }
+    }
+    if let Some((_, item, cost)) = best_rng {
+        return Some((item, cost));
+    }
+
+    // 3. Cheapest buyable building.
+    let mut best_bldg: Option<(i32, ProductionItem, i32)> = None;
+    for &b in &BuildingKind::ALL {
+        let item = ProductionItem::Building { building: b };
+        if let Some(cost) = can_buy_item(state, city, item, remaining_gold, tracker) {
+            let prod_cost = economy::city_production_cost(state, city, item);
+            if best_bldg.is_none_or(|(best_pc, _, _)| prod_cost < best_pc) {
+                best_bldg = Some((prod_cost, item, cost));
+            }
+        }
+    }
+    best_bldg.map(|(_, item, cost)| (item, cost))
 }
 
-/// Compute exact legality mask for one city's 8 macro economy choices.
-pub fn city_mask(state: &GameState, city: &City, remaining_gold: i32) -> [u8; CITY_ACTIONS] {
+fn city_mask_with_tracker(
+    state: &GameState,
+    city: &City,
+    remaining_gold: i32,
+    tracker: &mut StrategicSupplyTracker,
+) -> [u8; CITY_ACTIONS] {
     let mut mask = [0u8; CITY_ACTIONS];
     mask[0] = 1; // keep / no-op is always legal
-    if best_melee_or_mounted(state, city).is_some() {
+    if best_melee_or_mounted(state, city, tracker).is_some() {
         mask[1] = 1;
     }
-    if best_ranged(state, city).is_some() {
+    if best_ranged(state, city, tracker).is_some() {
         mask[2] = 1;
     }
     if economy::can_produce(
@@ -298,28 +530,48 @@ pub fn city_mask(state: &GameState, city: &City, remaining_gold: i32) -> [u8; CI
     ) {
         mask[4] = 1;
     }
-    if best_building(state, city).is_some() {
+    if best_building(state, city, tracker).is_some() {
         mask[5] = 1;
     }
     if best_project(state, city).is_some() {
         mask[6] = 1;
     }
-    if best_buy_item(state, city, remaining_gold).is_some() {
+    if best_buy_item(state, city, remaining_gold, tracker).is_some() {
         mask[7] = 1;
     }
     mask
 }
 
+/// Compute exact legality mask for one city's 8 macro economy choices.
+pub fn city_mask(state: &GameState, city: &City, remaining_gold: i32) -> [u8; CITY_ACTIONS] {
+    let mut tracker = StrategicSupplyTracker::default();
+    city_mask_with_tracker(state, city, remaining_gold, &mut tracker)
+}
+
 /// Compute exact legality mask for diplomacy actions against one rival.
+///
+/// Strictly gated on diplomatic contact (`met`) to preserve Pillar 6 fog isolation:
+/// unmet rivals always emit `[1, 0, 0, 0]` so live `alive` / war state never leaks
+/// through action masks before contact.
 pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [u8; DIPLO_ACTIONS] {
     let mut mask = [0u8; DIPLO_ACTIONS];
     mask[0] = 1; // no-op always legal
-    if !state.player(player).alive || !state.player(rival).alive {
+    if (player.0 as usize) >= state.players.len()
+        || (rival.0 as usize) >= state.players.len()
+        || !state.player(player).alive
+    {
         return mask;
     }
     let my_team = state.team_of(player);
     let rival_team = state.team_of(rival);
     if my_team == rival_team {
+        return mask;
+    }
+    let met = state
+        .diplomacy
+        .as_ref()
+        .is_some_and(|d| d.met(my_team, rival_team));
+    if !met || !state.player(rival).alive {
         return mask;
     }
 
@@ -361,6 +613,12 @@ pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [
     mask
 }
 
+fn is_standing_in_allied_city(state: &GameState, unit: &Unit) -> bool {
+    state
+        .city_at(unit.pos)
+        .is_some_and(|c| state.allied(c.owner, unit.owner))
+}
+
 fn can_step_to(
     state: &GameState,
     player: PlayerId,
@@ -368,33 +626,32 @@ fn can_step_to(
     to: Hex,
     visible: &BitSet,
 ) -> bool {
+    if rules::occupation::refusal(state, unit).is_some() {
+        return false;
+    }
     let Some(idx) = state.map.index(to) else {
         return false;
     };
-    let tile = &state.map.tiles[idx];
-    let passable = if tile.terrain == Terrain::Coast {
-        state.player(player).techs.contains(&EMBARK_TECH)
-    } else {
-        tile.terrain.move_cost().is_some()
-    };
-    if !passable {
+    if state.tile_move_cost_at_for(player, idx).is_none() {
         return false;
     }
-    if state.passage_allowed(player, unit.kind, tile.owner) {
-        return true;
-    }
-    // Attacking a visible hostile unit or city on an adjacent tile is legal for military units.
-    let stats = data::unit_stats(unit.kind);
-    if !stats.military || !visible.get(idx) {
-        return false;
-    }
-    let hostile_unit = state
-        .units_at(to)
-        .any(|u| rules::hostile(state, player, u.owner));
-    let hostile_city = state
+    if state
         .city_at(to)
-        .is_some_and(|c| rules::hostile(state, player, c.owner));
-    hostile_unit || hostile_city
+        .is_some_and(|c| !state.same_team(player, c.owner) && state.allied(player, c.owner))
+    {
+        return false;
+    }
+    // Read tile ownership fog-safely (visible tiles are live; fogged tiles fall back to memory).
+    let observed_owner = if visible.get(idx) {
+        state.map.tiles[idx].owner
+    } else {
+        state
+            .player(player)
+            .tile_memory
+            .get(idx)
+            .and_then(|m| m.as_ref().and_then(|tm| tm.owner))
+    };
+    state.passage_allowed(player, unit.kind, observed_owner)
 }
 
 fn best_ranged_target(
@@ -403,11 +660,10 @@ fn best_ranged_target(
     unit: &Unit,
     vision: &mut Option<BitSet>,
 ) -> Option<Hex> {
-    let stats = data::unit_stats_for_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(player).faction,
-        unit.kind,
-    );
+    if is_standing_in_allied_city(state, unit) {
+        return None;
+    }
+    let stats = state.unit_stats_of(unit);
     if stats.ranged <= 0 || stats.range <= 0 {
         return None;
     }
@@ -435,15 +691,27 @@ pub fn unit_mask(
     vision_cache: &mut Option<BitSet>,
 ) -> [u8; UNIT_ACTIONS] {
     let mut mask = [0u8; UNIT_ACTIONS];
-    mask[0] = 1; // skip always legal
-    mask[9] = 1; // sleep always legal
+    let in_allied_city = is_standing_in_allied_city(state, unit);
 
+    let mut any_move = false;
     for dir in 0..6 {
         let to = unit.pos.neighbor(dir);
         if can_step_to(state, player, unit, to, visible) {
             mask[1 + dir] = 1;
+            any_move = true;
         }
     }
+
+    if in_allied_city {
+        // Core rules require moving out of an allied city; fall back to skip only if boxed in.
+        if !any_move {
+            mask[0] = 1;
+        }
+        return mask;
+    }
+
+    mask[0] = 1; // skip always legal outside allied cities
+    mask[9] = 1; // sleep always legal outside allied cities
 
     if best_ranged_target(state, player, unit, vision_cache).is_some() {
         mask[7] = 1;
@@ -459,15 +727,16 @@ pub fn unit_mask(
 /// Compute all exact legality masks for `player`.
 pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerActionMasks {
     let mut masks = PlayerActionMasks::default();
-    if !state.player(player).alive {
+    if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
         return masks;
     }
 
     masks.research = research_mask(state, player);
 
     let gold = state.player(player).gold;
+    let mut supply_tracker = StrategicSupplyTracker::default();
     for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
-        masks.cities[idx] = city_mask(state, city, gold);
+        masks.cities[idx] = city_mask_with_tracker(state, city, gold, &mut supply_tracker);
         masks.num_cities = idx + 1;
     }
 
@@ -494,11 +763,22 @@ pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerAction
     masks
 }
 
+#[inline]
+fn is_building_or_wonder(item: ProductionItem) -> bool {
+    matches!(
+        item,
+        ProductionItem::Building { .. } | ProductionItem::Wonder { .. }
+    )
+}
+
 /// Deterministically decode a `PlayerAction` into legal `legatum_core::orders::Order`s.
 ///
 /// Any illegal or out-of-range action index is cleanly ignored (no-op), guaranteeing
 /// deterministic, panic-free execution against `legatum-core`.
 pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction) -> Vec<Order> {
+    if (player.0 as usize) >= state.players.len() {
+        return Vec::new();
+    }
     let p = state.player(player);
     if !p.alive {
         return Vec::new();
@@ -515,87 +795,139 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     }
 
     // 2. City Economy head
+    let city_ids: Vec<CityId> = state
+        .cities_of(player)
+        .take(MAX_CITIES)
+        .map(|c| c.id)
+        .collect();
+    let city_orders_start = orders.len();
+    let mut projected: Option<GameState> = None;
     let mut remaining_gold = p.gold;
-    for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
+    let mut supply_tracker = StrategicSupplyTracker::default();
+    let mut building_projection_pending = false;
+    let project_city_orders =
+        |orders_slice: &[Order],
+         projected: &mut Option<GameState>,
+         remaining_gold: &mut i32,
+         supply_tracker: &mut StrategicSupplyTracker,
+         building_projection_pending: &mut bool| {
+            let (errs, next_state) =
+                rules::cities::validate_city_orders_projected(state, player, orders_slice);
+            debug_assert!(
+                errs.is_empty(),
+                "decoded city orders failed core validation: {errs:?}"
+            );
+            *remaining_gold = next_state.player(player).gold;
+            *supply_tracker = StrategicSupplyTracker::default();
+            *projected = Some(next_state);
+            *building_projection_pending = false;
+        };
+    for (idx, &city_id) in city_ids.iter().enumerate() {
         let choice = action.cities[idx];
-        match choice {
-            1 => {
-                if let Some(item) = best_melee_or_mounted(state, city)
-                    && city.producing != Some(item)
+        // Re-project through core before later building/buy choices whenever an earlier city
+        // changed a building/wonder commitment, so empire-wide rules (e.g. Imperial Diwan,
+        // Yam Relay Station, Great Works) are enforced by core without duplicating them here.
+        if building_projection_pending && matches!(choice, 5 | 7) {
+            project_city_orders(
+                &orders[city_orders_start..],
+                &mut projected,
+                &mut remaining_gold,
+                &mut supply_tracker,
+                &mut building_projection_pending,
+            );
+        }
+        let mut needs_projection = false;
+        {
+            let cur_state = projected.as_ref().unwrap_or(state);
+            let Some(city) = cur_state.cities.get(&city_id) else {
+                continue;
+            };
+            let cur_player = cur_state.player(player);
+            let set_prod: Option<ProductionItem> = match choice {
+                1 => best_melee_or_mounted(cur_state, city, &mut supply_tracker),
+                2 => best_ranged(cur_state, city, &mut supply_tracker),
+                3 => {
+                    let item = ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    };
+                    economy::can_produce(cur_state, city, item).then_some(item)
+                }
+                4 => {
+                    let item = ProductionItem::Unit {
+                        unit: UnitKind::Scout,
+                    };
+                    economy::can_produce(cur_state, city, item).then_some(item)
+                }
+                5 => best_building(cur_state, city, &mut supply_tracker),
+                6 => best_project(cur_state, city),
+                _ => None,
+            };
+            if let Some(item) = set_prod
+                && city.producing != Some(item)
+            {
+                if is_building_or_wonder(item)
+                    || city.producing.is_some_and(is_building_or_wonder)
+                    || city
+                        .production_queue
+                        .iter()
+                        .copied()
+                        .any(is_building_or_wonder)
                 {
-                    orders.push(Order::SetProduction {
-                        city: city.id,
-                        item,
-                    });
+                    building_projection_pending = true;
                 }
-            }
-            2 => {
-                if let Some(item) = best_ranged(state, city)
-                    && city.producing != Some(item)
-                {
-                    orders.push(Order::SetProduction {
-                        city: city.id,
+                supply_tracker.record_set_production(cur_player, city, item);
+                orders.push(Order::SetProduction {
+                    city: city.id,
+                    item,
+                });
+            } else if choice == 7
+                && let Some((item, cost)) =
+                    best_buy_item(cur_state, city, remaining_gold, &mut supply_tracker)
+            {
+                let has_remaining_city_actions =
+                    ((idx + 1)..city_ids.len()).any(|j| (1..=7).contains(&action.cities[j]));
+                if has_remaining_city_actions {
+                    let building_buy = matches!(
                         item,
-                    });
-                }
-            }
-            3 => {
-                let item = ProductionItem::Unit {
-                    unit: UnitKind::Settler,
-                };
-                if economy::can_produce(state, city, item) && city.producing != Some(item) {
-                    orders.push(Order::SetProduction {
-                        city: city.id,
+                        ProductionItem::Building { .. }
+                            | ProductionItem::Wonder { .. }
+                            | ProductionItem::Improvement { .. }
+                    );
+                    let conscription_shrink =
+                        economy::russia_conscription_applies(cur_state, player, item);
+                    let close_spawn_overlap = matches!(
                         item,
+                        ProductionItem::Unit { unit } if !data::is_aircraft(unit)
+                    ) && city_ids[idx + 1..].iter().any(|&other_id| {
+                        cur_state
+                            .cities
+                            .get(&other_id)
+                            .is_some_and(|other| city.pos.distance(other.pos) <= 2)
                     });
+                    needs_projection = building_buy || conscription_shrink || close_spawn_overlap;
                 }
+                supply_tracker.record_buy(cur_player, city, item);
+                remaining_gold = remaining_gold.saturating_sub(cost);
+                orders.push(Order::BuyItem {
+                    city: city.id,
+                    item,
+                });
             }
-            4 => {
-                let item = ProductionItem::Unit {
-                    unit: UnitKind::Scout,
-                };
-                if economy::can_produce(state, city, item) && city.producing != Some(item) {
-                    orders.push(Order::SetProduction {
-                        city: city.id,
-                        item,
-                    });
-                }
-            }
-            5 => {
-                if let Some(item) = best_building(state, city)
-                    && city.producing != Some(item)
-                {
-                    orders.push(Order::SetProduction {
-                        city: city.id,
-                        item,
-                    });
-                }
-            }
-            6 => {
-                if let Some(item) = best_project(state, city)
-                    && city.producing != Some(item)
-                {
-                    orders.push(Order::SetProduction {
-                        city: city.id,
-                        item,
-                    });
-                }
-            }
-            7 => {
-                if let Some((item, cost)) = best_buy_item(state, city, remaining_gold) {
-                    remaining_gold = remaining_gold.saturating_sub(cost);
-                    orders.push(Order::BuyItem {
-                        city: city.id,
-                        item,
-                    });
-                }
-            }
-            _ => {}
+        }
+        if needs_projection {
+            project_city_orders(
+                &orders[city_orders_start..],
+                &mut projected,
+                &mut remaining_gold,
+                &mut supply_tracker,
+                &mut building_projection_pending,
+            );
         }
     }
 
     // 3. Diplomacy head
     let my_team = p.team;
+    let mut ordered_teams: Vec<TeamId> = Vec::with_capacity(MAX_RIVALS);
     let mut rival_idx = 0usize;
     for other in &state.players {
         if other.id == player {
@@ -606,7 +938,11 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
         }
         let choice = action.diplomacy[rival_idx];
         rival_idx += 1;
-        if !other.alive || other.team == my_team {
+        let met = state
+            .diplomacy
+            .as_ref()
+            .is_some_and(|d| d.met(my_team, other.team));
+        if !met || !other.alive || other.team == my_team || ordered_teams.contains(&other.team) {
             continue;
         }
         match choice {
@@ -616,6 +952,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     breach: false,
                 };
                 if diplomacy::check_order(state, player, &ord).is_ok() {
+                    ordered_teams.push(other.team);
                     orders.push(ord);
                 }
             }
@@ -628,6 +965,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     resources: Vec::new(),
                 };
                 if diplomacy::check_order(state, player, &ord).is_ok() {
+                    ordered_teams.push(other.team);
                     orders.push(ord);
                 }
             }
@@ -644,6 +982,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                         explanation: None,
                     };
                     if diplomacy::check_order(state, player, &ord).is_ok() {
+                        ordered_teams.push(other.team);
                         orders.push(ord);
                     }
                 }
@@ -657,6 +996,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     let mut vision_cache = Some(visible.clone());
     for (idx, unit) in state.units_of(player).take(MAX_UNITS).enumerate() {
         let choice = action.units[idx];
+        let in_allied_city = is_standing_in_allied_city(state, unit);
         match choice {
             1..=6 => {
                 let dir = (choice - 1) as usize;
@@ -665,7 +1005,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     orders.push(Order::MoveUnit { unit: unit.id, to });
                 }
             }
-            7 => {
+            7 if !in_allied_city => {
                 if let Some(target) = best_ranged_target(state, player, unit, &mut vision_cache) {
                     orders.push(Order::RangedAttack {
                         unit: unit.id,
@@ -673,21 +1013,22 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     });
                 }
             }
-            8 => {
+            8 if !in_allied_city => {
                 let ord = Order::FoundCity { unit: unit.id };
                 if rules::validate_orders(state, player, std::slice::from_ref(&ord)).is_empty() {
                     orders.push(ord);
                 }
             }
-            9 => {
+            9 if !in_allied_city => {
                 orders.push(Order::SleepUnit {
                     unit: unit.id,
                     until_healed: false,
                 });
             }
-            _ => {
+            _ if !in_allied_city => {
                 orders.push(Order::SkipUnit { unit: unit.id });
             }
+            _ => {}
         }
     }
 

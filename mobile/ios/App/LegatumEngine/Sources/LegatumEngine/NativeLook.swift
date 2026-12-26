@@ -548,10 +548,11 @@ private struct LookHead<Picture: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 if let kicker { LookOwnerLine(owner: LookOwner(text: kicker, faction: nil, relation: relation)) }
             }
+            .padding(.top, 4)
             Spacer(minLength: 0)
             CloseButton(action: close)
         }
-        .padding(.top, 4)
+        .padding(.top, 8)
     }
 }
 
@@ -646,7 +647,6 @@ private struct LookMeter: View {
                 .foregroundColor(Atlas.ink)
                 .fixedSize()
         }
-        .padding(.trailing, 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label) \(bar.now) of \(bar.max)")
     }
@@ -695,7 +695,6 @@ private struct LookRows: View {
                 }
             }
             .rowGroup()
-            .padding(.trailing, 10)
         }
     }
 
@@ -724,6 +723,7 @@ private struct LookScroll<Content: View>: View {
     var body: some View {
         ScrollView {
             content()
+                .padding(.trailing, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(GeometryReader { geo in
                     Color.clear.preference(key: LookHeightKey.self, value: geo.size.height)
