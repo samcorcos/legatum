@@ -38,8 +38,9 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) test(`the online host continues
   // The host opens the guest's seat from the map, and the guest takes it again: a guest's outcome has no
   // One more turn (only the host continues the game).
   await hostOutcome.getByRole('button', { name: 'View the map', exact: true }).click();
-  host.once('dialog', (d) => void d.accept());
-  await host.getByTestId('online-seat-1').getByRole('button', { name: 'Open seat', exact: true }).click();
+  const openSeat = host.getByTestId('online-seat-1').getByRole('button', { name: 'Open seat', exact: true });
+  await openSeat.click(); // It asks in the row,
+  await openSeat.click(); // and the same words confirm it.
   await guest.goto('/?client=wasm');
   // Its old seat credential died with the reload: it takes the opened seat afresh.
   const seat = guest.locator('.join-seat').filter({ hasText: 'Alice' });

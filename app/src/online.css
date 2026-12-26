@@ -628,28 +628,28 @@ div.seat {
   font-weight: 600;
 }
 
-/* The host's Remove button on a remote player's seat, and its inline question. */
+/* The host's Remove button on a remote player's seat, and the inline question Remove and Open seat ask. */
 .remove-player {
   padding: 4px 8px;
   font-size: 11px;
 }
 .seat > .remove-player,
-.seat > .remove-confirm {
+.seat > .seat-confirm {
   grid-column: 2 / -1;
   justify-self: start;
   margin-top: 4px;
 }
-.remove-confirm {
+.seat-confirm {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
 }
-.remove-confirm .btn {
+.seat-confirm .btn {
   padding: 4px 8px;
   font-size: 11px;
 }
-.remove-ask {
+.seat-ask {
   font: 600 13px/1.2 var(--sans);
   color: var(--ink);
 }
