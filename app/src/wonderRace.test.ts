@@ -55,7 +55,10 @@ describe('a lost wonder race', () => {
     expect(formatEvents([event], contextFromViews(view, view))[0].text).toContain(said);
     const [card] = momentsForTurn([event], view.me, view, view);
     expect(card.effect).toBe('The Mongols completed it first');
-    expect(card.details[0]).toContain(said);
+    expect(card.lore).toBe('');
+    expect(card.keepDetails).toBe(true);
+    expect(card.details[0]).toBe(`You got 15 Gold back, half the 30 Production ${city.name} had put into it.`);
+    expect(card.details[0]).not.toContain('completed');
   });
 
   it('says the same in the turn report and on a moment card', () => {
@@ -70,8 +73,14 @@ describe('a lost wonder race', () => {
     expect(formatEvents([queuedOnly], contextFromViews(view, view))[0].text).toContain("so it was taken out of");
     const cards = momentsForTurn([queuedOnly, event], view.me, view, view);
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ tier: 'major', title: 'Grand Canal', kicker: 'Wonder race lost', place: city.name, choose: city.id, loss: true });
-    expect(cards[0].details.join(' ')).toContain(`Choose what ${city.name} builds next.`);
+    expect(cards[0]).toMatchObject({ tier: 'major', title: 'Grand Canal', kicker: 'Wonder race lost', place: city.name, choose: city.id, loss: true, lore: '', keepDetails: true });
+    expect(cards[0].details).toEqual([
+      `You got 15 Gold back, half the 30 Production ${city.name} had put into it.`,
+      `Choose what ${city.name} builds next.`,
+    ]);
+    // A queued-only loss card says it was taken out of the queue without repeating the headline.
+    const [queuedCard] = momentsForTurn([{ ...event, production: 0, gold: 0, active: false }], view.me, view, view);
+    expect(queuedCard.details[0]).toBe(`Taken out of ${city.name}'s queue.`);
   });
 
   it('says Food to Egypt, and tells the Inca it is lost: they get no Gold', () => {

@@ -392,4 +392,24 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) t
     await expect(where.getByTestId('where-queue')).toHaveCount(0);
     await shot(page, size, '02-no-oil-queued', false);
   });
+
+  test('a busy city with saved progress shows both its kept progress and what Build pauses (#2650)', async ({ page }) => {
+    await load(page, (f) => {
+      bankCities(f);
+      f.players[0].techs.push('Combustion');
+      f.resource![f.owner.indexOf(0)] = 'Oil';
+      f.cities.find((c) => c.name === 'Bern')!.productionBanked = [{ item: { kind: 'Building', building: 'StockExchange' }, progress: 120 }];
+    }, true);
+    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
+    await select(page, bern.id);
+    const card = page.locator('[data-testid="build-card"][data-item="b:StockExchange"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.tap();
+    await page.getByTestId('build-where').tap();
+    const where = page.getByTestId('where-page');
+    const row = where.locator(`[data-testid="where-row"][data-city="${bern.id}"]`);
+    await expect(row).toContainText(/120\s+of\s+\d+\s+kept/);
+    await expect(row).toContainText('pauses Granary');
+    await shot(page, size, '03-kept-and-pauses', false);
+  });
 });

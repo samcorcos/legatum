@@ -94,7 +94,7 @@
   .moment-card, .moment-card.major, .moment-card.legendary, .moment-card.partner { max-width: 100%; max-height: min(184px, 25dvh); padding: 8px 10px 6px; border-width: 2px; animation-name: counter-land; }
   .moment-card.major { border-image: none; border-color: #b58b34; border-left-width: 6px; box-shadow: inset 0 0 0 1px #d9ac4040, 0 5px 22px #0003; }
   .moment-card.legendary { border-image: none; border-color: #d7ae50; background: linear-gradient(180deg, #d3ab4428, transparent 70%), var(--panel); }
-  .moment-kicker, .moment-lore, .moment-details { display: none; }
+  .moment-kicker, .moment-lore, .moment-card:not(.keep-details) .moment-details { display: none; }
   .moment-gains { gap: 2px 14px; padding: 4px 8px; }
   .moment-gains li { font-size: 15px; gap: 6px; }
   .moment-gains li .mask-icon { width: 18px !important; height: 18px !important; }
@@ -231,9 +231,9 @@
 .moment-card.unlock:has(.unlock-foot .btn:nth-child(3)) { width: min(640px, calc(100vw - 32px)); }
 .unlock-foot .btn .kbd { margin-left: 0; }
 
-/* Short windows (the 1000x600 laptop): the gains stay, the explanatory lines go to the turn report. */
+/* Short windows (the 1000x600 laptop): the gains stay, the explanatory lines go to the turn report; cards marked keep-details (such as a lost wonder race's refund) stay visible. */
 @media (max-height: 700px) and (min-width: 961px) {
-  .moment-details { display: none; }
+  .moment-card:not(.keep-details) .moment-details { display: none; }
   /* The Losses card (#2097): a smaller title, and its list scrolls past three rows. */
   .moment-card.losses-card h2 { font-size: 17px; }
   .losses-list { max-height: 102px; }

@@ -8,7 +8,7 @@ import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
 import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
-import { blockedQueueHead, wonderLostLine } from '../wonderRace';
+import { blockedQueueHead, wonderLostRefund } from '../wonderRace';
 import { distance, fromOffset, hexAt, hexEq, tileIndex } from '../hex';
 import { turnsWord } from '../victoryHold';
 import { allianceTerms } from '../treaties';
@@ -90,6 +90,8 @@ export interface Moment {
   place?: string;
   /** The event leaves this city without a build: the card's primary is Choose production there. */
   choose?: number;
+  /** Keep `.moment-details` visible on short windows (1000x600) and include the lead detail on the phone strip. */
+  keepDetails?: true;
   /**
    * The turn's Losses card (`losses.ts`): each loss, a tap shows it on the map. It is not part of the story: it stays
    * beside it until closed or the next turn resolves, owns no Return key and is never folded into "+N more".
@@ -811,11 +813,16 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if ((same.find((x) => x.active) ?? same[0]) !== e) break;
         const detail = after.cities.find((c) => c.id === e.city)?.detail;
         const blocked = detail?.wonder_lost ? blockedQueueHead(detail, faction(e.owner)) : '';
+        const refund = wonderLostRefund(e.production, e.gold, cityName(e.city), faction(e.owner));
+        const lead = e.active === false ? [`Taken out of ${cityName(e.city)}'s queue.`, refund].filter(Boolean).join(' ') : refund;
         push(i, e.owner, { tier: 'major', at: cities.get(e.city)?.pos ?? null, title: BUILDING_NAME[e.building], kicker: 'Wonder race lost', place: cityName(e.city), choose: detail?.wonder_lost ? e.city : undefined,
           effect: `${Empire(e.winner)} completed it first`,
-          lore: 'Another empire raised it before you.',
-          details: [wonderLostLine(empire(e.winner), e.building, cityName(e.city), e.production, e.gold, e.active ?? true, faction(e.owner)),
-            ...(detail?.wonder_lost ? [`Choose what ${cityName(e.city)} builds next.${blocked ? ` ${blocked}` : ''}`] : [])],
+          lore: '',
+          keepDetails: true,
+          details: [
+            ...(lead ? [lead] : []),
+            ...(detail?.wonder_lost ? [`Choose what ${cityName(e.city)} builds next.${blocked ? ` ${blocked}` : ''}`] : []),
+          ],
           deltas: [], loss: true, emblem: 'greatwork' });
         break;
       }

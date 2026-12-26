@@ -1034,7 +1034,7 @@
     },
     {
      "k": "p",
-     "t": "Standing Walls repair 20 a turn after 5 quiet turns with no enemy military unit next to the city. You can also restore a damaged bar right away with Upgrade Walls, or Repair Walls at maximum fortification (+50%). Broken Walls never regrow: build Walls again to restore your era’s base bar (upgrades reset on breach). None of these can be finished or bought while the city is under attack: hit this turn or last turn, or with an enemy military unit next to it. The Production waits. A city can be captured only at 0 health, so a captured city never has Walls."
+     "t": "Standing Walls repair 20 a turn after 5 quiet turns with no enemy military unit next to the city. You can also restore a damaged bar right away with Upgrade Walls, or Repair Walls at maximum fortification (+50%). Broken Walls never regrow: build Walls again to restore your era’s base bar (upgrades reset on breach). None of these can be finished or bought while the city is under attack: hit this turn or last turn, or with an enemy military unit next to it. The build waits. A city can be captured only at 0 health, so a captured city never has Walls."
     },
     {
      "k": "p",

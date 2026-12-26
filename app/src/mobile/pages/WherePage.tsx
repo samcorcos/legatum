@@ -16,14 +16,18 @@ import { LineIcon } from '../kit/lineIcons';
 const madeText = (s: BuildSite, cost: number) => `${s.stored}\u00a0of\u00a0${cost} ${progressWord(false, s.banked).replace(' ', '\u00a0')}`;
 
 /** A site's second line, short: its turns and state, or why not. */
-function siteLine(s: BuildSite, cost: number): string {
+export function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
   if (s.short) return `${s.reason} · queued #${s.position}`;
   if (s.waits) return `Waits for the tomb${s.state === 'queued' || s.pending ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${madeText(s, cost)}` : ''}`;
-  const turns = s.turns === null ? 'No output' : turnsWord(s.turns);
-  const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts at turn end' : 'building it now')
-    : s.state === 'queued' ? `queued #${s.position}` : s.stored > 0 ? madeText(s, cost) : s.replaces ? `pauses ${s.replaces}` : s.idle ? 'city is idle' : '';
-  return state ? `${turns} · ${state}` : turns;
+  const parts = [s.turns === null ? 'No output' : turnsWord(s.turns)];
+  if (s.state === 'later') parts.push('once researched');
+  else if (s.state === 'building') parts.push(s.pending ? 'chosen, starts at turn end' : 'building it now');
+  else if (s.state === 'queued') parts.push(`queued #${s.position}`);
+  else if (s.stored > 0) parts.push(madeText(s, cost));
+  if (s.replaces) parts.push(`pauses ${s.replaces}`);
+  else if (s.idle && s.state === 'ready') parts.push('city is idle');
+  return parts.join(' · ');
 }
 
 export function WherePage({ item, here, view, onClose }: { item: ProductionItem; here: number; view: PlayerView; onClose: () => void }) {
