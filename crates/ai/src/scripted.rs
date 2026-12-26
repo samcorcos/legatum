@@ -2162,6 +2162,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) stance_forecast: std::cell::Cell<bool>,
     pub campaigns: crate::campaign::CampaignMemory,
     pub allocation: crate::OperationAllocation,
+    /// Roster units released by `execute_operation` to home-city defense this turn.
+    pub(crate) operation_released_units: BTreeSet<UnitId>,
     pub(crate) plan_refusal: Option<crate::campaign::CampaignRefusal>,
     pub campaign_withdraw: Vec<UnitId>,
     /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
@@ -2236,6 +2238,7 @@ impl<'a> Planner<'a> {
     pub(crate) fn unit_protected_by_allocation(&self, id: UnitId) -> bool {
         self.allocation.protected_units.contains(&id)
             || (self.decisions.operations > 0
+                && !self.operation_released_units.contains(&id)
                 && self.operation().is_some_and(|op| op.roster.contains(&id)))
     }
 
@@ -2247,24 +2250,10 @@ impl<'a> Planner<'a> {
         let Some(op) = self.operation() else {
             return Vec::new();
         };
-        let v = self.view();
-        let released_cities: Vec<Hex> = op
-            .log
-            .override_events
-            .iter()
-            .filter(|(t, _)| *t == v.turn)
-            .filter_map(|(_, cid)| v.cities.iter().find(|c| c.id == *cid).map(|c| c.pos))
-            .collect();
         op.roster
             .iter()
             .copied()
-            .filter(|&uid| {
-                released_cities.is_empty()
-                    || v.units
-                        .iter()
-                        .find(|u| u.id == uid)
-                        .is_none_or(|u| !released_cities.iter().any(|at| at.distance(u.pos) <= 4))
-            })
+            .filter(|uid| !self.operation_released_units.contains(uid))
             .collect()
     }
 
@@ -2327,6 +2316,7 @@ impl<'a> Planner<'a> {
             stance_forecast: std::cell::Cell::new(false),
             campaigns: Default::default(),
             allocation: Default::default(),
+            operation_released_units: BTreeSet::new(),
             plan_refusal: None,
             campaign_withdraw: Vec::new(),
             plan_routing: false,

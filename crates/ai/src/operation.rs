@@ -488,6 +488,7 @@ impl Planner<'_> {
 
     /// The operation's military pass, before every other one: order the roster.
     pub(crate) fn execute_operation(&mut self) {
+        self.operation_released_units.clear();
         let Some(op) = self.operation().cloned() else {
             return;
         };
@@ -586,6 +587,8 @@ impl Planner<'_> {
                 }
             }
         }
+        self.operation_released_units
+            .extend(released.iter().copied());
         let active: Vec<&UnitView> = units
             .iter()
             .copied()
@@ -1334,6 +1337,10 @@ mod tests {
         }
         let mut p = planner(&v, 1, strike(&v));
         p.plan_military();
+        assert!(
+            p.active_operation_protected_units().is_empty(),
+            "all roster units released to defend the attacked home city must drop active-op protection"
+        );
         let op = p.campaigns.operation.unwrap();
         assert_eq!(op.log.overrides, op.roster.len() as u32);
         assert_eq!(op.log.override_events, vec![(v.turn, CityId(1))]);
@@ -2344,6 +2351,20 @@ mod tests {
         p.note_operation_took();
         p.execute_operation();
 
+        let protected: std::collections::BTreeSet<UnitId> =
+            p.active_operation_protected_units().into_iter().collect();
+        assert_eq!(
+            protected,
+            std::collections::BTreeSet::from([UnitId(2), UnitId(3)]),
+            "only released defender UnitId(1) should lose active-op protection; Units 2 and 3 must stay protected"
+        );
+        assert!(
+            !p.unit_protected_by_allocation(UnitId(1))
+                && p.unit_protected_by_allocation(UnitId(2))
+                && p.unit_protected_by_allocation(UnitId(3)),
+            "in-turn allocation guard must match the exact released subset"
+        );
+
         let op = p.campaigns.operation.as_ref().unwrap();
         assert_eq!(
             op.log.overrides, 1,
@@ -2367,6 +2388,20 @@ mod tests {
         assert!(
             !ordered_by_op.contains(&UnitId(1)),
             "nearest Pikeman UnitId(1) must be the released defender; ordered={ordered_by_op:?}"
+        );
+
+        // Explicit allocation protections remain independent of home-defense roster releases.
+        p.allocation.protected_units.insert(UnitId(1));
+        assert!(
+            p.unit_protected_by_allocation(UnitId(1)),
+            "explicit allocation.protected_units must remain protected even when released by execute_operation"
+        );
+        let mut merged = p.allocation.protected_units.clone();
+        merged.extend(p.active_operation_protected_units());
+        assert_eq!(
+            merged,
+            std::collections::BTreeSet::from([UnitId(1), UnitId(2), UnitId(3)]),
+            "merging active-op protection with explicit protection must preserve explicit UnitId(1) alongside units 2 and 3"
         );
     }
 
