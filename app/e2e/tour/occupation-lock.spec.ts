@@ -102,7 +102,7 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
 
     // A locked unit is not selectable (it holds the city by itself): selecting it opens no unit card and says why instead.
     await selectThing(page, 'unit', held.unit);
-    await expect(page.locator('.game-error-toast').filter({ hasText: 'is holding Vestige down' })).toContainText('no orders until Peace with');
+    await expect(page.locator('.game-error-toast').filter({ hasText: 'is garrisoning Vestige' })).toContainText('no orders until Peace with');
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection?.kind ?? null)).not.toBe('unit');
     await expect(page.locator('.unit-panel')).toHaveCount(0);
     // It is never in the queue, and nothing it could be asked is pending.

@@ -700,9 +700,9 @@ pub fn deal_verdict(
         )));
     }
     let price = if q.gold > 0 {
-        format!("you pay {} Gold", q.gold)
+        format!("you pay {} Gold", thousands(q.gold))
     } else if q.gold < 0 {
-        format!("they pay you up to {} Gold", -q.gold)
+        format!("they pay you up to {} Gold", thousands(-q.gold))
     } else {
         "no Gold either way".into()
     };

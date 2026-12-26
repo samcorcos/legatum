@@ -5463,6 +5463,26 @@ mod tests {
                 && short.ends_with(" first"),
             "{short}"
         );
+        // Left unanswered, the later call asks for nothing, on the page or in the turn's decisions.
+        for (accept, asks) in [(true, false), (false, true)] {
+            s.plan.orders = vec![Order::RespondToProposal {
+                proposal: ProposalId(901),
+                accept,
+                explanation: None,
+            }];
+            let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+            let asked = snap
+                .decisions
+                .iter()
+                .any(|d| matches!(d, Decision::Diplomacy { id, .. } if *id == ProposalId(902)));
+            let cards = snap.empire.unwrap().answers;
+            let later = cards.iter().find(|a| a.id == ProposalId(902)).unwrap();
+            assert_eq!((asked, later.ended), (asks, !asks));
+            if !asks {
+                assert!(later.lines[0].starts_with("You already plan to join "));
+                assert!(later.lines[0].ends_with(". You don't need to reply."));
+            }
+        }
         // Declining the first leaves the later one standing.
         let (_, later) = both(&mut s, false, None);
         assert_eq!(later, (false, joining.to_string()));

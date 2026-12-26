@@ -1,6 +1,7 @@
 // The race fixture exercises the score ledger's ownership, empty and hold states at both review sizes.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { progressFixture } from '../src/test/progressFixture';
 import { stageHold, stageHoldings } from './vpStage';
@@ -11,11 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function twoEmpires(page: Page) {
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(progressFixture().fixture));
+  await seedGame(page, coreFixture(progressFixture().fixture), { turn: 2 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');

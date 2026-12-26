@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlayerView } from '../types';
+import * as render from './render';
+import type { RenderInput } from './render';
+import { landInView, TablePage } from './tablePage';
+import { tableStandIn } from './tableStandIn';
+import { Board } from './view';
+
+const W = 60, H = 40, middle = { x: 1900, y: 1080 };
+const view = { me: 0, width: W, height: H, units: [{ id: 5, kind: 'Settler', pos: { q: 3, r: 3 } }], cities: [], tiles: [] } as unknown as PlayerView;
+const board = new Board(tableStandIn(W, H));
+const input = (more: Partial<RenderInput> = {}, cam = {}): RenderInput => ({
+  view, cam: { ...middle, zoom: 1, table: { lean: 50, turn: 0, board }, ...cam }, width: 1440, height: 900, dpr: 2,
+  selectedUnit: null, selectedCity: null, hover: null, path: null, unitPos: new Map(), pendingMarks: new Map(), ...more,
+} as unknown as RenderInput);
+const host = { install_page: vi.fn() };
+let page: TablePage;
+
+beforeEach(() => {
+  vi.restoreAllMocks(); host.install_page.mockReset();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
+  vi.spyOn(render, 'drawTablePage').mockImplementation(() => {});
+  page = new TablePage();
+  page.update(input(), host);
+});
+
+describe('the page of flat marks', () => {
+  it('gives its canvas back when 3D is left', () => {
+    const canvas = host.install_page.mock.lastCall![0] as HTMLCanvasElement;
+    expect(canvas.width * canvas.height).toBeGreaterThan(0);
+    page.dispose();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+  });
+  it('covers the land in view with some to spare, flat and north up', () => {
+    const [canvas, left, top, width, height] = host.install_page.mock.lastCall!, need = landInView(input());
+    expect(left).toBeLessThan(need.left); expect(top).toBeLessThan(need.top);
+    expect(left + width).toBeGreaterThan(need.right); expect(top + height).toBeGreaterThan(need.bottom);
+    const [, drawn] = vi.mocked(render.drawTablePage).mock.lastCall!;
+    expect(drawn.cam.table).toBeUndefined();
+    expect(drawn.cam.x).toBeCloseTo(left + width / 2); expect(drawn.cam.y).toBeCloseTo(top + height / 2);
+    expect(canvas.width / canvas.height).toBeCloseTo(width / height, 2);
+    expect(canvas.width * canvas.height).toBeLessThanOrEqual(4096 * 4096 * 1.001);
+  });
+  it('is sent again only for a changed mark or a view it does not cover', () => {
+    const sent = (i: RenderInput) => page.update(i, host);
+    expect(sent(input())).toBe(false);
+    // The pointer, the clock, a short pan, a small zoom, a lean towards the land already painted.
+    expect(sent(input({ hover: { q: 4, r: 4 }, time: 900 } as never, { x: middle.x + 60, zoom: 1.1 }))).toBe(false);
+    expect(sent(input({}, { table: { lean: 60, turn: 0, board } }))).toBe(false);
+    expect(sent(input({ selectedUnit: 5 }))).toBe(true);
+    expect(sent(input({ selectedUnit: 5 }))).toBe(false);
+    // A Settler's proposed city follows the route.
+    expect(sent(input({ selectedUnit: 5, path: [{ hex: { q: 6, r: 6 } }] } as never))).toBe(true);
+    expect(sent(input({ selectedUnit: 5, path: [{ hex: { q: 6, r: 6 } }] } as never, { x: middle.x + 900 }))).toBe(true);
+    expect(sent(input({ selectedUnit: 5, path: [{ hex: { q: 6, r: 6 } }] } as never, { x: middle.x + 900, zoom: 1.6 }))).toBe(true);
+    expect(sent(input({ view: { ...view } }, { zoom: 1.6 }))).toBe(true);
+    // A natural wonder gets ground of its own, and its painting leaves the page.
+    page.update(input(), host);
+    expect(sent(input({ modeledWonders: new Set([7]) }))).toBe(true);
+    expect(sent(input({ modeledWonders: new Set([7]) }))).toBe(false);
+  });
+});

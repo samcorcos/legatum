@@ -78,8 +78,8 @@ function ArmyRowView({ row, faction, finished, onGo, onUpgrade, onCancel }: { ro
   {/* The mark that it can upgrade is the action itself: one tap queues it. Queued, it reads as a ready line with its own
       Cancel beside it (the queued-order rule: never a second tap on the same button). */}
   {up && !up.queued && <button type="button" className="m-lup" data-testid="list-upgrade" disabled={finished}
-    aria-label={`Upgrade to ${up.to}${up.cost ? ` for ${up.cost} Gold` : ''}`} onClick={onUpgrade}>
-    <Icon name="ui-trend-up" size={15} />{up.cost ? <><YieldIcon k="gold" size={12} />{up.cost}</> : 'Upgrade'}
+    aria-label={`Upgrade to ${up.to}${up.cost ? ` for ${thousands(up.cost)} Gold` : ''}`} onClick={onUpgrade}>
+    <Icon name="ui-trend-up" size={15} />{up.cost ? <><YieldIcon k="gold" size={12} />{thousands(up.cost)}</> : 'Upgrade'}
   </button>}
   {/* The row's status already reads "Upgrade queued": the mark is the tick alone. */}
   {up?.queued && <span className="m-lup-ready" data-testid="list-upgrade-queued" role="img" aria-label={`Upgrade to ${up.to} queued`}><Icon name="ui-check" size={16} /></span>}

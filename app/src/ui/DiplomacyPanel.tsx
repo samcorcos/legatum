@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
-import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerEnding, offerLabel, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
+import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -378,7 +378,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
   const members = empireMembers(view, call.ally);
   const leader = members[0];
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
-  const { ended, lapses, line } = callOutlook(call, view, forecastView, queuedDecline);
+  const { ended, line } = callOutlook(call, view, forecastView, queuedDecline);
   return <article className="diplomacy-item offer-card call-card" style={{ ['--empire' as string]: playerInk(leader?.id) }} aria-labelledby={`offer-${call.id}`}>
     <div className="offer-top">
       {leader ? <PortraitFrame faction={leader.faction} crest={false} className="offer-portrait"><span className="offer-emblem"><Icon name="unit-spearman" size={30} /></span></PortraitFrame>
@@ -394,9 +394,9 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     {ended && <p className="offer-meaning" role="status">{line}</p>}
     {queuedJoin || queuedDecline ? <>
       <div className="offer-answered">
-        <QueuedDiplomacyLine name={queuedCallText(queuedJoin, call, view)} testId="diplomacy-queued" focus={justAnswered} lapses={queuedJoin && lapses}
+        <QueuedDiplomacyLine name={queuedCallText(queuedJoin, call, view)} testId="diplomacy-queued" focus={justAnswered} lapses={queuedJoin && ended}
           onCancel={() => useGame.getState().editOrders((o) => o.filter((x) => !sameDiplomaticAction(x, (queuedJoin ? join : decline)!.order)))}>
-          {queuedJoin && lapses ? 'won’t happen.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
+          {queuedJoin && ended ? 'won’t happen.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
         </QueuedDiplomacyLine>
         {queuedJoin ? decline && <CallResponse call={call} action={decline} view={forecastView} demoted />
           : !ended && join && !join.blocked_reason && <CallResponse call={call} action={join} view={forecastView} demoted />}
@@ -409,7 +409,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     {!ended && <>
       {line && <p className="offer-meaning">{line}</p>}
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
-      <p className="offer-meaning">{upperFirst(ally)} declared this war. If you don’t answer, you decline.</p>
+      <p className="offer-meaning">{upperFirst(ally)} declared this war.{!queuedJoin && !queuedDecline && ' If you don’t answer, you decline.'}</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
         <Terms items={callLines(call, view, forecastView)} />
       </div>
@@ -535,7 +535,7 @@ export function DiplomacyPanel() {
   const currentOffer = pendingOffers[0];
   // A plan of yours can already end a call or an offer: it keeps its card, but it is no longer a decision.
   const endingOf = (p: PeaceProposal) => offerEnding(view, forecastView.diplomacy.queued, p);
-  const callEnded = (c: WarCall) => !!callEnding(view, forecastView.diplomacy.queued, c);
+  const callEnded = (c: WarCall) => !!joinLapse(forecastView, c);
   const openCalls = calls.filter((c) => !callEnded(c)), endedCalls = calls.filter(callEnded);
   const openOffers = incoming.filter((p) => !endingOf(p)), endedOffers = incoming.filter(endingOf);
   const callCard = (c: WarCall) => <CallCard key={`call-${c.id}`} call={c} view={view} forecastView={forecastView} orders={orders} current={c.id === currentOffer} />;

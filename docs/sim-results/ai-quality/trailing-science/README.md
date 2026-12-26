@@ -1,5 +1,7 @@
 # Trailing-science gene on vs off, paired public seeds (rules 70)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Refs #367. Written by Devin (Cognition; agent: devin).
 
 Measurement only. `trailing_science_focus` stays 0 by default. This is not the designer-seat

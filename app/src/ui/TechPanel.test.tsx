@@ -191,6 +191,11 @@ it('retains all three Science conversions and their forecasts after the final te
   const options = [...container.querySelectorAll<HTMLButtonElement>('[data-conversion]')];
   expect(options).toHaveLength(3);
   expect(options[1].textContent).toContain('+5 Food per turn');
+  // The cards say the rule and the total; which city gives what is in the tooltip.
+  expect(options[1].textContent).toContain('Each city turns half its own Science into Food.');
+  expect(options[1].textContent).not.toContain(own.name);
+  expect(document.getElementById(options[1].getAttribute('aria-describedby')!)!.textContent).toContain(`Food from each city: ${own.name} +5`);
+  expect(options[0].hasAttribute('aria-describedby')).toBe(false);
   click(options[2]); expect(orders()).toContainEqual({ type: 'SetScienceConversion', to: 'Production' });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true } }));
   // Someone who can't choose (only watching, or after the game) has no buttons: a line says what the Science becomes.
@@ -208,8 +213,9 @@ it('keeps the finished tree under the Science choice, with nothing left to resea
   expect(container.querySelectorAll('.tree-node')).toHaveLength(v.research.catalog.length);
   expect(container.querySelector('[data-testid="tree-status"]')!.textContent).toBe('Click a technology to see what it gives.');
   expect(container.querySelector('.tree-note')!.textContent).not.toMatch(/switch path|queue/);
-  // The details open on the last technology, beside the era the tree opens on.
-  expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(v.research.catalog.at(-1)!.tech);
+  // The details open on a technology at the head of the era the tree opens on, so its name stays in view.
+  const opened = container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech;
+  expect(v.research.catalog.find((t) => t.tech === opened)!.era).toBe(v.research.era);
   click(container.querySelector('.tree-node')!);
   expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(container.querySelector<HTMLElement>('.tree-node')!.dataset.tech);
   // With the details hidden, a click brings them back: the line above promises them.

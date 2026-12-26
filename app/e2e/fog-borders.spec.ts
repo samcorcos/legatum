@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 
@@ -16,12 +17,7 @@ test('captured city and borders remain current under fog at 1000x600', async ({ 
   city.hp = 17;
   for (let i = 0; i < fixture.tileCity.length; i++) if (fixture.tileCity[i] === walled) fixture.owner[i] = 2;
   const save = coreFixture(fixture);
-  await page.addInitScript(({ game, turn }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Explorer'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: save, turn: fixture.turn });
+  await seedGame(page, save, { turn: fixture.turn, names: ['Explorer'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);

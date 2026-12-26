@@ -38,10 +38,7 @@ pub(crate) enum Kept {
 impl Planner<'_> {
     /// Gene `rome_found_now` is on for this (Hard Roman) planner.
     pub(crate) fn rome_found_now(&self) -> bool {
-        self.faction == Faction::Rome
-            && self.hard_defense()
-            && self.decisions.roman_founders > 0
-            && self.decisions.rome_found_now > 0
+        self.faction == Faction::Rome && self.hard_defense() && self.decisions.rome_found_now > 0
     }
 
     /// A melee unit the rules let found a city this turn.
@@ -96,7 +93,7 @@ impl Planner<'_> {
                 return Some(Kept::Siege);
             }
         }
-        // Gene `roman_finish_siege`: a capture that forecasts only with this unit keeps it.
+        // A capture that forecasts only with this unit keeps it.
         if let Some((city, ids)) = self.roman_live_siege()
             && ids.contains(&u.id)
         {

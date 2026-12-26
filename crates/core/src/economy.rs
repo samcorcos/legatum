@@ -1863,8 +1863,8 @@ fn first_settler_discount(item: ProductionItem, trained: i32, cost: i32) -> i32 
 
 /// Authoritative Production cost of a Settler given `rules`, `faction`, whether the empire
 /// knows `TechId::MilitaryScience`, and `scale = (cities + live_settlers).saturating_sub(1)`.
-/// Shared between `production_cost`, `projected_raze_lost_aircraft_from_view`, and previews.
-pub fn settler_production_cost_for(
+/// `production_cost` for a Settler.
+fn settler_production_cost_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     has_military_science: bool,
@@ -3089,42 +3089,7 @@ mod tests {
     use crate::types::PlayerId;
 
     fn city(id: u32, owner: PlayerId, pos: Hex, capital: bool) -> City {
-        City {
-            last_attacked_turn: None,
-            id: CityId(id),
-            owner,
-            founder: owner,
-            name: format!("C{id}"),
-            pos,
-            population: 1,
-            food_stored: 0,
-            production_stored: 0,
-            producing: None,
-            bought: None,
-            production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
-            production_banked: Vec::new(),
-            production_queue_notified: Default::default(),
-            wonder_lost: None,
-            last_purchase_turn: None,
-            buildings: Default::default(),
-            walls_level: 0,
-            walls_upgrades: 0,
-            walls_damage: 0,
-            hp: CITY_HP,
-            grown_tiles: Vec::new(),
-            tiles_claimed: 0,
-            is_capital: capital,
-            original_capital: capital,
-            greece_captive_paid: Default::default(),
-            occupied_from: None,
-            walls_breached_by: None,
-            founded_turn: 1,
-            resistance: 0,
-            razing: false,
-        }
+        crate::rules::test_support::bare_city(CityId(id), owner, pos, capital)
     }
 
     #[test]

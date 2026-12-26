@@ -51,7 +51,7 @@ export interface AgeCardStackProps {
   folded?: boolean;
 }
 
-/** The Age cards for one seat: one face up, the other open Ages as tabs under it, the scored ones as a line. */
+/** The Age cards for one seat: one face up, the other open Ages as tabs under it, the scored ones as a line. Nothing at all once every card is scored, unless a Levy still runs. */
 export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, folded = false }: AgeCardStackProps) {
   const cards = ageCards(view, orders, errors);
   // A card opened while there was room doesn't stay open once the stack folds, and one opened from the fold closes with the turn.
@@ -74,7 +74,8 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, 
   const lead = open.find((c) => c.era === picked) ?? unpicked;
   const me = view.players.find((p) => p.id === view.me);
   const effects = me ? ageEffects(me, '', true).filter((e) => e.kind === 'levy') : [];
-  if (!cards.length && !effects.length) return null;
+  // Nothing to pay and no Levy running: the scored cards are in the Score ledger (#2184).
+  if (!open.length && !effects.length) return null;
   const newest = Math.max(0, ...cards.map((c) => c.era));
   return <section ref={section} className={`sidebar-objective age-cards${folded ? ' is-folded' : ''}`} data-testid="era-hud" aria-label="Age cards">
     <h3 className="sidebar-section-link age">Age cards</h3>
@@ -86,7 +87,6 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, 
     })}
     {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} onFold={folded && lead !== unpicked ? fold : undefined} refusal={refusal?.era === lead.era ? refusal.message : null} />}
     {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} count={folded} onOpen={turnUp} />)}
-    {cards.length > 0 && !open.length && <p className="agc-none">Every Age card so far is scored.</p>}
     {scored.length > 0 && <p className="agc-scored" data-testid="age-cards-scored">
       Scored: {scored.map((c) => c.age.replace(/ Age$/, '')).join(', ')} · {scored.reduce((n, c) => n + c.vp, 0)} VP
     </p>}

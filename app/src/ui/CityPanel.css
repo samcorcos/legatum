@@ -8,3 +8,19 @@
 }
 
 .prod-unit-facts .prod-turns { margin-inline-start: auto; }
+
+/* Only the short inspection dock above the minimap sets this property.
+   The cue shares the ownership row, preserving space for the build list. */
+.cp-inspection-pause {
+  display: var(--inspection-summary, none);
+  font: 600 12px/1.35 var(--sans);
+  color: var(--bad);
+}
+.city-panel:has(.production-choose-block) .cp-kicker::after {
+  display: var(--inspection-summary, none);
+  content: '↕ Scroll';
+  color: var(--muted);
+  font: 600 11px/1 var(--sans);
+  text-transform: none;
+  letter-spacing: normal;
+}

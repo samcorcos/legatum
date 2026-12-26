@@ -4,6 +4,8 @@
 // rendered map label covers the hugging spot it retreats to that corner; if both are covered
 // the caller fades it.
 
+import type { Camera } from './view';
+
 export interface Rect {
   x: number;
   y: number;
@@ -38,10 +40,11 @@ export interface CompassSafe {
 const SAFE: CompassSafe = { left: 24, right: 24, top: 72, bottom: 24 };
 
 /** The rose's center in screen px for a camera over world bounds `b`. */
-export function compassAnchor(b: Bounds, cam: { x: number; y: number; zoom: number }, w: number, h: number, safe: CompassSafe = SAFE) {
+export function compassAnchor(b: Bounds, cam: Camera, w: number, h: number, safe: CompassSafe = SAFE) {
   const R = COMPASS_R;
-  const mapLeft = (b.minX - cam.x) * cam.zoom + w / 2;
-  const mapBottom = (b.maxY - cam.y) * cam.zoom + h / 2;
+  // The 3D table has no lower-left corner of its own once it turns: the rose rests in the screen's.
+  const mapLeft = cam.table ? -Infinity : (b.minX - cam.x) * cam.zoom + w / 2;
+  const mapBottom = cam.table ? Infinity : (b.maxY - cam.y) * cam.zoom + h / 2;
   const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
   return {
     x: clamp(mapLeft - R - 12, safe.left + R, w - safe.right - R),
@@ -60,7 +63,7 @@ export function compassCovered(x: number, y: number, rects: Rect[], pad = 8): bo
  * marked `climb` (the phone shell's Turn medallion and notices) hold the lower-left corner, the rose steps up the left
  * edge at most `climbMax` px; a tray or sheet over the corner, or no room within that, fades it (#2131).
  */
-export function placeCompass(b: Bounds, cam: { x: number; y: number; zoom: number }, w: number, h: number, obstacles: CompassObstacle[], safe: CompassSafe = SAFE, climbMax = 0) {
+export function placeCompass(b: Bounds, cam: Camera, w: number, h: number, obstacles: CompassObstacle[], safe: CompassSafe = SAFE, climbMax = 0) {
   const hug = compassAnchor(b, cam, w, h, safe);
   if (!compassCovered(hug.x, hug.y, obstacles)) return { ...hug, covered: false };
   const corner = { x: safe.left + COMPASS_R, y: h - safe.bottom - COMPASS_R };

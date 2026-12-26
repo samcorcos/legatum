@@ -11,7 +11,7 @@
 # cities, units, wars, the coalition target and who is alive, so you can choose the turn to cut.
 # Selected turns also include T<turn>-p<id>.view.json; events.jsonl records every event.
 # --audit-plans adds original-brain order comparisons and pre-plan memory in plans.jsonl.
-# Needs an engine from 8.9 on (coalitions); for older ones use tools/scenarios/extract-war-states.sh.
+# Needs an engine from 8.9 on (coalitions).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 die() { echo "extract-state.sh: $*" >&2; exit 2; }

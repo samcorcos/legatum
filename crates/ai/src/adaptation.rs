@@ -95,7 +95,7 @@ impl Planner<'_> {
     /// means walls and archers now"): a rush-capable neighbour by its public rules (more
     /// moves, cheaper strength, or infantry that ignore wounds) counts before it attacks.
     pub(crate) fn assessed_border_threat(&self, pos: Hex) -> bool {
-        let prior = self.hard_defense() && self.decisions.faction_threat_prior > 0;
+        let prior = self.hard_defense();
         if self.rush_walls_threat(pos) {
             return true;
         }

@@ -186,10 +186,11 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           Base {t.terrain}: <Amounts text={YIELD_KEYS.filter((k) => base[k] > 0).map((k) => `${base[k]} ${YIELD_LABEL[k]}`).join(', ') || 'none'} /> · {nile ? `The Nile: +${RULES.egyptNileFoodPercent - 100}% Food, no Production` : `${faction} terrain rule applied`}
         </div>
       )}
-      <div className="tilecard-row">
-        {mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`}
-        {def > 0 && ` · ${tileDefenceText(def)}`}
-      </div>
+      {/* Placing a wonder: the tile is always yours, and what it costs to walk there doesn't help the choice. Its defence does. */}
+      {(!givesUp || def > 0) && <div className="tilecard-row">
+        {!givesUp && (mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`)}
+        {!givesUp && def > 0 && ' · '}{def > 0 && tileDefenceText(def)}
+      </div>}
       {!!t.river && (
         <div className="tilecard-row" data-testid="tile-river">
           {city
@@ -199,7 +200,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
               : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>
       )}
-      {owner && (
+      {owner && !givesUp && (
         <div className="tilecard-row">
           {unmetOwner ? 'Unknown empire' : <><span className="swatch" style={{ background: playerColor(owner.id) }} />
           <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === reader.me ? 'Your territory' : ownerName}</>}
@@ -255,7 +256,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         const rate = ongoing && next ? growThenText(ongoing, itemName(next, faction)) : ongoing;
         const text = cityOccupiedLine(view, city) ?? chosenText ?? (p.state === 'idle' ? 'No production chosen'
           : p.state === 'stalled' ? p.stallText
-          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} stored`}`
+          : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} kept`}`
           : rate ? `Producing ${name}: ${rate}`
           : `Producing ${name}: ${p.stored}/${p.needed}${p.turns !== null ? `, ${p.turns} turn${p.turns === 1 ? '' : 's'}` : ''}`);
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;

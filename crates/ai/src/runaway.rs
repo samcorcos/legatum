@@ -634,7 +634,6 @@ impl Planner<'_> {
         let v = self.view();
         let pact = v.diplomacy.pact.as_ref()?;
         if self.difficulty != AiDifficulty::Hard
-            || self.decisions.coalition_pact == 0
             || pact.members.contains(&v.team)
             || pact.join_blocked.is_some()
         {

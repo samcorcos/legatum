@@ -19,11 +19,12 @@ let openTip: OpenTip | null = null;
 let lastHoverClose = -Infinity;
 /** Focus shows a tooltip only when it came from the keyboard, never from a click or a tap. */
 let keyboardModality = true;
-/** The pointer has not moved since the last key: a panel that key opened may land under it, which is not a hover. */
+/** The pointer has not moved since the last key or press: a panel that opened may land under it, which is not a hover. */
 let pointerResting = false;
+export const pointerAtRest = () => pointerResting;
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', () => { keyboardModality = true; pointerResting = true; }, true);
-  document.addEventListener('pointerdown', () => { keyboardModality = false; pointerResting = false; }, true);
+  document.addEventListener('pointerdown', () => { keyboardModality = false; pointerResting = true; }, true);
   document.addEventListener('pointermove', () => { pointerResting = false; }, { capture: true, passive: true });
 }
 

@@ -294,11 +294,40 @@ export function landmarkBoxes(sites: readonly { tile: number; hex: Hex; building
   return boxes;
 }
 
+/** The names of the wonders on the 3D table: what they keep clear of, the spot each last had (by tile; null for none), and whether the view is moving. */
+export interface TableNames { covers: readonly Rect[]; spots: Map<number, number | null>; moves: boolean }
+
+/** As far as this, in px, a name may lie over the edge of something before it gives up its spot. */
+const NAME_GRAZE = 4;
+
+/**
+ * Where the name of a wonder goes on the 3D table, as the middle of its base line: at the lower edge of its hex, in the middle or
+ * reaching out to one side, else just under it, else against its side, wherever nothing in `covers` (plates, pieces with their badges, other names) lies. `c` is the middle of the hex and
+ * `hex` the box round it, both as they stand on the screen, so the name lies against its wonder however the table leans and turns. It
+ * keeps the spot it had (`kept`) while that is free, and doesn't take another while the view moves. Null where it has no room: the
+ * hover card names it.
+ */
+export function tableName(c: { x: number; y: number }, hex: Rect, width: number, size: number, covers: readonly Rect[], kept?: number | null, moves = false): { spot: number; x: number; y: number; rect: Rect } | null {
+  const foot = hex.y + hex.h, low = c.y + (foot - c.y) * .8, base = c.y + size * .35;
+  const spots = [[c.x, low], [c.x + width / 2, low], [c.x - width / 2, low], [c.x, foot + size], [hex.x + hex.w + width / 2, base], [hex.x - width / 2, base]].map(([x, y], spot) =>
+    ({ spot, x: x!, y: y!, rect: { x: x! - width / 2 - 3, y: y! - size - 1, w: width + 6, h: size * 1.3 + 2 } }));
+  const free = ({ x, y, w, h }: Rect, graze = 0) => covers.every((r) => !overlapArea({ x: x + graze, y: y + graze, w: w - 2 * graze, h: h - 2 * graze }, r));
+  if (typeof kept === 'number' && free(spots[kept]!.rect, NAME_GRAZE)) return spots[kept]!;
+  return moves && kept !== undefined ? null : spots.find((s) => free(s.rect)) ?? null;
+}
+
+/** The box round a hex as it stands on the screen. */
+function hexBox(p: { x: number; y: number }, toScreen: (p: { x: number; y: number }) => { x: number; y: number }): Rect {
+  const at = [0, 1, 2, 3, 4, 5].map((i) => toScreen({ x: p.x + HEX_SIZE * Math.sin(i * Math.PI / 3), y: p.y + HEX_SIZE * Math.cos(i * Math.PI / 3) }));
+  const x = Math.min(...at.map((c) => c.x)), y = Math.min(...at.map((c) => c.y));
+  return { x, y, w: Math.max(...at.map((c) => c.x)) - x, h: Math.max(...at.map((c) => c.y)) - y };
+}
+
 /**
  * Draw the landmarks in view (screen space), below units and clear of banners. `skip` holds back
  * a landmark whose construction is still playing (momentFx.ts draws it rising instead).
  */
-export function drawLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip?: (l: Landmark) => boolean, boxes: ReadonlyMap<number, LandmarkBox> = new Map(), towns?: TownStamp) {
+export function drawLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip?: (l: Landmark) => boolean, boxes: ReadonlyMap<number, LandmarkBox> = new Map(), towns?: TownStamp, solid?: ReadonlySet<number>) {
   const list = landmarksOf(view);
   if (!list.length) return;
   const far = isFar(hexPx);
@@ -306,27 +335,27 @@ export function drawLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, t
   if (towns && !far) {
     const near = new Set(list.flatMap((l) => neighbors(l.hex).map((n) => tileIndex(n, view.width, view.height))));
     if (view.cities.some((c) => near.has(tileIndex(c.pos, view.width, view.height)))) {
-      drawBehindTowns(ctx, w, h, dpr, towns, (t) => near.has(t), (g) => paintLandmarks(g, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, false));
-      paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, true);
+      drawBehindTowns(ctx, w, h, dpr, towns, (t) => near.has(t), (g) => paintLandmarks(g, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, solid, false));
+      paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, solid, true);
       return;
     }
   }
-  paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes);
+  paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, solid);
 }
 
 /**
  * The seals of built works still owed their painting, with their labels: drawn after the resource medallions (render.ts),
  * so a seal pushed onto a neighbour's farm or medallion in a crowd stays whole; still under units and banners.
  */
-export function drawLandmarkSeals(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip?: (l: Landmark) => boolean, boxes: ReadonlyMap<number, LandmarkBox> = new Map()) {
+export function drawLandmarkSeals(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip?: (l: Landmark) => boolean, boxes: ReadonlyMap<number, LandmarkBox> = new Map(), solid?: ReadonlySet<number>, names?: TableNames) {
   const list = landmarksOf(view);
   if (!list.length || isFar(hexPx)) return;
-  paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, undefined, true);
+  paintLandmarks(ctx, view, list, toScreen, hexPx, w, h, dpr, skip, boxes, solid, undefined, true, names);
 }
 
-/** The landmarks' paintings and labels (`labels`: true only the labels, false only the paintings, unset both). */
-function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: Landmark[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip: ((l: Landmark) => boolean) | undefined, boxes: ReadonlyMap<number, LandmarkBox>, labels?: boolean, seals = false) {
-  const far = isFar(hexPx);
+/** The landmarks' paintings and labels (one in `solid` stands on the 3D table; `names`, on the table only, is where its names go; `labels`: true only the labels, false only the paintings, unset both). */
+function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: Landmark[], toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, skip: ((l: Landmark) => boolean) | undefined, boxes: ReadonlyMap<number, LandmarkBox>, solid?: ReadonlySet<number>, labels?: boolean, seals = false, names?: TableNames) {
+  const far = isFar(hexPx), taken = [...names?.covers ?? []];
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = true;
@@ -336,18 +365,19 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
   for (const l of list) {
     if (skip?.(l)) continue;
     const c = toScreen(hexToPixel(l.hex, HEX_SIZE));
-    if (c.x < -hexPx * 2 || c.x > w + hexPx * 2 || c.y < -hexPx * 2 || c.y > h + hexPx * 2) continue;
+    if (c.x < -hexPx * 2 || c.x > w + hexPx * 2 || c.y < -hexPx * 2 || c.y > h + hexPx * 2) { names?.spots.delete(l.tile); continue; }
     const seen = view.tiles[l.tile]?.visible ?? false;
     ctx.globalAlpha = seen ? 1 : 0.75;
     if (far) { if (!seals) drawBadge(ctx, l, c.x, c.y, hexPx, dpr); }
     else {
       const faction = view.players.find((p) => p.id === l.owner)?.faction;
-      const img = landmarkImage(l.building, faction);
+      const stands = solid?.has(l.tile);
+      const img = stands ? null : landmarkImage(l.building, faction);
       const b = boxes.get(l.tile) ?? landmarkBox(c, hexPx, [], l.building);
       // A work not yet painted stands as its far-tier badge, sized to the painting's footprint (placeholder until its
       // painting lands); a painting still decoding waits (onLandmarkArtLoad repaints) rather than flashing a stand-in.
-      const unpainted = !landmarkArtUrl(l.building, faction);
-      if (!img && !unpainted) continue;
+      const unpainted = !stands && !landmarkArtUrl(l.building, faction);
+      if (!img && !unpainted && !stands) continue;
       // An unpainted work: its seal beside the unit counter's place (`markSpot`); its label only while no unit stands on
       // the hex, at a comfortable zoom, and where the reference layout found it clear.
       const mark = unpainted && !img ? markRects(c, hexPx, b.mark?.spot ?? 0, 0, 0, b.mark?.lift ?? 0) : null;
@@ -357,7 +387,6 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
         if (!mark && img && labels !== true) ctx.drawImage(img, b.x, b.y, b.s, b.s);
         continue;
       }
-      if (!mark && !img) continue;
       if (mark && labels !== true) drawMark(ctx, l, mark.cx, mark.cy, mark.r, dpr);
       if (labels === false) continue;
       const label = shortLabel(itemName({ kind: 'Building', building: l.building }, view.players.find(p => p.id === l.owner)?.faction)).toUpperCase();
@@ -379,7 +408,14 @@ function paintLandmarks(ctx: CanvasRenderingContext2D, view: PlayerView, list: L
       if (wide > fit) { size = Math.max(8, size * fit / wide); ctx.font = `600 ${size}px Georgia, serif`; }
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       // Over the painting's base, never below its own hex's lower edge, with the seal labels' vellum halo.
-      const x = b.x + b.s / 2, y = Math.min(b.y + b.s * .9, c.y + hexPx * .8);
+      let x = b.x + b.s / 2, y = Math.min(b.y + b.s * .9, c.y + hexPx * .8);
+      if (names) {
+        const spot = tableName(c, hexBox(hexToPixel(l.hex, HEX_SIZE), toScreen), ctx.measureText(label).width, size, taken, names.spots.get(l.tile), names.moves);
+        names.spots.set(l.tile, spot?.spot ?? null);
+        if (!spot) continue;
+        ({ x, y } = spot);
+        taken.push(spot.rect);
+      }
       ctx.lineWidth = 2.5; ctx.strokeStyle = ATLAS.tone.vellum; ctx.lineJoin = 'round'; ctx.strokeText(label, x, y);
       ctx.fillStyle = ATLAS.tone.ink; ctx.fillText(label, x, y);
     }

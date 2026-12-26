@@ -106,6 +106,8 @@ The user, playtest 8.9.2 (Switzerland, Hard, T149): "The Mongols had an actually
 
 ## How the start states were made (faithful replays, then today's rules)
 
+**The builder was removed on 2026-12-25 (#3161).** `legatum-sim war-build`, `extract-war-states.sh`, `war_extract.rs` and `war_memory.rs` are in the Git history only; the scenario files stay. Commands below that name them are a record. Cut a new position with `tools/scenarios/cut.sh`.
+
 Every state is the real game state, not a reconstruction: `tools/scenarios/extract-war-states.sh` replays each save with the engine build it was recorded on (a worktree at the save's engine commit), checks every turn against the hash recorded in the save (0 mismatches in all six games), and writes the state before the campaign's first turn. `legatum-sim war-build` then loads it into the current engine:
 
 - old technologies map to the seven-era tree through the save migrations, and old units keep their ids, which are now the A2 units (a Soldier is a Spearman, a Ranger an Archer, a Trooper a Pikeman);

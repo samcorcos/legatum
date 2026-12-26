@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
@@ -103,11 +104,7 @@ async function startTurnOne(page: Page, advisor = false) {
 }
 
 async function openLate(page: Page) {
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save());
+  await seedSave(page, save());
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

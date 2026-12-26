@@ -5,7 +5,6 @@ import { selectAnimCell, syncedAttackElapsedMs, unitAnimMeta, unitSpriteIdleEnab
 const SAMPLE_META: UnitAnimMeta = {
   slug: 'spearman',
   mode: 'painterly',
-  stoneBase: false,
   cell: [128, 128],
   pivot: [64, 114],
   facings: ['se', 'sw'],
@@ -47,12 +46,10 @@ describe('unitAnim', () => {
     expect(unitAnimMeta('Spearman', undefined, 'painterly')?.slug).toBe('spearman');
     expect(unitAnimMeta('Cataphract', 'Mongols', 'painterly')).toMatchObject({
       slug: 'keshig',
-      stoneBase: false,
       cycles: { attack: { contactFrame: 3, attackKind: 'ranged' } },
     });
     expect(unitAnimMeta('FieldCannon', undefined, 'painterly')).toMatchObject({
       slug: 'field-cannon',
-      stoneBase: false,
       cycles: { attack: { contactFrame: 1, attackKind: 'ranged' } },
     });
     expect(unitAnimMeta('Cataphract', 'Mongols', 'off')).toBeNull();
@@ -75,7 +72,6 @@ describe('unitAnim', () => {
       expect(unitAnimMeta(kind, undefined, 'painterly')).toMatchObject({
         slug,
         mode: 'painterly',
-        stoneBase: false,
         cycles: {
           idle: { loop: true },
           move: { loop: true },
@@ -88,7 +84,6 @@ describe('unitAnim', () => {
     expect(settler).toMatchObject({
       slug: 'settler',
       mode: 'painterly',
-      stoneBase: false,
       cycles: {
         idle: { loop: true },
         move: { loop: true },
@@ -116,7 +111,6 @@ describe('unitAnim', () => {
       expect(unitAnimMeta(kind, undefined, 'painterly')).toMatchObject({
         slug,
         mode: 'painterly',
-        stoneBase: false,
         cycles: {
           idle: { loop: true },
           move: { loop: true },
@@ -152,7 +146,6 @@ describe('unitAnim', () => {
       expect(unitAnimMeta(kind, faction, 'painterly')).toMatchObject({
         slug,
         mode: 'painterly',
-        stoneBase: false,
         cycles: {
           idle: { loop: true },
           move: { loop: true },
@@ -185,7 +178,6 @@ describe('unitAnim', () => {
       expect(unitAnimMeta(kind, undefined, 'painterly', true)).toMatchObject({
         slug,
         mode: 'painterly',
-        stoneBase: false,
         cycles: {
           idle: { loop: true },
           move: { loop: true },

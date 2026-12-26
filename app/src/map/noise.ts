@@ -265,7 +265,7 @@ export function coastGrid(w: number, h: number, tiles: number, tileAt: (x: numbe
  * inputs, so blurField only clamps at real map edges for outputs we keep.
  */
 export function updateCoastField(
-  field: Float32Array, edgeSum: Int32Array, grid: ReturnType<typeof coastGrid>,
+  field: Float32Array, edgeSum: Int32Array | null, grid: ReturnType<typeof coastGrid>,
   sigma: number, previous: Uint8Array | null, land: Uint8Array,
 ) {
   const { w, h, samples, bounds } = grid;
@@ -309,6 +309,7 @@ export function updateCoastField(
       field.set(patch.subarray(start, start + right - left), y * w + left);
     }
   }
+  if (!edgeSum) return;
   // Prefix counts above the first affected row remain valid. Propagate all
   // the way to the bottom because later chunks query cumulative counts.
   const stride = w + 1;

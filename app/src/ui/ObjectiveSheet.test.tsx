@@ -274,3 +274,17 @@ it('agrees with the ledger on whether a hold can be reset', () => {
   expect(host.querySelector('.vhc-reset')?.textContent).toContain('Below 10 VP to reset');
 });
 
+
+it('a one-step goal of yours shows its words, never a 0/1 bar, and says once why nobody holds it (#2428)', () => {
+  act(() => root.render(<ObjectiveSheet />));
+  const goal = buildVpModel(useGame.getState().views![0]!).empires.find((e) => e.isMe)!.goal;
+  expect(goal.progress?.target, 'India needs one Imperial Diwan').toBe(1);
+  expect(goal.owners).toEqual([]);
+  const cell = row('held-goal').querySelector('td.mine')!;
+  expect(cell.querySelector('.sl-mini-meter')).toBeNull();
+  expect(cell.querySelector('.sl-public')?.textContent).toBe(goal.progress!.label);
+  if (!document.getElementById('sl-detail-held-goal')) act(() => row('held-goal').querySelector<HTMLButtonElement>('.sl-row-btn')!.click());
+  const mine = document.querySelector('#sl-detail-held-goal li.me')!;
+  expect(mine.querySelector('.vh-meter-label')?.textContent).toBe(goal.progress!.label);
+  expect(mine.querySelector('.sl-goal-note'), 'the public line would repeat it').toBeNull();
+});

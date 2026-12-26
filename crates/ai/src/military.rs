@@ -102,7 +102,7 @@ impl Planner<'_> {
         self.watch_wild_camps(&army);
         self.pass("hold_captures");
         self.hold_captures(&army);
-        // Gene `storm_fallen`: a fallen enemy city is entered before withdrawals and strikes.
+        // A fallen enemy city is entered before withdrawals and strikes.
         self.pass("storm_fallen");
         self.storm_fallen(&army);
         // Rules 141: an empty fallen city of ours loses population to every shot; cover it.
@@ -177,7 +177,7 @@ impl Planner<'_> {
         // Gene `siege_stance`: shoot a city down that the shooters can zero within a few turns.
         self.pass("siege_stance_cities");
         self.siege_stance_cities(&army);
-        if self.faction != Faction::Sparta || self.decisions.siege_storm_first == 0 {
+        if self.faction != Faction::Sparta {
             self.pass("siege_war");
             self.siege_war(&army, true);
         }
@@ -226,7 +226,7 @@ impl Planner<'_> {
         self.pillage_standing(&army);
         // Let Sparta's sorties, rush siege and coordinated assault take their units first.
         // The early siege then moves only unused shooters toward a running campaign.
-        if self.faction == Faction::Sparta && self.decisions.siege_storm_first > 0 {
+        if self.faction == Faction::Sparta {
             self.pass("siege_war#2");
             self.siege_war(&army, true);
         }
@@ -259,7 +259,7 @@ impl Planner<'_> {
         self.seize_open_city(&army);
         // Gene `war_siege`: after home defence, every war the plan fights sieges a city or
         // strikes field units before the campaign's safe staging parks the army.
-        if self.faction != Faction::Sparta || self.decisions.siege_storm_first == 0 {
+        if self.faction != Faction::Sparta {
             self.pass("siege_war#3");
             self.siege_war(&army, false);
         }
@@ -292,7 +292,7 @@ impl Planner<'_> {
         }
         // A storm or staged expedition owns its melee wing first. Unused troops still
         // answer the war's siege objective after the campaign pass.
-        if self.faction == Faction::Sparta && self.decisions.siege_storm_first > 0 {
+        if self.faction == Faction::Sparta {
             self.pass("siege_war#3");
             self.siege_war(&army, false);
         }
@@ -420,7 +420,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `storm_fallen` (Hard): a fallen (0 HP) enemy city at war whose every land
+    /// Hard: a fallen (0 HP) enemy city at war whose every land
     /// neighbour is held gets a capturer. With a free tile beside it the ordinary strike and
     /// assault passes stage there; with none they hold forever when our own shooters hold the
     /// approach. Then a free charger beside the city storms it when its forecast is not too
@@ -431,7 +431,7 @@ impl Planner<'_> {
     /// Rules-50 seed 21999: Karakorum has two land neighbours, one held by Egypt's own CombatDrone
     /// with two more Drones behind it, and stayed at 0 HP for 888 turns.
     pub(crate) fn storm_fallen(&mut self, army: &[&UnitView]) {
-        if self.decisions.storm_fallen == 0 || !self.hard_defense() || self.takes_no_cities() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -542,7 +542,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `storm_fallen`: the charger nearest (in steps through our own units) to a land tile
+    /// For `storm_fallen`: the charger nearest (in steps through our own units) to a land tile
     /// beside fallen `city` that one of our non-capturing units holds, and its next step there.
     /// The step is free, or held by our own free non-capturing military unit to swap with.
     fn storm_lane<'u>(
@@ -619,7 +619,7 @@ impl Planner<'_> {
     /// free field units within reach of the most open city at war, the runaway's first, go
     /// at it together.
     pub(crate) fn seize_open_city(&mut self, army: &[&UnitView]) {
-        if !self.hard_defense() || self.takes_no_cities() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -817,11 +817,7 @@ impl Planner<'_> {
     /// nearby Barbarian units/camps while at peace with rivals so Rome earns early level-1
     /// founders instead of stalling at 1–2 cities.
     fn rome_barbarian_xp_hunt(&mut self, army: &[&UnitView]) {
-        if self.faction != Faction::Rome
-            || !self.hard_defense()
-            || self.decisions.roman_founders == 0
-            || !self.rome_wants_more_cities()
-        {
+        if self.faction != Faction::Rome || !self.hard_defense() || !self.rome_wants_more_cities() {
             return;
         }
         let v = self.view();
@@ -1106,7 +1102,7 @@ impl Planner<'_> {
     /// nearest barbarian unit or camp within 8 hexes (user, 2026-10-07: "the AI just needs to
     /// be better at getting units more experience").
     fn drill_veterans(&mut self, army: &[&UnitView], seek: bool) {
-        let roman = self.faction == Faction::Rome && self.decisions.roman_founders > 0;
+        let roman = self.faction == Faction::Rome;
         let count = if roman {
             4
         } else {
@@ -1292,7 +1288,6 @@ impl Planner<'_> {
     fn drill_rome_opening_close_barbarians(&mut self, army: &[&UnitView]) {
         if self.faction != Faction::Rome
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.ctx.own_cities.len() > 2
             || !self.rome_opening_city().is_some_and(|c| !c.walls)
         {
@@ -1811,9 +1806,6 @@ impl Planner<'_> {
     }
 
     fn occupy_rush_city(&mut self, army: &[&UnitView]) {
-        if self.takes_no_cities() {
-            return;
-        }
         if !self.rushing() {
             return;
         }
@@ -1891,15 +1883,14 @@ impl Planner<'_> {
             })
     }
 
-    /// Gene `strike_range_exit`: no plan attacks a firing enemy city any more (the Campaign
+    /// No plan attacks a firing enemy city any more (the Campaign
     /// went to Peace, or was abandoned after its first strike), so units standing within its
     /// two-hex strike range leave it at once (the 8.9.4 Mongols stood in Lugano's range for
     /// three turns after the plan changed and lost three units to its strikes). A city a
     /// plan, a running campaign or an opportunistic assault goes for keeps its units, and so
     /// does one already half broken; units in our own cities stay.
     fn leave_strike_range(&mut self, army: &[&UnitView]) {
-        if self.decisions.strike_range_exit == 0
-            || matches!(self.faction, Faction::Sparta | Faction::Celts)
+        if matches!(self.faction, Faction::Sparta | Faction::Celts)
             || self.conquest_city().is_some()
             || self.opportunity_strike().is_some()
         {
@@ -2025,9 +2016,6 @@ impl Planner<'_> {
     /// Coordinate the whole local force, including archers that already fired. A
     /// siege must not dissolve when the general planner reserves half its support.
     fn rush_siege(&mut self, army: &[&UnitView]) {
-        if self.takes_no_cities() {
-            return;
-        }
         if !self.rushing() {
             return;
         }
@@ -3320,9 +3308,6 @@ impl Planner<'_> {
     /// beside a safe ruin step onto it this turn rather than walking away; the unbounded pass
     /// later competes with routine garrisons and resting.
     fn collect_ruins(&mut self, army: &[&UnitView], max_distance: Option<i32>) {
-        if self.decisions.ruin_collect == 0 {
-            return;
-        }
         let adjacent_only = max_distance == Some(1);
         let ruins: Vec<Hex> = self
             .ctx
@@ -3489,7 +3474,7 @@ impl Planner<'_> {
             });
         }
         for c in &ctx.enemy_cities {
-            if self.takes_no_cities() || !self.assessed_campaign_allowed(c) {
+            if !self.assessed_campaign_allowed(c) {
                 continue;
             }
             if !c.visible && !include_fogged_cities {
@@ -3975,20 +3960,12 @@ impl Planner<'_> {
         }
         let count = attackers as i32;
         f.expected_damage_to_attacker /= count;
-        let losses = (legatum_core::combat::ROLL_MIN..=legatum_core::combat::ROLL_MAX)
-            .filter(|&roll| {
-                (legatum_core::combat::damage(
-                    f.defender_strength.total,
-                    f.attacker_strength.total,
-                    roll,
-                ) + count
-                    - 1)
-                    / count
-                    >= f.attacker_hp
-            })
-            .count() as u32;
-        f.loss_chance = losses * 100
-            / (legatum_core::combat::ROLL_MAX - legatum_core::combat::ROLL_MIN + 1) as u32;
+        f.loss_chance = legatum_core::forecast::split_counterattack_loss(
+            f.defender_strength.total,
+            f.attacker_strength.total,
+            f.attacker_hp,
+            count,
+        ) as u32;
         f
     }
 
@@ -4504,21 +4481,19 @@ impl Planner<'_> {
     /// `data::HOPLITE_PHALANX_STRENGTH`): a neighbour that holds another of our Hoplites now or
     /// is in `reserved` (tiles taken this turn). Gene `phalanx_formation`; false for any other unit.
     fn phalanx_spot_among(&self, u: &UnitView, h: Hex, reserved: &crate::analysis::HexSet) -> bool {
-        self.decisions.phalanx_formation != 0
-            && legatum_core::data::is_hoplite_rules(
-                self.view().rule_experiments.faction_rules_off,
-                self.faction,
-                u.kind,
-            )
-            && h.neighbors().into_iter().any(|n| {
-                n != u.pos
-                    && (reserved.contains(&n)
-                        || self
-                            .ctx
-                            .own_units
-                            .iter()
-                            .any(|o| o.id != u.id && o.pos == n && o.kind == u.kind))
-            })
+        legatum_core::data::is_hoplite_rules(
+            self.view().rule_experiments.faction_rules_off,
+            self.faction,
+            u.kind,
+        ) && h.neighbors().into_iter().any(|n| {
+            n != u.pos
+                && (reserved.contains(&n)
+                    || self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .any(|o| o.id != u.id && o.pos == n && o.kind == u.kind))
+        })
     }
 
     pub(crate) fn phalanx_spot(&self, u: &UnitView, h: Hex) -> bool {
@@ -4581,9 +4556,6 @@ impl Planner<'_> {
     /// split its defence; the assault itself keeps every forecast gate (user, 2026-10-17: "at a
     /// minimum, if part of a coalition, open up another front").
     fn open_front(&self, army: &[&UnitView], against: TeamId) -> Option<Hex> {
-        if self.decisions.coalition_front == 0 || self.takes_no_cities() {
-            return None;
-        }
         let v = self.view();
         self.ctx
             .enemy_cities
@@ -4634,10 +4606,9 @@ impl Planner<'_> {
         against: Option<TeamId>,
         contain: bool,
     ) -> Option<Hex> {
-        if self.takes_no_cities()
-            || (self.faction == Faction::Germany
-                && self.difficulty != legatum_core::AiDifficulty::Hard
-                && !contain)
+        if self.faction == Faction::Germany
+            && self.difficulty != legatum_core::AiDifficulty::Hard
+            && !contain
         {
             return None;
         }
@@ -4697,7 +4668,6 @@ impl Planner<'_> {
                 // that the campaign layer will abandon on the next turn.
                 if contain
                     && self.decisions.contain_march_outlook > 0
-                    && self.decisions.contain_commit > 0
                     && self.campaign_outlook(city).is_none()
                 {
                     return None;
@@ -4873,9 +4843,6 @@ impl Planner<'_> {
     /// distinct tiles just outside strike range of the weakest nearby enemy city they could
     /// take together; `attack_targets` storms it once enough of them have arrived.
     fn campaign(&mut self, army: &[&UnitView]) {
-        if self.takes_no_cities() {
-            return;
-        }
         let undefended = self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
             if self.rush_ignores_home_barbarians(i) {
                 return false;
@@ -5164,10 +5131,7 @@ impl Planner<'_> {
             // ring when fewer than two spawn tiles are left (goals-3 stalls: a rich 9-VP
             // empire couldn't buy the Army title for 600 turns because its idle army filled
             // every city's ring).
-            if self.hard_defense()
-                && self.decisions.endgame_push > 0
-                && u.pos.distance(city.pos) == 1
-            {
+            if self.hard_defense() && u.pos.distance(city.pos) == 1 {
                 let free = std::iter::once(city.pos)
                     .chain(city.pos.neighbors())
                     .filter(|h| {

@@ -754,6 +754,117 @@ fn archer_forecasts_use_the_requested_attack_mode() {
     }
 }
 
+/// A manual order takes a unit out of its campaign before it fights, so no forecast the host answers counts its
+/// Prepared assault, as in a local game.
+#[test]
+fn host_forecasts_drop_the_prepared_assault_a_manual_order_gives_up() {
+    use legatum_core::{AttackMode, Hex, Terrain, forecast_attack_mode, game::spawn_unit};
+
+    let state = legatum_core::new_game(&setup());
+    let (mut state, _) = legatum_core::resolve_turn(
+        &state,
+        &BTreeMap::from([(
+            PlayerId(0),
+            vec![Order::DeclareWar {
+                against: state.team_of(PlayerId(2)),
+                breach: false,
+            }],
+        )]),
+    );
+    state.units.clear();
+    for tile in &mut state.map.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.ruin = false;
+    }
+    let target = Hex::new(6, 5);
+    let archer = spawn_unit(&mut state, PlayerId(0), UnitKind::Archer, Hex::new(5, 5));
+    spawn_unit(&mut state, PlayerId(2), UnitKind::Spearman, target);
+    // A guarded city, for the assault forecast.
+    let foe = |c: &&legatum_core::state::City| c.owner == PlayerId(2);
+    let city = state.cities.values().find(foe).unwrap().pos;
+    let step = Hex::new(if city.q > 1 { city.q - 1 } else { city.q + 1 }, city.r);
+    let besieger = spawn_unit(&mut state, PlayerId(0), UnitKind::Archer, step);
+    spawn_unit(&mut state, PlayerId(2), UnitKind::Spearman, city);
+
+    let [plain, prepared] = [false, true].map(|prepared| {
+        for unit in [archer, besieger] {
+            state.units.get_mut(&unit).unwrap().prepared = prepared;
+        }
+        legatum_core::visibility::update_explored(&mut state);
+        let root = Disk::new();
+        let server = Running::start(&root);
+        assert_eq!(
+            server.load(&game_json::state_to_json(&state)).status(),
+            200
+        );
+        let (mut peer, view) = server.join(0);
+        peer.send(json!({"type": "forecast", "req_id": 1, "unit": archer, "target": target, "mode": "Ranged"}));
+        let single = peer.until("forecast")["forecast"].clone();
+        peer.send(json!({"type": "assault", "req_id": 2, "unit": besieger, "target": city, "mode": "Ranged"}));
+        let assault = peer.until("assault")["assault"].clone();
+        peer.send(json!({
+            "type": "combined_forecast", "req_id": 3, "turn": state.turn, "queue_revision": 0, "target": target,
+            "attacks": [{"unit": archer, "kind": "Ranged"}],
+        }));
+        let combined = peer.until("combined_forecast")["forecast"].clone();
+        assert!(!single.is_null() && !assault.is_null() && !combined.is_null());
+        let with_bonus = forecast_attack_mode(&view, archer, target, AttackMode::Ranged).unwrap();
+        assert_eq!(
+            serde_json::to_value(with_bonus).unwrap() != single,
+            prepared,
+            "the bonus is worth something"
+        );
+        [single, assault, combined]
+    });
+    assert_eq!(plain, prepared);
+}
+
+#[test]
+fn raze_aircraft_answers_for_the_senders_own_city_only() {
+    let root = Disk::new();
+    let server = Running::start(&root);
+    let mut state = legatum_core::new_game(&setup());
+    let capital = |state: &legatum_core::GameState, player: u8| {
+        let c = state.cities.values().find(|c| c.owner == PlayerId(player));
+        c.unwrap().id
+    };
+    let (mine, rival) = (capital(&state, 0), capital(&state, 2));
+    let mut plane = |city| {
+        state.next_unit_id += 1;
+        let id = legatum_core::UnitId(state.next_unit_id);
+        state.aircraft.push(
+            serde_json::from_value(json!({"id": id, "kind": "Bomber", "city": city, "hp": 100}))
+                .unwrap(),
+        );
+        id
+    };
+    let (lost, hidden) = (plane(mine), plane(rival));
+    for (city, founder) in [(mine, 2), (rival, 0)] {
+        let c = state.cities.get_mut(&city).unwrap();
+        c.founder = PlayerId(founder);
+        c.original_capital = false;
+        c.population = 1;
+    }
+    state.cities.get_mut(&rival).unwrap().razing = true;
+    // The rival's bomber really is about to burn, so an empty answer below is a kept secret.
+    let projected = legatum_core::rules::cities::projected_raze_lost_aircraft;
+    assert_eq!(projected(&state, PlayerId(2), rival, &[]), [hidden]);
+    assert_eq!(server.load(&game_json::state_to_json(&state)).status(), 200);
+    let (mut peer, _) = server.join(0);
+    let mut ask = |city, orders: Value| {
+        peer.send(json!({"type": "raze_aircraft", "req_id": 9, "city": city, "orders": orders}));
+        let reply = peer.until("raze_aircraft");
+        assert_eq!(reply["req_id"], 9);
+        reply["lost"].clone()
+    };
+    assert_eq!(ask(mine, json!([])), json!([lost]));
+    assert_eq!(
+        ask(mine, json!([{"type": "DisbandUnit", "unit": lost}])),
+        json!([])
+    );
+    assert_eq!(ask(rival, json!([])), json!([]));
+}
+
 #[test]
 fn bad_messages_validation_forecasts_and_host_load_preserve_protocol() {
     let root = Disk::new();

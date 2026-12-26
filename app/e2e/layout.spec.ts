@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { auditLayout, type LayoutIssue } from './layoutAudit';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
@@ -19,11 +20,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
   test(`${size.width}x${size.height}: Cities remains a visible icon button`, async ({ page }) => {
     await page.setViewportSize(size);
     const game = coreFixture(citiesFixture());
-    await page.addInitScript(({ game }) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, { game });
+    await seedGame(page, game, { turn: 2 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -280,11 +277,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     fixture.players[1].team = fixture.players[0].team;
     fixture.setup.players[1].team = fixture.setup.players[0].team;
     fixture.players[0].research = 'Masonry'; fixture.players[0].research_queue = ['Masonry', 'Writing'];
-    await page.addInitScript((game) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, coreFixture(fixture));
+    await seedGame(page, coreFixture(fixture), { turn: 2 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('2');

@@ -1,7 +1,8 @@
 // Review three world wonders (the Library painted, the others' placeholder badges) on real terrain, beside their cities, in Chromium.
 // Run on the cloud box; LANDMARK_SHOTS names the directory returned with the screenshots.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { coreFixture } from '../src/test/coreFixture';
@@ -25,19 +26,6 @@ type MapWindow = Window & {
   legatumMap: { camera: { zoom: number }; redraw(): void };
 };
 
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
-
 async function open(page: Page, work: number): Promise<Hex> {
   const state = citiesFixture();
   state.turn = 12;
@@ -54,10 +42,7 @@ async function open(page: Page, work: number): Promise<Hex> {
   state.landmark = Array(state.terrain.length).fill(null);
   state.landmark[tile] = { building: kind, city: city.id, of: city.owner };
   const site = hexAt(tile, state.width);
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(state) });
+  await seedGame(page, coreFixture(state), { turn: 12 });
   await page.goto('/?client=wasm');
   const loadError = await page.evaluate(async () => {
     const { createClient } = await import('../src/client');

@@ -1,0 +1,538 @@
+//! Where the tabletop's trees stand. The woods are the 2D map's own ([`forest`]): the same trees on the same spots for
+//! the same land, so both maps show one country. Here each gets a solid model, and keeps clear of roads, rivers and
+//! works. Whoever draws them asks [`Tree::room`] to open the wood round a unit.
+use crate::{
+    forest,
+    geom::{HEX_SIZE, HEX_W},
+    noise::{center_x, center_y, neighbor_index, rnd},
+    terrain::features::{banner_shift, ground_feature, mill_tree},
+};
+use legatum_core::types::Terrain;
+
+/// What a tree has in the place of fires: `TREE` in models.wgsl.
+pub const TREE: u16 = 6;
+/// The models of the pack `trees`.
+pub const MODELS: [&str; 6] = ["oakA", "oakB", "oakC", "oakD", "firA", "firB"];
+/// Their height and the reach of their crowns in map units, as the pack's own list has them.
+pub const HIGH: [f32; 6] = [11.6, 9.66, 12.06, 10.24, 15.12, 14.04];
+pub const REACH: [f32; 6] = [8., 8.7, 5.9, 10., 4.2, 4.8];
+
+/// Refuse a pack whose trees have another size than the placing rules count on.
+pub fn check(pack: &super::pack::Pack) -> Result<(), String> {
+    for (i, name) in MODELS.iter().enumerate() {
+        let m = pack.models.get(*name).ok_or_else(|| format!("No {name}"))?;
+        if (m.high - HIGH[i]).abs() > 0.1 || (m.radius - REACH[i]).abs() > 0.1 {
+            return Err(format!(
+                "{name} is {} high and reaches {}",
+                m.high, m.radius
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What one seat knows of its land. Nothing is asked about a tile whose terrain is unknown.
+pub struct Land<'a> {
+    pub size: [i32; 2],
+    pub terrain: &'a dyn Fn(usize) -> Option<Terrain>,
+    pub town: &'a dyn Fn(usize) -> bool,
+    /// How far round its middle a tile has something that no tree beside it may hide.
+    pub shown: &'a dyn Fn(usize) -> Option<f32>,
+    /// The edges a tile's road leaves by, from the east clockwise, a bit for each.
+    pub road: &'a dyn Fn(usize) -> u8,
+    /// The sides along which the marks page paints a line for the tile's owner, from the east clockwise, a bit for each.
+    pub border: &'a dyn Fn(usize) -> u8,
+    /// How far a place, counted from the tile's middle, lies from the tile's own work ([`super::works::Feet`]).
+    pub works: &'a dyn Fn(usize, [f32; 2]) -> f32,
+    pub mill: &'a dyn Fn(usize) -> bool,
+    /// How far a place lies from the nearest river, less than 0 in the water.
+    pub river: &'a dyn Fn([f32; 2]) -> f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tree {
+    pub tile: u32,
+    /// Into [`MODELS`].
+    pub model: u8,
+    pub at: [f32; 2],
+    pub scale: f32,
+    pub turn: f32,
+    /// Multiplies its paint, 128 for no change.
+    pub tint: [u8; 3],
+}
+
+/// A unit's place on the board: the middle of its base, the base's radius and the unit's height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand {
+    pub at: [f32; 2],
+    pub base: f32,
+    pub high: f32,
+}
+
+/// How far behind itself a thing one unit high hides the ground in the normal view, 50 degrees above it.
+const NORMAL: f32 = 0.84;
+/// The slope of the lowest view the camera takes, 20 degrees above the ground.
+const LOWEST: f32 = 0.364;
+/// Half the width of a road (`roads.rs`).
+pub(super) const ROAD: f32 = 0.085 * HEX_SIZE;
+
+fn distance([x, y]: [f32; 2], [ax, ay]: [f32; 2], [bx, by]: [f32; 2]) -> f32 {
+    let (dx, dy) = (bx - ax, by - ay);
+    let t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy).max(1e-6);
+    let t = t.clamp(0., 1.);
+    (x - ax - t * dx).hypot(y - ay - t * dy)
+}
+
+/// How far a place lies from the middle of a tile's own road, both counted from the tile's middle. The road runs as
+/// the 2D map draws it: a bend through the edges' middles, or a star where three or more meet.
+pub(super) fn from_road(at: [f32; 2], road: u8) -> f32 {
+    let gate = |e: usize| {
+        let a = e as f32 * std::f32::consts::FRAC_PI_3;
+        [0.5 * HEX_W * a.cos(), 0.5 * HEX_W * a.sin()]
+    };
+    let gates: Vec<_> = (0..6).filter(|e| road >> e & 1 == 1).map(gate).collect();
+    if let [a, b] = gates[..] {
+        let on = |k: u8| {
+            let t = f32::from(k) / 6.;
+            [0, 1].map(|i| (1. - t) * (1. - t) * a[i] + t * t * b[i])
+        };
+        return (0..6)
+            .map(|k| distance(at, on(k), on(k + 1)))
+            .fold(f32::MAX, f32::min);
+    }
+    gates
+        .iter()
+        .map(|&g| distance(at, [0.; 2], g))
+        .fold(f32::MAX, f32::min)
+}
+
+/// How far a place lies from the lines along a tile's borders, counted from the tile's middle. They run inside its own
+/// sides, two of these wide.
+fn from_border(at: [f32; 2], sides: u8) -> f32 {
+    const LINE: f32 = 2.2;
+    let corner = |e: usize| {
+        let a = (e as f32 - 0.5) * std::f32::consts::FRAC_PI_3;
+        [a.cos(), a.sin()].map(|v| v * (HEX_SIZE - LINE / 0.866))
+    };
+    (0..6)
+        .filter(|e| sides >> e & 1 == 1)
+        .map(|e| distance(at, corner(e), corner(e + 1)) - LINE)
+        .fold(f32::MAX, f32::min)
+}
+
+/// The model, extra scale and tint that stand for one of the 2D map's painted trees.
+fn look(group: usize, sprite: usize) -> (u8, f32, [f32; 3]) {
+    let plain = [1.; 3];
+    match (group, sprite) {
+        // Blue firs in the cold, green ones and pines elsewhere.
+        (0, 0 | 2 | 5 | 7 | 9 | 11) => (5, 1., plain),
+        (0, _) => (4, 1., plain),
+        (1, k) => (k as u8 % 4, 1., plain),
+        // Dry country: low round crowns, olive and grey.
+        (2, k) => ([2, 3][k % 2], 0.8, [1.06, 0.98, 0.82]),
+        (_, _) => (2, 0.75, [1.1, 0.95, 0.85]),
+    }
+}
+
+/// The trees standing on these tiles, the same every time for the same land.
+pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
+    let [w, h] = land.size;
+    let middle = |i: usize| [center_x(i, w) as f32, center_y(i, w) as f32];
+    let mut out = Vec::new();
+    let mut plant = |tile: usize, at: [f32; 2], group, sprite, scale: f32| {
+        let (model, size, tint) = look(group, sprite);
+        let scale = scale * size;
+        let crown = REACH[model as usize] * scale;
+        let [x, y] = middle(tile);
+        let own = [at[0] - x, at[1] - y];
+        // A crown may lean over the verge, never over the road, the water or a building.
+        let clear = 0.6 * crown;
+        if (land.works)(tile, own) < clear {
+            return;
+        }
+        let near = (0..6).filter_map(|e| neighbor_index(tile, e, w, h));
+        let known = near.filter(|&j| (land.terrain)(j).is_some());
+        for j in std::iter::once(tile).chain(known) {
+            let [x, y] = middle(j);
+            if from_road([at[0] - x, at[1] - y], (land.road)(j)) < ROAD + clear {
+                return;
+            }
+        }
+        if (land.river)(at) < clear {
+            return;
+        }
+        let key = [at[0] * 4., at[1] * 4.].map(|v| v.round() as i64);
+        let luck = |salt| rnd(key[0], key[1], salt) as f32;
+        // Beside a town or a border the wood opens: what would hide the ring or the line stays low, and nearer still a tree
+        // goes. Some go sooner, so that it looks like a clearing.
+        let hides = NORMAL * HIGH[model as usize] * scale + 0.35 * crown;
+        let near = (0..6).filter_map(|e| neighbor_index(tile, e, w, h));
+        let known = near.filter(|&j| (land.terrain)(j).is_some());
+        let open = std::iter::once(tile).chain(known).map(|j| {
+            let [x, y] = middle(j);
+            let own = [at[0] - x, at[1] - y];
+            let shown = (land.shown)(j).map_or(f32::MAX, |r| own[0].hypot(own[1]) - r);
+            shown.min(from_border(own, (land.border)(j)))
+        });
+        let low = open.fold(f32::MAX, f32::min) / hides;
+        if low < 0.5 + 0.35 * luck(923) {
+            return;
+        }
+        let scale = scale * low.min(1.);
+        let shade = 0.9 + 0.2 * luck(921);
+        out.push(Tree {
+            tile: tile as u32,
+            model,
+            at,
+            scale,
+            turn: luck(922) * std::f32::consts::TAU,
+            tint: tint.map(|c| (128. * c * shade).round() as u8),
+        });
+    };
+    for t in forest::trees_on(tiles.iter().copied(), w, h, land.terrain, land.town) {
+        let shift = |i| banner_shift(i, w, h, land.town);
+        // Half the trees round a sawmill are felled.
+        if (land.mill)(t.tile) && mill_tree(&t, w, shift(t.tile)).0 < 2 {
+            continue;
+        }
+        plant(
+            t.tile,
+            [t.x as f32, t.y as f32],
+            t.group,
+            t.sprite,
+            t.scale as f32,
+        );
+    }
+    for &i in tiles {
+        let Some(t) = (land.terrain)(i).filter(|_| !(land.town)(i)) else {
+            continue;
+        };
+        let (c, r) = (i as i64 % i64::from(w), i as i64 / i64::from(w));
+        if let Some((x, y, _, false)) = ground_feature(t, c, r) {
+            let k = crate::terrain::style::K;
+            let [cx, cy] = middle(i);
+            let at = [cx + (x * k) as f32, cy + (y * k) as f32];
+            plant(i, at, 1, (c + 3 * r) as usize % 4, 1.15);
+        }
+    }
+    out
+}
+
+impl Tree {
+    /// The share of its height this tree keeps beside these units, 0 for none of it. From the lowest view and from
+    /// any side it then hides at most the lower quarter of one, and its crown never reaches over a base. Follows a
+    /// moving unit without a jump.
+    pub fn room(&self, stands: &[Stand]) -> f32 {
+        let high = HIGH[self.model as usize] * self.scale;
+        let crown = REACH[self.model as usize] * self.scale;
+        let one = |s: &Stand| {
+            let d = (self.at[0] - s.at[0]).hypot(self.at[1] - s.at[1]);
+            let low = (0.25 * s.high + LOWEST * d) / high;
+            let beside = (d - s.base) / crown;
+            // Below half its height a tree looks like a bush, so it goes.
+            let keep = low.min(beside);
+            if keep >= 1. {
+                1.
+            } else {
+                ((keep - 0.5) * 2.).max(0.)
+            }
+        };
+        stands.iter().map(one).fold(1., f32::min)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Terrain::*;
+
+    const SIZE: [i32; 2] = [14, 11];
+    const HERE: usize = 5 * 14 + 6;
+
+    fn none(_: usize) -> bool {
+        false
+    }
+    fn bare<'a>(terrain: &'a dyn Fn(usize) -> Option<Terrain>) -> Land<'a> {
+        Land {
+            size: SIZE,
+            terrain,
+            town: &none,
+            shown: &|_| None,
+            road: &|_| 0,
+            border: &|_| 0,
+            works: &|_, _| f32::MAX,
+            mill: &none,
+            river: &|_| f32::MAX,
+        }
+    }
+    fn wood(_: usize) -> Option<Terrain> {
+        Some(Forest)
+    }
+    fn middle(i: usize) -> [f32; 2] {
+        [center_x(i, SIZE[0]) as f32, center_y(i, SIZE[0]) as f32]
+    }
+    fn all() -> Vec<usize> {
+        (0..154).collect()
+    }
+
+    #[test]
+    fn a_wood_keeps_the_2d_maps_own_trees() {
+        let own = trees(&all(), &bare(&wood));
+        let map = forest::trees_on(0..154, SIZE[0], SIZE[1], &wood, &none);
+        assert_eq!(own.len(), map.len());
+        for (a, b) in own.iter().zip(&map) {
+            assert_eq!((a.tile as usize, a.at), (b.tile, [b.x as f32, b.y as f32]));
+        }
+        assert_eq!(own, trees(&all(), &bare(&wood)));
+        // Tile by tile gives the same trees as the whole map at once.
+        let one: Vec<_> = own
+            .iter()
+            .filter(|t| t.tile == HERE as u32)
+            .copied()
+            .collect();
+        assert_eq!(one, trees(&[HERE], &bare(&wood)));
+        assert!((30..80).contains(&one.len()), "{}", one.len());
+    }
+
+    #[test]
+    fn nothing_grows_on_or_is_told_by_land_the_seat_does_not_know() {
+        let known = |i: usize| (i == HERE).then_some(Forest);
+        let asked = |i: usize| assert!(known(i).is_some(), "asked about {i}");
+        let land = Land {
+            road: &|i| {
+                asked(i);
+                0
+            },
+            border: &|i| {
+                asked(i);
+                0
+            },
+            // Not even that a wonder stands there, which a seat may be told.
+            shown: &|i| {
+                asked(i);
+                None
+            },
+            works: &|i, _| {
+                asked(i);
+                f32::MAX
+            },
+            ..bare(&known)
+        };
+        let own = trees(&all(), &land);
+        assert!(!own.is_empty() && own.iter().all(|t| t.tile == HERE as u32));
+    }
+
+    #[test]
+    fn trees_keep_clear_of_roads_rivers_and_works() {
+        let before = trees(&all(), &bare(&wood)).len();
+        let next = neighbor_index(HERE, 0, 14, 11).unwrap();
+        // One road bends from the west to the south-east, and three meet on the hex to its east.
+        let road = |i: usize| match i {
+            HERE => 0b001001,
+            i if i == next => 0b101010,
+            _ => 0,
+        };
+        let river = |[_, y]: [f32; 2]| (y - 100.).abs() - 4.;
+        let works = |i: usize, [x, y]: [f32; 2]| if i == 80 { x.hypot(y) - 18. } else { f32::MAX };
+        let land = Land {
+            road: &road,
+            river: &river,
+            works: &works,
+            ..bare(&wood)
+        };
+        let own = trees(&all(), &land);
+        assert!(own.len() < before);
+        for t in &own {
+            let crown = 0.6 * REACH[t.model as usize] * t.scale;
+            for i in [HERE, next] {
+                let [x, y] = middle(i);
+                assert!(from_road([t.at[0] - x, t.at[1] - y], road(i)) >= ROAD + crown);
+            }
+            assert!(river(t.at) >= crown);
+            let [x, y] = middle(80);
+            assert!((t.at[0] - x).hypot(t.at[1] - y) >= 18. + crown || t.tile != 80);
+        }
+    }
+
+    #[test]
+    fn a_wood_opens_round_a_town_and_stays_a_wood() {
+        let town = |i: usize| i == HERE;
+        let shown = |i: usize| town(i).then_some(23.);
+        let land = |shown| Land {
+            town: &town,
+            shown,
+            ..bare(&wood)
+        };
+        let before = trees(&all(), &land(&|_| None));
+        let own = trees(&all(), &land(&shown));
+        let [x, y] = middle(HERE);
+        let far = |t: &Tree| (t.at[0] - x).hypot(t.at[1] - y);
+        for t in &own {
+            let m = t.model as usize;
+            // Its top, seen over from the normal height, falls short of the ring.
+            assert!(far(t) - NORMAL * HIGH[m] * t.scale > 23., "{t:?}");
+        }
+        for e in 0..6 {
+            let next = neighbor_index(HERE, e, SIZE[0], SIZE[1]).unwrap() as u32;
+            let count = |list: &[Tree]| list.iter().filter(|t| t.tile == next).count();
+            assert!(
+                count(&own) * 3 > count(&before) * 2,
+                "{} of {}",
+                count(&own),
+                count(&before)
+            );
+        }
+        let away = |list: &[Tree]| -> Vec<Tree> {
+            list.iter().filter(|t| far(t) > 40.).copied().collect()
+        };
+        assert_eq!(away(&own), away(&before));
+    }
+
+    #[test]
+    fn a_border_through_a_wood_shows_from_every_side() {
+        // The owner of HERE and the hex to its east has a line all round the two of them.
+        let east = neighbor_index(HERE, 0, SIZE[0], SIZE[1]).unwrap();
+        let border = |i: usize| match i {
+            HERE => 0b111110,
+            i if i == east => 0b110111,
+            _ => 0,
+        };
+        let land = Land {
+            border: &border,
+            ..bare(&wood)
+        };
+        let own = trees(&all(), &land);
+        let (mut shown, mut worst) = (0f32, 1f32);
+        for e in 1..6 {
+            let a = e as f32 * std::f32::consts::FRAC_PI_3;
+            let [x, y] = middle(HERE);
+            // Three places along the line, looked at from twelve sides.
+            for along in [-10f32, 0., 10.] {
+                let line = Stand {
+                    at: [
+                        x + 29. * a.cos() - along * a.sin(),
+                        y + 29. * a.sin() + along * a.cos(),
+                    ],
+                    base: 2.,
+                    high: 0.1,
+                };
+                for side in 0..12 {
+                    let side = side as f32 * std::f32::consts::TAU / 12.;
+                    let share = seen(&own, &line, 50f32.to_radians(), side);
+                    (shown, worst) = (shown + share / 180., worst.min(share));
+                }
+            }
+        }
+        assert!(shown > 0.95, "{shown} of it, {worst} at worst");
+        // And the wood is still a wood.
+        let count = |list: &[Tree]| list.iter().filter(|t| t.tile == HERE as u32).count();
+        let before = count(&trees(&all(), &bare(&wood)));
+        assert!(count(&own) * 3 > before, "{} of {before}", count(&own));
+    }
+
+    #[test]
+    fn a_road_runs_through_the_middles_of_its_edges() {
+        let half = 0.5 * HEX_W;
+        assert!(from_road([half, 0.], 1) < 1e-3 && from_road([0., 0.], 1) < 1e-3);
+        assert!(from_road([-half, 0.], 1) > half - 1e-3);
+        // A bend from east to south-east leaves the middle of the hex alone.
+        assert!(from_road([half, 0.], 0b11) < 1e-3 && from_road([0., 0.], 0b11) > 10.);
+        assert_eq!(from_road([0., 0.], 0), f32::MAX);
+    }
+
+    /// The share of a unit's figure a player sees, looking from this height above the ground and this side.
+    fn seen(trees: &[Tree], s: &Stand, angle: f32, side: f32) -> f32 {
+        let wide = 0.4 * s.base;
+        let (sin, cos) = side.sin_cos();
+        let (mut open, mut whole) = (0, 0);
+        for i in 0..7 {
+            for j in 0..16 {
+                let across = (i as f32 / 3. - 1.) * wide;
+                let from = [
+                    s.at[0] - across * sin,
+                    s.at[1] + across * cos,
+                    (j as f32 + 0.5) / 16. * s.high,
+                ];
+                let ray = [cos * angle.cos(), sin * angle.cos(), angle.sin()];
+                let blocked = trees.iter().any(|t| {
+                    let k = t.scale;
+                    if k <= 0. {
+                        return false;
+                    }
+                    // A crown as an egg from a fifth of its height to its top.
+                    let m = t.model as usize;
+                    let (r, half) = (REACH[m] * k, 0.4 * HIGH[m] * k);
+                    let o = [
+                        (from[0] - t.at[0]) / r,
+                        (from[1] - t.at[1]) / r,
+                        (from[2] - 1.5 * half) / half,
+                    ];
+                    let d = [ray[0] / r, ray[1] / r, ray[2] / half];
+                    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                    let (a, b, c) = (dot(d, d), dot(o, d), dot(o, o) - 1.);
+                    let inner = b * b - a * c;
+                    inner > 0. && (-b + inner.sqrt()) / a > 0.
+                });
+                whole += 1;
+                open += i32::from(!blocked);
+            }
+        }
+        open as f32 / whole as f32
+    }
+
+    #[test]
+    fn a_unit_in_a_wood_shows_from_every_side_and_every_height() {
+        let own = trees(&all(), &bare(&wood));
+        let (mut worst, mut buried) = (1f32, 1f32);
+        for i in (0..154).step_by(9) {
+            for (base, high) in [(10.8, 27.), (15.6, 33.)] {
+                let s = Stand {
+                    at: middle(i),
+                    base,
+                    high,
+                };
+                let near = |t: &&Tree| (t.at[0] - s.at[0]).hypot(t.at[1] - s.at[1]) < 90.;
+                // The wood opens round the unit.
+                let room = |t: &Tree| Tree {
+                    scale: t.scale * t.room(&[s]),
+                    ..*t
+                };
+                let near: Vec<_> = own.iter().filter(near).map(room).collect();
+                for angle in [20f32, 35., 50., 70.] {
+                    for side in 0..12 {
+                        let side = side as f32 * std::f32::consts::TAU / 12.;
+                        let share = seen(&near, &s, angle.to_radians(), side);
+                        worst = worst.min(share);
+                        if angle == 20. {
+                            buried = buried.min(share);
+                        }
+                    }
+                }
+            }
+        }
+        println!("least seen {worst}, at 20 degrees {buried}");
+        assert!(worst >= 0.7, "{worst}");
+    }
+
+    #[test]
+    fn a_wood_opens_and_closes_smoothly_round_a_walking_unit() {
+        let own = trees(&all(), &bare(&wood));
+        let (from, to) = (middle(HERE), middle(HERE + 1));
+        let mut last: Option<Vec<f32>> = None;
+        for k in 0..=100 {
+            let t = k as f32 / 100.;
+            let s = Stand {
+                at: [0, 1].map(|i| from[i] + t * (to[i] - from[i])),
+                base: 10.8,
+                high: 27.,
+            };
+            let now: Vec<_> = own.iter().map(|t| t.room(&[s])).collect();
+            assert!(now.iter().all(|r| (0. ..=1.).contains(r)));
+            if let Some(last) = last {
+                assert!(last.iter().zip(&now).all(|(a, b)| (a - b).abs() < 0.35));
+            }
+            last = Some(now);
+        }
+        assert!(own.iter().all(|t| t.room(&[]) == 1.));
+    }
+}

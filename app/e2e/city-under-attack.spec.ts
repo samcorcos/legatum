@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { seedGame } from './autosave';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
@@ -19,13 +20,7 @@ const SIEGE_RED = [193, 39, 27];
 
 async function start(page: Page, opts: { fresh?: boolean; approach?: boolean; alarms?: number } = { fresh: true }) {
   const setup = siegeFixture(opts);
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(setup.fixture));
+  await seedGame(page, coreFixture(setup.fixture), { turn: 2 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');

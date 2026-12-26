@@ -81,10 +81,9 @@ mod purchase_scorer_tests {
     };
     use legatum_core::{Order, TechId};
 
-    fn planner(v: &PlayerView, gene: i32) -> Planner<'_> {
+    fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 7);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.hard_purchase_scorer = gene;
         p.decisions.buy_hold = 0;
         p
     }
@@ -138,7 +137,7 @@ mod purchase_scorer_tests {
             })
             .unwrap()
             .buy_block = Some(legatum_core::economy::BuyBlock::Resource);
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 1;
         assert_eq!(
             p.purchase_generation(&v.cities[0], UnitKind::Spearman),
@@ -165,7 +164,7 @@ mod purchase_scorer_tests {
             })
             .unwrap()
             .buy_block = Some(legatum_core::economy::BuyBlock::Resource);
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 1;
         p.gold_left = 800 - 2 * data::unit_stats(UnitKind::Spearman).cost;
         p.orders.push(Order::BuyItem {
@@ -188,7 +187,7 @@ mod purchase_scorer_tests {
                 .build(),
             &[UnitKind::Spearman, UnitKind::Pikeman, UnitKind::Musketman],
         );
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 1;
         p.gold_left = 200 - 2 * data::unit_stats(UnitKind::Spearman).cost;
         p.orders.push(Order::BuyItem {
@@ -210,7 +209,7 @@ mod purchase_scorer_tests {
             .city(1, ME, Hex::new(6, 6), 4)
             .unit(2, ENEMY, UnitKind::Tank, Hex::new(12, 6))
             .build();
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 0;
         let quote = |unit| 2 * data::unit_stats(unit).cost;
         assert!(
@@ -259,8 +258,7 @@ mod purchase_scorer_tests {
             .unwrap()
             .buy_cost
             .unwrap();
-        assert!(planner(&v, 0).military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
-        assert!(!planner(&v, 1).military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
+        assert!(!planner(&v).military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
     }
 
     #[test]
@@ -312,7 +310,7 @@ mod purchase_scorer_tests {
             .unwrap()
             .buy_cost
             .unwrap();
-        let p = planner(&v, 1);
+        let p = planner(&v);
         let rifle_quote = city
             .detail
             .as_ref()
@@ -353,7 +351,7 @@ mod purchase_scorer_tests {
             .unit(2, ENEMY, UnitKind::Cuirassier, Hex::new(10, 6))
             .build();
         v.research.turns_left = Some(2);
-        let p = planner(&v, 1);
+        let p = planner(&v);
         let quote = |unit| 2 * data::unit_stats(unit).cost;
         assert!(
             p.military_purchase_score(
@@ -367,7 +365,6 @@ mod purchase_scorer_tests {
             )
         );
         assert!(p.military_upgrade_hold(&v.cities[0]));
-        assert!(!planner(&v, 0).military_upgrade_hold(&v.cities[0]));
     }
 
     #[test]
@@ -379,7 +376,7 @@ mod purchase_scorer_tests {
             .city(1, ME, Hex::new(6, 6), 4)
             .unit(2, ENEMY, UnitKind::Tank, Hex::new(9, 6))
             .build();
-        let mut p = planner(&v, 1);
+        let mut p = planner(&v);
         p.decisions.purchase_generation_floor = 0;
         let quote = |unit| 2 * data::unit_stats(unit).cost;
         assert!(
@@ -407,18 +404,9 @@ mod purchase_scorer_tests {
             &[UnitKind::Spearman, UnitKind::Pikeman],
         );
         v.economy.gold_per_turn.total = 36;
-        let mut old = planner(&v, 0);
-        old.decisions.no_obsolete_unit_buys = 0;
-        old.plan_door_defense();
-        let mut new = planner(&v, 1);
-        new.plan_door_defense();
-        assert_eq!(
-            first_buy(&old),
-            Some(UnitKind::Spearman),
-            "{:?}",
-            old.orders
-        );
-        assert_eq!(first_buy(&new), None, "{:?}", new.orders);
+        let mut p = planner(&v);
+        p.plan_door_defense();
+        assert_eq!(first_buy(&p), None, "{:?}", p.orders);
     }
 }
 
@@ -683,8 +671,8 @@ impl Planner<'_> {
         self.gold_left = gold;
     }
 
-    /// Value of a fresh military purchase per Gold. The legacy branch is deliberately exact:
-    /// turning the gene off restores the former strength-per-Gold comparisons.
+    /// Value of a fresh military purchase per Gold: on Hard by combat against the visible foes
+    /// (aircraft, and every other level, by plain strength).
     pub(crate) fn military_purchase_score(&self, kind: UnitKind, cost: i32, pos: Hex) -> i32 {
         if self.decisions.purchase_generation_floor > 0
             && self.difficulty == AiDifficulty::Hard
@@ -702,10 +690,7 @@ impl Planner<'_> {
                 return -1_000_000;
             }
         }
-        if self.decisions.hard_purchase_scorer == 0 || self.difficulty != AiDifficulty::Hard {
-            return self.purchase_combat_strength(kind, pos).max(0) * 1000 / cost.max(1);
-        }
-        if data::is_aircraft(kind) {
+        if self.difficulty != AiDifficulty::Hard || data::is_aircraft(kind) {
             return self.purchase_combat_strength(kind, pos).max(0) * 1000 / cost.max(1);
         }
         let v = self.view();
@@ -744,7 +729,7 @@ impl Planner<'_> {
                 / i64::from(price))
             .min(i64::from(i32::MAX)) as i32;
         }
-        // Reuse the engine's exact roll forecast for a visible enemy this unit can
+        // Reuse the engine's exact damage forecast for a visible enemy this unit can
         // attack from its purchase tile. More distant and peaceful rivals are valued
         // with the same combat strength and damage functions until a legal fight exists.
         let projected = foes
@@ -835,7 +820,7 @@ impl Planner<'_> {
         kind: UnitKind,
         cost: i32,
     ) -> bool {
-        if self.decisions.hard_purchase_scorer == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Hard {
             return true;
         }
         let before = self.defense_risk(city, None);
@@ -888,7 +873,7 @@ impl Planner<'_> {
     /// The researched upgrade of a unit already in the army is due shortly. Spend now only
     /// when the city is forecast to fall before that upgrade can arrive.
     pub(crate) fn military_upgrade_hold(&self, city: &CityView) -> bool {
-        if self.decisions.hard_purchase_scorer == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Hard {
             return false;
         }
         let v = self.view();
@@ -2277,28 +2262,21 @@ impl Planner<'_> {
         let k = self.knobs;
         let cities = self.ctx.own_cities.len() as i32;
         if self.conquest_city().is_some() || self.contain_war().is_some() {
-            // Home guards plus two capture units and three shooters; a numerical
-            // garrison quota alone cannot pay for a city-strike siege, nor for a containment
-            // march on the leader (playtest 8.4: rivals at war with it had no field army).
-            let extra = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            // Home guards plus a field siege/containment force (playtest 8.4).
+            let mut extra = if self.difficulty == legatum_core::AiDifficulty::Hard {
                 self.decisions.army_war_extra
             } else {
                 EASIER_WAR_EXTRA
             };
-            let extra = if self.mongol_horde() {
-                extra.max(2)
-            } else {
-                extra
-            };
-            // Gene `aztecs_playbook` bit `AZTEC_LEAN_ARMY`: the designer's Aztecs fought every
-            // war with a small current-era field army (4 to 9 units for up to 20 cities).
-            let extra = if self.faction == Faction::Aztecs
+            if self.mongol_horde() {
+                extra = extra.max(2);
+            }
+            // Gene `aztecs_playbook` `AZTEC_LEAN_ARMY`: small current-era field army.
+            if self.faction == Faction::Aztecs
                 && self.decisions.aztecs_playbook & AZTEC_LEAN_ARMY != 0
             {
-                extra.min(AZTEC_WAR_EXTRA)
-            } else {
-                extra
-            };
+                extra = extra.min(AZTEC_WAR_EXTRA);
+            }
             return cities + extra;
         }
         if let Some(o) = self.opening
@@ -2315,37 +2293,28 @@ impl Planner<'_> {
                 + self.decisions.army_rush_extra
                 + i32::from(self.view().turn > self.decisions.rush_window_turn as u32);
         }
-        // Hard funds garrisons plus a faction-sized contingent at peace; threats restore quota.
+        // Against a public VP leader, the garrison budget alone concedes the race.
+        let pressure = if self.has_reachable_enemy_city() {
+            self.conquest_pressure()
+        } else {
+            0
+        };
         if self.difficulty == legatum_core::AiDifficulty::Hard
             && !self.ctx.threat.iter().any(|t| *t > 0)
         {
-            // Against a public VP leader, the garrison budget alone concedes the race.
-            let pressure = if self.has_reachable_enemy_city() {
-                self.conquest_pressure()
-            } else {
-                0
-            };
             if self.decisions.army_banker > 0 {
                 return self
                     .troop_garrison_cities()
                     .max(legatum_core::data::FREE_MILITARY_UNITS)
                     + i32::from(pressure >= 80);
             }
-            let guarded = cities;
-            let mongol_unwalled_extra = if self.mongol_horde() {
-                if cities >= 5 {
-                    3
-                } else if cities >= 3 {
-                    2
-                } else if cities >= 2 {
-                    1
-                } else {
-                    0
-                }
-            } else {
-                0
+            let mongol_unwalled_extra = match (self.mongol_horde(), cities) {
+                (true, 5..) => 3,
+                (true, 3..=4) => 2,
+                (true, 2) => 1,
+                _ => 0,
             };
-            return guarded
+            return cities
                 + self.decisions.army_hard_extra
                 + mongol_unwalled_extra
                 + if k.military >= 70 {
@@ -2355,12 +2324,7 @@ impl Planner<'_> {
                 }
                 + (cities + 2) * pressure / 100;
         }
-        // Aggressive empires keep a standing field army on top of their garrisons.
-        let pressure = if self.has_reachable_enemy_city() {
-            self.conquest_pressure()
-        } else {
-            0
-        };
+
         // Gene `swiss_playbook`: only the cities a troop must garrison scale it.
         1 + self
             .troop_garrison_cities()
@@ -3480,7 +3444,6 @@ impl Planner<'_> {
         // Anticipatory defense precedes Settler quotas; Hard Rome keeps its capital melee stream.
         let rome_capital_melee_stream = self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && c.is_capital
             && self.ctx.own_cities.len() == 1
             && self.view().turn <= 30
@@ -3492,11 +3455,29 @@ impl Planner<'_> {
                     && self.view().at_war(self.view().me, e.owner)
                     && e.pos.distance(c.pos) <= 4
             });
+        // Hard Mongols T1-35 opening: build 3 Horsemen first to survive unwalled early rushes.
+        if self.mongol_horde()
+            && c.is_capital
+            && self.ctx.own_cities.len() == 1
+            && self.view().turn <= 35
+            && tally.army < 4
+        {
+            let horse = ProductionItem::Unit {
+                unit: UnitKind::Horseman,
+            };
+            if c.detail.as_ref().is_some_and(|d| {
+                d.options
+                    .iter()
+                    .any(|o| o.item == horse && o.turns > 0 && o.resource_blocker.is_none())
+            }) {
+                return self.early_choice(horse, "mongol opening: early Horseman guard");
+            }
+        }
         let alarm = self.conqueror_alarm(c);
         if !rome_capital_melee_stream
             && (self.assessed_border_threat(c.pos)
                 || self.threat_exposure(c) >= 2
-                || (self.decisions.neighbour_alarm > 0 && alarm > self.local_defense(c)))
+                || alarm > self.local_defense(c))
             && (!c.walls || alarm > self.local_defense(c))
         {
             if c.walls {
@@ -3649,9 +3630,8 @@ impl Planner<'_> {
             {
                 return self.early_choice(item, "anticipatory defense: Mongol second defender");
             }
-            // Gene `neighbour_alarm`: prioritize a defender when a conqueror's alarm exceeds local defence.
-            if self.decisions.neighbour_alarm > 0
-                && alarm > self.local_defense(c)
+            // Prioritize a defender when a conqueror's alarm exceeds local defence.
+            if alarm > self.local_defense(c)
                 && (!self.mongol_horde() || tally.army < self.desired_army())
                 && let Some(item) = c
                     .detail
@@ -3705,7 +3685,6 @@ impl Planner<'_> {
         // opening queue would otherwise postpone the first Office for many turns after Currency.
         if self.faction == Faction::India
             && self.difficulty == legatum_core::AiDifficulty::Hard
-            && self.decisions.india_early_office > 0
             && self.view().turn <= 100
             && !c.is_capital
             && !self.funding_front(ci, c)
@@ -3856,7 +3835,6 @@ impl Planner<'_> {
         }
         if self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && (c.is_capital || c.population >= 3)
             && self.ctx.own_cities.len() < 5
             && self.view().turn <= 65
@@ -4406,7 +4384,6 @@ impl Planner<'_> {
         };
         let early = self.view().turn < self.decisions.opening_chain_turn as u32;
         let peaceful_opening_chain = self.difficulty == legatum_core::AiDifficulty::Hard
-            && self.decisions.settler_chain > 0
             && c.is_capital
             && cities < 4
             && has(BuildingKind::Granary)
@@ -4841,8 +4818,7 @@ impl Planner<'_> {
                             unit,
                             self.decisions.air_defense,
                             &self.orders,
-                            self.decisions.air_stage_read != 0
-                                && self.difficulty == legatum_core::AiDifficulty::Hard,
+                            self.difficulty == legatum_core::AiDifficulty::Hard,
                             (self.decisions.air_offense & 2) != 0
                                 && self.difficulty == legatum_core::AiDifficulty::Hard,
                         );
@@ -5056,26 +5032,22 @@ impl Planner<'_> {
                             UnitKind::MechanisedInfantry => 700,
                             UnitKind::HunterKiller => 770,
                             UnitKind::EarlyTank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard
-                                    && self.decisions.armour_priority > 0 =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
                             {
                                 575
                             }
                             UnitKind::Tank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard
-                                    && self.decisions.armour_priority > 0 =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
                             {
                                 680
                             }
                             UnitKind::MainBattleTank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard
-                                    && self.decisions.armour_priority > 0 =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
                             {
                                 740
                             }
                             UnitKind::AutonomousArmour
-                                if self.difficulty == legatum_core::AiDifficulty::Hard
-                                    && self.decisions.armour_priority > 0 =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
                             {
                                 810
                             }
@@ -5987,7 +5959,6 @@ impl Planner<'_> {
                 .ranged,
         );
         let post_triangle = self.difficulty == legatum_core::AiDifficulty::Hard
-            && self.decisions.armour_priority > 0
             && legatum_core::data::unit_era_tier(unit)
                 >= legatum_core::combat::TRIANGLE_END_ERA_TIER;
         let counter = |s: &[i32; 3]| match class {
@@ -6345,7 +6316,6 @@ impl Planner<'_> {
             }
             // Finish Walls under way instead of swapping for a unit (gene `keep_walls`).
             if self.hard_defense()
-                && self.decisions.keep_walls > 0
                 && let Some(ProductionItem::Building { building }) = d.producing
                 && data::building_family(building) == BuildingKind::Walls
             {
@@ -6503,7 +6473,7 @@ impl Planner<'_> {
     /// hoard, fell to 8, and flickered between 10 and 8 for 1,000 turns); a city about to fall
     /// (`buy_emergency_defender`) still may spend it.
     pub(crate) fn live_goal_floor(&self) -> i32 {
-        if self.decisions.endgame_push == 0 || !self.hoard_held() {
+        if !self.hoard_held() {
             return 0;
         }
         let v = self.view();
@@ -6614,9 +6584,7 @@ impl Planner<'_> {
                         cost,
                     );
                     let score = self.military_purchase_score(unit, cost, c.pos);
-                    let key = if self.decisions.hard_purchase_scorer > 0
-                        && self.difficulty == AiDifficulty::Hard
-                    {
+                    let key = if self.difficulty == AiDifficulty::Hard {
                         (0, after.garrison_lost, false, -score)
                     } else {
                         legacy_key
@@ -6794,9 +6762,7 @@ impl Planner<'_> {
                     };
                     let score = self.military_purchase_score(unit, cost, c.pos);
                     let counter = counter_value(unit);
-                    let (first, second, third) = if self.decisions.hard_purchase_scorer > 0
-                        && self.difficulty == AiDifficulty::Hard
-                    {
+                    let (first, second, third) = if self.difficulty == AiDifficulty::Hard {
                         (score, role, counter)
                     } else {
                         (counter, role, score)
@@ -7173,7 +7139,7 @@ impl Planner<'_> {
     /// Hard Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future
     /// founders and conquerors) while below 6 cities through turn 90.
     fn buy_rome_melee(&mut self, tally: &mut Tally, hold: i32) -> bool {
-        let eligible = (self.faction == Faction::Rome && self.decisions.roman_founders > 0)
+        let eligible = (self.faction == Faction::Rome)
             || (self.faction == Faction::Sparta && self.decisions.sparta_rome_opening > 0);
         if !eligible
             || !self.hard_defense()

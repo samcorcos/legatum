@@ -947,6 +947,28 @@ dialog.settings-modal {
   line-height: 1.4;
 }
 .peace-hint .forecast-foot { padding: 4px 0 0; }
+/* While the 3D map loads: over the map, between the panels, and never in the way of a click. */
+.map-starting {
+  position: absolute;
+  left: var(--sign, 50%);
+  top: 72px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  font-weight: 600;
+  pointer-events: none;
+}
+.map-stopped {
+  transform: none;
+  box-sizing: border-box;
+  width: 300px;
+  text-wrap: balance;
+  text-align: center;
+}
+.map-stopped:empty { width: 0; padding: 0; border: 0; }
 /* Compass rose: positioned by MapCanvas (map/compass.ts); fades if panels or labels cover it. */
 .map-compass {
   position: absolute;
@@ -964,6 +986,7 @@ dialog.settings-modal {
 }
 .map-compass svg {
   display: block;
+  rotate: var(--north, 0deg);
   overflow: visible;
 }
 .map-compass .c-ring,
@@ -996,6 +1019,19 @@ dialog.settings-modal {
 .map-compass .c-n {
   font: 700 11px/1 var(--display);
   fill: var(--c-ink);
+}
+/* On the 3D table the rose lies on dark wood as often as on land: light lines with a dark edge read on both. */
+.map-compass.on-table svg {
+  filter: drop-shadow(0 0 1px var(--c-ink)) drop-shadow(0 0 1px var(--c-ink));
+}
+.map-compass.on-table .c-ring,
+.map-compass.on-table .c-ring2,
+.map-compass.on-table .c-tick {
+  stroke: var(--c-fill);
+  opacity: 0.85;
+}
+.map-compass.on-table .c-n {
+  fill: var(--c-fill);
 }
 /* Whose seat is planning: a rule in the seat's color under the top bar (no glow). */
 .seat-frame {
@@ -2701,7 +2737,7 @@ dialog.settings-modal {
   border-color: color-mix(in srgb, var(--good) 45%, transparent);
 }
 .open-seat {
-  padding: 4px 6px;
+  padding: 4px 8px;
   font-size: 11px;
 }
 .seat > .open-seat {

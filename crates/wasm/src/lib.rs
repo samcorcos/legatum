@@ -424,6 +424,16 @@ impl PlannedTurn {
     }
 }
 
+/// `player`'s view for forecasts of their own orders. An order of the player's takes a unit out of
+/// its campaign before it fights, so its Prepared assault never applies.
+pub(crate) fn own_orders_view(state: &legatum_core::GameState, player: PlayerId) -> PlayerView {
+    let mut view = player_view(state, player);
+    for u in view.units.iter_mut().filter(|u| u.owner == player) {
+        u.prepared = false;
+    }
+    view
+}
+
 impl Game {
     /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
     /// (and End Turn plans as usual) if it was planned from another state.
@@ -450,13 +460,7 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let mut view = player_view(&self.session.state, p);
-        // These forecasts preview the player's own orders, and an order of the player's takes a
-        // unit out of its campaign before it fights, so its Prepared assault never applies.
-        for u in view.units.iter_mut().filter(|u| u.owner == p) {
-            u.prepared = false;
-        }
-        let view = Rc::new(view);
+        let view = Rc::new(own_orders_view(&self.session.state, p));
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view
@@ -539,6 +543,7 @@ impl Game {
             player: p,
             state_change: self.state_change,
             json: json.clone(),
+            city_fire: None,
         }));
         Ok(json)
     }
@@ -632,18 +637,6 @@ impl Game {
 
     /// The combined fight at an enemy city (`CityAssaultForecast`): `alongside_json` lists the
     /// viewer's other attacks queued on the same tile, `[{"unit":7,"mode":"Melee"}]`.
-    pub fn assault_json(
-        &self,
-        player: u8,
-        unit: u32,
-        q: i32,
-        r: i32,
-        mode: &str,
-        alongside_json: &str,
-    ) -> Result<String, String> {
-        self.assault_json_with_promotions(player, unit, q, r, mode, alongside_json, None, None)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn assault_json_with_promotions(
         &self,
@@ -677,25 +670,6 @@ impl Game {
 
     /// Wave-based combined forecast (`CombinedUnitForecast`) against a visible hostile field unit.
     /// `attacks_json` lists the viewer's attacks targeting `(q, r)`, e.g. `[{"unit":7,"kind":"Ranged"}]`.
-    pub fn combined_forecast_json(
-        &self,
-        player: u8,
-        q: i32,
-        r: i32,
-        attacks_json: &str,
-        departing_json: Option<&str>,
-    ) -> Result<String, String> {
-        self.combined_forecast_json_with_promotions(
-            player,
-            q,
-            r,
-            attacks_json,
-            departing_json,
-            None,
-            None,
-        )
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn combined_forecast_json_with_promotions(
         &self,
@@ -772,6 +746,18 @@ impl Game {
         let p = self.check_player(player)?;
         let view = self.forecast_view(p);
         units_can_reach_for_view(&view, units_json, q, r)
+    }
+
+    /// Read only the turn result already cached for this seat. No new view construction.
+    pub fn player_city_fire_snapshot_json(&self, player: u8) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        Ok(self
+            .view_cache
+            .borrow()
+            .as_ref()
+            .filter(|v| v.player == p && v.state_change == self.state_change)
+            .and_then(|v| v.city_fire.clone())
+            .unwrap_or_else(|| "null".into()))
     }
 
     pub fn player_city_fire_on_unit_json(&self, player: u8, unit: u32) -> Result<String, String> {
@@ -866,7 +852,7 @@ impl Game {
         let events_by_player: std::collections::BTreeMap<_, _> = before
             .iter()
             .map(|view| -> Result<_, String> {
-                let after = player_view(s, view.me);
+                let mut after = player_view(s, view.me);
                 let visible = legatum_core::event_visibility::visible_events(&events, view, &after);
                 let cache_empty = self.view_cache.borrow().is_none();
                 if cache_empty {
@@ -874,6 +860,7 @@ impl Game {
                         player: view.me,
                         state_change: self.state_change,
                         json: to_json(&after)?,
+                        city_fire: Some(city_fire_snapshot(&mut after)?),
                     }));
                 }
                 Ok((view.me, visible))
@@ -1288,22 +1275,42 @@ fn site_blockers_for_view(view: &PlayerView) -> Result<String, String> {
     to_json(&legatum_core::settlement::site_blockers(view))
 }
 
-/// The walled enemy cities whose shot this turn goes to the viewer's `unit` where it stands (core
-/// `forecast::city_strike_target`), with the damage it takes (`forecast::forecast_city_strike`,
-/// capped at its health). Cities shoot before anyone moves, so no order can dodge these.
-fn city_fire_on_unit_for_view(view: &PlayerView, unit: u32) -> Result<String, String> {
+/// One pass over known cities. The core chooses the target and damage from this seat's view.
+fn city_shots(
+    view: &PlayerView,
+    unit: Option<UnitId>,
+) -> impl Iterator<Item = (UnitId, CityId, i32)> + '_ {
     use legatum_core::forecast::{city_strike_target, forecast_city_strike};
-    let Some(u) = view.units.iter().find(|u| u.id == UnitId(unit)) else {
-        return to_json(&Vec::<serde_json::Value>::new());
-    };
-    let shots: Vec<serde_json::Value> = view
-        .cities
-        .iter()
-        .filter(|c| city_strike_target(view, c) == Some(u.id))
-        .filter_map(|c| {
-            let f = forecast_city_strike(view, c, u, u.pos)?;
-            Some(serde_json::json!({ "city": c.id.0, "damage": f.damage.min(u.hp.max(0)) }))
+    view.cities.iter().filter_map(move |city| {
+        let target = city_strike_target(view, city)?;
+        if unit.is_some_and(|id| id != target) {
+            return None;
+        }
+        let u = view.units.iter().find(|u| u.id == target)?;
+        if unit.is_none() && u.owner != view.me {
+            return None;
+        }
+        let f = forecast_city_strike(view, city, u, u.pos)?;
+        Some((u.id, city.id, f.damage.min(u.hp.max(0))))
+    })
+}
+
+/// Match forecast_view after serializing the unmodified view. This value never enters a save.
+fn city_fire_snapshot(view: &mut PlayerView) -> Result<String, String> {
+    for u in view.units.iter_mut().filter(|u| u.owner == view.me) {
+        u.prepared = false;
+    }
+    let shots: Vec<_> = city_shots(view, None)
+        .map(|(unit, city, damage)| {
+            serde_json::json!({"unit":unit.0, "city":city.0, "damage":damage})
         })
+        .collect();
+    to_json(&serde_json::json!({"player":view.me.0,"turn":view.turn,"shots":shots}))
+}
+
+fn city_fire_on_unit_for_view(view: &PlayerView, unit: u32) -> Result<String, String> {
+    let shots: Vec<_> = city_shots(view, Some(UnitId(unit)))
+        .map(|(_, city, damage)| serde_json::json!({ "city": city.0, "damage": damage }))
         .collect();
     to_json(&shots)
 }
@@ -1337,6 +1344,7 @@ fn units_can_reach_for_view(
 // ---- JavaScript surface ----
 
 struct CachedView {
+    city_fire: Option<String>,
     player: PlayerId,
     state_change: u64,
     json: String,
@@ -1547,32 +1555,17 @@ impl Game {
         }))
     }
 
+    /// Optional city fire preview for the worker's just-resolved, seat-filtered view.
+    pub fn player_city_fire_snapshot(&self, player: u8) -> Result<String, BindErr> {
+        js(guard(|| self.player_city_fire_snapshot_json(player)))
+    }
+
     /// Live-game counterpart to `city_fire_on_unit` using the cached `PlayerView`.
     pub fn player_city_fire_on_unit(&self, player: u8, unit: u32) -> Result<String, BindErr> {
         js(guard(|| self.player_city_fire_on_unit_json(player, unit)))
     }
 
-    /// Aircraft based in `city` that would be lost if razed with `orders_json` (view-only fallback).
-    pub fn raze_lost_aircraft(
-        view_json: &str,
-        city: u32,
-        orders_json: &str,
-    ) -> Result<String, BindErr> {
-        js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
-            let orders: Vec<Order> =
-                serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
-            let lost = legatum_core::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                CityId(city),
-                &orders,
-            );
-            to_json(&lost)
-        }))
-    }
-
-    /// Live-game counterpart to `raze_lost_aircraft` running directly on the core `GameState`.
+    /// Aircraft `player` would lose this turn by razing `city` with `orders_json`.
     pub fn player_raze_lost_aircraft(
         &self,
         player: u8,
@@ -2632,6 +2625,105 @@ mod tests {
     }
 
     #[test]
+    fn city_fire_is_bound_to_the_resolved_seat_and_turn() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let snapshot = |g: &Game, p| {
+            serde_json::from_str::<Value>(&g.player_city_fire_snapshot_json(p).unwrap()).unwrap()
+        };
+        game.view_json(0).unwrap();
+        assert!(snapshot(&game, 0).is_null());
+        game.end_turn_json("{}").unwrap();
+        let hash = game.hash();
+        let view = player_view(&game.session.state, PlayerId(0));
+        assert_eq!(game.view_json(0).unwrap(), to_json(&view).unwrap());
+        let batch = snapshot(&game, 0);
+        assert_eq!(batch["player"], 0);
+        assert_eq!(batch["turn"], view.turn);
+        assert!(batch["shots"].is_array());
+        assert!(snapshot(&game, 1).is_null());
+        assert!(game.player_city_fire_snapshot_json(255).is_err());
+        assert_eq!(game.hash(), hash);
+        game.view_json(1).unwrap();
+        assert!(snapshot(&game, 0).is_null());
+        game.end_turn_json("{}").unwrap();
+        assert_ne!(snapshot(&game, 0)["turn"], batch["turn"]);
+        game.fork_archive();
+        assert!(snapshot(&game, 0).is_null());
+    }
+
+    /// The answers sent with a turn are the ones the engine gives when it is asked about each unit.
+    #[test]
+    fn city_fire_sent_with_a_turn_is_what_the_engine_answers() {
+        use legatum_core::{
+            TeamId, Terrain, UnitKind, game::spawn_unit, rules::cities::found_city,
+        };
+        let mut setup = GameSetup::all_ai(700001);
+        setup.players.truncate(2);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+            p.is_human = true;
+        }
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let s = &mut game.session.state;
+        s.units.clear();
+        s.cities.clear();
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Grassland;
+            t.owner = None;
+            t.city = None;
+            t.ruin = false;
+        }
+        // An empire without a city is out of the game, so each has one.
+        let [_, city] = [(0, 24), (1, 10)].map(|(player, c)| {
+            let settler = spawn_unit(
+                s,
+                PlayerId(player),
+                UnitKind::Settler,
+                Hex::from_offset(c, 5),
+            );
+            found_city(s, settler, &mut Vec::new()).unwrap()
+        });
+        s.cities.get_mut(&city).unwrap().walls_level = 1;
+        // Hurt, so the city picks it, and Prepared by its campaign; whole and in range; out of range.
+        let [prepared, near, far] = [8, 12, 15]
+            .map(|c| spawn_unit(s, PlayerId(0), UnitKind::Spearman, Hex::from_offset(c, 5)));
+        s.units.get_mut(&prepared).unwrap().hp = 80;
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet(TeamId(0), TeamId(1));
+        let relation = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)));
+        relation.unwrap().state = legatum_core::diplomacy::RelationState::War;
+        legatum_core::visibility::update_explored(s);
+        game.invalidate_view();
+        let join = serde_json::json!([{"type": "SetCampaign", "unit": prepared.0, "city": city.0}]);
+        assert_eq!(game.validate_json(0, &join.to_string()).unwrap(), "[]");
+        let orders = serde_json::json!({"0": join, "1": []});
+        let turn = game.end_turn_json(&orders.to_string()).unwrap();
+        assert!(game.session.state.units[&prepared].prepared, "{turn}");
+        let sent: Value =
+            serde_json::from_str(&game.player_city_fire_snapshot_json(0).unwrap()).unwrap();
+        let asked = |unit: UnitId| -> Vec<Value> {
+            serde_json::from_str(&game.player_city_fire_on_unit_json(0, unit.0).unwrap()).unwrap()
+        };
+        for unit in [prepared, near, far] {
+            let shots = sent["shots"].as_array().unwrap().iter();
+            let of_unit: Vec<_> = shots
+                .filter(|s| s["unit"] == unit.0)
+                .map(|s| serde_json::json!({"city": s["city"], "damage": s["damage"]}))
+                .collect();
+            assert_eq!(of_unit, asked(unit), "{unit:?}");
+        }
+        let hit = asked(prepared);
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0]["city"], city.0);
+        assert!(hit[0]["damage"].as_i64().unwrap() > 0);
+        assert!(asked(near).is_empty() && asked(far).is_empty());
+    }
+
+    #[test]
     fn forecast_view_is_reused_until_the_state_changes() {
         let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
         let mut game = Game::from_setup_json(&setup).unwrap();
@@ -2990,26 +3082,17 @@ mod tests {
                 }
             );
             assert_eq!(*attacker_hp_after, if ranged { 20 } else { 0 });
-            // The displayed expectation averages the same damage math over all possible rolls.
-            let rolls = combat::ROLL_MIN..=combat::ROLL_MAX;
-            let count = rolls.clone().count() as i32;
+            // The forecast shows the same damage, capped at the HP left to lose.
             assert_eq!(
                 forecast.expected_damage_to_defender,
-                rolls
-                    .clone()
-                    .map(|r| combat::damage(a, d, r).min(forecast.defender_hp))
-                    .sum::<i32>()
-                    / count
+                combat::damage(a, d, combat::ROLL_MIN).min(forecast.defender_hp)
             );
             assert_eq!(
                 forecast.expected_damage_to_attacker,
                 if ranged {
                     0
                 } else {
-                    rolls
-                        .map(|r| combat::damage(d, a, r).min(forecast.attacker_hp))
-                        .sum::<i32>()
-                        / count
+                    combat::damage(d, a, combat::ROLL_MIN).min(forecast.attacker_hp)
                 }
             );
         }
@@ -3386,16 +3469,12 @@ struct AdvisorSeat {
 /// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
 /// what a Hard seat would do (the web's `advisor_orders`; the native session keeps its own).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
-    if view.rule_experiments.hard_v2_ai {
-        legatum_ai::hard_v2::brain(faction, 0, view.me)
-    } else {
-        Box::new(legatum_ai::ScriptedBrain::with_difficulty(
-            faction,
-            0,
-            view.me,
-            legatum_core::AiDifficulty::Hard,
-        ))
-    }
+    Box::new(legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    ))
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {

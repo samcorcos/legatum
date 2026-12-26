@@ -198,9 +198,6 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         // The native screens' music (`NativeSound.swift`): what plays now, and after what just happened.
         "music_call" => return legatum_client::music::music_call(a.s(0)?).and_then(s),
         "city_fire_on_unit" => return Game::city_fire_on_unit(a.s(0)?, a.u32(1)?).and_then(s),
-        "raze_lost_aircraft" => {
-            return Game::raze_lost_aircraft(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
-        }
         "production_cost" => {
             return Game::production_cost(a.s(0)?, a.u8(1)?, a.s(2)?).map(|v| json!(v));
         }
@@ -250,6 +247,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
             "player_units_can_reach" => g
                 .player_units_can_reach(a.u8(0)?, a.s(1)?, a.i32(2)?, a.i32(3)?)
                 .and_then(s),
+            "player_city_fire_snapshot" => g.player_city_fire_snapshot(a.u8(0)?).and_then(s),
             "player_city_fire_on_unit" => {
                 g.player_city_fire_on_unit(a.u8(0)?, a.u32(1)?).and_then(s)
             }

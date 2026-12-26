@@ -1,7 +1,7 @@
 // A Lumber Mill drawn into the map's own forest: a sawmill among the trees and some trees felled into log
 // stacks, painted in the tree library's style (terrain/library/mill, cut by tools/art/mill_assets.py).
 import { counted } from './artWait';
-import { HEX_SIZE } from './grid';
+import { HEX_SIZE, neighborIndex } from './grid';
 import { treesReady } from './forest';
 import { rnd } from './noise';
 
@@ -19,6 +19,11 @@ export const SAWMILL_DOOR_PX = 17;
 export const LOGS_W = HEX_SIZE * 0.22;
 /** How far a sawmill steps sideways, away from a city banner, on a hex just above a city (its NW or NE neighbour). */
 export const BANNER_SHIFT = HEX_SIZE * 0.22;
+/** That step for one hex: away from the city on its NW or NE, if there is one. */
+export function bannerShift(tile: number, w: number, h: number, isCity: (tile: number) => boolean): number {
+  const city = (e: number) => { const j = neighborIndex(tile, e, w, h); return j >= 0 && isCity(j); };
+  return city(1) ? -BANNER_SHIFT : city(2) ? BANNER_SHIFT : 0;
+}
 
 export type MillPiece = { img: HTMLImageElement; w: number; h: number };
 const logs: MillPiece[] = [];

@@ -11,7 +11,7 @@ import { isStrategic } from '../resources';
 import { tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { CITY_UNIT_DROP, STACK_LIFT, centerX, centerY, HEX_SIZE, tokenHalf } from './grid';
-import type { Camera } from './render';
+import { worldToScreen, type Camera } from './view';
 
 /** Medallions from a comfortable zoom; zoomed out, every known resource keeps a small dot in its category colour (green bonus, red strategic) rather than vanishing. */
 export function resourceDetail(hexPixels: number): 'medallions' | 'dots' {
@@ -72,6 +72,34 @@ export function pickSlot(x: number, y: number, slots: { top: Slot; side: Slot },
   if (!hits(x, y, slots.side, covers)) return slots.side;
   const right: Slot = { ...slots.side, dx: -slots.side.dx };
   return !hits(x, y, right, covers) ? right : slots.top;
+}
+
+// The roof projects north, especially over the derrick and mill. Use
+// the opposite vertex for those sites, then try clear flanking corners.
+// Keep the normal fallback when every candidate is covered by UI.
+export function improvementSlot(x: number, y: number, r: number, fallback: Slot,
+                                covers: readonly Cover[], tall: boolean, occupants = 0): Slot {
+  if (occupants) {
+    // The smaller occupied site takes the north vertex. Keep the deposit
+    // clear of its roof and the owner crest below the formation.
+    const radius = Math.min(fallback.radius, 0.16 * r);
+    const sides = [[0.67,-0.36],[-0.67,-0.36],[0.67,0.36],[-0.67,0.36]];
+    if (occupants > 1) sides.unshift([0,0.79]);
+    for (const [a,b] of sides) {
+      const slot = {dx:a*r, dy:b*r, radius};
+      if (!hits(x, y, slot, covers)) return slot;
+    }
+    return fallback;
+  }
+  const radius = Math.min(fallback.radius, 0.21 * r);
+  const reach = 0.74 * r;
+  const side = Math.sqrt(3) / 2;
+  const first = tall ? 1 : -1;
+  for (const [a,b] of [[0, first], [-side,0.5], [side,0.5], [0,-first], [-side,-0.5], [side,-0.5]]) {
+    const slot = {dx:a * reach, dy:b * reach, radius};
+    if (!hits(x, y, slot, covers)) return slot;
+  }
+  return fallback;
 }
 
 // These inks remain in use for the far-tier marks and improvement outlines. The normal marker is
@@ -165,8 +193,22 @@ function markImprovement(ctx: CanvasRenderingContext2D, x: number, y: number, ra
   ctx.setLineDash([]);
 }
 
+/** On the 3D table a medallion moves about its own hex to keep off the pieces standing in front of it. */
+function clearOfPieces(x: number, cy: number, r: number, p: Slot, covers: readonly Cover[]): Slot {
+  const hidden = ({ dx, dy }: { dx: number; dy: number }) => covers.reduce((sum, c) =>
+    sum + Math.max(0, Math.min(x + dx + p.radius, c.x + c.w) - Math.max(x + dx - p.radius, c.x))
+      * Math.max(0, Math.min(cy + dy + p.radius, c.y + c.h) - Math.max(cy + dy - p.radius, c.y)), 0);
+  let best = p, least = hidden(p);
+  for (const [dx, dy] of [[0.5, -0.2], [-0.5, -0.2], [0.45, 0.3], [-0.45, 0.3], [0, 0.45], [0, 0]]) {
+    if (!least) break;
+    const at = { ...p, dx: dx * r, dy: dy * r }, much = hidden(at);
+    if (much < least * 0.9) { best = at; least = much; }
+  }
+  return best;
+}
+
 /** Draw every known resource before units, banners and routes. */
-export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = []) {
+export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = []) {
   const r = HEX_SIZE * cam.zoom;
   const detail = resourceDetail(r);
   const art = improvementDetail(r) === 'art';
@@ -184,8 +226,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     const res = t.resource;
     if (!res || !t.explored) continue;
     const strategic = isStrategic(res);
-    const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
-    const cy = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
+    const { x, y: cy } = worldToScreen(cam, width, height, centerX(i, W), centerY(i, W));
     if (x < -r || x > width + r || cy < -r * 1.5 || cy > height + r) continue;
     ctx.globalAlpha = t.visible ? 1 : 0.75;
     const dormant = isDormant(t, view.me, myFaction, view.research?.known);
@@ -201,7 +242,15 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     const slots = cities.has(i) ? town : open;
     // A neighbouring town's art counts as a cover (its own tile keeps its town slots).
     const near = towns.length ? [...covers, ...towns.filter((c) => c.tile !== i)] : covers;
-    const p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
+    let p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
+    if (improvements?.has(i) && t.improvement) {
+      const kind = t.improvement.kind;
+      // Works move their medallion aside. Painted fields keep it where the 2D map puts it.
+      if (kind !== 'FishingBoats' && kind !== 'Aquaculture' && kind !== 'Farm' && kind !== 'Pasture') {
+        p = improvementSlot(x, cy, r, p, near, kind === 'OilWell' || kind === 'LumberMill', counts.get(i));
+      }
+    }
+    if (pieces.length) p = clearOfPieces(x, cy, r, p, [...near, ...pieces]);
     const s = resourceArtSprite(res, 2 * p.radius * dpr);
     if (!s) {
       // No painted medallion (still loading, or none made for this resource): its far-tier mark stands in, so the deposit is never invisible.

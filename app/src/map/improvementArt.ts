@@ -7,7 +7,7 @@ import type { LookId } from '../brand/look';
 import type { ImprovementKind, PlayerView, Terrain } from '../types';
 import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } from './grid';
 import { tileIndex } from '../hex';
-import type { Camera } from './render';
+import { worldToScreen, type Camera } from './view';
 import { improvementWorldScale } from './worldScale';
 import { improvementGroundTexture } from './groundTerrain';
 import { millPiecesReady } from './millPieces';
@@ -331,7 +331,7 @@ function drawFeatheredUnderUnit(
 }
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
-export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = [], showAll = false): Rect[] {
+export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = [], solid?: ReadonlySet<number>): Rect[] {
   const r = HEX_SIZE * cam.zoom;
   if (improvementDetail(r) !== 'art') return [];
   const W = view.width;
@@ -344,10 +344,8 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
     const t = view.tiles[i], imp = t.improvement;
-    // The GPU ground doesn't bake fields or loose pieces, so retain their discs.
-    if (!imp || !t.explored || (!showAll && fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded, t.terrain))) continue;
-    const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
-    const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
+    if (!imp || !t.explored || solid?.has(i) || fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded, t.terrain)) continue;
+    const { x, y } = worldToScreen(cam, width, height, centerX(i, W), centerY(i, W));
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
     const stem = improvementStem(imp.kind, !!imp.upgraded);
     // Drawn at the towns' world scale (worldScale.json), so its sheds and fields match the houses beside it.

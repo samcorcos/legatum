@@ -101,6 +101,7 @@
   .m-rp-body { padding: 0 12px 16px; }
   .m-rp-dock { padding-inline: 12px; }
   .m-rp-nav h1:not(.whose) { font-size: 23px; }
+  .m-rp-nav h1.whose { font-size: 16px; }
   .m-rp-wide { display: none; }
   .m-rp-dock .m-btn { min-width: 96px; }
 }

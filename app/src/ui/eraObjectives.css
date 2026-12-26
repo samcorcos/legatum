@@ -2,7 +2,7 @@
    The card itself is ageCard/ageCard.css. */
 .age-cards { display: grid; gap: 6px; }
 .age-cards > h3 { margin: 0; }
-.agc-scored, .agc-none { margin: 0; font: 500 12px/1.35 var(--sans); color: var(--ink-2); }
+.agc-scored { margin: 0; font: 500 12px/1.35 var(--sans); color: var(--ink-2); }
 .agc-reveal { display: block; font: 500 10.5px/1.3 var(--sans); color: var(--ink-2); }
 .agc-effect { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 3px 8px; font: 500 12px/1.35 var(--sans); color: var(--ink); background: color-mix(in srgb, var(--bad) 8%, var(--panel)); border-left: 3px solid var(--bad); cursor: help; }
 /* A short window keeps the rule and the button; your own numbers are one click away on the Pay plate. */
@@ -10,16 +10,14 @@
   .right-sidebar .agc { gap: 4px; padding-block: 7px; }
   .right-sidebar .agc-name { font-size: 19px; }
   .right-sidebar .agc.is-ready .agc-fact, .right-sidebar .agc-reveal { display: none; }
-  /* Under a victory countdown every line counts: "Scored: ..." already says the cards so far are scored. */
-  .right-sidebar:has(.race-headline) .agc-none:has(+ .agc-scored) { display: none; }
   .right-sidebar:has(.race-headline) .sidebar-objective.age-cards { gap: 4px; padding-block: 5px; }
   /* Above folded cards (below), a countdown keeps who wins and when, and how to stop it. */
   .right-sidebar:has(.age-cards.is-folded :is(.agc, .agc-tab)) .vhc-hold :is(.vhc-hold-text small, .vhc-hold-meter) { display: none; }
 }
 
-/* A countdown and a city alert (under attack, or an army closing) together: the same two lines go on taller windows too, so "Scored: ..." is whole (#2462). */
+/* A countdown and a city alert (under attack, or an army closing) together: the reveal line goes on taller windows too, so "Scored: ..." is whole (#2462). */
 @media (max-height: 960px) {
-  .right-sidebar:has(.race-headline):has(.siege-alerts) :is(.agc-reveal, .agc-none:has(+ .agc-scored)) { display: none; }
+  .right-sidebar:has(.race-headline):has(.siege-alerts) .agc-reveal { display: none; }
 }
 /* With a city alert on a shorter window, an open card keeps its rule and its count; the fine print under them goes, so one open card is whole with one city alert from about 780px tall (#2462). */
 @media (max-height: 820px) {
@@ -37,3 +35,7 @@
 .is-folded :is(.agc-tab-name, .agc.is-ready .agc-name, .agc.is-queued .agc-name) { font-size: 15px; }
 .is-folded :is(.agc.is-ready, .agc.is-queued) :is(.agc-blocker, .agc-refusal) { grid-column: 1 / -1; }
 .is-folded .agc-pay { width: auto; min-height: 28px; padding-block: 2px; }
+/* A card opened from the fold is taller than what is left: the column scrolls to it, and the countdown stays pinned above it (#2462).
+   With a second city alert there is no room for both, so the card has the column. Every control below the pin scrolls clear of it when it takes the focus; the card itself needs the room. */
+.right-sidebar:not(:has(.siege-row)) .race-headline:has(~ .is-folded) { position: sticky; top: 0; z-index: 1; }
+.right-sidebar:not(:has(.siege-row)) .race-headline:has(~ .is-folded) ~ * :is(summary, button, [tabindex]:not(.agc)) { scroll-margin-top: 78px; }

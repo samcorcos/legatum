@@ -1,0 +1,271 @@
+import { expect, it } from 'vitest';
+import { hexAt, hexToPixel } from '../hex';
+import type { UnitView } from '../types';
+import { DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
+import { HEX_SIZE } from './grid';
+import type { RenderInput } from './render';
+import { POSE_WIDTH, unitPoser, type Walk } from './unitPoses';
+
+const hex = (i: number) => hexAt(i, 16);
+const pt = (i: number) => world(hex(i));
+const unit = (id: number, kind: string, owner: number, tile: number) =>
+  ({ id, kind, owner, pos: hex(tile), hp: 100, military: true }) as unknown as UnitView;
+
+// Seat 0 thrusts from 33 to 34, shoots from 36 to 38 and fires a cannon from 40 to 42, which falls.
+function plan(): CombatPlan {
+  const fallen = unit(6, 'Crossbowman', 1, 42);
+  const shot = { hit: true, city: false, atCity: false, seed: 1 };
+  return { seat: 0, turn: 4, volley: 1500, stepMs: 280, total: 4000,
+    shots: [
+      { ...shot, kind: 'bolts', shooter: 3, target: 4, from: pt(36), to: pt(38), launch: 0, flight: 440 },
+      { ...shot, kind: 'ball', shooter: 5, target: 6, from: pt(40), to: pt(42), launch: 200, flight: 540 },
+    ],
+    clashes: [{ attacker: 1, defender: 2, from: pt(33), to: pt(34), t: 1700, lunge: true, mounted: false, guns: false, atCity: false, hit: true, seed: 1 }],
+    deaths: [{ unit: fallen, t: 740, seed: 1 }], ghosts: new Map([[6, fallen]]),
+    captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), cueDelay: new Map(), hp: new Map() };
+}
+
+function frame(p: CombatPlan, t: number, change: (view: RenderInput['view']) => void = () => {}) {
+  const view = {
+    width: 16, height: 5, me: 0, turn: 4,
+    tiles: Array.from({ length: 80 }, () => ({ visible: true, explored: true, terrain: 'Grassland' })),
+    players: [{ id: 0, faction: 'Switzerland', era: 2 }, { id: 1, faction: 'Mongols', era: 2 }],
+    cities: [], barbarian_camps: [],
+    units: [unit(1, 'Spearman', 0, 33), unit(2, 'Spearman', 1, 34), unit(3, 'Crossbowman', 0, 36),
+      unit(4, 'Spearman', 1, 38), unit(5, 'FieldCannon', 0, 40), unit(9, 'Spearman', 1, 60)],
+  } as unknown as RenderInput['view'];
+  change(view);
+  const at = (time: number) => {
+    const fx = fxUnits(p, time);
+    return { view, cam: { zoom: 2 }, fx: { plan: p, t: time },
+      unitPos: fx.pos, unitShift: fx.shift, ghosts: fx.ghosts } as unknown as RenderInput;
+  };
+  return { ...at(t), at };
+}
+interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number } }
+/** One map played through a list of frames: what each unit did on the last one. */
+function player() {
+  const poser = unitPoser();
+  let ids: number[] = [], clock = 0;
+  return {
+    ids: () => ids,
+    show(input: RenderInput, ms = 16) {
+      ids = poser.cast(input)?.map(m => m.id) ?? ids;
+      const { rows, places, settling } = poser.pose(input, clock += ms);
+      const out = new Map<number, Row>();
+      for (let i = 0; i < rows.length; i += POSE_WIDTH) {
+        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY] = rows.slice(i, i + POSE_WIDTH);
+        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY } } as Row);
+      }
+      expect([...places.keys()]).toEqual([...out.keys()]);
+      return Object.assign(out, { settling });
+    },
+  };
+}
+const one = (input: RenderInput, id: number) => player().show(input).get(id);
+const REST = 0, WALK = 1, STRIKE = 2, HIT = 3, FALL = 4;
+
+/** Nobody fights: a quiet map, with whoever is walking. */
+function quiet(change: (view: RenderInput['view']) => void = () => {}) {
+  const { view } = frame(plan(), 0, change);
+  return (walk?: Walk & { id: number }, zoom = 2) => {
+    const unitPos = new Map<number, { x: number; y: number }>();
+    if (walk) {
+      const legs = walk.path.length - 1, e = walk.share * legs, i = Math.min(legs - 1, Math.floor(e));
+      const a = world(walk.path[i]!), b = world(walk.path[i + 1]!);
+      unitPos.set(walk.id, { x: a.x + (b.x - a.x) * (e - i), y: a.y + (b.y - a.y) * (e - i) });
+    }
+    return { view, cam: { zoom }, unitPos, walks: walk && new Map([[walk.id, walk]]) } as unknown as RenderInput;
+  };
+}
+
+it('gives every unit a body on every frame of a turn, fighting or not', () => {
+  const f = frame(plan(), 0), p = player();
+  for (let t = 0; t < 4000; t += 50) {
+    const input = f.at(t);
+    // Just the units the painted layer draws: the living, and the fallen while their token still shows.
+    expect([...p.show(input, 50).keys()].sort()).toEqual([1, 2, 3, 4, 5, 9, ...input.ghosts!.map(g => g.unit.id)].sort());
+  }
+});
+
+it('keeps each body under a lens, a target picker or an open order, and far out too', () => {
+  const input = Object.assign(quiet()(), { lens: 'settle', overlays: { yields: true }, rangedTiles: { valid: [], blocked: [] }, air: {}, place: {} });
+  expect(player().show(input).size).toBe(6);
+  expect(player().show(quiet()(undefined, 0.3)).size).toBe(6);
+});
+
+it('stands wherever this seat sees, on land or water, and nowhere else', () => {
+  const water = (tile: number) => (v: RenderInput['view']) => { v.tiles[tile]!.terrain = 'Coast'; };
+  expect(one(quiet(water(33))(), 1)).toBeDefined();
+  const over = { id: 1, path: [hex(31), hex(32), hex(33)], share: 0.9 };
+  expect(one(quiet(water(32))(over), 1)).toBeDefined();
+  expect(one(quiet()(over), 1)).toBeDefined();
+  expect(one(quiet(v => { v.tiles[33]!.visible = false; })(), 1)).toBeUndefined();
+});
+
+it('keeps siege gear beside its unit and inside the hex, on a march and through a lunge', () => {
+  const inside = (row: Row, tile: number) => {
+    const mid = world(hex(tile)), x = Math.abs(row.gear.x - mid.x), y = Math.abs(row.gear.y - mid.y);
+    expect(x + 8).toBeLessThanOrEqual(HEX_SIZE * Math.sqrt(3) / 2);
+    expect(y + 6 + (x + 8) / Math.sqrt(3)).toBeLessThanOrEqual(HEX_SIZE + 0.5);
+  };
+  const shared = (v: RenderInput['view']) => { v.units.push(unit(10, 'Settler', 0, 33)); };
+  const town = (v: RenderInput['view']) => { v.cities.push({ pos: hex(33) } as RenderInput['view']['cities'][number]); };
+  for (const change of [() => {}, shared, town, (v: RenderInput['view']) => { shared(v); town(v); }]) {
+    for (const [kind, clear] of [['Spearman', 17], ['Horseman', 18.9]] as const) {
+      for (const zoom of [0.62, 1.25, 2.4]) {
+        const row = one(quiet(v => { change(v); v.units.find(u => u.id === 1)!.kind = kind; })(undefined, zoom), 1)!;
+        inside(row, 33);
+        // Clear of its own base; a rider who shares a town close up has it at the rim.
+        expect(Math.hypot(row.gear.x - row.x, row.gear.y - row.y), `${kind} at ${zoom}`).toBeGreaterThan(clear);
+      }
+    }
+  }
+  const still = one(quiet()(), 1)!, path = [hex(33), hex(34)];
+  const away = one(quiet()({ id: 1, path, share: 0.4 }), 1)!;
+  expect(away.gear.x - away.x).toBeCloseTo(still.gear.x - still.x, 3);
+  const f = frame(plan(), 0), p = player();
+  p.show(f.at(1500));
+  const lunge = p.show(f.at(1700)).get(1)!;
+  expect(lunge.x).not.toBeCloseTo(still.x, 0);
+  expect([lunge.gear.x, lunge.gear.y]).toEqual([still.gear.x, still.gear.y]);
+});
+
+it('adds nobody from a fight another seat saw', () => {
+  const p = player();
+  p.show(frame(plan(), 0).at(0));
+  expect(p.ids()).toContain(6);
+  p.show(frame({ ...plan(), seat: 1 }, 0).at(0));
+  expect(p.ids()).not.toContain(6);
+});
+
+it('adds nobody from a fight of another turn', () => {
+  const p = player();
+  p.show(frame({ ...plan(), turn: 3 }, 0).at(0));
+  expect(p.ids()).not.toContain(6);
+});
+
+it('lands every blow on the painted clock at the painted position', () => {
+  const f = frame(plan(), 0), contact = Math.fround(0.35);
+  for (const [id, t] of [[1, 1700], [3, 0], [5, 200]] as const) {
+    const row = one(f.at(t), id)!;
+    expect([row.clip, row.progress]).toEqual([STRIKE, contact]);
+  }
+  const input = f.at(1700), spear = one(input, 1)!, shift = input.unitShift!.get(1)!;
+  expect(shift.x).toBeGreaterThan(20);
+  expect(spear.x).toBeCloseTo(pt(33).x + shift.x, 3);
+  expect(spear.y).toBeCloseTo(pt(33).y + shift.y, 3);
+  expect(spear.home).toBe(33);
+  // Struck as the bolt arrives, not as it leaves. Before that he only turns to face it.
+  expect(one(f.at(200), 4)!.clip).toBe(REST);
+  expect([300, 440, 750].map(t => { const row = one(f.at(t), 4)!; return [row.clip, row.progress]; })).toEqual([[HIT, 0], [HIT, 0], [HIT, 0.5]]);
+});
+
+it('drops the fallen when their blow lands and removes them with the painted ghost', () => {
+  const f = frame(plan(), 0);
+  expect(one(f.at(739), 6)!.clip).not.toBe(FALL);
+  const half = one(f.at(740 + DEATH_MS / 2), 6)!;
+  expect([half.clip, half.progress, half.fade]).toEqual([FALL, 0.5, 0]);
+  expect(one(f.at(740 + DEATH_MS * 0.95), 6)!.fade).toBeGreaterThan(0.8);
+  expect(one(f.at(740 + DEATH_MS), 6)).toBeUndefined();
+});
+
+/** Seat 0's man at 33 charges 34, kills the one there and steps in, on the clock planFor gives a turn of one round. */
+function duel(rounds = 1): CombatPlan {
+  const step = { t0: 1560, t1: 1560 + 280 * 0.94, path: [pt(33), pt(34)], from: pt(33), to: pt(34) };
+  const on = { t0: 1840, t1: 1840 + 280 * 0.94, path: [pt(34), pt(35)], from: pt(34), to: pt(35) };
+  const fallen = unit(2, 'Spearman', 1, 34);
+  return { ...plan(), shots: [], clashes: [{ ...plan().clashes[0]!, lunge: false }], deaths: [{ unit: fallen, t: 1700, seed: 1 }],
+    ghosts: new Map([[2, fallen]]), moves: new Map([[1, rounds > 1 ? [step, on] : [step]]]) };
+}
+const killed = (tile: number) => (v: RenderInput['view']) => { v.units = v.units.filter(u => u.id !== 2); v.units[0] = unit(1, 'Spearman', 0, tile); };
+
+it('never brings a movement back, or turns anyone twice, from the first frame of an attack to the last', () => {
+  // Every phase the refreshes can fall on, at 60 and at 120 a second.
+  for (const [ms, first] of [0, 4, 8, 12, 16].flatMap(d => [[1000 / 60, d], [1000 / 120, d]] as const)) {
+    const f = frame(duel(), 0, killed(34)), p = player(), seen = new Map<number, string[]>();
+    for (let t = 1000 + first; t < 3200; t += ms) for (const [id, row] of p.show(f.at(t), ms)) {
+      if (id > 2) continue;
+      const side = row.clip === REST ? '' : row.facing.toFixed(2), last = seen.get(id) ?? [], now = `${row.clip} ${side}`;
+      if (last.at(-1) !== now) seen.set(id, [...last, now]);
+    }
+    const [east, west] = [-Math.PI / 2, Math.PI / 2].map(a => a.toFixed(2));
+    expect(seen.get(1)).toEqual([`${REST} `, `${STRIKE} ${east}`, `${WALK} ${east}`, `${REST} `]);
+    expect(seen.get(2)).toEqual([`${REST} `, `${HIT} ${west}`, `${FALL} ${west}`]);
+  }
+});
+
+it('lets the winner wait at the edge until the fallen one lies, and step in as he fades, within the same time', () => {
+  const f = frame(duel(), 0, killed(34)), p = player(), hexes = pt(34).x - pt(33).x;
+  let last = pt(33).x;
+  for (let t = 1500; t <= 1700 + DEATH_MS + 100; t += 1000 / 60) {
+    const rows = p.show(f.at(t), 1000 / 60), winner = rows.get(1)!, body = rows.get(2);
+    if (body && body.fade === 0) expect(pt(34).x - winner.x).toBeGreaterThan(hexes * 0.49);
+    expect(winner.x).toBeGreaterThan(last - 1e-3);
+    expect(winner.x - last).toBeLessThan(hexes / 8);
+    last = winner.x;
+  }
+  expect(last).toBeCloseTo(pt(34).x, 3);
+  expect(1700 + DEATH_MS).toBeLessThan(duel().total);
+  // With another step to make in the next round he can't wait.
+  const on = frame(duel(2), 0, killed(35));
+  expect(one(on.at(1830), 1)!.x).toBeCloseTo(pt(34).x, 3);
+});
+
+it('walks a bent road without a jump in place, heading or wheels, and turns back only once it is there', () => {
+  // A modelled body turns through every heading. A painted one shows its next side at once.
+  const path = [hex(35), hex(34), hex(49), hex(33)], p = player(), at = quiet(v => { v.units[0] = unit(1, 'HunterKiller', 0, 33); });
+  let last = p.show(at()).get(1)!;
+  const seen: Row[] = [];
+  for (let k = 0; k <= 120; k++) {
+    const e = k / 120;
+    seen.push(p.show(at({ id: 1, path, share: e < 0.5 ? 2 * e * e : 1 - 2 * (1 - e) ** 2 })).get(1)!);
+  }
+  // The turn is over: the same frames the map draws after a walk.
+  for (let k = 0; k < 60; k++) seen.push(p.show(at()).get(1)!);
+  last = seen[0]!;
+  for (const row of seen.slice(1)) {
+    expect(Math.hypot(row.x - last.x, row.y - last.y)).toBeLessThan(5);
+    expect(Math.abs(row.turned - last.turned)).toBeLessThan(0.15);
+    if (last.turned > 0.1 && row.turned > 0.1) expect(Math.abs(Math.sin((row.facing - last.facing) / 2))).toBeLessThan(0.2);
+    expect(row.rolled).toBeGreaterThanOrEqual(last.rolled);
+    if (row.clip === WALK) expect(row.progress).toBeLessThanOrEqual(row.total);
+    last = row;
+  }
+  expect(seen[110]!.turned).toBe(1);
+  expect([last.clip, last.turned]).toEqual([REST, 0]);
+  // Its wheels have covered the ground its own low view shows, and stay where they stopped.
+  expect(last.rolled).toBeGreaterThan(3 * HEX_SIZE * Math.sqrt(3) * 0.95);
+  expect(p.show(at()).settling).toBe(false);
+});
+
+it('stands in front of a town and beside its partner exactly where the painted tokens do', () => {
+  const town = quiet(v => { v.cities.push({ id: 1, pos: hex(33) } as never); });
+  expect(one(town(), 1)!.y).toBeCloseTo(pt(33).y + 10.8, 3);
+  const pair = quiet(v => { v.units.push(unit(20, 'Settler', 0, 33)); v.units.at(-1)!.military = false; });
+  const rows = player().show(pair());
+  const centre = hexToPixel(hex(33), HEX_SIZE);
+  expect(rows.get(1)!.x - centre.x).toBeCloseTo(18 * 1.16 / 2, 3);
+  expect(rows.get(20)!.x - centre.x).toBeCloseTo(-18 * 1.16 / 2, 3);
+});
+
+it('steps from the open hex into its place instead of jumping there', () => {
+  const at = quiet(v => { v.units.push(unit(20, 'Archer', 0, 33)); }), p = player();
+  const arrived = p.show(at({ id: 1, path: [hex(32), hex(33)], share: 1 })).get(1)!;
+  const next = p.show(at()), row = next.get(1)!;
+  expect(Math.abs(row.x - arrived.x)).toBeLessThan(3);
+  expect(next.settling).toBe(true);
+  let end = next;
+  for (let k = 0; k < 60; k++) end = p.show(at());
+  expect(end.settling).toBe(false);
+  expect(end.get(1)!.x - pt(33).x).toBeCloseTo(10.44, 2);
+});
+
+it('holds still when the player asked for less motion', () => {
+  const p = player(), still = (input: RenderInput) => Object.assign(input, { reducedMotion: true });
+  const at = quiet(v => { v.units.push(unit(20, 'Archer', 0, 33)); });
+  p.show(still(at({ id: 1, path: [hex(32), hex(33)], share: 1 })));
+  const after = p.show(still(at()));
+  expect(after.settling).toBe(false);
+  expect(after.get(1)!.turned).toBe(0);
+});

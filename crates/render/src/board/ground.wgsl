@@ -1,0 +1,852 @@
+// The board's ground, after light.wgsl. Its paint is worked out once into stored pages (`paint_page`) and only read and
+// lit in a frame (`ground_color`). The paintings are the painted map's own, laid
+// where that map has them. The host sends the shores and rivers.
+@group(1) @binding(0) var heights: texture_2d<f32>;
+@group(1) @binding(1) var lay: texture_2d<f32>;
+// A hex: 0 unknown, 1 remembered or 2 in sight, and `BURNT` where its work was pillaged. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
+// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge from the east clockwise, with `TOWN` and `WALLED`, and
+// 256 times its yard: which way its land work is turned, from 1, and eight times the work's layer in `yards`. For a town,
+// how large it stands, in hundredths.
+@group(1) @binding(2) var hexes: texture_2d<u32>;
+// Distance inland, distance inside a river's bank, share of shallow sea, half that river's width.
+@group(1) @binding(3) var shore: texture_2d<f32>;
+@group(1) @binding(4) var clamped: sampler;
+@group(1) @binding(5) var grounds: texture_2d_array<f32>;
+@group(1) @binding(6) var repeated: sampler;
+@group(1) @binding(7) var wonders: texture_2d_array<f32>;
+// The ground round each kind of land work, facing north: how far off the work stands, and how dark the earth is.
+@group(1) @binding(8) var yards: texture_2d_array<f32>;
+@group(2) @binding(0) var store: texture_2d_array<f32>;
+// Where a page lies in the store, one square a page and one block of them a fineness.
+@group(2) @binding(1) var ready: texture_2d<u32>;
+@group(2) @binding(2) var marks: texture_2d<f32>;
+
+const ACROSS = 62.35383;
+const DOWN = 54.;
+const MARGIN = 48.;
+const LEAD = 64.;
+const FINEST = 10.;
+const LEVELS = 5;
+const NONE = 255u;
+const DESERT = 2;
+const WOOD = 1u;
+const HILLS = 2u;
+const PEAKS = 3u;
+const BURNT = 4u;
+const TOWN = 64u;
+const WALLED = 128u;
+// Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
+const BUILT = 15u;
+const ULURU = 1u;
+const CANYON = 2u;
+const REEF = 8u;
+
+// ---- where things are
+fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }
+fn hex_at(t: vec2i) -> vec4u {
+    let on = all(t >= vec2(0)) && all(t < vec2i(textureDimensions(hexes)));
+    return select(vec4(0u,NONE,0u,0u),textureLoad(hexes,max(t,vec2(0)),0),on);
+}
+fn height_at(p: vec2f) -> f32 {
+    return textureSampleLevel(heights,clamped,(p+MARGIN)/vec2f(textureDimensions(heights)),0.).x;
+}
+// Hexes of different fineness meet without a gap: on its outline each takes the height straight between the same points,
+// 6 units apart.
+fn rim_height(at: vec2f, hex: vec2f) -> f32 {
+    for (var i = 0; i < 6; i++) {
+        let a = f32(i)*1.0471976;
+        let d = vec2(cos(a),sin(a));
+        if dot(at,d) < 31.1719 { continue; }
+        let t = vec2(-d.y,d.x);
+        let s = dot(at,t)/6.+3.;
+        let k = clamp(floor(s+.001),0.,5.);
+        let foot = hex+d*31.176915;
+        return mix(height_at(foot+t*(k-3.)*6.),height_at(foot+t*(k-2.)*6.),clamp(s-k,0.,1.));
+    }
+    return height_at(at+hex);
+}
+struct Near { hex: vec4u, at: vec2i, second: vec4u, apart: f32 }
+// The nearest known hex, the next one, and how far the place lies from the line between them.
+fn near(p: vec2f) -> Near {
+    let row = i32(floor(p.y/DOWN));
+    var out: Near;
+    var one = 1e9;
+    var two = 1e9;
+    for (var r = row; r <= row+1; r++) {
+        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col; c <= col+1; c++) {
+            let hex = hex_at(vec2(c,r));
+            if hex.x == 0u { continue; }
+            let d = distance(p,middle(vec2(c,r)));
+            if d < one { two = one; out.second = out.hex; one = d; out.hex = hex; out.at = vec2(c,r); }
+            else if d < two { two = d; out.second = hex; }
+        }
+    }
+    if two > 1e8 { out.second = out.hex; }
+    out.apart = (two*two-one*one)/(2.*ACROSS);
+    return out;
+}
+
+// ---- noise
+fn seeds(q: vec2f) -> vec4f {
+    let ij = vec2u(vec2i(floor(q)));
+    let a = vec4u(ij.x)+vec4u(0,1,0,1);
+    let b = vec4u(ij.y)+vec4u(0,0,1,1);
+    var h = a*374761393u+b*668265263u;
+    h = (h^(h>>vec4u(13)))*1274126177u;
+    return vec4f(h^(h>>vec4u(16)))/4294967296.-.5;
+}
+// Smooth noise that fades out before it is finer than a texel. `scale` is texels to a map unit.
+fn grain(p: vec2f, frequency: f32, scale: f32) -> f32 {
+    let q = p*frequency;
+    let c = seeds(q);
+    let f = fract(q);
+    let t = f*f*(3.-2.*f);
+    let n = mix(c.xz,c.yw,t.x);
+    return mix(n.x,n.y,t.y)*smoothstep(.58,1.85,scale/frequency);
+}
+// Its height and its two slopes.
+fn raw_swell(q: vec2f) -> vec3f {
+    let h = seeds(q);
+    let f = fract(q);
+    let t = f*f*(3.-2.*f);
+    let pair = mix(h.xz,h.yw,t.x);
+    return vec3(mix(pair.x,pair.y,t.y),(pair.y-pair.x)*(6.*f.y*(1.-f.y)),mix(h.y-h.x,h.w-h.z,t.y)*(6.*f.x*(1.-f.x)));
+}
+fn swell_at(q: vec2f, pixels: f32) -> vec3f {
+    return raw_swell(q)*smoothstep(vec2(.86,1.74),vec2(2.41,4.28),vec2(pixels)).xyy;
+}
+// ---- the paint
+struct Shore { inland: f32, inside: f32, shallow: f32, half_width: f32 }
+fn shore_at(p: vec2f) -> Shore {
+    let s = 255.*textureSampleLevel(shore,clamped,(p+vec2(31.176915,36.))/(2.*vec2f(textureDimensions(shore))),0.);
+    return Shore((s.x-128.)/8.,(s.y-128.)/16.,s.z/255.,s.w/32.);
+}
+// A painting, `units` of the map across, read as fine as this page is.
+fn painting(p: vec2f, units: f32, layer: i32, scale: f32) -> vec4f {
+    let e = 1./(units*scale);
+    return textureSampleGrad(grounds,repeated,p/units,layer,vec2(e,0.),vec2(0.,e));
+}
+// The surface that shows a color of the painted map, whose paintings are pictures of land already in the light.
+fn unlit(paint: vec3f) -> vec3f {
+    let b = .92-.36*paint;
+    return (sqrt(b*b+.72*paint)-b)/(.36*vec3(1.122,1.078,1.039));
+}
+fn brushed(r: f32, g: f32, b: f32) -> vec3f { return sqrt(unlit(pow(vec3(r,g,b)/255.,vec3(2.2)))); }
+// How far a place lies from the water of a river, less than 0 in it. The board's rivers are a little wider than the
+// painted map's (`Shores::at` in land.rs).
+fn from_river(here: Shore, half_: f32) -> f32 {
+    return here.half_width-half_-here.inside;
+}
+fn half_river(here: Shore) -> f32 {
+    return max(1.2*here.half_width,mix(.75,2.16,smoothstep(.45,1.25,here.half_width)));
+}
+// How much of a river is ordinary, desert and mountain. Mountains or tundra on either bank win, then desert, and each runs
+// into the next within half a hex side.
+fn kinds_at(p: vec2f) -> vec3f {
+    let row = i32(floor(p.y/DOWN));
+    var share = vec3(1e-9,0.,0.);
+    for (var r = row; r <= row+1; r++) {
+        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col; c <= col+1; c++) {
+            let hex = hex_at(vec2(c,r));
+            if hex.y > 3u { continue; }
+            let d = distance(p,middle(vec2(c,r)));
+            share += exp(-.0018*d*d)*vec3(1.,f32(hex.y == 2u),f32(hex.y == 3u || (hex.z&3u) == PEAKS));
+        }
+    }
+    let cold = smoothstep(.08,.2,share.z/share.x);
+    let dry = smoothstep(.08,.2,share.y/share.x)*(1.-cold);
+    return vec3(1.-cold-dry,dry,cold);
+}
+// A river: a green strip, pale banks, a dark line, then water that is deeper in the
+// middle, all of it brushed along the flow. A road keeps its paint up to the water. Then the water's own colour, how far
+// off it lies, and how much of the ground it covers.
+struct River { color: vec3f, water: vec3f, far: f32, wet: f32 }
+fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f32) -> River {
+    let pixel = 1./scale;
+    let half_ = max(half_river(here),.9*pixel);
+    let far = from_river(here,half_)+.5*grain(p,.31,scale)+.2*grain(p,.93,scale);
+    let east = shore_at(p+vec2(1.,0.)).inside-shore_at(p-vec2(1.,0.)).inside;
+    let south = shore_at(p+vec2(0.,1.)).inside-shore_at(p-vec2(0.,1.)).inside;
+    let way = half_turn(double(vec2(-south,east)+vec2(1e-4,0.)));
+    let kind = kinds_at(p);
+    let over = brushed_on(p,way,vec2(4.3,.62),.12,31u,scale);
+    let under = brushed_on(p,way,vec2(4.,.45),.12,37u,scale);
+    var c = pow(ground,vec3(1./2.2));
+    let bank = (1.-smoothstep(1.44,2.38,far+.5*over.shade*over.cover))*(1.-road)*keep;
+    // It comes out of the grass with no sand round it.
+    let sandy = smoothstep(.55,1.,here.half_width);
+    let strip = (1.-smoothstep(.72,1.6*half_+3.6,far))*(1.-road)*keep;
+    c = mix(c,c*vec3(214.,228.,190.)/255.,.55*strip*kind.x);
+    let growth = mat3x3f(vec3(166.,184.,130.),vec3(150.,160.,102.),vec3(168.,176.,166.))*kind/255.;
+    c = mix(c,growth,strip*dot(kind,vec3(.18,.7,.3))*smoothstep(-.35,.25,grain(p,.28,scale)+strip-.5));
+    let sand = mat3x3f(vec3(206.,194.,158.),vec3(186.,160.,114.),vec3(160.,162.,156.))*kind/255.;
+    c = mix(c,sand*(1.+.16*over.shade*over.cover-.14*under.cover*step(.2,under.shade)),.94*bank*sandy);
+    let aa = .1+.5*pixel;
+    c = mix(c,vec3(62.,64.,48.)/255.,.55*(1.-smoothstep(.07-aa,.5+aa,far))*keep);
+    let edge = mat3x3f(vec3(126.,162.,158.),vec3(122.,156.,142.),vec3(146.,180.,190.))*kind/255.;
+    let deep = mat3x3f(vec3(74.,112.,114.),vec3(76.,110.,102.),vec3(88.,126.,140.))*kind/255.;
+    var water = mix(edge,deep,.85*smoothstep(.05*half_,.75*half_,-far));
+    // It pales toward the sea.
+    water = mix(vec3(157.,195.,187.)/255.,water,smoothstep(-1.,12.,here.inland+3.*grain(p,.12,scale)));
+    water *= 1.+.10*over.cover*over.shade;
+    water *= 1.+.34*under.cover*smoothstep(.45,.8,under.shade)-.13*under.cover*smoothstep(.45,.8,-under.shade);
+    let wet = 1.-smoothstep(-aa,aa,far);
+    c = mix(c,water,wet);
+    return River(pow(c,vec3(2.2)),water,far,wet);
+}
+
+// How far a place lies from the middle of its hex's own road (`from_road` in scatter.rs): one bend through two of the
+// edges' middles, or a star. In a town each way starts where the houses end.
+fn from_road(at: vec2f, bits: u32) -> f32 {
+    var gates: array<vec2f,6>;
+    var count = 0;
+    for (var e = 0; e < 6; e++) {
+        if ((bits>>u32(e))&1u) == 0u { continue; }
+        let a = f32(e)*1.0471976;
+        gates[count] = 31.8*vec2(cos(a),sin(a));
+        count++;
+    }
+    var far = 1e3;
+    if count == 2 && (bits&TOWN) == 0u {
+        var last = gates[0];
+        for (var k = 1; k <= 8; k++) {
+            let t = f32(k)/8.;
+            let next = (1.-t)*(1.-t)*gates[0]+t*t*gates[1];
+            far = min(far,from_line(at,last,next));
+            last = next;
+        }
+        return far;
+    }
+    let start = select(0.,.42,(bits&TOWN) != 0u);
+    for (var k = 0; k < count; k++) { far = min(far,from_line(at,start*gates[k],gates[k])); }
+    return far;
+}
+fn from_line(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+    let d = b-a;
+    return distance(p,a+d*clamp(dot(p-a,d)/max(dot(d,d),1e-6),0.,1.));
+}
+// The same on a natural wonder. Round Uluru it keeps to the foot of the rock, and round the waterfalls and the bays to the hex's edge.
+// North of the Grand Canyon roads meet where a piece stands, south of it they share one bridge (`crossing` in wonders.rs),
+// and one that ends does so at the rim.
+fn from_wonder_road(at: vec2f, bits: u32, wonder: u32) -> f32 {
+    var far = 1e3;
+    if wonder == CANYON {
+        let north = vec2(-10.2,-6.2);
+        let south = vec2(-25.1,4.4);
+        let rim = vec2(-14.,22.);
+        let top = vec2(2.9,-14.4);
+        let cape = vec2(25.,-9.);
+        if (bits&49u) != 0u && (bits&14u) != 0u { far = from_line(at,north,top); }
+        if (bits&1u) != 0u { far = min(far,min(from_line(at,top,cape),from_line(at,cape,gate_at(0)))); }
+        if (bits&2u) != 0u { far = min(far,from_line(at,rim,gate_at(1))); }
+        if (bits&4u) != 0u { far = min(far,from_line(at,rim,gate_at(2))); }
+        if (bits&6u) != 0u { far = min(far,from_line(at,south,rim)); }
+        if (bits&8u) != 0u { far = min(far,from_line(at,south,gate_at(3))); }
+        if (bits&16u) != 0u { far = min(far,from_line(at,top,gate_at(4))); }
+        if (bits&32u) != 0u { far = min(far,from_line(at,top,gate_at(5))); }
+        return far;
+    }
+    if wonder != ULURU {
+        // By the back, from the first side with a road to the last (`along` in wonders.rs).
+        var first = 6;
+        var last = 0;
+        for (var k = 0; k < 6; k++) {
+            let e = (k+2)%6;
+            if ((bits>>u32(e))&1u) == 0u { continue; }
+            first = min(first,k);
+            last = k;
+            far = min(far,from_line(at,ring_at(f32(e)*1.0471976),gate_at(e)));
+        }
+        var round = fract(atan2(at.y,at.x)/6.2831853+4./6.)*6.;
+        if round > 5.5 { round -= 6.; }
+        return min(far,distance(at,ring_at((clamp(round,f32(first),f32(last))+2.)*1.0471976)));
+    }
+    let ring = vec2(28.8,26.3);
+    // The widest gap between two roads stays open.
+    var widest = 0;
+    var opens = 0;
+    for (var e = 0; e < 6; e++) {
+        if ((bits>>u32(e))&1u) == 0u { continue; }
+        let gate = gate_at(e);
+        far = min(far,from_line(at,normalize(gate)*ring,gate));
+        var gap = 1;
+        while ((bits>>u32((e+gap)%6))&1u) == 0u { gap++; }
+        if gap > widest { widest = gap; opens = e; }
+    }
+    let round = fract(atan2(at.y/ring.y,at.x/ring.x)/6.2831853+1.)*6.;
+    let past = round-f32(opens)+select(0.,6.,round < f32(opens));
+    if past >= f32(widest) { far = min(far,abs(length(at/ring)-1.)*27.); }
+    return far;
+}
+// Where the road round the back of a wonder runs, at a bearing clockwise from the east (`ring` in wonders.rs).
+fn ring_at(bearing: f32) -> vec2f {
+    let c = cos(bearing);
+    let s = -sin(bearing);
+    let sides = pow(abs(vec3(c,.5*c+.8660254*s,.5*c-.8660254*s)),vec3(6.));
+    let own = 1.+(sin(1.-5.*bearing)+sin(2.-3.*bearing))/2.;
+    return vec2(c,-s)*28.044*pow(sides.x+sides.y+sides.z,-1./6.)*(1.-.015*own);
+}
+fn gate_at(e: i32) -> vec2f { return ACROSS/2.*vec2(cos(f32(e)*1.0471976),sin(f32(e)*1.0471976)); }
+// Small stones lying about: how much of one is here, the light on it, and which stone it is.
+fn stones(p: vec2f, scale: f32) -> vec3f {
+    let soft = .04+.5/scale;
+    var out = vec3(0.);
+    for (var k = 0; k < 9; k++) {
+        let cell = vec2i(floor(p/1.5))+vec2(k%3-1,k/3-1);
+        let r = toss(cell,61u);
+        if r.z > .42 { continue; }
+        let off = (p-(vec2f(cell)+r.xy)*1.5)*vec2(1.,1.25);
+        let size = .13+.34*r.w*r.w;
+        let cover = 1.-smoothstep(size-soft,size+soft,length(off));
+        if cover > out.x { out = vec3(cover,dot(off,board.sun.xy)/size,r.w); }
+    }
+    return vec3(out.x*smoothstep(3.,7.,scale),out.yz);
+}
+// The road over the ground: packed earth, worn pale along the middle, with a little stone, and grass that grows in from
+// a ragged edge. It is never too narrow to see. It draws in to fit the gate of a walled town, and where it leads no
+// further the grass takes it back. The last value is how much of the ground is road.
+fn roaded(ground: vec3f, p: vec2f, at: vec2f, bits: u32, wonder: u32, scale: f32) -> vec4f {
+    if (bits&63u) == 0u { return vec4(ground,0.); }
+    let pixel = 1./scale;
+    let ends = countOneBits(bits&63u) == 1u && (bits&TOWN) == 0u && wonder == 0u;
+    let on = select(1.,smoothstep(1.,16.,length(at)+4.*grain(p,.35,scale)),ends);
+    // The gate is as large as its town.
+    let town = f32(bits>>8u)/100.;
+    let gate = select(2.45,mix(1.15*town,2.45,smoothstep(21.5*town,min(27.*town,31.),length(at))),(bits&WALLED) != 0u);
+    let half_ = max(gate*mix(.45,1.,on),1.7*pixel);
+    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
+    var way = 0.;
+    if wonder == 0u { way = from_road(at,bits); } else { way = from_wonder_road(at,bits,wonder); }
+    let far = way+.6*grain(p,.23,scale)+.55*grain(p,.9,scale)+.7*grain(p,2.3,scale)+1.1*grass.shade*grass.cover;
+    let soft = .05+.5*pixel;
+    let road = (1.-smoothstep(half_-soft,half_+soft,far))*smoothstep(0.,.45,on+.5*grass.shade*grass.cover*(1.-on));
+    let verge = (1.-smoothstep(half_,half_+1.1+pixel,far))*(1.-road)*on;
+    let worn = 1.-smoothstep(.15*half_,.75*half_,far+.9*grain(p,.6,scale));
+    var c = mix(vec3(168.,157.,126.),vec3(212.,201.,174.),worn)/255.;
+    c *= 1.+.14*grain(p,.46,scale)+.16*grain(p,1.6,scale)+.06*grass.shade*grass.cover;
+    let stone = stones(p,scale);
+    c = mix(c,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),.85*stone.x);
+    // The grass is shorter and darker beside it.
+    return vec4(mix(ground*(1.-.3*verge),pow(c,vec3(2.2)),road),road);
+}
+// Trodden earth under and round a land work, and a cart track from it to the road in the middle of the hex. Where no road
+// waits there, the track is lost in the grass.
+fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
+    let yard = ways>>8u;
+    if yard == 0u || (ways&TOWN) != 0u { return ground; }
+    let turn = (f32(yard&7u)-1.)*1.0471976;
+    let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
+    let own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).xy;
+    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
+    let rough = 1.7*grain(p,.15,scale)+1.1*grain(p,.5,scale)+.8*grass.shade*grass.cover;
+    // It wears out before the hex ends, so no yard is cut off straight at the edge.
+    let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
+    let trodden = (1.-smoothstep(.6,4.6,own.x*18.214-2.+2.*rough))*smoothstep(.3,3.6,inside-.9*rough);
+    let side = abs(q.x-2.2*sin(q.y*.21+f32(yard)));
+    let lost = select(smoothstep(-15.,-1.,q.y+3.*rough),0.,(ways&63u) != 0u);
+    let lane = (1.-smoothstep(1.4,2.9,max(side,max(q.y+1.,-21.-q.y))+.8*rough))*(1.-lost);
+    let ruts = lane*(1.-smoothstep(.2,.65,abs(side-1.1)+.25*rough));
+    var earth = mix(vec3(196.,184.,156.),vec3(158.,133.,97.),smoothstep(0.,.42,own.y));
+    // Dark earth is dark only on grass. On sand, dry plains and snow it takes on the ground's own tone, or it looks burnt.
+    let dark = smoothstep(.42,.9,own.y);
+    let green = smoothstep(0.,.06,ground.g-ground.r);
+    earth = mix(mix(earth,vec3(92.,78.,62.),dark)/255.,sqrt(ground),.5*dark*(1.-green));
+    earth *= 1.+.16*grain(p,.46,scale)+.18*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
+    return mix(ground,pow(earth,vec3(2.2)),.86*max(trodden,.8*lane))*(1.-.24*ruts);
+}
+fn lay_at(p: vec2f, scale: f32) -> vec4f {
+    let e = 1./(scale*vec2f(textureDimensions(lay)));
+    let s = textureSampleGrad(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)),vec2(e.x,0.),vec2(0.,e.y));
+    return vec4(normalize(s.xyz*2.-1.),s.w);
+}
+fn hatched(p: vec2f, scale: f32) -> f32 {
+    let across = abs(fract((p.x+p.y)/8.+.5)-.5)*8.*.70711;
+    return clamp((.32-across)*scale+.5,0.,min(1.,.64*scale));
+}
+
+// ---- the paint: brush strokes over the painted map's own grounds. Colours here are
+// the screen's own, as they are mixed on a palette; `painted` turns them to light at the end.
+fn toss(cell: vec2i, salt: u32) -> vec4f {
+    var h = u32(cell.x)*374761393u+u32(cell.y)*668265263u+salt*2246822519u;
+    h = (h^(h>>13u))*1274126177u;
+    let k = vec4u(h,h*1597334677u,h*3812015801u,h*958282723u);
+    return vec4f((k^(k>>vec4u(15u)))>>vec4u(8u))/16777216.;
+}
+// The ground by weight: plains, grassland, desert, tundra. Then how much is wood, how much hills and how much mountains.
+struct Grounds { biome: vec4f, wood: f32, hills: f32, peaks: f32 }
+fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
+    // The borders between grounds wander, by 13 units at most, so that the middle of a hex always shows its own.
+    let bend = 48.*vec2(grain(p0,.026,scale),grain(p0.yx+vec2(40.,7.),.026,scale))
+        +10.*vec2(grain(p0,.09,scale),grain(p0.yx,.1,scale));
+    let p = p0+bend*min(1.,13./max(length(bend),.001));
+    let row = i32(floor(p.y/DOWN));
+    var out: Grounds;
+    var all_ = 0.;
+    for (var r = row; r <= row+1; r++) {
+        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col; c <= col+1; c++) {
+            let hex = hex_at(vec2(c,r));
+            if hex.y > 3u { continue; }
+            let d = distance(p,middle(vec2(c,r)));
+            let k = exp(-.0055*d*d)+1e-9;
+            out.biome[hex.y] += k;
+            out.wood += k*f32((hex.z&3u) == WOOD);
+            out.hills += k*f32((hex.z&3u) == HILLS);
+            out.peaks += k*f32((hex.z&3u) == PEAKS);
+            all_ += k;
+        }
+    }
+    let w = pow(out.biome/max(all_,1e-9),vec4(1.4));
+    // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
+    out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
+    out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
+    out.hills /= max(all_,1e-9);
+    out.peaks /= max(all_,1e-9);
+    return out;
+}
+fn double(a: vec2f) -> vec2f { return vec2(a.x*a.x-a.y*a.y,2.*a.x*a.y); }
+fn half_turn(a: vec2f) -> vec2f {
+    let h = vec2(length(a)+a.x,a.y);
+    return select(normalize(h),vec2(0.,1.),dot(h,h) < 1e-6);
+}
+// Strokes that follow one another along `way`, each one flat colour with a round start and a ragged end, `size` its
+// length and width in map units. What lies on top here: the way to its middle, its shade, how much it covers, and the
+// light on its raised paint.
+struct Stroke { away: vec2f, shade: f32, cover: f32, light: f32 }
+const CELL = 2.9;
+fn brushed_on(p: vec2f, way: vec2f, size: vec2f, scatter: f32, salt: u32, scale: f32) -> Stroke {
+    let home = vec2i(floor(p/CELL));
+    let soft = clamp(1.6/(size.y*scale),.12,1.);
+    var out: Stroke;
+    var all_ = 1e-6;
+    for (var k = 0; k < 27; k++) {
+        let cell = home+vec2(k%3-1,(k/3)%3-1);
+        let r = toss(cell,salt+u32(k/9));
+        let off = (vec2f(cell)+r.xy)*CELL-p;
+        let lean = (r.z-.5)*2.*scatter;
+        let a = way+vec2(-way.y,way.x)*lean;
+        let u = -2.*dot(off,a)/size.x;
+        let v = 2.*dot(off,vec2(a.y,-a.x))/size.y;
+        if abs(u) > 1.2 || abs(v) > 1.+soft { continue; }
+        // The bristles leave streaks, and lift one by one at the end.
+        let bristle = fract(sin(floor(v*2.5+r.w*40.)*12.9898+r.x*78.2)*43758.547);
+        let end = 1.-.42*bristle;
+        let start = -sqrt(max(1.-v*v*.8,.04));
+        let cover = (1.-smoothstep(1.-soft,1.+soft*.3,abs(v)))*smoothstep(start-.1,start+.1,u)*(1.-smoothstep(end-.14,end+.14,u))
+            *(.62+.38*r.w)*(1.-.4*bristle*smoothstep(1.5,3.,size.y*scale));
+        let w = cover*exp2(7.*fract(r.w*7.3+r.z*3.1));
+        out.away += w*off;
+        out.shade += w*(fract(r.w*13.7)-.5)*2.;
+        out.light += w*v*dot(vec2(a.y,-a.x),board.sun.xy);
+        out.cover += cover;
+        all_ += w;
+    }
+    out.away /= all_;
+    out.shade /= all_;
+    out.light = out.light/all_*(1.-soft*.7);
+    out.cover = min(out.cover,1.);
+    return out;
+}
+// One of the paintings, round a colour of our own.
+fn toned(p: vec2f, layer: i32, scale: f32, mean: vec3f, own: vec3f, contrast: f32) -> vec3f {
+    return own/255.*(1.+contrast*(pow(painting(p,420.,layer,scale).rgb,vec3(1./2.2))/mean-1.));
+}
+
+// A farm's plots: eleven middles round the middle of a hex, the same lot turned and mirrored from farm to farm
+// (`PLOTS` in growth.rs plants hedges between them).
+const PLOTS = array<vec2f,11>(vec2(-12.9,-9.3),vec2(16.5,-7.8),vec2(-23.4,7.6),vec2(-7.5,19.9),vec2(9.4,-24.3),vec2(8.,4.6),
+    vec2(-7.1,-22.7),vec2(17.5,18.),vec2(5.6,26.9),vec2(25.4,3.7),vec2(-6.9,5.5));
+const CROPS = array<vec4f,11>(vec4(150.,162.,104.,1.8),vec4(196.,180.,122.,1.224),vec4(146.,122.,92.,2.016),
+    vec4(182.,166.,118.,1.224),vec4(132.,150.,96.,1.584),vec4(204.,188.,134.,1.296),vec4(158.,166.,112.,1.8),
+    vec4(156.,132.,98.,2.016),vec4(188.,176.,120.,1.224),vec4(140.,156.,100.,1.584),vec4(172.,160.,112.,1.44));
+struct Farm { color: vec3f, cover: f32, way: vec2f }
+fn farmed(p: vec2f, hex: vec2i, watered: bool, scale: f32) -> Farm {
+    let luck = toss(hex,77u);
+    let turn = floor(luck.x*6.)*1.0471976;
+    let flip = select(-1.,1.,luck.y < .5);
+    let at = p-middle(hex);
+    let bend = 1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
+    let q = (vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x)+bend)*vec2(flip,1.);
+    var one = 1e9;
+    var two = 1e9;
+    var plot = 0;
+    for (var k = 0; k < 11; k++) {
+        let d = distance(q,PLOTS[k]);
+        if d < one { two = one; one = d; plot = k; } else { two = min(two,d); }
+    }
+    let bank = two-one;
+    let crop = CROPS[(plot+i32(luck.z*11.))%11];
+    let a = toss(vec2(plot,i32(luck.w*999.)),78u).x*3.1415927;
+    let way = vec2(cos(a),sin(a));
+    let along = dot(q,way);
+    let across = dot(q,vec2(-way.y,way.x))+1.8*sin(.061*along+f32(plot));
+    // Wide rows: they must read from the game's own height.
+    let row = 1.35*crop.w;
+    let wave = 6.2831853*across/row;
+    // Where the rows are too fine to draw without a shimmer, rows twice as wide take over, then none.
+    let fine = smoothstep(2.,4.,row*scale);
+    let broad = (1.-fine)*smoothstep(2.,4.,2.*row*scale);
+    // The way the rows run on the board, not in the plot's own mirror.
+    let back = vec2(way.x*flip,way.y);
+    var out: Farm;
+    out.way = vec2(cos(turn)*back.x-sin(turn)*back.y,sin(turn)*back.x+cos(turn)*back.y);
+    let side = vec2(-way.y*flip,way.x);
+    let slope = vec2(cos(turn)*side.x-sin(turn)*side.y,sin(turn)*side.x+cos(turn)*side.y);
+    var c = crop.rgb/255.*(1.+.17*(fine*cos(wave)+broad*cos(.5*wave))-.20*(fine*sin(wave)+broad*sin(.5*wave))*dot(slope,board.sun.xy));
+    let green = select(vec3(118.,132.,88.),vec3(98.,130.,80.),watered)/255.;
+    if watered { c = mix(c,vec3(128.,156.,96.)/255.,.35); }
+    c = mix(green,c,smoothstep(1.,2.1,bank));
+    // Watered fields have a ditch down the middle of every bank.
+    if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.25,.85+.4/scale,bank)); }
+    out.color = c;
+    let d = abs(at);
+    let edge = max(d.x,.5*d.x+.8660254*d.y)/31.176915;
+    out.cover = 1.-smoothstep(.87,.93,edge+.05*grain(p,.2,scale));
+    return out;
+}
+
+// The lie of the land under the paint: how far a place stands over what is near it, in hexes.
+fn standing(p: vec2f) -> f32 {
+    var round_ = 0.;
+    for (var k = 0; k < 6; k++) {
+        let a = f32(k)*1.0471976;
+        round_ += height_at(p+3.4*vec2(cos(a),sin(a)))+height_at(p+1.7*vec2(sin(a),cos(a)));
+    }
+    return (height_at(p)-round_/12.)/36.;
+}
+
+// Dry land, in the screen's own colours.
+fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
+    let here = grounds_at(p,scale);
+    let steep = length(lie.xy)/max(lie.z,.05);
+    let rock = smoothstep(.10,.32,lie.w*2.+.18*grain(p,.35,scale)+.1*grain(p,.9,scale));
+    // Neighbouring strokes follow each other: one slow bend for the whole country, and straight down any slope.
+    let angle = -.75-2.6*(grain(p,.021,scale)+.45*grain(p.yx,.045,scale));
+    let dunes = vec2(.40776,.91309);
+    var way = mix(double(vec2(cos(angle),sin(angle))),double(dunes),here.biome.z);
+    let down = lie.xy/max(length(lie.xy),1e-4);
+    way = mix(way,double(down),smoothstep(.12,.45,steep*(1.+1.5*here.hills+2.*rock)));
+    var farm: Farm;
+    let field = (info.z>>2u)&3u;
+    let tilled = field == 1u || field == 2u;
+    if tilled {
+        farm = farmed(p,hex,field == 2u,scale);
+        way = mix(way,double(farm.way),step(.5,farm.cover));
+    }
+    let dir = half_turn(way);
+    let b = here.biome;
+    let bare = 1.-rock;
+    let size = mix(vec2(4.6,.85)*b.x+vec2(5.7,1.35)*b.y+vec2(5.8,1.5)*b.z+vec2(5.2,1.25)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover));
+    var under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale);
+    var over = brushed_on(p,dir,size,.15,9u,scale);
+    // From far off the strokes are too fine to be strokes, and melt into the color they lie on.
+    let close = smoothstep(.8,2.5,scale);
+    under.cover *= close;
+    over.cover *= close;
+    under.shade *= close;
+    // Each stroke is the colour of the ground under its own middle, so where grounds meet they meet stroke by stroke.
+    let q = p+mix(under.away*under.cover,over.away,over.cover*.8);
+    // Along a border each stroke strays a little, and the two grounds interlock.
+    let g = grounds_at(q+4.5*vec2(over.shade,under.shade),scale);
+    let large = grain(q,.021,scale);
+    let patch_ = grain(q.yx+vec2(61.,17.),.04,scale);
+    let grass = toned(q,1,scale,vec3(.704,.748,.529),vec3(169.,182.,136.),.8)*(1.+.10*large);
+    var c = g.biome.y*grass+g.biome.x*toned(q,0,scale,vec3(.847,.792,.572),vec3(188.,184.,146.),1.)*(1.+.08*large);
+    // Dry earth here, cooler growth there.
+    c = mix(c,c*.45+vec3(150.,130.,92.)/255.*.55*(g.biome.x+g.biome.y),.16*smoothstep(.1,.26,patch_));
+    c = mix(c,c*vec3(214.,222.,206.)/255.,.35*smoothstep(.06,.24,-patch_));
+    c *= mix(vec3(1.),vec3(208.,210.,200.)/255.,.8*g.wood);
+    if g.biome.z > 0. {
+        // Long low dunes: a pale crest, then the steep side away from the wind.
+        let phase = fract(dot(q,vec2(.91309,-.40776))/21.6+1.5*grain(q,.031,scale));
+        let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
+        let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
+        let crest = smoothstep(.50,.74,phase)*step(phase,.74);
+        c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.60*lee),vec3(222.,208.,172.)/255.,.45*crest);
+    }
+    if g.biome.w > 0. {
+        let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
+        let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
+        let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
+        c += g.biome.w*mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+    }
+    let facing = dot(lie.xyz,board.sun);
+    let rise = smoothstep(.03,.22,steep)*g.hills*bare;
+    if rise > 0. {
+        let lit_ = facing+.2*grain(q,.13,scale);
+        var h = c*vec3(226.,230.,216.)/255.;
+        h = mix(h,vec3(116.,130.,98.)/255.,.55*(1.-smoothstep(.36,.50,lit_))*(b.x+b.y));
+        h = mix(h,vec3(178.,184.,148.)/255.,.30*smoothstep(.74,.84,lit_)*(b.x+b.y));
+        h = mix(h,vec3(164.,154.,118.)/255.,.28*smoothstep(.45,.75,steep+.8*grain(q,.09,scale)));
+        c = mix(c,h,rise);
+    }
+    if tilled { c = mix(c,farm.color,farm.cover); }
+    if field == 3u {
+        let grazed = 1.-smoothstep(20.,29.,distance(p,middle(hex))+14.*grain(p,.07,scale));
+        c = mix(c,vec3(172.,186.,128.)/255.,.45*grazed);
+    }
+    if (info.x&BURNT) != 0u {
+        // Ash and burnt soil out to a ragged edge, some of it only singed.
+        let edge = distance(p,middle(hex))+11.*grain(p,.09,scale)+5.*grain(p,.3,scale);
+        let deep = (1.-smoothstep(20.,28.,edge))*(.92+.4*min(grain(p.yx,.13,scale),.1));
+        c = mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.12)*.2+vec3(.1,.088,.078),deep);
+    }
+    let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
+    if rock > 0. {
+        // Planes that face away from the sun are no darker in paint: the board's light shades them, and twice was black.
+        var s = mix(vec3(134.,126.,120.),vec3(122.,111.,107.),smoothstep(.34,.42,shade));
+        s = mix(s,vec3(142.,136.,130.),smoothstep(.82,.92,shade))*.84/255.;
+        let snow = smoothstep(.52,.66,lie.w+.05*over.shade);
+        var w = mix(vec3(178.,179.,182.),vec3(207.,203.,192.),smoothstep(.40,.56,shade));
+        w = mix(w,vec3(236.,228.,212.),smoothstep(.60,.80,shade))/255.;
+        // The low outcrops of a hill are the stone of its own ground, and carry no snow.
+        let stone = mat3x3f(vec3(99.,101.,94.),vec3(127.,129.,118.),vec3(151.,153.,139.))*(b.x+b.y)
+            +mat3x3f(vec3(120.,96.,72.),vec3(160.,130.,98.),vec3(188.,158.,122.))*b.z
+            +mat3x3f(vec3(132.,135.,133.),vec3(158.,161.,158.),vec3(182.,185.,181.))*b.w;
+        let low = mix(mix(stone[0],stone[1],smoothstep(.34,.42,shade)),stone[2],smoothstep(.82,.92,shade))/255.;
+        c = mix(c,mix(mix(s,w,snow),low,smoothstep(.4,.6,g.hills)),rock);
+    }
+    // Dark strokes under, then own colour and pale ones over them, each with a little of its own.
+    let bold = mix(.095*(b.x+b.y)+.03*b.z+.065*b.w,.13,rock)*(1.-.5*farm.cover);
+    let deep = smoothstep(.35,.9,abs(over.shade))*sign(over.shade);
+    c *= 1.-.09*under.cover*mix(1.,.3,b.z)*bare+.05*under.shade;
+    c *= 1.+over.cover*(bold*deep+.02*over.shade+.07*over.light);
+    // Hollows go dark and warm, ridges catch the light.
+    let stand = standing(p);
+    let hollow = .42*smoothstep(0.,.030,-stand)*mix(1.,.6,here.hills);
+    c *= 1.-hollow*(1.-vec3(200.,215.,235.)/255.*.35);
+    c = mix(c,c*1.25+vec3(26.,24.,16.)/255.,.26*smoothstep(0.,.030,stand)*(1.-rock*.5));
+    // The board's light leaves open ground a little darker than the light these colours were mixed in.
+    return c*mix(1.1,1.,rock);
+}
+
+// The ground of a natural wonder has a paint of its own. It gives way to the land round it on a ragged line, before its
+// heights do at the hex's edge (`share` in wonders.rs).
+// A reef's covers the sea by its own share, wherever there is sea.
+fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
+    let level = max(log2(512./(72.*scale)),0.);
+    let own = textureSampleLevel(wonders,clamped,at/72.+.5,wonder-1u,level);
+    let out = max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y))/31.176915;
+    let ragged = .16*max(grain(at,.1,scale),0.);
+    return mix(ground,own.rgb,own.a*(1.-smoothstep(.8,.99,out+ragged)));
+}
+
+// The board's paint at one place, as the square root of its colour, then how much of it is water.
+fn painted(p: vec2f, scale: f32) -> vec4f {
+    let pixel = 1./scale;
+    let n = near(p);
+    let large = grain(p,.065,scale);
+    let mid = grain(p.yx+vec2(13.,9.),.26,scale);
+    let fine = grain(p+vec2(5.,3.),1.07,scale);
+    let detail = grain(p.yx,2.4,scale);
+    let hex = max(n.at,vec2(0));
+    let here = shore_at(p);
+    let wet = clamp(.7-here.inland/4.2,0.,1.);
+    let channel = clamp(.46+here.inside*select(.167,.45,here.inside > 0.),0.,1.);
+    var base = pow(land(p,hex,n.hex,lay_at(p,scale),scale),vec3(2.2));
+    let wonder = n.hex.z>>4u;
+    if wonder != 0u && wonder != REEF && wonder != BUILT { base = wondered(base,p-middle(hex),wonder,scale); }
+    // Burnt soil hides what was trodden.
+    if (n.hex.x&BURNT) == 0u { base = worn(base,p,p-middle(hex),n.hex.w,scale); }
+    let road = roaded(base,p,p-middle(hex),n.hex.w,wonder,scale);
+    base = road.rgb;
+    var river = River(base,vec3(0.),1e3,0.);
+    if here.half_width > 0. {
+        // It ends where it meets the sea.
+        river = rivered(base,p,here,road.a,1.-smoothstep(.5,.9,wet),scale);
+        base = river.color;
+    }
+    // A narrow damp edge, then sand.
+    base = mix(base,vec3(.47,.42,.29)*(1.+.3*mid+.2*fine),.75*smoothstep(.12,.5,wet)*(1.-smoothstep(0.,.09,channel))*(1.-river.wet));
+    let sea = smoothstep(.62,.9,wet);
+    if sea > 0. {
+        // A river runs on past the shore and spreads out thin. The sea floor rises toward every shore.
+        let out = max(-here.inland,0.);
+        let mouth = (1.-smoothstep(-.3-1.6*out,.3+.4*out,river.far))*(1.-smoothstep(.5,8.,out));
+        let wash = grain(vec2(.4*p.x+.12*p.y,p.y-.16*p.x)+9.*vec2(mid,large),.021,scale);
+        // The swell runs one way over the open sea and turns in along the shore. It may look no further than this: the
+        // shore's own texels reach two units on, into land the seat may not know.
+        let away = vec2(shore_at(p+vec2(1.,0.)).inland,shore_at(p+vec2(0.,1.)).inland)
+            -vec2(shore_at(p-vec2(1.,0.)).inland,shore_at(p-vec2(0.,1.)).inland);
+        let wind = vec2(.966,-.259);
+        var along = vec2(-away.y,away.x)/max(length(away),.14);
+        along *= select(-1.,1.,dot(along,wind) >= 0.);
+        let way = normalize(wind+vec2(.259,.966)*.9*wash+1.8*along*smoothstep(-15.,-6.,here.inland));
+        let long = brushed_on(p*.36,way,vec2(5.4,.92),.14,53u,scale/.36);
+        let short = brushed_on(p*.75,way,vec2(4.6,.72),.2,59u,scale/.75);
+        // Deep water, then the shelf, then sand that shows through near the shore.
+        let far = grain(p+vec2(17.,53.),.011,scale);
+        let depth = here.shallow+.16*smoothstep(-15.,-3.,here.inland)+.34*large+.3*far+.1*mid+.05*long.shade;
+        let shelf = smoothstep(.12,.62,depth);
+        let shoal = smoothstep(1.05,1.5,depth+.95*grain(p+vec2(71.,23.),.034,scale));
+        var water = mix(vec3(.098,.205,.252)*(1.+.5*far),vec3(.19,.37,.395),shelf);
+        water = mix(water,vec3(.335,.54,.52),smoothstep(.55,1.15,depth));
+        water = mix(water,vec3(.50,.60,.50),.38*shoal);
+        water *= 1.+.3*wash+.13*min(long.cover,1.)*long.shade+.09*min(short.cover,1.)*short.shade+.5*(long.light+.6*short.light);
+        let reach = clamp(1.+here.inland/6.1,0.,1.);
+        let foam = (1.-river.wet)*(1.-mouth)*reach*reach*(.29+.3*large+.05*sin(5.*large+3.*mid));
+        water = mix(water,pow(river.water,vec3(2.2)),mouth);
+        base = mix(base,water,sea);
+        base = mix(base,vec3(.86,.97,.93),foam*sea);
+        // The dark line just off the shore, never under a texel wide, tells land from shallows at a glance.
+        let aa = .1+.4*pixel;
+        let shoreline = (1.-smoothstep(-aa,aa,here.inland))*smoothstep(-aa,aa,here.inland+max(1.3,1.1*pixel));
+        // Two lines of surf, broken where the swell is slack.
+        let surf = abs(here.inland+vec2(3.6,8.6)+vec2(1.5,2.4)*vec2(large+mid,large-mid));
+        let breaks = smoothstep(vec2(-.12,.02),vec2(.2,.3),vec2(grain(p,.09,scale),grain(p.yx+vec2(31.,5.),.075,scale))+.12*short.shade);
+        let swells = (1.-smoothstep(vec2(.3),vec2(1.1,.95)+aa,surf))*breaks*vec2(.72,.42);
+        let quiet = (1.-river.wet)*(1.-mouth);
+        base = mix(base,vec3(.80,.90,.87),min(swells.x+swells.y,1.)*quiet*sea);
+        base = mix(base,vec3(.052,.074,.072),shoreline*quiet*.8);
+        if wonder == REEF { base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea); }
+    }
+    // The line round each hex, on land and sea.
+    base *= 1.-.21*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
+    // Fog changes within a texel, from the nearest hex to the next.
+    let known = max(base,vec3(.0005));
+    let past = washed(known)*(1.-.24*hatched(p,scale));
+    let side = clamp(.5+n.apart*scale,0.,1.);
+    let live = mix(f32((n.second.x&3u) == 2u),f32((n.hex.x&3u) == 2u),side);
+    return vec4(sqrt(mix(past,known,live)),max(sea,river.wet));
+}
+
+// ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
+struct Sheet { @builtin(position) clip: vec4f, @location(0) p: vec2f, @location(1) @interpolate(flat) scale: f32 }
+@vertex fn page(@builtin(vertex_index) i: u32, @location(0) to: vec4f, @location(1) part: vec4f) -> Sheet {
+    let c = vec2(f32(i&1u),f32(i>>1u));
+    return Sheet(vec4(to.xy+c*to.zw,0.,1.),part.xy+c*part.z,part.w);
+}
+// Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
+@fragment fn paint_page(v: Sheet) -> @location(0) vec4f {
+    let n = near(v.p);
+    if n.hex.x == 0u { return vec4(.45,.47,.35,0.); }
+    let at = v.p-middle(n.at);
+    var out = vec2(0.);
+    for (var i = 0; i < 6; i++) {
+        let d = vec2(cos(f32(i)*1.0471976),sin(f32(i)*1.0471976));
+        out += d*max(dot(at-out,d)-31.8,0.);
+    }
+    return painted(v.p-out,v.scale);
+}
+
+// ---- in every frame
+// The hex's middle goes along flat, and has to: with none but blended values, a busy graphics chip gives the pixels on the
+// edges of triangles slightly other values from some hex onward, so one and the same board makes two pictures.
+struct Ground { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) @interpolate(flat) hex: vec2f }
+@vertex fn ground(@location(0) at: vec2f, @location(1) hex: vec2f) -> Ground {
+    let z = rim_height(at,hex);
+    return Ground(board.view*vec4(at+hex,z,1.),vec3(at,z),hex);
+}
+@vertex fn ground_sun(@location(0) at: vec2f, @location(1) hex: vec2f) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(at+hex,rim_height(at,hex),1.);
+}
+// The page's own marks over the lit ground, in the page's own colours.
+fn marks_at(p: vec2f) -> vec4f {
+    let uv = (p-board.marks.xy)/max(board.marks.zw,vec2(.001));
+    let m = textureSample(marks,clamped,uv);
+    return select(m,vec4(0.),board.marks.z == 0. || any(uv < vec2(0.)) || any(uv > vec2(1.)));
+}
+// The stored paint at a place, as `painted` gives it: at the right fineness, or the next that is painted here.
+fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let a = length(dx);
+    let b = length(dy);
+    let foot = max(min(a,b),max(a,b)/8.);
+    let size = vec2i(textureDimensions(ready))/vec2(1,LEVELS);
+    var place = vec4u(0u);
+    var at = vec2f(0.);
+    var scale = FINEST;
+    for (var level = clamp(i32(floor(log2(FINEST*foot)+.02)),0,LEVELS-1); level < LEVELS; level++) {
+        scale = FINEST/f32(1u<<u32(level));
+        let q = vec2i(floor((p+LEAD)*scale/240.));
+        place = textureLoad(ready,clamp(q,vec2(0),size-1)+vec2(0,level*size.y),0);
+        if place.w == 1u { at = vec2f(place.xy)*256.+8.+(p+LEAD)*scale-vec2f(q)*240.; break; }
+    }
+    if place.w == 0u { return vec4(.45,.47,.35,0.); }
+    let whole = vec2f(textureDimensions(store).xy);
+    return textureSampleGrad(store,repeated,at/whole,place.z,dx*scale/whole,dy*scale/whole);
+}
+@fragment fn ground_color(v: Ground) -> @location(0) vec4f {
+    let p = v.at.xy+v.hex;
+    var mark = marks_at(p);
+    let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
+    // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country.
+    mark *= 1.-smoothstep(.1,.4,lie.w)*(1.-smoothstep(.5,.85,mark.a));
+    let dx = dpdx(p);
+    let dy = dpdy(p);
+    let c = stored(p,dx,dy);
+    let a = length(dx);
+    let b = length(dy);
+    let zoom = 1./max(max(a,b),.001);
+    // Fine unevenness of the paint itself.
+    let e = raw_swell(p*.31);
+    let g = raw_swell(p*.83);
+    var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    var base = c.rgb;
+    if c.a > .004 {
+        // Water moves only where it is in sight.
+        let live = board.seconds*f32((near(p).hex.x&3u) == 2u);
+        let large = grain(p,.065,zoom);
+        let mid = grain(p.yx+vec2(13.,9.),.26,zoom);
+        let swell = swell_at(vec2(dot(p,vec2(.128,.034)),dot(p,vec2(-.095,.357)))+vec2(.06,.43)*live+vec2(large,mid)*.43,zoom*2.65);
+        let ripple = swell_at(vec2(dot(p,vec2(.255,-.046)),dot(p,vec2(.196,1.08)))+vec2(-.11,.68)*live+swell.x*vec2(.38,.89)+vec2(mid,large)*.66,zoom*.86);
+        let w = vec2(.4*p.x+.12*p.y,p.y-.16*p.x)+9.*vec2(mid,large);
+        let drift = grain(w+vec2(.9,.5)*live,.021,zoom)-grain(w,.021,zoom);
+        let slope = .66*swell.y+.49*ripple.y;
+        base *= 1.+c.a*.5*(.42*drift+.005*(swell.x+.54*ripple.x)+.0035*slope);
+        n = normalize(mix(n,vec3(.1*vec2(.174*slope-.056*ripple.y,.272*slope+.046*ripple.y),1.),c.a));
+    }
+    return vec4(mark.rgb+lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,c.a),.03,1.)*(1.-mark.a),1.);
+}
+
+// ---- the cut side of the board, wherever known land ends, down to the table
+struct Cut { @builtin(position) clip: vec4f, @location(0) p: vec3f, @location(1) @interpolate(flat) n: vec3f }
+fn cut_at(i: u32, edge: vec3f) -> vec3f {
+    let t = vec2(cos(edge.z),sin(edge.z));
+    let at = t*31.176915+vec2(-t.y,t.x)*36.*(f32(i>>1u)/24.-.5);
+    return vec3(edge.xy+at,select(-14.,rim_height(at,edge.xy),(i&1u) == 1u));
+}
+@vertex fn cut(@builtin(vertex_index) i: u32, @location(1) edge: vec3f) -> Cut {
+    let p = cut_at(i,edge);
+    return Cut(board.view*vec4(p,1.),p,vec3(cos(edge.z),sin(edge.z),0.));
+}
+@vertex fn cut_sun(@builtin(vertex_index) i: u32, @location(1) edge: vec3f) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(cut_at(i,edge),1.);
+}
+@fragment fn cut_color(v: Cut) -> @location(0) vec4f {
+    let t = textureSample(grounds,repeated,vec2(dot(v.p.xy,vec2(-v.n.y,v.n.x)),v.p.z*2.)*.012,DESERT).rgb;
+    return vec4(lit(vec3(.075,.048,.030)*(.5+t.g),v.n,v.p,v.clip.xy,.8,.03,smoothstep(-15.,-2.,v.p.z)),1.);
+}
+
+// ---- the table under it
+struct Table { @builtin(position) clip: vec4f, @location(0) p: vec3f }
+@vertex fn table(@builtin(vertex_index) i: u32) -> Table {
+    let p = vec3(vec2(f32(i32(i&1u)*2-1),f32(i32(i>>1u)*2-1))*40000.+board.eye.xy,-14.);
+    return Table(board.view*vec4(p,1.),p);
+}
+// Oiled boards laid side by side, in a pool of lamplight round the known land.
+const PLANK = 210.;
+@fragment fn table_color(v: Table) -> @location(0) vec4f {
+    let p = v.p.xy-board.planks.xy;
+    let pixel = max(abs(dpdx(p)),abs(dpdy(p)));
+    let row = floor(p.y/PLANK);
+    let along = p.x/3400.+.618*row;
+    // Each board is cut from another tree: its tone, how close its rings lie and how strongly they show.
+    let own = seeds(vec2(row,3.*floor(along)));
+    let strong = .12+.88*smoothstep(-.35,.5,own.x);
+    let across = p.y-(row+.5)*PLANK;
+    let joint = (.5-abs(fract(along)-.5))*3400.;
+    // Long rings, drawn out into arches where the saw ran along the heart.
+    let bend = raw_swell(vec2(p.x*.0011,across*.011+31.*own.y)).x+.22*raw_swell(vec2(p.x*.004,across*.05)).x;
+    let rings = across*(.032+.022*own.y)+2.6*bend+5.*own.z;
+    let clear = 1.-smoothstep(.15,.5,pixel.y*.13);
+    let line = pow(.5+.5*cos(rings*12.566),3.)*clear+.3*(1.-clear);
+    let pores = grain(vec2(p.x*.035,p.y),.9,1./pixel.y);
+    let gap = (1.-smoothstep(.5,1.1+pixel.y,.5*PLANK-abs(across)))+(1.-smoothstep(.4,.9+pixel.x,joint));
+    var c = mix(vec3(.112,.069,.043),vec3(.056,.032,.020),clamp(.34+.42*strong*line+.50*pores,0.,1.));
+    c *= (1.+.42*own.w)*(1.-.75*min(gap,1.));
+    let off = length(max(abs(v.p.xy-board.lamp.xy)-board.lamp.zw,vec2(0.)))/430.;
+    c *= .09+1.05/(1.+off*off*(1.+.6*off));
+    return vec4(lit(c,vec3(0.,0.,1.),v.p,v.clip.xy,.55,.03,1.),1.);
+}

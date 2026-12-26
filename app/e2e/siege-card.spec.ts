@@ -1,26 +1,14 @@
 // The Siege upgrade on the unit card (user decision 2026-10-22; Iron only, no Gold, since rules 75): a spearman without Siege offers it
 // with the Iron it uses, says why it cannot be bought now, and queues the order when it can. WASM engine. SIEGE_SHOTS=<dir> picks where the shots go.
 // SIEGE_SHOTS=<dir> picks where the shots go.
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Hex } from '../src/types';
 
 type MapWindow = Window & { legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
 const out = process.env.SIEGE_SHOTS ? path.resolve(process.env.SIEGE_SHOTS) : path.resolve('test-results/siege-card');
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 async function boot(page: Page, size: { width: number; height: number }, tier: 'Mathematics' | 'Machinery' | 'Metallurgy' = 'Mathematics') {
   await mkdir(out, { recursive: true });

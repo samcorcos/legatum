@@ -1,12 +1,13 @@
-// Live running-game visual QA & benchmark harness for the opt-in Spearman spritesheet experiment (#1042).
-// Compares static miniature baseline vs. painterly HD (no base), pixel-art (no base), and stone-base-on
-// in fresh isolated browser contexts at 1000x600 and 1440x900, keeping idle and move/attack runs distinct.
+// Live running-game visual QA & benchmark harness for the animated unit sprites (#1042).
+// Compares the static miniatures with the painterly figures in fresh isolated browser contexts
+// at 1000x600 and 1440x900, keeping idle and move/attack runs distinct.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Browser, Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
@@ -73,14 +74,7 @@ async function openIsolatedScene(
   await page.emulateMedia({ reducedMotion });
   // Keep external cinematics from covering the map during deterministic sprite playback QA.
   await page.route('https://cinematics.playlegatum.com/**', (route) => route.abort('failed'));
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 15,
-      names: ['Sam'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, fixture);
+  await seedGame(page, fixture, { turn: 15, names: ['Sam'] });
 
   const t0 = Date.now();
   await page.goto(`${serverURL}/?client=wasm${query}`);
@@ -143,8 +137,6 @@ test('captures isolated cold-load Spearman comparisons, fallbacks, and live move
   const variants: { name: string; query: string; expectedMinSheets: number }[] = [
     { name: 'static', query: '&sprites=off', expectedMinSheets: 0 },
     { name: 'painterly-idle', query: '', expectedMinSheets: 1 },
-    { name: 'pixel-idle', query: '&sprites=pixel&spritesIdle=1', expectedMinSheets: 1 },
-    { name: 'base-idle', query: '&sprites=base&spritesIdle=1', expectedMinSheets: 1 },
   ];
 
   const viewports = [

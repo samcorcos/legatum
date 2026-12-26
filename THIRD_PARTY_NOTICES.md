@@ -17,7 +17,7 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 
 ## Rust crates
 
-One lock file: the engine workspace (`Cargo.lock`, 234 third-party crates: core, AI, simulation runner, WASM
+One lock file: the engine workspace (`Cargo.lock`, 235 third-party crates: core, AI, simulation runner, WASM
 bindings, the native engine and the map renderer). The game ships as a static web app, so on the web only the crates compiled into the WebAssembly engine reach
 players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts)
 (about 165 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.

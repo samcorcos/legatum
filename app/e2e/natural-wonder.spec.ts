@@ -1,5 +1,5 @@
-import { test as base, expect } from '@playwright/test';
-import { createServer } from 'vite';
+import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
@@ -14,28 +14,12 @@ const wonder0 = (() => {
   return { q: col - Math.floor((row - (row & 1)) / 2), r: row };
 })();
 
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ cacheDir: 'test-results/natural-wonder/vite-cache', server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
-
 const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900', width: 1440, height: 900 }] as const;
 for (const size of SIZES) {
   test(`natural wonder on the strategic map at ${size.name}`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     expect(wonderIndex).toBeGreaterThanOrEqual(0);
-    await page.addInitScript(({ game }) => {
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, { game: coreFixture(setup.fixture) });
+    await seedGame(page, coreFixture(setup.fixture), { turn: 12 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('12');
@@ -60,10 +44,7 @@ test('all eight natural wonders on the map at 1440x900', async ({ page }) => {
   const wonder = fx.fixture.wonder!.map(() => null) as (typeof all[number] | null)[];
   all.forEach((w, k) => { wonder[wonderIndex + (k % 4) * 3 + Math.floor(k / 4) * 3 * W] = w; });
   fx.fixture.wonder = wonder;
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(fx.fixture) });
+  await seedGame(page, coreFixture(fx.fixture), { turn: 12 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');

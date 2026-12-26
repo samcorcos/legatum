@@ -15,7 +15,7 @@ import { unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel, useCombatFx } from '../feel';
-import { centerOnWorld, mapViewport } from '../map/camera';
+import { mapViewport, slideMap } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
 
@@ -130,8 +130,8 @@ function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: numb
     if (q === undefined || r === undefined) { panned.current = null; return; }
     const key = `${q},${r}`;
     if (panned.current === key) return;
-    const el = card.current, at = tileOnScreen({ q, r }), view = mapViewport();
-    if (!el || !at || !view) return;
+    const el = card.current, at = tileOnScreen({ q, r });
+    if (!el || !at || !mapViewport()) return;
     panned.current = key;
     const box = el.getBoundingClientRect();
     // The city's name banner rides above its tile and is wider than it.
@@ -146,7 +146,7 @@ function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: numb
       .sort((a, b) => Math.abs(a.x - at.x) - Math.abs(b.x - at.x));
     const to = [...spots, { x: at.x, y: box.bottom + reachY + 8 }].find(free);
     if (!to) return;
-    centerOnWorld(view.x - (to.x - at.x) / view.zoom, view.y - (to.y - at.y) / view.zoom, true);
+    slideMap(at, to);
   }, [card, q, r]);
 }
 

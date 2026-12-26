@@ -46,6 +46,7 @@ import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './un
 import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
+import { playedBoard, type PlayedBoard } from './map/playedBoard';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
 import { buildTracks } from './vp';
 import {
@@ -86,6 +87,7 @@ import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, ty
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { unmetSeats } from './empires';
 import { setSeatFactions } from './theme';
+import { prepareTurnView } from './turnPrep';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
 import {
   createObserverState,
@@ -160,6 +162,8 @@ interface MoveAnim {
   plan?: CombatPlan | null;
   /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
+  /** The 3D table's board as far as the turn has played (`map/playedBoard.ts`). */
+  board?: PlayedBoard | null;
   /** Held at its first frame while the attackers' sprite sheets decode; released with `start` on the first frame that can draw them. */
   hold?: boolean;
 }
@@ -179,6 +183,9 @@ function combatSheetsToPrepare(plan: CombatPlan, before: PlayerView | null, afte
 }
 
 export const AUTOSAVE_KEY = 'legatum.autosave.v1';
+
+/** The map counts as at rest when it shows the same place this long. */
+const MAP_AT_REST_MS = 300;
 
 // The opt-in app perf run attributes synchronous turn work without changing normal play.
 /** Deciding AI empires ahead of End Turn: when the first one starts after a turn begins, the pause between empires, when to look again if the game is busy, and how long one waits for an idle moment. */
@@ -1249,6 +1256,23 @@ export const useGame = create<State>((set, get) => {
       autosaveTimer = setTimeout(flushAutosave, 0);
     });
   };
+  // The first order or forecast of a turn needs the turn loaded into this thread's engine. That is done here once the
+  // turn's playback is over and the map is at rest, so it holds up neither. A player who asks sooner loads it then.
+  let engineTimer: ReturnType<typeof setTimeout> | null = null;
+  const queueEngineLoad = (client: GameClient) => {
+    if (engineTimer !== null) clearTimeout(engineTimer);
+    const look = (delay: number, before: string | null) => {
+      engineTimer = setTimeout(() => {
+        engineTimer = null;
+        const s = get();
+        if (s.client !== client || s.screen !== 'game' || s.busy || s.resolvingToEnd) return;
+        const at = JSON.stringify(mapViewport());
+        if (at !== before) { look(MAP_AT_REST_MS, at); return; }
+        try { measureTurn('loadEngine', () => client.warm?.()); } catch (error) { console.warn('legatum: the turn could not be loaded ahead of the first order', error); }
+      }, delay);
+    };
+    look(observerStepDelayMs(4, get().anim), null);
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flushAutosave);
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushAutosave(); });
@@ -1331,12 +1355,12 @@ export const useGame = create<State>((set, get) => {
     return { report, reportHistory };
   };
 
-  /** New views after a resolution: report, slide animation, fresh orders. */
-  const applyTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult) => {
-    pendingPurchase = null;
-    const seat = get().seat;
-    const obs = get().observer;
-    const spec = get().spectator;
+  /**
+   * Everything a finished turn shows that comes from its two views and its events alone: report, cards and playback.
+   * It changes nothing, so the frames before a turn is published can work it out early (`applyTurn`'s `early`).
+   */
+  const deriveTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult) => {
+    const { seat, observer: obs, spectator: spec, eliminationTurns: turnsOut, eliminationRanks: ranksOut, unitIntros: introsBefore } = get();
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     const isRemote = get().client?.kind === 'remote';
     const events = next.map((v, i) => {
@@ -1347,7 +1371,7 @@ export const useGame = create<State>((set, get) => {
       return result.events_by_player?.[v.me] ?? [];
     });
     const seatView = next[seat];
-    if (!seatView) return;
+    if (!seatView) return null;
     const readOnly = obs.active || isSeatEliminated(seatView, specFor(seat));
     const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v));
     const lines = next.map((v, i) => {
@@ -1355,20 +1379,17 @@ export const useGame = create<State>((set, get) => {
       // A team two VP short of its target leads the report: it is the turn's biggest news.
       return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...turnLines(events[i] ?? [], prev[i] ?? null, v, obs.active || v.me !== seatPlayerId(v, specFor(i))), ...(trained ? [trained] : [])];
     });
-    trainedThisTurn = null;
     const seatEvents = events[seat] ?? [];
     const paths = movementPaths(seatEvents);
     const steps = Math.max(0, ...[...paths.values()].map((p) => p.length - 1));
     // Your team's fights play one engagement at a time (#2097); an observer's playback keeps one clock.
     const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView, { queue: !readOnly });
     for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
-    if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
-    const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
     const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
-    const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
-    const eliminationTurns = { ...get().eliminationTurns };
-    const eliminationRanks = { ...get().eliminationRanks };
+    const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
+    const eliminationTurns = { ...turnsOut };
+    const eliminationRanks = { ...ranksOut };
     next.forEach((v, i) => {
       const seatSpec = specFor(i);
       const myId = seatPlayerId(v, seatSpec);
@@ -1384,11 +1405,31 @@ export const useGame = create<State>((set, get) => {
         }
       }
     });
-    const unitIntros = [...get().unitIntros];
+    const unitIntros = [...introsBefore];
     const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros), ...namingMoments(events[i] ?? [], v)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i] ?? [], prev[i] ?? null, v)) };
+    /** Whether what it read still stands: the same turn for the same seat, player's or observer's eyes and history. */
+    const current = (p: PlayerView[], n: PlayerView[]) => {
+      const s = get();
+      return p === prev && n === next && s.seat === seat && s.observer === obs && s.spectator === spec
+        && s.eliminationTurns === turnsOut && s.eliminationRanks === ranksOut && s.unitIntros === introsBefore;
+    };
+    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
+  };
+
+  /** New views after a resolution: report, slide animation, fresh orders. */
+  const applyTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult, early: ReturnType<typeof deriveTurn> = null) => {
+    pendingPurchase = null;
+    const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result);
+    if (!turn) return;
+    trainedThisTurn = null;
+    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
+    const specFor = (i: number) => seatSpectator(spec, i, next.length);
+    if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
+    const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
+    const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
     if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
     set({
       views: next,
@@ -1417,7 +1458,7 @@ export const useGame = create<State>((set, get) => {
         ? get().reportOpen
         : (lines[seat] ?? []).some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
-        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, ...(prepSheets.length ? { hold: true } : {}) }
+        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
@@ -1879,8 +1920,13 @@ export const useGame = create<State>((set, get) => {
       const era = view0.players.find((player) => player.id === view0.me)?.era ?? 1;
       const continued = !!view0.continued_after_victory;
       const checkpoint = !continued && isHistoryCheckpoint(view0.turn);
+      let early: ReturnType<typeof deriveTurn> = null;
       const opts: EndTurnAsyncOptions = {
         viewsFor: humans,
+        prepare: [
+          (result, next) => { early = deriveTurn(views, next, result); },
+          (_, next) => { const { seat } = get(); if (next[seat] && views[seat]) prepareTurnView(next[seat], views[seat]); },
+        ],
         turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId(),
           workloadJson: JSON.stringify(workload?.summary(view0, submitted[0] ?? [])) } : undefined,
         frameTime: !continued && client.recordFrameTime ? takeTurnFrameTime(view0.turn, {
@@ -1909,11 +1955,12 @@ export const useGame = create<State>((set, get) => {
         if (asyncRes.save !== null) remember(client, asyncRes.save);
         else if (asyncRes.saveError) console.warn('legatum: turn save serialization failed; turn resolved without updated recovery snapshot', asyncRes.saveError);
         const tCommit0 = perfNow();
-        measureTurn('applyTurn', () => applyTurn(views, asyncRes.views, asyncRes.result));
+        measureTurn('applyTurn', () => applyTurn(views, asyncRes.views, asyncRes.result, early));
         const tCommitSync = perfNow();
         const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
         scheduleEndTurnPerf(resolvedTurn, wasmMs, 0, tCommit0, syncCommitMs);
         queueAutosave(client);
+        queueEngineLoad(client);
         startTraining(asyncRes.views[0]);
         startPlanningAhead();
       } catch (e) {
@@ -2778,7 +2825,9 @@ export const useGame = create<State>((set, get) => {
       }
       r[s] = !r[s];
       const e = [...errors];
-      if (r[s]) e[s] = observer ? [] : validateSeat(s, submitted[s] ?? []);
+      // Every error names an order, so a turn without orders has none. Asking would load the whole save on this thread.
+      const list = submitted[s] ?? [];
+      if (r[s]) e[s] = observer || !list.length ? [] : validateSeat(s, list);
       set({ ready: r, errors: e });
       if (allReady(views, r)) resolveTurn();
     },
@@ -2892,7 +2941,8 @@ export const useGame = create<State>((set, get) => {
       if (q.replay) { set({ anim: null }); return; }
       const t = observerAnimElapsedMs(a, performance.now());
       if (t >= q.end) return;
-      set({ anim: { ...a, plan: skipQueue(a.plan, t), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+      const plan = skipQueue(a.plan, t);
+      set({ anim: { ...a, plan, board: a.board?.again(plan), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
     },
 
     replayFight: (at) => {

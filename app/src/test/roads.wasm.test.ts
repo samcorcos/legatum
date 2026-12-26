@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { fromOffset } from '../hex';
-import type { Terrain, UnitKind } from '../types';
+import { fromOffset, hexAt, neighbors } from '../hex';
+import type { Order, Terrain } from '../types';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { idxOf, loadFixturePair, type FixtureClient } from './fixtureEngine';
+import { idxOf, loadFixturePair } from './fixtureEngine';
 import { ROAD_NODE } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -54,9 +54,15 @@ function hallWorld() {
   return { s, hall };
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+const load = (s: MState) => loadFixturePair(s, makeCore).core;
 
-const roadsOf = (c: FixtureClient | WasmClient, p = 0) => c.view(p).tiles.map((t) => t.road ?? 0);
+const roadsOf = (c: WasmClient, p = 0) => c.view(p).tiles.map((t) => t.road ?? 0);
+/** Every road link has its other half on the neighbouring tile. */
+function expectMutual(s: MState, roads: number[]) {
+  roads.forEach((road, i) => neighbors(hexAt(i, s.width)).forEach((n, d) => {
+    if (road & (1 << d)) expect(roads[idxOf(s, n)] & (1 << ((d + 3) % 6)), `tile ${i}, direction ${d}`).toBeTruthy();
+  }));
+}
 const laid = (es: { type: string }[]) => es.filter((e) => e.type === 'RoadsLaid');
 
 describe.skipIf(!available)('roads: WASM behavior', () => {
@@ -66,95 +72,92 @@ describe.skipIf(!available)('roads: WASM behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('a new Hall lays the same roads, announced once, and a later city joins the same way', () => {
+  it('a new Hall lays roads to every city, announced once', () => {
     const { s } = hallWorld();
-    const { fixtureClient, core } = pair(s);
-    const a = fixtureClient.endTurn({}), b = core.endTurn({});
-    (expect(laid(a.events)).toMatchSnapshot(), void (laid(b.events)));
-    expect(laid(b.events)).toHaveLength(1);
+    const core = load(s);
+    expect(laid(core.endTurn({}).events)).toHaveLength(1);
     const roads = roadsOf(core);
     expect(roads.filter((r) => r).length).toBeGreaterThan(40);
-    (expect(roadsOf(fixtureClient)).toMatchSnapshot(), void (roads));
-    (expect(roadsOf(fixtureClient, 1)).toMatchSnapshot(), void (roadsOf(core, 1)));
+    expect(roadsOf(core, 1)).toEqual(roads);
     for (const c of s.cities) expect(roads[idxOf(s, c.pos)] & ROAD_NODE).toBe(ROAD_NODE);
-    // Every road link is mutual.
-    fixtureClient.load(fixtureClient.save()); core.load(core.save());
-    expect(laid(fixtureClient.endTurn({}).events)).toEqual([]);
+    expectMutual(s, roads);
+    core.load(core.save());
     expect(laid(core.endTurn({}).events)).toEqual([]);
   });
 
-  it('cities founded after the Hall are joined the next turn, identically', () => {
+  it('cities founded after the Hall are joined the next turn', () => {
     const { s } = hallWorld();
-    const { fixtureClient, core } = pair(s);
-    fixtureClient.endTurn({}); core.endTurn({});
-    fixtureClient.load(fixtureClient.save()); core.load(core.save());
-    const ms = stateFromCore(fixtureClient.save());
-    city(ms, 1, 21, 20); city(ms, 0, 33, 16);
-    fixtureClient.load(JSON.stringify(ms));
+    const core = load(s);
+    core.endTurn({});
+    const ms = stateFromCore(core.save());
+    const added = [city(ms, 1, 21, 20), city(ms, 0, 33, 16)];
     core.load(coreFixture(ms));
-    fixtureClient.endTurn({}); core.endTurn({});
-    (expect(roadsOf(fixtureClient)).toMatchSnapshot(), void (roadsOf(core)));
-  });
-
-  it('units use roads the same way: cost 1 on road tiles and +1 move from a road start', () => {
-    const { s } = hallWorld();
-    const { fixtureClient, core } = pair(s);
-    fixtureClient.endTurn({}); core.endTurn({});
-    fixtureClient.load(fixtureClient.save()); core.load(core.save());
-    const ms = stateFromCore(fixtureClient.save());
-    const a = spawnUnit(ms, 0, 'Spearman', ms.cities.find((c) => c.name === 'C1')!.pos, false);
-    const b = spawnUnit(ms, 1, 'Scout' as UnitKind, ms.cities.find((c) => c.name === 'C5')!.pos, false);
-    a.goto = ms.cities.find((c) => c.name === 'C4')!.pos;
-    b.goto = ms.cities.find((c) => c.name === 'C2')!.pos;
-    fixtureClient.load(JSON.stringify(ms));
-    core.load(coreFixture(ms));
-    for (let t = 0; t < 4; t++) {
-      (expect(fixtureClient.endTurn({}).events.filter((e) => e.type === 'UnitMoved')).toMatchSnapshot(), void (core.endTurn({}).events.filter((e) => e.type === 'UnitMoved')));
-      fixtureClient.load(fixtureClient.save()); core.load(core.save());
+    core.endTurn({});
+    const roads = roadsOf(core);
+    for (const c of added) {
+      expect(roads[idxOf(s, c.pos)] & ROAD_NODE, c.name).toBe(ROAD_NODE);
+      expect(roads[idxOf(s, c.pos)] & (ROAD_NODE - 1), `${c.name} has a link`).not.toBe(0);
     }
-    const pos = (c: FixtureClient | WasmClient) => c.view(0).units.map((u) => [u.id, u.pos]);
-    (expect(pos(fixtureClient)).toMatchSnapshot(), void (pos(core)));
+    expectMutual(s, roads);
   });
 
-  it('Roadworks link the cities within 8 hexes identically, and the build is offered and priced the same', () => {
+  it('a unit that starts on a road moves one tile further along it', () => {
+    const { s } = hallWorld();
+    const core = load(s);
+    core.endTurn({});
+    const ms = stateFromCore(core.save());
+    const at = (name: string) => ms.cities.find((c) => c.name === name)!.pos;
+    const a = spawnUnit(ms, 0, 'Spearman', at('C1'), false);
+    const b = spawnUnit(ms, 1, 'Scout', at('C5'), false);
+    a.goto = at('C2');
+    b.goto = at('C2');
+    core.load(coreFixture(ms));
+    const { max_moves: spearman } = core.view(0).units.find((u) => u.id === a.id)!;
+    const { max_moves: scout } = core.view(1).units.find((u) => u.id === b.id)!;
+    const roads = roadsOf(core);
+    const events = core.endTurn({}).events;
+    for (const [unit, moves] of [[a, spearman], [b, scout]] as const) {
+      const steps = events.flatMap((e) => e.type === 'UnitMoved' && e.unit === unit.id && e.to ? [e.to] : []);
+      expect(steps, unit.kind).toHaveLength(moves + 1);
+      for (const to of steps) expect(roads[idxOf(s, to)], unit.kind).not.toBe(0);
+    }
+  });
+
+  it('Roadworks link the cities within 8 hexes', () => {
     const s = world();
-    const home = city(s, 1, 8, 6, { buildings: ['Roadworks'] });
+    city(s, 1, 8, 6, { buildings: ['Roadworks'] });
     for (const [o, c, r] of [[0, 14, 6], [1, 8, 13], [0, 28, 20], [1, 3, 9]] as const) city(s, o, c, r);
     s.players[1].techs = ['Masonry', 'Engineering'];
     s.players[1].gold = 1000;
     spawnUnit(s, 0, 'Settler', fromOffset(1, 22), false);
     spawnUnit(s, 1, 'Settler', fromOffset(34, 22), false);
-    const { fixtureClient, core } = pair(s);
-    expect(fixtureClient.endTurn({}).events.filter((e) => e.type === 'RoadsLaid')).toEqual([]);
-    core.endTurn({});
-    (expect(roadsOf(fixtureClient)).toMatchSnapshot(), void (roadsOf(core)));
+    const core = load(s);
+    expect(laid(core.endTurn({}).events)).toEqual([]);
     const roads = roadsOf(core);
     expect(roads.filter((r) => r).length).toBeGreaterThan(8);
     expect(roads[idxOf(s, s.cities[0].pos)] & ROAD_NODE).toBe(ROAD_NODE);
     // The far city is out of range of every Roadworks.
     expect(roads[idxOf(s, s.cities[3].pos)]).toBe(0);
-    (expect(fixtureClient.view(1).economy.gold).toMatchSnapshot(), void (core.view(1).economy.gold));
-    expect(home.id).toBe(1);
+    expectMutual(s, roads);
   });
 
-  it('Roadworks are a Field Logistics build with the same price and reasons in fixtureClient and core', () => {
+  it('Roadworks need Engineering and cost 140', () => {
     const s = world();
     const a = city(s, 0, 8, 6);
     city(s, 1, 28, 20);
     s.players[0].gold = 1000;
     spawnUnit(s, 0, 'Settler', fromOffset(1, 22), false);
     spawnUnit(s, 1, 'Settler', fromOffset(34, 22), false);
-    for (const techs of [[], ['Masonry', 'Engineering']] as const) {
-      s.players[0].techs = [...techs];
-      const { fixtureClient, core } = pair(s);
-      const orders = [{ type: 'SetProduction', city: a.id, item: { kind: 'Building', building: 'Roadworks' } }] as const;
-      (expect(fixtureClient.validate(0, [...orders])).toMatchSnapshot(), void (core.validate(0, [...orders])));
-      const list = (c: FixtureClient | WasmClient) => {
-        const d = c.view(0).cities.find((x) => x.id === a.id)!.detail!;
-        const pick = (o: { item: { kind: string; building?: string } }) => o.item.kind === 'Building' && o.item.building === 'Roadworks';
-        return { options: d.options.filter(pick), unavailable: d.unavailable.filter(pick) };
-      };
-      (expect(list(fixtureClient)).toMatchSnapshot(), void (list(core)));
-    }
+    const order: Order = { type: 'SetProduction', city: a.id, item: { kind: 'Building', building: 'Roadworks' } };
+    const offered = (core: WasmClient) => core.view(0).cities.find((x) => x.id === a.id)!.detail!.options
+      .filter((o) => o.item.kind === 'Building' && o.item.building === 'Roadworks').map((o) => [o.cost, o.buy_cost]);
+    s.players[0].techs = [];
+    let core = load(s);
+    expect(core.validate(0, [order]).map((e) => e.message)).toEqual(['C1 cannot produce Roadworks: Requires Engineering']);
+    expect(offered(core)).toEqual([]);
+    s.players[0].techs = ['Masonry', 'Engineering'];
+    core = load(s);
+    expect(core.validate(0, [order])).toEqual([]);
+    expect(offered(core)).toEqual([[140, 280]]);
   });
 });

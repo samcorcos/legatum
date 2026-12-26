@@ -16,7 +16,6 @@ export interface LiveViewEngine {
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
-  player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
   player_city_fire_on_unit?(player: number, unit: number): string;
 }
 

@@ -32,7 +32,7 @@ export function AnsweredLine({ view, action, name, testId, focus, explained = fa
   const accepting = order.type === 'RespondToProposal' && !!order.accept;
   const call = accepting && incomingCalls(view).find((c) => c.id === order.proposal);
   const outlook = call ? callOutlook(call, view, withLocalDiplomacy(view, humans, orders, errors), false) : null;
-  const lapses = !!outlook?.lapses;
+  const lapses = !!outlook?.ended;
   return <QueuedLine name={name(accepting)} testId={testId} focus={focus} lapses={lapses}
     onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, order)))}>{lapses ? `won’t happen.${explained ? '' : ` ${outlook!.why}`}` : 'when you end the turn'}</QueuedLine>;
 }
@@ -93,7 +93,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const planned = !ended && !!outlook?.line;
   const status = outlook?.line ?? offerEnded;
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
-  const meaning = call ? `${ally} declared this war. If you don’t answer, you decline.`
+  const meaning = call ? `${ally} declared this war.${answered ? '' : ' If you don’t answer, you decline.'}`
     // Open Borders: the terms below already say all of it, with what each side gains.
     : definition && kind !== 'OpenBorders' ? firstSentences(definition) : null;
   const terms: ForYou[] = ended ? [] : call ? callLines(call, view, forecast()) : offerForecast(p!, view, accept)

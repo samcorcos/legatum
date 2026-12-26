@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedGame, seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
@@ -26,11 +27,7 @@ type MapWindow = GameWindow & { legatumMap: { targetTags: { hex: Hex; text: stri
 
 /** A save on the phone shell, nothing selected. */
 async function open(page: Page, save: string, turn: number) {
-  await page.addInitScript(({ save }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { save: load(save) });
+  await seedSave(page, load(save));
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
@@ -42,11 +39,7 @@ async function open(page: Page, save: string, turn: number) {
 /** A fixture game (a core save) on the phone shell, nothing selected. */
 async function openFixture(page: Page, game: string, turn: number) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, game);
+  await seedGame(page, game, { turn: 1 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

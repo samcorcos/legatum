@@ -89,7 +89,7 @@ describe('WASM promotion behavior', () => {
   });
 
   it.skipIf(!available)('wasm matches the fixtureClient exactly', () => {
-    (expect(play('wasm')).toMatchSnapshot(), void (play('fixtureClient')));
+    expect(play('wasm')).toEqual(play('fixtureClient'));
   });
 
   it.skipIf(!available)('projects pending PromoteUnit (perk) in single and combined forecasts to match turn resolution', () => {

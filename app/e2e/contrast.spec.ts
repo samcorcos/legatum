@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { chooseCapitalProduction } from './opening';
 import { writeFile } from 'node:fs/promises';
@@ -230,11 +231,7 @@ test(`${look}: the tech unlock card and city build list keep AA label contrast i
   const state = researchFixture('India');
   state.players[0].research = 'Currency';
   state.players[0].science = 5000;
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(state));
+  await seedGame(page, coreFixture(state), { turn: 2 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');

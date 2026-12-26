@@ -100,6 +100,8 @@ export function requestTerrainTexture(kind: LazyTerrainKind): HTMLImageElement |
 }
 
 export function groundTexture(kind: GroundKind): HTMLImageElement | undefined { return images.get(`${kind}:texture`); }
+/** A biome's painted ground, once it has loaded. */
+export function openGround(kind: GroundTextureKind): HTMLImageElement | undefined { return kind === 'Tundra' ? requestTerrainTexture(kind) : groundTexture(kind); }
 export function waterTexture(kind: WaterKind): HTMLImageElement | undefined { return images.get(terrainTextureKey(kind)); }
 export function improvementGroundTexture(kind: ImprovementGroundKind): HTMLImageElement | undefined { return images.get(`imp:${kind}`); }
 

@@ -8,7 +8,7 @@ import { ATLAS } from './style';
 import { centerX, centerY, HEX_SIZE } from './grid';
 import type { LensTile, LensYield } from './lenses';
 import { wonderBadgeText } from '../wonders';
-import type { Camera } from './render';
+import { worldToScreen, type Camera } from './view';
 import type { Rect } from './compass';
 
 export type YieldKind = LensYield['kind'];
@@ -122,8 +122,7 @@ function fittedCluster(yields: readonly LensYield[], r: number, bonus?: YieldKin
 /** Where a tile's cluster sits on screen (its rect), or undefined when it is not drawn or (with `bonus`) cannot fold. */
 function clusterRect(tile: LensTile, cam: Camera, width: number, height: number, mapWidth: number, covers: readonly Rect[], bonus = tile.bonus): Rect | undefined {
   const r = HEX_SIZE * cam.zoom;
-  const x = (centerX(tile.index, mapWidth) - cam.x) * cam.zoom + width / 2;
-  const cy = (centerY(tile.index, mapWidth) - cam.y) * cam.zoom + height / 2;
+  const { x, y: cy } = worldToScreen(cam, width, height, centerX(tile.index, mapWidth), centerY(tile.index, mapWidth));
   if (x < -r || x > width + r || cy < -r || cy > height + r) return undefined;
   const fit = fittedCluster(tile.yields ?? [], r, bonus);
   if (!fit) return undefined;
@@ -290,7 +289,7 @@ export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly Le
   ctx.lineJoin = 'round';
   for (const tile of tiles) {
     if (!tile.yields?.length && !tile.bonus) continue;
-    const cx = (centerX(tile.index, mapWidth) - cam.x) * cam.zoom + width / 2, cy = (centerY(tile.index, mapWidth) - cam.y) * cam.zoom + height / 2;
+    const { x: cx, y: cy } = worldToScreen(cam, width, height, centerX(tile.index, mapWidth), centerY(tile.index, mapWidth));
     if (cx < -r || cx > width + r || cy < -r || cy > height + r) continue;
     ctx.globalAlpha = tile.faded ? 0.7 : 1;
     if (detail === 'dots') {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { armyRows, withUpgrade, type ArmyOffer, type ArmyUnitRow } from '../armyUpgrades';
+import { thousands } from '../score';
 import { useGame } from '../store';
 import { eraName, isNoGoldPlayer } from '../data';
 import type { Order, OrderError, PlayerView } from '../types';
@@ -49,7 +50,7 @@ export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerV
           <td data-label="Status" className="army-status-cell"><span className={`army-status${row.status === 'Idle' ? ' idle' : row.status === 'Upgrade queued' ? ' queued' : ''}`}>{row.status}</span></td>
           <td className="army-upgrades">{row.offers.length ? row.offers.map((offer) => <div key={offer.name}>
             <button type="button" className="btn" disabled={readOnly || !!offer.blocker} onClick={() => upgrade(offer)}>Upgrade to {offer.name}</button>
-            <span className="co-sub">{noGold ? 'Free' : offer.cost !== null ? `${offer.cost} Gold` : 'Price unavailable'}{offer.need ? ` · 1 ${offer.need} supply` : ''}</span>
+            <span className="co-sub">{noGold ? 'Free' : offer.cost !== null ? `${thousands(offer.cost)} Gold` : 'Price unavailable'}{offer.need ? ` · 1 ${offer.need} supply` : ''}</span>
             {offer.blocker && <span className="co-sub">{offer.blocker}</span>}
           </div>) : <span className="co-sub army-no-upgrade">No upgrade</span>}{row.heldBack && <span className="co-sub">{row.heldBack}</span>}</td>
         </tr>)}</tbody>

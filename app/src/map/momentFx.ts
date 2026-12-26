@@ -64,6 +64,8 @@ export interface MomentPlan {
  * behind Map animations On and reduced motion; Off shows the resulting map state immediately. */
 export const CONSTRUCTION_ANIMATION = false;
 
+/** How long after the moves the turn's production, growth and borders begin. */
+export const ECON_MS = 500;
 /** Timings (ms from the moment's own start). */
 export const FOUND = { ink: 120, inkEnd: 1050, wash: 560, washEnd: 1500, done: 1560, ring0: 260, ringStep: 420, banner: 1150, bannerEnd: 1520 };
 /** An ordinary banner beat, a site step, and the final construction step. */
@@ -119,7 +121,7 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
   const cityOf = (id: number) => after.cities.find((c) => c.id === id) ?? before.cities.find((c) => c.id === id) ?? null;
   const visible = (h: Hex) => { const i = tileIndex(h, W, H); return i >= 0 && !!after.tiles[i]?.visible; };
   const foundAt = start + 150;
-  const econ = start + 500;
+  const econ = start + ECON_MS;
 
   const founds: FxFound[] = [];
   const flips: FxFlip[] = [];
@@ -417,7 +419,7 @@ export function marchOf(at: (t: number) => Pt, t: number, moving: boolean): Marc
 
 function tierOf(pop: number) { return pop >= 13 ? 3 : pop >= 8 ? 2 : pop >= 4 ? 1 : 0; }
 
-function hexOf(i: number, width: number): Hex {
+export function hexOf(i: number, width: number): Hex {
   const col = i % width, row = Math.floor(i / width);
   return { q: col - (row - (row & 1)) / 2, r: row };
 }

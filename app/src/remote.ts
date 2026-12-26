@@ -63,6 +63,8 @@ export type ClientMsg =
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[] }
   | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[] }
+  /** Aircraft a raze would destroy; sent only when the host's welcome said `raze_aircraft`. */
+  | { type: 'raze_aircraft'; req_id: number; city: number; orders: readonly Order[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
   | { type: 'ping' }
@@ -73,7 +75,7 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
   | { type: 'validation'; errors: OrderError[] }
@@ -81,6 +83,7 @@ export type ServerMsg =
   | { type: 'forecast'; req_id: number; forecast: BattleForecast | null }
   | { type: 'assault'; req_id: number; assault: CityAssaultForecast | null }
   | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; forecast: CombinedUnitForecast | null }
+  | { type: 'raze_aircraft'; req_id: number; lost: number[] }
   | { type: 'deal_quote'; req_id: number; quote: DealSuggestion }
   | { type: 'error'; code?: string; message: string }
   | { type: 'pong' }
@@ -388,6 +391,8 @@ export class RemoteClient implements GameClient {
   private combinedForecasts = new Map<string, CombinedUnitForecast | null>();
   private combinedReq = new Map<number, { key: string; turn: number; queue_revision: number }>();
   private combinedQueueRev = 0;
+  private razeLosses = new Map<string, number[]>();
+  private razeReq = new Map<number, string>();
   private nextReq = 1;
   private attempts = 0;
   private stopped = false;
@@ -409,6 +414,8 @@ export class RemoteClient implements GameClient {
   private hostObserverPerspectives = false;
   /** The host answers `combined_forecast` requests (omitted on older hosts). */
   private hostCombinedForecast = false;
+  /** The host answers `raze_aircraft` requests (omitted on older hosts). */
+  private hostRazeAircraft = false;
   /** The host unlocked full-map observer mode for this seat on the latest `view`. */
   private observerUnlocked = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -615,6 +622,7 @@ export class RemoteClient implements GameClient {
         this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
         this.hostObserverPerspectives = msg.observer_perspectives === true;
         this.hostCombinedForecast = msg.combined_forecast === true;
+        this.hostRazeAircraft = msg.raze_aircraft === true;
         this.observerUnlocked = false;
         this.attempts = 0;
         // Restore the server snapshot with the following view, before enabling Ready.
@@ -641,6 +649,8 @@ export class RemoteClient implements GameClient {
         this.assaultReq.clear();
         this.combinedForecasts.clear();
         this.combinedReq.clear();
+        this.razeLosses.clear();
+        this.razeReq.clear();
         if (resync) {
           // Only deliberate unsent edits for this same game/turn can replace the snapshot.
           // A reload has no such draft; previously sent orders are never blindly replayed.
@@ -704,6 +714,14 @@ export class RemoteClient implements GameClient {
         if (msg.turn !== currentTurn || msg.turn !== pending.turn) break;
         if (msg.queue_revision < this.combinedQueueRev || msg.queue_revision !== pending.queue_revision) break;
         this.combinedForecasts.set(pending.key, msg.forecast);
+        this.listeners.forecast?.();
+        break;
+      }
+      case 'raze_aircraft': {
+        const key = this.razeReq.get(msg.req_id);
+        if (key === undefined) break;
+        this.razeReq.delete(msg.req_id);
+        this.razeLosses.set(key, msg.lost);
         this.listeners.forecast?.();
         break;
       }
@@ -903,6 +921,18 @@ export class RemoteClient implements GameClient {
       const req_id = this.nextReq++;
       this.combinedReq.set(req_id, { key, turn, queue_revision: rev });
       this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks, ...(departing.length > 0 ? { departing } : {}), ...(pendingPromotions.length > 0 ? { pending_promotions: pendingPromotions } : {}), ...(pendingWars.length > 0 ? { pending_wars: pendingWars } : {}) });
+    }
+    return null;
+  }
+
+  razeLostAircraft(_player: number, city: number, orders: readonly Order[]): number[] | null {
+    if (!this.hostRazeAircraft) return null;
+    const key = `${city}:${JSON.stringify(orders)}`;
+    const known = this.razeLosses.get(key);
+    if (known) return known;
+    if (![...this.razeReq.values()].includes(key)) {
+      const req_id = this.nextReq++;
+      if (this.send({ type: 'raze_aircraft', req_id, city, orders })) this.razeReq.set(req_id, key);
     }
     return null;
   }

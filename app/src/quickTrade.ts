@@ -8,6 +8,7 @@ import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy
 import { empireMembers, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
+import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
@@ -320,7 +321,7 @@ export function buildQuickTradeRows(
         ...row,
         status: 'wont_pay',
         gold,
-        reason: gold === 0 ? 'Accepts for free.' : `Asks ${gold} Gold.`,
+        reason: gold === 0 ? 'Accepts for free.' : `Asks ${thousands(gold)} Gold.`,
       };
     }
 
@@ -697,7 +698,7 @@ export function buildResourceTradeRows(
           status: 'wont_pay',
           gold,
           gpt: 0,
-          reason: gold === 0 ? 'Won’t pay Gold.' : `Asks ${gold} Gold.`,
+          reason: gold === 0 ? 'Won’t pay Gold.' : `Asks ${thousands(gold)} Gold.`,
         });
       }
       continue;

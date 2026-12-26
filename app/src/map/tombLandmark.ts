@@ -60,8 +60,8 @@ function finishedImage(): HTMLImageElement | null {
   return finished.complete && finished.naturalWidth ? finished : null;
 }
 
-/** Paint each tomb at its fixed footprint (`boxes`, chosen with the other landmarks). Far out, the banner's tomb seal stands for it. */
-export function drawTombs(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, boxes: ReadonlyMap<number, LandmarkBox>) {
+/** Paint each tomb at its fixed footprint (`boxes`, chosen with the other landmarks). Far out, the banner's tomb seal stands for it. `solid`: the tiles whose tomb stands on the 3D table already. */
+export function drawTombs(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: { x: number; y: number }) => { x: number; y: number }, hexPx: number, w: number, h: number, dpr: number, boxes: ReadonlyMap<number, LandmarkBox>, solid?: ReadonlySet<number>) {
   if (isFar(hexPx)) return;
   const pieces = tombPieces(view);
   if (!pieces.length) return;
@@ -70,6 +70,7 @@ export function drawTombs(ctx: CanvasRenderingContext2D, view: PlayerView, toScr
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   for (const piece of pieces) {
+    if (solid?.has(piece.tile)) continue;
     const p = toScreen(hexToPixel(piece.hex, HEX_SIZE));
     if (p.x < -hexPx * 3 || p.x > w + hexPx * 3 || p.y < -hexPx * 3 || p.y > h + hexPx * 3) continue;
     const box = boxes.get(piece.tile) ?? landmarkBox(p, hexPx);

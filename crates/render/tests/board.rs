@@ -1,0 +1,1269 @@
+//! The tabletop, drawn off screen from its packets.
+use legatum_render::{Board, board::packets::FORMAT};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat, TextureUsages};
+
+struct Gpu {
+    device: Device,
+    queue: Queue,
+}
+
+fn gpu() -> Option<Gpu> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;
+    // A browser's own limits, so that nothing here passes that would fail there.
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).ok()?;
+    device.on_uncaptured_error(std::sync::Arc::new(|e| panic!("{e}")));
+    Some(Gpu { device, queue })
+}
+
+/// A pack's picture, unpacked once for all the boards of all the tests: that takes longer than anything else in them.
+fn sheet(path: PathBuf) -> Arc<OnceLock<image::RgbaImage>> {
+    static SHEETS: Mutex<BTreeMap<PathBuf, Arc<OnceLock<image::RgbaImage>>>> =
+        Mutex::new(BTreeMap::new());
+    SHEETS.lock().unwrap().entry(path).or_default().clone()
+}
+
+fn app() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public")
+}
+
+impl Gpu {
+    fn send(&self, to: TexelCopyTextureInfo, image: &image::RgbaImage) {
+        let [width, height] = [image.width(), image.height()];
+        let layout = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * width),
+            rows_per_image: None,
+        };
+        self.queue.write_texture(
+            to,
+            image,
+            layout,
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
+    /// The 2D map's own paintings, installed by name.
+    fn grounds(&self, board: &mut Board) {
+        for (name, file) in [
+            ("Plains", "plains/texture-1024.png"),
+            ("Grassland", "grassland/texture-variety-1024.png"),
+            ("Desert", "desert/texture-variety-1024.png"),
+            ("Tundra", "tundra/texture-1024.webp"),
+        ] {
+            let tile = image::open(app().join("terrain/ground").join(file))
+                .unwrap()
+                .to_rgba8();
+            board
+                .install_ground(&self.device, &self.queue, name, |to| self.send(to, &tile))
+                .unwrap();
+        }
+    }
+
+    fn packs(&self, board: &mut Board) {
+        self.install(board, &board.packs_wanted());
+    }
+
+    fn install(&self, board: &mut Board, names: &[String]) {
+        for name in names {
+            let folder = app().join("map-gpu/board").join(name);
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                eprintln!("No pack {name}");
+                continue;
+            };
+            let files: BTreeMap<_, _> = entries
+                .map(|e| e.unwrap())
+                .map(|e| {
+                    (
+                        e.file_name().into_string().unwrap(),
+                        std::fs::read(e.path()).unwrap(),
+                    )
+                })
+                .collect();
+            board
+                .install_pack(
+                    &self.device,
+                    &self.queue,
+                    name,
+                    &files,
+                    &|file, size, to| {
+                        let sheet = sheet(folder.join(file));
+                        let picture = sheet.get_or_init(|| {
+                            image::open(folder.join(file))
+                                .map(|p| p.to_rgba8())
+                                .unwrap()
+                        });
+                        if [picture.width(), picture.height()] != size {
+                            return Err(format!("{file} is not {size:?}"));
+                        }
+                        self.send(to, picture);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+        }
+    }
+
+    fn target(&self, [width, height]: [u32; 2]) -> Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    }
+
+    /// Draw until all the ground in sight is painted, and give back the picture.
+    fn picture(&self, board: &mut Board, size: [u32; 2]) -> image::RgbaImage {
+        self.picture_at(board, size, 0.)
+    }
+
+    fn picture_at(&self, board: &mut Board, size: [u32; 2], seconds: f32) -> image::RgbaImage {
+        let target = self.target(size);
+        let view = target.create_view(&Default::default());
+        let mut frames = 0;
+        loop {
+            board.draw(&self.device, &self.queue, &view, size, seconds);
+            frames += 1;
+            if !board.painting() {
+                break;
+            }
+            assert!(frames < 200, "never painted");
+        }
+        self.read(&target)
+    }
+
+    /// The very next frame, whatever ground is still to be painted.
+    fn frame(&self, board: &mut Board, size: [u32; 2]) -> image::RgbaImage {
+        let target = self.target(size);
+        let view = target.create_view(&Default::default());
+        board.draw(&self.device, &self.queue, &view, size, 0.);
+        self.read(&target)
+    }
+
+    fn read(&self, target: &Texture) -> image::RgbaImage {
+        let size = [target.width(), target.height()];
+        let row = (size[0] * 4).next_multiple_of(256);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(row * size[1]),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let layout = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row),
+            rows_per_image: None,
+        };
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout,
+            },
+            target.size(),
+        );
+        self.queue.submit([encoder.finish()]);
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, |r| r.unwrap());
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .unwrap();
+        let bytes = buffer.slice(..).get_mapped_range().unwrap();
+        let pixels = bytes
+            .chunks_exact(row as usize)
+            .flat_map(|r| r[..size[0] as usize * 4].to_vec())
+            .collect();
+        image::RgbaImage::from_raw(size[0], size[1], pixels).unwrap()
+    }
+}
+
+/// Packs are not in Git, so a test that needs them all runs only where they have been built.
+fn no_packs() -> bool {
+    let none = !app().join("map-gpu/board").is_dir();
+    if none {
+        eprintln!("skipped: no packs here");
+    }
+    none
+}
+
+/// One seat's packets as a browser sent them: `land`, `cities`, `works` and `units` in JSON, then `shore` (its width and
+/// height, then its texels), `roads` and `poses` in bytes.
+fn packets(gpu: &Gpu, folder: &Path) -> Board {
+    let text = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let bytes = |name: &str| std::fs::read(folder.join(name)).unwrap();
+    let (d, q) = (&gpu.device, &gpu.queue);
+    let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+    gpu.grounds(&mut board);
+    board.update(d, &text("land.json")).unwrap();
+    let shore = bytes("shore.bin");
+    let word = |i: usize| u32::from_le_bytes(shore[i * 4..i * 4 + 4].try_into().unwrap());
+    let size = [word(0), word(1)];
+    board
+        .update_shores(d, q, size, [0, 0, size[0], size[1]], &shore[8..])
+        .unwrap();
+    board.update_cities(&text("cities.json")).unwrap();
+    board.update_improvements(&text("works.json")).unwrap();
+    if folder.join("sites.json").exists() {
+        board.update_sites(&text("sites.json")).unwrap();
+    }
+    if folder.join("landmarks.json").exists() {
+        board.update_landmarks(&text("landmarks.json")).unwrap();
+    }
+    board.update_roads(&bytes("roads.bin")).unwrap();
+    if folder.join("borders.bin").exists() {
+        board.update_borders(&bytes("borders.bin")).unwrap();
+    }
+    board.update_units(&text("units.json")).unwrap();
+    gpu.packs(&mut board);
+    let poses: Vec<f32> = bytemuck::pod_collect_to_vec(&bytes("poses.bin"));
+    println!("{} solid units", board.pose_units(&poses).len());
+    board
+}
+
+/// The views in a folder's `views.txt`: name, aim, zoom, lean and turn.
+fn views(folder: &Path) -> Vec<(String, [f32; 5])> {
+    let text = std::fs::read_to_string(folder.join("views.txt")).unwrap();
+    let view = |line: &str| {
+        let mut words = line.split_whitespace();
+        let name = words.next().unwrap().to_string();
+        (
+            name,
+            std::array::from_fn(|_| words.next().unwrap().parse().unwrap()),
+        )
+    };
+    text.lines().map(view).collect()
+}
+
+/// Draws the packets in the folder `LEGATUM_BOARD`.
+#[test]
+#[ignore = "draws pictures to look at"]
+fn pictures() {
+    let folder = PathBuf::from(std::env::var("LEGATUM_BOARD").unwrap());
+    let gpu = gpu().unwrap();
+    let mut board = packets(&gpu, &folder);
+    for (name, [x, y, zoom, lean, turn]) in views(&folder) {
+        board
+            .set_view([x, y], zoom, lean, turn, [1440., 900.])
+            .unwrap();
+        gpu.picture(&mut board, [2880, 1800])
+            .save(folder.join(format!("{name}.png")))
+            .unwrap();
+    }
+}
+
+/// Draws a film's frames from the folder's first view, a quarter of the screen each. `film.bin` holds every unit's row for
+/// each frame in turn.
+#[test]
+#[ignore = "draws pictures to look at"]
+fn film() {
+    let folder = PathBuf::from(std::env::var("LEGATUM_BOARD").unwrap());
+    let gpu = gpu().unwrap();
+    let mut board = packets(&gpu, &folder);
+    let (_, [x, y, zoom, lean, turn]) = views(&folder).remove(0);
+    board
+        .set_view([x, y], zoom, lean, turn, [720., 450.])
+        .unwrap();
+    let read = |name: &str| -> Vec<f32> {
+        bytemuck::pod_collect_to_vec(&std::fs::read(folder.join(name)).unwrap())
+    };
+    let still = read("poses.bin").len();
+    for (n, rows) in read("film.bin").chunks(still).enumerate() {
+        board.pose_units(rows);
+        gpu.picture_at(&mut board, [1440, 900], n as f32 / 60.)
+            .save(folder.join(format!("frame-{n:04}.png")))
+            .unwrap();
+    }
+}
+
+/// The camera at share `t` of one movement: hold, pan, sweep, zoom or turn.
+fn camera(moves: &str, [x, y, zoom, lean]: [f32; 4], t: f32) -> [f32; 5] {
+    let swing = (std::f32::consts::TAU * t).sin();
+    match moves {
+        "pan" => [x - 300. + 600. * t, y, zoom, lean, 0.],
+        "sweep" => [x + 700. * swing, y + 250. * swing, zoom, lean, 0.],
+        "zoom" => [x, y, zoom * 2f32.powf(swing), lean, 0.],
+        "turn" => [x, y, zoom, lean, 180. * t],
+        _ => [x, y, zoom, lean, 0.],
+    }
+}
+
+/// Each frame's work on the processor, then on the graphics card, in milliseconds.
+struct Timed(Vec<[f64; 2]>);
+
+impl Timed {
+    fn report(mut self, name: &str) {
+        let long = |f: &&(usize, [f64; 2])| f.1[0] + f.1[1] > 1000. / 60.;
+        let numbered: Vec<_> = self.0.iter().copied().enumerate().collect();
+        let long: Vec<_> = numbered
+            .iter()
+            .filter(long)
+            .map(|(n, [a, b])| format!("{n}: {a:.0}+{b:.0}"))
+            .take(8)
+            .collect();
+        let over = |ms: f64| self.0.iter().filter(|[a, b]| a + b > ms).count();
+        let counts = [1000. / 60., 25., 50.].map(over);
+        self.0
+            .sort_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])));
+        let at = |p: f64| self.0[((self.0.len() - 1) as f64 * p) as usize];
+        let at = [0.5, 0.95, 0.99, 1.]
+            .map(at)
+            .map(|[a, b]| format!("{:5.1} ({a:.1}+{b:.1})", a + b));
+        println!(
+            "{name:22} {} | over 16.7, 25, 50 ms: {counts:?} of {} {}",
+            at.join(" "),
+            self.0.len(),
+            long.join(" ")
+        );
+    }
+}
+
+/// Times the packets in `LEGATUM_BOARD`, and the same game after a hex and after a turn, at the size of a full screen.
+/// Run it on a quiet machine. `LEGATUM_FRAMES` is how many frames each movement takes, and `LEGATUM_NEXT` holds the
+/// packets of the same game a turn later.
+#[test]
+#[ignore = "takes a quiet machine"]
+fn timings() {
+    let folder = PathBuf::from(std::env::var("LEGATUM_BOARD").unwrap());
+    let frames = std::env::var("LEGATUM_FRAMES").map_or(300, |n| n.parse().unwrap());
+    let gpu = gpu().unwrap();
+    let (d, q) = (&gpu.device, &gpu.queue);
+    let size = [2880, 1800];
+    let target = gpu.target(size).create_view(&Default::default());
+    let mut board = packets(&gpu, &folder);
+    let run = |board: &mut Board,
+               moves: &str,
+               view: [f32; 4],
+               paced: bool,
+               first: &mut dyn FnMut(&mut Board, usize)| {
+        let begin = Instant::now();
+        let frame = |n: usize| {
+            if paced {
+                std::thread::sleep(
+                    (begin + Duration::from_secs_f64(n as f64 / 60.))
+                        .saturating_duration_since(Instant::now()),
+                );
+            }
+            let start = Instant::now();
+            first(board, n);
+            let [x, y, zoom, lean, turn] = camera(moves, view, n as f32 / frames as f32);
+            board
+                .set_view([x, y], zoom, lean, turn, [1440., 900.])
+                .unwrap();
+            board.draw(d, q, &target, size, n as f32 / 60.);
+            let sent = Instant::now();
+            d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            [sent - start, sent.elapsed()].map(|t| t.as_secs_f64() * 1000.)
+        };
+        Timed((0..frames).map(frame).collect())
+    };
+    let nothing = &mut |_: &mut Board, _: usize| ();
+    run(&mut board, "hold", [1700., 700., 1.25, 50.], false, nothing).report("opening");
+    for (name, view) in [
+        ("1.25x", [1700., 700., 1.25, 50.]),
+        ("0.62x", [1500., 850., 0.62, 50.]),
+        ("low", [1700., 700., 1.25, 20.]),
+    ] {
+        for moves in ["hold", "pan", "zoom", "turn", "sweep", "sweep"] {
+            run(&mut board, moves, view, true, nothing).report(&format!("{name} {moves}"));
+        }
+        run(&mut board, "hold", view, false, nothing).report(&format!("{name} hold, flat out"));
+    }
+    let text = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    // The same land with something else to say about every so many of the hexes in sight.
+    let land = text("land.json");
+    let other = |every: usize, change: fn(&mut serde_json::Value)| {
+        let mut land: serde_json::Value = serde_json::from_str(&land).unwrap();
+        let tiles = land["tiles"].as_array_mut().unwrap().iter_mut();
+        let seen = tiles.filter(|t| t[1] == true).step_by(every);
+        seen.for_each(change);
+        land.to_string()
+    };
+    let hex = other(100_000, |t| t[1] = false.into());
+    let (turn, much) = (
+        other(30, |t| *t = ().into()),
+        other(9, |t| t[1] = false.into()),
+    );
+    let lists = ["cities", "works", "units"].map(|n| text(&format!("{n}.json")));
+    let poses: Vec<f32> =
+        bytemuck::pod_collect_to_vec(&std::fs::read(folder.join("poses.bin")).unwrap());
+    let view = [1700., 700., 1.25, 50.];
+    let mut change = |b: &mut Board, n: usize| {
+        if n.is_multiple_of(30) {
+            b.update(d, if n.is_multiple_of(60) { &hex } else { &land })
+                .unwrap();
+        }
+    };
+    run(&mut board, "hold", view, true, &mut change).report("one hex, twice a second");
+    if let Ok(next) = std::env::var("LEGATUM_NEXT") {
+        let turns = [folder.clone(), PathBuf::from(next)].map(|folder| {
+            let text = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+            let bytes = |name: &str| std::fs::read(folder.join(name)).unwrap();
+            let lists = ["land", "cities", "works", "units"].map(|n| text(&format!("{n}.json")));
+            let poses: Vec<f32> = bytemuck::pod_collect_to_vec(&bytes("poses.bin"));
+            (lists, ["roads.bin", "borders.bin"].map(bytes), poses)
+        });
+        let mut change = |b: &mut Board, n: usize| {
+            if n.is_multiple_of(60) {
+                let ([land, cities, works, units], [roads, borders], poses) = &turns[n / 60 % 2];
+                b.update(d, land).unwrap();
+                b.update_cities(cities).unwrap();
+                b.update_improvements(works).unwrap();
+                b.update_roads(roads).unwrap();
+                b.update_borders(borders).unwrap();
+                b.update_units(units).unwrap();
+                b.pose_units(poses);
+            }
+        };
+        let view = [1278., 1242., 1.25, 50.];
+        run(&mut board, "hold", view, true, &mut change).report("a real turn, every second");
+    }
+    // One hex in thirty comes into sight with a city and a work gone up, and then much more than any turn brings.
+    let without = |list: &str, keep: fn(usize) -> bool| {
+        let mut list: serde_json::Value = serde_json::from_str(list).unwrap();
+        let mut n = 0;
+        list[1].as_array_mut().unwrap().retain(|_| {
+            n += 1;
+            keep(n)
+        });
+        list.to_string()
+    };
+    let few = [0, 1].map(|k| without(&lists[k], |n| n != 7));
+    let none = [0, 1].map(|k| without(&lists[k], |_| false));
+    for (name, land_before, before) in [
+        ("a turn, every second", &turn, &few),
+        ("every town and work", &much, &none),
+    ] {
+        let mut change = |b: &mut Board, n: usize| {
+            if n.is_multiple_of(60) {
+                let now = n % 120 == 60;
+                b.update(d, if now { &land } else { land_before }).unwrap();
+                b.update_cities(if now { &lists[0] } else { &before[0] })
+                    .unwrap();
+                b.update_improvements(if now { &lists[1] } else { &before[1] })
+                    .unwrap();
+                b.update_units(&lists[2]).unwrap();
+                b.pose_units(&poses);
+            }
+        };
+        run(&mut board, "hold", view, true, &mut change).report(name);
+    }
+    let heat = std::env::var("LEGATUM_HEAT").map_or(0, |n| n.parse().unwrap());
+    for minute in 0..heat {
+        let low = [1700., 700., 1.25, 20.];
+        run(&mut board, "turn", low, true, nothing).report(&format!("low turn, again {minute}"));
+    }
+}
+
+/// Two games that differ only on hexes the seat has not explored look the same: `LEGATUM_BOARD` and `LEGATUM_OTHER` hold
+/// the packets a browser sent for each.
+#[test]
+#[ignore = "needs two games' packets"]
+fn games_that_differ_out_of_sight_look_the_same() {
+    let folders =
+        ["LEGATUM_BOARD", "LEGATUM_OTHER"].map(|name| PathBuf::from(std::env::var(name).unwrap()));
+    let gpu = gpu().unwrap();
+    let mut boards = folders.each_ref().map(|folder| packets(&gpu, folder));
+    for (name, view) in views(&folders[0]) {
+        let [one, other] = boards.each_mut().map(|b| see(&gpu, b, view));
+        let differ = one
+            .pixels()
+            .zip(other.pixels())
+            .filter(|(a, b)| a != b)
+            .count();
+        assert_eq!(differ, 0, "{name} tells the two games apart");
+    }
+}
+
+const SIZE: [i32; 2] = [14, 10];
+const TERRAINS: [&str; 9] = [
+    "Plains",
+    "Mountains",
+    "Forest",
+    "Coast",
+    "Hills",
+    "Grassland",
+    "Tundra",
+    "Desert",
+    "Forest",
+];
+
+fn middle(tile: i32) -> [f32; 2] {
+    let (col, row) = (tile % SIZE[0], tile / SIZE[0]);
+    [
+        (col as f32 + 0.5 * (row & 1) as f32) * 62.353_83,
+        row as f32 * 54.,
+    ]
+}
+
+/// Every kind of land beside every other, with holes the seat has not explored. `live` says what it has in sight.
+fn land(live: impl Fn(i32) -> bool) -> (String, Vec<bool>) {
+    let known: Vec<bool> = (0..SIZE[0] * SIZE[1])
+        .map(|i| i * 7 % 11 > 2 && i % SIZE[0] < 12)
+        .collect();
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| known[i as usize].then(|| (TERRAINS[(i * 5 % 9) as usize], live(i), i * 11 % 64)))
+        .collect();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    (packet.to_string(), known)
+}
+
+/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
+fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let texel = |at: u32| {
+        let (x, y) = (
+            (at % size[0]) as f32 * 2. - 30.2,
+            (at / size[0]) as f32 * 2. - 35.,
+        );
+        let away = |t: i32| (middle(t)[0] - x).hypot(middle(t)[1] - y);
+        let nearest = |want: bool| {
+            let tiles = (0..SIZE[0] * SIZE[1]).filter(|&t| known[t as usize] == want);
+            tiles.map(away).min_by(f32::total_cmp).unwrap()
+        };
+        // Rows of sea and land, so that shores run along and into the unknown.
+        let inland = (30. * (x * 0.021).sin() + 20. * (y * 0.034).cos()).clamp(-15., 15.);
+        // Rivers down the hexes' sides and across them.
+        let off = |v: f32, every: f32| ((v / every).round() * every - v).abs();
+        let inside = 1.8 - off(x - 31.2, 62.353_83).min(off(y - 40., 162.));
+        let river = (128. + 16. * inside.max(-8.)) as u8;
+        let real = [(128. + 8. * inland) as u8, river, 90, 58];
+        if (nearest(true) - nearest(false)) / 2. > deep {
+            under
+        } else {
+            real
+        }
+    };
+    (size, (0..size[0] * size[1]).flat_map(texel).collect())
+}
+
+fn small_board(gpu: &Gpu, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    gpu.grounds(&mut board);
+    board.update(&gpu.device, land).unwrap();
+    board
+        .update_shores(
+            &gpu.device,
+            &gpu.queue,
+            size,
+            [0, 0, size[0], size[1]],
+            &texels,
+        )
+        .unwrap();
+    gpu.packs(&mut board);
+    board
+}
+
+/// Straight down, normal and lowest, and from behind.
+const VIEWS: [[f32; 5]; 4] = [
+    [380., 240., 1.25, 90., 0.],
+    [380., 240., 1.25, 50., 0.],
+    [380., 240., 2.4, 20., 30.],
+    [380., 240., 1.25, 35., 200.],
+];
+
+fn see(gpu: &Gpu, board: &mut Board, [x, y, zoom, lean, turn]: [f32; 5]) -> image::RgbaImage {
+    board
+        .set_view([x, y], zoom, lean, turn, [720., 450.])
+        .unwrap();
+    gpu.picture(board, [1440, 900])
+}
+
+#[test]
+fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let (packet, known) = land(|_| true);
+    board.update(&gpu.device, &packet).unwrap();
+    assert!(board.packs_ahead().is_empty());
+    let spots: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .filter(|&t| known[t as usize])
+        .collect();
+    // A Medieval town of the second size, and an Ancient hamlet.
+    let cities = serde_json::json!([
+        0,
+        [
+            [spots[0], 1, 1, 3, "Rome", 0, 0],
+            [spots[5], 2, 0, 1, null, 0, 0],
+        ]
+    ]);
+    board.update_cities(&cities.to_string()).unwrap();
+    let sites = serde_json::json!([0, [[spots[9], "MaribDam", 2], [spots[12], "Fab18"]]]);
+    board.update_landmarks(&sites.to_string()).unwrap();
+    assert_eq!(
+        board.packs_ahead(),
+        [
+            "landmark-maribdam",
+            "town-ancient-town",
+            "town-medieval-metropolis",
+            "town-renaissance-town",
+        ]
+    );
+}
+
+/// When another player takes the board, no frame shows the last one's ground: each is what a board that never knew the
+/// last player draws.
+#[test]
+fn another_player_never_sees_the_ground_of_the_last() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (d, q) = (&gpu.device, &gpu.queue);
+    let (first, known) = land(|i| i % 3 != 0);
+    // The other knows other hexes, and other land on them.
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| (i * 5 % 7 > 2).then(|| (TERRAINS[(i * 2 % 9) as usize], i % 4 != 0, 0)))
+        .collect();
+    let theirs: Vec<bool> = tiles.iter().map(Option::is_some).collect();
+    let next = serde_json::json!({"format": FORMAT, "seat": 1, "size": SIZE, "tiles": tiles, "wonders": []});
+    let (size, texels) = shores(&theirs, 4., [128, 0, 0, 0]);
+    let own = shores(&known, 4., [128, 0, 0, 0]);
+    let mut asks = Board::new(d, TextureFormat::Rgba8Unorm);
+    asks.update(d, &first).unwrap();
+    let packs = asks.packs_wanted();
+    for view in VIEWS {
+        let mut taken = small_board(&gpu, &first, own.clone());
+        let last = see(&gpu, &mut taken, view);
+        let mut fresh = Board::new(d, TextureFormat::Rgba8Unorm);
+        gpu.grounds(&mut fresh);
+        gpu.install(&mut fresh, &packs);
+        let [x, y, zoom, lean, turn] = view;
+        fresh
+            .set_view([x, y], zoom, lean, turn, [720., 450.])
+            .unwrap();
+        for step in ["land", "shores", "next"] {
+            for board in [&mut taken, &mut fresh] {
+                match step {
+                    "land" => board.update(d, &next.to_string()).unwrap(),
+                    "shores" => board
+                        .update_shores(d, q, size, [0, 0, size[0], size[1]], &texels)
+                        .unwrap(),
+                    _ => (),
+                }
+            }
+            let [a, b] = [&mut taken, &mut fresh].map(|b| gpu.frame(b, [1440, 900]));
+            let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
+                let far = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+                    (0..3).any(|k| a[k].abs_diff(b[k]) > 1)
+                };
+                a.pixels().zip(b.pixels()).filter(far).count()
+            };
+            assert_eq!(apart(&a, &b), 0, "{view:?}, first frame after the {step}");
+            assert!(
+                apart(&a, &last) > 100_000,
+                "{view:?}: the players see the same"
+            );
+        }
+    }
+}
+
+/// The natural wonders with ground of their own.
+const WONDERS: [&str; 8] = [
+    "Uluru",
+    "GrandCanyon",
+    "VictoriaFalls",
+    "MountFuji",
+    "GiantsCauseway",
+    "IguazuFalls",
+    "HaLongBay",
+    "GreatBarrierReef",
+];
+
+/// Those an empire built, and those it is building: 1 to 3 for how far they are.
+const BUILT: [(&str, u8); 16] = [
+    ("MaribDam", 0),
+    ("GreatLibrary", 0),
+    ("GrandCanal", 0),
+    ("VenetianArsenal", 0),
+    ("BletchleyPark", 0),
+    ("Fab18", 0),
+    ("SuezCanal", 0),
+    ("HighlandParkFordPlant", 0),
+    ("KennedySpaceCenter", 0),
+    ("YamRelayStation", 0),
+    ("MaribDam", 1),
+    ("GreatLibrary", 2),
+    ("YamRelayStation", 3),
+    ("Fab18", 1),
+    ("BletchleyPark", 2),
+    ("KennedySpaceCenter", 3),
+];
+
+/// A wonder the seat only remembers is as pale as any other land it has out of sight, its ground and what stands on it.
+#[test]
+fn a_remembered_wonder_looks_remembered() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    if no_packs() {
+        return;
+    }
+    // All on one board, natural ones and built ones, each with a hex or more between it and the next.
+    let spots = (0..24).map(|k| (1 + 2 * (k / 6)) * SIZE[0] + 1 + 2 * (k % 6));
+    let kinds = WONDERS.map(|name| (name, 0)).into_iter().chain(BUILT);
+    let all: Vec<_> = spots.zip(kinds).map(|(t, (n, k))| (t, n, k)).collect();
+    assert_eq!(all.len(), WONDERS.len() + BUILT.len());
+    let (natural, built) = all.split_at(WONDERS.len());
+    let reef = natural
+        .iter()
+        .find(|w| w.1 == "GreatBarrierReef")
+        .unwrap()
+        .0;
+    let (size, mut texels) = shores(&land(|_| true).1, 4., [0; 4]);
+    for (k, texel) in texels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (k as u32 % size[0], k as u32 / size[0]);
+        let [a, b] = middle(reef);
+        let from = (x as f32 * 2. - 30.2 - a).hypot(y as f32 * 2. - 35. - b);
+        *texel = [if from < 30. { 0 } else { 255 }, 0, 0, 0];
+    }
+    let mut boards = [true, false].map(|live| {
+        let ground = |i| if i == reef { "Coast" } else { "Grassland" };
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|i| (ground(i), live, 0))
+            .collect();
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": natural.iter().map(|w| (w.0, w.1)).collect::<Vec<_>>()});
+        let mut board = small_board(&gpu, &packet.to_string(), (size, texels.clone()));
+        board
+            .update_landmarks(&serde_json::json!([0, built]).to_string())
+            .unwrap();
+        gpu.packs(&mut board);
+        assert_eq!(board.landmarks().len(), built.len());
+        board
+    });
+    let [seen, remembered] = boards
+        .each_mut()
+        .map(|b| see(&gpu, b, [375., 190., 0.95, 60., 0.]));
+    // One pixel in nine is plenty, and finding its hex takes the longest.
+    let mut pixels: BTreeMap<u32, Vec<[[f32; 3]; 2]>> = BTreeMap::new();
+    for (x, y) in (0..450)
+        .step_by(3)
+        .flat_map(|y| (0..720).step_by(3).map(move |x| (x, y)))
+    {
+        if let Some((_, tile)) = boards[0].pick([x as f32, y as f32]) {
+            let color = |p: &image::RgbaImage| {
+                let p = p.get_pixel(2 * x, 2 * y);
+                [0, 1, 2].map(|k| f32::from(p[k]) / 255.)
+            };
+            let both = [&seen, &remembered].map(color);
+            pixels.entry(tile).or_default().push(both);
+        }
+    }
+    for (tile, name, stage) in all {
+        let own = &pixels[&(tile as u32)];
+        assert!(own.len() > 150, "{name} {stage}: {} pixels", own.len());
+        // About as `washed` in light.wgsl pales a colour, before any light falls on it.
+        let washed = |c: [f32; 3]| {
+            let grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+            [(0, 0.8), (1, 0.77), (2, 0.69)]
+                .map(|(k, to)| (0.45 * c[k] + 0.55 * grey) * 0.62 + 0.38 * to)
+        };
+        let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>();
+        let share = |of: &dyn Fn([f32; 3], [f32; 3]) -> bool| {
+            own.iter().filter(|[s, r]| of(*s, *r)).count() as f32 / own.len() as f32
+        };
+        let paler = share(&|s, r| far(washed(s), r) < far(s, r));
+        let same = share(&|s, r| far(s, r) < 0.01);
+        println!(
+            "{name} {stage}: {} pixels, {paler:.3} paler, {same:.4} the same",
+            own.len()
+        );
+        assert!(
+            paler > 0.5 && same < 0.005,
+            "{name} {stage}: {paler}, {same}"
+        );
+    }
+}
+
+/// What the page marks on a hex shows all over it, also where a wood stands, and on no other hex.
+#[test]
+fn a_wood_shows_the_marks_on_its_ground() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    if no_packs() {
+        return;
+    }
+    let tiles = vec![("Forest", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let known: Vec<bool> = (0..tiles.len()).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let mut board = small_board(&gpu, &packet.to_string(), (size, inland));
+    // Red as far south as the middle of the picture.
+    let page = image::RgbaImage::from_fn(1024, 1024, |_, y| {
+        image::Rgba(if y < 512 { [255, 0, 0, 255] } else { [0; 4] })
+    });
+    let (corner, whole) = ([380. - 512., 240. - 512.], [1024., 1024.]);
+    let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+    board
+        .install_page(&gpu.device, &gpu.queue, [1024; 2], corner, whole, send)
+        .unwrap();
+    let picture = see(&gpu, &mut board, [380., 240., 2.4, 50., 0.]);
+    // Only a few blades of grass and the shade between the crowns are left of the wood.
+    let marked = |rows: std::ops::Range<u32>| {
+        let at = rows.flat_map(|y| (0..1440).map(move |x| (x, y)));
+        at.filter(|&(x, y)| matches!(picture.get_pixel(x, y).0, [30..=255, 0..8, 0..8, _]))
+            .count()
+    };
+    let shown = marked(0..425) as f32 / (425. * 1440.);
+    assert!(shown > 0.98, "the wood hides its marks: {shown}");
+    assert_eq!(marked(460..900), 0, "marks on another's ground");
+}
+
+/// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
+#[test]
+fn unseen_land_changes_no_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    if no_packs() {
+        return;
+    }
+    let (packet, known) = land(|i| i % 3 != 0);
+    let mut packet: serde_json::Value = serde_json::from_str(&packet).unwrap();
+    // The natural wonders, in the middle of the picture and each beside a hex the seat has not explored.
+    let away = |t: i32, to: [f32; 2]| (middle(t)[0] - to[0]).hypot(middle(t)[1] - to[1]);
+    let mut edges: Vec<i32> = (0..SIZE[0] * SIZE[1])
+        .filter(|&t| known[t as usize] && t % 9 != 4)
+        .filter(|&t| (0..SIZE[0] * SIZE[1]).any(|o| !known[o as usize] && away(o, middle(t)) < 63.))
+        .collect();
+    edges.sort_by(|a, b| away(*a, [380., 240.]).total_cmp(&away(*b, [380., 240.])));
+    let mut wonders: Vec<_> = edges.into_iter().zip(WONDERS).collect();
+    assert_eq!(wonders.len(), WONDERS.len());
+    wonders.sort();
+    packet["wonders"] = serde_json::json!(wonders);
+    let packet = packet.to_string();
+    // A texel reaches as far as its neighbour, and the ground looks a unit or two about itself.
+    let mut boards = [[0, 0, 0, 0], [255, 255, 255, 255], [128, 200, 30, 90]]
+        .map(|under| small_board(&gpu, &packet, shores(&known, 4., under)));
+    // Roads that lead off into the unknown, over rivers and out of walled towns.
+    let roads: Vec<u8> = (0..known.len())
+        .map(|i| if known[i] { (i * 13 % 64) as u8 } else { 0 })
+        .collect();
+    let towns: Vec<_> = (0..known.len())
+        .filter(|&i| known[i] && i % 9 == 4)
+        .map(|i| (i, i, 1, 5, "Sparta", 1, 20 * (i % 2)))
+        .collect();
+    // Everyone is told of a built wonder, also on land he has not explored. Some stand there, each beside known land.
+    let mut dark: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .filter(|&t| !known[t as usize])
+        .collect();
+    dark.sort_by(|a, b| away(*a, [380., 240.]).total_cmp(&away(*b, [380., 240.])));
+    let free = |t: &i32| known[*t as usize] && t % 9 != 4 && !wonders.iter().any(|w| w.0 == *t);
+    let open = (0..SIZE[0] * SIZE[1]).find(free).unwrap();
+    let mut built = vec![
+        (dark[0], "MaribDam", 0),
+        (dark[1], "GrandCanal", 2),
+        (dark[2], "YamRelayStation", 0),
+        (open, "GreatLibrary", 0),
+    ];
+    built.sort();
+    for board in &mut boards {
+        board.update_roads(&roads).unwrap();
+        board
+            .update_cities(&serde_json::json!([0, towns]).to_string())
+            .unwrap();
+        board
+            .update_landmarks(&serde_json::json!([0, built]).to_string())
+            .unwrap();
+        gpu.packs(board);
+        assert_eq!(board.landmarks().len(), built.len());
+        // The road of a hex the seat has not explored never gets this far.
+        let mut told = roads.clone();
+        told[known.iter().position(|k| !k).unwrap()] = 1;
+        assert!(board.update_roads(&told).is_err());
+        // Nor does a border there.
+        assert!(board.update_borders(&told).is_err());
+        // Nor does a wonder nobody has shown him.
+        let mut told: serde_json::Value = serde_json::from_str(&packet).unwrap();
+        let hidden = known.iter().position(|k| !k).unwrap();
+        told["wonders"] = serde_json::json!([[hidden, "Uluru"]]);
+        assert!(board.update(&gpu.device, &told.to_string()).is_err());
+        assert!(board.packs_wanted().is_empty(), "a pack is missing");
+    }
+    for view in VIEWS {
+        let [first, rest @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        let bare = first.pixels().filter(|p| p[0] < 70 && p[2] < 40).count();
+        assert!(
+            bare > 20_000,
+            "{view:?} hardly shows the table, {bare} pixels"
+        );
+        for (k, other) in rest.iter().enumerate() {
+            let differ: Vec<_> = (first.enumerate_pixels().zip(other.pixels()))
+                .filter(|((_, _, a), b)| a != b)
+                .map(|((x, y, a), b)| (boards[0].pick([x as f32 / 2., y as f32 / 2.]), a.0, b.0))
+                .collect();
+            let some = &differ[..differ.len().min(4)];
+            assert!(
+                differ.is_empty(),
+                "{view:?} shows what lies under unknown land ({k}): {} pixels, {some:?}",
+                differ.len()
+            );
+        }
+    }
+    let heights = |b: &Board| {
+        (0..300)
+            .map(|k| b.ground(k as f32 * 2.7, k as f32 * 1.6))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(heights(&boards[0]), heights(&boards[1]));
+    for tile in (0..known.len()).filter(|&t| !known[t]) {
+        let [x, y] = middle(tile as i32);
+        assert_eq!(
+            boards[1].ground(x, y),
+            0.,
+            "unknown hex {tile} has a height"
+        );
+    }
+}
+
+/// A game that has come in turn by turn looks the same as the whole of it at once: nothing is left where it stood, no
+/// ground is left as it was, and nothing is planted twice or not at all.
+#[test]
+fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (d, q) = (&gpu.device, &gpu.queue);
+    const STEPS: i32 = 11;
+    let count = SIZE[0] * SIZE[1];
+    // A number of a hex's own, below 140. Each step changes one thing on the hexes whose number comes up.
+    let own = |i: i32, salt: u32| {
+        ((i as u32 * 7919 + salt * 104_729).wrapping_mul(2_654_435_761) >> 12) as i32 % 140
+    };
+    let turns = |step: i32, kind: i32| (step + 4 - kind) / 5;
+    let tiles = |step: i32| {
+        let tile = |i| {
+            let known = own(i, 1) < 80 + 2 * turns(step, 0);
+            known.then(|| {
+                (
+                    TERRAINS[(i * 5 % 9) as usize],
+                    (own(i, 2) + step) % 3 > 0,
+                    0,
+                )
+            })
+        };
+        (0..count).map(tile).collect::<Vec<_>>()
+    };
+    let shore = |step| {
+        let known: Vec<bool> = tiles(step).iter().map(Option::is_some).collect();
+        let (size, mut texels) = shores(&known, 4., [128, 0, 0, 0]);
+        // A bay here and there.
+        for i in (0..count).filter(|i| own(*i, 3) < 2 * turns(step, 4)) {
+            let [x, y] = middle(i);
+            let [x, y] = [(x + 30.2) / 2., (y + 35.) / 2.].map(|v| v as i32);
+            for (k, texel) in texels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let [dx, dy] = [k as i32 % size[0] as i32 - x, k as i32 / size[0] as i32 - y];
+                if dx.abs().max(dy.abs()) < 9 {
+                    texel[0] = 100;
+                }
+            }
+        }
+        (size, texels)
+    };
+    let send = |board: &mut Board, step: i32, whole: bool| {
+        let tiles = tiles(step);
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        board.update(d, &packet.to_string()).unwrap();
+        let (size, texels) = shore(step);
+        // The host sends only the rows between the first and the last that changed.
+        let row = size[0] as usize * 4;
+        let old = if whole { vec![] } else { shore(step - 1).1 };
+        let mut rows = (0..size[1] as usize)
+            .filter(|r| whole || texels[r * row..][..row] != old[r * row..][..row]);
+        if let Some(first) = rows.next() {
+            let last = rows.next_back().unwrap_or(first) + 1;
+            let place = [0, first as u32, size[0], (last - first) as u32];
+            board
+                .update_shores(d, q, size, place, &texels[first * row..last * row])
+                .unwrap();
+        }
+        let dry =
+            |i: &i32| tiles[*i as usize].is_some_and(|t| !["Coast", "Mountains"].contains(&t.0));
+        let cities: Vec<_> = (0..count)
+            .filter(|i| dry(i) && own(*i, 4) < 5 + 2 * turns(step, 2))
+            .map(|i| (i, i, 1, 1, "Sparta", 0, 0))
+            .collect();
+        board
+            .update_cities(&serde_json::json!([0, cities]).to_string())
+            .unwrap();
+        // Some works go up and others go.
+        let up = 2 * turns(step, 3);
+        let works: Vec<_> = (0..count)
+            .filter(|i| dry(i) && (up..40 + up).contains(&own(*i, 5)))
+            .map(|i| {
+                let kind = ["Farm", "Mine", "Pasture", "LumberMill"][own(i, 6) as usize % 4];
+                serde_json::json!({"tile": i, "kind": kind, "upgraded": false, "pillaged": own(i, 9) < 40 + 2 * up})
+            })
+            .collect();
+        board
+            .update_improvements(&serde_json::json!([0, works]).to_string())
+            .unwrap();
+        let roads: Vec<u8> = (0..count)
+            .map(|i| match tiles[i as usize].is_some() {
+                true if own(i, 7) < 15 + 2 * turns(step, 1) => own(i, 8) as u8 % 64,
+                _ => 0,
+            })
+            .collect();
+        board.update_roads(&roads).unwrap();
+    };
+    let mut names = std::collections::BTreeSet::new();
+    let mut any = Board::new(d, TextureFormat::Rgba8Unorm);
+    for step in 0..STEPS {
+        send(&mut any, step, true);
+        names.extend(any.packs_wanted());
+    }
+    // Where two models meet at one depth the first drawn shows, so every board has the packs in the same order.
+    let names: Vec<_> = names.into_iter().collect();
+    let fresh = |step| {
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        gpu.grounds(&mut board);
+        send(&mut board, step, true);
+        gpu.install(&mut board, &names);
+        board
+    };
+    let mut grown = fresh(0);
+    see(&gpu, &mut grown, VIEWS[1]);
+    for step in 1..STEPS {
+        send(&mut grown, step, false);
+        let mut fresh = fresh(step);
+        // Paint left from another view may be a little finer than this view asks for, so both boards see them all first.
+        for board in [&mut grown, &mut fresh] {
+            for view in VIEWS {
+                see(&gpu, board, view);
+            }
+        }
+        for view in &VIEWS[..2] {
+            let [a, b] = [&mut grown, &mut fresh].map(|b| see(&gpu, b, *view));
+            // The two boards keep their paint in different places, so its colours may round to the next level.
+            let near = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
+                a.0.iter().zip(b.0).all(|(a, b)| a.abs_diff(b) < 2)
+            };
+            let pixels = a.enumerate_pixels().zip(b.pixels());
+            let round = pixels.clone().filter(|((_, _, a), b)| a != b).count();
+            let differ: Vec<_> = pixels
+                .filter(|((_, _, a), b)| !near(a, b))
+                .map(|((x, y, a), b)| (fresh.pick([x as f32 / 2., y as f32 / 2.]), a.0, b.0))
+                .collect();
+            let some = &differ[..differ.len().min(4)];
+            assert!(
+                differ.is_empty() && round < 5000,
+                "step {step}, {view:?}: {} of {round} pixels, {some:?}",
+                differ.len()
+            );
+        }
+        for k in 0..400 {
+            let [x, y] = [k as f32 * 2.1, (k * 37 % 500) as f32];
+            assert_eq!(
+                grown.ground(x, y),
+                fresh.ground(x, y),
+                "step {step}, {x} {y}"
+            );
+        }
+    }
+}
+
+/// Its shore can bring a little land into a sea hex while the hex it belongs to is still unexplored.
+#[test]
+fn land_with_no_known_land_beside_it_is_not_black() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let sea = 5 * SIZE[0] + 6;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| (i == sea).then_some(("Coast", true, 0)))
+        .collect();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let (size, texels) = shores(&land(|_| true).1, 0., [0; 4]);
+    let dry = [248, 0, 90, 0].repeat(texels.len() / 4);
+    let mut board = small_board(&gpu, &packet.to_string(), (size, dry));
+    let [x, y] = middle(sea);
+    let picture = see(&gpu, &mut board, [x, y, 1.25, 90., 0.]);
+    // The middle of the picture, well inside the hex.
+    let mut middle = (690..750).flat_map(|x| (420..480).map(move |y| (x, y)));
+    let dark = middle.find(|&(x, y)| picture.get_pixel(x, y)[0] < 90);
+    assert_eq!(dark, None);
+}
+
+/// Remembered land looks plainly different from the same land in sight.
+#[test]
+fn remembered_land_is_not_mistaken_for_land_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut boards = [true, false].map(|live| {
+        let (packet, known) = land(|_| live);
+        small_board(&gpu, &packet, shores(&known, 1e9, [0; 4]))
+    });
+    let [live, old] = boards.each_mut().map(|b| see(&gpu, b, VIEWS[0]));
+    let color = |p: &image::Rgba<u8>| {
+        i32::from(*p.0[..3].iter().max().unwrap()) - i32::from(*p.0[..3].iter().min().unwrap())
+    };
+    let (mut vivid, mut faded, mut n) = (0, 0, 0);
+    for (a, b) in live.pixels().zip(old.pixels()).filter(|(a, b)| a != b) {
+        (vivid, faded, n) = (vivid + color(a), faded + color(b), n + 1);
+    }
+    assert!(n > 400_000, "only {n} pixels differ");
+    assert!(
+        faded * 2 < vivid,
+        "color {} in sight, {} remembered",
+        vivid / n,
+        faded / n
+    );
+}
+
+/// A square pole on a hex's middle, as a town's pack. Returns its files.
+fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
+    let (mut corners, mut order) = (Vec::new(), Vec::new());
+    for [x, y] in [[1., 0.], [0., 1.], [-1., 0.], [0f32, -1.]] {
+        let first = corners.len() as u16 / 24;
+        for (side, z) in [(-1., 0.), (1., 0.), (1., high), (-1., high)] {
+            let r = 0.5 * wide;
+            let at = [r * (x - side * y), r * (y + side * x), z];
+            corners.extend(at.iter().flat_map(|v| v.to_le_bytes()));
+            corners.extend([x, y, 0., 1.].map(|v| (v * 127.) as i8 as u8));
+            corners.extend([0; 8]);
+        }
+        order.extend(
+            [0, 1, 2, 0, 2, 3]
+                .iter()
+                .flat_map(|i| (first + i).to_le_bytes()),
+        );
+    }
+    let level = serde_json::json!({"corners": [0, 16], "indices": [0, 24]});
+    let model = serde_json::json!({"radius": wide, "high": high, "levels": [level]});
+    let list =
+        serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"town": model}});
+    BTreeMap::from([
+        ("mesh.v".into(), corners),
+        ("mesh.i".into(), order),
+        ("manifest.json".into(), list.to_string().into_bytes()),
+    ])
+}
+
+/// A wonder's pack that doesn't say where the wonder stands is refused whole, so the board goes on asking for it.
+#[test]
+fn a_wonder_pack_without_its_place_stays_wanted() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let (packet, known) = land(|_| true);
+    board.update(&gpu.device, &packet).unwrap();
+    let tile = known.iter().position(|&k| k).unwrap();
+    let sites = serde_json::json!([0, [[tile, "Fab18", 0]]]);
+    board.update_landmarks(&sites.to_string()).unwrap();
+    let name = "landmark-fab18";
+    let wanted = |board: &Board| board.packs_wanted().iter().any(|n| n == name);
+    assert!(wanted(&board));
+    let files = pole(10., 20.);
+    let put = board.install_pack(&gpu.device, &gpu.queue, name, &files, &|_, _, _| Ok(()));
+    assert!(put.is_err());
+    assert!(wanted(&board));
+}
+
+/// The shadow of something as thin as a spear fades along its length but never breaks up.
+#[test]
+fn a_thin_shadow_is_one_unbroken_line() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|_| ("Grassland", true, 0))
+        .collect();
+    let packet =
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
+    let foot = 4 * SIZE[0] + 5;
+    let [x, y] = middle(foot);
+    const HIGH: f32 = 30.;
+    let grey = |_: &str, [w, h]: [u32; 2], to: TexelCopyTextureInfo| {
+        gpu.send(
+            to,
+            &image::RgbaImage::from_pixel(w, h, image::Rgba([90, 90, 90, 255])),
+        );
+        Ok(())
+    };
+    for (lean, zoom, most) in [
+        (90., 1.25, 0.11),
+        (50., 1.25, 0.15),
+        (25., 1.25, 0.24),
+        (50., 5., 0.1),
+    ] {
+        let [(bare, ..), (with, board, across)] = [0.01, 0.6].map(|wide| {
+            let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+            gpu.grounds(&mut board);
+            board.update(&gpu.device, &packet).unwrap();
+            let far = [255, 0, 90, 0].repeat(450 * 280);
+            board
+                .update_shores(&gpu.device, &gpu.queue, [450, 280], [0, 0, 450, 280], &far)
+                .unwrap();
+            board
+                .update_cities(&format!("[0,[[{foot},0,0,1,\"Switzerland\",0,0]]]"))
+                .unwrap();
+            for name in board
+                .packs_wanted()
+                .iter()
+                .filter(|n| n.starts_with("town-"))
+            {
+                board
+                    .install_pack(&gpu.device, &gpu.queue, name, &pole(wide, HIGH), &grey)
+                    .unwrap();
+            }
+            let across = board
+                .set_view([x + 20., y - 10.], zoom, lean, 0., [720., 450.])
+                .unwrap();
+            (gpu.picture(&mut board, [1440, 900]), board, across)
+        });
+        // How much darker the ground is, along the line from the foot to the tip and to either side of it.
+        let dark = |k: i32, m: i32| {
+            let (far, off) = (5. + 0.4 * k as f32, 0.2 * m as f32);
+            let [x, y] = [x + 0.882 * far + 0.471 * off, y - 0.471 * far + 0.882 * off];
+            let p = across.project_point3(glam::vec3(x, y, board.ground(x, y)));
+            let [u, v] = [
+                (0.5 + 0.5 * p.x) * 1440. - 0.5,
+                (0.5 - 0.5 * p.y) * 900. - 0.5,
+            ];
+            let light = |i: &image::RgbaImage| {
+                let [r, g, b, _] = image::imageops::interpolate_bilinear(i, u, v).unwrap().0;
+                f32::from(r) + f32::from(g) + f32::from(b)
+            };
+            light(&bare) - light(&with)
+        };
+        let (mut whole, mut jumps) = (0., 0.);
+        for (k, m) in (0..75).flat_map(|k| (-20..=20).map(move |m| (k, m))) {
+            whole += dark(k, m);
+            jumps += (dark(k + 1, m) - dark(k, m)).abs();
+        }
+        assert!(whole > 30_000., "{lean} {zoom}: hardly a shadow, {whole}");
+        assert!(
+            jumps < most * whole,
+            "{lean} {zoom}: broken up, {}",
+            jumps / whole
+        );
+    }
+}
