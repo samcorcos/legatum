@@ -1360,22 +1360,23 @@ impl Planner<'_> {
                 .orders
                 .iter()
                 .any(|o| matches!(o, Order::FoundCity { unit } if *unit == s.id));
-            let destination = self.orders.iter().find_map(|o| match o {
-                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                    if *unit == s.id =>
-                {
-                    Some(*to)
+            let planned_move = self.orders.iter().find_map(|o| match o {
+                Order::MoveUnit { unit, to } if *unit == s.id => Some((*to, None)),
+                Order::MoveUnitPath { unit, to, path, .. } if *unit == s.id => {
+                    Some((*to, Some(path.clone())))
                 }
                 _ => None,
             });
-            if !found && destination.is_none() {
+            if !found && planned_move.is_none() {
                 self.campaigns.settler_escorts.remove(&s.id);
                 continue;
             }
-            let fog = self.snipe_fog_risk(s.pos, destination.unwrap_or(s.pos));
-            let near_rival_city =
-                self.settler_route_near_rival_city(s.pos, destination.unwrap_or(s.pos));
-            let threatened = self.settler_trip_risk(s.pos, destination.unwrap_or(s.pos))
+            let destination = planned_move.as_ref().map(|(to, _)| *to);
+            let planned_path = planned_move.as_ref().and_then(|(_, path)| path.as_deref());
+            let dest = destination.unwrap_or(s.pos);
+            let fog = self.snipe_fog_risk(s.pos, dest);
+            let near_rival_city = self.settler_route_near_rival_city(s.pos, dest);
+            let threatened = self.settler_trip_risk_along_path(s.pos, dest, planned_path)
                 >= self.decisions.settler_risk_escort
                 || near_rival_city
                 || fog >= self.decisions.settler_risk_escort;
