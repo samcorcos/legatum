@@ -314,9 +314,8 @@ impl Planner<'_> {
             .units
             .retain(|u| u.owner != projected.me || ids.contains(&u.id));
         // Walls halve every attack from a unit without Siege: the units that have it fight as if the
-        // city had none (gene `siege_for_walls`).
+        // city had none.
         if self.hard_defense()
-            && self.decisions.siege_for_walls > 0
             && let Some(city) = self
                 .ctx
                 .enemy_cities

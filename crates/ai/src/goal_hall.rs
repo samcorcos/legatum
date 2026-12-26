@@ -264,7 +264,7 @@ impl Planner<'_> {
                 site: Some(site.id),
                 wanted,
                 ready: wanted
-                    && ((self.decisions.hall_decisive > 0 && self.hall_decides_the_game())
+                    && (self.hall_decides_the_game()
                         || (self.hall_garrisoned(site) && !self.hall_outmatched())),
             }
         })
@@ -293,7 +293,7 @@ impl Planner<'_> {
         if turns < 0 || !self.hall_ready() || self.hall_plan().site != Some(c.id) {
             return 0;
         }
-        let per_vp = if self.decisions.hall_decisive > 0 && self.hall_decides_the_game() {
+        let per_vp = if self.hall_decides_the_game() {
             HALL_DECISIVE_VALUE_PER_VP
         } else {
             HALL_VALUE_PER_VP
@@ -306,8 +306,7 @@ impl Planner<'_> {
     /// Station city never became idle and the goal pass never reached it (seed 22229, 2026-10-23: a
     /// 9-VP Mongols built Drones in all 14 cities for 250 turns).
     pub(crate) fn hall_takes_over(&self, city: legatum_core::CityId, item: ProductionItem) -> bool {
-        self.decisions.hall_decisive > 0
-            && Self::is_hall(item)
+        Self::is_hall(item)
             && self.hall_plan().site == Some(city)
             && self.hall_ready()
             && self.hall_decides_the_game()

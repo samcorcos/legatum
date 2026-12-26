@@ -507,7 +507,7 @@ fn goal_actions_inner(
         push(Action::ScorchedEarth);
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).
-    if let Some(action) = crate::goal_tomb::tomb_action(view, open_end, decisions, hard) {
+    if let Some(action) = crate::goal_tomb::tomb_action(view, open_end, hard) {
         push(action);
     }
     out

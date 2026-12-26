@@ -14,7 +14,7 @@
 //!   (`tomb_site_denial`, in `rival_objective_denial`).
 //!
 //! Gene `goal_city_capture` (percent) scales every rival's valuation; 0 turns it off. The
-//! founders' own guard follows genes `rome_colonia` and `egypt_tomb`.
+//! founders guard their own: Rome on Hard, Egypt at every difficulty.
 
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, GoalCityView};
@@ -47,13 +47,13 @@ impl Planner<'_> {
         goals::spec_for(goals::GoalRule::Colonia).vp as i32
     }
 
-    /// We hold `c` and it carries a Colonia or a tomb: our own (gene `egypt_tomb`),
+    /// We hold `c` and it carries a Colonia or a tomb: our own,
     /// or one we captured (gene `goal_city_capture`).
     pub(crate) fn holds_goal_city(&self, c: &CityView) -> bool {
         self.goal_city_at(c).is_some_and(|g| {
             g.holder == self.ctx.me
                 && if g.of == self.ctx.me {
-                    (self.faction == Faction::Egypt && self.decisions.egypt_tomb > 0)
+                    self.faction == Faction::Egypt
                         || (self.faction == Faction::Rome && self.hard_defense())
                 } else {
                     self.decisions.goal_city_capture > 0
@@ -66,7 +66,6 @@ impl Planner<'_> {
     pub(crate) fn goal_city_guard(&self, c: &CityView) -> bool {
         self.holds_goal_city(c)
             || (self.faction == Faction::Egypt
-                && self.decisions.egypt_tomb > 0
                 && crate::goal_tomb::tomb_guard_site(
                     self.view(),
                     self.decisions.goal_open_end > 0,

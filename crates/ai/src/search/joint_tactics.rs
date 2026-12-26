@@ -630,7 +630,6 @@ fn fast_tactical_orders_state(
 struct PreservationWeights {
     own_loss_pct: i64,
     veteran_value_pct: i64,
-    celt_sack_score: bool,
 }
 
 impl PreservationWeights {
@@ -638,7 +637,6 @@ impl PreservationWeights {
         Self {
             own_loss_pct: i64::from(d.unit_preservation.max(100)),
             veteran_value_pct: i64::from(d.veteran_value_percent.max(0)),
-            celt_sack_score: d.celt_sack_score > 0,
         }
     }
 
@@ -690,12 +688,8 @@ fn score_arena(
             if c.original_capital {
                 d_capitals_pts += 250;
             }
-        } else if !was_mine
-            && now_owner.is_none()
-            && preservation.celt_sack_score
-            && my_faction == legatum_core::Faction::Celts
-        {
-            // Celts sack non-capitals on capture (`celt_sack_score > 0`); reward the city kill.
+        } else if !was_mine && now_owner.is_none() && my_faction == legatum_core::Faction::Celts {
+            // Celts sack non-capitals on capture; reward the city kill.
             let base = if is_target { 520 } else { 440 } + 70 * i64::from(c.population);
             total += base + early_turns * 60;
             d_enemy_cities -= 1;
@@ -2317,7 +2311,6 @@ mod tests {
         let sym = PreservationWeights {
             own_loss_pct: 100,
             veteran_value_pct: 0,
-            celt_sack_score: false,
         };
         assert_eq!(sym.effective_cost(100, 2), 100);
     }
@@ -2562,18 +2555,6 @@ mod tests {
             sack_score >= chip_score + 400,
             "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
         );
-        // Disabling `celt_sack_score` restores legacy chip scoring.
-        let off_d = crate::DecisionParams {
-            celt_sack_score: 0,
-            ..Default::default()
-        };
-        let pres_off = PreservationWeights::from_decisions(&off_d);
-        let sack_off = score_arena(&start, &sacked, me, &theater, center, None, None, pres_off);
-        assert!(
-            sack_off <= chip_score + 1,
-            "Disabling celt_sack_score ({sack_off}) with celt_sack_target=1 must restore legacy chip scoring ({chip_score})"
-        );
-
         // Keeping a captured original capital must still score higher than sacking a non-capital.
         let mut cap_start = start.clone();
         cap_start

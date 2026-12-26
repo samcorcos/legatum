@@ -24,7 +24,7 @@ Lessons from the development of a deterministic Rust strategy game, selected fro
 
 - **What stalled.** Era objectives step 1 (2 of 256 games at the 600-turn cap) and the opening-ramp removal (1 of 400 at 1,200).
 - **Who holds the target, and who breaks the hold.** Nobody holds it for hundreds of turns: three or four empires sit at 8 and 9 VP, and when one reaches 10 a rival takes a crown from it within one to four turns (Largest Economy and Strongest Army flip at the margin; 9322, 5201637, 5202437, 5203228, 5200484).
-- **The fix.** Gene `goal_open_end` (default 1): a game with no limit has no last turn; lateness (`is_late`) is still measured against the expected length. Gene `hall_decisive` (default 1): when the Hall's 2 VP take the team to its target the build needs neither a garrison nor a calm border, is worth 4,000 per VP (it was 1,500) and replaces the unit the Hall city repeats.
+- **The fix.** Gene `goal_open_end` (default 1): a game with no limit has no last turn; lateness (`is_late`) is still measured against the expected length. Gene `hall_decisive` (default 1; always on since #3162): when the Hall's 2 VP take the team to its target the build needs neither a garrison nor a calm border, is worth 4,000 per VP (it was 1,500) and replaces the unit the Hall city repeats.
 
 ## 2026-10-23: The Celtic gates are gone and the sack is priced, but the Celts' share did not move
 

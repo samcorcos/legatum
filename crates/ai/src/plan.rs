@@ -115,15 +115,15 @@ mod supply_race_cap_tests {
                 })
                 .unwrap()
         };
-        planner.decisions.supply_race_cap = 0;
-        let old = alesia(&planner);
-        planner.decisions.supply_race_cap = 1;
         let capped = alesia(&planner);
+        // Only Hard caps the supply term.
+        planner.difficulty = AiDifficulty::Normal;
+        let uncapped = alesia(&planner);
         let term =
             |c: &Candidate, name: &str| c.terms.iter().find(|(label, _)| label == name).unwrap().1;
-        let old_supply = term(&old, "supply");
-        let new_supply = term(&capped, "supply");
-        let race = old
+        let uncapped_supply = term(&uncapped, "supply");
+        let capped_supply = term(&capped, "supply");
+        let race = uncapped
             .terms
             .iter()
             .filter(|(name, _)| {
@@ -133,9 +133,12 @@ mod supply_race_cap_tests {
             .map(|(_, value)| *value)
             .max()
             .unwrap();
-        assert!(old_supply > race, "{old:?}");
-        assert_eq!(new_supply, race.max(0), "{capped:?}");
-        assert_eq!(old.value - capped.value, old_supply - new_supply);
+        assert!(uncapped_supply > race, "{uncapped:?}");
+        assert_eq!(capped_supply, race.max(0), "{capped:?}");
+        assert_eq!(
+            uncapped.value - capped.value,
+            uncapped_supply - capped_supply
+        );
     }
 
     #[test]
@@ -147,25 +150,14 @@ mod supply_race_cap_tests {
             "fixtures/athens-germany-8943/T163-p3.memory.json.gz"
         ));
         let seed = Rng::derive(7150772683161427, &[purpose::AI, view.me.0 as u64]).next_u64();
-        let play = |cap| {
-            let mut brain =
-                ScriptedBrain::with_difficulty(Faction::Athens, seed, view.me, AiDifficulty::Hard);
-            brain.restore_opponent_memory(memory.clone());
-            brain.decisions.supply_race_cap = cap;
-            // `reachable_wars` also keeps this campaign off Alesia; off here so the cap is what is tested.
-            brain.decisions.reachable_wars = 0;
-            brain.orders(&view);
-            brain.campaigns.plan.active.unwrap().kind
-        };
-        assert!(matches!(
-            play(0),
-            PlanKind::Campaign {
-                target: CityId(25),
-                ..
-            }
-        ));
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, seed, view.me, AiDifficulty::Hard);
+        brain.restore_opponent_memory(memory);
+        // `reachable_wars` also keeps this campaign off Alesia; off here so it cannot hide a broken supply cap.
+        brain.decisions.reachable_wars = 0;
+        brain.orders(&view);
         assert!(!matches!(
-            play(1),
+            brain.campaigns.plan.active.unwrap().kind,
             PlanKind::Campaign {
                 target: CityId(25),
                 ..
@@ -210,15 +202,12 @@ mod capture_vp_accounting_tests {
             "enemy buildings are private in the actual view"
         );
 
-        let mut p = Planner::new(
+        let p = Planner::new(
             &view,
             Knobs::for_faction(Faction::Germany),
             Faction::Germany,
             1,
         );
-        p.decisions.capture_vp_accounting = 1;
-        assert_eq!(p.factory_goal_capture_delay(city), 0);
-        p.decisions.capture_vp_accounting = 0;
         assert_eq!(p.factory_goal_capture_delay(city), 0);
     }
 }
@@ -1465,10 +1454,7 @@ impl Planner<'_> {
     }
 
     fn factory_goal_capture_delay(&self, city: &CityView) -> i32 {
-        if self.decisions.capture_vp_accounting == 0
-            || self.faction != Faction::Germany
-            || !self.germany_goal_on()
-        {
+        if self.faction != Faction::Germany || !self.germany_goal_on() {
             return 0;
         }
         if city.detail.as_ref().is_some_and(|detail| {
@@ -1765,7 +1751,7 @@ impl Planner<'_> {
                 -self.decisions.campaign_wall_cost,
             ));
         }
-        if self.difficulty == AiDifficulty::Hard && self.decisions.supply_race_cap > 0 {
+        if self.difficulty == AiDifficulty::Hard {
             let race = terms
                 .iter()
                 .filter(|(name, _)| {

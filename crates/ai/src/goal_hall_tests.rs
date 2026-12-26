@@ -697,9 +697,6 @@ fn a_hall_that_wins_the_game_is_not_held_back_by_exposure() {
         8000,
         "worth the game"
     );
-    let mut careful = planner(&v);
-    careful.decisions.hall_decisive = 0;
-    assert!(!careful.hall_ready(), "the gene at 0 keeps the old check");
     // Two VP short of the target after the Station: the check still holds.
     let mut far = v.clone();
     far.standings = standings(5, 10).into();
@@ -724,19 +721,10 @@ fn a_hall_that_wins_the_game_replaces_the_unit_its_city_keeps_building() {
         city: site,
         item: hall_item(&v, site),
     };
-    let orders = |gene: i32| {
-        let mut b = ScriptedBrain::with_difficulty(Faction::Mongols, 7, ME, AiDifficulty::Hard);
-        // Isolate the Station genes: modernization independently reconsiders busy queues.
-        b.decisions.modernization_value = 0;
-        b.decisions.hall_decisive = gene;
-        b.decisions.goal_open_end = gene;
-        b.orders(&v)
-    };
-    assert!(orders(1).contains(&set_hall), "the Station is built");
-    assert!(
-        !orders(0).contains(&set_hall),
-        "the gene at 0 leaves the Drone"
-    );
+    let mut b = ScriptedBrain::with_difficulty(Faction::Mongols, 7, ME, AiDifficulty::Hard);
+    // Isolate the Station: modernization independently reconsiders busy queues.
+    b.decisions.modernization_value = 0;
+    assert!(b.orders(&v).contains(&set_hall), "the Station is built");
     // Two VP short of the target after the Station: busy cities stay busy.
     let mut far = v.clone();
     far.standings = standings(5, 10).into();

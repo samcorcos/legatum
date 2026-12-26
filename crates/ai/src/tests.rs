@@ -1439,21 +1439,8 @@ fn two_units_never_step_into_the_same_tile() {
     let orders = p.orders.clone();
     p.dedupe_first_steps();
     // The resolver gives the gap tile to unit 1 and unit 2 waits a round with its moves, so
-    // neither order is cancelled; with the gene `movement_wait` at 0 unit 2 loses its turn.
+    // neither order is cancelled.
     assert_eq!(p.orders, orders);
-    p.orders = orders;
-    p.decisions.movement_wait = 0;
-    p.dedupe_first_steps();
-    assert_eq!(
-        p.orders,
-        vec![
-            Order::MoveUnit {
-                unit: UnitId(1),
-                to: da
-            },
-            Order::SkipUnit { unit: UnitId(2) },
-        ]
-    );
 }
 
 #[test]
@@ -1484,13 +1471,6 @@ fn two_units_with_different_first_steps_do_not_collide_on_the_second() {
     p.dedupe_first_steps();
     // Unit 1 enters the middle first and unit 2 waits (the resolver's turn-taking).
     assert_eq!(p.orders, orders);
-    p.orders = orders;
-    p.decisions.movement_wait = 0;
-    p.dedupe_first_steps();
-    assert_eq!(
-        order_for(&p.orders, 2),
-        Some(&Order::SkipUnit { unit: UnitId(2) })
-    );
 }
 
 #[test]
@@ -1518,7 +1498,7 @@ fn movement_repaths_when_a_friend_arrives_before_the_next_round() {
 }
 
 #[test]
-fn yielding_rechecks_the_occupancy_of_the_yielding_units_start() {
+fn two_units_swap_through_a_gap_without_cancellation() {
     let gap = off(6, 6);
     let (a, b, exit) = (gap.neighbor(0), gap.neighbor(2), gap.neighbor(4));
     let mut builder = ViewBuilder::new(12, 12).patch(gap, 8, Terrain::Mountains);
@@ -1544,16 +1524,6 @@ fn yielding_rechecks_the_occupancy_of_the_yielding_units_start() {
     p.dedupe_first_steps();
     // Both enter the gap, unit 1 first, and swap places on the next round: no cancellation.
     assert_eq!(p.orders, orders);
-    p.orders = orders;
-    p.decisions.movement_wait = 0;
-    p.dedupe_first_steps();
-    assert_eq!(
-        p.orders,
-        vec![
-            Order::SkipUnit { unit: UnitId(1) },
-            Order::SkipUnit { unit: UnitId(2) },
-        ]
-    );
 }
 
 #[test]
