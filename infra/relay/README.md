@@ -116,8 +116,10 @@ under the Worker's Variables) without a code change; a missing or unusable value
 
 The relay is served at `https://relay.playlegatum.com` (a custom domain, set in `wrangler.jsonc`), so the
 zone's rate-limiting rule stops a flood at Cloudflare's edge before it reaches the Worker or counts toward
-the day's requests. The rule is set once in the dashboard (Security > WAF > Rate limiting rules); the free
-plan allows one rule with a 10-second window, shared with `archive.playlegatum.com` and `games.playlegatum.com`:
+the day's requests. Set this rule once in the Cloudflare dashboard (Security > WAF > Rate limiting rules)
+and update its hostname list whenever a Worker adds a custom domain — before switching uploads to
+`archive.playlegatum.com`, add `archive.playlegatum.com` to the existing zone rate-limiting rule and verify
+that all three hosts are included (the free plan allows one rule with a 10-second window):
 
 - When incoming requests match: hostname is `relay.playlegatum.com`, `archive.playlegatum.com`, or `games.playlegatum.com`
   (expression `http.host in {"relay.playlegatum.com" "archive.playlegatum.com" "games.playlegatum.com"}`).
