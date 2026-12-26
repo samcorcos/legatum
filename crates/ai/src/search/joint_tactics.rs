@@ -251,6 +251,20 @@ fn find_theaters(
 
     // 2. Attack: visible enemy cities (at war, non-barbarian, not making peace this turn) with a
     // real attacking force (>=2 combat units within ENGAGE_DIST, or >=1 if already low-HP).
+    let peace_city_hexes: BTreeSet<Hex> = if peace_teams.is_empty() {
+        BTreeSet::new()
+    } else {
+        view.cities
+            .iter()
+            .filter(|c| {
+                c.visible
+                    && !c.owner.is_barbarian()
+                    && c.owner != me
+                    && peace_teams.contains(&view.team_of(c.owner))
+            })
+            .map(|c| c.pos)
+            .collect()
+    };
     for c in view.cities.iter().filter(|c| {
         c.visible
             && !c.owner.is_barbarian()
@@ -281,7 +295,11 @@ fn find_theaters(
     }
 
     // 3. Field: active multi-unit field clashes (>=2 friendly combat units within ENGAGE_DIST).
+    // Never spawn a Field theater centered on a garrison standing inside a Peace-team city.
     for e in &enemies {
+        if peace_city_hexes.contains(&e.pos) {
+            continue;
+        }
         if raw.iter().any(|(_, t)| t.center.distance(e.pos) <= 4) {
             continue;
         }
@@ -294,7 +312,7 @@ fn find_theaters(
         }
         let near_foes = enemies
             .iter()
-            .filter(|o| o.pos.distance(e.pos) <= 2)
+            .filter(|o| o.pos.distance(e.pos) <= 2 && !peace_city_hexes.contains(&o.pos))
             .count();
         let prio = 1_000 + near_mine as i32 * 60 + near_foes as i32 * 40;
         raw.push((
@@ -1671,6 +1689,7 @@ fn score_arena(
     value_ctx: Option<&super::value_fn::PositionFeatures>,
     preservation: PreservationWeights,
     profile: TacticsProfile,
+    peace_teams: &BTreeSet<legatum_core::TeamId>,
 ) -> i64 {
     let mut total = 0i64;
     let early_turns = i64::from(
@@ -1695,6 +1714,9 @@ fn score_arena(
     let my_faction = start.player(me).faction;
     for c in start.cities.values() {
         let was_mine = c.owner == me;
+        if profile.deep && !was_mine && peace_teams.contains(&start.player(c.owner).team) {
+            continue;
+        }
         let now_city = end.cities.get(&c.id);
         let now_owner = now_city.map(|e| e.owner);
         let now_mine = now_owner == Some(me);
@@ -2196,6 +2218,7 @@ struct Rollouts<'a> {
     value_ctx: Option<&'a super::value_fn::PositionFeatures>,
     preservation: PreservationWeights,
     profile: TacticsProfile,
+    peace_teams: &'a BTreeSet<legatum_core::TeamId>,
     /// Per candidate (`unit_orders`), its scores so far.
     known: Vec<(Vec<Order>, Vec<KnownScore>)>,
 }
@@ -2302,6 +2325,7 @@ impl Rollouts<'_> {
             self.value_ctx,
             self.preservation,
             self.profile,
+            self.peace_teams,
         )
     }
 
@@ -2497,6 +2521,18 @@ fn best_ranged_fire_hex(
         })
 }
 
+fn order_targets_hex(o: &Order, hexes: &BTreeSet<Hex>) -> bool {
+    if hexes.is_empty() {
+        return false;
+    }
+    match o {
+        Order::MoveUnit { to, .. }
+        | Order::MoveUnitPath { to, .. }
+        | Order::RangedAttack { target: to, .. } => hexes.contains(to),
+        _ => false,
+    }
+}
+
 /// Focused legal tactical portfolio for one theater unit (in arena coordinates).
 #[allow(clippy::too_many_arguments)]
 fn unit_portfolio(
@@ -2509,6 +2545,7 @@ fn unit_portfolio(
     pinned: bool,
     preservation: PreservationWeights,
     profile: TacticsProfile,
+    peace_city_hexes: &BTreeSet<Hex>,
 ) -> Vec<Order> {
     let Some(u) = arena_view.units.iter().find(|u| u.id == unit) else {
         return vec![hard_order.clone()];
@@ -2526,12 +2563,16 @@ fn unit_portfolio(
     let foes: Vec<&UnitView> = arena_view
         .units
         .iter()
-        .filter(|e| e.owner != u.owner && arena_view.at_war(u.owner, e.owner))
+        .filter(|e| {
+            e.owner != u.owner
+                && arena_view.at_war(u.owner, e.owner)
+                && !peace_city_hexes.contains(&e.pos)
+        })
         .collect();
     let enemy_city = theater
         .city
         .and_then(|id| arena_view.cities.iter().find(|c| c.id == id))
-        .filter(|c| arena_view.at_war(u.owner, c.owner));
+        .filter(|c| arena_view.at_war(u.owner, c.owner) && !peace_city_hexes.contains(&c.pos));
     let own_city = theater
         .city
         .and_then(|id| arena_view.cities.iter().find(|c| c.id == id))
@@ -2819,6 +2860,11 @@ fn unit_portfolio(
         }
     }
 
+    if !peace_city_hexes.is_empty() {
+        let mut first = true;
+        out.retain(|o| std::mem::take(&mut first) || !order_targets_hex(o, peace_city_hexes));
+    }
+
     out
 }
 
@@ -2834,6 +2880,7 @@ fn squad_restarts(
     pinned_units: &BTreeSet<UnitId>,
     fixed_units: &BTreeSet<UnitId>,
     profile: TacticsProfile,
+    peace_city_hexes: &BTreeSet<Hex>,
 ) -> Vec<(&'static str, Vec<Order>)> {
     let me = arena_view.me;
     let faction = arena.state.player(me).faction;
@@ -2846,12 +2893,14 @@ fn squad_restarts(
     let foes: Vec<&UnitView> = arena_view
         .units
         .iter()
-        .filter(|e| e.owner != me && arena_view.at_war(me, e.owner))
+        .filter(|e| {
+            e.owner != me && arena_view.at_war(me, e.owner) && !peace_city_hexes.contains(&e.pos)
+        })
         .collect();
     let enemy_city = theater
         .city
         .and_then(|id| arena_view.cities.iter().find(|c| c.id == id))
-        .filter(|c| arena_view.at_war(me, c.owner));
+        .filter(|c| arena_view.at_war(me, c.owner) && !peace_city_hexes.contains(&c.pos));
 
     let mut restarts: Vec<(&'static str, Vec<Order>)> = vec![("hard", hard_unit_orders.to_vec())];
 
@@ -2885,7 +2934,14 @@ fn squad_restarts(
             .then(|| forecast_attack_mode_quiet(arena_view, u.id, pos, AttackMode::Melee))
             .flatten()
     };
-    let mut push_restart = |name, cand: Vec<Order>| {
+    let mut push_restart = |name, mut cand: Vec<Order>| {
+        if !peace_city_hexes.is_empty() {
+            for (o, hard_o) in cand.iter_mut().zip(hard_unit_orders) {
+                if order_targets_hex(o, peace_city_hexes) {
+                    *o = hard_o.clone();
+                }
+            }
+        }
         if !restarts.iter().any(|(_, r)| *r == cand) {
             restarts.push((name, cand));
         }
@@ -3932,6 +3988,19 @@ pub(crate) fn choose(
             })
             .collect();
 
+        let peace_city_hexes_arena: BTreeSet<Hex> = if profile.deep && !peace_teams.is_empty() {
+            arena_view
+                .cities
+                .iter()
+                .filter(|c| {
+                    c.owner != view.me && peace_teams.contains(&arena_view.team_of(c.owner))
+                })
+                .map(|c| c.pos)
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+
         let mut budget = per_theater_budget;
         let mut rollouts = Rollouts {
             arena: &arena.state,
@@ -3946,6 +4015,7 @@ pub(crate) fn choose(
             value_ctx: value_feats.as_ref(),
             preservation,
             profile,
+            peace_teams: &peace_teams,
             known: Vec::new(),
         };
 
@@ -3960,6 +4030,7 @@ pub(crate) fn choose(
             &pinned_units,
             &fixed_units,
             profile,
+            &peace_city_hexes_arena,
         ) {
             // A shot the real game refuses keeps that unit's Hard order instead.
             let cand: Vec<Order> = cand
@@ -4032,6 +4103,7 @@ pub(crate) fn choose(
                     pinned_units.contains(&uid),
                     preservation,
                     profile,
+                    &peace_city_hexes_arena,
                 );
                 // The Hard order stays first; other options must stand in the real game.
                 let mut first = true;
@@ -4895,6 +4967,7 @@ mod tests {
                 false,
                 pres,
                 TacticsProfile::from_depth(0),
+                &BTreeSet::new(),
             )
             .into_iter()
             .map(|o| arena.order_out(&o))
@@ -4993,6 +5066,7 @@ mod tests {
         let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
         let base_profile = TacticsProfile::from_depth(0);
         // Compare with equal timing (decided_turn = None) so the delta comes purely from sack scoring.
+        let no_peace = BTreeSet::new();
         let chip_score = score_arena(
             &start,
             &chipped,
@@ -5003,6 +5077,7 @@ mod tests {
             None,
             pres,
             base_profile,
+            &no_peace,
         );
         let sack_score = score_arena(
             &start,
@@ -5014,6 +5089,7 @@ mod tests {
             None,
             pres,
             base_profile,
+            &no_peace,
         );
         assert!(
             sack_score >= chip_score + 400,
@@ -5038,6 +5114,7 @@ mod tests {
             None,
             pres,
             base_profile,
+            &no_peace,
         );
         assert!(
             cap_score > sack_score,
@@ -5137,6 +5214,7 @@ mod tests {
                 enemy: PlayerId(1),
                 units: Vec::new(),
             };
+            let no_peace = BTreeSet::new();
             let s_one_hp = score_arena(
                 &start,
                 &one_hp_left,
@@ -5147,9 +5225,10 @@ mod tests {
                 None,
                 pres,
                 deep,
+                &no_peace,
             );
             let s_breach = score_arena(
-                &start, &breached, me, &theater, center, None, None, pres, deep,
+                &start, &breached, me, &theater, center, None, None, pres, deep, &no_peace,
             );
             assert!(
                 s_breach > s_one_hp,
@@ -5183,7 +5262,10 @@ mod tests {
             enemy: PlayerId(1),
             units: Vec::new(),
         };
-        let s_unchanged = score_arena(&start, &start, me, &defend, center, None, None, pres, deep);
+        let no_peace = BTreeSet::new();
+        let s_unchanged = score_arena(
+            &start, &start, me, &defend, center, None, None, pres, deep, &no_peace,
+        );
         let s_one_hp = score_arena(
             &start,
             &kept_one_hp,
@@ -5194,6 +5276,7 @@ mod tests {
             None,
             pres,
             deep,
+            &no_peace,
         );
         let s_lost = score_arena(
             &start,
@@ -5205,6 +5288,7 @@ mod tests {
             None,
             pres,
             deep,
+            &no_peace,
         );
         assert!(
             s_lost < s_one_hp && s_one_hp < s_unchanged,
@@ -5343,6 +5427,7 @@ mod tests {
             &BTreeSet::new(),
             &BTreeSet::new(),
             TacticsProfile::from_depth(1),
+            &BTreeSet::new(),
         );
         let (_, all_in) = restarts
             .iter()
@@ -5663,6 +5748,7 @@ mod tests {
                 enemy: PlayerId(1),
                 units: Vec::new(),
             };
+            let no_peace = BTreeSet::new();
             let s_uncap = score_arena(
                 &start,
                 &uncaptured,
@@ -5673,9 +5759,10 @@ mod tests {
                 None,
                 pres,
                 deep,
+                &no_peace,
             );
             let s_cap = score_arena(
-                &start, &captured, me, &theater, center, None, None, pres, deep,
+                &start, &captured, me, &theater, center, None, None, pres, deep, &no_peace,
             );
             assert!(
                 s_cap > s_uncap,
@@ -6140,6 +6227,7 @@ mod tests {
             false,
             pres,
             TacticsProfile::from_depth(2),
+            &BTreeSet::new(),
         );
         assert!(
             !opts_v1.contains(&Order::MoveUnit {
@@ -6159,6 +6247,7 @@ mod tests {
             false,
             pres,
             TacticsProfile::from_depth(3),
+            &BTreeSet::new(),
         );
         assert!(
             opts_v2_pike.contains(&Order::MoveUnit {
@@ -6178,6 +6267,7 @@ mod tests {
             false,
             pres,
             TacticsProfile::from_depth(3),
+            &BTreeSet::new(),
         );
         assert!(
             !opts_v2_arch.contains(&Order::MoveUnit {
@@ -6235,6 +6325,7 @@ mod tests {
             true,
             pres,
             TacticsProfile::from_depth(3),
+            &BTreeSet::new(),
         );
         let art_arena = arena.to_arena(art_pos).unwrap();
         assert!(
@@ -6324,6 +6415,7 @@ mod tests {
             &BTreeSet::new(),
             &BTreeSet::new(),
             TacticsProfile::from_depth(3),
+            &BTreeSet::new(),
         );
         let (_, combined) = restarts
             .iter()
@@ -6755,10 +6847,14 @@ mod tests {
         setup.legacy_all_war = true;
         let mut start = legatum_core::new_game(&setup);
         start.units.clear();
+        assert!(
+            start.at_war(ME, ENEMY),
+            "test setup requires ME and ENEMY to be at war"
+        );
         let cid = start
             .cities
             .values()
-            .find(|c| c.owner == PlayerId(1))
+            .find(|c| c.owner == ENEMY)
             .expect("enemy city")
             .id;
         let cpos = start.cities[&cid].pos;
@@ -6777,6 +6873,9 @@ mod tests {
                     .expect("distance-2 hex")
             })
             .collect();
+        for &h in std::iter::once(&cpos).chain(&adj).chain(&far) {
+            start.map.get_mut(h).unwrap().terrain = Terrain::Plains;
+        }
         {
             let c = start.cities.get_mut(&cid).unwrap();
             c.hp = data::CITY_HP;
@@ -6795,11 +6894,12 @@ mod tests {
             kind: TheaterKind::Attack,
             center: cpos,
             city: Some(cid),
-            enemy: PlayerId(1),
+            enemy: ENEMY,
             units: vec![u1, u2],
         };
         let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
 
+        let no_peace = BTreeSet::new();
         // Undamaged full-HP walled fortress with 0 damage dealt: deep mode awards 0 fake
         // siege_ring / progress points (would be +38 if siege_live were forced true).
         let sc_deep_undamaged = score_arena(
@@ -6812,6 +6912,7 @@ mod tests {
             None,
             pres,
             TacticsProfile::from_depth(2),
+            &no_peace,
         );
         assert_eq!(
             sc_deep_undamaged, 0,
@@ -6833,10 +6934,39 @@ mod tests {
             None,
             pres,
             TacticsProfile::from_depth(2),
+            &no_peace,
         );
         assert!(
             sc_deep_damaged >= 30,
             "pre-damaged walls (walls_damage > 0) must keep siege_live active: got {sc_deep_damaged}"
+        );
+
+        // Also verify `city_assaultable` honors `walls_damage > 0` in both deep continuations:
+        // undamaged fortress holds melee back, while walls_damage > 0 lets melee advance onto ring.
+        let deep_undmg = fast_tactical_orders_state_deep(&start, ME, Some(cid), false);
+        let v2_undmg =
+            fast_tactical_orders_state_v2(&start, ME, Some(cid), ContinuationMode::Standard);
+        assert!(
+            !deep_undmg
+                .iter()
+                .chain(&v2_undmg)
+                .any(|o| matches!(o, Order::MoveUnit { to, .. } if to.distance(cpos) <= 1)),
+            "undamaged walled fortress must not pull melee into city bombardment range"
+        );
+        let deep_dmg = fast_tactical_orders_state_deep(&start_dmg, ME, Some(cid), false);
+        let v2_dmg =
+            fast_tactical_orders_state_v2(&start_dmg, ME, Some(cid), ContinuationMode::Standard);
+        assert!(
+            deep_dmg
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { to, .. } if to.distance(cpos) == 1)),
+            "walls_damage > 0 must mark city_assaultable in deep continuation: {deep_dmg:?}"
+        );
+        assert!(
+            v2_dmg
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { to, .. } if to.distance(cpos) == 1)),
+            "walls_damage > 0 must mark city_assaultable in v2 continuation: {v2_dmg:?}"
         );
 
         // Base jtd=0 stays bit-identical (keeps its original +4/hex progress bonus = +8).
@@ -6850,8 +6980,228 @@ mod tests {
             None,
             pres,
             TacticsProfile::from_depth(0),
+            &no_peace,
         );
         assert_eq!(sc_base, 8, "jtd=0 score_arena must remain bit-identical");
+    }
+
+    #[test]
+    fn peace_guard_skips_garrisoned_peace_city_in_field_loop() {
+        // Garrison standing inside a Peace-team city must NOT spawn a Field theater centered on
+        // that city once the Attack theater is skipped.
+        let city = off(10, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(9, ENEMY, city, 4)
+            .unit(1, ME, UnitKind::Knight, off(9, 8))
+            .unit(2, ME, UnitKind::Knight, off(11, 8))
+            .unit(10, ENEMY, UnitKind::Pikeman, city)
+            .build();
+        v.diplomacy.legacy = true;
+        let peace = BTreeSet::from([v.team_of(ENEMY)]);
+        let p3 = TacticsProfile::from_depth(3);
+
+        // Baseline sanity: unfiltered forms an Attack theater at `city`.
+        let unfiltered = find_theaters(&v, p3, &BTreeSet::new());
+        assert_eq!(unfiltered.len(), 1);
+        assert_eq!(unfiltered[0].center, city);
+
+        // With `peace`: neither Attack nor Field forms at the garrisoned Peace city.
+        let filtered = find_theaters(&v, p3, &peace);
+        assert!(
+            filtered.is_empty(),
+            "garrisoned Peace city must not come back as a Field theater: {filtered:?}"
+        );
+    }
+
+    #[test]
+    fn peace_guard_nearby_field_theater_never_targets_garrisoned_peace_city() {
+        // Field enemy at (12,8) near a garrisoned Peace-team city at (10,8) with a tempting 15-HP
+        // garrison. Both friendly units (Knight + Archer at distance 1 from both) can hit either.
+        let city = off(10, 8);
+        let field_foe = off(12, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(9, ENEMY, city, 4)
+            .unit(1, ME, UnitKind::Knight, off(11, 8))
+            .unit(2, ME, UnitKind::Archer, off(11, 7))
+            .unit(10, ENEMY, UnitKind::Spearman, city) // garrison inside Peace city
+            .unit(11, ENEMY, UnitKind::Spearman, field_foe) // exposed field enemy
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities[0].hp = 0; // capturable & ranged-reachable garrison -> maximally tempting!
+        v.units[2].hp = 15; // low-HP garrison inside Peace city
+        v.units[3].hp = 60; // healthier field foe
+
+        let peace = BTreeSet::from([v.team_of(ENEMY)]);
+        let p3 = TacticsProfile::from_depth(3);
+        let theaters = find_theaters(&v, p3, &peace);
+        assert_eq!(
+            theaters.len(),
+            1,
+            "nearby field foe must still form a Field theater: {theaters:?}"
+        );
+        assert_eq!(theaters[0].kind, TheaterKind::Field);
+        assert_eq!(theaters[0].center, field_foe);
+
+        let theater = &theaters[0];
+        let arena = Arena::from_view(&v, theater, 17, p3.arena_window);
+        let public = legatum_core::tactical_public_view(&arena.state);
+        let av = legatum_core::tactical_view(&arena.state, ME, &public);
+        let city_arena = arena.to_arena(city).expect("peace city inside arena");
+        let peace_hexes = BTreeSet::from([city_arena]);
+        let hard_orders: Vec<Order> = theater
+            .units
+            .iter()
+            .map(|&u| Order::SkipUnit { unit: u })
+            .collect();
+        let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+
+        // Baseline sanity (non-vacuous): without peace_hexes, restarts & portfolios DO target the
+        // low-HP garrison at `city_arena`.
+        let unfiltered_restarts = squad_restarts(
+            &arena,
+            &av,
+            &v,
+            theater,
+            &hard_orders,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            p3,
+            &BTreeSet::new(),
+        );
+        assert!(
+            unfiltered_restarts
+                .iter()
+                .flat_map(|(_, os)| os.iter())
+                .any(|o| order_targets_hex(o, &peace_hexes)),
+            "baseline sanity: unfiltered restarts should target the 15-HP garrison at Peace city"
+        );
+        let unfiltered_opts: Vec<Order> = theater
+            .units
+            .iter()
+            .zip(&hard_orders)
+            .flat_map(|(&u, ho)| {
+                unit_portfolio(
+                    &arena,
+                    &av,
+                    &v,
+                    u,
+                    theater,
+                    ho,
+                    false,
+                    pres,
+                    p3,
+                    &BTreeSet::new(),
+                )
+            })
+            .collect();
+        assert!(
+            unfiltered_opts
+                .iter()
+                .any(|o| order_targets_hex(o, &peace_hexes)),
+            "baseline sanity: unfiltered unit_portfolio should target the 15-HP garrison at Peace city"
+        );
+
+        // Filtered with peace_hexes: NO generated order in restarts or portfolios targets Peace city.
+        let filtered_restarts = squad_restarts(
+            &arena,
+            &av,
+            &v,
+            theater,
+            &hard_orders,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            p3,
+            &peace_hexes,
+        );
+        for (name, os) in &filtered_restarts {
+            assert!(
+                !os.iter().any(|o| order_targets_hex(o, &peace_hexes)),
+                "restart `{name}` must never target Peace city hex {city_arena:?}: {os:?}"
+            );
+        }
+        for (&u, ho) in theater.units.iter().zip(&hard_orders) {
+            let opts = unit_portfolio(
+                &arena,
+                &av,
+                &v,
+                u,
+                theater,
+                ho,
+                false,
+                pres,
+                p3,
+                &peace_hexes,
+            );
+            assert!(
+                !opts.iter().any(|o| order_targets_hex(o, &peace_hexes)),
+                "unit_portfolio for {u:?} must never target Peace city hex {city_arena:?}: {opts:?}"
+            );
+        }
+
+        // Also verify `score_arena` awards 0 city-capture bonus for a Peace-team city.
+        let mut cap_end = arena.state.clone();
+        cap_end.cities.get_mut(&CityId(9)).unwrap().owner = ME;
+        let center_arena = arena.to_arena(theater.center).unwrap();
+        let sc_unfiltered = score_arena(
+            &arena.state,
+            &cap_end,
+            ME,
+            theater,
+            center_arena,
+            None,
+            None,
+            pres,
+            p3,
+            &BTreeSet::new(),
+        );
+        let sc_peace = score_arena(
+            &arena.state,
+            &cap_end,
+            ME,
+            theater,
+            center_arena,
+            None,
+            None,
+            pres,
+            p3,
+            &peace,
+        );
+        assert!(
+            sc_unfiltered - sc_peace >= 520,
+            "score_arena must not pay capture bonus for a Peace-team city: unfiltered={sc_unfiltered}, peace={sc_peace}"
+        );
+
+        // End-to-end `choose()` check for both jtd=2 and jtd=3 when proposing Peace to ENEMY:
+        // no returned order targets the Peace city hex (in world coords).
+        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard);
+        let peace_scripted = vec![
+            Order::ProposeTreaty {
+                to: v.team_of(ENEMY),
+                kind: legatum_core::diplomacy::TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                resources: Vec::new(),
+            },
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+        ];
+        let world_peace_hex = BTreeSet::from([city]);
+        for spec in ["k=0,jt,jtd=2", "k=0,jt,jtd=3"] {
+            let cfg = SearchConfig::parse(spec).unwrap();
+            let (out, _ev) = choose(
+                &brain,
+                &cfg,
+                &v,
+                peace_scripted.clone(),
+                &crate::OperationAllocation::default(),
+            );
+            assert!(
+                !out.iter().any(|o| order_targets_hex(o, &world_peace_hex)),
+                "{spec} end-to-end choose() must never target Peace city hex {city:?}: {out:?}"
+            );
+        }
     }
 
     #[test]
