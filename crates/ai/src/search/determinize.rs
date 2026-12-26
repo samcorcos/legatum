@@ -223,6 +223,22 @@ pub(crate) fn determinize_with(
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
         player.supply = own_supply(view);
+        if view.rule_experiments.industry {
+            let mut steel_idle: Vec<UnitId> = view
+                .units
+                .iter()
+                .filter(|u| u.owner == view.me && u.unsupplied_steel)
+                .map(|u| u.id)
+                .chain(
+                    view.aircraft
+                        .iter()
+                        .filter(|a| a.owner == view.me && a.unsupplied_steel)
+                        .map(|a| a.id),
+                )
+                .collect();
+            steel_idle.sort();
+            player.steel_idle = steel_idle;
+        }
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }

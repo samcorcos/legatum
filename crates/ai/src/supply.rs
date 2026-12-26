@@ -72,7 +72,7 @@ fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {
 /// (of its ranged strength when `shooting`), nothing while it is supplied. The view shows any
 /// visible unit's supply status, so this reads public facts only.
 fn unsupplied_loss(faction: Faction, u: &UnitView, shooting: bool) -> i32 {
-    if u.unsupplied.is_none() {
+    if u.unsupplied.is_none() && !u.unsupplied_steel {
         return 0;
     }
     let stats = data::unit_stats_for(faction, u.kind);
@@ -109,7 +109,7 @@ pub(crate) fn defense_total(
 /// scaled by health: the tactical weight of a visible unit.
 pub(crate) fn power(u: &UnitView) -> i32 {
     let loss = |base: i32| {
-        if u.unsupplied.is_some() {
+        if u.unsupplied.is_some() || u.unsupplied_steel {
             resources::unsupplied_penalty(base)
         } else {
             0

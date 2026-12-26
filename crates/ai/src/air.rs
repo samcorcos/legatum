@@ -870,6 +870,7 @@ fn hold_or_upgrade(
         if !ind.factory_cities.contains(&plane.city)
             || ind.machines_supply < 1
             || plane.unsupplied == Some(legatum_core::resources::Resource::Oil)
+            || plane.unsupplied_steel
         {
             return None;
         }
@@ -1714,6 +1715,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(off(2, 8).distance(off(35, 7)) > 25);

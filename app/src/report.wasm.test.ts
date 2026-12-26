@@ -333,6 +333,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   BarbarianCampCleared: (p) => ({ camp: 1, at: p.tile(), by: p.player(false), unit: p.chance(0.8) ? p.unit() : null, gold: p.of([0, 50]), ...(p.chance(0.2) ? { bombed: true } : {}), ...(p.chance(0.2) ? { food: p.food() } : {}) }),
   ResourcesRevealed: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, sources: 1, supply: 2 }),
   SupplyShortage: (p) => ({ player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle: p.int(4), supplied: p.int(2), used: p.int(3) }),
+  SteelShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   UnitPromoted: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), level: 1 + p.int(3), healed: p.of([0, 20]), at: p.tile() }),
   UnitSpecialized: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), perk: p.of(['Vanguard', 'FieldBattery', 'Raider'] as const), at: p.tile() }),
   UnitNamed: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), name: 'Shield of Bern', deed: 'HeldGround', place: 'Bern', at: p.tile() }),

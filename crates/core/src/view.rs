@@ -660,6 +660,10 @@ pub struct UnitView {
     /// `resources::UNSUPPLIED_STRENGTH_PERCENT` less strength until supply returns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsupplied: Option<crate::resources::Resource>,
+    /// Industry (Beta) (#3333): short of `Steel` (working `Factory` capacity), separate from raw
+    /// `Oil` or `Silicon` supply; fights at −25% strength (`unsupplied_loss`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsupplied_steel: bool,
     /// The strength an unsupplied unit loses in every fight (the forecast's "No Iron supply"
     /// line): show `strength - unsupplied_loss`, "27, was 36: no Iron".
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -731,6 +735,7 @@ impl UnitView {
             upgrade_breakdown: None,
             upgrade_need: self.upgrade_need,
             unsupplied: self.unsupplied,
+            unsupplied_steel: self.unsupplied_steel,
             unsupplied_loss: self.unsupplied_loss,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
@@ -1071,6 +1076,9 @@ pub struct AircraftView {
     /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
     #[serde(default)]
     pub unsupplied: Option<crate::resources::Resource>,
+    /// Industry (Beta) (#3333): short of `Steel` (working `Factory` capacity).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsupplied_steel: bool,
     /// What it regains on a turn it rests in its hangar (no order, no interception).
     #[serde(default)]
     pub resting_heal: Breakdown,
@@ -1143,6 +1151,7 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     .collect(),
 
                 unsupplied: crate::resources::aircraft_unsupplied(state, a),
+                unsupplied_steel: crate::resources::aircraft_unsupplied_steel(state, a),
                 resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
@@ -4281,6 +4290,7 @@ fn unit_view(
         None
     };
     let unsupplied = crate::resources::unit_unsupplied(state, u);
+    let unsupplied_steel = crate::resources::unit_unsupplied_steel(state, u);
     UnitView {
         id: u.id,
         owner: u.owner,
@@ -4376,7 +4386,9 @@ fn unit_view(
             .map(|(to, need, reason)| UpgradeHeldBack { to, need, reason }),
 
         unsupplied,
-        unsupplied_loss: unsupplied.map(|_| crate::resources::unsupplied_penalty(stats.strength)),
+        unsupplied_steel,
+        unsupplied_loss: (unsupplied.is_some() || unsupplied_steel)
+            .then(|| crate::resources::unsupplied_penalty(stats.strength)),
         upgrade_supply_blocker,
         siege: u.siege,
         siege_offer: (own

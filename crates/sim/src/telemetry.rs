@@ -835,7 +835,7 @@ impl Collector {
             let Some(city) = state.cities.get(&aircraft.city) else {
                 continue;
             };
-            if legatum_core::resources::aircraft_unsupplied(state, aircraft).is_some() {
+            if legatum_core::resources::aircraft_is_unsupplied(state, aircraft) {
                 *self
                     .unsupplied_aircraft_turns
                     .entry(city.owner.0)

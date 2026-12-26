@@ -2176,6 +2176,43 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             supplied,
             used,
         } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used),
+        Event::SteelShortage {
+            player,
+            idle,
+            supplied,
+            used,
+        } => {
+            if *idle == 0 && *used == 0 {
+                line(Economy, "No unit uses Steel any more")
+                    .players([*player])
+                    .weight(0)
+                    .tone(Tone::Neutral)
+            } else if *idle == 0 {
+                line(
+                    Economy,
+                    "Steel supply restored: every armoured and air unit works again",
+                )
+                .players([*player])
+                .weight(if mine(*player) { 2 } else { 0 })
+                .tone(ctx.tone_for(*player, true))
+            } else {
+                let unit_word = if *idle == 1 { "unit is" } else { "units are" };
+                let have = match *supplied {
+                    0 => "no working Factories".to_string(),
+                    1 => "1 working Factory".to_string(),
+                    n => format!("{n} working Factories"),
+                };
+                line(
+                    Economy,
+                    format!(
+                        "Short of Steel: {idle} armoured or air {unit_word} idle. You have {have} and need {used}. Build or restore a working Factory for +1 Steel."
+                    ),
+                )
+                .players([*player])
+                .weight(if mine(*player) { 2 } else { 0 })
+                .tone(ctx.tone_for(*player, false))
+            }
+        }
         Event::SiegeBought { unit, owner, gold } => {
             let unit = ctx.unit(*unit, *owner, None);
             let text = if *gold > 0 {

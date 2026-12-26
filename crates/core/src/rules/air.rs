@@ -334,6 +334,7 @@ fn validate_upgrade(
         } else if crate::industry::supply_summary(state, player).machines_supply < 1
             || crate::resources::aircraft_unsupplied(state, aircraft)
                 == Some(crate::resources::Resource::Oil)
+            || crate::resources::aircraft_unsupplied_steel(state, aircraft)
         {
             return Err(
                 crate::industry::machines_shortage::<String>(state, player, None, 0)

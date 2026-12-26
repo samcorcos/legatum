@@ -491,9 +491,9 @@ fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> 
 }
 
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
-/// `gold` the treasury left after earlier upgrades in the list, `taken` strategic supply already
-/// claimed by earlier upgrades in list order, and `upgraded` the resulting unit forms. `declared`
-/// holds the teams this list validly declares War on.
+/// `gold` the treasury left after earlier upgrades in the list, and `projected` the lazy
+/// post-order state reflecting earlier accepted upgrades, Siege purchases, and disbands in list
+/// order (matching `resolve_units`). `declared` holds the teams this list validly declares War on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_unit_order(
     state: &GameState,
@@ -502,8 +502,7 @@ pub(crate) fn validate_unit_order(
     declared: &BTreeSet<TeamId>,
     acted: &mut BTreeSet<UnitId>,
     gold: &mut i32,
-    taken: &mut BTreeMap<crate::resources::Resource, i32>,
-    upgraded: &mut Vec<(UnitId, UnitKind)>,
+    projected: &mut Option<GameState>,
     vision: &mut Option<BitSet>,
     view: &mut Option<PlayerView>,
 ) -> Result<(), String> {
@@ -512,6 +511,8 @@ pub(crate) fn validate_unit_order(
         && let Ok((aircraft, _)) = super::air::own_plane(state, player, id)
     {
         return if acted.insert(id) {
+            let proj = projected.get_or_insert_with(|| state.clone());
+            remove_disbanded(proj, id);
             Ok(())
         } else {
             Err(format!(
@@ -610,35 +611,33 @@ pub(crate) fn validate_unit_order(
         Order::SleepUnit {
             until_healed: true, ..
         } => check_heal(state, u),
+        Order::DisbandUnit { .. } => {
+            let proj = projected.get_or_insert_with(|| state.clone());
+            remove_disbanded(proj, id);
+            Ok(())
+        }
         Order::UpgradeUnit { .. } => {
-            let (to, cost) = check_upgrade_with(state, player, id, *gold, |r| {
-                taken.get(&r).copied().unwrap_or(0)
-            })?;
+            let cur = projected.as_ref().unwrap_or(state);
+            let (to, cost) = check_upgrade(cur, player, id, *gold)?;
             *gold -= cost;
-            let rules = state.setup.rule_experiments;
-            let needs_new_machines = rules.industry
-                && crate::industry::unit_machines_need(to)
-                && !crate::industry::unit_machines_need(u.kind);
-            if needs_new_machines {
-                *taken.entry(crate::resources::Resource::Oil).or_default() += 1;
-                if let Some(need) = crate::resources::unit_upgrade_need_to_in(rules, u, to)
-                    && need != crate::resources::Resource::Oil
-                {
-                    *taken.entry(need).or_default() += 1;
+            let proj = projected.get_or_insert_with(|| state.clone());
+            proj.player_mut(player).gold = *gold;
+            if let Some(u) = proj.units.get_mut(&id) {
+                u.kind = to;
+                if data::built_in_siege(to) {
+                    u.siege = false;
                 }
-            } else if let Some(need) = crate::resources::unit_upgrade_need_to_in(rules, u, to) {
-                *taken.entry(need).or_default() += 1;
             }
-            upgraded.push((id, to));
             Ok(())
         }
         Order::UpgradeSiege { .. } => {
-            let earlier =
-                crate::resources::siege_need().map_or(0, |r| taken.get(&r).copied().unwrap_or(0));
-            let price = super::siege::check(state, player, id, *gold, earlier)?;
+            let cur = projected.as_ref().unwrap_or(state);
+            let price = super::siege::check(cur, player, id, *gold, 0)?;
             *gold -= price.total;
-            if let Some(need) = crate::resources::siege_need() {
-                *taken.entry(need).or_default() += 1;
+            let proj = projected.get_or_insert_with(|| state.clone());
+            proj.player_mut(player).gold = *gold;
+            if let Some(u) = proj.units.get_mut(&id) {
+                u.siege = true;
             }
             Ok(())
         }

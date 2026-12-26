@@ -64,6 +64,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             sakoku_turns: None,
             goal_rule: None,
             supply: Default::default(),
+            steel_idle: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })

@@ -2120,6 +2120,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             sakoku_turns,
             goal_rule,
             supply,
+            steel_idle,
             treatise,
             food_tribute,
             levy,
@@ -2188,6 +2189,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         }
         if !dp.supply.is_empty() || !supply.is_empty() {
             dp.supply.clone_from(supply);
+        }
+        if !dp.steel_idle.is_empty() || !steel_idle.is_empty() {
+            dp.steel_idle.clone_from(steel_idle);
         }
         if dp.treatise != *treatise {
             dp.treatise.clone_from(treatise);

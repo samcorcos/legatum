@@ -217,17 +217,9 @@ pub fn machines_shortage<R: Reason>(
         let oil_supply = resources::supplied(state, player, Resource::Oil);
         if summary.steel_supply < needed {
             if summary.steel_supply == 0 {
-                "Needs 1 Machines: you have no Steel. Build a working Factory for +1 Steel.".into()
+                "Needs 1 Machines: build a working Factory for Steel.".into()
             } else {
-                format!(
-                    "No Machines to spare: all {} of your Steel {} in use. Build another working Factory for +1 Steel.",
-                    summary.steel_supply,
-                    if summary.steel_supply == 1 {
-                        "is"
-                    } else {
-                        "are"
-                    }
-                )
+                "No Machines to spare: build another working Factory.".into()
             }
         } else if oil_supply == 0 {
             if let Some(text) = resources::levy_text(state, player, Resource::Oil) {
@@ -247,7 +239,7 @@ pub fn machines_shortage<R: Reason>(
             }
         } else {
             format!(
-                "No Machines to spare: all {oil_supply} of your Oil are in use. {}",
+                "No Machines to spare: all {oil_supply} Oil in use. {}",
                 resources::fix_clause(
                     Resource::Oil,
                     true,

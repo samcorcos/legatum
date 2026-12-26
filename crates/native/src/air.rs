@@ -694,7 +694,12 @@ impl ClientSession {
             reach,
             unsupplied: plane
                 .unsupplied
-                .map(|r| format!("No {}: half strength", legatum_core::resources::name(r))),
+                .map(|r| format!("No {}: half strength", legatum_core::resources::name(r)))
+                .or_else(|| {
+                    plane
+                        .unsupplied_steel
+                        .then(|| "No Steel (working Factory): −25% strength".to_string())
+                }),
             ordered,
             held: held.contains(&plane.id),
             hangar,
