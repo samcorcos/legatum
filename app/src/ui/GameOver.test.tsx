@@ -22,8 +22,8 @@ let host: HTMLDivElement;
 let opener: HTMLButtonElement;
 let finishedSave: SaveFile;
 let unfinishedSave: SaveFile;
+const skipEndFilms = () => { finishMomentFilm('victory'); finishMomentFilm('defeat'); };
 beforeEach(async () => {
-  finishMomentFilm('victory'); finishMomentFilm('defeat');
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
@@ -39,6 +39,7 @@ beforeEach(async () => {
   Object.assign(client.debugState(), { finished: true, winner: 0 });
   finishedSave = saveFile(client, [client.view(0)]);
   await useGame.getState().loadSave(finishedSave);
+  skipEndFilms();
   act(() => root.render(<StrictMode><GameOver /></StrictMode>));
 });
 afterEach(() => {
@@ -105,14 +106,14 @@ it('restores focus when View the map is clicked or the component unmounts', () =
 it('resets dismissal when the same finished save is loaded again without unmounting', async () => {
   dismiss();
   expect(host.querySelector('dialog')).toBeNull();
-  await act(async () => { await useGame.getState().loadSave(finishedSave); });
+  await act(async () => { await useGame.getState().loadSave(finishedSave); skipEndFilms(); root.render(<StrictMode><GameOver /></StrictMode>); });
   expect(host.querySelector('dialog')!.open).toBe(true);
   expect(document.activeElement?.textContent).toBe('View the map');
 });
 
 it('shows the eventual outcome after loading an unfinished save', async () => {
   dismiss();
-  await act(async () => { await useGame.getState().loadSave(unfinishedSave); });
+  await act(async () => { await useGame.getState().loadSave(unfinishedSave); skipEndFilms(); });
   expect(host.querySelector('dialog')).toBeNull();
   expect(useGame.getState().outcomeDismissed).toBe(false);
   // The next turn finishes the installed game, retaining the same client and screen.
@@ -121,6 +122,8 @@ it('shows the eventual outcome after loading an unfinished save', async () => {
 });
 
 it('resets dismissal for an installed online session and a replacement game on the same socket', () => {
+  finishMomentFilm('victory', 'remote:g1');
+  finishMomentFilm('victory', 'remote:g2');
   const socket = new FakeSocket('ws://host/ws');
   vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
   const view = useGame.getState().views![0];
@@ -145,6 +148,7 @@ it('resets dismissal for an installed online session and a replacement game on t
 async function showDefeat(dead = [0]) {
   await act(async () => {
     await useGame.getState().loadSave(unfinishedSave);
+    skipEndFilms();
     useGame.setState({
       views: useGame.getState().views!.map((v) => ({ ...v, turn: 9,
         players: v.players.map((p) => ({ ...p, alive: !dead.includes(p.id) })),
@@ -194,7 +198,7 @@ it('returns to title from Defeat and resets dismissal when an eliminated save is
   client.debugState().players[0].alive = false;
   const defeatedSave = saveFile(client, [client.view(0)]);
   dismiss();
-  await act(async () => { await useGame.getState().loadSave(defeatedSave); });
+  await act(async () => { await useGame.getState().loadSave(defeatedSave); skipEndFilms(); root.render(<StrictMode><GameOver /></StrictMode>); });
   expect(host.querySelector('dialog')!.open).toBe(true);
   expect(host.querySelector('h1')?.textContent).toBe('Defeat');
   // Saves have no elimination history: show the current turn, not an invented elimination turn.
