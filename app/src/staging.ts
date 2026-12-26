@@ -244,6 +244,7 @@ export interface StagingEvents {
   connection(connected: boolean): void;
   leaving(leaving: boolean): void;
   left(): void;
+  taken(seat: number, roomId: string): void;
   state(state: StagingState): void;
   started(seat: number, gameId: string, token: string): void;
   seatLost(message: string): void;
@@ -256,6 +257,7 @@ const OPEN = 1;
 /** Watches the room and holds at most one seat in it. Reconnects and re-takes the seat. */
 export class StagingClient {
   seat: number | null = null;
+  confirmedRoomId: string | null = null;
   name = '';
   private token: string | undefined;
   private roomId: string | undefined;
@@ -309,6 +311,7 @@ export class StagingClient {
       if (this.socket !== sock) return;
       this.socket = null;
       this.stopPing();
+      this.confirmedRoomId = null;
       this.events.connection?.(false);
       this.setLeaving(false);
       if (!this.stopped) this.timer = setTimeout(() => this.connect(), 1000);
@@ -321,6 +324,7 @@ export class StagingClient {
     this.stopPing();
     const s = this.socket;
     this.socket = null;
+    this.confirmedRoomId = null;
     s?.close();
     this.events.connection?.(false);
     this.setLeaving(false);
@@ -334,7 +338,10 @@ export class StagingClient {
   take(seat: number, name: string) {
 
     if (this.leaving) return;
-    if (this.seat !== seat) this.token = undefined;
+    if (this.seat !== seat) {
+      this.token = undefined;
+      this.confirmedRoomId = null;
+    }
     this.seat = seat;
     this.name = name;
     this.send(this.takeMessage(seat, name));
@@ -393,6 +400,7 @@ export class StagingClient {
     this.seat = null;
     this.token = undefined;
     this.roomId = undefined;
+    this.confirmedRoomId = null;
     this.setLeaving(false);
   }
 
@@ -418,7 +426,9 @@ export class StagingClient {
         this.seat = msg.seat;
         this.roomId = msg.room_id;
         this.token = msg.token;
+        this.confirmedRoomId = msg.room_id;
         this.remember();
+        this.events.taken?.(msg.seat, msg.room_id);
         break;
       case 'staging_left':
         if (this.leaving && this.roomId === msg.room_id) {
@@ -458,6 +468,7 @@ export class StagingClient {
           // The claim failed: stop asking for this seat until the player tries again.
           this.seat = null;
           this.token = undefined;
+          this.confirmedRoomId = null;
         }
         if (msg.code === 'seat_occupied' || msg.code === 'seat_reserved' || msg.code === 'seat_expired' || msg.code === 'not_open') this.forget();
         this.events.error?.(msg.message, msg.code);

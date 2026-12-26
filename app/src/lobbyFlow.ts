@@ -118,10 +118,11 @@ export function resolveRestoreSnapshot(input: {
   restoringRoomId: string;
   rawStaging: StagingState | null;
   stagingSeat: number | null;
+  stagingRoomId: string | null;
   status: Pick<ServerStatus, 'staging' | 'has_game'> | null | undefined;
   remembered: ReturnType<typeof rememberedSeat>;
 }): RestoreResolution {
-  const { draftKind, restoringRoomId, rawStaging, stagingSeat, status, remembered } = input;
+  const { draftKind, restoringRoomId, rawStaging, stagingSeat, stagingRoomId, status, remembered } = input;
   // A missed game handoff just succeeded via staging_started: let remote join proceed untouched.
   if (remembered?.gameId) return { kind: 'wait' };
   const liveRoomId = rawStaging && typeof rawStaging.room_id === 'string' && rawStaging.room_id.length > 0
@@ -130,7 +131,7 @@ export function resolveRestoreSnapshot(input: {
   // A live snapshot for another room means a different room is active on this host.
   // Keep the host alive with settings writes disabled; recover it only from a confirmed private host snapshot.
   if (liveRoomId && liveRoomId !== restoringRoomId) {
-    if (stagingSeat === 0 && rawStaging?.seed !== undefined && isValidStagingSnapshot(rawStaging)) {
+    if (stagingSeat === 0 && stagingRoomId === liveRoomId && rawStaging?.seed !== undefined && isValidStagingSnapshot(rawStaging)) {
       try {
         return { kind: 'restored', roomId: liveRoomId, lobby: lobbyFromStaging(rawStaging, false) };
       } catch {
@@ -139,7 +140,7 @@ export function resolveRestoreSnapshot(input: {
     }
     return { kind: 'hold', roomId: liveRoomId };
   }
-  if (stagingSeat === 0 && rawStaging?.room_id === restoringRoomId && rawStaging.seed !== undefined) {
+  if (stagingSeat === 0 && stagingRoomId === restoringRoomId && rawStaging?.room_id === restoringRoomId && rawStaging.seed !== undefined) {
     if (!isValidStagingSnapshot(rawStaging)) {
       return draftKind === 'holding'
         ? { kind: 'wait' }
@@ -200,6 +201,8 @@ export function useLobbyFlow() {
   const status = useGame((s) => s.net?.status);
   const rawStaging = useGame((s) => s.staging);
   const stagingSeat = useGame((s) => s.stagingSeat);
+  const stagingRoomId = useGame((s) => s.stagingRoomId);
+  const stagingConnected = useGame((s) => s.stagingConnected);
   const startGame = useGame((s) => s.startGame);
   const hostNewGame = useGame((s) => s.hostNewGame);
   const goto = useGame((s) => s.goto);
@@ -246,6 +249,7 @@ export function useLobbyFlow() {
     });
   };
   const { staging, synced, stop } = useStagingHost(room, lobby, writeSettings);
+  const reclaimedRoom = useRef<string | null>(null);
   useEffect(() => {
     if (draft.kind !== 'restoring' && draft.kind !== 'holding') return;
     const resolution = resolveRestoreSnapshot({
@@ -253,6 +257,7 @@ export function useLobbyFlow() {
       restoringRoomId: draft.roomId,
       rawStaging,
       stagingSeat,
+      stagingRoomId,
       status,
       remembered: rememberedSeat(),
     });
@@ -275,7 +280,31 @@ export function useLobbyFlow() {
       setDraft({ kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true });
       set({ error: null });
     }
-  }, [draft, mode, rawStaging, stagingSeat, status, error, set]);
+  }, [draft, mode, rawStaging, stagingSeat, stagingRoomId, status, error, set]);
+  useEffect(() => {
+    // A local host holding a live room without a seat claim in flight (absent credential or
+    // cleared after mismatch/reconnect) sends one explicit seat-0 reclaim without writing settings.
+    if (!stagingConnected || draft.kind !== 'holding') {
+      reclaimedRoom.current = null;
+      return;
+    }
+    if (!rawStaging || rawStaging.room_id !== draft.roomId) return;
+    if (stagingSeat === 0) {
+      reclaimedRoom.current = rawStaging.room_id;
+      return;
+    }
+    if (
+      stagingSeat !== null ||
+      rawStaging.seed === undefined ||
+      !isValidStagingSnapshot(rawStaging) ||
+      reclaimedRoom.current === rawStaging.room_id
+    ) return;
+    reclaimedRoom.current = rawStaging.room_id;
+    const hostName = rawStaging.config.seats[0]?.name.trim()
+      ? rawStaging.config.seats[0].name
+      : rawStaging.occupants[0]?.name || savedPlayerName() || 'Player 1';
+    useGame.getState().takeStagingSeat(0, hostName);
+  }, [draft, rawStaging, stagingConnected, stagingSeat]);
 
   const back = async () => {
     // Read the live state so repeated clicks cannot queue another room deletion.
