@@ -921,6 +921,10 @@ pub struct CityDetail {
     /// Every tile the city owns, its centre included. Those within `data::CITY_WORK_RADIUS`
     /// are worked (`yields.worked`, plus the centre); the rest only block rivals.
     pub territory: Vec<Hex>,
+    /// Tiles claimed by population growth, in claim order (purchased tiles and the founding ring
+    /// are excluded). Owner-only (within `CityDetail`); empty in decision and tactical views.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grown_tiles: Vec<Hex>,
     /// The tile the city claims when it next grows (`rules::cities::next_claim`), or None
     /// when no unowned tile touches its territory.
     pub next_claim: Option<ClaimPreview>,
@@ -3022,6 +3026,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         unavailable: Vec::new(),
         production_banked: Vec::new(),
         territory: Vec::new(),
+        grown_tiles: Vec::new(),
         next_claim: None,
         tile_base_price: 0,
         buyable_tiles: Vec::new(),
@@ -4644,6 +4649,11 @@ fn city_detail(
         unavailable,
         production_banked: c.production_banked.clone(),
         territory,
+        grown_tiles: if full {
+            c.grown_tiles.clone()
+        } else {
+            Vec::new()
+        },
         next_claim: claims
             .and_then(|claims| crate::rules::cities::next_claim_among(state, c, claims))
             .map(|tile| ClaimPreview {

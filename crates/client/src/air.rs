@@ -2422,4 +2422,375 @@ mod tests {
             assert_eq!(survived, expect_available, "{label}");
         }
     }
+
+    /// An active all-resource Levy holds newly purchased Oil at zero even when starting Oil
+    /// supply is zero (so core omits the "Given up for the Levy" breakdown line). Buying the
+    /// first Oil tile + buying the active Workshop leaves Early Tank unsupplied so the queue
+    /// skips it and finishes the banked Settler, burning the city and incoming Fighter; without
+    /// the Levy, Early Tank starts and both survive. Matches `check_state`, `validate_orders`,
+    /// `pending_decisions`, `projected_raze_lost_aircraft`, and `resolve_turn`.
+    #[test]
+    fn rebase_options_accounts_for_levy_on_first_oil_deposit() {
+        use crate::plan::{Decision, pending_decisions};
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::objectives::Levy;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, game, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let workshop = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let p0 = PlayerId(0);
+
+        let build = |with_levy: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+            if with_levy {
+                s.player_mut(p0).levy = Some(Levy {
+                    until: s.turn + 5,
+                    resources: Resource::STRATEGIC.to_vec(),
+                });
+            }
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            // Improved Iron deposit + 3 Phalangites (valid Levy preconditions) and no owned Oil.
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Iron);
+                t.improved = true;
+            }
+            for at in [hex(1, 2), hex(2, 3), hex(3, 3)] {
+                game::spawn_unit(&mut s, p0, UnitKind::Phalangite, at);
+            }
+            // Unowned Oil deposit buyable from home at offset (4, 2).
+            let buy_oil = hex(4, 2);
+            {
+                let t = s.map.get_mut(buy_oil).unwrap();
+                t.owner = None;
+                t.city = None;
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(workshop);
+                c.production_stored = 0;
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: 107,
+                });
+            }
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("fixture must satisfy check_state");
+            (s, home, dest, plane, buy_oil)
+        };
+
+        for (label, with_levy, expect_available) in [
+            (
+                "active all-resource Levy holds bought Oil at 0 -> EarlyTank skipped -> Settler burns city & Fighter",
+                true,
+                false,
+            ),
+            (
+                "control without Levy -> bought Oil supplies EarlyTank -> city & Fighter survive",
+                false,
+                true,
+            ),
+        ] {
+            let (s, home, dest, plane, buy_oil) = build(with_levy);
+            let view = player_view(&s, p0);
+            let oil_view = view
+                .supply
+                .iter()
+                .find(|r| r.resource == Resource::Oil)
+                .expect("Oil supply view");
+            // With zero starting Oil, core omits any Levy line from supplied.parts.
+            assert!(
+                oil_view.supplied.parts.is_empty(),
+                "{label}: starting Oil supply parts must be empty"
+            );
+
+            let plan_orders = vec![
+                Order::BuyTile {
+                    city: home,
+                    tile: buy_oil,
+                },
+                Order::BuyItem {
+                    city: dest,
+                    item: workshop,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+            let has_dest_prompt = pending_decisions(&view, &plan_orders)
+                .iter()
+                .any(|d| matches!(d, Decision::City { id, .. } if *id == dest));
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+            assert!(!has_dest_prompt, "{label}: dest is actively producing");
+        }
+    }
+
+    /// Russian Mass Conscription (`BuyItem` of Spearman or Early Tank) immediately releases a
+    /// grown tile (`rules::cities::shrink_territory`). When home owns grown Hills at (0,2) and
+    /// (4,2) and purchased Desert at (2,0), buying a conscript unit releases a Hill, dropping
+    /// home from +7 to +5 so home stops at 106/108 instead of completing its Settler, keeping
+    /// the destination's Settler at 108 and burning both city and incoming Fighter. Omitting the
+    /// purchase, or swapping which of (4,2) and (2,0) was purchased so Desert is released
+    /// instead, lets home complete its Settler and spares both city and Fighter.
+    #[test]
+    fn rebase_options_accounts_for_mass_conscription_releasing_worked_tile() {
+        use crate::plan::{Decision, pending_decisions};
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let p0 = PlayerId(0);
+
+        let build = |desert_purchased: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            // Unimproved Oil at (3,2) in home's founding ring supplies 2 Oil (1 Fighter +
+            // 1 EarlyTank) with no Production bonus, so home produces +7 (1 center + 2 capital +
+            // 2 Hill + 2 Hill).
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            // Ring-2 tiles owned by home: Hills at (0,2) and (4,2), Desert at (2,0).
+            let hill_a = hex(0, 2);
+            let hill_b = hex(4, 2);
+            let desert = hex(2, 0);
+            for (at, terrain) in [
+                (hill_a, Terrain::Hills),
+                (hill_b, Terrain::Hills),
+                (desert, Terrain::Desert),
+            ] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(p0);
+                t.city = Some(home);
+            }
+            {
+                let c = s.cities.get_mut(&home).unwrap();
+                c.population = 3;
+                c.tiles_claimed = 3;
+                c.grown_tiles = if desert_purchased {
+                    vec![hill_a, hill_b]
+                } else {
+                    vec![hill_a, desert]
+                };
+                c.producing = Some(settler);
+                c.production_stored = 101;
+            }
+            assert_eq!(
+                legatum_core::economy::city_totals(&s, &s.cities[&home]).production,
+                7,
+                "home must start at +7 Production"
+            );
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
+
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(settler);
+                c.production_stored = 107;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("fixture must satisfy check_state");
+            (s, home, dest, plane)
+        };
+
+        // Views differing only in `grown_tiles` must serialize differently, while foreign cities
+        // never expose `CityDetail` / `grown_tiles`.
+        let (s_desert_bought, _, _, _) = build(true);
+        let (s_hill_bought, _, _, _) = build(false);
+        let v_desert_bought = player_view(&s_desert_bought, p0);
+        let v_hill_bought = player_view(&s_hill_bought, p0);
+        assert_ne!(
+            serde_json::to_string(&v_desert_bought).unwrap(),
+            serde_json::to_string(&v_hill_bought).unwrap(),
+            "PlayerView must distinguish grown_tiles for own cities"
+        );
+        assert!(
+            v_desert_bought
+                .cities
+                .iter()
+                .filter(|c| c.owner != p0)
+                .all(|c| c.detail.is_none()),
+            "foreign cities must never expose CityDetail / grown_tiles"
+        );
+
+        for (label, desert_purchased, buy_item, expect_available) in [
+            (
+                "grown Hills + BuyItem(home, Spearman) releases Hill -> home stops at 106 -> dest burns",
+                true,
+                Some(spearman),
+                false,
+            ),
+            (
+                "grown Hills + BuyItem(home, EarlyTank) releases Hill -> home stops at 106 -> dest burns",
+                true,
+                Some(early_tank),
+                false,
+            ),
+            (
+                "control: no purchase -> home finishes Settler at 108 -> dest cost rises -> both survive",
+                true,
+                None,
+                true,
+            ),
+            (
+                "swapped grown_tiles + BuyItem(home, Spearman) releases Desert -> home finishes -> both survive",
+                false,
+                Some(spearman),
+                true,
+            ),
+            (
+                "swapped grown_tiles + BuyItem(home, EarlyTank) releases Desert -> home finishes -> both survive",
+                false,
+                Some(early_tank),
+                true,
+            ),
+        ] {
+            let (s, home, dest, plane) = build(desert_purchased);
+            let view = player_view(&s, p0);
+            let plan_orders: Vec<Order> = buy_item
+                .map(|item| Order::BuyItem { city: home, item })
+                .into_iter()
+                .collect();
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+            let has_dest_prompt = pending_decisions(&view, &plan_orders)
+                .iter()
+                .any(|d| matches!(d, Decision::City { id, .. } if *id == dest));
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+            assert!(!has_dest_prompt, "{label}: dest is actively producing");
+        }
+    }
 }

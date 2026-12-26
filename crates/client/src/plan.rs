@@ -739,6 +739,7 @@ struct SimCity<'a> {
     production_banked: BTreeMap<ProductionItem, i32>,
     buildings: Vec<BuildingKind>,
     territory: Vec<Hex>,
+    grown_tiles: Vec<Hex>,
     yields_dirty: bool,
 }
 
@@ -1050,6 +1051,129 @@ fn sim_city_production(
     total.production
 }
 
+/// Mirrors `legatum_core::rules::cities::next_release` on `PlayerView` + `SimCity`: prefers the
+/// lowest-value unworked grown tile (beyond `CITY_WORK_RADIUS`), else the most recently claimed
+/// grown tile, breaking ties toward the more recent claim.
+fn sim_next_release(
+    view: &PlayerView,
+    sim: &SimCity<'_>,
+    faction: Faction,
+    known_techs: &KindSet<TechId>,
+    edits: &SimMapEdits,
+) -> Option<Hex> {
+    let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
+    let knows = |t: TechId| known_techs.contains(&t);
+    let held: Vec<(usize, Hex)> = sim
+        .grown_tiles
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, h)| sim.territory.contains(h))
+        .filter(|(_, h)| {
+            !edits.new_landmarks.contains(h)
+                && !view.tile(*h).is_some_and(|t| {
+                    t.landmark
+                        .is_some_and(|site| data::is_great_work(site.building))
+                })
+        })
+        .collect();
+    let keep_value = |h: Hex| {
+        let Some(t) = view.tile(h) else {
+            return 0;
+        };
+        let strategic = t
+            .resource
+            .is_some_and(|r| resources::is_strategic(r) && resources::known_to(r, known_techs));
+        let mut potential = if t.landmark.is_some() || edits.new_landmarks.contains(&h) {
+            Yields::ZERO
+        } else {
+            let terrain_y = t
+                .terrain
+                .map_or(Yields::ZERO, |tr| data::terrain_yields(faction, tr));
+            let river_y = if t.has_river()
+                && t.terrain
+                    .is_some_and(|tr| tr.is_land() && tr.move_cost().is_some())
+            {
+                Yields::new(legatum_core::rivers::RIVER_TILE_FOOD, 0, 0, 0)
+            } else {
+                Yields::ZERO
+            };
+            let resource_y = t
+                .resource
+                .map_or(Yields::ZERO, |r| improvements::resource_yields(r, knows));
+            terrain_y + river_y + resource_y
+        };
+        if no_gold {
+            potential.gold = 0;
+        }
+        economy::tile_score(potential, legatum_core::CityFocus::Balanced)
+            + if strategic { 100 } else { 0 }
+    };
+    held.iter()
+        .filter(|(_, h)| h.distance(sim.view.pos) > data::CITY_WORK_RADIUS)
+        .min_by_key(|(i, h)| (keep_value(*h), std::cmp::Reverse(*i)))
+        .or(held.last())
+        .map(|(_, h)| *h)
+}
+
+/// Mirrors `legatum_core::rules::cities::shrink_territory`: immediately releases excess grown
+/// tiles above `population - 1` (e.g. Russian Mass Conscription), updating territory, landmark
+/// buildings, and strategic supply.
+#[allow(clippy::too_many_arguments)]
+fn sim_shrink_territory(
+    view: &PlayerView,
+    sim: &mut SimCity<'_>,
+    faction: Faction,
+    known_techs: &KindSet<TechId>,
+    has_supply: bool,
+    revealed: &[bool; Resource::ALL.len()],
+    levied: &[bool; Resource::ALL.len()],
+    spare: &mut [i32; Resource::ALL.len()],
+    edits: &SimMapEdits,
+) {
+    sim.grown_tiles.retain(|h| {
+        sim.territory.contains(h)
+            && !edits.new_landmarks.contains(h)
+            && !view.tile(*h).is_some_and(|t| {
+                t.landmark
+                    .is_some_and(|site| data::is_great_work(site.building))
+            })
+    });
+    let target = (sim.population - 1).max(0) as usize;
+    while sim.grown_tiles.len() > target {
+        let Some(tile) = sim_next_release(view, sim, faction, known_techs, edits) else {
+            break;
+        };
+        if let Some(t) = view.tile(tile) {
+            if let Some(site) = t.landmark
+                && site.city == sim.view.id
+            {
+                sim.buildings.retain(|b| *b != site.building);
+            }
+            if has_supply
+                && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
+                && revealed[r as usize]
+                && !levied[r as usize]
+                && !tile_occupied_by_enemy_view(view, tile)
+            {
+                let mined = match edits.improved_tiles.get(&tile) {
+                    Some(&(_, is_res)) => is_res,
+                    None => t
+                        .improvement
+                        .is_some_and(|imp| !imp.pillaged && imp.kind == improvements::kind_for(r)),
+                };
+                spare[r as usize] -= resources::deposit_supply(
+                    faction,
+                    view.rule_experiments.faction_rules_off,
+                    mined,
+                );
+            }
+        }
+        sim.grown_tiles.retain(|h| *h != tile);
+        sim.territory.retain(|h| *h != tile);
+    }
+}
+
 /// Whether `item` is permanently invalid for `sim` (mirrors `economy::production_blocker`).
 fn sim_item_invalid(
     sim: &SimCity<'_>,
@@ -1100,6 +1224,7 @@ fn sim_item_invalid(
             data::has_building(buildings, building)
                 || data::building_min_population(building) > sim.population
                 || edits.new_landmarks.contains(&tile)
+                || (!d.territory.is_empty() && !sim.territory.contains(&tile))
         }
         ProductionItem::Unit { unit } => {
             let consumes_pop = opt.map_or(unit == UnitKind::Settler, |o| o.consumes_population);
@@ -1107,6 +1232,7 @@ fn sim_item_invalid(
         }
         ProductionItem::Improvement { improvement, tile } => {
             edits.new_landmarks.contains(&tile)
+                || (!d.territory.is_empty() && !sim.territory.contains(&tile))
                 || edits
                     .improved_tiles
                     .get(&tile)
@@ -1223,29 +1349,26 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
         return city.population;
     }
 
+    let me_player = view.players.iter().find(|p| p.id == view.me);
     let has_supply = !view.supply.is_empty();
     let mut revealed = [false; Resource::ALL.len()];
     let mut spare = [0i32; Resource::ALL.len()];
-    let mut levied = [false; Resource::ALL.len()];
     for sv in view.supply.iter() {
         let idx = sv.resource as usize;
         revealed[idx] = sv.revealed;
         spare[idx] = sv.spare;
-        levied[idx] = sv
-            .supplied
-            .parts
-            .iter()
-            .any(|(label, _)| label.starts_with("Given up for the Levy"));
+    }
+    let mut levied = [false; Resource::ALL.len()];
+    if let Some(levy) = me_player.and_then(|p| p.levy.as_ref()) {
+        for &r in &levy.resources {
+            levied[r as usize] = true;
+        }
     }
 
     let (disbanded_units, disbanded_aircraft, mut gold) =
         project_pre_city_unit_orders(view, orders, has_supply, &revealed, &mut spare);
 
-    let faction = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .map_or(Faction::Switzerland, |p| p.faction);
+    let faction = me_player.map_or(Faction::Switzerland, |p| p.faction);
     let known_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let air_cap = data::air_base_cap(&known_techs);
     let has_military_science = known_techs.contains(&TechId::MilitaryScience);
@@ -1343,6 +1466,10 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
                         .detail
                         .as_ref()
                         .map_or_else(Vec::new, |d| d.territory.clone()),
+                    grown_tiles: c
+                        .detail
+                        .as_ref()
+                        .map_or_else(Vec::new, |d| d.grown_tiles.clone()),
                     yields_dirty: false,
                 },
             )
@@ -1569,9 +1696,27 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
                 if let Some((h, military)) = spawned {
                     units.push((view.me, h, military));
                 }
+                let is_russia_conscription = faction == Faction::Russia
+                    && !view
+                        .rule_experiments
+                        .rule_off(FactionRule::RussiaConscription)
+                    && matches!(item, ProductionItem::Unit { unit } if data::is_conscript_unit(*unit));
                 if consumes_pop && sim.population >= data::SETTLER_MIN_POP {
                     sim.population -= 1;
                     sim.yields_dirty = true;
+                    if is_russia_conscription {
+                        sim_shrink_territory(
+                            view,
+                            sim,
+                            faction,
+                            &known_techs,
+                            has_supply,
+                            &revealed,
+                            &levied,
+                            &mut spare,
+                            &edits,
+                        );
+                    }
                 }
                 if is_settler {
                     live_settlers += 1;
@@ -1803,6 +1948,23 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
             units.push((view.me, spawn_hex, data::unit_stats(unit).military));
             if is_settler {
                 live_settlers += 1;
+            } else if faction == Faction::Russia
+                && !view
+                    .rule_experiments
+                    .rule_off(FactionRule::RussiaConscription)
+                && data::is_conscript_unit(unit)
+            {
+                sim_shrink_territory(
+                    view,
+                    sim,
+                    faction,
+                    &known_techs,
+                    has_supply,
+                    &revealed,
+                    &levied,
+                    &mut spare,
+                    &edits,
+                );
             }
         }
     }

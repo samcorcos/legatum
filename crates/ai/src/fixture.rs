@@ -752,6 +752,7 @@ impl ViewBuilder {
                 })
                 .collect(),
             territory: pos.within(1),
+            grown_tiles: Vec::new(),
             next_claim: None,
             tile_base_price: 40,
             buyable_tiles: Vec::new(),
