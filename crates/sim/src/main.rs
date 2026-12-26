@@ -3,7 +3,6 @@
 
 mod barbarian_telemetry;
 mod border_telemetry;
-mod card_loop;
 mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
@@ -309,7 +308,6 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let sub: Option<Subcommand> = match args.get(1).map(String::as_str) {
         Some("scenario") => Some(scenario::main),
-        Some("card-loop") => Some(card_loop::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
         _ => None,

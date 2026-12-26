@@ -142,7 +142,7 @@ Current rules only, one line each with the date and who. Detail, the user's full
 | --- | --- |
 | `references/how-he-works.md` | You need his exact words on a working preference |
 | `references/model-routing.md` | You need the full routing table, prices and quotes |
-| `references/ai-quality-methods.md` | Choosing how to measure an AI change (benchmarks, scenarios, card loop, climbs, leagues) |
+| `references/ai-quality-methods.md` | Choosing how to measure an AI change (benchmarks, scenarios, climbs, leagues) |
 | `references/pipeline-and-merge-gates.md` | Details of the static gates (hygiene, public claims, engine invariants, art, scenario), sim policy, playtest build rules, merge hotspots |
 | `references/cloud-box-and-test-gates.md` | Using the cloud build box, the verify profiles (fast, extended, release) and their failure policy, the AI-impact gate |
 | `references/coach-scenarios-and-discipline.md` | Coach reviews, AI measurement positions, keeping the project tight, landing discipline, the rules freeze history |

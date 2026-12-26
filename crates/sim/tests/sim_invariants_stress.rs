@@ -1030,49 +1030,10 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             scenario_out_dir.to_str().unwrap(),
         ],
         vec!["scenario-check", overflow_card_path.to_str().unwrap()],
-        // Subcommands: scenario, card-loop, scenario-check, scenario-cut
+        // Subcommands: scenario, scenario-check, scenario-cut
         vec!["scenario", missing.to_str().unwrap()],
         vec!["scenario", bad_json.to_str().unwrap(), "--runs", "0"],
         vec!["scenario", bad_json.to_str().unwrap(), "--params-seat-only"],
-        vec![
-            "card-loop",
-            missing.to_str().unwrap(),
-            "--out",
-            empty_dir.to_str().unwrap(),
-        ],
-        vec![
-            "card-loop",
-            missing.to_str().unwrap(),
-            "--out",
-            empty_dir.to_str().unwrap(),
-            "--fresh",
-            "0",
-        ],
-        // Regression test: overflowing --fresh range must reject cleanly, not panic!
-        vec![
-            "card-loop",
-            missing.to_str().unwrap(),
-            "--out",
-            empty_dir.to_str().unwrap(),
-            "--fresh",
-            "4294967295",
-        ],
-        vec![
-            "card-loop",
-            missing.to_str().unwrap(),
-            "--out",
-            empty_dir.to_str().unwrap(),
-            "--train-seeds",
-            "0",
-        ],
-        vec![
-            "card-loop",
-            missing.to_str().unwrap(),
-            "--out",
-            empty_dir.to_str().unwrap(),
-            "--threads",
-            "0",
-        ],
         vec!["scenario-check"],
         vec!["scenario-check", missing.to_str().unwrap()],
         vec!["scenario-check", bad_json.to_str().unwrap()],
@@ -1147,7 +1108,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     }
 
     // Regression tests: scored-window overflow/wrap deadlines (100_001, 110_000_000, 4_294_967_163)
-    // must be rejected cleanly across scenario-cut, scenario-check, scenario, and card-loop,
+    // must be rejected cleanly across scenario-cut, scenario-check, and scenario,
     // while the exact safe boundary (100_000) succeeds cleanly with positive non-wrapped scoring.
     let swiss_card_text = fs::read_to_string(&base_card_path).unwrap();
     let swiss_file = legatum_wasm::scenario::ScenarioFile::parse(&swiss_card_text).unwrap();
@@ -1217,23 +1178,9 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             bad_scen_out.to_str().unwrap(),
         ]);
         assert!(!bad_scen_out.exists());
-
-        let bad_loop_out = tmp.path().join(format!("loop-out-{tag}"));
-        run_sim_err(&[
-            "card-loop",
-            bad_card_path.to_str().unwrap(),
-            "--score-only",
-            "--fresh",
-            "1",
-            "--threads",
-            "1",
-            "--out",
-            bad_loop_out.to_str().unwrap(),
-        ]);
-        assert!(!bad_loop_out.exists());
     }
 
-    // Exact boundary (100_000 turns) succeeds cleanly across all four commands with positive score.
+    // Exact boundary (100_000 turns) succeeds cleanly across all three commands with positive score.
     let ok_cut_dir = tmp.path().join("cut-max-safe");
     run_sim_ok(
         &[
@@ -1279,32 +1226,10 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         scen_json["scores"]["median"].as_i64().unwrap() > 2_000_000,
         "unexpected boundary scenario score: {scen_json}"
     );
-    let ok_loop_out = tmp.path().join("loop-out-max-safe");
-    run_sim_ok(
-        &[
-            "card-loop",
-            ok_card_path.to_str().unwrap(),
-            "--score-only",
-            "--fresh",
-            "1",
-            "--threads",
-            "1",
-            "--out",
-            ok_loop_out.to_str().unwrap(),
-        ],
-        &[],
-    );
-    let loop_json: Value =
-        serde_json::from_str(&fs::read_to_string(ok_loop_out.join("result.json")).unwrap())
-            .unwrap();
-    assert!(
-        loop_json["hard_mean"].as_f64().unwrap() > 2_000_000.0,
-        "unexpected boundary card-loop score: {loop_json}"
-    );
 
     // Regression tests: empire-wide Population overflow across 11 cities x pop 1,000 (= 11,000)
     // with ObjectiveMet(57_483_648) + Population(190_000) must be rejected cleanly across
-    // scenario-check, scenario, and card-loop (without panicking in debug or wrapping in release),
+    // scenario-check and scenario (without panicking in debug or wrapping in release),
     // while a safe Population card passes cleanly.
     let mut max_pop_state = swiss_state.clone();
     let mut seat0_cities = 0usize;
@@ -1370,19 +1295,6 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         pop_scen_out.to_str().unwrap(),
     ]);
     assert!(!pop_scen_out.exists());
-    let pop_loop_out = tmp.path().join("pop-overflow-loop");
-    run_sim_err(&[
-        "card-loop",
-        pop_card_path.to_str().unwrap(),
-        "--score-only",
-        "--fresh",
-        "1",
-        "--threads",
-        "1",
-        "--out",
-        pop_loop_out.to_str().unwrap(),
-    ]);
-    assert!(!pop_loop_out.exists());
 
     // Safe Population weights on the same 11 x 1,000 population state pass cleanly.
     pop_card["objective"]["score"] = json!([

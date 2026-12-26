@@ -168,7 +168,7 @@ fn is_economy(o: &Order) -> bool {
 }
 
 /// Maximum scenario window length accepted by `legatum-sim` commands (`scenario-cut`,
-/// `scenario-check`, `scenario`, and `card-loop`). Well above any realistic match length
+/// `scenario-check`, and `scenario`). Well above any realistic match length
 /// while keeping `turns_left as i32` non-negative and leaving ample headroom below `i32::MAX`
 /// for weighted score terms in `legatum_core::scenario::evaluate`.
 pub(crate) const MAX_SCENARIO_TURNS: u32 = 100_000;
