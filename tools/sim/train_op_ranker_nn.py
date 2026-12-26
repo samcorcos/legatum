@@ -3,7 +3,7 @@
 
 Consumes counterfactual CSVs produced by `crates/sim/examples/op_opportunity_bench.rs` and
 compares on identical leak-free connected-component splits:
-  1. Direct readable additive `i32` ranker (`Candidate.terms`-compatible, 22 `f_*` features).
+  1. Direct readable additive `i32` ranker (`Candidate.terms`-compatible, 23 `f_*` features).
   2. Quantized `i32`/`i64` pairwise MLP challenger (PyTorch CPU/GPU, fp32).
   3. Distilled readable additive `i32` ranker with CI-gated RFC Q4 distillation verdict.
 
@@ -41,9 +41,9 @@ OUTPUT_FLOAT_UNIT, ACTIVATION_LIMIT = 10.0, 1_000_000
 I32_MIN, I32_MAX, I64_MIN, I64_MAX = -(1 << 31), (1 << 31) - 1, -(1 << 63), (1 << 63) - 1
 REQUIRED_COLUMNS = ("game_id", "map_seed", "turn", "seat", "op_kind", "delta_win")
 
-# Canonical 22 fog-safe features emitted by crates/sim/examples/op_opportunity_bench.rs.
+# Canonical 23 fog-safe features emitted by crates/sim/examples/op_opportunity_bench.rs.
 ALLOWED_FEATURES: tuple[str, ...] = (
-    "f_op_is_strike", "f_op_is_defend", "f_op_is_expand",
+    "f_op_is_strike", "f_op_is_defend", "f_op_is_expand", "f_op_buy",
     "f_strike_force_ratio", "f_strike_dist", "f_strike_walls", "f_strike_era_gap",
     "f_strike_treasury_ratio", "f_strike_active_wars", "f_strike_target_vp",
     "f_strike_home_threat", "f_strike_at_war", "f_strike_target_hp_pct",
@@ -216,6 +216,9 @@ def load_counterfactual_csv(
                 fin_s = (rec.get("finished_rate") or "").strip()
                 if fin_s and (not math.isfinite(float(fin_s)) or float(fin_s) < 1.0 - 1e-9):
                     raise ValueError(f"{loc}: incomplete rollout row finished_rate={fin_s!r} (< 1.0)")
+                took_s = (rec.get("op_took") or rec.get("op_took_rate") or "").strip()
+                if op != "continue" and took_s and float(took_s) < 1.0 - 1e-9:
+                    continue
                 rv_s = (rec.get("rules_version") or "").strip()
                 if rv_s:
                     seen_rv.add(int(rv_s))

@@ -20,23 +20,23 @@ SPEC.loader.exec_module(mod)
 
 # Exact producer header from crates/sim/examples/op_opportunity_bench.rs (including Lane 6b metadata).
 LANE6_HEADER = [
-    "game_id", "map_seed", "source_kind", "turn", "seat", "faction", "op_kind", "target_id", "salts",
+    "game_id", "map_seed", "source_kind", "turn", "seat", "faction", "op_kind", "target_id", "op_buy", "salts",
     *mod.ALLOWED_FEATURES,
     "incumbent_won", "cand_won", "delta_win", "disc_delta_win", "conf_delta_win",
-    "finished_rate", "op_took_rate", "t20_captured", "t20_retained", "incumbent_end_turn", "cand_end_turn", "op_outcome",
+    "finished_rate", "t20_captured", "t20_retained", "incumbent_end_turn", "cand_end_turn", "op_took", "op_outcome",
 ]
 
 
 def _lane6_row(
     gid: str, mseed: int, turn: int, seat: int, op: str, feats: dict[str, int],
-    dw: float, disc: float, conf: float | None, *, tid: int = -1, src: str = "selfplay",
-    finished_rate: float = 1.0, extra: list[object] | None = None,
+    dw: float, disc: float, conf: float | None, *, tid: int = -1, buy: int = 0, src: str = "selfplay",
+    finished_rate: float = 1.0, op_took: float = 1.0, extra: list[object] | None = None,
 ) -> list[object]:
     row: list[object] = [
-        gid, mseed, src, turn, seat, "Rome", op, tid, 4,
+        gid, mseed, src, turn, seat, "Rome", op, tid, buy, 4,
         *(feats.get(c, 0) for c in mod.ALLOWED_FEATURES),
         0.5, round(0.5 + dw, 6), round(dw, 6), round(disc, 6), "" if conf is None else round(conf, 6),
-        finished_rate, 0.5, 0.2, 0.1, 120.0, 118.0, "captured",
+        finished_rate, 0.2, 0.1, 120.0, 118.0, 0.0 if op == "continue" else op_took, "captured",
     ]
     return row + (extra or [])
 
@@ -52,11 +52,12 @@ def _make_interaction_dataset(n_games: int = 36, seed: int = 7) -> mod.Dataset:
     rng = random.Random(seed)
     rows: list[mod.CandidateRow] = []
     i_st, i_fr, i_wa = (mod.ALLOWED_FEATURES.index(k) for k in ("f_op_is_strike", "f_strike_force_ratio", "f_strike_walls"))
+    n_f = len(mod.ALLOWED_FEATURES)
     for g in range(n_games):
         for turn in (20, 40, 60):
-            rows.append(mod.CandidateRow(f"g{g}", 9000 + g, "selfplay", turn, 0, "", "continue", -1, (0,) * 22, 0.0, 0.0, 0.0))
+            rows.append(mod.CandidateRow(f"g{g}", 9000 + g, "selfplay", turn, 0, "", "continue", -1, (0,) * n_f, 0.0, 0.0, 0.0))
             for tid, (fr, wa) in enumerate([(1000, 1000), (0, 0), (1000, 0), (0, 1000)]):
-                fv = [0] * 22
+                fv = [0] * n_f
                 fv[i_st], fv[i_fr], fv[i_wa] = 1000, fr, wa
                 true_dw = 0.16 if ((fr == 1000) != (wa == 1000)) else -0.16
                 d1, d2 = max(-1.0, min(1.0, true_dw + rng.gauss(0, 0.02))), max(-1.0, min(1.0, true_dw + rng.gauss(0, 0.02)))
@@ -79,7 +80,7 @@ class TrainOpRankerTests(unittest.TestCase):
             self.assertEqual(ds.rows[0].source_kind, "tape")
             self.assertIn(p, ds.input_hashes or {})
 
-            for bad in ("incumbent_won", "cand_won", "disc_delta_win", "conf_delta_win", "t20_captured", "finished_rate", "op_took_rate", "enemy_gold_hidden"):
+            for bad in ("incumbent_won", "cand_won", "disc_delta_win", "conf_delta_win", "t20_captured", "finished_rate", "op_took", "enemy_gold_hidden"):
                 with self.assertRaises(ValueError):
                     mod.load_counterfactual_csv([p], feature_cols=[bad])
             with self.assertRaises(ValueError):
