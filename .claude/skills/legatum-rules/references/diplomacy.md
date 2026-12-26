@@ -105,9 +105,7 @@ The AI uses that same opening turn for ranged attacks and eligible melee attacks
 forecast projects valid surprise declarations before planning the assault
 (`crates/ai/src/scripted.rs::attack_view`, `city_assault.rs::city_assault_succeeds`,
 `military.rs::press_strike`). The aircraft planner uses the projected view after diplomacy
-orders are chosen (`scripted.rs::projected_attack_view`, `air.rs::air_orders`). Decision gene
-`declare_and_strike` defaults to 1; setting it to 0
-restores the former one-turn attack delay for comparison. A declaration that breaches an Alliance
+orders are chosen (`scripted.rs::projected_attack_view`, `air.rs::air_orders`). A declaration that breaches an Alliance
 still takes effect next turn and is never projected as a surprise war.
 The player's battle preview projects them the same way (#2099): `diplomacy.ts::queuedWarTeams` lists
 the teams a queued surprise declaration puts at War at once (the target and the allies in its
@@ -131,7 +129,7 @@ eliminations, wars, armies at the border, momentum) well before VP or city-count
 formal coalition, and that target feeds the same Alliance-forming logic below
 (`ai::diplomacy::containment_target`).
 
-**AI** (`crates/ai/src/diplomacy.rs`): `peace_pair_scope` (default 1, all difficulties) prices the named enemy's danger rather than danger from every war, gives a small value to peeling one member off a hostile Alliance while the ally's war continues, and keeps `plan.rs::peace_would_be_broken` pair-specific.
+**AI** (`crates/ai/src/diplomacy.rs`): across all difficulties, Peace pricing uses the named enemy's danger rather than danger from every war, gives a small value to peeling one member off a hostile Alliance while the ally's war continues, and keeps `plan.rs::peace_would_be_broken` pair-specific.
 
 An Alliance starts at −10. Shared enemies, a common coalition target and protection against a
 nearby army can raise its value. The AI weighs those benefits against lost opportunities for war,

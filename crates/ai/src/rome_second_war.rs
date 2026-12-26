@@ -654,7 +654,6 @@ mod tests {
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
         p.decisions.rome_opening_finish = 1;
-        p.decisions.sparta_rome_opening = 1;
         p.campaigns.rome_victim = Some(PlayerId(2));
         p.choose_rome_opening();
         p.choose_rome_second_war();

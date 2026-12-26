@@ -780,9 +780,9 @@ fn declarable(mut view: legatum_core::PlayerView) -> legatum_core::PlayerView {
     view
 }
 
-/// Gene `stalk_contact` (8.9.24 Swiss review: Hard declared with a Scout three hexes off and
-/// took nothing): the Snipe pairs a Settler only with a unit beside it; at 0 the Scout two
-/// moves away is paired.
+/// 8.9.24 Swiss review (Hard declared with a Scout three hexes off and took nothing):
+/// with `settler_stalk` on, the Snipe pairs a Settler only with a unit beside it; with
+/// `settler_stalk` off, the Scout two moves away is paired.
 #[test]
 fn a_snipe_declares_only_from_the_next_hex() {
     let far = declarable(
@@ -802,7 +802,7 @@ fn a_snipe_declares_only_from_the_next_hex() {
             .unit(50, ENEMY, UnitKind::Settler, Hex::new(13, 8))
             .build(),
     );
-    let pair = |view: &legatum_core::PlayerView, contact: i32| {
+    let pair = |view: &legatum_core::PlayerView, stalk: i32| {
         let mut p = crate::scripted::Planner::new(
             view,
             Knobs::for_faction(view.faction_of(ME)),
@@ -810,16 +810,16 @@ fn a_snipe_declares_only_from_the_next_hex() {
             1,
         );
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.stalk_contact = contact;
+        p.decisions.settler_stalk = stalk;
         p.snipe_targets().first().map(|(u, _)| u.id.0)
     };
     assert_eq!(pair(&far, 0), Some(1));
-    assert_eq!(pair(&far, 1), None);
-    assert_eq!(pair(&near, 1), Some(2));
+    assert_eq!(pair(&far, 3), None);
+    assert_eq!(pair(&near, 3), Some(2));
 }
 
-/// Gene `stalk_contact`: a quiet city's garrison stalks a Settler it reaches this turn, onto
-/// the side of it away from the owner's city; at 0 the garrison stays.
+/// A quiet city's garrison stalks a Settler it reaches this turn, onto the side of it away
+/// from the owner's city; with `settler_stalk` off, the garrison stays.
 #[test]
 fn a_quiet_garrison_stalks_a_settler_from_ahead() {
     let settler = Hex::new(12, 8);
@@ -831,7 +831,7 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
             .unit(50, ENEMY, UnitKind::Settler, settler)
             .build(),
     );
-    for contact in [0, 1] {
+    for stalk in [0, 3] {
         let mut p = crate::scripted::Planner::new(
             &view,
             Knobs::for_faction(view.faction_of(ME)),
@@ -839,13 +839,13 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
             1,
         );
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.stalk_contact = contact;
+        p.decisions.settler_stalk = stalk;
         p.stalk_settlers();
         let moved = p.orders.iter().find_map(|o| match o {
             Order::MoveUnit { unit, to } if *unit == legatum_core::UnitId(1) => Some(*to),
             _ => None,
         });
-        if contact == 0 {
+        if stalk == 0 {
             assert_eq!(moved, None);
         } else {
             let to = moved.expect("the garrison stalks");

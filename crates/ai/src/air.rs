@@ -1469,7 +1469,7 @@ mod tests {
             against,
             breach: false,
         }];
-        let current = crate::scripted::projected_attack_view(&view, &declaration, true);
+        let current = crate::scripted::projected_attack_view(&view, &declaration);
         assert_eq!(
             air_orders(&current, true),
             vec![Order::AirStrike {
@@ -1477,8 +1477,7 @@ mod tests {
                 target: off(9, 8),
             }]
         );
-        let control = crate::scripted::projected_attack_view(&view, &declaration, false);
-        assert!(air_orders(&control, true).is_empty());
+        assert!(air_orders(&view, true).is_empty());
     }
 
     #[test]

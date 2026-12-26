@@ -1775,7 +1775,7 @@ mod tests {
             !p.defending(Hex::new(14, 6)),
             "too far from the attacked city"
         );
-        p.decisions.protect_defenders = 0;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(!p.defending(Hex::new(10, 6)));
     }
 
@@ -1799,8 +1799,6 @@ mod tests {
             let mut model = crate::opponents::OpponentAssessments::default();
             model.update(&v);
             let mut p = planner(&v);
-            // The faction prior alone; `rush_walls` (tested below) would also fire here.
-            p.decisions.rush_walls = 0;
             p.opponents = Some(&model);
             p.assessed_border_threat(off(2, 3))
         };
@@ -1815,7 +1813,7 @@ mod tests {
     #[test]
     fn a_rush_capable_rival_within_reach_brings_walls_first() {
         use crate::fixture::off;
-        let threat = |faction: legatum_core::Faction, gene: i32, far: bool| {
+        let threat = |faction: legatum_core::Faction, difficulty, far: bool| {
             let mut v = ViewBuilder::new(30, 8)
                 .city(0, ME, off(2, 3), 3)
                 .city(1, ENEMY, off(if far { 28 } else { 9 }, 3), 3)
@@ -1826,16 +1824,17 @@ mod tests {
                 .unwrap()
                 .faction = faction;
             let mut p = planner(&v);
-            p.decisions.rush_walls = gene;
+            p.difficulty = difficulty;
             p.rush_walls_threat(off(2, 3))
         };
-        assert!(threat(legatum_core::Faction::Mongols, 1, false));
-        assert!(!threat(legatum_core::Faction::Mongols, 0, false));
+        use legatum_core::AiDifficulty::{Hard, Normal};
+        assert!(threat(legatum_core::Faction::Mongols, Hard, false));
+        assert!(!threat(legatum_core::Faction::Mongols, Normal, false));
         assert!(
-            !threat(legatum_core::Faction::Mongols, 1, true),
+            !threat(legatum_core::Faction::Mongols, Hard, true),
             "beyond 12 hexes"
         );
-        assert!(!threat(legatum_core::Faction::Germany, 1, false));
+        assert!(!threat(legatum_core::Faction::Germany, Hard, false));
     }
 
     #[test]
@@ -1857,7 +1856,6 @@ mod tests {
                 .faction = faction;
             v.turn = turn;
             let mut p = planner(&v);
-            p.decisions.rush_walls = 1;
             p.decisions.rush_prior_turn = window;
             p.rush_walls_threat(off(2, 3))
         };
