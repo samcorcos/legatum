@@ -6527,7 +6527,7 @@ pub(crate) mod tests {
             let mut s = crate::new_game(&setup);
             s.player_mut(P0).techs.insert(TechId::Sailing);
             for h in hexes {
-                let idx = s.map.index(h).expect("axial hex in bounds");
+                let idx = s.map.index(h).expect("tile in bounds");
                 let t = &mut s.map.tiles[idx];
                 t.terrain = if h == Hex::new(0, 1) {
                     Terrain::Coast
