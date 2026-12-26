@@ -8,7 +8,7 @@ For an AI behavior change, use one binary and a candidate `AiParams` file. The b
 
 For a **rule change** (the rules apply to every seat, so seat-split arms cannot isolate it), `hard_vs_human --rules-experiment FLAGS` applies comma-separated rules experiments to every map's setup, so the control is the same binary with the old rule restored (e.g. `crown-upkeep-after=0`) and an AI gene that switches the AI's knowledge of the rule off (`params/crown-free-aware-off.json`). Arms for the crown-upkeep grace: control, new rule with unaware AI, new rule with aware AI, and the two seat-split arms (see `docs/sim-results/overreach-grace/README.md`). Also build the true master binary in a separate worktree as the final control.
 
-**Current replacement (since 2026-12-25, #3161):** run the public human gate with `python3 tools/sim/human_bench.py` (`docs/sim-results/human-bench/README.md`) and large paired `legatum-sim` cohorts on GitHub Actions via `.github/workflows/ai-bench.yml` (`.claude/skills/legatum-ai-bench/SKILL.md`).
+**Current replacement (since 2026-12-25, #3161):** follow [the paired run instructions](../human-bench/README.md#usage) for `tools/sim/human_bench.py`, and run large paired `legatum-sim` cohorts on GitHub Actions via `.github/workflows/ai-bench.yml` (`.claude/skills/legatum-ai-bench/SKILL.md`).
 
 Historically, the retired wrapper ran locally or on Graviton cloud (e.g. hard-vs-human.sh with `--brain hard|hard+search`, `--salts 64`, `--ai-params candidate.json`, and `--seat-brain` / `--opponent-brain` / `--all-seats`), followed by hard-vs-human-compare.py for paired deltas across `BASELINE`/`SEAT`/`OPPONENT`/`ALL` game files.
 
