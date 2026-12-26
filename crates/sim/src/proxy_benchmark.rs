@@ -406,9 +406,8 @@ impl Metric {
             total,
             mean: (n > 0).then(|| total_i128 as f64 / n as f64),
             median: (n > 0).then(|| {
-                let lo = v[(n - 1) / 2] as f64;
-                let hi = v[n / 2] as f64;
-                lo + (hi - lo) / 2.0
+                let sum = i128::from(v[(n - 1) / 2]) + i128::from(v[n / 2]);
+                sum as f64 / 2.0
             }),
         }
     }
@@ -1000,7 +999,8 @@ mod tests {
         assert!(min_pair.mean.unwrap().is_finite());
         assert!(min_pair.median.unwrap().is_finite());
         let span_pair = Metric::of([i64::MIN, i64::MAX].into_iter());
-        assert!(span_pair.mean.unwrap().is_finite());
-        assert!(span_pair.median.unwrap().is_finite());
+        assert_eq!(span_pair.total, -1);
+        assert_eq!(span_pair.mean, Some(-0.5));
+        assert_eq!(span_pair.median, Some(-0.5));
     }
 }

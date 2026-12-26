@@ -4,7 +4,7 @@
 //! `FAIL<TAB>FILE<TAB>reason` per file; exits 1 when any fails. Takes under a second a file.
 //! Used by the pre-merge gate (`tools/gates/scenario.py`).
 
-use legatum_wasm::scenario::check_file;
+use legatum_wasm::scenario::{ScenarioFile, check_file};
 
 pub fn main(args: Vec<String>) -> Result<(), String> {
     let files = &args[1..];
@@ -15,7 +15,13 @@ pub fn main(args: Vec<String>) -> Result<(), String> {
     for file in files {
         let result = std::fs::read_to_string(file)
             .map_err(|e| format!("cannot read: {e}"))
-            .and_then(|text| check_file(&text));
+            .and_then(|text| {
+                let checked = check_file(&text)?;
+                let parsed = ScenarioFile::parse(&text)?;
+                let start = parsed.prepare()?;
+                crate::scenario::validate_deadline(start.turn, parsed.objective.turns)?;
+                Ok(checked)
+            });
         match result {
             Ok(_) => println!("ok\t{file}"),
             Err(reason) => {

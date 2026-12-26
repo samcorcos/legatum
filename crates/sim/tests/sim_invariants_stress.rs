@@ -375,6 +375,69 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
             .starts_with("scripted+search:")
     );
     assert_eq!(strip_wall_clock_fields(s1), strip_wall_clock_fields(s4));
+
+    // 3) Mirrored --difficulty-rotation + --search --search-rotation: difficulty must reverse
+    // alongside search so Hard+search stays paired on the mirrored seat (not dropped onto Easy).
+    let run_mixed_search = |threads: &str| {
+        let out_dir = tmp.path().join(format!("mixed-search-{threads}"));
+        run_sim_ok(
+            &[
+                "--players",
+                "2",
+                "--map-size",
+                "small",
+                "--mirror",
+                "--games",
+                "1",
+                "--seed",
+                "552001",
+                "--difficulty-rotation",
+                "2",
+                "--search",
+                "k=2,h=4,d=1",
+                "--search-rotation",
+                "--safety-cap",
+                "1",
+                "--threads",
+                threads,
+                "--label",
+                "mixed-search",
+                "--out-dir",
+                out_dir.to_str().unwrap(),
+            ],
+            &[("RAYON_NUM_THREADS", threads)],
+        );
+        find_report_files(&out_dir, "mixed-search").0
+    };
+    let ms1 = run_mixed_search("1");
+    let ms4 = run_mixed_search("4");
+    assert_eq!(
+        ms1["games"][0]["players"][0]["faction"],
+        ms1["games"][1]["players"][0]["faction"]
+    );
+    assert_eq!(
+        ms1["games"][0]["players"][1]["faction"],
+        ms1["games"][1]["players"][1]["faction"]
+    );
+    assert_eq!(ms1["games"][0]["players"][0]["difficulty"], "Hard");
+    assert_eq!(ms1["games"][0]["players"][1]["difficulty"], "Easy");
+    assert!(
+        ms1["games"][0]["players"][0]["brain"]
+            .as_str()
+            .unwrap()
+            .starts_with("scripted+search:")
+    );
+    assert_eq!(ms1["games"][0]["players"][1]["brain"], "scripted");
+    assert_eq!(ms1["games"][1]["players"][0]["difficulty"], "Easy");
+    assert_eq!(ms1["games"][1]["players"][1]["difficulty"], "Hard");
+    assert_eq!(ms1["games"][1]["players"][0]["brain"], "scripted");
+    assert!(
+        ms1["games"][1]["players"][1]["brain"]
+            .as_str()
+            .unwrap()
+            .starts_with("scripted+search:")
+    );
+    assert_eq!(strip_wall_clock_fields(ms1), strip_wall_clock_fields(ms4));
 }
 
 #[test]
@@ -666,10 +729,36 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     fs::write(&bad_params, r#"{"schema":1,"name":"bad","yields":{}}"#).unwrap();
     let retrain_in = tmp.path().join("retrain.jsonl");
     fs::write(&retrain_in, "{}\n").unwrap();
+    let retrain_invalid_utf8 = tmp.path().join("retrain-invalid-utf8.jsonl");
+    fs::write(&retrain_invalid_utf8, [0xff_u8, 0xfe, b'\n']).unwrap();
+    let retrain_dir_out = tmp.path().join("retrain-from-dir.jsonl");
+    let retrain_bad_utf8_out = tmp.path().join("retrain-from-bad-utf8.jsonl");
     let unwritable_retrain_out = tmp
         .path()
         .join("nonexistent-subdir-xyz")
         .join("retrain-out.jsonl");
+
+    // Prepare a valid state dump and an already-written overflow scenario card (`turns = u32::MAX`).
+    let state_json_path = tmp.path().join("start-state.json");
+    let sample_state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(5));
+    fs::write(
+        &state_json_path,
+        legatum_wasm::json::state_to_json(&sample_state),
+    )
+    .unwrap();
+    let cut_out_dir = tmp.path().join("cut-out");
+    let scenario_out_dir = tmp.path().join("scenario-overflow-out");
+    let base_card_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/lab/swiss-hold-biel.json");
+    let mut overflow_card: Value =
+        serde_json::from_str(&fs::read_to_string(&base_card_path).unwrap()).unwrap();
+    overflow_card["objective"]["turns"] = json!(u32::MAX);
+    let overflow_card_path = tmp.path().join("overflow-card.json");
+    fs::write(
+        &overflow_card_path,
+        serde_json::to_string_pretty(&overflow_card).unwrap(),
+    )
+    .unwrap();
 
     let cases: Vec<Vec<&str>> = vec![
         // Unknown / malformed flags
@@ -760,6 +849,49 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             "--retrain-out",
             unwritable_retrain_out.to_str().unwrap(),
         ],
+        // Regression tests: --retrain read errors (directory or invalid UTF-8) must fail cleanly.
+        vec![
+            "--retrain",
+            empty_dir.to_str().unwrap(),
+            "--retrain-out",
+            retrain_dir_out.to_str().unwrap(),
+        ],
+        vec![
+            "--retrain",
+            retrain_invalid_utf8.to_str().unwrap(),
+            "--retrain-out",
+            retrain_bad_utf8_out.to_str().unwrap(),
+        ],
+        // Regression tests: unrepresentable scenario deadlines (`start.turn + turns > u32::MAX`)
+        // must fail cleanly before writing in `scenario-cut` and before evaluation in `scenario`.
+        vec![
+            "scenario-cut",
+            "--state",
+            state_json_path.to_str().unwrap(),
+            "--id",
+            "overflow-cut",
+            "--title",
+            "Overflow Cut",
+            "--seat",
+            "0",
+            "--objective",
+            "hold",
+            "--turns",
+            "4294967295",
+            "--out",
+            cut_out_dir.to_str().unwrap(),
+        ],
+        vec![
+            "scenario",
+            overflow_card_path.to_str().unwrap(),
+            "--runs",
+            "1",
+            "--threads",
+            "1",
+            "--out",
+            scenario_out_dir.to_str().unwrap(),
+        ],
+        vec!["scenario-check", overflow_card_path.to_str().unwrap()],
         // Subcommands: scenario, card-loop, scenario-check, scenario-cut
         vec!["scenario", missing.to_str().unwrap()],
         vec!["scenario", bad_json.to_str().unwrap(), "--runs", "0"],
@@ -813,16 +945,75 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     for case in cases {
         run_sim_err(&case);
     }
+
+    assert!(
+        !cut_out_dir.join("overflow-cut.json").exists(),
+        "scenario-cut must not write a card with an unrepresentable deadline"
+    );
+    assert!(
+        !scenario_out_dir.exists(),
+        "scenario must reject an overflow card before writing baseline outputs"
+    );
+    assert!(
+        !retrain_dir_out.exists(),
+        "--retrain on a directory must fail without creating --retrain-out"
+    );
+
+    // Explicit malformed-record skip policy remains intact on readable UTF-8 input.
+    let retrain_skip_out = tmp.path().join("retrain-skip.jsonl");
+    let skip_out = run_sim_ok(
+        &[
+            "--retrain",
+            retrain_in.to_str().unwrap(),
+            "--retrain-out",
+            retrain_skip_out.to_str().unwrap(),
+        ],
+        &[],
+    );
+    let skip_stderr = String::from_utf8_lossy(&skip_out.stderr);
+    assert!(
+        skip_stderr.contains("1 skipped"),
+        "expected malformed line to be skipped cleanly, got:\n{skip_stderr}"
+    );
 }
 
 #[test]
 fn cli_valid_edge_cases_zero_games_max_seed_label_sanitization_and_print_json() {
     let tmp = TempDir::new("cli-edge-valid");
 
-    // 1) --games 0 with --status-file ending in .tmp, --analyze, --export-replays 3, and path-traversal label.
+    // 1) --games 0 with --status-file ending in .tmp (plus normal .json), verifying existing
+    // `.tmp` siblings survive untouched, along with --analyze, --export-replays 3, and
+    // path-traversal label sanitization.
     let out_dir = tmp.path().join("zero-reports");
     let replay_dir = tmp.path().join("zero-replays");
+    let status_json = tmp.path().join("existing.json");
+    let status_json_sentinel = tmp.path().join("existing.json.tmp");
+    fs::write(&status_json_sentinel, "do-not-clobber-json").unwrap();
+    run_sim_ok(
+        &[
+            "--games",
+            "0",
+            "--threads",
+            "1",
+            "--status-file",
+            status_json.to_str().unwrap(),
+            "--out-dir",
+            tmp.path().join("zero-status-reports").to_str().unwrap(),
+        ],
+        &[],
+    );
+    assert_eq!(
+        fs::read_to_string(&status_json_sentinel).unwrap(),
+        "do-not-clobber-json",
+        "existing.json.tmp sentinel must survive --status-file existing.json"
+    );
+    let status_json_val: Value =
+        serde_json::from_str(&fs::read_to_string(&status_json).unwrap()).unwrap();
+    assert_eq!(status_json_val["games_total"], json!(0));
+
     let status_tmp = tmp.path().join("live.tmp");
+    let status_tmp_sentinel = tmp.path().join("live.tmp.tmp");
+    fs::write(&status_tmp_sentinel, "do-not-clobber-tmp").unwrap();
     run_sim_ok(
         &[
             "--games",
@@ -842,6 +1033,11 @@ fn cli_valid_edge_cases_zero_games_max_seed_label_sanitization_and_print_json() 
             replay_dir.to_str().unwrap(),
         ],
         &[],
+    );
+    assert_eq!(
+        fs::read_to_string(&status_tmp_sentinel).unwrap(),
+        "do-not-clobber-tmp",
+        "live.tmp.tmp sentinel must survive --status-file live.tmp"
     );
     let sanitized_label = "------evil-run-v1";
     let (report, _md) = find_report_files(&out_dir, sanitized_label);

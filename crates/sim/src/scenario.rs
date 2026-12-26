@@ -167,6 +167,14 @@ fn is_economy(o: &Order) -> bool {
     )
 }
 
+/// Reject unrepresentable scenario deadlines (`start_turn + turns > u32::MAX`) before
+/// writing a card or passing it to `legatum_core::scenario::Objective::end_turn`.
+pub(crate) fn validate_deadline(start_turn: u32, turns: u32) -> Result<u32, String> {
+    start_turn.checked_add(turns).ok_or_else(|| {
+        format!("objective deadline overflows u32 (turn {start_turn} + {turns} turns)")
+    })
+}
+
 /// Play one baseline run: every empire, the seat included, is the scripted AI.
 pub fn play(
     file: &ScenarioFile,
@@ -176,6 +184,7 @@ pub fn play(
     opts: SeatOptions,
 ) -> Result<RunResult, String> {
     let mut start = file.prepare()?;
+    let end_turn = validate_deadline(start.turn, file.objective.turns)?;
     start.setup.seed = run_seed(start.setup.seed, run);
     start.setup.players[file.seat.0 as usize].difficulty = difficulty;
     let active = ActiveScenario::new(file.clone(), start.clone());
@@ -212,7 +221,7 @@ pub fn play(
             crate::scenario_told::Told::from_card(
                 &file.objective.win,
                 &file.objective.keep,
-                active.start.turn.saturating_add(file.objective.turns),
+                end_turn,
                 opts.tell_hold_city,
             )
         });
@@ -618,6 +627,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         std::fs::read_to_string(&cli.file).map_err(|e| format!("{}: {e}", cli.file.display()))?;
     let file = ScenarioFile::parse(&text)?;
     let start = file.prepare()?;
+    validate_deadline(start.turn, file.objective.turns)?;
     if cli.runs == 0 {
         return Err("--runs must be at least 1".into());
     }
@@ -991,5 +1001,14 @@ mod tests {
             };
             assert!(game(None) == game(Some(empty)), "{}", file.title);
         }
+    }
+
+    #[test]
+    fn play_rejects_unrepresentable_deadline_before_evaluation() {
+        let mut file =
+            ScenarioFile::parse(include_str!("../../../scenarios/opening-race.json")).unwrap();
+        file.objective.turns = u32::MAX;
+        let err = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap_err();
+        assert!(err.contains("overflow"), "{err}");
     }
 }

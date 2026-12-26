@@ -441,13 +441,54 @@ fn sanitize(label: &str) -> String {
     if s.is_empty() { "run".into() } else { s }
 }
 
-/// Write via a temp file + rename so readers never see a half-written file.
+/// Write via an exclusively created unique sibling temp file + rename so readers never see a
+/// half-written file and pre-existing sibling `.tmp` files are never clobbered.
 fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
-    let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, contents)?;
-    fs::rename(&tmp, path)
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let stem = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("atomic"));
+    let pid = std::process::id();
+
+    let (tmp, mut file) = loop {
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut name = std::ffi::OsString::from(".");
+        name.push(&stem);
+        name.push(format!(".tmp.{pid}.{seq}"));
+        let candidate = parent.join(name);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    };
+
+    if let Err(err) = file
+        .write_all(contents.as_bytes())
+        .and_then(|()| file.flush())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn status_json(label: &str, total: usize, records: &[GameRecord], started_at: &str) -> String {
@@ -980,7 +1021,13 @@ fn retrain(
         ..Default::default()
     };
     let input = match std::fs::File::open(log) {
-        Ok(f) => std::io::BufReader::new(f),
+        Ok(f) => {
+            if f.metadata().is_ok_and(|m| m.is_dir()) {
+                eprintln!("cannot read {}: is a directory", log.display());
+                return ExitCode::FAILURE;
+            }
+            std::io::BufReader::new(f)
+        }
         Err(e) => {
             eprintln!("cannot read {}: {e}", log.display());
             return ExitCode::FAILURE;
@@ -995,11 +1042,17 @@ fn retrain(
     };
     let mut output = std::io::BufWriter::new(file);
     let (mut battles, mut written, mut failed) = (0, 0, 0);
-    for line in input
-        .lines()
-        .map_while(Result::ok)
-        .filter(|l| !l.trim().is_empty())
-    {
+    for line in input.lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => {
+                eprintln!("read {}: {e}", log.display());
+                return ExitCode::FAILURE;
+            }
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
         match legatum_ai::training::retrain_line(&line, &cfg, variants) {
             Ok(records) => {
                 battles += usize::from(!records.is_empty());
@@ -1041,6 +1094,41 @@ mod tests {
                 .threads,
             Some(2)
         );
+    }
+
+    #[test]
+    fn write_atomic_preserves_existing_tmp_siblings_and_cleans_up_on_error() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!("legatum-write-atomic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("existing.json");
+        let sentinel = dir.join("existing.json.tmp");
+        fs::write(&sentinel, "sentinel-json").unwrap();
+        write_atomic(&target, r#"{"ok":1}"#).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"{"ok":1}"#);
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "sentinel-json");
+
+        let tmp_target = dir.join("live.tmp");
+        let tmp_sentinel = dir.join("live.tmp.tmp");
+        fs::write(&tmp_sentinel, "sentinel-tmp").unwrap();
+        write_atomic(&tmp_target, r#"{"ok":2}"#).unwrap();
+        assert_eq!(fs::read_to_string(&tmp_target).unwrap(), r#"{"ok":2}"#);
+        assert_eq!(fs::read_to_string(&tmp_sentinel).unwrap(), "sentinel-tmp");
+
+        // Renaming over an existing directory fails and must clean up the unique temp file.
+        let dir_target = dir.join("as-dir");
+        fs::create_dir_all(&dir_target).unwrap();
+        assert!(write_atomic(&dir_target, "fail").is_err());
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with('.'))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

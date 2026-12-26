@@ -312,6 +312,7 @@ enum Keep {
 
 fn start_state(file: &ScenarioFile, index: u32) -> Result<GameState, String> {
     let mut start = file.prepare()?;
+    crate::scenario::validate_deadline(start.turn, file.objective.turns)?;
     start.setup.seed = crate::scenario::run_seed(start.setup.seed, index);
     start.setup.players[file.seat.0 as usize].difficulty = AiDifficulty::Hard;
     Ok(start)

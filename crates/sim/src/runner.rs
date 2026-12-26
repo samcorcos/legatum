@@ -943,10 +943,19 @@ pub fn run_game_archived_with_trace(
 ) -> (GameRecord, Option<Tape>, Option<String>) {
     let (seed, opts) = scheduled_game(index, first_seed, *opts);
     let policy_index = if opts.lobby.mirror { index / 2 } else { index };
-    let setup = setup_for_game(seed, policy_index, &opts);
+    let mut setup = setup_for_game(seed, policy_index, &opts);
     let mut policies = opts.tuning.seats(policy_index, opts.lobby.players);
     let mirrored = opts.lobby.mirror && index % 2 == 1;
     if mirrored {
+        // Reverse difficulty alongside policies so Hard+search / legacy-hard seats stay paired
+        // with their difficulty while map, factions, and start positions remain fixed.
+        let n = opts.lobby.players.min(setup.players.len());
+        for i in 0..n / 2 {
+            let j = n - 1 - i;
+            let tmp = setup.players[i].difficulty;
+            setup.players[i].difficulty = setup.players[j].difficulty;
+            setup.players[j].difficulty = tmp;
+        }
         policies.params[..opts.lobby.players].reverse();
         policies.legacy_hard[..opts.lobby.players].reverse();
         policies.search[..opts.lobby.players].reverse();
@@ -1606,6 +1615,41 @@ mod tests {
         assert_eq!(a.players[1].brain, "scripted");
         assert_eq!(b.players[0].brain, "scripted");
         assert!(b.players[1].brain.starts_with("scripted+search:"));
+    }
+
+    #[test]
+    fn mirrored_difficulty_rotation_keeps_search_paired_with_hard_seat() {
+        let mut opts = standard_opts();
+        opts.lobby.players = 2;
+        opts.lobby.map_size = crate::lobby::MapSize::Small;
+        opts.lobby.mirror = true;
+        opts.difficulty_rotation = Some(2);
+        opts.tuning = super::Tuning {
+            search: Some(legatum_ai::search::SearchConfig::parse("k=2,h=4,d=1").unwrap()),
+            search_rotation: true,
+            ..Default::default()
+        };
+        opts.record = true;
+        opts.safety_cap = Some(1);
+        let (a, at) = super::run_game(0, 552001, &opts);
+        let (b, bt) = super::run_game(1, 552001, &opts);
+        assert_eq!(a.panic, None);
+        assert_eq!(b.panic, None);
+        assert!(!a.mirrored && b.mirrored);
+        // Same factions stay on each seat, while (Hard+search, Easy) swaps cleanly across seats.
+        assert_eq!(a.players[0].faction, b.players[0].faction);
+        assert_eq!(a.players[1].faction, b.players[1].faction);
+        assert_eq!(a.players[0].difficulty, legatum_core::AiDifficulty::Hard);
+        assert_eq!(a.players[1].difficulty, legatum_core::AiDifficulty::Easy);
+        assert!(a.players[0].brain.starts_with("scripted+search:"));
+        assert_eq!(a.players[1].brain, "scripted");
+        assert_eq!(b.players[0].difficulty, legatum_core::AiDifficulty::Easy);
+        assert_eq!(b.players[1].difficulty, legatum_core::AiDifficulty::Hard);
+        assert_eq!(b.players[0].brain, "scripted");
+        assert!(b.players[1].brain.starts_with("scripted+search:"));
+        for tape in [at.unwrap(), bt.unwrap()] {
+            assert_eq!(super::check_tape(&tape.to_json()), Ok(1));
+        }
     }
 
     #[test]
