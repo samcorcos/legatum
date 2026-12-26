@@ -108,6 +108,13 @@ pub struct SearchConfig {
     /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Hard).
     #[serde(default)]
     pub joint_tactics_budget: u16,
+    /// `jtd=`: opt-in deeper tactical search profile for `joint_tactics` (0 = shipped default:
+    /// 2-turn horizon, 2 theaters, 7 units/theater, bit-identical to `experimental_full()`;
+    /// 1 = 3-turn horizon, 3 theaters, 10 units/theater, coordinated all-in siege & spillover
+    /// focus-fire restarts, richer move portfolios, and 3-policy foe modeling;
+    /// 2 = 4-turn horizon, 3 theaters, 12 units/theater, 600-sample budget).
+    #[serde(default)]
+    pub joint_tactics_depth: u8,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
@@ -146,6 +153,7 @@ impl Default for SearchConfig {
             collapse: false,
             joint_tactics: false,
             joint_tactics_budget: 0,
+            joint_tactics_depth: 0,
             value_fn: false,
             win_plan: false,
         }
@@ -231,12 +239,13 @@ impl SearchConfig {
                 "y" => c.collapse = true,
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
+                "jtd" => c.joint_tactics_depth = num()?.min(2) as u8,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, omniscient)"
                     ));
                 }
             }
@@ -294,6 +303,9 @@ impl SearchConfig {
         }
         if self.joint_tactics {
             s += "-jt";
+            if self.joint_tactics_depth > 0 {
+                s += &format!("d{}", self.joint_tactics_depth);
+            }
             if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
             }

@@ -61,6 +61,71 @@ const MIN_GAIN: i64 = 20;
 /// Maximum age (in turns) of remembered fog threats included in the arena.
 const MAX_THREAT_AGE: u32 = 2;
 
+/// Search depth & coverage profile derived from `SearchConfig::joint_tactics_depth`.
+///
+/// Depth `0` preserves the exact shipped Fast defaults (2-turn horizon, 2 theaters,
+/// 7 units/theater, 140-sample budget, 2 foe policies) with zero overhead and
+/// bit-identical outputs. Depths `1` and `2` are opt-in deeper tactical challengers
+/// expanding horizon, theater/unit coverage, multi-unit siege & focus-fire restarts,
+/// candidate move portfolios, and counter-focus opponent modeling under a fixed
+/// evaluation-count budget (never wall-clock).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TacticsProfile {
+    deep: bool,
+    horizon: u32,
+    max_theaters: usize,
+    max_theater_units: usize,
+    arena_window: i32,
+    default_budget: usize,
+    min_theater_budget: usize,
+    screen_samples: usize,
+    descent_passes: usize,
+    foe_modes: usize,
+}
+
+impl TacticsProfile {
+    fn from_depth(depth: u8) -> Self {
+        match depth {
+            0 => Self {
+                deep: false,
+                horizon: HORIZON,
+                max_theaters: MAX_THEATERS,
+                max_theater_units: MAX_THEATER_UNITS,
+                arena_window: ARENA_WINDOW,
+                default_budget: DEFAULT_BUDGET,
+                min_theater_budget: 24,
+                screen_samples: SCREEN_SAMPLES,
+                descent_passes: 2,
+                foe_modes: 2,
+            },
+            1 => Self {
+                deep: true,
+                horizon: 3,
+                max_theaters: 3,
+                max_theater_units: 10,
+                arena_window: 6,
+                default_budget: 320,
+                min_theater_budget: 48,
+                screen_samples: 3,
+                descent_passes: 3,
+                foe_modes: 3,
+            },
+            _ => Self {
+                deep: true,
+                horizon: 4,
+                max_theaters: 3,
+                max_theater_units: 12,
+                arena_window: 6,
+                default_budget: 600,
+                min_theater_budget: 60,
+                screen_samples: 3,
+                descent_passes: 3,
+                foe_modes: 3,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TheaterKind {
     Defend,
@@ -93,7 +158,7 @@ fn most_common_owner(owners: impl Iterator<Item = PlayerId>) -> Option<PlayerId>
 }
 
 /// Detect active combat theaters strictly from `view` (Defend > Attack > Field).
-fn find_theaters(view: &PlayerView) -> Vec<Theater> {
+fn find_theaters(view: &PlayerView, profile: TacticsProfile) -> Vec<Theater> {
     let me = view.me;
     let mine: Vec<&UnitView> = view
         .units
@@ -206,7 +271,7 @@ fn find_theaters(view: &PlayerView) -> Vec<Theater> {
     // Deduplicate overlapping theaters (within 4 hexes of an already-chosen higher-priority one).
     let mut theaters: Vec<Theater> = Vec::new();
     for (_, t) in raw {
-        if theaters.len() >= MAX_THEATERS {
+        if theaters.len() >= profile.max_theaters {
             break;
         }
         if theaters.iter().any(|k| k.center.distance(t.center) <= 4) {
@@ -215,11 +280,19 @@ fn find_theaters(view: &PlayerView) -> Vec<Theater> {
         theaters.push(t);
     }
 
-    // Assign each friendly combat unit within ENGAGE_DIST to its closest theater.
+    // Assign each friendly combat unit within engagement range to its closest theater.
+    // In deep mode, fast units (moves >= 2) at distance 4 join active theaters so cavalry/siege
+    // reinforcements participate in coordinated multi-turn assaults without triggering idle theaters.
+    let my_faction = view.faction_of(me);
     for u in &mine {
+        let max_d = if profile.deep && data::unit_moves_for(my_faction, u.kind) >= 2 {
+            ENGAGE_DIST + 1
+        } else {
+            ENGAGE_DIST
+        };
         if let Some(t) = theaters
             .iter_mut()
-            .filter(|t| t.center.distance(u.pos) <= ENGAGE_DIST)
+            .filter(|t| t.center.distance(u.pos) <= max_d)
             .min_by_key(|t| (t.center.distance(u.pos), t.center))
         {
             t.units.push(u.id);
@@ -227,7 +300,7 @@ fn find_theaters(view: &PlayerView) -> Vec<Theater> {
     }
 
     // Sort units inside each theater: ranged/Siege first (ranged resolves before movement!),
-    // then closest to center, then highest strength, then UnitId, and cap to MAX_THEATER_UNITS.
+    // then closest to center, then highest strength, then UnitId, and cap to max_theater_units.
     let by_id: BTreeMap<UnitId, &UnitView> = mine.iter().map(|u| (u.id, *u)).collect();
     for t in &mut theaters {
         t.units.sort_by_key(|id| {
@@ -240,7 +313,7 @@ fn find_theaters(view: &PlayerView) -> Vec<Theater> {
                 u.id,
             )
         });
-        t.units.truncate(MAX_THEATER_UNITS);
+        t.units.truncate(profile.max_theater_units);
     }
     theaters.retain(|t| match t.kind {
         TheaterKind::Field => t.units.len() >= 2,
@@ -251,8 +324,8 @@ fn find_theaters(view: &PlayerView) -> Vec<Theater> {
 
 impl Arena {
     /// Local tactical arena built strictly from `PlayerView`.
-    fn from_view(view: &PlayerView, theater: &Theater, seed: u64) -> Self {
-        let window = Window::around(theater.center, ARENA_WINDOW, view.width, view.height);
+    fn from_view(view: &PlayerView, theater: &Theater, seed: u64, arena_window: i32) -> Self {
+        let window = Window::around(theater.center, arena_window, view.width, view.height);
         let Window { c0, r0, w, h } = window;
         let me = view.me;
         let enemy_team = view.team_of(theater.enemy);
@@ -623,6 +696,291 @@ fn fast_tactical_orders_state(
     out
 }
 
+/// Deep-mode Turn 2..H continuation (and counter-focus foe response) directly on `&GameState`.
+///
+/// Unlike `fast_tactical_orders_state` (which halts melee city attacks whenever `city.hp > 45`
+/// and ignores `walls_hp`), this continuation tracks effective city HP (`hp + walls_hp`) and
+/// combined squad assault mass so multi-turn walled-city storms actually follow through across
+/// Turns 2..H instead of aborting mid-siege. When `focus_threats` is true (opponent counter-focus
+/// mode), prioritizes killing the most wounded/dangerous attacker rather than chipping a city.
+fn fast_tactical_orders_state_deep(
+    state: &GameState,
+    me: PlayerId,
+    target_city: Option<CityId>,
+    focus_threats: bool,
+) -> Vec<Order> {
+    let faction = state.player(me).faction;
+    let foes: Vec<(UnitId, Hex, i32, i32, i32)> = state
+        .units
+        .values()
+        .filter(|u| u.owner != me && is_combat_unit(u.kind))
+        .map(|u| {
+            let f = state.player(u.owner).faction;
+            let st = data::unit_stats_for(f, u.kind);
+            let prio = st.strength.max(st.ranged) * 3
+                + if st.ranged > 0 { 40 } else { 0 }
+                + if data::siege_city_bonus(u.kind) > 0 {
+                    60
+                } else {
+                    0
+                }
+                + (100 - u.hp);
+            (u.id, u.pos, u.hp, st.strength.max(1), prio)
+        })
+        .collect();
+    let enemy_city = target_city
+        .and_then(|id| state.cities.get(&id))
+        .filter(|c| c.owner != me)
+        .map(|c| (c.pos, c.hp, c.walls_hp()));
+    let own_cities: Vec<Hex> = state
+        .cities
+        .values()
+        .filter(|c| c.owner == me)
+        .map(|c| c.pos)
+        .collect();
+    let occupied: Vec<Hex> = state.units.values().map(|u| u.pos).collect();
+    let knows_steel = state.player(me).techs.contains(&TechId::Steel);
+
+    let mut out = Vec::new();
+    let mut est_ranged_city_dmg = 0i32;
+    let mut claimed: Vec<Hex> = Vec::new();
+
+    // Pass 1: Ranged units (fire or step into range).
+    for u in state
+        .units
+        .values()
+        .filter(|u| u.owner == me && is_combat_unit(u.kind))
+    {
+        let stats = data::unit_stats_for(faction, u.kind);
+        if stats.ranged <= 0
+            || state
+                .map
+                .get(u.pos)
+                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
+        {
+            continue;
+        }
+        let walled_garrison = own_cities.contains(&u.pos)
+            && state
+                .cities
+                .values()
+                .any(|c| c.owner == me && c.pos == u.pos && c.wall_tier() > 0);
+        let can_fire = |target| {
+            u.pos.distance(target) <= stats.range
+                && legatum_core::los::ranged_clear_with_tech(
+                    u.kind,
+                    knows_steel,
+                    walled_garrison,
+                    u.pos,
+                    target,
+                    |h| state.map.get(h).map(|t| t.terrain),
+                )
+        };
+        let best_foe = if focus_threats {
+            foes.iter()
+                .filter(|&&(_, pos, _, _, _)| can_fire(pos))
+                .max_by_key(|&&(id, _, hp, _, prio)| (hp <= 45, prio, std::cmp::Reverse(id)))
+        } else {
+            foes.iter()
+                .filter(|&&(_, pos, _, _, _)| can_fire(pos))
+                .min_by_key(|&&(id, _, hp, _, _)| (hp, id))
+        };
+        if let Some(&(_, fpos, fhp, _, _)) = best_foe
+            && (focus_threats || fhp <= 40)
+        {
+            out.push(Order::RangedAttack {
+                unit: u.id,
+                target: fpos,
+            });
+            continue;
+        }
+        if let Some((cpos, _, _)) = enemy_city
+            && can_fire(cpos)
+        {
+            let siege_bonus = if data::siege_city_bonus(u.kind) > 0 {
+                stats.ranged / 2
+            } else {
+                0
+            };
+            est_ranged_city_dmg += ((stats.ranged + siege_bonus) * 2 / 3).max(15);
+            out.push(Order::RangedAttack {
+                unit: u.id,
+                target: cpos,
+            });
+            continue;
+        }
+        if let Some(&(_, fpos, _, _, _)) = best_foe {
+            out.push(Order::RangedAttack {
+                unit: u.id,
+                target: fpos,
+            });
+            continue;
+        }
+        // Step closer to target city if healthy, unpinned, and currently out of range.
+        if !own_cities.contains(&u.pos)
+            && u.hp >= 55
+            && let Some((cpos, _, _)) = enemy_city
+            && u.pos.distance(cpos) > stats.range
+        {
+            let cur_d = u.pos.distance(cpos);
+            if let Some(step) = u
+                .pos
+                .neighbors()
+                .into_iter()
+                .filter(|n| {
+                    state.map.move_cost(*n).is_some()
+                        && !occupied.contains(n)
+                        && !claimed.contains(n)
+                        && n.distance(cpos) < cur_d
+                })
+                .min_by_key(|n| (n.distance(cpos), *n))
+            {
+                claimed.push(step);
+                out.push(Order::MoveUnit {
+                    unit: u.id,
+                    to: step,
+                });
+            }
+        }
+    }
+
+    // Estimate combined melee assault mass in reach of the enemy city so Turn 2..H storms
+    // keep pressing a walled/mid-HP city when the squad can crack it.
+    let (melee_in_reach, est_melee_city_dmg) = if let Some((cpos, _, walls_hp)) = enemy_city {
+        let mut count = 0usize;
+        let mut dmg = 0i32;
+        for u in state
+            .units
+            .values()
+            .filter(|u| u.owner == me && is_combat_unit(u.kind) && u.hp >= 40)
+        {
+            let stats = data::unit_stats_for(faction, u.kind);
+            if stats.ranged > 0 && !crate::composition::charges(u.kind) {
+                continue;
+            }
+            if stats.ranged > 0 && out.iter().any(|o| order_unit(o) == Some(u.id)) {
+                continue;
+            }
+            if own_cities.contains(&u.pos) {
+                continue;
+            }
+            let moves = data::unit_moves_for(faction, u.kind).max(1);
+            if u.pos.distance(cpos) <= moves {
+                count += 1;
+                let base = (stats.strength * u.hp / 100).max(15);
+                dmg += if walls_hp > 0 { base * 3 / 4 } else { base };
+            }
+        }
+        (count, dmg)
+    } else {
+        (0, 0)
+    };
+    let est_total_city_dmg = est_ranged_city_dmg + est_melee_city_dmg;
+
+    // Pass 2: Melee units (coordinated city storm, focus-kill, hold garrison, or surround).
+    for u in state
+        .units
+        .values()
+        .filter(|u| u.owner == me && is_combat_unit(u.kind))
+    {
+        let stats = data::unit_stats_for(faction, u.kind);
+        if stats.ranged > 0 && !crate::composition::charges(u.kind) {
+            continue;
+        }
+        if stats.ranged > 0 && out.iter().any(|o| order_unit(o) == Some(u.id)) {
+            continue;
+        }
+        let moves = data::unit_moves_for(faction, u.kind).max(1);
+        let my_str = stats.strength.max(1);
+
+        // Garrison in own threatened city holds the city.
+        if own_cities.contains(&u.pos)
+            && foes
+                .iter()
+                .any(|&(_, fpos, _, _, _)| fpos.distance(u.pos) <= 3)
+        {
+            out.push(Order::SkipUnit { unit: u.id });
+            continue;
+        }
+
+        // Coordinated city storm: follow through when the squad can capture this turn,
+        // crack the city within 2 turns, or has >= 2 healthy attackers pressing it.
+        if !focus_threats
+            && let Some((cpos, chp, walls_hp)) = enemy_city
+            && u.pos.distance(cpos) <= moves
+        {
+            let eff_hp = chp + walls_hp;
+            let breach_now = eff_hp <= est_total_city_dmg && (u.hp >= 30 || chp == 0);
+            let coordinated_press = u.hp >= 50
+                && (eff_hp <= est_total_city_dmg * 2
+                    || eff_hp <= 140
+                    || (melee_in_reach >= 2 && u.hp >= 60));
+            if breach_now || coordinated_press {
+                out.push(Order::MoveUnit {
+                    unit: u.id,
+                    to: cpos,
+                });
+                continue;
+            }
+        }
+
+        // Attack reachable enemy (counter-focus prioritizes wounded/high-threat attackers).
+        let target_foe = if focus_threats {
+            foes.iter()
+                .filter(|&&(_, fpos, fhp, fstr, _)| {
+                    fpos.distance(u.pos) <= moves
+                        && (fhp <= 40 || my_str * u.hp * 100 >= fstr * fhp * 65)
+                })
+                .max_by_key(|&&(id, _, fhp, _, prio)| (fhp <= 40, prio, std::cmp::Reverse(id)))
+        } else {
+            foes.iter()
+                .filter(|&&(_, fpos, fhp, fstr, _)| {
+                    fpos.distance(u.pos) <= moves
+                        && (fhp <= 30 || my_str * u.hp * 100 >= fstr * fhp * 70)
+                })
+                .min_by_key(|&&(id, _, hp, _, _)| (hp, id))
+        };
+        if let Some(&(_, fpos, _, _, _)) = target_foe {
+            out.push(Order::MoveUnit {
+                unit: u.id,
+                to: fpos,
+            });
+            continue;
+        }
+
+        // Advance onto an open siege-ring / approach tile toward objective.
+        let goal = enemy_city.map(|(p, _, _)| p).or_else(|| {
+            foes.iter()
+                .min_by_key(|&&(id, p, _, _, _)| (p.distance(u.pos), id))
+                .map(|&(_, p, _, _, _)| p)
+        });
+        if let Some(goal) = goal
+            && u.hp >= 45
+        {
+            let cur_d = u.pos.distance(goal);
+            if let Some(step) = u
+                .pos
+                .neighbors()
+                .into_iter()
+                .filter(|n| {
+                    state.map.move_cost(*n).is_some()
+                        && !occupied.contains(n)
+                        && !claimed.contains(n)
+                        && n.distance(goal) < cur_d
+                })
+                .min_by_key(|n| (n.distance(goal), *n))
+            {
+                claimed.push(step);
+                out.push(Order::MoveUnit {
+                    unit: u.id,
+                    to: step,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// Tactical unit preservation & veteran-valuation weights derived from `DecisionParams`.
 #[derive(Clone, Copy, Debug)]
 struct PreservationWeights {
@@ -656,9 +1014,15 @@ fn score_arena(
     decided_turn: Option<u32>,
     value_ctx: Option<&super::value_fn::PositionFeatures>,
     preservation: PreservationWeights,
+    profile: TacticsProfile,
 ) -> i64 {
     let mut total = 0i64;
-    let early_turns = i64::from(HORIZON + 1 - decided_turn.unwrap_or(HORIZON + 1).min(HORIZON + 1));
+    let early_turns = i64::from(
+        profile.horizon + 1
+            - decided_turn
+                .unwrap_or(profile.horizon + 1)
+                .min(profile.horizon + 1),
+    );
 
     let mut d_own_cities = 0i32;
     let mut d_own_pop = 0i32;
@@ -706,7 +1070,33 @@ fn score_arena(
             let hp_delta = i64::from(c.hp - now_city.map_or(0, |e| e.hp));
             let walls_delta = now_city.map_or(0, |e| i64::from(e.walls_damage - c.walls_damage));
             match theater.kind {
-                TheaterKind::Attack => total += hp_delta / 2 + walls_delta,
+                TheaterKind::Attack => {
+                    if profile.deep {
+                        // A 200-HP walled city is worth ~1,000+ pts on capture. Valuing
+                        // sustained walls/HP progress at 1.5 pts/HP + walls-breach milestone
+                        // + adjacent siege-ring control prevents multi-turn assaults from
+                        // being downgraded to zero-risk ranged pings while keeping actual
+                        // capture (~3x higher) and avoiding suicidal trades dominant.
+                        total += hp_delta * 3 / 2 + walls_delta * 3 / 2;
+                        if c.wall_tier() > 0 && now_city.is_some_and(|e| e.wall_tier() == 0) {
+                            total += 80;
+                        }
+                        let siege_ring = end
+                            .units
+                            .values()
+                            .filter(|u| {
+                                u.owner == me
+                                    && is_combat_unit(u.kind)
+                                    && u.hp >= 40
+                                    && u.pos.distance(c.pos) == 1
+                            })
+                            .count()
+                            .min(3) as i64;
+                        total += siege_ring * 15;
+                    } else {
+                        total += hp_delta / 2 + walls_delta;
+                    }
+                }
                 TheaterKind::Defend => {
                     let (hp_mult, min_hp, gar_bonus) = if mongol_unwalled {
                         (3, 25, 120)
@@ -793,6 +1183,7 @@ fn score_arena(
 struct PrecomputedFoes {
     hard: BTreeMap<PlayerId, Vec<Order>>,
     sortie: BTreeMap<PlayerId, Vec<Order>>,
+    counter_focus: BTreeMap<PlayerId, Vec<Order>>,
 }
 
 fn precompute_foes(
@@ -801,9 +1192,11 @@ fn precompute_foes(
     me: PlayerId,
     theater: &Theater,
     seed: u64,
+    profile: TacticsProfile,
 ) -> PrecomputedFoes {
     let mut hard = BTreeMap::new();
     let mut sortie = BTreeMap::new();
+    let mut counter_focus = BTreeMap::new();
     let foe_target = match theater.kind {
         TheaterKind::Defend => theater.city,
         _ => None,
@@ -818,8 +1211,18 @@ fn precompute_foes(
         );
         hard.insert(p.id, b.tactical_orders(&view, foe_target));
         sortie.insert(p.id, fast_tactical_orders_state(arena, p.id, foe_target));
+        if profile.deep {
+            counter_focus.insert(
+                p.id,
+                fast_tactical_orders_state_deep(arena, p.id, foe_target, true),
+            );
+        }
     }
-    PrecomputedFoes { hard, sortie }
+    PrecomputedFoes {
+        hard,
+        sortie,
+        counter_focus,
+    }
 }
 
 /// Reset a tactical arena scratch `GameState` to match `src` (with `dice_seed` set)
@@ -1043,13 +1446,14 @@ struct Rollouts<'a> {
     foes: &'a PrecomputedFoes,
     value_ctx: Option<&'a super::value_fn::PositionFeatures>,
     preservation: PreservationWeights,
+    profile: TacticsProfile,
     /// Per candidate (`unit_orders`), its scores so far.
     known: Vec<(Vec<Order>, Vec<KnownScore>)>,
 }
 
 struct KnownScore {
-    /// Which Turn-1 foe response it met.
-    sortie: bool,
+    /// Which Turn-1 foe response it met (0 = Hard, 1 = Sortie, 2 = Counter-Focus).
+    foe_mode: u8,
     /// The dice seed it holds for; `None` when the rollout drew no lots, so it holds for all.
     seed: Option<u64>,
     score: i64,
@@ -1057,12 +1461,12 @@ struct KnownScore {
 
 impl Rollouts<'_> {
     /// Play `unit_orders` (combined with `base_other`) out against one foe response and score.
-    fn play(&mut self, unit_orders: &[Order], sortie: bool, dice_seed: u64) -> i64 {
+    fn play(&mut self, unit_orders: &[Order], foe_mode: u8, dice_seed: u64) -> i64 {
         let (me, theater) = (self.me, self.theater);
-        let foe_t1 = if sortie {
-            &self.foes.sortie
-        } else {
-            &self.foes.hard
+        let foe_t1 = match foe_mode {
+            1 => &self.foes.sortie,
+            2 if self.profile.deep => &self.foes.counter_focus,
+            _ => &self.foes.hard,
         };
         let s = match &mut self.scratch {
             Some(s) => {
@@ -1087,12 +1491,21 @@ impl Rollouts<'_> {
             _ => None,
         };
         let mut decided = None;
-        for t in 1..=HORIZON {
+        for t in 1..=self.profile.horizon {
             let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
             if t == 1 {
                 orders.insert(me, self.my_orders.clone());
                 for (pid, fo) in foe_t1 {
                     orders.insert(*pid, fo.clone());
+                }
+            } else if self.profile.deep {
+                orders.insert(me, fast_tactical_orders_state_deep(s, me, my_target, false));
+                let foe_focus = foe_mode == 2;
+                for p in s.players.iter().filter(|p| p.alive && p.id != me) {
+                    orders.insert(
+                        p.id,
+                        fast_tactical_orders_state_deep(s, p.id, foe_target, foe_focus),
+                    );
                 }
             } else {
                 orders.insert(me, fast_tactical_orders_state(s, me, my_target));
@@ -1125,14 +1538,15 @@ impl Rollouts<'_> {
             decided,
             self.value_ctx,
             self.preservation,
+            self.profile,
         )
     }
 
-    /// The score of one candidate on sample `i` (even samples meet the Hard foe, odd ones the
-    /// sortie). Combat has no dice, so most rollouts never read the seed and one answers for
-    /// every seed; the search also asks for the same candidate again and again.
+    /// The score of one candidate on sample `i` (cycles over configured foe modes). Combat has
+    /// no dice, so most rollouts never read the seed and one answers for every seed; the search
+    /// also asks for the same candidate again and again.
     fn score(&mut self, unit_orders: &[Order], i: usize, dice_seed: u64) -> i64 {
-        let sortie = i % 2 == 1;
+        let foe_mode = (i % self.profile.foe_modes) as u8;
         let at = self
             .known
             .iter()
@@ -1141,7 +1555,7 @@ impl Rollouts<'_> {
             self.known[at]
                 .1
                 .iter()
-                .find(|k| k.sortie == sortie && k.seed.is_none_or(|s| s == dice_seed))
+                .find(|k| k.foe_mode == foe_mode && k.seed.is_none_or(|s| s == dice_seed))
                 .map(|k| k.score)
         });
         if let Some(score) = found
@@ -1150,14 +1564,14 @@ impl Rollouts<'_> {
             return score;
         }
         let reads = legatum_core::dice_reads();
-        let score = self.play(unit_orders, sortie, dice_seed);
+        let score = self.play(unit_orders, foe_mode, dice_seed);
         let seed = (legatum_core::dice_reads() != reads).then_some(dice_seed);
         if let Some(found) = found {
             debug_assert_eq!(found, score, "reused rollout score");
             return found;
         }
         let entry = KnownScore {
-            sortie,
+            foe_mode,
             seed,
             score,
         };
@@ -1208,6 +1622,57 @@ fn threat_score(e: &UnitView, theater: &Theater) -> i32 {
     s
 }
 
+/// Reachable empty passable tiles within 1 turn's moves (respecting unit step costs & neutral cities).
+fn reachable_empty_hexes(
+    arena: &Arena,
+    arena_view: &PlayerView,
+    real_view: &PlayerView,
+    u: &UnitView,
+    moves: i32,
+) -> BTreeMap<Hex, i32> {
+    let occupied: BTreeSet<Hex> = arena_view.units.iter().map(|o| o.pos).collect();
+    let enemy_cities: BTreeSet<Hex> = arena_view
+        .cities
+        .iter()
+        .filter(|c| arena_view.at_war(u.owner, c.owner))
+        .map(|c| c.pos)
+        .collect();
+    let mut dist_cost: BTreeMap<Hex, i32> = BTreeMap::from([(u.pos, 0)]);
+    let mut frontier = vec![u.pos];
+    while let Some(at) = frontier.pop() {
+        let spent = dist_cost[&at];
+        if spent >= moves {
+            continue;
+        }
+        for n in at.neighbors() {
+            if arena.state.map.move_cost(n).is_none()
+                || occupied.contains(&n)
+                || enemy_cities.contains(&n)
+                || real_view.cities.iter().any(|c| {
+                    c.pos == arena.to_real(n)
+                        && c.owner != u.owner
+                        && !real_view.at_war(u.owner, c.owner)
+                })
+            {
+                continue;
+            }
+            let Some(step) = arena
+                .state
+                .unit_step_cost_from(&arena.state.units[&u.id], at, n)
+                .filter(|&s| legatum_core::rules::movement::can_step(moves - spent, moves, s))
+            else {
+                continue;
+            };
+            let next = (spent + step).min(moves);
+            if dist_cost.get(&n).is_none_or(|c| next < *c) {
+                dist_cost.insert(n, next);
+                frontier.push(n);
+            }
+        }
+    }
+    dist_cost
+}
+
 /// Focused legal tactical portfolio for one theater unit (in arena coordinates).
 #[allow(clippy::too_many_arguments)]
 fn unit_portfolio(
@@ -1219,19 +1684,20 @@ fn unit_portfolio(
     hard_order: &Order,
     pinned: bool,
     preservation: PreservationWeights,
+    profile: TacticsProfile,
 ) -> Vec<Order> {
     let Some(u) = arena_view.units.iter().find(|u| u.id == unit) else {
         return vec![hard_order.clone()];
     };
     let faction = arena.state.player(u.owner).faction;
     let mut out: Vec<Order> = Vec::with_capacity(8);
-    let mut push_unique = |o: Order| {
+    fn push_unique(out: &mut Vec<Order>, o: Order) {
         if !out.contains(&o) {
             out.push(o);
         }
-    };
+    }
 
-    push_unique(hard_order.clone());
+    push_unique(&mut out, hard_order.clone());
 
     let foes: Vec<&UnitView> = arena_view
         .units
@@ -1253,10 +1719,13 @@ fn unit_portfolio(
             && c.pos.distance(u.pos) <= u.range
             && forecast_attack_mode_quiet(arena_view, unit, c.pos, AttackMode::Ranged).is_some()
         {
-            push_unique(Order::RangedAttack {
-                unit,
-                target: c.pos,
-            });
+            push_unique(
+                &mut out,
+                Order::RangedAttack {
+                    unit,
+                    target: c.pos,
+                },
+            );
         }
         if let Some(low) = foes
             .iter()
@@ -1266,10 +1735,13 @@ fn unit_portfolio(
             })
             .min_by_key(|e| (e.hp, e.id))
         {
-            push_unique(Order::RangedAttack {
-                unit,
-                target: low.pos,
-            });
+            push_unique(
+                &mut out,
+                Order::RangedAttack {
+                    unit,
+                    target: low.pos,
+                },
+            );
         }
         if let Some(hi) = foes
             .iter()
@@ -1279,10 +1751,38 @@ fn unit_portfolio(
             })
             .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
         {
-            push_unique(Order::RangedAttack {
-                unit,
-                target: hi.pos,
-            });
+            push_unique(
+                &mut out,
+                Order::RangedAttack {
+                    unit,
+                    target: hi.pos,
+                },
+            );
+        }
+        if profile.deep {
+            // Second-best ranged target (closest to theater center, not already in portfolio)
+            // so coordinate descent can split fire without overkilling a lone weak foe.
+            let center_arena = arena.to_arena(theater.center).unwrap_or(u.pos);
+            if let Some(alt) = foes
+                .iter()
+                .filter(|e| e.pos.distance(u.pos) <= u.range)
+                .filter(|e| {
+                    !out.contains(&Order::RangedAttack {
+                        unit,
+                        target: e.pos,
+                    }) && forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Ranged)
+                        .is_some()
+                })
+                .min_by_key(|e| (e.pos.distance(center_arena), e.hp, e.id))
+            {
+                push_unique(
+                    &mut out,
+                    Order::RangedAttack {
+                        unit,
+                        target: alt.pos,
+                    },
+                );
+            }
         }
     }
 
@@ -1295,7 +1795,7 @@ fn unit_portfolio(
                 && c.pos.distance(u.pos) <= moves
                 && forecast_attack_mode_quiet(arena_view, unit, c.pos, AttackMode::Melee).is_some()
             {
-                push_unique(Order::MoveUnit { unit, to: c.pos });
+                push_unique(&mut out, Order::MoveUnit { unit, to: c.pos });
             }
             if let Some(low) = foes
                 .iter()
@@ -1310,7 +1810,7 @@ fn unit_portfolio(
                 })
                 .min_by_key(|e| (e.hp, e.id))
             {
-                push_unique(Order::MoveUnit { unit, to: low.pos });
+                push_unique(&mut out, Order::MoveUnit { unit, to: low.pos });
             }
             if let Some(hi) = foes
                 .iter()
@@ -1321,51 +1821,34 @@ fn unit_portfolio(
                 })
                 .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
             {
-                push_unique(Order::MoveUnit { unit, to: hi.pos });
+                push_unique(&mut out, Order::MoveUnit { unit, to: hi.pos });
+            }
+            if profile.deep {
+                let center_arena = arena.to_arena(theater.center).unwrap_or(u.pos);
+                if let Some(alt) = foes
+                    .iter()
+                    .filter(|e| e.pos.distance(u.pos) <= moves)
+                    .filter(|e| {
+                        !out.contains(&Order::MoveUnit { unit, to: e.pos })
+                            && forecast_attack_mode_quiet(
+                                arena_view,
+                                unit,
+                                e.pos,
+                                AttackMode::Melee,
+                            )
+                            .is_some_and(|f| {
+                                f.win_chance >= 15 || f.expected_damage_to_defender >= 25
+                            })
+                    })
+                    .min_by_key(|e| (e.pos.distance(center_arena), e.hp, e.id))
+                {
+                    push_unique(&mut out, Order::MoveUnit { unit, to: alt.pos });
+                }
             }
         }
 
         // Reachable empty passable tiles within 1 turn's moves.
-        let occupied: BTreeSet<Hex> = arena_view.units.iter().map(|o| o.pos).collect();
-        let enemy_cities: BTreeSet<Hex> = arena_view
-            .cities
-            .iter()
-            .filter(|c| arena_view.at_war(u.owner, c.owner))
-            .map(|c| c.pos)
-            .collect();
-        let mut dist_cost: BTreeMap<Hex, i32> = BTreeMap::from([(u.pos, 0)]);
-        let mut frontier = vec![u.pos];
-        while let Some(at) = frontier.pop() {
-            let spent = dist_cost[&at];
-            if spent >= moves {
-                continue;
-            }
-            for n in at.neighbors() {
-                if arena.state.map.move_cost(n).is_none()
-                    || occupied.contains(&n)
-                    || enemy_cities.contains(&n)
-                    || real_view.cities.iter().any(|c| {
-                        c.pos == arena.to_real(n)
-                            && c.owner != u.owner
-                            && !real_view.at_war(u.owner, c.owner)
-                    })
-                {
-                    continue;
-                }
-                let Some(step) = arena
-                    .state
-                    .unit_step_cost_from(&arena.state.units[&unit], at, n)
-                    .filter(|&s| legatum_core::rules::movement::can_step(moves - spent, moves, s))
-                else {
-                    continue;
-                };
-                let next = (spent + step).min(moves);
-                if dist_cost.get(&n).is_none_or(|c| next < *c) {
-                    dist_cost.insert(n, next);
-                    frontier.push(n);
-                }
-            }
-        }
+        let dist_cost = reachable_empty_hexes(arena, arena_view, real_view, u, moves);
 
         let center_arena = arena.to_arena(theater.center).unwrap_or(u.pos);
         let my_faction = arena.state.players[u.owner.0 as usize].faction;
@@ -1385,7 +1868,7 @@ fn unit_portfolio(
             && u.hp >= garrison_min_hp
             && dist_cost.contains_key(&oc.pos)
         {
-            push_unique(Order::MoveUnit { unit, to: oc.pos });
+            push_unique(&mut out, Order::MoveUnit { unit, to: oc.pos });
         }
 
         // Best advance tile closer to objective/center (preferring defense terrain).
@@ -1401,7 +1884,56 @@ fn unit_portfolio(
                 )
             })
         {
-            push_unique(Order::MoveUnit { unit, to: adv });
+            push_unique(&mut out, Order::MoveUnit { unit, to: adv });
+        }
+
+        if profile.deep
+            && let Some(c) = enemy_city
+        {
+            // Flanking/siege-ring tile adjacent to the target city (stops city heal & enables
+            // multi-unit Turn 2 storm), preferring high defense terrain not already in portfolio.
+            if charges
+                && let Some(&ring) = dist_cost
+                    .keys()
+                    .filter(|h| {
+                        **h != u.pos
+                            && h.distance(c.pos) == 1
+                            && !out.contains(&Order::MoveUnit { unit, to: **h })
+                    })
+                    .max_by_key(|h| (terrain_def(**h), std::cmp::Reverse(**h)))
+            {
+                push_unique(&mut out, Order::MoveUnit { unit, to: ring });
+            }
+            // Ranged reposition into firing range of the target city with clear LOS.
+            if u.ranged > 0
+                && forecast_attack_mode_quiet(arena_view, unit, c.pos, AttackMode::Ranged).is_none()
+            {
+                let knows_steel = arena.state.player(u.owner).techs.contains(&TechId::Steel);
+                let safety = |h: Hex| foes.iter().map(|e| e.pos.distance(h)).min().unwrap_or(99);
+                if let Some(&fire_pos) = dist_cost
+                    .keys()
+                    .filter(|h| {
+                        **h != u.pos
+                            && h.distance(c.pos) <= u.range
+                            && arena
+                                .state
+                                .map
+                                .get(**h)
+                                .is_some_and(|t| t.terrain != Terrain::Coast)
+                            && legatum_core::los::ranged_clear_with_tech(
+                                u.kind,
+                                knows_steel,
+                                false,
+                                **h,
+                                c.pos,
+                                |x| arena.state.map.get(x).map(|t| t.terrain),
+                            )
+                    })
+                    .max_by_key(|h| (safety(**h), terrain_def(**h), std::cmp::Reverse(**h)))
+                {
+                    push_unique(&mut out, Order::MoveUnit { unit, to: fire_pos });
+                }
+            }
         }
 
         // Best retreat/safe tile (graded smoothly with preservation/veteran weights, or ranged adjacent to melee).
@@ -1417,7 +1949,7 @@ fn unit_portfolio(
                 .filter(|h| **h != u.pos && safety(**h) > safety(u.pos))
                 .max_by_key(|h| (safety(**h), terrain_def(**h), std::cmp::Reverse(**h)))
             {
-                push_unique(Order::MoveUnit { unit, to: ret });
+                push_unique(&mut out, Order::MoveUnit { unit, to: ret });
             }
         }
     }
@@ -1434,12 +1966,15 @@ fn unit_portfolio(
     };
     let heal_hp = 55 + ((preservation.own_loss_pct - 100) / 4).clamp(0, 20) as i32;
     if !hard_is_non_attack_move || u.hp <= 45 {
-        push_unique(Order::SkipUnit { unit });
+        push_unique(&mut out, Order::SkipUnit { unit });
         if u.hp < heal_hp {
-            push_unique(Order::SleepUnit {
-                unit,
-                until_healed: true,
-            });
+            push_unique(
+                &mut out,
+                Order::SleepUnit {
+                    unit,
+                    until_healed: true,
+                },
+            );
         }
     }
 
@@ -1448,13 +1983,16 @@ fn unit_portfolio(
 
 /// Build squad-level coherent restarts for `theater.units` (in arena coordinates).
 /// Index 0 is always `hard_unit_orders`.
+#[allow(clippy::too_many_arguments)]
 fn squad_restarts(
     arena: &Arena,
     arena_view: &PlayerView,
+    real_view: &PlayerView,
     theater: &Theater,
     hard_unit_orders: &[Order],
     pinned_units: &BTreeSet<UnitId>,
     fixed_units: &BTreeSet<UnitId>,
+    profile: TacticsProfile,
 ) -> Vec<(&'static str, Vec<Order>)> {
     let me = arena_view.me;
     let faction = arena.state.player(me).faction;
@@ -1642,6 +2180,364 @@ fn squad_restarts(
         );
     }
 
+    if profile.deep {
+        let off = arena.state.setup.rule_experiments.faction_rules_off;
+        let terrain_def = |h: Hex| -> i32 {
+            arena
+                .state
+                .map
+                .get(h)
+                .map_or(0, |t| data::terrain_defense_rules(off, faction, t.terrain))
+        };
+
+        // 5. AllInStorm & SurroundBreach (Attack only): breaks the 1-unit coordinate-descent
+        // local optimum against walled/200-HP cities where no single melee unit can breach alone,
+        // but 3-5 units storming simultaneously crack the walls and capture within 2-3 turns.
+        if theater.kind == TheaterKind::Attack
+            && let Some(c) = enemy_city
+        {
+            let city_eff_hp = c.hp + c.walls_hp;
+            let total_storm_dmg: i32 = theater
+                .units
+                .iter()
+                .filter(|id| !fixed_units.contains(id))
+                .filter_map(|id| by_id.get(id).copied())
+                .filter_map(|u| {
+                    shot(u, c.pos)
+                        .or_else(|| melee(u, c.pos).filter(|f| u.hp >= 40 && f.loss_chance < 85))
+                        .map(|f| f.expected_damage_to_defender)
+                })
+                .sum();
+            let can_one_turn_capture = total_storm_dmg >= city_eff_hp;
+
+            // 5a. All-in simultaneous city storm: ranged fires at city (or finishes an adjacent
+            // <=30 HP blocker), every healthy/sustainable melee in reach storms the city together,
+            // and outer melee units claim distinct adjacent siege-ring tiles for Turn 2 storm.
+            let mut claimed: BTreeSet<Hex> = BTreeSet::new();
+            let mut all_in = Vec::with_capacity(theater.units.len());
+            for (id, hard_o) in theater.units.iter().zip(hard_unit_orders) {
+                if fixed_units.contains(id) {
+                    all_in.push(hard_o.clone());
+                    continue;
+                }
+                let Some(&u) = by_id.get(id) else {
+                    all_in.push(hard_o.clone());
+                    continue;
+                };
+                if shot(u, c.pos).is_some() {
+                    all_in.push(Order::RangedAttack {
+                        unit: u.id,
+                        target: c.pos,
+                    });
+                } else if melee(u, c.pos)
+                    .is_some_and(|f| u.hp >= 40 && (f.loss_chance < 80 || can_one_turn_capture))
+                {
+                    all_in.push(Order::MoveUnit {
+                        unit: u.id,
+                        to: c.pos,
+                    });
+                } else if can_charge(u) && u.hp >= 45 && u.pos.distance(c.pos) > 1 {
+                    let dist_cost =
+                        reachable_empty_hexes(arena, arena_view, real_view, u, unit_moves(u));
+                    let cur_d = u.pos.distance(c.pos);
+                    if let Some(&step) = dist_cost
+                        .keys()
+                        .filter(|h| {
+                            **h != u.pos && !claimed.contains(*h) && h.distance(c.pos) < cur_d
+                        })
+                        .min_by_key(|h| {
+                            (h.distance(c.pos), std::cmp::Reverse(terrain_def(**h)), **h)
+                        })
+                    {
+                        claimed.insert(step);
+                        all_in.push(Order::MoveUnit {
+                            unit: u.id,
+                            to: step,
+                        });
+                    } else {
+                        all_in.push(hard_o.clone());
+                    }
+                } else {
+                    all_in.push(hard_o.clone());
+                }
+            }
+            push_restart("all_in_storm", all_in);
+
+            // 5b. Surround & breach: ranged bombards city (or steps into firing range),
+            // sustainable melee (hp >= 55, loss_chance == 0) hits city, wounded melee steps back
+            // or heals, outer healthy melee closes onto distinct adjacent siege-ring tiles.
+            let mut claimed_s: BTreeSet<Hex> = BTreeSet::new();
+            let mut surround = Vec::with_capacity(theater.units.len());
+            let knows_steel = arena.state.player(me).techs.contains(&TechId::Steel);
+            for (id, hard_o) in theater.units.iter().zip(hard_unit_orders) {
+                if fixed_units.contains(id) {
+                    surround.push(hard_o.clone());
+                    continue;
+                }
+                let Some(&u) = by_id.get(id) else {
+                    surround.push(hard_o.clone());
+                    continue;
+                };
+                if shot(u, c.pos).is_some() {
+                    surround.push(Order::RangedAttack {
+                        unit: u.id,
+                        target: c.pos,
+                    });
+                } else if u.ranged > 0 && !pinned_units.contains(&u.id) && u.hp >= 50 {
+                    let dist_cost =
+                        reachable_empty_hexes(arena, arena_view, real_view, u, unit_moves(u));
+                    if let Some(&fire_pos) = dist_cost
+                        .keys()
+                        .filter(|h| {
+                            **h != u.pos
+                                && !claimed_s.contains(*h)
+                                && h.distance(c.pos) <= u.range
+                                && arena
+                                    .state
+                                    .map
+                                    .get(**h)
+                                    .is_some_and(|t| t.terrain != Terrain::Coast)
+                                && legatum_core::los::ranged_clear_with_tech(
+                                    u.kind,
+                                    knows_steel,
+                                    false,
+                                    **h,
+                                    c.pos,
+                                    |x| arena.state.map.get(x).map(|t| t.terrain),
+                                )
+                        })
+                        .max_by_key(|h| (terrain_def(**h), std::cmp::Reverse(**h)))
+                    {
+                        claimed_s.insert(fire_pos);
+                        surround.push(Order::MoveUnit {
+                            unit: u.id,
+                            to: fire_pos,
+                        });
+                    } else {
+                        surround.push(hard_o.clone());
+                    }
+                } else if melee(u, c.pos).is_some_and(|f| u.hp >= 55 && f.loss_chance == 0) {
+                    surround.push(Order::MoveUnit {
+                        unit: u.id,
+                        to: c.pos,
+                    });
+                } else if can_charge(u) && u.hp >= 50 && u.pos.distance(c.pos) > 1 {
+                    let dist_cost =
+                        reachable_empty_hexes(arena, arena_view, real_view, u, unit_moves(u));
+                    let cur_d = u.pos.distance(c.pos);
+                    if let Some(&step) = dist_cost
+                        .keys()
+                        .filter(|h| {
+                            **h != u.pos && !claimed_s.contains(*h) && h.distance(c.pos) < cur_d
+                        })
+                        .min_by_key(|h| {
+                            (h.distance(c.pos), std::cmp::Reverse(terrain_def(**h)), **h)
+                        })
+                    {
+                        claimed_s.insert(step);
+                        surround.push(Order::MoveUnit {
+                            unit: u.id,
+                            to: step,
+                        });
+                    } else {
+                        surround.push(hard_o.clone());
+                    }
+                } else {
+                    surround.push(hard_o.clone());
+                }
+            }
+            push_restart("surround_breach", surround);
+        }
+
+        // 6. FocusSpillover: assigns attackers greedily across enemies without wasting overkill
+        // on a 15-HP target, spilling remaining fire onto the next killable foe or enemy city.
+        if !foes.is_empty() {
+            let mut rem_hp: BTreeMap<UnitId, i32> = foes.iter().map(|e| (e.id, e.hp)).collect();
+            let mut spillover = Vec::with_capacity(theater.units.len());
+            for (id, hard_o) in theater.units.iter().zip(hard_unit_orders) {
+                if fixed_units.contains(id) {
+                    spillover.push(hard_o.clone());
+                    continue;
+                }
+                let Some(&u) = by_id.get(id) else {
+                    spillover.push(hard_o.clone());
+                    continue;
+                };
+                if u.ranged > 0 {
+                    // Prefer an enemy still alive in our accounting that we can finish or drop most.
+                    if let Some((e, dmg)) = foes
+                        .iter()
+                        .filter(|e| rem_hp.get(&e.id).copied().unwrap_or(0) > 0)
+                        .filter_map(|e| shot(u, e.pos).map(|f| (e, f.expected_damage_to_defender)))
+                        .max_by_key(|(e, dmg)| {
+                            let rem = rem_hp[&e.id];
+                            (
+                                *dmg >= rem,
+                                threat_score(e, theater),
+                                -rem,
+                                std::cmp::Reverse(e.id),
+                            )
+                        })
+                    {
+                        *rem_hp.get_mut(&e.id).unwrap() -= dmg;
+                        spillover.push(Order::RangedAttack {
+                            unit: u.id,
+                            target: e.pos,
+                        });
+                        continue;
+                    }
+                    if let Some(c) = enemy_city
+                        && shot(u, c.pos).is_some()
+                    {
+                        spillover.push(Order::RangedAttack {
+                            unit: u.id,
+                            target: c.pos,
+                        });
+                        continue;
+                    }
+                }
+                if let Some((e, dmg)) = foes
+                    .iter()
+                    .filter(|e| rem_hp.get(&e.id).copied().unwrap_or(0) > 0)
+                    .filter_map(|e| {
+                        melee(u, e.pos)
+                            .filter(|f| {
+                                f.win_chance >= 25
+                                    || (f.loss_chance == 0 && f.expected_damage_to_defender >= 25)
+                            })
+                            .map(|f| (e, f.expected_damage_to_defender))
+                    })
+                    .max_by_key(|(e, dmg)| {
+                        let rem = rem_hp[&e.id];
+                        (
+                            *dmg >= rem,
+                            threat_score(e, theater),
+                            -rem,
+                            std::cmp::Reverse(e.id),
+                        )
+                    })
+                {
+                    *rem_hp.get_mut(&e.id).unwrap() -= dmg;
+                    spillover.push(Order::MoveUnit {
+                        unit: u.id,
+                        to: e.pos,
+                    });
+                    continue;
+                }
+                if let Some(c) = enemy_city
+                    && melee(u, c.pos).is_some_and(|f| u.hp >= 50 && f.loss_chance == 0)
+                {
+                    spillover.push(Order::MoveUnit {
+                        unit: u.id,
+                        to: c.pos,
+                    });
+                    continue;
+                }
+                spillover.push(hard_o.clone());
+            }
+            push_restart("focus_spillover", spillover);
+
+            // 7. PreserveCounter (Defend / Field): pull back wounded (<45 HP) non-pinned units
+            // while healthy units focus-fire threats without throwing away veterans.
+            if theater.kind != TheaterKind::Attack {
+                let mut claimed_r: BTreeSet<Hex> = BTreeSet::new();
+                let mut rem_hp_p: BTreeMap<UnitId, i32> =
+                    foes.iter().map(|e| (e.id, e.hp)).collect();
+                let mut preserve = Vec::with_capacity(theater.units.len());
+                let safety = |h: Hex| foes.iter().map(|e| e.pos.distance(h)).min().unwrap_or(99);
+                for (id, hard_o) in theater.units.iter().zip(hard_unit_orders) {
+                    if fixed_units.contains(id) {
+                        preserve.push(hard_o.clone());
+                        continue;
+                    }
+                    let Some(&u) = by_id.get(id) else {
+                        preserve.push(hard_o.clone());
+                        continue;
+                    };
+                    if u.hp < 45 && !pinned_units.contains(&u.id) {
+                        let dist_cost =
+                            reachable_empty_hexes(arena, arena_view, real_view, u, unit_moves(u));
+                        if let Some(&ret) = dist_cost
+                            .keys()
+                            .filter(|h| {
+                                **h != u.pos
+                                    && !claimed_r.contains(*h)
+                                    && safety(**h) > safety(u.pos)
+                            })
+                            .max_by_key(|h| (safety(**h), terrain_def(**h), std::cmp::Reverse(**h)))
+                        {
+                            claimed_r.insert(ret);
+                            preserve.push(Order::MoveUnit {
+                                unit: u.id,
+                                to: ret,
+                            });
+                            continue;
+                        }
+                        preserve.push(Order::SleepUnit {
+                            unit: u.id,
+                            until_healed: true,
+                        });
+                        continue;
+                    }
+                    if u.ranged > 0
+                        && let Some((e, dmg)) = foes
+                            .iter()
+                            .filter(|e| rem_hp_p.get(&e.id).copied().unwrap_or(0) > 0)
+                            .filter_map(|e| {
+                                shot(u, e.pos).map(|f| (e, f.expected_damage_to_defender))
+                            })
+                            .max_by_key(|(e, dmg)| {
+                                let rem = rem_hp_p[&e.id];
+                                (
+                                    *dmg >= rem,
+                                    threat_score(e, theater),
+                                    std::cmp::Reverse(e.id),
+                                )
+                            })
+                    {
+                        *rem_hp_p.get_mut(&e.id).unwrap() -= dmg;
+                        preserve.push(Order::RangedAttack {
+                            unit: u.id,
+                            target: e.pos,
+                        });
+                        continue;
+                    }
+                    if let Some((e, dmg)) = foes
+                        .iter()
+                        .filter(|e| rem_hp_p.get(&e.id).copied().unwrap_or(0) > 0)
+                        .filter_map(|e| {
+                            melee(u, e.pos)
+                                .filter(|f| {
+                                    f.loss_chance == 0
+                                        && (f.win_chance >= 30
+                                            || f.expected_damage_to_defender
+                                                >= f.expected_damage_to_attacker)
+                                })
+                                .map(|f| (e, f.expected_damage_to_defender))
+                        })
+                        .max_by_key(|(e, dmg)| {
+                            let rem = rem_hp_p[&e.id];
+                            (
+                                *dmg >= rem,
+                                threat_score(e, theater),
+                                std::cmp::Reverse(e.id),
+                            )
+                        })
+                    {
+                        *rem_hp_p.get_mut(&e.id).unwrap() -= dmg;
+                        preserve.push(Order::MoveUnit {
+                            unit: u.id,
+                            to: e.pos,
+                        });
+                        continue;
+                    }
+                    preserve.push(hard_o.clone());
+                }
+                push_restart("preserve_counter", preserve);
+            }
+        }
+    }
+
     restarts
 }
 
@@ -1652,7 +2548,8 @@ pub(crate) fn choose(
     view: &PlayerView,
     mut scripted: Vec<Order>,
 ) -> (Vec<Order>, Option<SearchEvent>) {
-    let theaters = find_theaters(view);
+    let profile = TacticsProfile::from_depth(config.joint_tactics_depth);
+    let theaters = find_theaters(view, profile);
     if theaters.is_empty() {
         return (scripted, None);
     }
@@ -1660,9 +2557,9 @@ pub(crate) fn choose(
     let total_budget = if config.joint_tactics_budget > 0 {
         config.joint_tactics_budget as usize
     } else {
-        DEFAULT_BUDGET
+        profile.default_budget
     };
-    let per_theater_budget = (total_budget / theaters.len()).max(24);
+    let per_theater_budget = (total_budget / theaters.len()).max(profile.min_theater_budget);
     let value_feats = config
         .value_fn
         .then(|| super::value_fn::PositionFeatures::extract(view));
@@ -1733,13 +2630,13 @@ pub(crate) fn choose(
         )
         .next_u64();
 
-        let arena = Arena::from_view(view, theater, base_seed);
+        let arena = Arena::from_view(view, theater, base_seed, profile.arena_window);
         let center_arena = arena.to_arena(theater.center).unwrap_or(Hex::new(0, 0));
         let public = legatum_core::tactical_public_view(&arena.state);
         let arena_view = legatum_core::tactical_view(&arena.state, view.me, &public);
-        let foes = precompute_foes(&arena.state, &public, view.me, theater, base_seed);
+        let foes = precompute_foes(&arena.state, &public, view.me, theater, base_seed, profile);
 
-        let search_seeds: Vec<u64> = (0..SCREEN_SAMPLES as u64)
+        let search_seeds: Vec<u64> = (0..profile.screen_samples as u64)
             .map(|k| Rng::derive(base_seed, &[JOINT_STREAM, 99, k]).next_u64())
             .collect();
         let confirm_seeds: Vec<u64> = (0..CONFIRM_SAMPLES as u64)
@@ -1777,18 +2674,21 @@ pub(crate) fn choose(
             foes: &foes,
             value_ctx: value_feats.as_ref(),
             preservation,
+            profile,
             known: Vec::new(),
         };
 
-        // Stage 1: Evaluate squad restarts on SCREEN_SAMPLES (Hard + Sortie foes).
+        // Stage 1: Evaluate squad restarts on screen_samples (Hard + Sortie [+ Counter-Focus]).
         let mut restarts: Vec<(&'static str, Vec<Order>)> = Vec::new();
         for (name, cand) in squad_restarts(
             &arena,
             &arena_view,
+            view,
             theater,
             &hard_unit_orders,
             &pinned_units,
             &fixed_units,
+            profile,
         ) {
             // A shot the real game refuses keeps that unit's Hard order instead.
             let cand: Vec<Order> = cand
@@ -1806,16 +2706,17 @@ pub(crate) fn choose(
                 restarts.push((name, cand));
             }
         }
-        let hard_score = rollouts.eval(&restarts[0].1, &search_seeds, SCREEN_SAMPLES, &mut budget);
+        let screen_n = profile.screen_samples;
+        let hard_score = rollouts.eval(&restarts[0].1, &search_seeds, screen_n, &mut budget);
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
         let mut best_name = restarts[0].0;
 
         for (name, cand) in restarts.iter().skip(1) {
-            if budget < SCREEN_SAMPLES {
+            if budget < screen_n {
                 break;
             }
-            let sc = rollouts.eval(cand, &search_seeds, SCREEN_SAMPLES, &mut budget);
+            let sc = rollouts.eval(cand, &search_seeds, screen_n, &mut budget);
             if sc > best_score {
                 best_score = sc;
                 best_orders = cand.clone();
@@ -1823,7 +2724,7 @@ pub(crate) fn choose(
             }
         }
 
-        // Stage 2: Per-unit coordinate descent (up to 2 passes) on SCREEN_SAMPLES.
+        // Stage 2: Per-unit coordinate descent (up to profile.descent_passes) on screen_samples.
         let portfolios: Vec<Vec<Order>> = theater
             .units
             .iter()
@@ -1841,6 +2742,7 @@ pub(crate) fn choose(
                     hard_o,
                     pinned_units.contains(&uid),
                     preservation,
+                    profile,
                 );
                 // The Hard order stays first; other options must stand in the real game.
                 let mut first = true;
@@ -1849,10 +2751,10 @@ pub(crate) fn choose(
             })
             .collect();
 
-        for _pass in 0..2 {
+        for _pass in 0..profile.descent_passes {
             let mut improved_pass = false;
             for (u_idx, opts) in portfolios.iter().enumerate() {
-                if budget < SCREEN_SAMPLES {
+                if budget < screen_n {
                     break;
                 }
                 if opts.len() <= 1 {
@@ -1864,11 +2766,11 @@ pub(crate) fn choose(
                     if *opt == best_orders[u_idx] {
                         continue;
                     }
-                    if budget < SCREEN_SAMPLES {
+                    if budget < screen_n {
                         break;
                     }
                     trial[u_idx] = opt.clone();
-                    let sc = rollouts.eval(&trial, &search_seeds, SCREEN_SAMPLES, &mut budget);
+                    let sc = rollouts.eval(&trial, &search_seeds, screen_n, &mut budget);
                     if sc > best_score && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                         best_u_opt = Some((sc, opt.clone()));
                     }
@@ -1961,7 +2863,7 @@ pub(crate) fn choose(
         analytic: 0,
         omniscient: false,
         trigger: "joint_tactics".into(),
-        horizon: HORIZON,
+        horizon: profile.horizon,
     };
     (scripted, Some(event))
 }
@@ -2021,7 +2923,7 @@ mod tests {
             .unit(21, ENEMY, UnitKind::Spearman, enemy_city)
             .build();
         v.diplomacy.legacy = true;
-        let theaters = find_theaters(&v);
+        let theaters = find_theaters(&v, TacticsProfile::from_depth(0));
         assert_eq!(theaters.len(), 2);
         assert_eq!(theaters[0].kind, TheaterKind::Defend);
         assert_eq!(theaters[1].kind, TheaterKind::Attack);
@@ -2082,11 +2984,11 @@ mod tests {
         let archer = UnitId(1);
         assert!(forecast_attack_mode_quiet(&v, archer, city, AttackMode::Ranged).is_none());
 
-        let theater = find_theaters(&v)
+        let theater = find_theaters(&v, TacticsProfile::from_depth(0))
             .into_iter()
             .find(|t| t.units.contains(&archer))
             .expect("the archer is in a theater");
-        let arena = Arena::from_view(&v, &theater, 1);
+        let arena = Arena::from_view(&v, &theater, 1, ARENA_WINDOW);
         let arena_view = legatum_core::player_view(&arena.state, ME);
         let target = arena.to_arena(city).unwrap();
         // The blind spot: in the arena the Forest is Ocean, so the shot forecasts as clear.
@@ -2432,14 +3334,24 @@ mod tests {
                 enemy: ENEMY,
                 units: vec![UnitId(1)],
             };
-            let arena = Arena::from_view(&v, &theater, 1);
+            let arena = Arena::from_view(&v, &theater, 1, ARENA_WINDOW);
             let av = legatum_core::player_view(&arena.state, ME);
             let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
             let skip = Order::SkipUnit { unit: UnitId(1) };
-            unit_portfolio(&arena, &av, &v, UnitId(1), &theater, &skip, false, pres)
-                .into_iter()
-                .map(|o| arena.order_out(&o))
-                .collect::<Vec<_>>()
+            unit_portfolio(
+                &arena,
+                &av,
+                &v,
+                UnitId(1),
+                &theater,
+                &skip,
+                false,
+                pres,
+                TacticsProfile::from_depth(0),
+            )
+            .into_iter()
+            .map(|o| arena.order_out(&o))
+            .collect::<Vec<_>>()
         };
         let inca = advance(Faction::Inca);
         assert!(
@@ -2526,9 +3438,30 @@ mod tests {
         sacked.cities.remove(&foe_city_id);
 
         let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+        let base_profile = TacticsProfile::from_depth(0);
         // Compare with equal timing (decided_turn = None) so the delta comes purely from sack scoring.
-        let chip_score = score_arena(&start, &chipped, me, &theater, center, None, None, pres);
-        let sack_score = score_arena(&start, &sacked, me, &theater, center, None, None, pres);
+        let chip_score = score_arena(
+            &start,
+            &chipped,
+            me,
+            &theater,
+            center,
+            None,
+            None,
+            pres,
+            base_profile,
+        );
+        let sack_score = score_arena(
+            &start,
+            &sacked,
+            me,
+            &theater,
+            center,
+            None,
+            None,
+            pres,
+            base_profile,
+        );
         assert!(
             sack_score >= chip_score + 400,
             "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
@@ -2543,11 +3476,254 @@ mod tests {
         let mut cap_kept = cap_start.clone();
         cap_kept.cities.get_mut(&foe_city_id).unwrap().owner = me;
         let cap_score = score_arena(
-            &cap_start, &cap_kept, me, &theater, center, None, None, pres,
+            &cap_start,
+            &cap_kept,
+            me,
+            &theater,
+            center,
+            None,
+            None,
+            pres,
+            base_profile,
         );
         assert!(
             cap_score > sack_score,
             "Keeping a captured original capital ({cap_score}) must score higher than sacking a non-capital ({sack_score})"
         );
+    }
+
+    #[test]
+    fn search_config_jtd_parses_and_labels_cleanly_while_default_is_zero() {
+        let full = SearchConfig::experimental_full();
+        assert_eq!(full.joint_tactics_depth, 0);
+        assert_eq!(full.label(), "k0h20d4-jt-vf-wp");
+
+        let d1 = SearchConfig::parse("k=0,jt,jtd=1,vf,wp").unwrap();
+        assert_eq!(d1.joint_tactics_depth, 1);
+        assert_eq!(d1.label(), "k0h20d4-jtd1-vf-wp");
+
+        let d2 = SearchConfig::parse("k=0,jt,jtd=2,jtb=500").unwrap();
+        assert_eq!(d2.joint_tactics_depth, 2);
+        assert_eq!(d2.joint_tactics_budget, 500);
+        assert_eq!(d2.label(), "k0h20d4-jtd2500");
+
+        // Clamped to 2 max.
+        let clamped = SearchConfig::parse("k=0,jt,jtd=9").unwrap();
+        assert_eq!(clamped.joint_tactics_depth, 2);
+    }
+
+    #[test]
+    fn deep_profile_expands_theater_and_unit_coverage_beyond_default_caps() {
+        // 3 distinct combat theaters (Defend + 2 Attack) and 10 units on the primary attack.
+        let own_c = off(3, 4);
+        let foe_c1 = off(14, 4);
+        let foe_c2 = off(14, 12);
+        let mut b = ViewBuilder::new(24, 18)
+            .city(1, ME, own_c, 4)
+            .city(2, ENEMY, foe_c1, 4)
+            .city(3, ENEMY, foe_c2, 4)
+            .unit(1, ME, UnitKind::Spearman, own_c)
+            .unit(2, ENEMY, UnitKind::Spearman, off(4, 4))
+            .unit(30, ME, UnitKind::Knight, off(12, 12))
+            .unit(31, ME, UnitKind::Archer, off(12, 11))
+            .unit(32, ENEMY, UnitKind::Spearman, foe_c2);
+        // 10 friendly units around foe_c1 (9 within dist 3, 1 fast Knight at dist 4).
+        for (i, pos) in [
+            off(13, 4),
+            off(15, 4),
+            off(14, 3),
+            off(14, 5),
+            off(13, 3),
+            off(13, 5),
+            off(12, 4),
+            off(12, 3),
+            off(12, 5),
+            off(10, 4), // distance 4 Knight
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            b = b.unit(10 + i as u32, ME, UnitKind::Knight, pos);
+        }
+        let mut v = b.build();
+        v.diplomacy.legacy = true;
+
+        let t0 = find_theaters(&v, TacticsProfile::from_depth(0));
+        assert_eq!(t0.len(), 2, "default profile caps at 2 theaters");
+        let attack0 = t0.iter().find(|t| t.city == Some(CityId(2))).unwrap();
+        assert_eq!(attack0.units.len(), 7, "default profile caps at 7 units");
+
+        let t1 = find_theaters(&v, TacticsProfile::from_depth(1));
+        assert_eq!(t1.len(), 3, "deep profile covers 3 theaters");
+        let attack1 = t1.iter().find(|t| t.city == Some(CityId(2))).unwrap();
+        assert_eq!(
+            attack1.units.len(),
+            10,
+            "deep profile includes 10 units (including distance-4 fast cavalry)"
+        );
+    }
+
+    #[test]
+    fn deep_joint_tactics_storms_walled_city_instead_of_backing_off_to_ranged_pings() {
+        // Walled 200-HP enemy city surrounded by 4 healthy Knights + 1 Crossbowman.
+        // Over a 2-turn horizon with timid continuation, single-unit deviations look worse than
+        // pinging with the crossbowman and skipping melee; with jtd=1 (3-turn horizon + all_in_storm
+        // + walls-aware continuation), the squad coordinates a simultaneous city storm.
+        let city = off(10, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(9, ENEMY, city, 5)
+            .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
+            .unit(2, ME, UnitKind::Knight, off(9, 8))
+            .unit(3, ME, UnitKind::Knight, off(10, 7))
+            .unit(4, ME, UnitKind::Knight, off(10, 9))
+            .unit(5, ME, UnitKind::Knight, off(11, 8))
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities[0].hp = data::CITY_HP;
+        v.cities[0].walls = true;
+        v.cities[0].walls_hp = 100;
+        v.cities[0].walls_max_hp = 100;
+
+        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard);
+        let mut cfg = SearchConfig::experimental_tactics();
+        cfg.joint_tactics_depth = 1;
+
+        // Scripted baseline: ranged pings city while all 4 Knights passively hold.
+        let timid = vec![
+            Order::RangedAttack {
+                unit: UnitId(1),
+                target: city,
+            },
+            Order::SkipUnit { unit: UnitId(2) },
+            Order::SkipUnit { unit: UnitId(3) },
+            Order::SkipUnit { unit: UnitId(4) },
+            Order::SkipUnit { unit: UnitId(5) },
+        ];
+        let (out1, ev1) = choose(&brain, &cfg, &v, timid.clone());
+        let (out2, ev2) = choose(&brain, &cfg, &v, timid);
+        assert_eq!(out1, out2, "deep joint_tactics must be deterministic");
+        assert_eq!(ev1, ev2);
+        let ev = ev1.expect("active Attack theater emits SearchEvent");
+        assert_eq!(ev.horizon, 3);
+        let melee_storms = out1
+            .iter()
+            .filter(|o| matches!(o, Order::MoveUnit { to, .. } if *to == city))
+            .count();
+        assert!(
+            melee_storms >= 3,
+            "expected deep jt to coordinate >=3 Knights storming walled city, got {melee_storms}: {out1:?}, ev={ev:?}"
+        );
+    }
+
+    #[test]
+    fn deep_joint_tactics_focus_spillover_kills_multiple_wounded_targets_without_overkill() {
+        // Two wounded enemy Spearmen (30 HP each) facing 2 Archers + 2 Pikemen.
+        // Spillover focus-fire should split attacks so BOTH targets die instead of overkilling one.
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .unit(1, ME, UnitKind::Archer, off(6, 6))
+            .unit(2, ME, UnitKind::Archer, off(6, 7))
+            .unit(3, ME, UnitKind::Pikeman, off(7, 6))
+            .unit(4, ME, UnitKind::Pikeman, off(7, 7))
+            .unit(10, ENEMY, UnitKind::Spearman, off(8, 6))
+            .unit(11, ENEMY, UnitKind::Spearman, off(8, 7))
+            .build();
+        v.diplomacy.legacy = true;
+        v.units[4].hp = 30;
+        v.units[5].hp = 30;
+
+        let brain = ScriptedBrain::with_difficulty(Faction::India, 19, ME, AiDifficulty::Hard);
+        let mut cfg = SearchConfig::experimental_tactics();
+        cfg.joint_tactics_depth = 1;
+        let idle = vec![
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+            Order::SkipUnit { unit: UnitId(3) },
+            Order::SkipUnit { unit: UnitId(4) },
+        ];
+        let (out, ev) = choose(&brain, &cfg, &v, idle);
+        let hit_a = out.iter().any(|o| {
+            matches!(
+                o,
+                Order::RangedAttack { target, .. } | Order::MoveUnit { to: target, .. }
+                    if *target == off(8, 6)
+            )
+        });
+        let hit_b = out.iter().any(|o| {
+            matches!(
+                o,
+                Order::RangedAttack { target, .. } | Order::MoveUnit { to: target, .. }
+                    if *target == off(8, 7)
+            )
+        });
+        assert!(
+            hit_a && hit_b,
+            "expected deep jt to attack both wounded enemies, got {out:?}, ev={ev:?}"
+        );
+    }
+
+    #[test]
+    fn deep_joint_tactics_is_fog_safe_under_hidden_units() {
+        use legatum_core::{GameSetup, view::player_view};
+
+        let (p0, p1) = (PlayerId(0), PlayerId(1));
+        let mut setup = GameSetup::all_ai(77);
+        (
+            setup.width,
+            setup.height,
+            setup.legacy_all_war,
+            setup.barbarians,
+        ) = (24, 16, true, false);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::India;
+        setup.players[1].faction = Faction::Sparta;
+        let mut clean = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
+        clean.turn = 25;
+        for (id, owner, kind, pos) in [
+            (UnitId(1), p0, UnitKind::Archer, off(5, 6)),
+            (UnitId(2), p0, UnitKind::Pikeman, off(6, 6)),
+            (UnitId(10), p1, UnitKind::Spearman, off(7, 6)),
+        ] {
+            let u = determinize::fresh_unit(&clean, id, owner, kind, pos);
+            clean.units.insert(u.id, u);
+        }
+        clean.next_unit_id = 11;
+        legatum_core::visibility::update_explored(&mut clean);
+
+        let mut hidden_state = clean.clone();
+        let hidden =
+            determinize::fresh_unit(&hidden_state, UnitId(99), p1, UnitKind::Knight, off(20, 12));
+        hidden_state.units.insert(hidden.id, hidden);
+        hidden_state.next_unit_id = 100;
+
+        let v1 = player_view(&clean, p0);
+        let v2 = player_view(&hidden_state, p0);
+        assert!(!v2.units.iter().any(|u| u.id == UnitId(99)));
+
+        let brain = ScriptedBrain::with_difficulty(Faction::India, 77, p0, AiDifficulty::Hard);
+        let mut cfg = SearchConfig::experimental_tactics();
+        cfg.joint_tactics_depth = 1;
+        let scripted = vec![
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+        ];
+        let (o1, e1) = choose(&brain, &cfg, &v1, scripted.clone());
+        let (o2, e2) = choose(&brain, &cfg, &v2, scripted.clone());
+        assert_eq!(o1, o2, "hidden enemy must not alter deep jt orders");
+        assert_eq!(
+            e1.as_ref().map(|e| &e.options),
+            e2.as_ref().map(|e| &e.options),
+            "hidden enemy must not alter deep jt arena evaluation"
+        );
+
+        // Repositioning the hidden unit inside fog must leave both orders and full event identical.
+        let mut moved_state = hidden_state.clone();
+        moved_state.units.get_mut(&UnitId(99)).unwrap().pos = off(12, 6);
+        let v3 = player_view(&moved_state, p0);
+        assert!(!v3.units.iter().any(|u| u.id == UnitId(99)));
+        let (o3, e3) = choose(&brain, &cfg, &v3, scripted);
+        assert_eq!(o2, o3, "repositioned hidden enemy must not alter orders");
+        assert_eq!(e2, e3, "repositioned hidden enemy must not alter event");
     }
 }
