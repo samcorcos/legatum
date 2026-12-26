@@ -12,6 +12,14 @@
 //! samples. G3 `PASS`/`FAIL` (`>= 95%` CPU-time turns/sec) is emitted ONLY with `--all-ai-seats`
 //! and an explicit `--baseline-turns-per-sec` from a separate baseline build.
 //!
+//! CPU-clock availability:
+//! - Process CPU time uses Unix `getrusage(RUSAGE_SELF)` (`None` on non-Unix, on `getrusage`
+//!   failure, or if any game in a cell records non-positive elapsed CPU time).
+//! - When CPU time is unavailable (`None`), wall timings and `G4 (projected)` stay intact, JSON
+//!   serializes `null` for `cpu_secs`/`cpu_turns_per_sec`/`cpu_games_per_min`/`g3_rel_pct`/`g3_pass`,
+//!   table output prints `cpu=unavailable` and `G3=unavailable (CPU clock unavailable)`, and no
+//!   spurious G3 `FAIL` is emitted.
+//!
 //! Worker fidelity & scope:
 //! - Timed: `Session::plan_ahead()` and `Session::step()`, with `session.history = None` for G3
 //!   parity with `sim_bench`.
@@ -303,9 +311,9 @@ struct ThroughputMetrics {
     repeats: u64,
     total_turns: u64,
     avg_turns_per_game: f64,
-    cpu_secs: f64,
-    cpu_turns_per_sec: f64,
-    cpu_games_per_min: f64,
+    cpu_secs: Option<f64>,
+    cpu_turns_per_sec: Option<f64>,
+    cpu_games_per_min: Option<f64>,
     wall_secs: f64,
     wall_turns_per_sec: f64,
     g3_baseline_turns_per_sec: Option<f64>,
@@ -347,19 +355,26 @@ struct BenchReport {
     cells: Vec<CellReport>,
 }
 
-fn cpu_seconds() -> f64 {
+fn cpu_seconds() -> Option<f64> {
     #[cfg(unix)]
     {
         // SAFETY: getrusage writes into a zeroed rusage struct we own.
         let mut u: libc::rusage = unsafe { std::mem::zeroed() };
-        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+        if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) } != 0 {
+            return None;
+        }
         let tv = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
-        tv(u.ru_utime) + tv(u.ru_stime)
+        Some(tv(u.ru_utime) + tv(u.ru_stime))
     }
     #[cfg(not(unix))]
     {
-        0.0
+        None
     }
+}
+
+fn elapsed_cpu(start: Option<f64>, end: Option<f64>, stand_in: Option<f64>) -> Option<f64> {
+    let dt = end? - start? - stand_in?;
+    (dt.is_finite() && dt > 0.0).then_some(dt)
 }
 
 fn system_load_avg() -> Option<[f64; 3]> {
@@ -463,7 +478,7 @@ struct GameSummary {
     turns: u32,
     final_hash: u64,
     search_events: usize,
-    cpu_secs: f64,
+    cpu_secs: Option<f64>,
     wall_secs: f64,
 }
 
@@ -504,7 +519,7 @@ fn run_game(
         (b, ViewCache::default())
     });
 
-    let (mut turns, mut wall_ms, mut stand_in_cpu) = (0u32, 0.0f64, 0.0f64);
+    let (mut turns, mut wall_ms, mut stand_in_cpu) = (0u32, 0.0f64, Some(0.0f64));
     let cpu0 = cpu_seconds();
     while !session.state.finished && turns < max_turns {
         let turn = session.state.turn;
@@ -545,7 +560,11 @@ fn run_game(
                 cache,
             );
             orders.insert(PlayerId(0), brain.orders(&v));
-            stand_in_cpu += (cpu_seconds() - c0).max(0.0);
+            let c1 = cpu_seconds();
+            stand_in_cpu = match (stand_in_cpu, c0, c1) {
+                (Some(acc), Some(start), Some(end)) => Some(acc + (end - start).max(0.0)),
+                _ => None,
+            };
         }
 
         let t_step = Instant::now();
@@ -569,20 +588,40 @@ fn run_game(
         turns,
         final_hash: session.state.hash(),
         search_events,
-        cpu_secs: (cpu_seconds() - cpu0 - stand_in_cpu).max(0.0),
+        cpu_secs: elapsed_cpu(cpu0, cpu_seconds(), stand_in_cpu),
         wall_secs: wall_ms / 1000.0,
     }
 }
 
-#[derive(Default)]
 struct CellAcc {
     buckets: [SampleBucket; 4],
     total_turns: u64,
-    cpu_secs: f64,
+    cpu_secs: Option<f64>,
     wall_secs: f64,
     search_events: usize,
     pass_digests: Vec<u64>,
     seeds: Vec<u64>,
+}
+
+impl CellAcc {
+    fn new(repeats: u64) -> Self {
+        Self {
+            buckets: Default::default(),
+            total_turns: 0,
+            cpu_secs: Some(0.0),
+            wall_secs: 0.0,
+            search_events: 0,
+            pass_digests: vec![FNV_OFFSET; repeats as usize],
+            seeds: Vec::new(),
+        }
+    }
+
+    fn add_cpu(&mut self, dt: Option<f64>) {
+        self.cpu_secs = match (self.cpu_secs, dt) {
+            (Some(acc), Some(s)) if s.is_finite() && s > 0.0 => Some(acc + s),
+            _ => None,
+        };
+    }
 }
 
 fn finish_cell(p: usize, spec: String, cfg: SearchConfig, acc: CellAcc, opts: &Cli) -> CellReport {
@@ -622,6 +661,9 @@ fn finish_cell(p: usize, spec: String, cfg: SearchConfig, acc: CellAcc, opts: &C
     };
     let games = opts.seeds * opts.repeats;
     let div = |n: f64, d: f64| if d > 0.0 { n / d } else { 0.0 };
+    let cpu_secs = acc.cpu_secs.filter(|&s| s.is_finite() && s > 0.0);
+    let cpu_turns_per_sec = cpu_secs.map(|s| acc.total_turns as f64 / s);
+    let cpu_games_per_min = cpu_secs.map(|s| games as f64 / (s / 60.0));
     let seats = if opts.all_ai_seats {
         p
     } else {
@@ -645,9 +687,9 @@ fn finish_cell(p: usize, spec: String, cfg: SearchConfig, acc: CellAcc, opts: &C
             repeats: opts.repeats,
             total_turns: acc.total_turns,
             avg_turns_per_game: div(acc.total_turns as f64, games as f64),
-            cpu_secs: acc.cpu_secs,
-            cpu_turns_per_sec: div(acc.total_turns as f64, acc.cpu_secs),
-            cpu_games_per_min: div(games as f64, acc.cpu_secs / 60.0),
+            cpu_secs,
+            cpu_turns_per_sec,
+            cpu_games_per_min,
             wall_secs: acc.wall_secs,
             wall_turns_per_sec: div(acc.total_turns as f64, acc.wall_secs),
             g3_baseline_turns_per_sec: None,
@@ -672,10 +714,7 @@ fn run_jobs(jobs: &[(usize, String, SearchConfig)], opts: &Cli) -> Vec<CellRepor
     }
 
     let mut accs: Vec<_> = (0..jobs.len())
-        .map(|_| CellAcc {
-            pass_digests: vec![FNV_OFFSET; opts.repeats as usize],
-            ..Default::default()
-        })
+        .map(|_| CellAcc::new(opts.repeats))
         .collect();
 
     // Interleave cells across (repeat, seed) rounds and rotate starting order to avoid cold-start bias.
@@ -706,7 +745,7 @@ fn run_jobs(jobs: &[(usize, String, SearchConfig)], opts: &Cli) -> Vec<CellRepor
                     a.search_events += run.search_events;
                 }
                 a.total_turns += u64::from(run.turns);
-                a.cpu_secs += run.cpu_secs;
+                a.add_cpu(run.cpu_secs);
                 a.wall_secs += run.wall_secs;
                 let d = &mut a.pass_digests[repeat as usize];
                 *d = (*d ^ seed ^ u64::from(run.turns) ^ run.final_hash).wrapping_mul(FNV_PRIME);
@@ -721,6 +760,11 @@ fn run_jobs(jobs: &[(usize, String, SearchConfig)], opts: &Cli) -> Vec<CellRepor
 
 fn attach_g3_baselines(cells: &mut [CellReport], explicit: &BTreeMap<usize, f64>, all_ai: bool) {
     if !all_ai {
+        for c in cells.iter_mut() {
+            c.throughput.g3_baseline_turns_per_sec = None;
+            c.throughput.g3_rel_pct = None;
+            c.throughput.g3_pass = None;
+        }
         return;
     }
     if !explicit.is_empty() {
@@ -728,10 +772,22 @@ fn attach_g3_baselines(cells: &mut [CellReport], explicit: &BTreeMap<usize, f64>
             if let Some(&b) = explicit.get(&c.players)
                 && b > 0.0
             {
-                let pct = (c.throughput.cpu_turns_per_sec / b) * 100.0;
                 c.throughput.g3_baseline_turns_per_sec = Some(b);
-                c.throughput.g3_rel_pct = Some(pct);
-                c.throughput.g3_pass = Some(pct >= G3_MIN_RELATIVE_PCT);
+                if let Some(tps) = c.throughput.cpu_turns_per_sec
+                    && tps.is_finite()
+                    && tps > 0.0
+                {
+                    let pct = (tps / b) * 100.0;
+                    c.throughput.g3_rel_pct = Some(pct);
+                    c.throughput.g3_pass = Some(pct >= G3_MIN_RELATIVE_PCT);
+                } else {
+                    c.throughput.g3_rel_pct = None;
+                    c.throughput.g3_pass = None;
+                }
+            } else {
+                c.throughput.g3_baseline_turns_per_sec = None;
+                c.throughput.g3_rel_pct = None;
+                c.throughput.g3_pass = None;
             }
         }
         return;
@@ -740,16 +796,21 @@ fn attach_g3_baselines(cells: &mut [CellReport], explicit: &BTreeMap<usize, f64>
     let shipped = SearchConfig::experimental_full();
     let mut in_run = BTreeMap::new();
     for c in cells.iter() {
-        if c.config == shipped && c.throughput.cpu_turns_per_sec > 0.0 {
-            in_run
-                .entry(c.players)
-                .or_insert(c.throughput.cpu_turns_per_sec);
+        if c.config == shipped
+            && let Some(tps) = c.throughput.cpu_turns_per_sec
+            && tps.is_finite()
+            && tps > 0.0
+        {
+            in_run.entry(c.players).or_insert(tps);
         }
     }
     for c in cells.iter_mut() {
-        if let Some(&b) = in_run.get(&c.players) {
-            c.throughput.g3_rel_pct = Some((c.throughput.cpu_turns_per_sec / b) * 100.0);
-        }
+        c.throughput.g3_baseline_turns_per_sec = None;
+        c.throughput.g3_pass = None;
+        c.throughput.g3_rel_pct = match (in_run.get(&c.players), c.throughput.cpu_turns_per_sec) {
+            (Some(&b), Some(tps)) if tps.is_finite() && tps > 0.0 => Some((tps / b) * 100.0),
+            _ => None,
+        };
     }
 }
 
@@ -757,6 +818,41 @@ fn fmt_trio(s: &LatencyStats, dp: usize) -> String {
     format!(
         "{:>6.dp$}/{:>6.dp$}/{:>7.dp$} ms",
         s.p50_ms, s.p95_ms, s.max_ms
+    )
+}
+
+fn format_throughput_line(
+    tp: &ThroughputMetrics,
+    all_ai_seats: bool,
+    g4_status: G4Status,
+) -> String {
+    let cpu = match (tp.cpu_turns_per_sec, tp.cpu_games_per_min, tp.cpu_secs) {
+        (Some(tps), Some(gpm), Some(secs)) => {
+            format!("cpu={tps:.2} t/s ({gpm:.2} g/m, {secs:.2}s)")
+        }
+        _ => "cpu=unavailable".into(),
+    };
+    let g3 = if !all_ai_seats {
+        "G3=n/a (requires --all-ai-seats)".into()
+    } else if tp.cpu_turns_per_sec.is_none() {
+        "G3=unavailable (CPU clock unavailable)".into()
+    } else {
+        match (tp.g3_rel_pct, tp.g3_pass, tp.g3_baseline_turns_per_sec) {
+            (Some(p), Some(ok), Some(b)) => format!(
+                "G3={p:.1}% ({} vs {b:.2} cpu t/s)",
+                if ok { "PASS" } else { "FAIL" }
+            ),
+            (Some(p), None, None) => {
+                format!("G3 rel={p:.1}% (informational; pass --baseline-turns-per-sec)")
+            }
+            _ => "G3=n/a (pass --baseline-turns-per-sec)".into(),
+        }
+    };
+    format!(
+        "Throughput: {cpu} | wall={:.2} t/s ({:.2}s) | {g3} | G4 (projected)={}",
+        tp.wall_turns_per_sec,
+        tp.wall_secs,
+        g4_status.as_str()
     )
 }
 
@@ -833,28 +929,9 @@ fn print_report(r: &BenchReport) {
                 t.count
             );
         }
-        let g3 = if !r.all_ai_seats {
-            "G3=n/a (requires --all-ai-seats)".into()
-        } else {
-            match (tp.g3_rel_pct, tp.g3_pass, tp.g3_baseline_turns_per_sec) {
-                (Some(p), Some(ok), Some(b)) => format!(
-                    "G3={p:.1}% ({} vs {b:.2} cpu t/s)",
-                    if ok { "PASS" } else { "FAIL" }
-                ),
-                (Some(p), None, None) => {
-                    format!("G3 rel={p:.1}% (informational; pass --baseline-turns-per-sec)")
-                }
-                _ => "G3=n/a (pass --baseline-turns-per-sec)".into(),
-            }
-        };
         println!(
-            "Throughput: cpu={:.2} t/s ({:.2} g/m, {:.2}s) | wall={:.2} t/s ({:.2}s) | {g3} | G4 (projected)={}\n",
-            tp.cpu_turns_per_sec,
-            tp.cpu_games_per_min,
-            tp.cpu_secs,
-            tp.wall_turns_per_sec,
-            tp.wall_secs,
-            c.g4_projected_status.as_str()
+            "{}\n",
+            format_throughput_line(tp, r.all_ai_seats, c.g4_projected_status)
         );
     }
 }
@@ -1042,16 +1119,122 @@ mod tests {
         );
 
         let mut live = run_jobs(&jobs, &smoke_cli(3, 1, false));
+        assert!(live[0].throughput.wall_secs > 0.0 && live[0].throughput.wall_turns_per_sec > 0.0);
         attach_g3_baselines(&mut live, &BTreeMap::new(), false);
         assert_eq!(live[0].throughput.g3_rel_pct, None);
         assert_eq!(live[0].throughput.g3_pass, None);
+    }
 
-        let mut all_ai = run_jobs(&jobs, &smoke_cli(3, 1, true));
-        attach_g3_baselines(&mut all_ai, &BTreeMap::new(), true);
-        assert!(all_ai[0].throughput.g3_rel_pct.is_some());
-        assert_eq!(all_ai[0].throughput.g3_pass, None);
+    fn synthetic_cell(players: usize, cfg: SearchConfig, cpu_tps: Option<f64>) -> CellReport {
+        let total_turns = 100;
+        let cpu_secs = cpu_tps.map(|tps| total_turns as f64 / tps);
+        CellReport {
+            players,
+            measured_ai_seats: players,
+            spec: cfg.label(),
+            config_label: cfg.label(),
+            config: cfg,
+            seeds: vec![1],
+            max_turns: 100,
+            rollout_threads: 1,
+            search_events_per_pass: 0,
+            state_digest: "0000000000000000".into(),
+            g4_projected_status: G4Status::Pass,
+            g4_all_phases_pass: true,
+            throughput: ThroughputMetrics {
+                games: 1,
+                repeats: 1,
+                total_turns,
+                avg_turns_per_game: 100.0,
+                cpu_secs,
+                cpu_turns_per_sec: cpu_tps,
+                cpu_games_per_min: cpu_secs.map(|s| 60.0 / s),
+                wall_secs: 2.0,
+                wall_turns_per_sec: 50.0,
+                g3_baseline_turns_per_sec: None,
+                g3_rel_pct: None,
+                g3_pass: None,
+            },
+            phases: Vec::new(),
+        }
+    }
 
-        attach_g3_baselines(&mut all_ai, &BTreeMap::from([(6, 0.001)]), true);
-        assert_eq!(all_ai[0].throughput.g3_pass, Some(true));
+    #[test]
+    fn cpu_clock_unavailable_and_g3_boundary_verdicts() {
+        assert_eq!(elapsed_cpu(Some(1.0), Some(2.5), Some(0.5)), Some(1.0));
+        assert_eq!(elapsed_cpu(None, Some(2.5), Some(0.0)), None);
+        assert_eq!(elapsed_cpu(Some(1.0), None, Some(0.0)), None);
+        assert_eq!(elapsed_cpu(Some(1.0), Some(1.0), Some(0.0)), None);
+        assert_eq!(elapsed_cpu(Some(1.0), Some(2.0), Some(1.5)), None);
+        assert_eq!(elapsed_cpu(Some(1.0), Some(2.0), None), None);
+
+        // Missing or non-positive CPU on any game invalidates the cell's CPU metrics but keeps wall.
+        let mut acc = CellAcc::new(1);
+        acc.total_turns = 20;
+        acc.wall_secs = 0.5;
+        acc.add_cpu(Some(0.25));
+        acc.add_cpu(None);
+        acc.add_cpu(Some(0.25));
+        let cell = finish_cell(
+            6,
+            "shipped".into(),
+            SearchConfig::experimental_full(),
+            acc,
+            &smoke_cli(10, 1, true),
+        );
+        assert_eq!(cell.throughput.cpu_secs, None);
+        assert_eq!(cell.throughput.cpu_turns_per_sec, None);
+        assert_eq!(cell.throughput.cpu_games_per_min, None);
+        assert_eq!(cell.throughput.wall_secs, 0.5);
+        assert_eq!(cell.throughput.wall_turns_per_sec, 40.0);
+
+        // Unavailable CPU suppresses G3 PASS/FAIL even with an explicit positive baseline.
+        let shipped = SearchConfig::experimental_full();
+        let mut unavailable = vec![synthetic_cell(6, shipped, None)];
+        attach_g3_baselines(&mut unavailable, &BTreeMap::from([(6, 100.0)]), true);
+        let tp = &unavailable[0].throughput;
+        assert_eq!(tp.g3_baseline_turns_per_sec, Some(100.0));
+        assert_eq!(tp.g3_rel_pct, None);
+        assert_eq!(tp.g3_pass, None);
+        assert_eq!((tp.wall_secs, tp.wall_turns_per_sec), (2.0, 50.0));
+        let line = format_throughput_line(tp, true, G4Status::Pass);
+        assert!(line.contains("cpu=unavailable"), "{line}");
+        assert!(
+            line.contains("G3=unavailable (CPU clock unavailable)"),
+            "{line}"
+        );
+        assert!(line.contains("wall=50.00 t/s (2.00s)"), "{line}");
+        assert!(!line.contains("FAIL"), "{line}");
+
+        // Exact 95.00% G3 boundary independent of host timing/OS.
+        let candidate = parse_search_spec("k=3,h=8,d=2,r=4,jt,vf,wp,z", 6).unwrap();
+        let mut boundary = vec![
+            synthetic_cell(6, shipped, Some(94.99)),
+            synthetic_cell(6, candidate, Some(95.00)),
+        ];
+        attach_g3_baselines(&mut boundary, &BTreeMap::from([(6, 100.0)]), true);
+        assert_eq!(boundary[0].throughput.g3_pass, Some(false));
+        assert_eq!(boundary[1].throughput.g3_pass, Some(true));
+        assert!((boundary[0].throughput.g3_rel_pct.unwrap() - 94.99).abs() < 1e-9);
+        assert!((boundary[1].throughput.g3_rel_pct.unwrap() - 95.00).abs() < 1e-9);
+
+        // In-run comparison (no explicit baseline) emits informational ratio only, and skips None.
+        let mut in_run = vec![
+            synthetic_cell(6, shipped, Some(100.0)),
+            synthetic_cell(6, candidate, Some(95.0)),
+            synthetic_cell(6, candidate, None),
+        ];
+        attach_g3_baselines(&mut in_run, &BTreeMap::new(), true);
+        assert_eq!(in_run[0].throughput.g3_rel_pct, Some(100.0));
+        assert_eq!(in_run[0].throughput.g3_pass, None);
+        assert_eq!(in_run[1].throughput.g3_rel_pct, Some(95.0));
+        assert_eq!(in_run[1].throughput.g3_pass, None);
+        assert_eq!(in_run[2].throughput.g3_rel_pct, None);
+        assert_eq!(in_run[2].throughput.g3_pass, None);
+
+        // Without --all-ai-seats, G3 is always suppressed.
+        attach_g3_baselines(&mut boundary, &BTreeMap::from([(6, 100.0)]), false);
+        assert_eq!(boundary[0].throughput.g3_rel_pct, None);
+        assert_eq!(boundary[0].throughput.g3_pass, None);
     }
 }
