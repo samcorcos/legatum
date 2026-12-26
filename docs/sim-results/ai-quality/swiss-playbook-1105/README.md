@@ -76,7 +76,7 @@ The garrison lever fires as intended: Redoubts first and twice as fast, one troo
 
 ### Hard from his 8.9.24 opening position
 
-**His exact start, on the recording engine.** The gene ported onto `playtest-8.9.24` (the same diff, plus the gene line), the decision-audit tool (`tools/decision-audit` steps run by hand on the box: tape from his save, 160 tape turns, 0 hash mismatches, 0 of 633 AI order mismatches), Hard (or Hard with the gene) in his seat from the branch turn, every rival Hard, 64 reseeded runs per row, scored at T161 by the win-chance estimate (nobody finishes by T161; positive = better for his seat). Receipt: [his-seat-8924.json](his-seat-8924.json). "His T1 orders" keeps his turn-1 orders, then the brain plays; "Hard's T1 orders" is Hard throughout.
+**His exact start, on the recording engine.** The gene ported onto `playtest-8.9.24` (the same diff, plus the gene line), the decision-audit tool (tools/decision-audit steps run by hand on the box: tape from his save, 160 tape turns, 0 hash mismatches, 0 of 633 AI order mismatches), Hard (or Hard with the gene) in his seat from the branch turn, every rival Hard, 64 reseeded runs per row, scored at T161 by the win-chance estimate (nobody finishes by T161; positive = better for his seat). Receipt: [his-seat-8924.json](his-seat-8924.json). "His T1 orders" keeps his turn-1 orders, then the brain plays; "Hard's T1 orders" is Hard throughout.
 
 | Branch | Hard | Level 1 | Level 2 | Paired Δ at 1 | Paired Δ at 2 |
 |---|---:|---:|---:|---:|---:|

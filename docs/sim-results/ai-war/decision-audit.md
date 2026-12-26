@@ -2,8 +2,8 @@
 
 Re-audit on today's master (round 3, 2026-10-31): `audit-round3.md`.
 
-2026-10-30. Branch `worktree-agent-a761c4267795ddc68`. Tool: `tools/decision-audit/run.sh` (one command per game) over
-`crates/sim/examples/decision_audit.rs`; reports from `tools/decision-audit/report.py` and `summary.py`. Per-game reports:
+2026-10-30. Branch `worktree-agent-a761c4267795ddc68`. Tool: tools/decision-audit/run.sh (one command per game) over
+crates/sim/examples/decision_audit.rs; reports from tools/decision-audit/report.py and `summary.py` (harness retired 2026-12-25 in #3161). Per-game reports:
 `docs/sim-results/ai-war/decision-audit/<game>-window10.md`. Raw data: `~/LegatumRuns/decision-audit/2026-10-30/`.
 
 ## The question
@@ -180,7 +180,7 @@ the recording; check `fidelity.json`). `--alt orders:FILE.jsonl` takes any other
 For policy sensitivity, `--continue` takes a comma list. Every continuation plays the same sampled
 turns, arms, horizons and salts; `value.jsonl` names the continuation on each row. The two fixed
 challengers above use only existing AI decision genes; see their
-[`README.md`](../../../tools/decision-audit/continuations/README.md) for the settings and rationale.
+historical continuations README (formerly tools/decision-audit/continuations/README.md, retired in #3161) for the settings and rationale.
 `--memory-reset` adds `hard:cold`: a Hard seat brain without the shadow's warmed opponent memory at
 the branch turn. It still sees and plans that turn's observation before the recorded branch order
 is substituted. Other AI seats retain their restored memory. The ordinary `hard` row remains warm.

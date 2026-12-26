@@ -133,7 +133,7 @@ Candidate [gate arms](athens-1025/gate-arms.json) separate each gene and both on
 
 ## Structural proposal: a small outcome gate before a new war layer
 
-Extend `scenarios/war/`, `tools/sim/war-scenarios.sh` and the real-resolver `combat_lab`; use the game's resolver and fogged views throughout.
+Extend `scenarios/war/`, tools/sim/war-scenarios.sh and the real-resolver `combat_lab`; use the game's resolver and fogged views throughout.
 
 1. **Six save-derived cases:** Swiss T180 (refit or commit), T210 (exploit bombing), T220 (urgent VP denial); Germany T214 (defend its countdown), T219 (price a real hold break); Sparta-game Japan T142 (avoid an unsupported first arrival). Keep two additional positions per failure family held out. Score city capture/retention by a deadline, actual VP and countdown changes, Production lost, healthy idle turns, committed units that arrive, and home losses after releasing guards. A predicted hold break that leaves the real hold running is a hard semantic failure.
 2. **Costed gate:** start with deterministic assertions plus 16 paired short rollouts per case, baseline/candidate: **192 rollouts capped at 12 turns** (eight salts with recorded replies and eight with adaptive opponents). Budget **five spot-compute minutes and $1 per batch**, to be measured from receipts; these are targets, not observed costs. Estimate 1–2 engineer-days for fixtures/CI, another 2–3 for adaptive metrics and held-out splits. Run 64-salt and full-game seat/opponent gates weekly. No long local runs.
