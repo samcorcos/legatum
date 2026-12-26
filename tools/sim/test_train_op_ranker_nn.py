@@ -9,6 +9,7 @@ import csv
 import importlib.util
 import os
 import random
+import sys
 import tempfile
 import unittest
 
@@ -16,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SPEC = importlib.util.spec_from_file_location("train_op_ranker_nn", os.path.join(HERE, "train_op_ranker_nn.py"))
 assert SPEC is not None and SPEC.loader is not None
 mod = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = mod
 SPEC.loader.exec_module(mod)
 
 # Exact hard-coded producer header from crates/sim/examples/op_opportunity_bench.rs.
