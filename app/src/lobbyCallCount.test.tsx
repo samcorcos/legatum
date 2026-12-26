@@ -11,6 +11,7 @@ import { LobbyScreen } from './screens/LobbyScreen';
 import { SoloSetup } from './mobile/pregame/SoloSetup';
 import { configFromLobby, lobbyFromStaging, type StagingState } from './staging';
 import { newLobby } from './lobby';
+import { listAutosaves } from './platform/autosaveStore';
 
 vi.mock('./screens/HexBackdrop', () => ({ HexBackdrop: () => null }));
 vi.mock('./platform/autosaveStore', async (importOriginal) => {
@@ -233,6 +234,7 @@ describe('lobby_call render isolation and per-edit call counts', () => {
     useGame.setState({ startGame });
     const rejections: unknown[] = [];
     const onUnhandled = (reason: unknown) => { rejections.push(reason); };
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     process.on('unhandledRejection', onUnhandled);
     try {
       act(() => { root.render(createElement(LobbyScreen)); });
@@ -248,11 +250,43 @@ describe('lobby_call render isolation and per-edit call counts', () => {
       });
       expect(startGame).not.toHaveBeenCalled();
       expect(useGame.getState().screen).toBe('setup');
-      expect(useGame.getState().error).toBe('Could not start the game: Setup rejected by engine');
-      expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not start the game: Setup rejected by engine');
+      expect(useGame.getState().error).toBe('The game could not start. Try again.');
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('The game could not start. Try again.');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
       expect(rejections).toEqual([]);
     } finally {
       process.off('unhandledRejection', onUnhandled);
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('surfaces listAutosaves failures with a plain-language message and allows clean retry', async () => {
+    const startGame = vi.fn(async () => {});
+    useGame.setState({ startGame });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      vi.mocked(listAutosaves).mockRejectedValueOnce(new Error('IndexedDB unavailable'));
+      act(() => { root.render(createElement(LobbyScreen)); });
+      click(container.querySelector('button.lobby-go'), 'Start game button');
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(startGame).not.toHaveBeenCalled();
+      expect(useGame.getState().screen).toBe('setup');
+      expect(useGame.getState().error).toBe('Could not check your saved game. Try again.');
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not check your saved game. Try again.');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+
+      // Retry succeeds cleanly once storage is available again.
+      click(container.querySelector('button.lobby-go'), 'Start game button retry');
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(startGame).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
     }
   });
 });

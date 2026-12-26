@@ -307,7 +307,8 @@ export function useLobbyFlow() {
     try {
       return buildSetup(l);
     } catch (e) {
-      set({ busy: null, error: `Could not start the game: ${e instanceof Error ? e.message : String(e)}` });
+      console.error('Failed to build game setup:', e);
+      set({ busy: null, error: 'The game could not start. Try again.' });
       return null;
     }
   };
@@ -347,7 +348,8 @@ export function useLobbyFlow() {
       else begin(current);
     }, (e) => {
       checking.current = false;
-      set({ busy: null, error: `Could not start the game: ${e instanceof Error ? e.message : String(e)}` });
+      console.error('Failed to check saved games:', e);
+      set({ busy: null, error: 'Could not check your saved game. Try again.' });
     });
   };
   /** The player agreed to replace the saved game. */
