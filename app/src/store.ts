@@ -188,8 +188,10 @@ export const AUTOSAVE_KEY = 'legatum.autosave.v1';
 const MAP_AT_REST_MS = 300;
 
 // The opt-in app perf run attributes synchronous turn work without changing normal play.
-/** Deciding AI empires ahead of End Turn: when the first one starts after a turn begins, the pause between empires, when to look again if the game is busy, and how long one waits for an idle moment. */
+/** Deciding AI empires ahead of End Turn: the Web Worker starts immediately after yielding for the turn transition, while the synchronous main-thread fallback waits for turn playback to settle before taking idle slices. */
 const PLAN_AHEAD_START_MS = 1200;
+const PLAN_AHEAD_WORKER_START_MS = 0;
+const PLAN_AHEAD_WORKER_GAP_MS = 0;
 const PLAN_AHEAD_GAP_MS = 60;
 const PLAN_AHEAD_RETRY_MS = 500;
 const PLAN_AHEAD_IDLE_TIMEOUT_MS = 1500;
@@ -1224,10 +1226,11 @@ export const useGame = create<State>((set, get) => {
       const after = get();
       if (mySeq !== planAheadSeq || after.client !== client) return;
       if (immediate && (after.screen !== 'game' || !after.observer.active || !after.observer.playing)) return;
-      if (left > 0) next(useWorker ? 16 : PLAN_AHEAD_GAP_MS);
+      if (left > 0) next(useWorker ? PLAN_AHEAD_WORKER_GAP_MS : PLAN_AHEAD_GAP_MS);
     };
-    // In Observer playback with a Web Worker, pre-plan immediately off the main thread while the current turn animates.
-    next(immediate ? 0 : PLAN_AHEAD_START_MS);
+    // With a Web Worker, start planning AI seats off the main thread immediately after yielding for the turn transition;
+    // main-thread fallback waits so turn playback animations keep the frames to themselves.
+    next(useWorker ? PLAN_AHEAD_WORKER_START_MS : PLAN_AHEAD_START_MS);
   };
 
   // The autosave is written in the task after the new turn is drawn, not in End Turn's own: making the save text

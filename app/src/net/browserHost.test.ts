@@ -384,3 +384,22 @@ it('a build that uploads games takes each history without typed names', async ()
   expect(recordings).toEqual(['public {"history":1}']);
   host.stop();
 });
+
+it('preplans one AI seat per host tick when engine.plan_ahead is exposed', async () => {
+  let remaining = 2;
+  const plan_ahead = vi.fn(() => {
+    remaining = Math.max(0, remaining - 1);
+    return remaining;
+  });
+  (engine as HostEngine).plan_ahead = plan_ahead;
+  const host = new BrowserHost(options());
+  await host.start();
+  const tickTimer = timers.find((t) => t.every && !t.dead)!;
+  tickTimer.f();
+  expect(plan_ahead).toHaveBeenCalledTimes(1);
+  expect(host.planAhead()).toBe(0);
+  expect(plan_ahead).toHaveBeenCalledTimes(2);
+  host.stop();
+  expect(host.planAhead()).toBe(0);
+  expect(plan_ahead).toHaveBeenCalledTimes(2);
+});

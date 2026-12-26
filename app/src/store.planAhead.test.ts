@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
 import { useGame } from './store';
+import { WasmWorkerCancelledError } from './wasmWorkerBridge';
 import { autosavesSettled, listAutosaves, resetAutosaveStoreForTests } from './platform/autosaveStore';
 
 vi.mock('./client', async (orig) => ({
@@ -31,7 +32,11 @@ const endTurn = async () => {
   await useGame.getState().toggleReady();
   await vi.waitFor(() => expect(useGame.getState().views![0].turn).toBe(turn + 1), { timeout: 10000 });
 };
-type Planner = { planAhead?: () => number };
+type Planner = {
+  usesWorker?: boolean;
+  planAhead?: () => number;
+  planAheadAsync?: () => Promise<number>;
+};
 
 it('asks the engine for one empire at a time after a turn starts, until none is left', async () => {
   await start();
@@ -83,4 +88,52 @@ it('writes the autosave before the next End Turn resolves, with no frame in betw
   const turns = (await listAutosaves()).map((r) => r.turn).sort((a, b) => a - b);
   expect(turns).toContain(turn + 1);
   expect(turns).toContain(turn + 2);
+});
+
+it('starts Web Worker preplanning immediately on ordinary turns without the 1200ms delay', async () => {
+  await start();
+  const client = useGame.getState().client!;
+  const planner = client as unknown as Planner;
+  let left = 3;
+  Object.defineProperty(client, 'usesWorker', { value: true, configurable: true });
+  client.publicArchive = vi.fn(() => '{}');
+  planner.planAhead = vi.fn(() => 0);
+  planner.planAheadAsync = vi.fn(async () => (left = Math.max(0, left - 1)));
+  await endTurn();
+  const afterTurn = performance.now();
+  await vi.waitFor(() => expect(planner.planAheadAsync).toHaveBeenCalledTimes(3), { timeout: 800 });
+  const elapsed = performance.now() - afterTurn;
+  expect(elapsed).toBeLessThan(800);
+  expect(planner.planAhead).not.toHaveBeenCalled();
+});
+
+it('cancels stale Web Worker preplanning on End Turn and ignores cancellation errors without reloading', async () => {
+  await start();
+  const client = useGame.getState().client!;
+  const planner = client as unknown as Planner;
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const load = vi.spyOn(client, 'load');
+  Object.defineProperty(planner, 'usesWorker', { value: true, configurable: true });
+  client.publicArchive = vi.fn(() => '{}');
+  planner.planAhead = vi.fn(() => 0);
+  let call = 0;
+  const deferred: { reject: ((err: unknown) => void) | null } = { reject: null };
+  planner.planAheadAsync = vi.fn(() => {
+    call++;
+    if (call === 1) {
+      return new Promise<number>((_resolve, reject) => { deferred.reject = reject; });
+    }
+    return Promise.resolve(0);
+  });
+
+  await endTurn();
+  await vi.waitFor(() => expect(planner.planAheadAsync).toHaveBeenCalledTimes(1), { timeout: 600 });
+
+  // End Turn cancels the in-flight worker preplan and immediately starts the next turn's worker preplan.
+  const nextTurn = endTurn();
+  deferred.reject?.(new WasmWorkerCancelledError());
+  await nextTurn;
+  await vi.waitFor(() => expect(planner.planAheadAsync).toHaveBeenCalledTimes(2), { timeout: 600 });
+  expect(load).not.toHaveBeenCalled();
+  expect(errSpy).not.toHaveBeenCalled();
 });

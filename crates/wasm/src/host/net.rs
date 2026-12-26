@@ -270,6 +270,24 @@ impl NetHost {
     pub fn save_game(&self) -> Result<String, String> {
         self.host.save_game()
     }
+
+    /// Plan one more AI seat's orders for this turn ahead of turn resolution, returning how many
+    /// alive AI seats still need planning (0 when there is no live game, it is finished, or
+    /// every AI seat is already planned).
+    pub fn plan_ahead(&mut self) -> Result<usize, String> {
+        guarded(|| Ok(self.host.plan_ahead()))
+    }
+
+    /// Snapshot this turn's state and AI memory so another thread or worker can plan AI seats
+    /// off-thread for [`NetHost::adopt_planned`].
+    pub fn plan_source(&self) -> Option<crate::session::PlanSource> {
+        self.host.plan_source()
+    }
+
+    /// Adopt a fully preplanned session for this turn's AI seats.
+    pub fn adopt_planned(&mut self, planner: crate::session::Session) -> bool {
+        self.host.adopt_planned(planner)
+    }
 }
 
 fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -359,6 +377,12 @@ impl BrowserHost {
     /// The live game's save right now, for the host's "Save to file" (empty when there is no game).
     pub fn save_game(&self) -> Result<String, crate::BindErr> {
         crate::js(self.0.save_game())
+    }
+
+    /// Plan one more AI seat's orders for this turn ahead of resolution, returning how many AI
+    /// seats still need planning. Safe during simultaneous turns while humans deliberate.
+    pub fn plan_ahead(&mut self) -> Result<u32, crate::BindErr> {
+        crate::js(self.0.plan_ahead().map(|left| left as u32))
     }
 
     /// A JSON array of recording JSON strings.

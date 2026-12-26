@@ -148,6 +148,11 @@ pub struct Session {
     /// The AI seats planned so far for `turn`, a seat at a time while the human plans
     /// (`plan_ahead`); becomes `pending` once every seat is in.
     planned: Option<(u32, OrderMap)>,
+    /// Pre-plan snapshot (state hash, rules version, per-seat brain profiles, and pre-plan
+    /// `OpponentMemory`) captured before the first AI seat is planned on `turn`. Used to
+    /// validate background adoption (`adopt_planned`) and roll back mid-plan cancellation
+    /// (`cancel_plan_ahead`).
+    planned_basis: Option<PlanBasis>,
     /// Searched engagements waiting for their realised outcome.
     pub outcomes: legatum_ai::training::OutcomeTracker,
     /// Training mode: this turn's battle search when it runs here (WASM, in slices).
@@ -157,8 +162,29 @@ pub struct Session {
     stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
 }
 
+/// Pre-plan basis for a turn: exact state hash, rules version, per-seat brain profiles, and
+/// pre-plan `OpponentMemory` commitment state captured before any seat plans that turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PlanBasis {
+    turn: u32,
+    rules_version: u32,
+    state_hash: u64,
+    profiles: BTreeMap<PlayerId, (BrainKind, legatum_ai::BrainProfile)>,
+    /// Exact pre-plan `OpponentMemory` per AI seat (restored on `cancel_plan_ahead`).
+    memories: BTreeMap<PlayerId, Option<legatum_ai::OpponentMemory>>,
+    /// Canonical persisted bytes of each seat's pre-plan `OpponentMemory` (ignores `#[serde(skip)]`
+    /// runtime-only fields so `PlanSource` and `from_save_json` planners compare identically while
+    /// catching every change to assessments, campaigns, operations, win_plan, or adaptation).
+    canonical_memories: BTreeMap<PlayerId, Option<Vec<u8>>>,
+}
+
+fn canonical_memory_bytes(memory: &legatum_ai::OpponentMemory) -> Vec<u8> {
+    serde_json::to_vec(memory).expect("OpponentMemory serializes")
+}
+
 /// A session's state and AI memory, sent to another thread to plan the turn (`Session::plan_source`).
 pub struct PlanSource {
+    rules_version: u32,
     state: GameState,
     memories: BTreeMap<PlayerId, legatum_ai::OpponentMemory>,
     kinds: BTreeMap<PlayerId, BrainKind>,
@@ -214,6 +240,7 @@ impl Session {
             last_seat_ms: Vec::new(),
             pending: None,
             planned: None,
+            planned_basis: None,
             outcomes: Default::default(),
             training_run: None,
             stand_ins: BTreeMap::new(),
@@ -221,9 +248,13 @@ impl Session {
     }
 
     /// Swap the brain of an AI seat (the simulator plays scenarios with tuned parameters).
+    /// Drops any unconsumed preplanned orders for the current turn so the new brain plans fresh.
     pub fn replace_brain(&mut self, player: PlayerId, brain: Box<dyn Brain>) {
         if let Some((_, b)) = self.brains.get_mut(&player) {
             *b = brain;
+            self.pending = None;
+            self.planned = None;
+            self.planned_basis = None;
         }
     }
 
@@ -299,8 +330,70 @@ impl Session {
         self.stand_ins.remove(&player);
     }
 
+    fn live_profiles(&self) -> BTreeMap<PlayerId, (BrainKind, legatum_ai::BrainProfile)> {
+        self.brains
+            .iter()
+            .map(|(id, (kind, brain))| (*id, (*kind, brain.plan_profile())))
+            .collect()
+    }
+
+    fn capture_plan_basis(&self) -> PlanBasis {
+        let mut memories = BTreeMap::new();
+        let mut canonical_memories = BTreeMap::new();
+        for (id, (_, brain)) in &self.brains {
+            let mem = brain.opponent_memory();
+            let canonical = mem.as_ref().map(canonical_memory_bytes);
+            memories.insert(*id, mem);
+            canonical_memories.insert(*id, canonical);
+        }
+        PlanBasis {
+            turn: self.state.turn,
+            rules_version: legatum_core::RULES_VERSION,
+            state_hash: self.state_hash(),
+            profiles: self.live_profiles(),
+            memories,
+            canonical_memories,
+        }
+    }
+
+    fn current_plan_basis(&self) -> PlanBasis {
+        let turn = self.state.turn;
+        if let Some(basis) = &self.planned_basis
+            && basis.turn == turn
+        {
+            return basis.clone();
+        }
+        self.capture_plan_basis()
+    }
+
+    fn ensure_plan_basis(&mut self) {
+        let turn = self.state.turn;
+        if self.planned_basis.as_ref().is_none_or(|b| b.turn != turn) {
+            self.planned_basis = Some(self.capture_plan_basis());
+        }
+    }
+
+    /// Cancel any in-progress or completed preplanning for the current turn, restoring each AI
+    /// brain's pre-plan `OpponentMemory` so subsequent planning or background adoption starts
+    /// from the exact turn-start state.
+    pub fn cancel_plan_ahead(&mut self) {
+        let turn = self.state.turn;
+        if let Some(basis) = self.planned_basis.take()
+            && basis.turn == turn
+        {
+            for (id, memory) in basis.memories {
+                if let (Some(memory), Some((_, brain))) = (memory, self.brains.get_mut(&id)) {
+                    brain.restore_opponent_memory(memory);
+                }
+            }
+        }
+        self.planned = None;
+        self.pending = None;
+    }
+
     fn compute_pending_orders(&mut self) -> OrderMap {
         let turn = self.state.turn;
+        self.ensure_plan_basis();
         // Seats planned ahead keep their orders; the rest are planned now.
         let mut orders = match self.planned.take() {
             Some((t, planned)) if t == turn => planned,
@@ -337,6 +430,7 @@ impl Session {
         if self.state.finished || self.pending.as_ref().is_some_and(|(t, _)| *t == turn) {
             return 0;
         }
+        self.ensure_plan_basis();
         let mut orders = match self.planned.take() {
             Some((t, planned)) if t == turn => planned,
             _ => OrderMap::new(),
@@ -359,12 +453,14 @@ impl Session {
     /// What a planner needs to plan this turn's AI orders on another thread: the state and each
     /// brain's saved memory, the same two things a save gives `from_save_json` (no JSON, no archive).
     pub fn plan_source(&self) -> PlanSource {
+        let basis = self.current_plan_basis();
         PlanSource {
+            rules_version: basis.rules_version,
             state: self.state.clone(),
-            memories: self
-                .brains
-                .iter()
-                .filter_map(|(id, (_, brain))| brain.opponent_memory().map(|m| (*id, m)))
+            memories: basis
+                .memories
+                .into_iter()
+                .filter_map(|(id, memory)| memory.map(|m| (id, m)))
                 .collect(),
             kinds: self
                 .brains
@@ -377,6 +473,7 @@ impl Session {
     /// A session with every AI seat planned for the turn of `source`, for `adopt_planned`.
     pub fn planned_from(source: PlanSource) -> Session {
         let kinds = source.kinds;
+        let rules_version = source.rules_version;
         let mut session = Self::from_state(source.state, |id| {
             kinds.get(&id).copied().unwrap_or(BrainKind::Scripted)
         });
@@ -386,33 +483,51 @@ impl Session {
                 brain.restore_opponent_memory(memory);
             }
         }
-        session.plan_all_seats();
+        if rules_version == legatum_core::RULES_VERSION {
+            session.plan_all_seats();
+        }
         session
     }
 
     /// Take this turn's AI orders, and the brains that planned them, from `planner`: a session
     /// rebuilt from this one's state and brain memory (`planned_from`, or a save loaded with
-    /// `from_save_json`) whose seats are all planned. A
-    /// reloaded brain plans what the original would and ends with the same memory
+    /// `from_save_json`) whose seats are all planned. A reloaded brain plans what the original
+    /// would and ends with the same memory
     /// (`scripted_opponent_memory_survives_every_turn_save_load_and_assessment_cadence`), so the
-    /// game played is the one End Turn would have played. Refused (false, nothing changed) if the
-    /// planner is not on this exact state, if this turn is already planned here, or in training.
+    /// game played is the one End Turn would have played.
+    ///
+    /// Refused (`false`, leaving `self` unchanged) if `planner` does not match this session's
+    /// exact turn, rules version, state hash & state, per-seat `BrainKind` + `BrainProfile`
+    /// (`SearchConfig`, difficulty, model/parameter revision), or pre-plan `OpponentMemory`
+    /// commitment state; if any alive AI seat is missing orders; if this turn is already fully
+    /// planned here; or in training mode.
     pub fn adopt_planned(&mut self, mut planner: Session) -> bool {
         let turn = self.state.turn;
         let Some((t, orders)) = planner.pending.take() else {
             return false;
         };
+        let Some(planner_basis) = planner.planned_basis.take() else {
+            return false;
+        };
         if t != turn
             || self.has_training()
-            || !self.stand_ins.is_empty()
             || self.pending.as_ref().is_some_and(|(t, _)| *t == turn)
-            || planner.brains.len() != self.brains.len()
-            || planner
-                .brains
-                .iter()
-                .zip(&self.brains)
-                .any(|((a, (ka, _)), (b, (kb, _)))| a != b || ka != kb)
+        {
+            return false;
+        }
+        let expected = self.current_plan_basis();
+        if planner_basis.turn != turn
+            || planner_basis.rules_version != legatum_core::RULES_VERSION
+            || planner_basis.rules_version != expected.rules_version
+            || planner_basis.state_hash != expected.state_hash
+            || planner_basis.profiles != expected.profiles
+            || planner_basis.canonical_memories != expected.canonical_memories
+            || planner.live_profiles() != expected.profiles
             || planner.state != self.state
+            || self
+                .brains
+                .keys()
+                .any(|id| self.state.player(*id).alive && !orders.contains_key(id))
         {
             return false;
         }
@@ -420,6 +535,7 @@ impl Session {
         self.view_caches = planner.view_caches;
         self.pending = Some((turn, orders));
         self.planned = None;
+        self.planned_basis = Some(planner_basis);
         true
     }
 
@@ -621,6 +737,9 @@ impl Session {
         let (next, events) = resolve_turn(&self.state, &effective);
         self.state = next;
         self.invalidate_state_hash();
+        self.pending = None;
+        self.planned = None;
+        self.planned_basis = None;
         if let Some(history) = &mut self.history {
             let hash = self.state.hash();
             self.cached_hash.set(Some(hash));
@@ -642,6 +761,7 @@ impl Session {
         self.invalidate_state_hash();
         self.pending = None;
         self.planned = None;
+        self.planned_basis = None;
         Ok(())
     }
 
@@ -1259,5 +1379,226 @@ mod tests {
         assert_eq!(a, brain_seed(1, PlayerId(0)));
         assert_ne!(a, brain_seed(1, PlayerId(1)));
         assert_ne!(a, brain_seed(2, PlayerId(0)));
+    }
+
+    #[test]
+    fn adopt_planned_rejects_profile_revision_and_memory_mismatches_without_mutating() {
+        let mut live = neighboring_hard_session();
+        // Advance a few turns so OpponentMemory has live assessments, switches, and commitments.
+        play(&mut live, 6);
+        let seat0 = PlayerId(0);
+        let original_save = live.save_json();
+        let original_mem = live.brain(seat0).unwrap().opponent_memory().unwrap();
+        assert!(
+            !original_mem.assessments.rivals.is_empty(),
+            "fixture must carry populated OpponentMemory"
+        );
+
+        // 1. SearchConfig / profile mismatch (LiveOperational vs Fast/shipped Hard).
+        let mut diff_profile = Session::planned_from(live.plan_source());
+        let mut alt_planner =
+            Session::from_save_json(&live.save_json(), |_| BrainKind::Scripted).unwrap();
+        let seed0 = brain_seed(live.state.setup.seed, seat0);
+        let mut live_brain = ScriptedBrain::with_difficulty(
+            live.state.player(seat0).faction,
+            seed0,
+            seat0,
+            AiDifficulty::Hard,
+        );
+        live_brain.restore_opponent_memory(original_mem.clone());
+        alt_planner.replace_brain(
+            seat0,
+            Box::new(legatum_ai::search::SearchBrain::new(
+                live_brain,
+                legatum_ai::search::SearchConfig::live_operational(live.state.players.len()),
+            )),
+        );
+        alt_planner.plan_all_seats();
+        assert!(!live.adopt_planned(alt_planner));
+        assert_eq!(live.save_json(), original_save);
+
+        // 2. Rules version mismatch on planned_basis.
+        let mut bad_rules = Session::planned_from(live.plan_source());
+        bad_rules.planned_basis.as_mut().unwrap().rules_version = legatum_core::RULES_VERSION + 1;
+        assert!(!live.adopt_planned(bad_rules));
+        assert_eq!(live.save_json(), original_save);
+
+        // 3. Model / parameter revision mismatch (altered DecisionParams fingerprint).
+        let mut bad_params =
+            Session::from_save_json(&live.save_json(), |_| BrainKind::Scripted).unwrap();
+        let mut tuned = ScriptedBrain::with_difficulty(
+            live.state.player(seat0).faction,
+            seed0,
+            seat0,
+            AiDifficulty::Hard,
+        );
+        tuned.restore_opponent_memory(original_mem.clone());
+        tuned.decisions.attack_ratio_percent += 5;
+        bad_params.replace_brain(
+            seat0,
+            Box::new(legatum_ai::search::SearchBrain::new(
+                tuned,
+                legatum_ai::search::SearchConfig::experimental_full(),
+            )),
+        );
+        bad_params.plan_all_seats();
+        assert!(!live.adopt_planned(bad_params));
+        assert_eq!(live.save_json(), original_save);
+
+        // 4. OpponentMemory commitment mismatch (planner started from empty/legacy memory).
+        let mut bad_memory = Session::from_state(live.state.clone(), |_| BrainKind::Scripted);
+        bad_memory.history = None;
+        bad_memory.plan_all_seats();
+        assert!(!live.adopt_planned(bad_memory));
+        assert_eq!(live.save_json(), original_save);
+
+        // 5. OpponentMemory commitment state mismatch (altered campaign plan commitment).
+        let mut mutated_mem_planner =
+            Session::from_save_json(&live.save_json(), |_| BrainKind::Scripted).unwrap();
+        let mut altered_mem = original_mem.clone();
+        altered_mem.campaigns.plan.blocked_expenses =
+            altered_mem.campaigns.plan.blocked_expenses.wrapping_add(1);
+        mutated_mem_planner
+            .brains
+            .get_mut(&seat0)
+            .unwrap()
+            .1
+            .restore_opponent_memory(altered_mem);
+        mutated_mem_planner.plan_all_seats();
+        assert!(!live.adopt_planned(mutated_mem_planner));
+        assert_eq!(live.save_json(), original_save);
+
+        // 6. Missing alive seat orders in planner.pending.
+        let mut incomplete = Session::planned_from(live.plan_source());
+        incomplete.pending.as_mut().unwrap().1.remove(&seat0);
+        assert!(!live.adopt_planned(incomplete));
+        assert_eq!(live.save_json(), original_save);
+
+        // 7. A valid matching planner is still accepted after all rejections above.
+        diff_profile.history = None;
+        assert!(live.adopt_planned(diff_profile));
+        let mut control = Session::from_save_json(&original_save, |_| BrainKind::Scripted).unwrap();
+        assert_eq!(live.take_ai_orders(), control.ai_orders());
+    }
+
+    #[test]
+    fn independent_determinism_across_sync_incremental_partial_cancel_and_reload() {
+        let mut sync = scripted_game(7_100_029, 0);
+        let initial_save = sync.save_json();
+        let mut inc_adopt =
+            Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        let mut partial_early =
+            Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        let mut cancel_restart =
+            Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        let mut reloaded = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+
+        let seat_ids: Vec<PlayerId> = sync.brains.keys().copied().collect();
+        assert!(seat_ids.len() >= 4, "need multi-seat game");
+
+        for turn in 0..16 {
+            // (a) Synchronous resolution control.
+            let sync_orders = sync.ai_orders();
+
+            // (b) Alternating full incremental plan_ahead and off-thread plan_source + adopt_planned.
+            let inc_orders = if turn % 2 == 0 {
+                let mut left = seat_ids.len();
+                while left > 0 {
+                    left = inc_adopt.plan_ahead();
+                }
+                inc_adopt.take_ai_orders()
+            } else {
+                let source = inc_adopt.plan_source();
+                let planner = std::thread::spawn(move || Session::planned_from(source))
+                    .join()
+                    .unwrap();
+                assert!(inc_adopt.adopt_planned(planner), "turn {turn}");
+                inc_adopt.take_ai_orders()
+            };
+
+            // (c) Partial planning (1..k seats) followed by early End Turn.
+            for _ in 0..((turn % (seat_ids.len() - 1)) + 1) {
+                partial_early.plan_ahead();
+            }
+            let partial_orders = partial_early.take_ai_orders();
+
+            // (d) Cancel and restart mid-plan: plan 2 seats, cancel (restoring OpponentMemory),
+            //     then either re-plan incrementally or adopt a background planner.
+            cancel_restart.plan_ahead();
+            cancel_restart.plan_ahead();
+            cancel_restart.cancel_plan_ahead();
+            let cancel_orders = if turn % 3 == 0 {
+                let source = cancel_restart.plan_source();
+                let planner = Session::planned_from(source);
+                assert!(
+                    cancel_restart.adopt_planned(planner),
+                    "adopt after cancel on turn {turn}"
+                );
+                cancel_restart.take_ai_orders()
+            } else {
+                cancel_restart.plan_ahead();
+                cancel_restart.take_ai_orders()
+            };
+
+            // (e) Reload from saved state (alternating pre-plan save and mid-partial-plan save).
+            if turn % 2 == 1 {
+                reloaded.plan_ahead();
+            }
+            reloaded =
+                Session::from_save_json(&reloaded.save_json(), |_| BrainKind::Scripted).unwrap();
+            let reload_orders = reloaded.take_ai_orders();
+
+            // Verify exact OrderMap parity across all 5 execution paths.
+            assert_eq!(inc_orders, sync_orders, "inc_adopt orders turn {turn}");
+            assert_eq!(partial_orders, sync_orders, "partial orders turn {turn}");
+            assert_eq!(cancel_orders, sync_orders, "cancel orders turn {turn}");
+            assert_eq!(reload_orders, sync_orders, "reload orders turn {turn}");
+
+            // Verify exact OpponentMemory parity across every AI seat before stepping.
+            for &id in &seat_ids {
+                let want_mem = sync
+                    .brain(id)
+                    .unwrap()
+                    .opponent_memory()
+                    .map(|m| canonical_memory_bytes(&m));
+                for (label, session) in [
+                    ("inc_adopt", &inc_adopt),
+                    ("partial_early", &partial_early),
+                    ("cancel_restart", &cancel_restart),
+                    ("reloaded", &reloaded),
+                ] {
+                    let got_mem = session
+                        .brain(id)
+                        .unwrap()
+                        .opponent_memory()
+                        .map(|m| canonical_memory_bytes(&m));
+                    assert_eq!(
+                        got_mem, want_mem,
+                        "{label} OpponentMemory mismatch for seat {id:?} on turn {turn}"
+                    );
+                }
+            }
+
+            // Step all 5 sessions and verify post-turn state hash identity.
+            sync.step(&sync_orders);
+            inc_adopt.step(&inc_orders);
+            partial_early.step(&partial_orders);
+            cancel_restart.step(&cancel_orders);
+            reloaded.step(&reload_orders);
+
+            let want_hash = sync.state_hash();
+            assert_eq!(inc_adopt.state_hash(), want_hash, "inc hash turn {turn}");
+            assert_eq!(
+                partial_early.state_hash(),
+                want_hash,
+                "partial hash turn {turn}"
+            );
+            assert_eq!(
+                cancel_restart.state_hash(),
+                want_hash,
+                "cancel hash turn {turn}"
+            );
+            assert_eq!(reloaded.state_hash(), want_hash, "reload hash turn {turn}");
+        }
     }
 }
