@@ -134,8 +134,8 @@ Rules for this task:
 **Fix docs that contradict the code: Terraform defaults, runner header, Tauri README, perf README**
 
 Documentation fixes only (no behaviour changes). Check each claim against the code before editing.
-1. `infra/cloud-sims/README.md`: it states a stale monthly budget (lines near 15, 34, 87); `infra/cloud-sims/variables.tf` defaults `monthly_budget_usd` to 200. Correct every mention, and recompute or reword the "about 70 server-hours: roughly 60 million Quick duels" line (Quick speed no longer exists; say "duels").
-2. `infra/cloud-box/README.md`: it says `daily_cap_hours` defaults to 8 (lines near 20 and 46) but `variables.tf` defaults it to 24 (no cap; idle auto-stop and the monthly budget are the guards). Fix the text and the worst-case cost lines.
+1. Former AWS cloud-sims README (retired 2026-12-25): it states a stale monthly budget (lines near 15, 34, 87); its former variables.tf defaults `monthly_budget_usd` to 200. Correct every mention, and recompute or reword the "about 70 server-hours: roughly 60 million Quick duels" line (Quick speed no longer exists; say "duels").
+2. Former AWS cloud-box README (retired 2026-12-25): it says `daily_cap_hours` defaults to 8 (lines near 20 and 46) but `variables.tf` defaults it to 24 (no cap; idle auto-stop and the monthly budget are the guards). Fix the text and the worst-case cost lines.
 3. `tools/astra/runner.sh` header comment (lines 9-12): it says `astra` means gpt-6-astra. The `model_slug` function maps every key except `luna` to gpt-6-sol and `astra` also means high default effort. Rewrite the comment only; change no code (the script is running live).
 4. `app/README.md` line 27 says "There are no Rust commands". `app/src-tauri/src/lib.rs` registers `#[tauri::command]` functions (autosave/archive/scenario). List them in one short sentence each, from the code. Fix the links to `plans/` (around lines 43 and 51) and the link at `crates/server/README.md:33`: point to a maintained doc under `docs/` or drop the reference.
 5. `docs/sim-results/perf/README.md` (around line 23) calls a Standard duel "Quick"; fix the label.
