@@ -18,5 +18,9 @@ which pieces are weak: the late and Future towns, the Jet Bomber, Autonomous Arm
 Quarry and Mine. He had also been told that the Knight holds pieces of its archived painting, which isn't in the repository. Those
 pieces are covered; whole source paintings that aren't in the repository still are not.
 
+**The bridges (user, 2026-12-25).** Asked whether the bridge models may be published with stone paint from a picture that isn't public,
+the user answered "Sure". They had been told that a script drew that stone in the colours of the game's own Medieval wall ring, and that
+it stays in the public history. The picture file itself stays out.
+
 **First (lead).** The look is final, every borrowed part is listed with its licence and compared with its author's own file, and
 `THIRD_PARTY_NOTICES.md` names it. The packs then land once, not after every round, because the history keeps every version.
