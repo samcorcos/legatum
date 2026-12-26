@@ -2,7 +2,6 @@
 // of your cities (a tile to buy, a world wonder's site) the city tray steps back to this one short tray. The map prices
 // the tiles; a tap previews one, and this tray names it with its price and what it adds or gives up. A second tap on
 // the tile, or the one filled button, orders it (map/tilePickers.ts::pickerClick). The advisor's ring stays on its tile.
-import { useEffect } from 'react';
 import { pickerClick } from '../../map/tilePickers';
 import { useGame } from '../../store';
 import type { CityView, PlayerView } from '../../types';
@@ -16,11 +15,6 @@ export function TileAim({ city, view }: { city: CityView; view: PlayerView }) {
   const place = useGame((s) => s.place)!;
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); cancel(); } };
-    window.addEventListener('keydown', esc, true);
-    return () => window.removeEventListener('keydown', esc, true);
-  }, []);
   const aim = tileAim(view, city, place, orders, errors);
   const confirm = () => {
     const at = useGame.getState().place?.preview;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useGame } from './store';
+import { activeMapTool, useGame } from './store';
 import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
 import { explorationFixture } from './test/explorationFixture';
 import { explorationCoreSave } from './test/explorationFixture';
@@ -177,11 +177,23 @@ it('stops Ready for an automated city with no build and accepts a manual order w
     ? { ...c, detail: { ...c.detail!, options: c.detail!.options.filter((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman') } } : c) };
   useGame.setState({ client, screen: 'game', humans: [0], views: [blocked],
     orders: [[{ type: 'SetCityAutomation', city: city.id, focus: 'Science' }]], errors: [[]], ready: [false] });
+  // Arm a ranged tool before Ready: automatic selection of the unchosen city must clear it so clicks act normally.
+  useGame.getState().setMode('ranged');
+  expect(useGame.getState().mode).toBe('ranged');
   await useGame.getState().toggleReady();
   let s = useGame.getState();
   expect(s.views![0].turn).toBe(before.turn);
   expect(s.ready[0]).toBe(false);
   expect(s.selection).toEqual({ kind: 'city', id: city.id });
+  expect(s.mode).toBe('normal');
+  expect(s.pingMode).toBe(false);
+  expect(activeMapTool(s)).toEqual({ kind: 'idle' });
+  // Subsequent normal click selection (e.g. clicking away from the city) works without being consumed as a ranged order.
+  const orderCountBeforeClick = s.orders[0].length;
+  s.select(null);
+  expect(useGame.getState().selection).toBeNull();
+  expect(useGame.getState().orders[0]).toHaveLength(orderCountBeforeClick);
+  s.select({ kind: 'city', id: city.id });
   expect(pendingDecisions(blocked, s.orders[0], s.errors[0], s).find((d) => d.kind === 'city' && d.id === city.id)?.label).toContain('No economic build is available');
   expect(s.orders[0]).toContainEqual({ type: 'SetCityAutomation', city: city.id, focus: 'Science' });
   s.editOrders((orders) => [...orders, { type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }]);

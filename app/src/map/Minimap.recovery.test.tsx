@@ -229,3 +229,76 @@ describe('Minimap canvas context-loss & allocation-failure recovery', () => {
     act(() => root.unmount());
   });
 });
+
+describe('MinimapCanvas pointer state machine', () => {
+  it('fires a single smooth pick on click without double-gliding, and snaps on drag', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      return kind === '2d' ? makeVisibleCtx(this) as unknown as CanvasRenderingContext2D : null;
+    });
+    const { MinimapCanvas } = await import('./Minimap');
+    const onPick = vi.fn();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    act(() => root.render(<MinimapCanvas view={minimalView()} maxW={200} maxH={120} onPick={onPick} label="Minimap" />));
+
+    const canvas = host.querySelector<HTMLCanvasElement>('[data-testid="minimap-canvas"]')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 120));
+
+    // Single click: pointerdown + pointerup within 3px -> exactly ONE smooth pick (no double glide).
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, clientX: 50, clientY: 40, bubbles: true })); });
+    expect(onPick).not.toHaveBeenCalled();
+    expect(canvas.dataset.dragging).toBe('true');
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, clientX: 51, clientY: 41, bubbles: true })); });
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick.mock.calls[0].slice(2)).toEqual([true, true]);
+    expect(canvas.dataset.dragging).toBeUndefined();
+
+    // Drag > 3px: snaps 1:1 on move and on release without smooth glide.
+    onPick.mockClear();
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2, button: 0, clientX: 50, clientY: 40, bubbles: true })); });
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 2, clientX: 70, clientY: 40, bubbles: true })); });
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, button: 0, clientX: 80, clientY: 40, bubbles: true })); });
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect(onPick.mock.calls[0].slice(2)).toEqual([false, false]);
+    expect(onPick.mock.calls[1].slice(2)).toEqual([true, false]);
+
+    act(() => root.unmount());
+  });
+
+  it('cleans up drag state on lostpointercapture and window blur', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      return kind === '2d' ? makeVisibleCtx(this) as unknown as CanvasRenderingContext2D : null;
+    });
+    const { MinimapCanvas } = await import('./Minimap');
+    const onPick = vi.fn();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    act(() => root.render(<MinimapCanvas view={minimalView()} maxW={200} maxH={120} onPick={onPick} label="Minimap" />));
+
+    const canvas = host.querySelector<HTMLCanvasElement>('[data-testid="minimap-canvas"]')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 120));
+
+    // Lost pointer capture aborts active drag.
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, button: 0, clientX: 50, clientY: 40, bubbles: true })); });
+    expect(canvas.dataset.dragging).toBe('true');
+    act(() => { canvas.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 3, bubbles: true })); });
+    expect(canvas.dataset.dragging).toBeUndefined();
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, clientX: 90, clientY: 40, bubbles: true })); });
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, button: 0, clientX: 90, clientY: 40, bubbles: true })); });
+    expect(onPick).not.toHaveBeenCalled();
+
+    // Window blur aborts active drag.
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 4, button: 0, clientX: 50, clientY: 40, bubbles: true })); });
+    expect(canvas.dataset.dragging).toBe('true');
+    act(() => { window.dispatchEvent(new Event('blur')); });
+    expect(canvas.dataset.dragging).toBeUndefined();
+    act(() => { canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 4, button: 0, clientX: 50, clientY: 40, bubbles: true })); });
+    expect(onPick).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+  });
+});

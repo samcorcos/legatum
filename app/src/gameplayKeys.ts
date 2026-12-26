@@ -1,4 +1,4 @@
-import { useGame } from './store';
+import { useGame, type State } from './store';
 import { useGuide } from './ui/guideState';
 import { tipOpen } from './ui/Tip';
 import { fightsLeft } from './observer';
@@ -54,20 +54,54 @@ export function gameplayKeyAllowed(e: KeyboardEvent): boolean {
  * Surfaces that cover the map without asking for a decision, topmost first (G15). Each carries
  * `data-dismissible="<name>"` while it is shown. Decisions (the end-turn review, Declare War, game
  * over) and the game menu have no such mark and keep their own keys.
+ *
+ * Shared between capture-phase `handleOverlayKey` and bubble-phase `handleGameKey` so Escape always
+ * peels overlays in one canonical order across normal, observer, and spectator modes.
  */
-const DISMISSIBLE: readonly [name: string, close: () => void][] = [
-  ['guide', () => useGuide.getState().close()],
-  ['research', () => useGame.getState().set({ techOpen: false })],
-  ['cities', () => useGame.getState().set({ citiesOpen: false })],
-  ['diplomacy', () => useGame.getState().set({ diplomacyOpen: false })],
-  ['victory', () => useGame.getState().set({ vpExpanded: false })],
-  ['report', () => useGame.getState().set({ reportOpen: false })],
+export type DismissibleOverlay = 'guide' | 'research' | 'cities' | 'diplomacy' | 'victory' | 'report';
+
+export const OVERLAY_DISMISS_ORDER: readonly DismissibleOverlay[] = [
+  'guide',
+  'research',
+  'cities',
+  'diplomacy',
+  'victory',
+  'report',
 ];
 
+export function closeDismissibleOverlay(name: DismissibleOverlay): void {
+  switch (name) {
+    case 'guide': useGuide.getState().close(); return;
+    case 'research': useGame.getState().set({ techOpen: false }); return;
+    case 'cities': useGame.getState().set({ citiesOpen: false }); return;
+    case 'diplomacy': useGame.getState().set({ diplomacyOpen: false }); return;
+    case 'victory': useGame.getState().set({ vpExpanded: false }); return;
+    case 'report': useGame.getState().set({ reportOpen: false }); return;
+  }
+}
+
+/** Topmost open dismissible overlay from store/guide state, in the canonical `OVERLAY_DISMISS_ORDER`. */
+export function topOpenOverlay(
+  s: Pick<State, 'techOpen' | 'citiesOpen' | 'diplomacyOpen' | 'vpExpanded' | 'reportOpen' | 'report'> = useGame.getState(),
+  guideOpen = useGuide.getState().open,
+): DismissibleOverlay | null {
+  for (const name of OVERLAY_DISMISS_ORDER) {
+    if (name === 'guide' && guideOpen) return name;
+    if (name === 'research' && s.techOpen) return name;
+    if (name === 'cities' && s.citiesOpen) return name;
+    if (name === 'diplomacy' && s.diplomacyOpen) return name;
+    if (name === 'victory' && s.vpExpanded) return name;
+    if (name === 'report' && s.reportOpen && s.report) return name;
+  }
+  return null;
+}
+
 /** The dismissible surface on top, or null when there is none or a decision modal is up. */
-export function topDismissible(doc: Document): string | null {
+export function topDismissible(doc: Document): DismissibleOverlay | null {
   if (doc.querySelector('dialog[open]:not([data-dismissible]), [data-game-overlay]:not([data-dismissible])')) return null;
-  return DISMISSIBLE.find(([name]) => doc.querySelector(`dialog[open][data-dismissible="${name}"], :not(dialog)[data-dismissible="${name}"]`))?.[0] ?? null;
+  return OVERLAY_DISMISS_ORDER.find((name) =>
+    doc.querySelector(`dialog[open][data-dismissible="${name}"], :not(dialog)[data-dismissible="${name}"]`),
+  ) ?? null;
 }
 
 /** Focus last moved with Tab: Return then presses the focused control, as keyboard users expect. */
@@ -104,7 +138,7 @@ export function handleOverlayKey(e: KeyboardEvent): void {
   }
   e.preventDefault();
   e.stopPropagation();
-  DISMISSIBLE.find(([n]) => n === name)![1]();
+  closeDismissibleOverlay(name);
   // Return must hand focus to the map even if the menu trigger still has it;
   // otherwise the next Return reopens that control instead of advancing the turn.
   requestAnimationFrame(() => {

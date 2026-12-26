@@ -29,7 +29,6 @@ fn veteran(b: ViewBuilder, id: u32, pos: Hex, hp: i32) -> ViewBuilder {
 fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.roman_soldier_route = 1;
     p.decisions.rome_found_now = gene;
     p
 }

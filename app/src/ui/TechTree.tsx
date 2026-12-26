@@ -72,6 +72,13 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
 const DETAILS_KEY = 'legatum.tech-tree-details.v1';
 const readDetailsHidden = () => { try { return localStorage.getItem(DETAILS_KEY) === 'hidden'; } catch { return false; } };
 
+type TechHover =
+  | { kind: 'none' }
+  | { kind: 'card'; tech: TechId }
+  | { kind: 'append'; tech: TechId };
+
+const NO_HOVER: TechHover = { kind: 'none' };
+
 export function TechTree({ view, faction, queue, schedule, goal, locked, complete = false, watching = false, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
   const r = view.research;
   const scroller = useRef<HTMLDivElement>(null);
@@ -79,8 +86,9 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   const [visibleHeight, setVisibleHeight] = useState(0);
   const [selected, select] = useState<TechId | null>(null);
   // The card under the pointer: the toolbar says what a click on it would do, and its path shows its would-be order.
-  const [hovered, hover] = useState<TechId | null>(null);
-  const [hoverAppend, setHoverAppend] = useState(false);
+  const [hoverState, setHoverState] = useState<TechHover>(NO_HOVER);
+  const hovered = hoverState.kind === 'none' ? null : hoverState.tech;
+  const hoverAppend = hoverState.kind === 'append';
   const [shiftHeld, setShiftHeld] = useState(false);
   const touch = useCoarsePointer();
   // The side panel can be put away so another era fits; the choice is remembered.
@@ -126,7 +134,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   // Bringing the panel back narrows the tree.
   useLayoutEffect(() => { if (!detailsHidden) showChoice(); }, [detailsHidden]);
   useLayoutEffect(() => {
-    if (!open) { select(null); return; }
+    if (!open) { select(null); setHoverState(NO_HOVER); return; }
     const frame = requestAnimationFrame(() => {
       const el = scroller.current;
       if (!el) return;
@@ -212,8 +220,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     const showAdd = !locked && !done && n < 0 && queue.length > 0;
     const showPreview = would !== undefined && would !== n + 1;
     return <div key={t} className={`tree-node-wrap${showAdd ? ' can-add' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H } satisfies CSSProperties}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') hover(t); }}
-      onPointerLeave={() => { hover((was) => was === t ? null : was); setHoverAppend(false); }}>
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHoverState({ kind: 'card', tech: t }); }}
+      onPointerLeave={() => { setHoverState((was) => (was.kind !== 'none' && was.tech === t ? NO_HOVER : was)); }}>
       <button type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${would ? ' previewed' : ''}`} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
         aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : touch ? (queue.length ? 'Tap to switch research' : 'Tap to research') : queue.length ? 'Click to switch research, Shift+click to add to queue' : 'Click to research'}.`}
         onClick={(e) => { if (complete && detailsHidden) toggleDetails(); pick(t, e.shiftKey); }}
@@ -248,8 +256,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
             pick(t, true);
             if (restoreFocus) scroller.current?.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${t}"]`)?.focus({ preventScroll: true });
           }}
-          onPointerEnter={(e) => { if (e.pointerType === 'mouse') { hover(t); setHoverAppend(true); } }}
-          onPointerLeave={() => setHoverAppend(false)}
+          onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHoverState({ kind: 'append', tech: t }); }}
+          onPointerLeave={() => setHoverState((was) => (was.kind === 'append' && was.tech === t ? { kind: 'card', tech: t } : was))}
         >
           <span className="tn-add-plus" aria-hidden="true">+</span>
           <span className="tn-add-label">Add to queue</span>

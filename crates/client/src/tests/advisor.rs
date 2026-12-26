@@ -148,13 +148,13 @@ fn walls_work_under_attack_names_the_work_that_waits() {
     for building in [BuildingKind::Walls, BuildingKind::UpgradeWalls] {
         assert_eq!(
             why(&view, building),
-            "No Alpine Redoubt work can finish while City 1 is under attack. Production waits."
+            "No Alpine Redoubt work can finish while City 1 is under attack. The build waits."
         );
     }
     // The wonder is Walls work too, under its own name.
     assert_eq!(
         why(&view, BuildingKind::WallsOfConstantinople),
-        "No Walls of Constantinople work can finish while City 1 is under attack. Production waits."
+        "No Walls of Constantinople work can finish while City 1 is under attack. The build waits."
     );
     // Other work goes on, and so says nothing of the attack.
     assert!(!why(&view, BuildingKind::Granary).contains("under attack"));
@@ -1141,6 +1141,29 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
     assert!(
         !words.contains("gold") && !words.contains("gilt"),
         "{words}"
+    );
+}
+
+#[test]
+fn a_wonder_reads_what_its_builder_pays_with() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let mut view = view_of(s, 0);
+    let own = view.cities.iter().find(|v| v.id == c).unwrap().clone();
+    let wonder = ProductionItem::Wonder {
+        building: BuildingKind::MaribDam,
+        tile: hex(3, 4),
+    };
+    assert_eq!(
+        production_why(&view, &own, Some(&wonder)),
+        "City 1 can put its Production to work."
+    );
+    let me = view.me;
+    let mine = view.players.iter_mut().find(|p| p.id == me).unwrap();
+    mine.faction = Faction::Egypt;
+    assert_eq!(
+        production_why(&view, &own, Some(&wonder)),
+        "City 1 can put its Food to work."
     );
 }
 

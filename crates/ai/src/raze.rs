@@ -1,4 +1,4 @@
-//! Gene `raze_value`: keep or raze a captured city by what it is worth (decision audit
+//! Keep or raze a captured city by what it is worth (decision audit
 //! 2026-10-31: Hard razed captured cities in four of the designer's five wins; he kept every
 //! one, worth +0.11 cities per 10-turn window). From public information and our own cities only.
 //!
@@ -85,7 +85,7 @@ impl Planner<'_> {
         )
     }
 
-    /// Whether to raze captured city `i` (`ctx.own_cities[i]`) under `raze_value`.
+    /// Whether to raze captured city `i` (`ctx.own_cities[i]`) by value.
     pub(crate) fn raze_by_value(&self, i: usize, city: &CityView) -> bool {
         let Some(detail) = &city.detail else {
             return false;
@@ -261,9 +261,8 @@ mod tests {
         view
     }
 
-    fn razes(view: &PlayerView, gene: i32) -> bool {
+    fn razes(view: &PlayerView) -> bool {
         let mut p = crate::fixture::planner(view, 7);
-        p.decisions.raze_value = gene;
         p.plan_raze();
         p.orders
             .iter()
@@ -275,7 +274,6 @@ mod tests {
         let mut v = view(&[]);
         v.cities[0].razing = true;
         let mut p = crate::fixture::planner(&v, 7);
-        p.decisions.raze_value = 1;
         p.plan_raze();
         assert!(
             p.orders.contains(&Order::Raze {
@@ -295,30 +293,28 @@ mod tests {
             (22, Hex::new(8, 9)),
         ]);
         v.cities[0].population = 1;
-        assert!(razes(&v, 0));
-        assert!(razes(&v, 1));
+        assert!(razes(&v));
     }
 
     #[test]
     fn pressure_that_cannot_take_the_city_this_turn_no_longer_burns_it() {
-        // Three Spearmen three hexes out: at pop 1, the old pressure gate razes, the value keeps it.
+        // Three Spearmen three hexes out: cannot take the city this turn, so value keeps it.
         let mut v = view(&[
             (20, Hex::new(11, 8)),
             (21, Hex::new(11, 7)),
             (22, Hex::new(10, 10)),
         ]);
         v.cities[0].population = 1;
-        assert!(razes(&v, 0));
-        assert!(!razes(&v, 1));
+        assert!(!razes(&v));
     }
 
     #[test]
     fn a_safe_city_is_kept_and_the_last_turns_take_the_loot() {
         let mut v = view(&[]);
-        assert!(!razes(&v, 1));
+        assert!(!razes(&v));
         // Nothing left to earn from it: the Gold wins.
         v.turn_limit = Some(v.turn);
-        assert!(razes(&v, 1));
+        assert!(razes(&v));
     }
 
     #[test]
@@ -328,7 +324,7 @@ mod tests {
             .great_works
             .push(legatum_core::BuildingKind::GreatLibrary);
         assert_eq!(super::held_vp_at_city(&v.cities[0]), 1);
-        assert!(!razes(&v, 1), "a safe held Great Work is worth keeping");
+        assert!(!razes(&v), "a safe held Great Work is worth keeping");
         let mut threatened = view(&[
             (20, Hex::new(9, 8)),
             (21, Hex::new(9, 9)),
@@ -337,13 +333,13 @@ mod tests {
         threatened.cities[0].population = 1;
         threatened.cities[0].great_works = v.cities[0].great_works.clone();
         assert!(
-            razes(&threatened, 1),
+            razes(&threatened),
             "raze denies the imminent recapture its VP"
         );
         // At pop 2, the city survives this turn so razing does not deny the Great Work this turn.
         threatened.cities[0].population = 2;
         assert!(
-            !razes(&threatened, 1),
+            !razes(&threatened),
             "pop-2 city survives turn T and must not count immediate site denial"
         );
     }
@@ -352,9 +348,7 @@ mod tests {
     fn an_original_capital_holds_a_point_for_whoever_holds_it_until_razed() {
         let mut v = view(&[]);
         fn planner(v: &PlayerView) -> crate::scripted::Planner<'_> {
-            let mut p = crate::fixture::planner(v, 7);
-            p.decisions.raze_value = 1;
-            p
+            crate::fixture::planner(v, 7)
         }
         v.cities[0].original_capital = false;
         assert_eq!(
@@ -392,8 +386,8 @@ mod tests {
     #[test]
     fn same_turn_capture_is_not_razed() {
         // Same-turn capture (`risk.falls == true`): recapture resolves BEFORE `process_razing`,
-        // clearing `razing` and cancelling this turn's tick & payout, so neither `raze_value`
-        // nor the pressure fallback should raze.
+        // clearing `razing` and cancelling this turn's tick & payout, so raze-by-value must not
+        // raze.
         let mut v_falls = view(&[
             (20, Hex::new(9, 8)),
             (21, Hex::new(9, 9)),
@@ -407,7 +401,7 @@ mod tests {
             "fixture must forecast same-turn capture"
         );
         assert!(
-            !razes(&v_falls, 0) && !razes(&v_falls, 1),
+            !razes(&v_falls),
             "city forecast to fall this turn must not be razed before recapture cancels the tick"
         );
     }
