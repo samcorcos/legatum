@@ -365,6 +365,28 @@ select.lobby-select option {
 .segmented button.on .seg-sub {
   color: var(--primary-sub);
 }
+.seg-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.seg-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 3px;
+  font: 700 10px/1.3 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+}
+.segmented button.on .seg-tag {
+  color: var(--primary-ink);
+  border-color: var(--primary-rule);
+  background: color-mix(in srgb, var(--primary-ink) 14%, transparent);
+}
 .lobby-note {
   margin: -8px 0 16px;
   font: italic 400 14px/1.3 var(--display);
