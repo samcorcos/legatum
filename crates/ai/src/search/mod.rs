@@ -250,6 +250,9 @@ impl SearchConfig {
                 }
             }
         }
+        if c.joint_tactics_depth > 0 && !c.joint_tactics {
+            return Err("jtd requires jt".to_string());
+        }
         Ok(c)
     }
 
@@ -305,8 +308,10 @@ impl SearchConfig {
             s += "-jt";
             if self.joint_tactics_depth > 0 {
                 s += &format!("d{}", self.joint_tactics_depth);
-            }
-            if self.joint_tactics_budget > 0 {
+                if self.joint_tactics_budget > 0 {
+                    s += &format!("-jtb{}", self.joint_tactics_budget);
+                }
+            } else if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
             }
         }
