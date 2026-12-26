@@ -27,3 +27,32 @@ it('splits a long text into chunks that reassemble, never inside a character', (
   }
   expect(pieces.map((p) => p.data).join('')).toBe(text);
 });
+
+it('rejects non-integer or negative chunk ids that would emit invalid JSON', () => {
+  const longText = 'x'.repeat(20);
+  for (const badId of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5]) {
+    expect(() => chunkText(longText, badId, 8)).toThrow(RangeError);
+  }
+});
+
+it('rejects chunk limits below 4 bytes or non-finite values that could infinite-loop on multi-byte UTF-8', () => {
+  for (const badLimit of [0, -1, 1, 2, 3, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(() => chunkText('😀😀', 1, badLimit)).toThrow(RangeError);
+  }
+  // Minimum valid limit (4 bytes) safely splits 4-byte emoji without hanging or corrupting UTF-8.
+  const pieces = chunkText('😀🔥a', 2, 4).map((p) => JSON.parse(p) as { data: string });
+  expect(pieces.map((p) => p.data)).toEqual(['😀', '🔥', 'a']);
+});
+
+it('decodes frames from Uint8Array slices with non-zero byteOffset and handles zero-length payloads', () => {
+  const raw = encodeFrame(0xffffffff, KIND_DATA, '');
+  const padded = new Uint8Array(raw.length + 4);
+  padded.set([0xde, 0xad, 0xbe, 0xef], 0);
+  padded.set(raw, 4);
+  const view = padded.subarray(4);
+  const decoded = decodeFrame(view)!;
+  expect(decoded.conn).toBe(0xffffffff);
+  expect(decoded.kind).toBe(KIND_DATA);
+  expect(decoded.payload.length).toBe(0);
+  expect(frameText(decoded)).toBe('');
+});

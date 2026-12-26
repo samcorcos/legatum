@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { BrowserHost, MAX_BACKOFF_MS, MIN_BACKOFF_MS, PING_MS, RelayRefusal, refusalMessage, retryLine, retryWouldFail, type HostEngine, type TunnelSocket } from './browserHost';
+import { BrowserHost, MAX_BACKOFF_MS, MIN_BACKOFF_MS, PING_MS, RelayRefusal, refusalMessage, retryLine, retryWouldFail, wsBase, type HostEngine, type TunnelSocket } from './browserHost';
 import { KIND_BYE, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_PING, KIND_STATUS, KIND_SUMMARY, decodeFrame, encodeFrame, frameText } from './tunnel';
 
 /** An engine that echoes: every received text goes back to its sender. */
@@ -535,4 +535,227 @@ it('preplans one AI seat per host tick when engine.plan_ahead is exposed', async
   host.stop();
   expect(host.planAhead()).toBe(0);
   expect(plan_ahead).toHaveBeenCalledTimes(2);
+});
+
+it('rejects duplicate start() calls and resets phase to idle when announce() fails', async () => {
+  let failOnce = true;
+  const host = new BrowserHost(options({
+    fetch: async () => {
+      if (failOnce) {
+        failOnce = false;
+        return { ok: false, status: 503, json: async () => ({ error: 'full' }), text: async () => '' };
+      }
+      return { ok: true, status: 200, json: async () => ({ room: 'room-retry', host_key: 'k' }), text: async () => '' };
+    },
+  }));
+  await expect(host.start()).rejects.toBeInstanceOf(RelayRefusal);
+  expect(host.tunnelPhase).toBe('idle');
+
+  // After a failed announce, a retry succeeds, and a duplicate start() while running is refused.
+  const key = await host.start();
+  expect(key).toEqual({ room: 'room-retry', host_key: 'k' });
+  await expect(host.start()).rejects.toThrow(/already started/i);
+  expect(tunnels).toHaveLength(1);
+  host.stop();
+});
+
+it('handles malformed, null, empty, and non-JSON relay announce responses safely', async () => {
+  // Non-OK response whose JSON body is `null` must produce RelayRefusal, not TypeError.
+  const e = await refusalOf({
+    fetch: async () => ({ ok: false, status: 500, json: async () => null, text: async () => 'null' }),
+  });
+  expect(e.kind).toBe('other');
+
+  // OK responses with empty strings, arrays, null, or invalid JSON must be rejected.
+  for (const badBody of [null, [], { room: '', host_key: 'k' }, { room: '   ', host_key: 'k' }, { room: 'r', host_key: '' }]) {
+    const host = new BrowserHost(options({
+      fetch: async () => ({ ok: true, status: 200, json: async () => badBody, text: async () => '' }),
+    }));
+    await expect(host.start()).rejects.toThrow(/Unexpected relay response/);
+    expect(host.tunnelPhase).toBe('idle');
+  }
+
+  // Non-JSON 200 (e.g. captive portal HTML) rejects cleanly with Unexpected relay response.
+  const htmlHost = new BrowserHost(options({
+    fetch: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); }, text: async () => '<html>' }),
+  }));
+  await expect(htmlHost.start()).rejects.toThrow(/Unexpected relay response/);
+  expect(htmlHost.tunnelPhase).toBe('idle');
+
+  // Extra untrusted fields in announce response are stripped from RoomKey.
+  const protoBody = JSON.parse('{"room":"r1","host_key":"k1","__proto__":{"polluted":true},"extra":123}');
+  const cleanHost = new BrowserHost(options({
+    fetch: async () => ({ ok: true, status: 200, json: async () => protoBody, text: async () => '' }),
+  }));
+  const key = await cleanHost.start();
+  expect(Object.keys(key).sort()).toEqual(['host_key', 'room']);
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  cleanHost.stop();
+});
+
+it('isolates ws.send() and guest engine.receive() failures without aborting pump() or leaking guests', async () => {
+  const saves: string[] = [];
+  const host = new BrowserHost(options({ onSave: (s) => saves.push(s) }));
+  await host.start();
+  const t = tunnels[0];
+  t.open();
+  t.frame(7, KIND_OPEN);
+  t.sent = [];
+
+  // A throwing engine.receive on a guest frame closes and drops that guest without throwing out of onmessage.
+  const origReceive = engine.receive.bind(engine);
+  engine.receive = (conn: number, text: string) => {
+    if (text === 'poison') throw new Error('bad guest frame');
+    origReceive(conn, text);
+  };
+  expect(() => t.frame(7, KIND_DATA, 'poison')).not.toThrow();
+  expect(t.frames().map((f) => [f.conn, f.kind])).toEqual([[7, KIND_CLOSE]]);
+  expect(engine.disconnected).toEqual([1]);
+
+  // A throwing ws.send during pump() or pingTimer must not skip onSave or crash timers.
+  t.send = () => { throw new Error('socket write failed'); };
+  engine.save = 'critical-save';
+  t.frame(8, KIND_OPEN);
+  expect(() => host.pump()).not.toThrow();
+  expect(saves).toEqual(['critical-save']);
+  expect(() => live(PING_MS, true)[0].f()).not.toThrow();
+  host.stop();
+});
+
+it('always frees the engine and detaches socket listeners on stop(), and prevents use-after-free', async () => {
+  const host = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'closed') throw new Error('listener failed');
+    },
+  }));
+  await host.start();
+  const t = tunnels[0];
+  t.open();
+  expect(() => host.stop()).toThrow('listener failed');
+  expect(engine.freed).toBe(true);
+  expect(t.onopen).toBeNull();
+  expect(t.onmessage).toBeNull();
+  expect(t.onclose).toBeNull();
+  expect(t.onerror).toBeNull();
+
+  // Post-stop reads must never touch the freed engine.
+  const saveSpy = vi.spyOn(engine, 'save_game');
+  const statusSpy = vi.spyOn(engine, 'status');
+  expect(host.saveGame()).toBeNull();
+  expect(() => host.status()).toThrow(/stopped/i);
+  expect(saveSpy).not.toHaveBeenCalled();
+  expect(statusSpy).not.toHaveBeenCalled();
+});
+
+it('handles malformed fetch URLs and host.stop() triggered inside pump() during fetch()', async () => {
+  let host!: BrowserHost;
+  host = new BrowserHost(options({
+    onSave: () => host.stop(),
+  }));
+  await host.start();
+  const badUrl = await host.fetch('http://[::1');
+  expect(badUrl.status).toBe(400);
+
+  // /api/game sets save -> pump() fires onSave -> host.stop() frees engine; fetch must return 503 without calling engine.status().
+  const statusSpy = vi.spyOn(engine, 'status');
+  const res = await host.fetch('/api/game', { method: 'POST', body: '{}' });
+  expect(res.status).toBe(503);
+  expect(engine.freed).toBe(true);
+  expect(statusSpy).not.toHaveBeenCalled();
+});
+
+it('normalizes wsBase schemes accurately without mangling uppercase or non-http prefixes', () => {
+  expect(wsBase('https://relay.test/')).toBe('wss://relay.test');
+  expect(wsBase('HTTPS://relay.test///')).toBe('wss://relay.test');
+  expect(wsBase('HTTP://localhost:8787')).toBe('ws://localhost:8787');
+  expect(wsBase('httpish://relay.test')).toBe('httpish://relay.test');
+});
+
+it('LoopbackSocket does not resurrect a socket closed synchronously during openLocal and emits onclose even if onmessage throws', async () => {
+  const host = new BrowserHost(options());
+  await host.start();
+
+  // Case 1: engine closes connection immediately upon connect().
+  const origConnect = engine.connect.bind(engine);
+  engine.connect = () => {
+    const id = origConnect();
+    engine.out.set(id, { texts: ['rejected'], close: true });
+    return id;
+  };
+  const sock1 = host.socket();
+  const opened1 = vi.fn();
+  const closed1 = vi.fn();
+  const msgs1: string[] = [];
+  sock1.onopen = opened1;
+  sock1.onclose = closed1;
+  sock1.onmessage = (ev) => msgs1.push(String(ev.data));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(opened1).not.toHaveBeenCalled();
+  expect(sock1.readyState).toBe(3);
+  expect(msgs1).toEqual(['rejected']);
+  expect(closed1).toHaveBeenCalledTimes(1);
+
+  // Case 2: onmessage throws during a closing delivery — onclose must still fire once.
+  engine.connect = origConnect;
+  const sock2 = host.socket();
+  const closed2 = vi.fn();
+  sock2.onclose = closed2;
+  await Promise.resolve();
+  sock2.onmessage = () => { throw new Error('ui handler crashed'); };
+  engine.out.set(2, { texts: ['bye'], close: true });
+  const unhandled = vi.fn();
+  const onReject = (err: unknown) => unhandled(err);
+  process.on('uncaughtException', onReject);
+  try {
+    host.pump();
+    await new Promise((r) => setTimeout(r, 0));
+  } finally {
+    process.off('uncaughtException', onReject);
+  }
+  expect(closed2).toHaveBeenCalledTimes(1);
+  host.stop();
+});
+
+it('rejects a synchronous re-entrant start() from onTunnel(connecting) on resume and creates only one socket', async () => {
+  let host!: BrowserHost;
+  let reentrantPromise: Promise<unknown> | null = null;
+  host = new BrowserHost(options({
+    room: { room: 'resumed-room', host_key: 'resumed-key' },
+    onTunnel: (state) => {
+      if (state === 'connecting' && !reentrantPromise) {
+        reentrantPromise = host.start();
+      }
+    },
+  }));
+
+  await host.start();
+  expect(reentrantPromise).not.toBeNull();
+  await expect(reentrantPromise).rejects.toThrow(/already started/i);
+  expect(tunnels).toHaveLength(1);
+  expect(host.tunnelPhase).toBe('connecting');
+  host.stop();
+});
+
+it('resets tunnelPhase back to idle if onTunnel(connecting) throws synchronously on resume', async () => {
+  let failOnce = true;
+  const host = new BrowserHost(options({
+    room: { room: 'resumed-room', host_key: 'resumed-key' },
+    onTunnel: (state) => {
+      if (state === 'connecting' && failOnce) {
+        failOnce = false;
+        throw new Error('listener boom');
+      }
+    },
+  }));
+
+  await expect(host.start()).rejects.toThrow('listener boom');
+  expect(host.tunnelPhase).toBe('idle');
+  expect(tunnels).toHaveLength(0);
+
+  // Subsequent start() succeeds cleanly.
+  await host.start();
+  expect(tunnels).toHaveLength(1);
+  expect(host.tunnelPhase).toBe('connecting');
+  host.stop();
 });

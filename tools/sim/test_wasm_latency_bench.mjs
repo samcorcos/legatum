@@ -54,6 +54,15 @@ class MockGame {
     this.currentTurn = 1;
     this.aiSeats = this.setup.players.filter((p) => !p.is_human).length;
     this.remainingToPlan = this.aiSeats;
+    this.appliedSearchSpec = null;
+  }
+  set_hard_search_spec(spec) {
+    const trimmed = String(spec ?? '').trim();
+    if (!trimmed || trimmed.includes('bogus') || trimmed.includes('omniscient')) {
+      throw new Error('unknown search option ' + trimmed);
+    }
+    this.appliedSearchSpec = trimmed;
+    return 'mock-label(' + trimmed + ')';
   }
   turn() { return this.currentTurn; }
   hash() { return 'hash-' + this.currentTurn; }
@@ -587,6 +596,10 @@ test('buildGameSetup creates live-matching deterministic setups and honest basel
     profileKind: 'shipped_hard_baseline',
     profileLabel: 'Shipped Hard baseline',
   });
+  assert.deepEqual(profileMetadataForDifficulty('Hard', 'k=0,jt,jtd=2,vf,wp'), {
+    profileKind: 'live_search_challenger',
+    profileLabel: 'Hard search challenger (k=0,jt,jtd=2,vf,wp)',
+  });
   assert.deepEqual(profileMetadataForDifficulty('Normal'), {
     profileKind: 'shipped_normal',
     profileLabel: 'Shipped Normal (non-gating)',
@@ -631,6 +644,7 @@ test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', ()
   assert.equal(defaults.deals, true);
   assert.equal(defaults.allAiSeats, false);
   assert.equal(defaults.thresholdMs, 2000);
+  assert.equal(defaults.searchSpec, null);
 
   const custom = parseArgs([
     '--wasm-dir', '/tmp/custom-wasm',
@@ -640,6 +654,7 @@ test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', ()
     '--seeds=2',
     '--max-turns', '150',
     '--start-seed', '8000001',
+    '--search-spec', 'k=0,jt,jtd=2,vf,wp',
     '--all-ai-seats',
     '--no-deals',
     '--warmup-turns', '0',
@@ -656,6 +671,7 @@ test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', ()
   assert.equal(custom.seeds, 2);
   assert.equal(custom.maxTurns, 150);
   assert.equal(custom.startSeed, 8000001);
+  assert.equal(custom.searchSpec, 'k=0,jt,jtd=2,vf,wp');
   assert.equal(custom.allAiSeats, true);
   assert.equal(custom.deals, false);
   assert.equal(custom.warmupTurns, 0);
@@ -663,6 +679,18 @@ test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', ()
   assert.equal(custom.strict, true);
   assert.equal(custom.jsonOut, '/tmp/out.json');
   assert.equal(custom.profile, 'release');
+
+  assert.equal(
+    parseArgs(['--search-spec=k=3,h=8,d=1,r=3,z,jt,jtd=2,vf,wp,rc=full']).searchSpec,
+    'k=3,h=8,d=1,r=3,z,jt,jtd=2,vf,wp,rc=full',
+  );
+  assert.throws(() => parseArgs(['--search-spec', '']), /non-empty search spec/);
+  assert.throws(() => parseArgs(['--search-spec', '   ']), /non-empty search spec/);
+  assert.throws(() => parseArgs(['--search-spec', ',,,']), /non-empty search spec/);
+  assert.throws(
+    () => parseArgs(['--difficulty', 'Normal', '--search-spec', 'k=0,jt,jtd=2,vf,wp']),
+    /--search-spec requires --difficulty Hard/,
+  );
 
   assert.throws(() => parseArgs(['--unknown-flag']));
   assert.throws(() => parseArgs(['--players', '1']));
@@ -1290,6 +1318,17 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   assert.match(table, /Game\.save\(\)/);
   assert.match(table, /G4 WASM Verdict \(6p\): PASS/);
   assert.match(table, /OVERALL G4 WASM VERDICT: PASS/);
+
+  // Non-Hard baseline summary must NOT mislabel Easy/Normal runs as shipped Hard SearchConfig::experimental_full().
+  const normalReport = buildJsonReport({
+    config: { ...roundTripped.config, difficulty: 'Normal', profileKind: undefined, profileLabel: undefined },
+    environment: roundTripped.environment,
+    lobbies: roundTripped.lobbies,
+  });
+  const normalTable = formatSummaryTable(normalReport);
+  assert.match(normalTable, /Shipped Normal \(non-gating\)/);
+  assert.match(normalTable, /scripted Normal AI/);
+  assert.doesNotMatch(normalTable, /SearchConfig::experimental_full/);
 });
 
 test('runSingleGame drives plan_ahead, advisor stand-in, end_turn, peakRssMb, and frees Game', () => {
@@ -1553,6 +1592,152 @@ test('CLI --strict enforces build eligibility (PASS only for verified clean wasm
     rmSync(pkgNoOpt, { recursive: true, force: true });
     rmSync(pkgRelease, { recursive: true, force: true });
     rmSync(pkgSlow, { recursive: true, force: true });
+    rmSync(jsonDir, { recursive: true, force: true });
+  }
+});
+
+test('runSingleGame and CLI --search-spec apply challenger before T1, keep G4 PASS eligible, and reject invalid specs with exit 2', () => {
+  let freed = 0;
+  const callLog = [];
+
+  class ChallengerMockGame {
+    constructor(setupJson) {
+      this.setup = JSON.parse(setupJson);
+      this.currentTurn = 1;
+      this.aiSeats = this.setup.players.filter((p) => !p.is_human).length;
+      this.remainingToPlan = this.aiSeats;
+    }
+    set_hard_search_spec(spec) {
+      callLog.push(`set_hard_search_spec:${spec}@T${this.currentTurn}`);
+      if (spec.includes('bogus')) {
+        throw new Error(`unknown search option '${spec}'`);
+      }
+      return 'k0h20d4-jtd2-vf-wp';
+    }
+    turn() {
+      return this.currentTurn;
+    }
+    hash() {
+      return `hash-${this.currentTurn}`;
+    }
+    view(playerId) {
+      callLog.push(`view:${playerId}@T${this.currentTurn}`);
+      return JSON.stringify({
+        me: playerId,
+        turn: this.currentTurn,
+        players: this.setup.players.map((p, idx) => ({ id: idx, alive: true })),
+      });
+    }
+    plan_ahead() {
+      callLog.push(`plan_ahead@T${this.currentTurn}`);
+      this.remainingToPlan = Math.max(0, this.remainingToPlan - 1);
+      return this.remainingToPlan;
+    }
+    end_turn() {
+      const resolved = this.currentTurn;
+      this.currentTurn += 1;
+      this.remainingToPlan = this.aiSeats;
+      return JSON.stringify({ turn: resolved, hash: `hash-${resolved}`, finished: true, winner: 1 });
+    }
+    free() {
+      freed += 1;
+    }
+  }
+
+  const mockWasm = {
+    Game: ChallengerMockGame,
+    advisor_orders() {
+      callLog.push('advisor_orders');
+      return '[]';
+    },
+  };
+  const setup6 = buildGameSetup({ seed: 7000001, players: 6, allAiSeats: false });
+  const res = runSingleGame(mockWasm, setup6, 5, {
+    timed: true,
+    searchSpec: 'k=0,jt,jtd=2,vf,wp',
+  });
+  assert.equal(res.searchSpec, 'k=0,jt,jtd=2,vf,wp');
+  assert.equal(res.searchSpecLabel, 'k0h20d4-jtd2-vf-wp');
+  assert.equal(callLog[0], 'set_hard_search_spec:k=0,jt,jtd=2,vf,wp@T1');
+  assert.ok(callLog.includes('advisor_orders'), 'stand-in seat 0 still uses advisor_orders');
+  assert.equal(freed, 1);
+
+  // Invalid spec frees Game and throws a clear error.
+  assert.throws(
+    () => runSingleGame(mockWasm, setup6, 5, { timed: true, searchSpec: 'bogus=1' }),
+    /invalid --search-spec "bogus=1"/,
+  );
+  assert.equal(freed, 2, 'Game must still be freed on invalid --search-spec');
+
+  // Missing set_hard_search_spec method on older WASM frees Game and throws clearly.
+  let oldFreed = 0;
+  class OldMockGame {
+    hash() {
+      return 'h';
+    }
+    free() {
+      oldFreed += 1;
+    }
+  }
+  assert.throws(
+    () =>
+      runSingleGame({ Game: OldMockGame, advisor_orders: () => '[]' }, setup6, 5, {
+        timed: true,
+        searchSpec: 'k=0,jt,jtd=2,vf,wp',
+      }),
+    /does not export set_hard_search_spec/,
+  );
+  assert.equal(oldFreed, 1);
+
+  // CLI end-to-end: valid --search-spec on verified build -> PASS (exit 0) with live_search_challenger metadata;
+  // invalid --search-spec -> exit 2 with clear error.
+  const { repoDir, scriptPath, headCommit } = makeTempGitRepoWithBench();
+  const pkgVerified = makeTempDir('legatum-cli-challenger-');
+  const jsonDir = makeTempDir('legatum-cli-challenger-json-');
+  try {
+    writeMockWasmPkg(pkgVerified, { wasmContent: 'cli-challenger', endTurnDelayMs: 0, finishOnTurn: 200 });
+    writeStampForMockPkg(pkgVerified, {
+      gitCommit: headCommit,
+      gitDirty: false,
+      profile: 'wasm-release',
+      noOpt: false,
+    });
+
+    const spec = 'k=0,jt,jtd=2,vf,wp';
+    const jsonPath = join(jsonDir, 'challenger.json');
+    const okRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      extraArgs: ['--search-spec', spec, '--json-out', jsonPath],
+    });
+    assert.equal(okRes.status, 0, okRes.stderr);
+    assert.match(okRes.stdout, /Hard search challenger \(k=0,jt,jtd=2,vf,wp\)/);
+    assert.match(okRes.stdout, /profileKind=live_search_challenger/);
+    assert.match(okRes.stdout, /G4 WASM Verdict \(6p\): PASS/);
+    assert.match(okRes.stdout, /OVERALL G4 WASM VERDICT: PASS/);
+    const report = JSON.parse(readFileSync(jsonPath, 'utf8'));
+    assert.equal(report.profileKind, 'live_search_challenger');
+    assert.equal(report.profileLabel, `Hard search challenger (${spec})`);
+    assert.equal(report.searchSpec, spec);
+    assert.equal(report.searchSpecLabel, `mock-label(${spec})`);
+    assert.equal(report.config.searchSpec, spec);
+    assert.equal(report.gateG4.verdict, 'PASS');
+
+    const badRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      extraArgs: ['--search-spec', 'bogus=1'],
+    });
+    assert.equal(badRes.status, 2);
+    assert.match(badRes.stderr, /invalid --search-spec "bogus=1"/);
+
+    const emptyRes = runBenchCli(scriptPath, {
+      wasmDir: pkgVerified,
+      extraArgs: ['--search-spec', ''],
+    });
+    assert.equal(emptyRes.status, 2);
+    assert.match(emptyRes.stderr, /non-empty search spec/);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+    rmSync(pkgVerified, { recursive: true, force: true });
     rmSync(jsonDir, { recursive: true, force: true });
   }
 });

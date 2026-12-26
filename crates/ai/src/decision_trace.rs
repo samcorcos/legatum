@@ -10,15 +10,17 @@ pub struct DecisionOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gate: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<i32>,
+    pub score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_score: Option<i32>,
+    pub winner_score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub runner_up_score: Option<i32>,
+    pub runner_up_score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub displaced_by: Option<String>,
     #[serde(skip)]
     pub selected_order: Option<Order>,
+    #[serde(skip)]
+    pub(crate) selected_op: Option<crate::operation::OperationKind>,
 }
 
 impl DecisionOption {
@@ -37,6 +39,7 @@ impl DecisionOption {
             runner_up_score: None,
             displaced_by: None,
             selected_order: None,
+            selected_op: None,
         }
     }
 }
@@ -47,9 +50,41 @@ pub(crate) fn reconcile(
     stages: &[crate::OrderStage],
     passes: &std::collections::BTreeMap<u32, Vec<&'static str>>,
     city_passes: &std::collections::BTreeMap<u32, Vec<&'static str>>,
+    operation: Option<&crate::operation::Operation>,
 ) {
     for option in options {
         if option.outcome != "selected" {
+            continue;
+        }
+        if option.domain == "op_ranker" {
+            match &option.selected_op {
+                None => {
+                    // `Continue` keeps the incumbent behavior with no new operation to review.
+                    option.outcome = "executed";
+                }
+                Some(expected_kind) => match operation {
+                    Some(op) if op.kind == *expected_kind && op.running() => {
+                        option.outcome = "executed";
+                    }
+                    Some(op) if op.kind == *expected_kind => {
+                        option.outcome = "aborted";
+                        option.displaced_by =
+                            Some(format!("operation ended during turn: {:?}", op.outcome));
+                    }
+                    Some(other) => {
+                        option.outcome = "aborted";
+                        option.displaced_by = Some(format!(
+                            "operation replaced by {:?} ({:?})",
+                            other.kind, other.outcome
+                        ));
+                    }
+                    None => {
+                        option.outcome = "aborted";
+                        option.displaced_by =
+                            Some("committed operation did not survive turn review".into());
+                    }
+                },
+            }
             continue;
         }
         let Some(order) = &option.selected_order else {

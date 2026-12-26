@@ -23,8 +23,8 @@ replaces the built-in Hard as the baseline. Exit 0 on PASS, 1 on FAIL; the run d
   seed in both arms (the derivation of `legatum-sim scenario` and the war suite), so the arms pair run
   by run. The seat plays Hard; the rivals keep the card's difficulty; nobody searches; a war
   scenario's script (his recorded orders) and a card's rusher still apply. The engine:
-  `crates/sim/examples/scenario_gate.rs` (Rust, rayon over all runs); the statistics:
-  `tools/sim/scenario_gate_report.py` (Python, aggregation only).
+  crates/sim/examples/scenario_gate.rs (Rust, rayon over all runs); the statistics:
+  tools/sim/scenario_gate_report.py (Python, aggregation only).
 - **Score:** the card's own score (`ActiveScenario::status`, what the app shows the player) and
   whether the objective was met. Per card, the delta is the mean paired score difference divided by
   the card's score standard deviation (both arms, floored at 10 points), so cards with different

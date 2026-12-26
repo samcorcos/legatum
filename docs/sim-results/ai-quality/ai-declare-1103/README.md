@@ -58,7 +58,7 @@ From T58, the decision the coach named, the staging marches every free unit at w
 
 Per map, rivals only: his 8.3 Switzerland map 104 to 56 seat wins, 8.6 Germany loss 95 to 79, 8.5 Switzerland 21 to 10; 8.4 Japan, Celts and Sparta a few wins up (60 to 66, 31 to 37, 27 to 32).
 
-## War-scenario suite (`tools/sim/war-scenarios.sh`, 64 runs, paired against the gene off in every seat)
+## War-scenario suite (tools/sim/war-scenarios.sh, 64 runs, paired against the gene off in every seat)
 
 | Arm | Suite mean | Moved beyond noise |
 |---|---:|---|

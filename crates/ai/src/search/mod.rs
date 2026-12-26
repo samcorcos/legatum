@@ -70,6 +70,7 @@ impl RolloutContinuation {
             composites: 0,
             collapse: false,
             omniscient: false,
+            op_ranker: false,
             rollout_continuation: Self::LegacyPlain,
             ..outer
         };
@@ -203,10 +204,19 @@ pub struct SearchConfig {
     /// strictly disabling nested lookahead rollouts.
     #[serde(default, skip_serializing_if = "RolloutContinuation::is_default")]
     pub rollout_continuation: RolloutContinuation,
+    /// `opr`: opt-in Phase 2 readable `i32` additive operation ranker (`crates/ai/src/op_ranker.rs`).
+    /// Uses `OpRankerWeights::BUILTIN` (currently `ZERO` until fitted weights pass Gate G3)
+    /// unless external JSON weights are attached (e.g. `legatum-sim --op-ranker-weights PATH`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub op_ranker: bool,
 }
 
 fn one() -> u8 {
     1
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Default for SearchConfig {
@@ -237,6 +247,7 @@ impl Default for SearchConfig {
             value_fn: false,
             win_plan: false,
             rollout_continuation: RolloutContinuation::LegacyPlain,
+            op_ranker: false,
         }
     }
 }
@@ -323,6 +334,7 @@ impl SearchConfig {
                 "jtd" => c.joint_tactics_depth = num()?.min(3) as u8,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
+                "opr" => c.op_ranker = true,
                 "rc" => {
                     c.rollout_continuation = match value {
                         "plain" | "0" => RolloutContinuation::LegacyPlain,
@@ -338,7 +350,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, rc, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, opr, rc, omniscient)"
                     ));
                 }
             }
@@ -413,6 +425,9 @@ impl SearchConfig {
         }
         if self.win_plan {
             s += "-wp";
+        }
+        if self.op_ranker {
+            s += "-opr";
         }
         match self.rollout_continuation {
             RolloutContinuation::LegacyPlain => {}
@@ -999,6 +1014,12 @@ impl SearchBrain {
             log: Vec::new(),
             copied: 0,
         }
+    }
+
+    /// Attach an explicit opt-in operation ranker configuration to this search brain.
+    pub fn with_op_ranker(mut self, config: crate::op_ranker::OpRankerConfig) -> Self {
+        self.inner.op_ranker = Some(config);
+        self
     }
 }
 

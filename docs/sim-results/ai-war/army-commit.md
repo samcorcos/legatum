@@ -19,7 +19,7 @@ of his seat and turn: both resolutions (where the unit ended, its attacks and ki
 at war before and after each, and the planning passes that gave Hard's order. The passes come from a new staged
 trace field, `OrderTrace::passes` (`Planner::pass` marks each pass of `planner_with` and `plan_military`; recorded
 only by `order_diagnosis`, which `crates/ai/tests/order_trace.rs` checks emits the live orders). Classes and pass
-counts: `tools/decision-audit/army.py`.
+counts: tools/decision-audit/army.py.
 
 Four games replay well enough on today's rules: Mongols (0 hash mismatches), Sparta (6), Athens (8), Swiss (32,
 from about T150). Japan drifts from the start (234) and is left out. Over the four games, 1,148 unit-turns at war

@@ -157,6 +157,9 @@ pub struct ScriptedBrain {
     pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
     /// What our own air strikes taught us about enemy Fighters (`air::AirMemory`).
     air_memory: std::sync::Mutex<crate::air::AirMemory>,
+    /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
+    /// `None` by default so shipped Hard remains 100% bit-identical.
+    pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
 }
 
 #[cfg(test)]
@@ -776,12 +779,31 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: Default::default(),
             air_memory: Default::default(),
+            op_ranker: None,
         }
     }
 
     /// Hard+Search: this brain decides its plan review points by rollouts.
     pub fn with_search(mut self, config: crate::search::SearchConfig) -> Self {
         self.search = Some(config);
+        self
+    }
+
+    /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
+    /// `min_margin` is in `weights.score_unit` units; `OpRankerWeights::ZERO` leaves shipped Hard
+    /// 100% unchanged.
+    pub fn with_op_ranker(
+        mut self,
+        weights: crate::op_ranker::OpRankerWeights,
+        min_margin: i64,
+    ) -> Self {
+        self.op_ranker = Some(crate::op_ranker::OpRankerConfig::new(weights, min_margin));
+        self
+    }
+
+    /// Opt-in Phase 2 readable `i32` additive operation ranker with full configuration.
+    pub fn with_op_ranker_config(mut self, config: crate::op_ranker::OpRankerConfig) -> Self {
+        self.op_ranker = Some(config);
         self
     }
 
@@ -822,6 +844,8 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
+            // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
+            op_ranker: None,
         }
     }
 
@@ -968,6 +992,15 @@ impl ScriptedBrain {
                 brain: self,
                 oracle: self.oracle.as_deref().filter(|_| config.omniscient),
             });
+        p.op_ranker = if p.difficulty == AiDifficulty::Hard {
+            self.op_ranker.or_else(|| {
+                self.search
+                    .filter(|c| c.op_ranker)
+                    .map(|_| crate::op_ranker::OpRankerConfig::builtin())
+            })
+        } else {
+            None
+        };
         p.plan_routing = self.plan_layer && crate::plan::routes_plans(self.difficulty);
         if production_trace {
             p.production_trace = Some(Default::default());
@@ -978,6 +1011,7 @@ impl ScriptedBrain {
         p.prepare_hard_defense();
         p.note_city_sightings();
         p.start_second_front();
+        p.start_ranked_operation();
         p.review_operation();
         p.update_roster();
         p.reconcile_campaign();
@@ -1230,6 +1264,7 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
+            op_ranker: self.op_ranker,
         }
     }
 
@@ -1248,6 +1283,7 @@ impl ScriptedBrain {
             &trace.stages,
             &trace.passes,
             &trace.city_passes,
+            self.campaigns.operation.as_ref(),
         );
         (orders, trace)
     }
@@ -1297,6 +1333,7 @@ impl ScriptedBrain {
         copy.planning_campaigns = self.planning_campaigns.clone();
         copy.search = self.search;
         copy.oracle = self.oracle.clone();
+        copy.op_ranker = self.op_ranker;
         copy
     }
 
@@ -1723,6 +1760,11 @@ impl Brain for ScriptedBrain {
         ))
         .expect("brain profile parameters serialize");
         feed(&mut hash, &payload);
+        if let Some(cfg) = &self.op_ranker {
+            let op_payload =
+                serde_json::to_vec(cfg).expect("op_ranker config serializes for brain profile");
+            feed(&mut hash, &op_payload);
+        }
         Some(crate::BrainProfile {
             model_revision: crate::PARAMS_SCHEMA,
             difficulty: Some(self.difficulty),
@@ -2021,6 +2063,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) door_cities: Vec<legatum_core::CityId>,
     /// Hard+Search: rollouts decide plan review points (`search`).
     pub(crate) search: Option<crate::search::SearchHook<'a>>,
+    /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
+    pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
     /// This pass's search, for the brain's log.
     pub(crate) search_event: Option<crate::search::SearchEvent>,
     /// This pass's posture search (Hard+Search with postures).
@@ -2135,6 +2179,7 @@ impl<'a> Planner<'a> {
             campaign_withdraw: Vec::new(),
             plan_routing: false,
             search: None,
+            op_ranker: None,
             search_event: None,
             fast: 0,
             relief: Vec::new(),

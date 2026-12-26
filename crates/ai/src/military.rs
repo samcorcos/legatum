@@ -728,9 +728,9 @@ impl Planner<'_> {
                         .find(|c| Some(c.pos) == best.as_ref().map(|(k, _)| k.3))
                         .map(|c| c.id)
                 });
-            let mut scores: Vec<i32> = capture_rows
+            let mut scores: Vec<i64> = capture_rows
                 .iter()
-                .filter_map(|(_, score, _)| *score)
+                .filter_map(|(_, score, _)| score.map(i64::from))
                 .collect();
             scores.sort_unstable_by(|a, b| b.cmp(a));
             for (id, score, gate) in capture_rows {
@@ -745,7 +745,7 @@ impl Planner<'_> {
                         "considered_rejected"
                     },
                 );
-                row.score = score;
+                row.score = score.map(i64::from);
                 row.winner_score = scores.first().copied();
                 row.runner_up_score = scores.get(1).copied();
                 row.gate = gate.map(str::to_owned);

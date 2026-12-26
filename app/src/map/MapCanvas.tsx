@@ -64,6 +64,7 @@ import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, queuedWarTeams, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { withDeclaredWars } from '../empires';
 
 import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, MAX_ZOOM, INSPECTION_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
@@ -650,11 +651,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
-  // A rename queued this turn shows on the unit's map ribbon at once, as it does on its unit card.
+  // A rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
   const drawnView = useMemo(() => {
-    if (!view || !orders.some((o) => o.type === 'RenameUnit')) return view;
-    return { ...view, units: view.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
-  }, [view, orders]);
+    if (!view) return view;
+    let next = withDeclaredWars(view, orders, orderErrors);
+    if (orders.some((o) => o.type === 'RenameUnit')) {
+      next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
+    }
+    return next;
+  }, [view, orders, orderErrors]);
   const campaigns = useMemo(() => campaignArrowsFor(view, orders), [orders, view]);
   const confirmTargets = useMemo(
     () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),

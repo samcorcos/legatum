@@ -110,6 +110,48 @@ pub struct OperationLog {
     pub end_turn: Option<u32>,
 }
 
+/// Pillar 5 attribution recorded when an operation is selected by `op_ranker.rs`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationAttribution {
+    pub score: i64,
+    pub score_unit: crate::op_ranker::ScoreUnit,
+    pub terms: Vec<(String, i64)>,
+}
+
+impl OperationAttribution {
+    /// Format attributed value and terms for `plan.rs::Candidate` / `PlanEvent::Switch`,
+    /// preserving the exact additive sum invariant (`sum(terms) == value`).
+    ///
+    /// When the exact `i64` score and all per-feature terms fit in `i32`, emits the full 1:1
+    /// breakdown. If any extreme weight configuration exceeds `i32`, emits a single saturated
+    /// summary term carrying the exact `i64` score in its label while `Operation::ranker_attribution`
+    /// retains the full lossless `i64` breakdown.
+    pub fn plan_value_and_terms(&self) -> (i32, Vec<(String, i32)>) {
+        let unit = self.score_unit.label();
+        if let Ok(score_i32) = i32::try_from(self.score)
+            && let Some(terms_i32) = self
+                .terms
+                .iter()
+                .map(|(name, value)| {
+                    i32::try_from(*value)
+                        .ok()
+                        .map(|v| (format!("op_ranker[{unit}]: {name}"), v))
+                })
+                .collect::<Option<Vec<_>>>()
+        {
+            return (score_i32, terms_i32);
+        }
+        let clamped = self.score.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        (
+            clamped,
+            vec![(
+                format!("op_ranker[{unit}]: score={:+}", self.score),
+                clamped,
+            )],
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Operation {
     pub kind: OperationKind,
@@ -130,6 +172,10 @@ pub struct Operation {
     pub at_war_seen: bool,
     pub outcome: OperationOutcome,
     pub log: OperationLog,
+    /// Optional Pillar 5 score & feature terms when committed by `op_ranker.rs`.
+    /// Omitted on non-ranker operations so existing save serialization stays identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranker_attribution: Option<OperationAttribution>,
 }
 
 /// Roster units this close to the staging ring's target count as assembled.
@@ -157,6 +203,7 @@ impl Operation {
             at_war_seen: false,
             outcome: OperationOutcome::Running,
             log: OperationLog::default(),
+            ranker_attribution: None,
         }
     }
 
@@ -179,13 +226,103 @@ impl Operation {
 }
 
 impl Planner<'_> {
-    /// The running operation, when gene `operations` honours it.
+    /// The running operation, when gene `operations`, `runaway_coalition`, or an active
+    /// opt-in `op_ranker` honours it.
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
             // Gene `runaway_coalition` bits 2 and 16 commit second-front strikes (`runaway.rs`).
-            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 18 != 0)
+            (self.decisions.operations > 0
+                || self.decisions.runaway_coalition & 18 != 0
+                || self.op_ranker.is_some_and(|c| !c.weights.is_zero()))
                 && op.running()
         })
+    }
+
+    /// Opt-in Phase 2 operation ranker (`op_ranker.rs`): when configured with non-zero weights,
+    /// no operation is running, and the post-operation cooldown has elapsed, evaluate all fog-safe
+    /// candidates and commit the winner if it clears `min_margin` above `Continue`.
+    /// When home is endangered (`self.endangered()`), `Expand` is vetoed during candidate selection
+    /// so it never commits, aborts in review, or burns the post-operation cooldown.
+    pub(crate) fn start_ranked_operation(&mut self) {
+        let Some(cfg) = self.op_ranker else {
+            return;
+        };
+        if self.difficulty != legatum_core::AiDifficulty::Hard || cfg.weights.is_zero() {
+            return;
+        }
+        let home_endangered = self.endangered();
+        let (chosen, ranked) = crate::op_ranker::choose_ranked_operation_detailed(
+            self.view(),
+            &self.campaigns,
+            &self.decisions,
+            &cfg,
+            home_endangered,
+        );
+        if self.decision_trace.is_some() && !ranked.is_empty() {
+            let chosen_spec = chosen.as_ref().map(|(spec, _)| spec);
+            let is_vetoed = |spec: &crate::op_ranker::CandidateSpec| {
+                home_endangered && matches!(spec, crate::op_ranker::CandidateSpec::Expand)
+            };
+            let selected_idx = ranked.iter().position(|cand| match chosen_spec {
+                Some(spec) => spec == &cand.spec,
+                None => matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue),
+            });
+            let winner_score = selected_idx
+                .and_then(|idx| ranked.get(idx))
+                .map(|c| c.score);
+            let runner_up_score = ranked
+                .iter()
+                .enumerate()
+                .filter(|(idx, cand)| Some(*idx) != selected_idx && !is_vetoed(&cand.spec))
+                .map(|(_, cand)| cand.score)
+                .max();
+            let continue_score = i64::from(cfg.weights.continue_bias);
+            for (idx, cand) in ranked.iter().enumerate() {
+                let is_selected = selected_idx == Some(idx);
+                let vetoed = is_vetoed(&cand.spec);
+                let advantage = i128::from(cand.score) - i128::from(continue_score);
+                let below_margin = !is_selected
+                    && !vetoed
+                    && !matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue)
+                    && advantage > 0
+                    && advantage < i128::from(cfg.min_margin);
+                let outcome = if is_selected {
+                    "selected"
+                } else if vetoed || below_margin {
+                    "refused"
+                } else {
+                    "considered_rejected"
+                };
+                let mut row =
+                    crate::DecisionOption::new("op_ranker", cand.format_trace_label(), outcome);
+                if vetoed {
+                    row.gate = Some("home_endangered".into());
+                } else if below_margin {
+                    let unit = cfg.weights.score_unit.label();
+                    row.gate = Some(if continue_score == 0 {
+                        format!(
+                            "below_margin: score {:+} < min_margin {} {}",
+                            cand.score, cfg.min_margin, unit
+                        )
+                    } else {
+                        format!(
+                            "below_margin: margin {:+} (score {:+} - continue {:+}) < min_margin {} {}",
+                            advantage, cand.score, continue_score, cfg.min_margin, unit
+                        )
+                    });
+                }
+                if is_selected {
+                    row.selected_op = chosen.as_ref().map(|(_, op)| op.kind.clone());
+                }
+                row.score = Some(cand.score);
+                row.winner_score = winner_score;
+                row.runner_up_score = runner_up_score;
+                self.note_option(row);
+            }
+        }
+        if let Some((_, op)) = chosen {
+            self.campaigns.operation = Some(op);
+        }
     }
 
     /// The running strike's (team, city), if any.
@@ -231,6 +368,18 @@ impl Planner<'_> {
             self.end_operation(OperationOutcome::Expired);
             return;
         }
+        // An Expand (`Pin { Economy }`) operation must never block emergency home defense:
+        // abort it immediately whenever home is threatened (`self.endangered()`).
+        if matches!(
+            op.kind,
+            OperationKind::Pin {
+                plan: PlanKind::Economy
+            }
+        ) && self.endangered()
+        {
+            self.end_operation(OperationOutcome::PlanEnded);
+            return;
+        }
         if let OperationKind::Strike {
             against, target, ..
         } = op.kind
@@ -274,7 +423,13 @@ impl Planner<'_> {
         let op = self.operation()?.clone();
         let kind = op.plan();
         if let Some(c) = candidates.iter().find(|c| c.kind.same_objective(&kind)) {
-            return Some(c.clone());
+            let mut pick = c.clone();
+            if let Some(attr) = &op.ranker_attribution {
+                let (value, terms) = attr.plan_value_and_terms();
+                pick.value = value;
+                pick.terms = terms;
+            }
+            return Some(pick);
         }
         let v = self.view();
         let injectable = match &kind {
@@ -289,10 +444,14 @@ impl Planner<'_> {
             self.end_operation(OperationOutcome::PlanEnded);
             return None;
         }
+        let (value, terms) = match &op.ranker_attribution {
+            Some(attr) => attr.plan_value_and_terms(),
+            None => (0, vec![("committed operation".into(), 0)]),
+        };
         Some(crate::plan::Candidate {
             kind,
-            value: 0,
-            terms: vec![("committed operation".into(), 0)],
+            value,
+            terms,
             reserve: 0,
             breach: false,
         })

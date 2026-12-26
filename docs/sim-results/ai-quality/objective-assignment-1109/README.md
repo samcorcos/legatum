@@ -96,7 +96,7 @@ The gene's code (`crates/ai/src/objective_assignment.rs`, hooks in `military.rs`
 - Designer-seat held-out, 3 tapes × 5 starts × 48 salts per arm: completed; 58.1% off, 48.9% on, paired change −9.17 points [−12.42, −5.91].
 - Spot Training round 2, 21 fixed cells × 8 dice per arm, with 2,048 rollouts: completed; both arms captured 74/168.
 - `python3 docs/sim-results/ai-quality/objective-assignment-1109/compare.py`: passed and reproduced `comparison.json` from saved raw runs.
-- `python3 -m py_compile` on `compare.py` and `tools/decision-audit/designer_seat.py`: passed.
+- `python3 -m py_compile` on `compare.py` and tools/decision-audit/designer_seat.py: passed.
 - `cargo fmt --all` before the merge and `cargo fmt --all -- --check` after it: both passed.
 - `git diff --check`: passed.
 - Initial `tools/sim/build-slot.sh -- cargo clippy --workspace --all-targets -- -D warnings`: failed on a collapsible `if` lint; the code was corrected and formatted. Reruns did not submit a box job before its repeated stop cycles, so there is no final result.

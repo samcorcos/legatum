@@ -140,7 +140,7 @@ Three scenarios from the designer's saves `japan-win-bombers-20261026` (engine d
 
 ### Round 2: his orders replayed for the German cases, the Japan window played in full (predictions written before this run)
 
-- **German scenarios:** Japan's seat replays the designer's recorded orders for the window (`scenarios/war/scripts/<id>.orders.json`: his air strikes, rebases and Armour moves, recorded from the tape by `extract-war-states.sh`, written by `war-build`, loaded by `crates/sim/examples/war_script` in `war_suite` and `war_trace`). The strikes name hexes and the Armour moves name tiles, so they replay on a position that differs from the real one; the engine skips an order that no longer fits. Everything else, Germany above all, is the Hard AI. A scenario carries a script only where the AI cannot play the attacker's side.
+- **German scenarios:** Japan's seat replays the designer's recorded orders for the window (`scenarios/war/scripts/<id>.orders.json`: his air strikes, rebases and Armour moves, recorded from the tape by `extract-war-states.sh`, written by `war-build`, loaded by crates/sim/examples/war_script in `war_suite` and `war_trace`). The strikes name hexes and the Armour moves name tiles, so they replay on a position that differs from the real one; the engine skips an order that no longer fits. Everything else, Germany above all, is the Hard AI. A scenario carries a script only where the AI cannot play the attacker's side.
 - **Japan scenario:** Sparta is a Hard AI with his army and 2,457 Gold, not him.
 
 | Scenario | Predicted | Measured (64 runs, commit of this README) |
