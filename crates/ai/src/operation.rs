@@ -2406,6 +2406,257 @@ mod tests {
     }
 
     #[test]
+    fn strike_released_home_defender_not_credited_to_strike_decision_trace() {
+        let build_case = |barb_pos: Hex| {
+            let mut v = ViewBuilder::new(40, 20)
+                .faction(Faction::Russia)
+                .city(1, ME, off(3, 5), 3)
+                .city(2, ME, off(8, 5), 2) // non-capital city at risk of burn_city
+                .city(3, ENEMY, off(22, 5), 3)
+                .unit(1, ME, UnitKind::Pikeman, off(10, 5))
+                .unit(2, ME, UnitKind::Pikeman, off(10, 6))
+                .unit(3, ME, UnitKind::Pikeman, off(10, 4))
+                .build();
+            v.diplomacy.legacy = false;
+            let against = v.team_of(ENEMY);
+            v.diplomacy.relations.push(Relation {
+                a: v.team,
+                b: against,
+                state: RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: vec![],
+            });
+            let vulnerable = v.cities.iter_mut().find(|c| c.id == CityId(2)).unwrap();
+            vulnerable.is_capital = false;
+            vulnerable.original_capital = false;
+            vulnerable.hp = 0;
+            vulnerable.walls = false;
+            vulnerable.walls_hp = 0;
+            let barb = ViewBuilder::new(40, 20)
+                .unit(
+                    9,
+                    legatum_core::PlayerId::BARBARIAN,
+                    UnitKind::Spearman,
+                    barb_pos,
+                )
+                .build()
+                .units
+                .remove(0);
+            v.units.push(barb);
+            (v, against)
+        };
+
+        // Case 1: barbarian at (7,5); released defender UnitId(1) moves (10,5) -> (9,5) toward (8,5)
+        // while Units 2 & 3 have no surviving active orders. Must report `committed_no_orders`,
+        // NOT `committed_retreating`.
+        let (v_move, against) = build_case(off(7, 5));
+        let mut op = Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(3),
+                buy: false,
+            },
+            v_move.turn,
+            20,
+            20,
+        );
+        op.phase = Phase::Strike;
+        let kind = PlanKind::Campaign {
+            against,
+            target: CityId(3),
+        };
+        let label = format!("{kind:?}");
+        let mut p = Planner::new(
+            &v_move,
+            Knobs::for_faction(Faction::Russia),
+            Faction::Russia,
+            1,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.operations = 1;
+        p.decisions.runaway_coalition = 0;
+        p.campaigns.operation = Some(op.clone());
+        p.review_operation();
+        p.update_roster();
+        p.reconcile_campaign();
+        p.choose_plan();
+        p.note_operation_took();
+        p.execute_operation();
+        p.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: kind.clone(),
+            start_turn: v_move.turn,
+            review_turn: v_move.turn + 10,
+            reserve: 0,
+            value: 500,
+            terms: vec![],
+            breach: false,
+            misses: 0,
+        });
+
+        // Persistent campaign commitment & operation roster keep UnitId(1) intact.
+        let active_camp = p
+            .campaigns
+            .active
+            .as_ref()
+            .expect("war underway populates overlapping active campaign");
+        assert!(
+            active_camp.committed.contains(&UnitId(1)),
+            "persistent Campaign.committed must remain intact"
+        );
+        assert!(
+            p.campaigns
+                .operation
+                .as_ref()
+                .unwrap()
+                .roster
+                .contains(&UnitId(1)),
+            "persistent Operation.roster must remain intact"
+        );
+
+        let res_move = p.plan_resolution();
+        assert_eq!(
+            res_move.active_campaign.as_ref().map(|(cid, u)| (
+                *cid,
+                u.iter().copied().collect::<std::collections::BTreeSet<_>>()
+            )),
+            Some((
+                CityId(3),
+                std::collections::BTreeSet::from([UnitId(2), UnitId(3)])
+            )),
+            "PlanResolution.active_campaign must exclude released UnitId(1)"
+        );
+        assert_eq!(
+            res_move.active_operation.as_ref().map(|(_, u)| u
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>(
+            )),
+            Some(std::collections::BTreeSet::from([UnitId(2), UnitId(3)])),
+            "PlanResolution.active_operation must exclude released UnitId(1)"
+        );
+
+        let empty = std::collections::BTreeMap::new();
+        let mut opts_defend_move = vec![crate::DecisionOption::new(
+            "plan",
+            label.clone(),
+            "selected",
+        )];
+        crate::decision_trace::reconcile(
+            &mut opts_defend_move,
+            &v_move,
+            &[Order::MoveUnit {
+                unit: UnitId(1),
+                to: off(9, 5),
+            }],
+            &[],
+            &empty,
+            &empty,
+            &res_move,
+        );
+        assert_eq!(
+            opts_defend_move[0].outcome, "committed_no_orders",
+            "released defender moving toward home city must not be credited as a Strike retreat: {:?}",
+            opts_defend_move[0]
+        );
+        assert_eq!(opts_defend_move[0].commitment.as_deref(), Some("committed"));
+
+        // Case 2: barbarian adjacent at (9,5); released defender UnitId(1) attacks it while
+        // Units 2 & 3 have no active orders. Must STILL report `committed_no_orders`, NOT `executed`.
+        let (v_attack, _) = build_case(off(9, 5));
+        let mut p_attack = Planner::new(
+            &v_attack,
+            Knobs::for_faction(Faction::Russia),
+            Faction::Russia,
+            1,
+        );
+        p_attack.difficulty = AiDifficulty::Hard;
+        p_attack.plan_routing = true;
+        p_attack.decisions.operations = 1;
+        p_attack.decisions.runaway_coalition = 0;
+        p_attack.campaigns.operation = Some(op);
+        p_attack.review_operation();
+        p_attack.update_roster();
+        p_attack.reconcile_campaign();
+        p_attack.choose_plan();
+        p_attack.note_operation_took();
+        p_attack.execute_operation();
+        p_attack.campaigns.plan.active = Some(crate::plan::Plan {
+            kind,
+            start_turn: v_attack.turn,
+            review_turn: v_attack.turn + 10,
+            reserve: 0,
+            value: 500,
+            terms: vec![],
+            breach: false,
+            misses: 0,
+        });
+        let res_attack = p_attack.plan_resolution();
+
+        let mut opts_defend_attack = vec![crate::DecisionOption::new(
+            "plan",
+            label.clone(),
+            "selected",
+        )];
+        crate::decision_trace::reconcile(
+            &mut opts_defend_attack,
+            &v_attack,
+            &[Order::MoveUnit {
+                unit: UnitId(1),
+                to: off(9, 5),
+            }],
+            &[],
+            &empty,
+            &empty,
+            &res_attack,
+        );
+        assert_eq!(
+            opts_defend_attack[0].outcome, "committed_no_orders",
+            "released defender attacking a home-city barbarian must not credit the Strike as executed: {:?}",
+            opts_defend_attack[0]
+        );
+        assert_eq!(
+            opts_defend_attack[0].commitment.as_deref(),
+            Some("committed")
+        );
+
+        // Case 3: when an unreleased Strike unit (UnitId(2)) advances toward target CityId(3),
+        // trace reports `executed`.
+        let mut opts_advance = vec![crate::DecisionOption::new("plan", label, "selected")];
+        crate::decision_trace::reconcile(
+            &mut opts_advance,
+            &v_attack,
+            &[
+                Order::MoveUnit {
+                    unit: UnitId(1),
+                    to: off(9, 5),
+                },
+                Order::MoveUnit {
+                    unit: UnitId(2),
+                    to: off(11, 6),
+                },
+            ],
+            &[],
+            &empty,
+            &empty,
+            &res_attack,
+        );
+        assert_eq!(
+            opts_advance[0].outcome, "executed",
+            "unreleased Strike unit advancing toward target must still yield executed: {:?}",
+            opts_advance[0]
+        );
+        assert_eq!(
+            opts_advance[0].commitment.as_deref(),
+            Some("committed_with_orders")
+        );
+    }
+
+    #[test]
     fn assemble_approach_holds_instead_of_marching_into_exposure_or_city() {
         let target = off(10, 5);
         let start = off(5, 5);

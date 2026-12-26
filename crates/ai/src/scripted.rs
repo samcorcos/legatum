@@ -1681,24 +1681,11 @@ impl ScriptedBrain {
         allocation
             .protected_units
             .extend(p.active_operation_protected_units());
-        let plan_refusal = p.plan_refusal;
+        if trace.active {
+            trace.plan_resolution = p.plan_resolution();
+        }
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
-        if trace.active {
-            trace.plan_resolution = crate::decision_trace::PlanResolution {
-                selected: campaigns.plan.active.as_ref().map(|pl| pl.kind.clone()),
-                active_campaign: campaigns
-                    .active
-                    .as_ref()
-                    .map(|c| (c.target, c.committed.clone())),
-                active_operation: campaigns
-                    .operation
-                    .as_ref()
-                    .filter(|op| op.running())
-                    .map(|op| (op.kind.clone(), op.roster.clone())),
-                refusal: plan_refusal,
-            };
-        }
         self.campaigns = campaigns;
         self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
@@ -2255,6 +2242,46 @@ impl<'a> Planner<'a> {
             .copied()
             .filter(|uid| !self.operation_released_units.contains(uid))
             .collect()
+    }
+
+    /// Snapshot of how this turn's strategic plan resolved into commitments for decision tracing,
+    /// excluding units released by `execute_operation` to home-city defense this turn while
+    /// leaving persistent `Campaign.committed` and `Operation.roster` intact.
+    pub(crate) fn plan_resolution(&self) -> crate::decision_trace::PlanResolution {
+        crate::decision_trace::PlanResolution {
+            selected: self
+                .campaigns
+                .plan
+                .active
+                .as_ref()
+                .map(|pl| pl.kind.clone()),
+            active_campaign: self.campaigns.active.as_ref().map(|c| {
+                (
+                    c.target,
+                    c.committed
+                        .iter()
+                        .copied()
+                        .filter(|uid| !self.operation_released_units.contains(uid))
+                        .collect(),
+                )
+            }),
+            active_operation: self
+                .campaigns
+                .operation
+                .as_ref()
+                .filter(|op| op.running())
+                .map(|op| {
+                    (
+                        op.kind.clone(),
+                        op.roster
+                            .iter()
+                            .copied()
+                            .filter(|uid| !self.operation_released_units.contains(uid))
+                            .collect(),
+                    )
+                }),
+            refusal: self.plan_refusal,
+        }
     }
 
     pub(crate) fn attack_view(&self) -> std::borrow::Cow<'_, PlayerView> {
