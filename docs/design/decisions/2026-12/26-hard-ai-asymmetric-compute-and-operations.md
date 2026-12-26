@@ -6,7 +6,7 @@
 - Hard AI being competitive against skilled humans matters more than minimal live turn time.
 - **Simulation, training and CI (`Fast`):** keep at least 95% of current baseline throughput.
 - **Live play (`Live`):** whole-lobby p95 of at most 2.0 s per turn, including resolution. This replaces the 1 s target in `plans/ai-war.md`.
-- **The 2026-12-08 rules stay.** Paid GPU or Colab runs need approval per issue, with a cap, and use only public or explicitly approved data. Shipped Hard stays readable. That rule is reopened with the user only if an undistilled neural model beats the best readable one by at least 3 points in held-out full games at matched latency, and distillation loses most of the gain.
+- **Colab is pre-approved; the other 2026-12-08 rules stay.** Prepaid Google Colab compute units are pre-approved for GPU training and heavy self-play sweeps (prepaid subscription credits only; see [26-colab-compute-preapproved.md](26-colab-compute-preapproved.md)), using only public, self-play, or explicitly approved data. Any other paid compute still needs approval per issue, with a cap. Shipped Hard stays readable. That rule is reopened with the user only if an undistilled neural model beats the best readable one by at least 3 points in held-out full games at matched latency, and distillation loses most of the gain.
 
 **Plan (three-model RFC, [#3236](https://github.com/samcorcos/legatum/issues/3236#issuecomment-8084200018), which holds the full gates).**
 1. **G0:** match an uninterrupted `Session`, play to the natural end, and cover at least 8 positions from at least 6 games.
