@@ -86,7 +86,10 @@ function inactiveDepositAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>)
     return { text, target };
   }
 
-  const blockedOnly = deposits.filter((d) => d.blocked && !d.unguarded_outpost);
+  const hasOutpost = deposits.some((d) => d.unguarded_outpost);
+  const blockedOnly = s.supplied.total === 0 || hasOutpost
+    ? deposits.filter((d) => d.blocked && !d.unguarded_outpost)
+    : [];
   const firstBlocked = blockedOnly[0];
   if (firstBlocked) {
     const cityName = cityNameOf(firstBlocked.city);
@@ -269,7 +272,7 @@ export const takenText = (view: Pick<PlayerView, 'players' | 'me'>, s: SupplyVie
 };
 
 /** The missing-resource alert for one resource, as the tooltip and the hover line say it. */
-function missingNote(view: PlayerView, s: SupplyView): MissingNote {
+export function missingNote(view: PlayerView, s: SupplyView): MissingNote {
   const r = s.resource;
   const taken = takenText(view, s);
   const inactive = taken === null ? inactiveDepositAdvice(s, view) : null;

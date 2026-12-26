@@ -43,8 +43,8 @@ import { capitalLine, capitalMark, replacementKickerLine } from './capitalMark';
 import { celticCapture, foreignCityChoice } from './foreignCity';
 import { cityFireStatus } from './format';
 import { goalCitiesAt, goalCityLine } from './goalCities';
-import { chipSupplies, depositRows, holdersText, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
-import { depositHolders, heldEntries, idleEntries, levyClause, levyUntil, resourceBenefitLines, resourceUsers, supplyAtWork, supplyRuleText, usedEntries } from './resources';
+import { chipSupplies, depositRows, missingNote, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
+import { heldEntries, idleEntries, levyUntil, resourceBenefitLines, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -497,16 +497,15 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const ts = chipSupplies(view).map((s) => {
           const chip = supplyChip(view, s);
           const levy = levyUntil(view, s);
-          const users = resourceUsers(s.resource, faction) ?? 'your buildings and units';
           return {
             chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
             atWork: supplyAtWork(s),
-            missing: chip.missing ? { users: `${users.replace(/^./, (c) => c.toUpperCase())} need it.`, holders: levy !== null ? levyClause(s.resource, levy) : holdersText(view, s.resource), target: levy !== null ? null : depositHolders(view, s.resource).nearest } : null,
+            missing: chip.missing ? missingNote(view, s) : null,
             users: usedEntries(view, s),
             held: heldEntries(view, s),
             idle: idleEntries(view, s),
             spare: Math.max(0, s.spare),
-            spareText: spareText(s, view.research.era, faction, levy),
+            spareText: spareText(s, view.research.era, faction, levy, view),
             deposits: depositRows(s, view, faction),
             signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
             noDeposit: noDepositText(s, chip.missing),

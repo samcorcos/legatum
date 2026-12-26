@@ -629,4 +629,26 @@ it('pairs two contested outposts strictly with the targeted mine city and prefer
   });
   expect(chipUnblocked.summary).toContain('Garrison Geneva with one of your military units to use its Iron.');
   expect(chipUnblocked.tip.props.missing?.target).toEqual(genevaPos);
+
+  // Standard active supply with a blocked extra deposit and no outposts keeps the ordinary fixClause.
+  const activeWithBlocked = iron({
+    deposits: [
+      { hex: lausannePos, city: 2, mined: true, blocked: false, unguarded_outpost: false, supply: 3 },
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: false, supply: 0 },
+    ],
+    supplied: {
+      total: 3,
+      parts: [
+        ['Iron near Lausanne', 3],
+        ['Iron near Lausanne (enemy on tile)', 0],
+      ],
+    },
+    used: { total: 3, parts: [['Pikeman ×3', 3]] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+  expect(spareText(activeWithBlocked, 2, 'Switzerland', null, twoCityView)).toBe(
+    'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.',
+  );
 });
