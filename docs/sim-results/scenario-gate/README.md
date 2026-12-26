@@ -102,9 +102,9 @@ intact as historical reference: tune, search and read per-card results only on `
 move existing cards. Deleting a card (the Lab's "scenarios are disposable" rule) shrinks the
 held-out set, so prefer cutting new cards to deleting held-out ones when comparing across runs.
 
-## The imitation seat (opponent column)
+## The imitation seat (opponent column; retired 2026-12-25, #3161)
 
-`legatum_ai::designer` (`crates/ai/src/designer.rs`, genes in `designer.json`) is a
+`legatum_ai::designer` (formerly crates/ai/src/designer.rs, genes in designer.json; retired 2026-12-25 in #3161) was a
 measurement-only brain that plays like the designer, so the gate can ask "does the candidate do
 better against him" and not only against Hard's mirror. No app game, difficulty or default uses it.
 `--him designer` puts it in his empire (player 0 in every card cut from his games) on the 27

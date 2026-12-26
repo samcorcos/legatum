@@ -55,7 +55,7 @@ To find the full entry for a line, search `docs/learnings/` for the words in the
 ## Simulations and measurement
 
 - The census and nightly `win_share_by_faction` is wins per game, not per seat (each faction sits in about 8/9 of games); convert before comparing factions. [2026-11]
-- A combined multi-map gate can hide large opposite per-map effects; read the per-map table (`HETEROGENEOUS` flag in `tools/sim/hard-vs-human-compare.py`) before calling a change noise. 128-game screens overstate levers. [2026-10, 2026-09]
+- A combined multi-map gate can hide large opposite per-map effects; read the per-map table (historically the `HETEROGENEOUS` flag in hard-vs-human-compare.py, retired 2026-12-25 in #3161) before calling a change noise. 128-game screens overstate levers. [2026-10, 2026-09]
 - Short scenarios paired by dice seed halve the noise of a gene A/B (historically the retired scenario-gate.sh harness); use pairing for any change measured on short positions. The public human gate (`tools/sim/human_bench.py`: recorded human wins checked in as orders only in `tools/sim/fixtures/human-games/`, plus the checkpoints) replaces the historical private designer-seat hill-climb gate (`tools/hill-climb/`); a Hard default change merges only with its `Gate: PASS`. [2026-11, 2026-12]
 - Compare against current master, not the base the branch started from. A rule or opponent landing moves the benchmark without any seat-AI change. [2026-09, 2026-10]
 - A benchmark opponent must first reproduce the result it stands in for. [2026-09]

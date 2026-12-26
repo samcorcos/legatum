@@ -56,7 +56,6 @@ mod contest;
 pub mod deals;
 pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
-pub mod designer;
 mod development;
 mod difficulty;
 mod diplomacy;

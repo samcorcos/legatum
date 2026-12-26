@@ -2373,7 +2373,7 @@ regenerated the three mixed tapes and rehashed every fixed-order tape: all nine 
 stayed unchanged. The AI can now value a distant attack on a stationary horse, so the first
 `default_ai_tapes` digest and the `scripted_hard_city_fire_tape` digest in `pins.json` moved.
 The other two default AI digests stayed unchanged. Historical single-game JSON reports produced
-by `crates/sim/examples/hard_vs_human.rs` are prior-run results, not live rule pins; new runs
+by the retired crates/sim/examples/hard_vs_human.rs harness are prior-run results, not live rule pins; new runs
 write their own per-game snapshots.
 
 ## Visible late front in Hard (2026-11-27)

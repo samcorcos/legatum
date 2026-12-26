@@ -32,10 +32,6 @@ legatum-rl = { path = "../rl" }
 
 # These examples contain unit tests; include them in `cargo test --workspace`.
 [[example]]
-name = "hard_vs_human"
-test = true
-
-[[example]]
 name = "export_bc_shards"
 test = true
 
