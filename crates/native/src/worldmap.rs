@@ -38,6 +38,15 @@ impl WorldMap {
         dpr: f32,
         viewport: Option<[f32; 4]>,
     ) -> Option<Pixmap> {
+        if !max_w.is_finite()
+            || !max_h.is_finite()
+            || !dpr.is_finite()
+            || max_w <= 0.0
+            || max_h <= 0.0
+            || dpr <= 0.0
+        {
+            return None;
+        }
         let view = self.view.clone()?;
         if !self
             .painted
@@ -58,8 +67,27 @@ impl WorldMap {
 
     /// The world point under (`x`, `y`) points of the world map drawn at `max_w` x `max_h`.
     pub fn world_point(&self, max_w: f32, max_h: f32, x: f32, y: f32) -> Option<[f32; 2]> {
+        if !max_w.is_finite()
+            || !max_h.is_finite()
+            || !x.is_finite()
+            || !y.is_finite()
+            || max_w <= 0.0
+            || max_h <= 0.0
+        {
+            return None;
+        }
         let view = self.view.as_ref()?;
-        Some(Layout::fit(view.width, view.height, max_w, max_h).to_world(x, y))
+        let layout = Layout::fit(view.width, view.height, max_w, max_h);
+        if !layout.scale.is_finite()
+            || layout.scale <= 0.0
+            || !layout.w.is_finite()
+            || !layout.h.is_finite()
+            || layout.w < 0.0
+            || layout.h < 0.0
+        {
+            return None;
+        }
+        Some(layout.to_world(x, y))
     }
 }
 
@@ -128,6 +156,9 @@ pub unsafe extern "C" fn legatum_map_minimap(
     width: *mut u32,
     height: *mut u32,
 ) -> *mut u8 {
+    if width.is_null() || height.is_null() {
+        return std::ptr::null_mut();
+    }
     let image = with_map(map, |m| {
         let viewport = m.viewport();
         m.world.draw(max_w, max_h, dpr as f32, viewport)
@@ -150,7 +181,12 @@ pub unsafe extern "C" fn legatum_map_minimap_free(pixels: *mut u8, width: u32, h
     if pixels.is_null() {
         return;
     }
-    let len = width as usize * height as usize * 4;
+    let Some(len) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+    else {
+        return;
+    };
     // SAFETY: a boxed slice of this length, made by `legatum_map_minimap`.
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(pixels, len)) });
 }
