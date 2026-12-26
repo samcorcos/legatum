@@ -133,17 +133,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : itemName(item, owner?.faction);
   const improve = useGame((s) => s.improve);
   const place = useGame((s) => s.place);
-  useEffect(() => {
-    if (place?.city !== city.id) return;
-    const cancel = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      useGame.getState().set({ place: null });
-    };
-    window.addEventListener('keydown', cancel, true);
-    return () => window.removeEventListener('keydown', cancel, true);
-  }, [place?.city, city.id]);
   const applyPlacePick = useRef<() => void>(() => {});
   useEffect(() => applyPlacePick.current(), [place?.pick]);
   const setImproveHover = (hover: CityView['pos'] | null) => { const s = useGame.getState(); if (s.improve.hover?.q !== hover?.q || s.improve.hover?.r !== hover?.r) s.set({ improve: { ...s.improve, hover } }); };
