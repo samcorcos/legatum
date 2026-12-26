@@ -2726,17 +2726,13 @@ impl Planner<'_> {
         }
     }
 
-    /// Gene `held_shot_stepin`: closing in on a city under siege never steps a unit into the
-    /// fallen city itself when it cannot survive there. At 0 HP the unit meets the charge and
-    /// the city's attackers' fire; under the held-shot rule of PR #4 (rules 47, not yet landed)
-    /// the volley kills the unit before the charge lands. Either way the
+    /// Closing in on a city under siege never steps a unit into a fallen city itself when it
+    /// cannot survive there. At 0 HP the unit meets the charge and the city's attackers' fire;
+    /// under held shots the volley kills the unit before the charge lands. Either way the
     /// city falls (trace: the Swiss Horseman stepped into Geneva on T67 with `can_defend_at`
     /// false, M51-geneva, 4 of 4 salts).
     pub(crate) fn may_close_into(&self, u: &UnitView, city: &CityView, to: Hex) -> bool {
-        self.decisions.held_shot_stepin == 0
-            || city.hp > 0
-            || to != city.pos
-            || self.can_defend_at(u, to)
+        city.hp > 0 || to != city.pos || self.can_defend_at(u, to)
     }
 
     /// Keep an eligible defender on each city, without undoing a tactical retreat.
