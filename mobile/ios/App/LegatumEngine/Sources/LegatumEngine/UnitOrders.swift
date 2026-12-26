@@ -425,8 +425,6 @@ struct UnitOrderWarPage: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .onAppear { Feel.sheet() }
-        .onChange(of: prompt.team) { _ in Feel.sheet() }
     }
 }
 

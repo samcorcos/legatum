@@ -1497,14 +1497,18 @@ extension NativeGame {
     /// One request to the watched game (play, step, back, speed, perspective); the answer is drawn.
     func watchSend(_ request: [String: Any]) {
         guard watch != nil else { return }
+        let method = request["m"] as? String
+        if method == "back" || (method == "speed" && watch?.nextSpeed == "8×") {
+            Feel.stopTurn()
+        }
         let engine = self.engine
         EngineThread.shared.async {
             let result = engine.watchCall(request)
-            DispatchQueue.main.async { [weak self] in self?.applyWatch(result) }
+            DispatchQueue.main.async { [weak self] in self?.applyWatch(result, method: method) }
         }
     }
 
-    private func applyWatch(_ result: Result<WatchSnapshot, EngineError>) {
+    private func applyWatch(_ result: Result<WatchSnapshot, EngineError>, method: String?) {
         guard screen == .watch else { return }
         switch result {
         case .success(let next):
@@ -1513,7 +1517,11 @@ extension NativeGame {
             watch = next
             if let feel = next.feel, !feel.isEmpty {
                 Feel.turn(feel)
-            } else if before?.turn != next.turn || before?.map != next.map {
+            } else if method == "back"
+                || next.speed == "8×"
+                || before?.turn != next.turn
+                || before?.map != next.map
+                || before?.finished != next.finished {
                 Feel.stopTurn()
             }
             scheduleWatchStep(next)

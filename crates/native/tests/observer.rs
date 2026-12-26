@@ -340,4 +340,26 @@ fn watching_plays_turn_beats_on_step_and_hushes_at_timelapse_and_rewind() {
     // Stepping again once already at the end emits nothing.
     let past_end = watch.call(json!({ "m": "step" }));
     assert_eq!(past_end["feel"], json!([]));
+
+    // Rewinding from the final turn keeps the displayed (turn, map) unchanged while clearing `finished` and `feel`.
+    let rewound = watch.call(json!({ "m": "back" }));
+    assert_eq!(rewound["turn"], ended["turn"]);
+    assert_eq!(rewound["map"], ended["map"]);
+    assert_eq!(rewound["finished"], false);
+    assert_eq!(rewound["feel"], json!([]));
+
+    // Switching 4× -> 8× after a step keeps (turn, map, finished) unchanged while entering timelapse with empty `feel`.
+    let mut at_4x = watch.call(json!({ "m": "snapshot" }));
+    while at_4x["speed"] != "4×" {
+        at_4x = watch.call(json!({ "m": "speed" }));
+    }
+    let stepped_4x = watch.call(json!({ "m": "step" }));
+    assert_eq!(stepped_4x["speed"], "4×");
+    assert!(!stepped_4x["feel"].as_array().unwrap().is_empty());
+    let to_8x = watch.call(json!({ "m": "speed" }));
+    assert_eq!(to_8x["turn"], stepped_4x["turn"]);
+    assert_eq!(to_8x["map"], stepped_4x["map"]);
+    assert_eq!(to_8x["finished"], stepped_4x["finished"]);
+    assert_eq!(to_8x["speed"], "8×");
+    assert_eq!(to_8x["feel"], json!([]));
 }

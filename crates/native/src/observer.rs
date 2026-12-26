@@ -10,9 +10,10 @@
 
 use crate::playback::{self, Playback};
 use crate::sound::{self, TurnSound};
+use legatum_client::combat_fx::seen_events;
 use legatum_client::observer::{self, Leader, PerspectiveRow, Speed};
+use legatum_core::PlayerId;
 use legatum_core::view::PlayerView;
-use legatum_core::{Event, PlayerId};
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -255,14 +256,7 @@ impl ObserverSession {
             Some(r) if !self.speed.timelapse() => {
                 let seen = self.seen(r);
                 let fights = Playback::of(&seen, &before, &self.view);
-                let events: Vec<Event> = seen
-                    .as_array()
-                    .map(|all| {
-                        all.iter()
-                            .filter_map(|e| serde_json::from_value(e.clone()).ok())
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let events = seen_events(&seen);
                 let feel = sound::observer_turn(&events, Some(&before), &self.view);
                 (fights, feel)
             }

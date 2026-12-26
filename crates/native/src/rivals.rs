@@ -269,6 +269,16 @@ pub struct EmpirePage {
     pub deal_queued: Option<QueuedDeal>,
 }
 
+impl EmpirePage {
+    /// The id of the first unanswered, non-ended offer or call to arms waiting in the dock.
+    pub fn waiting_id(&self) -> Option<ProposalId> {
+        self.answers
+            .iter()
+            .find(|c| c.answered.is_none() && !c.ended)
+            .map(|c| c.id)
+    }
+}
+
 /// A queued deal's trace: "Offering Trade" over "You give 40 Gold; they give 2 Iron", the full sentence spoken.
 #[derive(Debug, Serialize)]
 pub struct QueuedDeal {

@@ -245,7 +245,5 @@ struct CampaignOfferPlate: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
-        .onAppear { Feel.sheet() }
-        .onChange(of: "\(offer.city):\(offer.title)") { _ in Feel.sheet() }
     }
 }

@@ -463,13 +463,7 @@ struct EmpirePageView: View {
                 }
             }
         }
-        .onAppear {
-            amount = min(50, max(1, page.gift?.free ?? 1))
-            if page.waiting != nil { Feel.sheet() }
-        }
-        .onChange(of: page.waiting?.id) { id in
-            if id != nil { Feel.sheet() }
-        }
+        .onAppear { amount = min(50, max(1, page.gift?.free ?? 1)) }
     }
 
     /// Under the title: their place in the race and where you stand ("2nd · Peace · Open Borders").

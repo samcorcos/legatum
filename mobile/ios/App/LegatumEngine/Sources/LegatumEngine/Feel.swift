@@ -70,10 +70,17 @@ enum Feel {
         buzz(event)
     }
 
-    private static func buzz(_ event: String) {
+    private static func buzz(_ event: String, turnToken: UInt64? = nil, celebratesBeat: Bool = false) {
         for step in patterns[event] ?? [] {
             if step.at == 0 {
                 give(step.pulse)
+            } else if let token = turnToken {
+                let work = DispatchWorkItem {
+                    guard turnGeneration == token, (!celebratesBeat || celebrates) else { return }
+                    give(step.pulse)
+                }
+                turnPulses.append(work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + step.at, execute: work)
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + step.at) { give(step.pulse) }
             }
@@ -90,38 +97,45 @@ enum Feel {
     // MARK: A resolved turn
 
     private static var turnBeat: DispatchWorkItem?
+    private static var turnPulses: [DispatchWorkItem] = []
+    private static var turnGeneration: UInt64 = 0
     private static var celebrates = true
 
     /// What the new turn brought (`turn_sounds` in crates/native/src/sound.rs), after End turn's own tap: a beat every
     /// 0.12 s, or once the one before has finished. A newer turn takes the place of what is left of the last.
     static func turn(_ beats: [TurnSound]) {
         stopTurn()
+        guard !beats.isEmpty else { return }
         celebrates = true
-        next(beats[...], after: 0.12)
+        next(beats[...], after: 0.12, token: turnGeneration)
     }
 
-    /// The game was left, or another opened.
+    /// The game was left, rewound, entered timelapse, or another opened: cancel pending beats and delayed pulses.
     static func stopTurn() {
+        turnGeneration &+= 1
         turnBeat?.cancel()
         turnBeat = nil
+        for pulse in turnPulses { pulse.cancel() }
+        turnPulses.removeAll()
     }
 
     /// The player moves the map: the turn's celebrations are skipped, never its losses.
     static func skipCelebrations() { celebrates = false }
 
-    private static func next(_ beats: ArraySlice<TurnSound>, after wait: TimeInterval) {
+    private static func next(_ beats: ArraySlice<TurnSound>, after wait: TimeInterval, token: UInt64) {
         guard let beat = beats.first else {
             turnBeat = nil
             return
         }
         let work = DispatchWorkItem {
+            guard turnGeneration == token else { return }
             guard celebrates || !beat.celebrates else {
-                next(beats.dropFirst(), after: 0)
+                next(beats.dropFirst(), after: 0, token: token)
                 return
             }
             NativeSound.shared.play(beat.sound)
-            if beat.buzz { buzz(beat.feel) }
-            next(beats.dropFirst(), after: max(0.12, patterns[beat.feel]?.last?.at ?? 0))
+            if beat.buzz { buzz(beat.feel, turnToken: token, celebratesBeat: beat.celebrates) }
+            next(beats.dropFirst(), after: max(0.12, patterns[beat.feel]?.last?.at ?? 0), token: token)
         }
         turnBeat = work
         DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
