@@ -604,8 +604,8 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             Some(TechId::AirPower),
             Some(UnitKind::JetFighter),
         ),
-        // The jets: the Fighter's design numbers one era step up, with more reach
-        // (`JET_FIGHTER_STRIKE_RANGE`, `JET_BOMBER_RANGE`).
+        // The jets: one era step up, with more reach (`JET_FIGHTER_STRIKE_RANGE`,
+        // `JET_BOMBER_RANGE`); each strike has its own number.
         //
         // A Bomber's strike strength (61, 57 and 62 for the Bomber, Jet Bomber and Stealth
         // Bomber) is the highest at which a level-3 one does not destroy a full-health level-1
@@ -613,11 +613,15 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
         // (maintainer, 2026-12-20; `bomber_veteran_tests`). The numbers differ because damage
         // follows the strength gap, which the era curve widens. What the strike lost against
         // units it keeps against city health (`siege_city_bonus`).
+        //
+        // A Jet Fighter duels at 58 like every Fighter, but strikes at 52: at 58 a level-3 one
+        // destroyed full-health level-1 Mechanised Infantry, which the Jet Bomber no longer
+        // does (#2292; `bomber_veteran_tests`).
         UnitKind::JetFighter => (
             470,
             1,
             58,
-            58,
+            52,
             JET_FIGHTER_STRIKE_RANGE,
             true,
             Some(TechId::JetEngines),

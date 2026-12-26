@@ -185,8 +185,8 @@ fn the_modern_units_stand_about_a_fifth_above_the_world_war_ones() {
         (62, 79)
     );
     assert_eq!(s(U::JetFighter).strength, 84);
-    assert_eq!(s(U::JetFighter).ranged, 84);
-    // Bomber strikes follow their own rule (`bomber_veteran_tests`), not the fifth.
+    // A Jet Fighter's strike is weaker than its duel (rules 167); Bomber strikes follow their own rule (`bomber_veteran_tests`), not the fifth.
+    assert_eq!(s(U::JetFighter).ranged, 75);
     assert_eq!(s(U::JetBomber).ranged, 82);
     for (modern, old) in [
         (U::MechanisedInfantry, U::Infantry),

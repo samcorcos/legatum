@@ -100,7 +100,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       : state.order.type === 'AirRecon' ? `Scouts the tile ${distance(state.order.target, city.pos)} tiles ${bearing(city.pos, state.order.target)}: you see the ${RULES.reconRadius} tiles around it next turn only, so a strike can be ordered then.${fighter ? ' It still guards this turn.' : ''}`
       : <Amounts text={describeOrder(state.order, view)} />)
     : state.kind === 'ready'
-      ? (fighter ? "Strike with its own strength (no city bonus), and the target can't hit back. Or stay on guard to intercept." : `Strike: the target can't hit back, and the strike gets +${siegeBonusOf(plane.kind)} against city health. ${plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop the strike.' : 'A Fighter on guard can intercept the strike.'}`)
+      ? (fighter ? "Strike with no city bonus, and the target can't hit back. Or stay on guard to intercept." : `Strike: the target can't hit back, and the strike gets +${siegeBonusOf(plane.kind)} against city health. ${plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop the strike.' : 'A Fighter on guard can intercept the strike.'}`)
       : state.kind === 'guard'
         ? (asleep ? `Waiting on guard: it intercepts enemy air strikes and wakes when an enemy is within ${range} tiles.`
           : heldNow ? `On guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city${plane.kind === 'StealthFighter' ? ', Stealth Bombers included' : ', except a Stealth Bomber’s strike'}.`
@@ -146,7 +146,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Range</span>
           <b>{unlimited ? 'Map' : range}</b>
         </Tip>
-        <Tip content={`Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`} className="up-stat">
+        <Tip content={fighter && stats.strength !== stats.ranged
+          ? `Strikes use strength ${stats.ranged}, with no city bonus, and the target can't hit back. Against other aircraft, its strength is ${stats.strength}.`
+          : `Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
           <b>{stats.ranged}</b>
         </Tip>

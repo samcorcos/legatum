@@ -164,7 +164,8 @@ pub mod rules;
 /// 164: Air balance (maintainer, 2026-12-20): a Fighter or Biplane on guard intercepts strikes as far from its city as it strikes (`data::fighter_guard_radius`: Biplane 3, Fighter 5, Jet Fighter 6, Stealth Fighter 7; were 2, 4, 4, 5; `FIGHTER_RANGE` and `BIPLANE_GUARD_RANGE` are removed). Bomber strike design strength 64 becomes 61 (Bomber), 57 (Jet Bomber) and 62 (Stealth Bomber), the highest at which a level-3 one does not destroy a full-health level-1 same-era melee-line unit in the open and a level-4 one does (`bomber_veteran_tests`); `data::siege_city_bonus` design 20 becomes 23, 27 and 22, so strikes on city health are unchanged. Save shape is unchanged.
 /// 165: Sparta balance (#2303, maintainer 2026-12-22): removed Sparta's unit-kill heal (`rules/battle.rs::heal_sparta_killers` and `Event::SpartaKillHeal`); kept Sparta's city-capture heal (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`) for melee units within 2 tiles. Save shape is unchanged.
 /// 166: Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`), for faster simulations (#2553). No rule changes, and the saved JSON is the same.
-pub const RULES_VERSION: u32 = 166;
+/// 167: A Jet Fighter's strike design strength 58 becomes 52 (84 to 75 on the era curve), so a level-3 one no longer destroys a full-health level-1 Mechanised Infantry in one strike (#2292). Its strength in a duel, interception included, stays 84, and so does Air Defence's. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 167;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

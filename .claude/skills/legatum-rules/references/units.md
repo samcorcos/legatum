@@ -47,7 +47,7 @@ Orders and the wire format name a unit or building by its Rust identifier, which
 | Biplane | Air | Machine Age | 340 | — | 41 | 41/3 (guards within 3 of its city; half damage to city HP; sees 4 around its city) | Flight | Fighter or Bomber (player's choice) |
 | Fighter | Air | World War | 400 | — | 70 | 70/5 (strike range 5; guards within 5 of its city) | Air Power | Jet Fighter |
 | Bomber | Air | World War | 460 | — | 43 | 73/8 (+28 vs city HP) | Air Power | Jet Bomber |
-| Jet Fighter (`JetFighter`) | Air | Modern | 470 | — | 84 | 84/6 (strike range 6; guards within 6 of its city) | Jet Engines | Stealth Fighter |
+| Jet Fighter (`JetFighter`) | Air | Modern | 470 | — | 84 | 75/6 (strike range 6; guards within 6 of its city) | Jet Engines | Stealth Fighter |
 | Jet Bomber (`JetBomber`) | Air | Modern | 540 | — | 52 | 82/16 (+39 vs city HP) | Jet Engines | Stealth Bomber |
 | Stealth Fighter | Air | Future | 552 | — | 89 | 89/7 (guards within 7) | Stealth Technology | — |
 | Stealth Bomber | Air | Future | 636 | — | 55 | 95/map-wide (+34 vs city HP) | Stealth Technology | — |

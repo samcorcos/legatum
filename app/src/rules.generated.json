@@ -6587,7 +6587,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -6949,7 +6949,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -7311,7 +7311,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -7673,7 +7673,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -8035,7 +8035,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -8397,7 +8397,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -8759,7 +8759,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -9121,7 +9121,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -9483,7 +9483,7 @@
         "military": true,
         "moves": 2,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -9845,7 +9845,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -10207,7 +10207,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -10569,7 +10569,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -10931,7 +10931,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -12207,7 +12207,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 166,
+  "saveVersion": 167,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -17176,7 +17176,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -17538,7 +17538,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -17900,7 +17900,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -18262,7 +18262,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -18624,7 +18624,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -18986,7 +18986,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -19348,7 +19348,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -19710,7 +19710,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -20072,7 +20072,7 @@
         "military": true,
         "moves": 2,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -20434,7 +20434,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -20796,7 +20796,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -21158,7 +21158,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -21520,7 +21520,7 @@
         "military": true,
         "moves": 1,
         "range": 6,
-        "ranged": 84,
+        "ranged": 75,
         "requires": "JetEngines",
         "strength": 84,
         "upgradesTo": "StealthFighter"
@@ -25546,13 +25546,13 @@
     "JetFighter": {
       "class": "Air",
       "cost": 470,
-      "designRanged": 58,
+      "designRanged": 52,
       "designStrength": 58,
       "eraTier": 7,
       "military": true,
       "moves": 1,
       "range": 6,
-      "ranged": 84,
+      "ranged": 75,
       "requires": "JetEngines",
       "siegeBonus": 0,
       "strength": 84,

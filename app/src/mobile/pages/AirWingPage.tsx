@@ -82,7 +82,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
 
   // The strike's rules in a few words; a blocked upgrade says why here, as the unit page does for a blocked order.
   const rules: string[] = [
-    c.unlimited ? 'Strikes and scouts anywhere on the map.' : c.fighter ? `Strikes up to ${stats.range} tiles from ${city.name} with its own strength, and guards ${guardRange(plane.kind)} tiles around it.`
+    c.unlimited ? 'Strikes and scouts anywhere on the map.' : c.fighter ? `Strikes up to ${stats.range} tiles from ${city.name}, and guards ${guardRange(plane.kind)} tiles around it.`
       : `Strikes up to ${stats.range} tiles from ${city.name}, +${siegeBonusOf(plane.kind)} against city health.`,
     'The target can’t hit back.',
     plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop it.' : c.fighter ? 'A Fighter that strikes does not intercept that turn.' : 'A Fighter on guard can intercept it.',
@@ -100,7 +100,8 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
     { key: 'hp', icon: 'mark-heal', word: 'Health', value: `${plane.hp}`, bad: plane.hp < 35, tip: `Health ${plane.hp} of 100.` },
     { key: 'range', icon: 'mark-move', word: 'Range', value: c.unlimited ? 'Map' : `${stats.range}`, tip: c.unlimited ? 'Strikes and scouts anywhere on the map.' : `Strikes up to ${stats.range} tiles from its city.` },
     { key: 'str', icon: 'title-strongest-army', word: 'Strength', value: plane.unsupplied ? `${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)}` : `${stats.ranged}`, bad: !!plane.unsupplied,
-      tip: `Air strike strength ${stats.ranged}${plane.unsupplied ? ` (${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)} while you are short of ${plane.unsupplied})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
+      tip: c.fighter && stats.strength !== stats.ranged && !plane.unsupplied ? `Strikes use strength ${stats.ranged}, with no city bonus. Against other aircraft, its strength is ${stats.strength}.`
+        : `Air strike strength ${stats.ranged}${plane.unsupplied ? ` (${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)} while you are short of ${plane.unsupplied})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
     { key: 'hangar', icon: 'unit-bomber', word: 'Hangar', value: `${based.length}/${cap}`, tip: `Aircraft based in ${city.name}: ${based.length} of ${cap} hangar slots used.` },
     // Supply is a cost, so it reads as one: −1 Oil.
     ...(supply ? [{ key: 'supply', icon: `resource-${supply.toLowerCase()}`, word: supply, value: '−1', tip: `Uses 1 ${supply} supply while based.` }] : []),
