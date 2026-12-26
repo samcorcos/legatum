@@ -2,16 +2,32 @@
 // the map"): barbarians are painted raiders at normal zoom and class roundels at far zoom, a city's air wing wears the unit
 // icon, and Walls under construction show their painted footings. At the user's laptop window and a desktop one.
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
+import { endPlanning } from './turnActions';
 import { wallsFixture } from '../src/test/wallsFixture';
+import { siegeFixture } from '../src/test/siegeFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import { fromOffset, hexToPixel } from '../src/hex';
 import { HEX_SIZE } from '../src/map/grid';
 import { spawnUnit, refreshVision } from '../src/test/fixtureEngine';
 import { SIZES, loadFixture, shot, type GameWindow } from './tour/helpers';
 import type { Page } from '@playwright/test';
-import type { UnitKind } from '../src/types';
+import type { Hex, UnitKind } from '../src/types';
 
-type MapWindow = GameWindow & { legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void } };
+interface UnitAnimStats {
+  sheetsLoaded: number;
+  decodedBytes: number;
+  loadedSheets: string[];
+  drawnCycles: { idle: number; move: number; attack: number };
+  drawnBySlug?: Record<string, { idle: number; move: number; attack: number }>;
+  contactFrameDrawn: boolean;
+  contactFrameSlugs?: string[];
+}
+
+type MapWindow = GameWindow & {
+  legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void; centerOn?(hex: Hex, zoom?: number): void };
+  __legatumUnitAnimStats?: () => UnitAnimStats;
+};
 
 /** Every kind a barbarian camp fields (crates/core/src/rules/barbarians.rs), around the own city at (3, 5). */
 const RAIDERS: [UnitKind, number, number][] = [['Spearman', 5, 4], ['Pikeman', 5, 5], ['Musketman', 5, 6], ['Archer', 6, 4], ['Crossbowman', 6, 5], ['Scout', 6, 6]];
@@ -81,4 +97,118 @@ for (const size of SIZES) test.describe(`painted map pieces ${size.name}`, () =>
     await frame(page, own.pos, 2.6);
     await shot(page, size, `walls-footings-${stored}`);
   });
+});
+
+test('animated unit sprites: painterly idle, off/reduced-motion fallbacks, live move/attack playback, and ranged-only Keshig', async ({ browser, serverURL }) => {
+  test.setTimeout(180_000);
+  const openScene = async (
+    fixture: ReturnType<typeof coreFixture>,
+    query: string,
+    reducedMotion: 'no-preference' | 'reduce',
+    expectedMinSheets: number,
+  ) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion });
+    const page = await context.newPage();
+    await page.emulateMedia({ reducedMotion });
+    await page.route('https://cinematics.playlegatum.com/**', (route) => route.abort('failed'));
+    await seedGame(page, fixture, { turn: 15, names: ['Sam'] });
+    await page.goto(`${serverURL}/?client=wasm${query}`);
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText(/\d+/);
+    if (expectedMinSheets > 0) {
+      await page.waitForFunction(
+        (min) => ((window as unknown as MapWindow).__legatumUnitAnimStats?.().sheetsLoaded ?? 0) >= min,
+        expectedMinSheets,
+        { timeout: 10_000 },
+      );
+    } else {
+      await page.waitForTimeout(250);
+    }
+    return { context, page };
+  };
+  const readStats = (page: Page) => page.evaluate(async () => {
+    await new Promise<void>((resolve) => {
+      let n = 0;
+      const tick = () => (++n >= 20 ? resolve() : requestAnimationFrame(tick));
+      requestAnimationFrame(tick);
+    });
+    return (window as unknown as MapWindow).__legatumUnitAnimStats?.() ?? {
+      sheetsLoaded: 0, decodedBytes: 0, loadedSheets: [], drawnCycles: { idle: 0, move: 0, attack: 0 }, contactFrameDrawn: false,
+    };
+  });
+
+  const makeSpearman = (stageOrders: boolean) => {
+    const { fixture: s } = siegeFixture();
+    const c = s.cities[0]?.pos ?? { q: 6, r: 6 };
+    const mover = spawnUnit(s, 0, 'Spearman', { q: c.q, r: c.r + 2 }, false);
+    const attacker = spawnUnit(s, 0, 'Spearman', { q: c.q + 1, r: c.r }, false);
+    spawnUnit(s, 1, 'Spearman', { q: c.q + 1, r: c.r - 1 }, false);
+    if (stageOrders) {
+      mover.goto = { q: c.q, r: c.r + 3 };
+      attacker.goto = { q: c.q + 1, r: c.r - 1 };
+    }
+    refreshVision(s);
+    return coreFixture(s);
+  };
+
+  // Explicit opt-out (?sprites=off) and prefers-reduced-motion load zero animated sheets.
+  for (const [query, reducedMotion] of [['&sprites=off', 'no-preference'], ['&sprites=painterly&spritesIdle=1', 'reduce']] as const) {
+    const { context, page } = await openScene(makeSpearman(false), query, reducedMotion, 0);
+    try {
+      const stats = await readStats(page);
+      expect(stats.sheetsLoaded).toBe(0);
+      expect(stats.decodedBytes).toBe(0);
+      expect(stats.drawnCycles).toEqual({ idle: 0, move: 0, attack: 0 });
+    } finally { await context.close(); }
+  }
+
+  // Default painterly mode draws idle sheets.
+  {
+    const { context, page } = await openScene(makeSpearman(false), '', 'no-preference', 1);
+    try {
+      const stats = await readStats(page);
+      expect(stats.sheetsLoaded).toBeGreaterThanOrEqual(1);
+      expect(stats.drawnCycles.idle).toBeGreaterThan(0);
+    } finally { await context.close(); }
+  }
+
+  // Live move + attack playback with idle off loads move/attack sheets (never idle) and draws the contact frame.
+  {
+    const { context, page } = await openScene(makeSpearman(true), '&sprites=painterly&spritesIdle=0', 'no-preference', 0);
+    try {
+      expect((await readStats(page)).sheetsLoaded).toBe(0);
+      await endPlanning(page);
+      await page.waitForFunction(() => {
+        const st = (window as unknown as MapWindow).__legatumUnitAnimStats?.();
+        return !!st
+          && st.loadedSheets.includes('painterly|spearman-move-sheet.webp')
+          && st.loadedSheets.includes('painterly|spearman-attack-sheet.webp')
+          && st.drawnCycles.move > 0
+          && st.drawnCycles.attack > 0
+          && st.contactFrameDrawn;
+      }, null, { timeout: 10_000 });
+      const stats = await readStats(page);
+      expect(stats.loadedSheets).not.toContain('painterly|spearman-idle-sheet.webp');
+      expect(stats.contactFrameDrawn).toBe(true);
+    } finally { await context.close(); }
+  }
+
+  // Keshig ranged bow sheet plays on ranged attacks and stays unloaded on melee-only charges.
+  {
+    const { fixture: s } = siegeFixture();
+    s.players[0].faction = 'Mongols';
+    const c = s.cities[0]?.pos ?? { q: 6, r: 6 };
+    const kMelee = spawnUnit(s, 0, 'Cataphract', { q: c.q + 1, r: c.r }, false);
+    spawnUnit(s, 1, 'Spearman', { q: c.q + 2, r: c.r }, false);
+    kMelee.goto = { q: c.q + 2, r: c.r };
+    refreshVision(s);
+    const { context, page } = await openScene(coreFixture(s), '&sprites=painterly&spritesIdle=0', 'no-preference', 0);
+    try {
+      await endPlanning(page);
+      await page.waitForTimeout(950);
+      const stats = await readStats(page);
+      expect(stats.loadedSheets).not.toContain('painterly|keshig-attack-sheet.webp');
+      expect(stats.drawnBySlug?.['keshig']?.attack ?? 0).toBe(0);
+    } finally { await context.close(); }
+  }
 });

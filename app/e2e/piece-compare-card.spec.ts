@@ -51,6 +51,17 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(out, `card-${c.faction.toLowerCase()}-${size.width}.png`) });
     }
+    // Mongols Keshig build card (replaces Cataphract at Horsemanship).
+    await page.evaluate(async () => {
+      const file = '/src/test/pieceFixture.ts';
+      const { pieceFixture } = await import(/* @vite-ignore */ file);
+      await pieceFixture('Mongols', ['Horsemanship']);
+    });
+    const keshig = page.locator('.city-panel .production-choice[data-item="u:Cataphract"]');
+    await keshig.scrollIntoViewIfNeeded();
+    await expect(keshig).toContainText('Keshig');
+    await expect(keshig.getByTestId('piece-vs')).toContainText('vs Cataphract: +17 ranged');
+    expect(await keshig.locator('.prod').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
 
@@ -102,5 +113,27 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         setTechOpen(false);
       });
     }
+    // Mongols Horsemanship unlocks the Keshig and upgrades Horsemen into it.
+    await page.evaluate(async () => {
+      const file = '/src/test/pieceFixture.ts';
+      const { pieceFixture, setTechOpen } = await import(/* @vite-ignore */ file);
+      await pieceFixture('Mongols', ['Irrigation', 'Currency']);
+      setTechOpen(true);
+    });
+    const dialog = page.locator('dialog.tech-modal');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('.tree-node[data-tech="Horsemanship"]').click();
+    const horsemanship = dialog.locator('.tree-inspector');
+    await horsemanship.scrollIntoViewIfNeeded();
+    await expect(horsemanship).toContainText('Keshig');
+    await expect(horsemanship.locator('.era-unlock.unit')).toContainText('From Horseman');
+    await expect(horsemanship).not.toContainText('Horsemen can upgrade to Keshigs');
+    await expect(horsemanship).not.toContainText('Cataphract');
+    await page.mouse.move(0, 0);
+    await horsemanship.locator('.era-unlock.unit', { hasText: 'From Horseman' }).hover();
+    const hover = page.getByTestId('unlock-card');
+    await expect(hover).toBeVisible();
+    await expect(hover).toContainText('Keshig');
+    await expect(hover.getByTestId('uc-upgrade')).toContainText('Horseman');
   });
 }

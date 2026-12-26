@@ -20,7 +20,7 @@ async function boot(page: Page, size: { width: number; height: number }, tier: '
     const file = '/src/test/siegeUnitsFixture.ts';
     const { showSiegeUnitsFixture } = await import(/* @vite-ignore */ file);
     const fx = showSiegeUnitsFixture(t);
-    (window as unknown as { siegeFx: unknown }).siegeFx = { centre: fx.centre, east: fx.east, spear: fx.spear, archer: fx.archer, bare: fx.bare, cityAt: fx.cityAt };
+    (window as unknown as { siegeFx: unknown }).siegeFx = { centre: fx.centre, east: fx.east, spear: fx.spear, archer: fx.archer, rifleman: fx.rifleman, bare: fx.bare, cityAt: fx.cityAt };
   }, tier);
   await expect(page.locator('[data-game-map]')).toBeVisible();
   await page.evaluate(() => {
@@ -83,6 +83,57 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await siege.click();
       await expect(page.locator('.up-status')).toContainText('Equip Siege');
       await shot(page, size, '03-siege-ordered');
+    });
+
+    test('unit panel: an Industrial Rifleman has Siege built in and no Siege row', async ({ page }) => {
+      test.setTimeout(90_000);
+      await boot(page, size, 'Metallurgy');
+      await page.evaluate(() => {
+        const fx = (window as unknown as { siegeFx: { bare: number } }).siegeFx;
+        (window as unknown as { legatum: { getState(): { select(s: { kind: 'unit'; id: number }, jump?: boolean): void } } }).legatum.getState().select({ kind: 'unit', id: fx.bare }, true);
+      });
+      await expect(page.locator('.improve-row .improve-copy', { hasText: /^Siege/ })).toHaveCount(1);
+      await page.evaluate(() => {
+        const fx = (window as unknown as { siegeFx: { rifleman: number } }).siegeFx;
+        (window as unknown as { legatum: { getState(): { select(s: { kind: 'unit'; id: number }, jump?: boolean): void } } }).legatum.getState().select({ kind: 'unit', id: fx.rifleman }, true);
+      });
+      await expect(page.getByTestId('siege-note')).toContainText('Siege built in');
+      await expect(page.locator('.improve-row .improve-copy', { hasText: /^Siege/ })).toHaveCount(0);
+      const note = page.getByTestId('siege-note');
+      expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the note is whole').toBe(true);
+    });
+
+    test('forecast: Siege and built-in Siege report full damage against Level I Walls', async ({ page }) => {
+      test.setTimeout(90_000);
+      await boot(page, size);
+      await page.evaluate(() => {
+        const w = window as unknown as MapWindow;
+        const fx = (window as unknown as { siegeFx: { east: Hex } }).siegeFx;
+        w.legatumMap.camera.zoom = 0.9;
+        (window as unknown as { legatum: { getState(): { jumpTo(h: Hex): void } } }).legatum.getState().jumpTo(fx.east);
+        w.legatumMap.redraw();
+      });
+      await expect(page.getByTestId('siege-note')).toBeVisible();
+      const b = await page.locator('[data-game-map]').boundingBox();
+      const hoverCity = async () => {
+        const p = await page.evaluate(() => { const fx = (window as unknown as { siegeFx: { cityAt: Hex } }).siegeFx; return (window as unknown as MapWindow).legatumMap.toScreen(fx.cityAt); });
+        await page.mouse.move(b!.x + p.x + 3, b!.y + p.y + 3);
+        await page.mouse.move(b!.x + p.x, b!.y + p.y, { steps: 3 });
+      };
+      await expect.poll(async () => { await hoverCity(); return page.getByTestId('forecast-walls').first().isVisible(); }, { intervals: [400, 800, 1000, 2000] }).toBe(true);
+      await expect(page.getByTestId('forecast-walls').first()).toContainText('Level I Walls: Siege does full damage to them.');
+
+      await boot(page, size, 'Metallurgy');
+      await page.evaluate(() => {
+        const w = window as unknown as MapWindow;
+        const fx = (window as unknown as { siegeFx: { east: Hex; rifleman: number } }).siegeFx;
+        (window as unknown as { legatum: { getState(): { select(s: { kind: 'unit'; id: number }, jump?: boolean): void; jumpTo(h: Hex): void } } }).legatum.getState().select({ kind: 'unit', id: fx.rifleman }, true);
+        w.legatumMap.camera.zoom = 0.9;
+        (window as unknown as { legatum: { getState(): { jumpTo(h: Hex): void } } }).legatum.getState().jumpTo(fx.east);
+        w.legatumMap.redraw();
+      });
+      await expect.poll(async () => { await hoverCity(); return page.getByTestId('forecast-walls').first().isVisible(); }, { intervals: [400, 800, 1000, 2000] }).toBe(true);
+      await expect(page.getByTestId('forecast-walls').first()).toContainText('Level I Walls: built-in Siege does full damage to them.');
     });
   });
 }
