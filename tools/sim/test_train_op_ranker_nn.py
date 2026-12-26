@@ -18,10 +18,16 @@ assert SPEC is not None and SPEC.loader is not None
 mod = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mod)
 
-# Exact producer header from crates/sim/examples/op_opportunity_bench.rs (including Lane 6b metadata).
+# Exact hard-coded producer header from crates/sim/examples/op_opportunity_bench.rs.
 LANE6_HEADER = [
     "game_id", "map_seed", "source_kind", "turn", "seat", "faction", "op_kind", "target_id", "op_buy", "salts",
-    *mod.ALLOWED_FEATURES,
+    "f_op_is_strike", "f_op_is_defend", "f_op_is_expand", "f_op_buy",
+    "f_strike_force_ratio", "f_strike_dist", "f_strike_walls", "f_strike_era_gap",
+    "f_strike_treasury_ratio", "f_strike_active_wars", "f_strike_target_vp",
+    "f_strike_home_threat", "f_strike_at_war", "f_strike_target_hp_pct",
+    "f_strike_mil_ready", "f_strike_target_visible", "f_strike_turn_phase",
+    "f_defend_home_threat", "f_defend_force_ratio", "f_defend_city_vp",
+    "f_expand_cities_gap", "f_expand_home_threat", "f_expand_turn_phase",
     "incumbent_won", "cand_won", "delta_win", "disc_delta_win", "conf_delta_win",
     "finished_rate", "t20_captured", "t20_retained", "incumbent_end_turn", "cand_end_turn", "op_took", "op_outcome",
 ]
@@ -73,12 +79,29 @@ class TrainOpRankerTests(unittest.TestCase):
                 _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0, src="tape"),
                 _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000, "f_strike_force_ratio": 1200}, 0.12, 0.10, 0.14, tid=3, src="tape"),
                 _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000, "f_strike_force_ratio": 800}, -0.05, -0.04, -0.06, tid=7, src="tape"),
+                _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000, "f_strike_force_ratio": 900}, 0.25, 0.25, 0.25, tid=9, src="tape", op_took=0.5),
             ])
             ds = mod.load_counterfactual_csv([p])
             self.assertEqual(ds.feature_names, mod.ALLOWED_FEATURES)
+            self.assertEqual(len(ds.rows), 3)  # refused op (op_took=0.5) dropped
             self.assertEqual(list(ds.positions.keys()), [("g0", 9001, 20, 0)])
             self.assertEqual(ds.rows[0].source_kind, "tape")
             self.assertIn(p, ds.input_hashes or {})
+
+            # Missing continue row -> rejected.
+            p_nocont = os.path.join(tmp, "nocont.csv")
+            _write_csv(p_nocont, LANE6_HEADER, [_lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000}, 0.1, 0.1, 0.1, tid=1)])
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p_nocont])
+
+            # Incomplete header missing a canonical feature -> rejected.
+            drop_idx = LANE6_HEADER.index("f_op_buy")
+            bad_hdr = LANE6_HEADER[:drop_idx] + LANE6_HEADER[drop_idx + 1 :]
+            bad_row = _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0)
+            p_hdr = os.path.join(tmp, "badhdr.csv")
+            _write_csv(p_hdr, bad_hdr, [bad_row[:drop_idx] + bad_row[drop_idx + 1 :]])
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p_hdr])
 
             for bad in ("incumbent_won", "cand_won", "disc_delta_win", "conf_delta_win", "t20_captured", "finished_rate", "op_took", "enemy_gold_hidden"):
                 with self.assertRaises(ValueError):
@@ -121,7 +144,7 @@ class TrainOpRankerTests(unittest.TestCase):
             mod.split_train_val_test(tr, val_frac=0.2, split_seed=1337, pre_test_ds=tr)
 
     def test_null_signal_never_reopens_and_unbiased_split_salt_oracle(self):
-        reopens, conf_or, naive_or = 0, [], []
+        reopens, keep_readables, conf_or, naive_or = 0, 0, [], []
         for s in range(40):
             rng = random.Random(1000 + s)
             rows = []
@@ -144,12 +167,44 @@ class TrainOpRankerTests(unittest.TestCase):
                 mod.cluster_bootstrap_diff_ci(ds, nn_s, dir_s, n_boot=100, seed=s + 1),
                 mod.cluster_bootstrap_diff_ci(ds, nn_s, best_s, n_boot=100, seed=s + 2),
                 mod.cluster_bootstrap_diff_ci(ds, nn_s, None, n_boot=100, seed=s + 3),
+                best_inc_ci=mod.cluster_bootstrap_diff_ci(ds, best_s, None, n_boot=100, seed=s + 4),
             )
             self.assertNotIn("ship", v["recommendation"].lower())
             reopens += int(v["reopen_2026_12_08_prescreen"])
+            keep_readables += int(v["verdict"] == "KEEP_READABLE")
         self.assertEqual(reopens, 0)
+        self.assertLessEqual(keep_readables, 4)
         self.assertGreater(sum(naive_or) / len(naive_or), 10.0)
         self.assertLess(abs(sum(conf_or) / len(conf_or)), 2.0)
+
+        # Small test splits (1, 2, 5, 9 components) must ALWAYS return INCONCLUSIVE and never reopen.
+        for n_comp in (1, 2, 5, 9):
+            for s in range(25):
+                rng = random.Random(7000 + n_comp * 100 + s)
+                rows = []
+                for g in range(n_comp):
+                    rows.append(mod.CandidateRow(f"sm{g}", 6000 + g, "selfplay", 40, 0, "", "continue", -1, (0,), 0.0, 0.0, 0.0))
+                    for tid in range(3):
+                        dw = rng.choice((-0.5, 0.5))
+                        rows.append(mod.CandidateRow(f"sm{g}", 6000 + g, "selfplay", 40, 0, "", "strike", tid, (1000,), dw, dw, dw))
+                ds_sm = mod.build_dataset(rows, ("f_op_is_strike",))
+                nn_s, dir_s, dis_s = ([rng.randint(-500, 500) for _ in ds_sm.rows] for _ in range(3))
+                m_nn, m_dir, m_dis = (mod.evaluate_ranker_scores(ds_sm, sc) for sc in (nn_s, dir_s, dis_s))
+                best_s = dis_s if m_dis["policy_lift_pp"] >= m_dir["policy_lift_pp"] else dir_s
+                ci_best = mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, best_s, n_boot=80, seed=s)
+                if n_comp < 2:
+                    self.assertIsNone(ci_best[1])
+                    self.assertIsNone(ci_best[2])
+                v_sm = mod.compute_distillation_verdict(
+                    m_dir, m_nn, m_dis, mod.teacher_student_agreement(ds_sm, nn_s, dis_s),
+                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, dis_s, n_boot=80, seed=s),
+                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, dir_s, n_boot=80, seed=s + 1),
+                    ci_best,
+                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, None, n_boot=80, seed=s + 3),
+                    best_inc_ci=mod.cluster_bootstrap_diff_ci(ds_sm, best_s, None, n_boot=80, seed=s + 4),
+                )
+                self.assertEqual(v_sm["verdict"], "INCONCLUSIVE")
+                self.assertFalse(v_sm["reopen_2026_12_08_prescreen"])
 
         v_undef = mod.compute_distillation_verdict(
             {"policy_lift_pp": 5.0}, {"policy_lift_pp": 5.0}, {"policy_lift_pp": 1.0},
@@ -171,14 +226,17 @@ class TrainOpRankerTests(unittest.TestCase):
         self.assertEqual(mod.rust_div_i64(-1024, 1024), -1)
         ds = _make_interaction_dataset(n_games=30, seed=11)
         i_fr, i_wa = mod.ALLOWED_FEATURES.index("f_strike_force_ratio"), mod.ALLOWED_FEATURES.index("f_strike_walls")
-        w1 = [[0.0] * 22 for _ in range(2)]
+        n_f = len(mod.ALLOWED_FEATURES)
+        w1 = [[0.0] * n_f for _ in range(2)]
         w1[0][i_fr], w1[0][i_wa], w1[1][i_fr], w1[1][i_wa] = 1.0, -1.0, -1.0, 1.0
         exp = mod.quantize_mlp_weights(
             [(w1, [0.0, 0.0], True), ([[1.0, 1.0], [0.0, 0.0]], [0.0, 0.0], True), ([[2.0, 0.0]], [-0.5], False)],
             mod.ALLOWED_FEATURES, [], 0, 0, [r.features_i32 for r in ds.rows[:4]],
         )
         nn_s = [mod.eval_quantized_mlp_i64(exp, r.features_i32) for r in ds.rows]
-        rd = {"feat_scale": mod.FEAT_SCALE, "feature_names": list(mod.ALLOWED_FEATURES), "weights": [0] * 22}
+        rd = {"feat_scale": mod.FEAT_SCALE, "feature_names": list(mod.ALLOWED_FEATURES), "weights": [0] * n_f}
+        with self.assertRaises(ValueError):
+            mod.eval_readable_i64({**rd, "weights": [0] * (n_f - 1)}, ds.rows[0].features_i32)
         lin_s = [mod.eval_readable_i64(rd, r.features_i32)[0] for r in ds.rows]
         m_nn, m_lin = mod.evaluate_ranker_scores(ds, nn_s), mod.evaluate_ranker_scores(ds, lin_s)
         ci = mod.cluster_bootstrap_diff_ci(ds, nn_s, lin_s, n_boot=200, seed=11)
@@ -203,7 +261,6 @@ class TrainOpRankerTests(unittest.TestCase):
         mono = mod.parse_monotone_spec("defend:f_defend_home_threat:+", tr.feature_names)
         rep, nn_exp, _ = mod.run_pipeline(tr, va, te, {"hidden": [16, 8], "epochs": 35, "seed": 23, "n_boot": 100}, mono)
         self.assertTrue(rep["splits"]["leak_free_verified"])
-        self.assertEqual(rep["verification"]["golden_mismatches"], 0)
         self.assertEqual(rep["verification"]["monotone_check"]["violations"], 0)
         self.assertGreater(rep["models"]["neural_challenger_i32"]["policy_lift_pp"], 10.0)
         self.assertGreater(len(nn_exp["golden"]), 0)

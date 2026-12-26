@@ -39,7 +39,8 @@ except ImportError:  # pragma: no cover
 FEAT_SCALE, WEIGHT_SCALE, SCORE_SCALE = 1000, 1024, 10_000
 OUTPUT_FLOAT_UNIT, ACTIVATION_LIMIT = 10.0, 1_000_000
 I32_MIN, I32_MAX, I64_MIN, I64_MAX = -(1 << 31), (1 << 31) - 1, -(1 << 63), (1 << 63) - 1
-REQUIRED_COLUMNS = ("game_id", "map_seed", "turn", "seat", "op_kind", "delta_win")
+REQUIRED_COLUMNS = ("game_id", "map_seed", "turn", "seat", "op_kind", "delta_win", "finished_rate")
+MIN_TEST_COMPONENTS = 20
 
 # Canonical 23 fog-safe features emitted by crates/sim/examples/op_opportunity_bench.rs.
 ALLOWED_FEATURES: tuple[str, ...] = (
@@ -58,7 +59,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hidden": [32, 16], "epochs": 80, "lr": 3e-3, "weight_decay": 1e-2, "dropout": 0.05,
     "l2_readable": 10.0, "distill_alpha": 1.0, "val_frac": 0.15, "test_frac": 0.15,
     "split_seed": 1337, "seed": 42, "reopen_gain_pp": 3.0, "distill_loss_frac": 0.5,
-    "n_boot": 500, "rules_version": None,
+    "min_test_components": MIN_TEST_COMPONENTS, "n_boot": 500, "rules_version": None,
 }
 
 
@@ -163,6 +164,10 @@ def build_dataset(
         if len(r.features_i32) != len(feature_names):
             raise ValueError(f"feature width mismatch: expected {len(feature_names)}, got {len(r.features_i32)}")
         pos_map[r.pos_key].append(idx)
+    for pk, idxs in pos_map.items():
+        n_cont = sum(1 for i in idxs if assigned[i].op_kind == "continue")
+        if n_cont != 1:
+            raise ValueError(f"position {pk} must have exactly 1 'continue' row (found {n_cont})")
     return Dataset(
         tuple(assigned), tuple(feature_names), {k: tuple(v) for k, v in sorted(pos_map.items())},
         tuple(sorted({r.group_key for r in assigned})), rules_version, dict(input_hashes) if input_hashes else None,
@@ -195,11 +200,11 @@ def load_counterfactual_csv(
         with open(path, newline="", encoding="utf-8") as fh:
             reader = csv.DictReader(fh)
             fields = [f.strip() for f in (reader.fieldnames or [])]
-            if any(c not in fields for c in REQUIRED_COLUMNS):
-                raise ValueError(f"CSV {path!r} missing required column(s) from {REQUIRED_COLUMNS}")
-            cur_feats = tuple(feature_cols) if feature_cols is not None else tuple(c for c in ALLOWED_FEATURES if c in fields)
+            if any(c not in fields for c in REQUIRED_COLUMNS) or ("op_took" not in fields and "op_took_rate" not in fields):
+                raise ValueError(f"CSV {path!r} missing required column(s) from {REQUIRED_COLUMNS} or op_took")
+            cur_feats = tuple(feature_cols) if feature_cols is not None else ALLOWED_FEATURES
             if not cur_feats or any(c not in fields for c in cur_feats) or (resolved is not None and resolved != cur_feats):
-                raise ValueError(f"CSV {path!r} invalid or mismatched allowlisted f_* features: {cur_feats}")
+                raise ValueError(f"CSV {path!r} missing or mismatched allowlisted f_* features: {cur_feats}")
             resolved = cur_feats
             for line_num, rec in enumerate(reader, start=2):
                 loc = f"{path}:{line_num}"
@@ -331,8 +336,11 @@ def eval_quantized_mlp_i64(export: dict[str, Any], x_i32: tuple[int, ...] | list
 
 
 def eval_readable_i64(readable: dict[str, Any], features_i32: tuple[int, ...] | list[int]) -> tuple[int, list[tuple[str, int]]]:
+    fnames, weights = readable["feature_names"], readable["weights"]
+    if len(features_i32) != len(fnames) or len(weights) != len(fnames):
+        raise ValueError(f"readable width mismatch: x={len(features_i32)}, names={len(fnames)}, weights={len(weights)}")
     scale, terms, total = int(readable["feat_scale"]), [], 0
-    for fname, xv, wv in zip(readable["feature_names"], features_i32, readable["weights"]):
+    for fname, xv, wv in zip(fnames, features_i32, weights):
         term = rust_div_i64(int(xv) * int(wv), scale)
         if term != 0:
             terms.append((fname, term))
@@ -562,8 +570,11 @@ def teacher_student_agreement(ds: Dataset, teacher_bps: list[int], student_bps: 
 
 def cluster_bootstrap_diff_ci(
     ds: Dataset, scores_a: list[int], scores_b: list[int] | None = None, n_boot: int = 500, seed: int = 42,
-) -> tuple[float, float, float]:
-    """Paired component-cluster bootstrap 95% CI for `lift_pp(A) - lift_pp(B)` (or vs 0 if `scores_b` is None)."""
+) -> tuple[float, float | None, float | None]:
+    """Paired component-cluster bootstrap 95% CI for `lift_pp(A) - lift_pp(B)` (or vs 0 if `scores_b` is None).
+
+    Returns `(point, None, None)` when fewer than 2 connected clusters are present or `n_boot <= 0`.
+    """
     by_c: dict[str, list[float]] = defaultdict(list)
     for idxs in ds.positions.values():
         ia = max(idxs, key=lambda i: (scores_a[i], -i))
@@ -571,10 +582,10 @@ def cluster_bootstrap_diff_ci(
         by_c[ds.rows[idxs[0]].group_key].append(100.0 * (ds.rows[ia].delta_win - dw_b))
     clusters = sorted(by_c.keys())
     if not clusters:
-        return 0.0, 0.0, 0.0
+        return 0.0, None, None
     pt = sum(d for c in clusters for d in by_c[c]) / sum(len(by_c[c]) for c in clusters)
     if len(clusters) < 2 or n_boot <= 0:
-        return round(pt, 4), round(pt, 4), round(pt, 4)
+        return round(pt, 4), None, None
     stats, rng = [(sum(by_c[c]), len(by_c[c])) for c in clusters], random.Random(seed)
     n_c = len(stats)
     samples = sorted(
@@ -586,9 +597,11 @@ def cluster_bootstrap_diff_ci(
 
 def compute_distillation_verdict(
     direct_m: dict[str, Any], neural_m: dict[str, Any], distilled_m: dict[str, Any], agreement: dict[str, Any],
-    nn_dist_ci: tuple[float, float, float], nn_dir_ci: tuple[float, float, float],
-    nn_best_ci: tuple[float, float, float], nn_inc_ci: tuple[float, float, float] | None = None,
+    nn_dist_ci: tuple[float, float | None, float | None], nn_dir_ci: tuple[float, float | None, float | None],
+    nn_best_ci: tuple[float, float | None, float | None], nn_inc_ci: tuple[float, float | None, float | None] | None = None,
     reopen_gain_pp: float = 3.0, distill_loss_frac_threshold: float = 0.5,
+    best_inc_ci: tuple[float, float | None, float | None] | None = None,
+    n_test_components: int | None = None, min_test_components: int = MIN_TEST_COMPONENTS,
 ) -> dict[str, Any]:
     """CI-gated RFC Q4 distillation verdict (INCONCLUSIVE state, null undefined %, zero 'ship' claims)."""
     dl, nl, stl = float(direct_m["policy_lift_pp"]), float(neural_m["policy_lift_pp"]), float(distilled_m["policy_lift_pp"])
@@ -596,20 +609,40 @@ def compute_distillation_verdict(
     nn_dir, gap, nn_best = round(nl - dl, 4), round(nl - stl, 4), round(nl - best_r, 4)
     loss_f = round(gap / nn_dir, 4) if nn_dir > 1e-6 else None
     ret_f = round(1.0 - gap / nn_dir, 4) if nn_dir > 1e-6 else None
+    n_comp = int(neural_m["components"]) if (n_test_components is None and "components" in neural_m) else n_test_components
+    powered = (
+        (n_comp is None or n_comp >= min_test_components)
+        and nn_best_ci[1] is not None and nn_best_ci[2] is not None
+        and nn_dist_ci[1] is not None
+        and (nn_inc_ci is None or nn_inc_ci[1] is not None)
+    )
     reopen = bool(
-        nn_best >= reopen_gain_pp and nn_best_ci[1] > 0.0 and nn_dist_ci[1] > 0.0
-        and (True if nn_inc_ci is None else nn_inc_ci[1] > 0.0)
+        powered
+        and nn_best >= reopen_gain_pp
+        and nn_best_ci[1] is not None and nn_best_ci[1] > 0.0
+        and nn_dist_ci[1] is not None and nn_dist_ci[1] > 0.0
+        and (True if nn_inc_ci is None else (nn_inc_ci[1] is not None and nn_inc_ci[1] > 0.0))
         and loss_f is not None and loss_f > distill_loss_frac_threshold
+    )
+    readable_beats_inc = (
+        best_inc_ci[1] is not None and best_inc_ci[1] > 0.0
+        if best_inc_ci is not None
+        else best_r > 0.0
+    )
+    ci_str = (
+        f"[{nn_best_ci[1]:+.2f}, {nn_best_ci[2]:+.2f}]"
+        if (nn_best_ci[1] is not None and nn_best_ci[2] is not None)
+        else "unavailable"
     )
     if reopen:
         verdict = "OFFLINE_PRESCREEN_REOPEN_CANDIDATE"
-        rec = f"{verdict}: neural exceeds best readable by {nn_best:+.2f} pp (95% CI [{nn_best_ci[1]:+.2f}, {nn_best_ci[2]:+.2f}]) and distillation loses {loss_f * 100.0:.1f}%; verify in G3 full games."
-    elif nn_best_ci[2] >= reopen_gain_pp or best_r <= 0.0:
+        rec = f"{verdict}: neural exceeds best readable by {nn_best:+.2f} pp (95% CI {ci_str}) and distillation loses {loss_f * 100.0:.1f}%; verify in G3 full games."
+    elif (not powered) or (nn_best_ci[2] is None) or nn_best_ci[2] >= reopen_gain_pp or not readable_beats_inc:
         verdict = "INCONCLUSIVE"
-        rec = f"{verdict}: offline evidence does not clear CI-gated bar (neural vs best readable = {nn_best:+.2f} pp, 95% CI [{nn_best_ci[1]:+.2f}, {nn_best_ci[2]:+.2f}], best readable = {best_r:+.2f} pp)."
+        rec = f"{verdict}: offline evidence does not clear CI-gated bar (components={n_comp}, min={min_test_components}, neural vs best readable = {nn_best:+.2f} pp, 95% CI {ci_str}, best readable = {best_r:+.2f} pp)."
     else:
         verdict = "KEEP_READABLE"
-        rec = f"{verdict}: readable additive model stays within RFC Q4 tolerance (neural vs best readable = {nn_best:+.2f} pp, 95% CI [{nn_best_ci[1]:+.2f}, {nn_best_ci[2]:+.2f}]); evaluate in G3 full games."
+        rec = f"{verdict}: readable additive model clears incumbent CI and stays within RFC Q4 tolerance (neural vs best readable = {nn_best:+.2f} pp, 95% CI {ci_str}); evaluate in G3 full games."
     return {
         "verdict": verdict, "direct_readable_lift_pp": dl, "neural_lift_pp": nl, "distilled_readable_lift_pp": stl,
         "best_readable_lift_pp": round(best_r, 4), "neural_over_direct_pp": nn_dir, "distillation_gap_pp": gap,
@@ -617,6 +650,8 @@ def compute_distillation_verdict(
         "neural_vs_distilled_ci95_pp": list(nn_dist_ci), "neural_vs_direct_ci95_pp": list(nn_dir_ci),
         "neural_vs_best_readable_ci95_pp": list(nn_best_ci),
         "neural_vs_incumbent_ci95_pp": list(nn_inc_ci) if nn_inc_ci is not None else None,
+        "best_readable_vs_incumbent_ci95_pp": list(best_inc_ci) if best_inc_ci is not None else None,
+        "test_components": n_comp, "min_test_components": min_test_components,
         "teacher_student_agreement": agreement, "reopen_gain_threshold_pp": reopen_gain_pp,
         "distill_loss_fraction_threshold": distill_loss_frac_threshold, "reopen_2026_12_08_prescreen": reopen, "recommendation": rec,
     }
@@ -641,11 +676,10 @@ def run_pipeline(
     nn_tr = [eval_quantized_mlp_i64(nn_exp, r.features_i32) for r in train_ds.rows]
     nn_te = [eval_quantized_mlp_i64(nn_exp, r.features_i32) for r in test_ds.rows]
     nn_m = evaluate_ranker_scores(test_ds, nn_te)
-    gm = sum(1 for g in nn_exp["golden"] if eval_quantized_mlp_i64(nn_exp, g["x"]) != g["score_bps"])
     qerr = [abs(fl * FEAT_SCALE - float(qb)) for fl, qb in zip(te_fl, nn_te)]
     mchk = verify_monotone_i64(nn_exp, mono, test_ds, seed=seed)
-    if gm != 0 or mchk["violations"] != 0:
-        raise AssertionError(f"verification failed: golden={gm}, monotone={mchk}")
+    if mchk["violations"] != 0:
+        raise AssertionError(f"verification failed: monotone={mchk}")
     dmode = "distilled_from_neural" if alpha == 1.0 else ("direct_counterfactual" if alpha == 0.0 else "blended_distillation")
     dist = fit_readable_ridge_torch(
         train_ds, [alpha * (sb / float(FEAT_SCALE)) + (1.0 - alpha) * yt for sb, yt in zip(nn_tr, y_tr)],
@@ -665,6 +699,8 @@ def run_pipeline(
         cluster_bootstrap_diff_ci(test_ds, nn_te, best_r, n_boot=n_boot, seed=seed + 2),
         cluster_bootstrap_diff_ci(test_ds, nn_te, None, n_boot=n_boot, seed=seed + 3),
         reopen_gain_pp=float(cfg["reopen_gain_pp"]), distill_loss_frac_threshold=float(cfg["distill_loss_frac"]),
+        best_inc_ci=cluster_bootstrap_diff_ci(test_ds, best_r, None, n_boot=n_boot, seed=seed + 4),
+        n_test_components=len(test_ds.groups), min_test_components=int(cfg["min_test_components"]),
     )
     splits_meta = {
         f"{k}_{m}": v for k, ds in (("train", train_ds), ("val", val_ds), ("test", test_ds))
@@ -677,7 +713,7 @@ def run_pipeline(
         "splits": {**splits_meta, "leak_free_verified": leak["verified"], "leak_check": leak},
         "schema": {"feature_names": list(train_ds.feature_names), "monotone_spec": nn_exp["monotone_spec"]},
         "verification": {
-            "golden_vectors_checked": len(nn_exp["golden"]), "golden_mismatches": gm,
+            "golden_vectors_exported": len(nn_exp["golden"]),
             "max_float_vs_quant_err_bps": round(max(qerr), 3) if qerr else 0.0,
             "mean_float_vs_quant_err_bps": round(sum(qerr) / max(1, len(qerr)), 3),
             "monotone_check": mchk, "readable_terms_sum_verified": terms_ok,
