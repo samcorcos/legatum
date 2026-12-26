@@ -360,8 +360,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     window.addEventListener('legatum-map-mode', toggle);
     return () => window.removeEventListener('legatum-map-mode', toggle);
   }, []);
-  const paintRecording = useRef<(() => void) | null>(null);
+  const paintNow = useRef<(() => void) | null>(null);
   const recordingGround = useRef<(() => void) | null>(null);
+  const retired3d = useRef(false);
   const viewer = view?.me;
   // Omniscient and player zero can share the same seat and PlayerView.me.
   const perspective = useGame(s => s.observer.active ? 'observe:' + s.observer.perspective
@@ -371,7 +372,18 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.dataset.mapMode = '2d';
     canvas.dataset.mapStatus = failed ? 'failed' : 'off';
     // The uploaded frame times name the map the player is on. A start that never presents stays 2D.
-    if (!requested3d) setRendererMode('2d');
+    if (!requested3d) {
+      setRendererMode('2d');
+      // Leaving an active 3D surface removed the GPU canvas while the 2D canvas still held
+      // transparent 3D marks and hit targets. Repaint 2D now instead of waiting for a rAF
+      // that a busy GPU compositor can delay by over a second.
+      if (viewer != null && retired3d.current) {
+        retired3d.current = false;
+        paintNow.current?.();
+      }
+    } else {
+      retired3d.current = false;
+    }
     // Spelled out here so the bundler drops the import below from a build without 3D.
     if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !requested3d || viewer == null) return;
 
@@ -406,6 +418,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     function retire(status: 'off' | 'failed') {
       if (disposed) return;
       disposed = true;
+      if (shown) retired3d.current = true;
       activation.abort();
       stopWaiting();
       window.clearInterval(looking);
@@ -527,7 +540,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const canvas = canvasRef.current, flights = flightRef.current;
     // The prior seat's pixels were just wiped. Paint the authorized view
     // before captureStream can encode that cleared canvas as a black frame.
-    if (canvas?.hasAttribute('data-map-recording')) paintRecording.current?.();
+    if (canvas?.hasAttribute('data-map-recording')) paintNow.current?.();
     return () => {
       clearPerspectiveTerrain();
       canvas?.removeAttribute('data-inspection');
@@ -1681,6 +1694,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       } else if (underlay) Object.assign(input, standing.current);
       const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!pulseOnly) {
+        if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
         if (inspecting !== ((presented.current?.zoom ?? 0) > MAX_ZOOM)) canvas.toggleAttribute('data-inspection', inspecting);
         presented.current = underlay ? { ...cam.current } : null;
@@ -1755,12 +1769,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('contextrestored', onContextRestored);
     document.addEventListener('visibilitychange', onVisibilityChange);
     raf = requestAnimationFrame(loop);
-    paintRecording.current = () => {
+    paintNow.current = () => {
       cancelAnimationFrame(raf);
       loop(performance.now());
     };
     return () => {
-      paintRecording.current = null;
+      paintNow.current = null;
       cancelAnimationFrame(raf);
       clearTimeout(settled);
       canvas.removeEventListener('contextrestored', onContextRestored);
