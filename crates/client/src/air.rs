@@ -710,14 +710,21 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
                 .filter(|a| a.city == c.id && !disbanded.contains(&a.id))
                 .count()
                 + queued;
-            let razed =
-                crate::plan::is_razing_final_turn_with_rebase(view, c, orders, Some((from, c.id)));
-            let blocker = if razed {
-                Some(format!("{} is razed this turn", c.name))
-            } else if count >= cap {
-                Some("The hangar is full".into())
-            } else {
-                None
+            let blocker = match crate::plan::raze_forecast_with_rebase(
+                view,
+                c,
+                orders,
+                Some((from, c.id)),
+            ) {
+                crate::plan::RazeForecast::Razed => Some(format!("{} is razed this turn", c.name)),
+                crate::plan::RazeForecast::Uncertain => Some(format!(
+                    "{} may be razed this turn: a free technology could reveal a hidden resource that finishes its build",
+                    c.name
+                )),
+                crate::plan::RazeForecast::Survives if count >= cap => {
+                    Some("The hangar is full".into())
+                }
+                crate::plan::RazeForecast::Survives => None,
             };
             RebaseOption {
                 city: c.id,
@@ -5089,5 +5096,897 @@ mod tests {
             }
             assert_eq!(survived, expect_available, "{label}: resolve_turn");
         }
+    }
+
+    /// R10 Blocker 1: Phase 6 Production uses the pre-growth yield snapshot, not post-growth
+    /// population (Inca choosing Fusion Power / Recursive AI / Stealth Technology as the final
+    /// tech, and Russia switching Gold -> Production, plus stored-Production & Food=0 controls).
+    #[test]
+    fn rebase_options_uses_pre_growth_production_snapshot() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::orders::Action;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, ScienceConversion, TechId, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+
+        let build_base =
+            |faction: Faction, omit_tech: Option<TechId>, home_food: i32, home_prod: i32| {
+                let mut s = game_with(&[0, 1], &[faction, Faction::Athens], RelationState::Peace);
+                s.setup.seed = 7;
+                for def in legatum_core::eras::TECHS.iter() {
+                    if Some(def.id) != omit_tech {
+                        s.player_mut(p0).techs.insert(def.id);
+                    }
+                }
+                s.player_mut(p0).science_conversion = if faction == Faction::Inca {
+                    ScienceConversion::Production
+                } else {
+                    ScienceConversion::Gold
+                };
+
+                let _athens_cap = city(&mut s, 1, hex(10, 8));
+                let home = city(&mut s, 0, hex(2, 8));
+                let dest = city(&mut s, 1, hex(8, 2));
+                legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+                {
+                    let h = s.cities.get_mut(&home).unwrap();
+                    h.population = 5;
+                    h.food_stored = home_food;
+                    h.producing = Some(settler);
+                    h.production_stored = home_prod;
+                }
+                {
+                    let d = s.cities.get_mut(&dest).unwrap();
+                    d.resistance = 0;
+                    d.occupied_from = None;
+                    d.razing = true;
+                    d.population = 2;
+                    d.buildings.clear();
+                    d.producing = Some(settler);
+                    d.production_stored = 107;
+                }
+                s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+                s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+                let plane = s.alloc_unit_id();
+                s.aircraft.push(Aircraft {
+                    id: plane,
+                    kind: UnitKind::Fighter,
+                    city: home,
+                    hp: 100,
+                    xp: 0,
+                    promotions: Vec::new(),
+                    name: None,
+                    record: Default::default(),
+                });
+                legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+                if omit_tech.is_some() {
+                    legatum_core::rules::actions::apply_actions(
+                        &mut s,
+                        p1,
+                        &[Order::Action {
+                            action: Action::Broadcast,
+                        }],
+                        &mut Vec::new(),
+                    );
+                }
+                legatum_core::visibility::update_explored(&mut s);
+                legatum_core::scoring::update(&mut s, &mut Vec::new());
+                check_state(&s).expect("R10 Blocker 1 fixture must satisfy check_state");
+                (s, home, dest, plane)
+            };
+
+        // Inca last-tech cases: Fusion Power, Recursive AI, Stealth Technology + stored/food controls.
+        for (label, omit, home_food, home_prod, expect_available) in [
+            (
+                "Inca FusionPower pop 5->6 stored 93 (pre-growth 14 -> 107 < 108 -> dest razes)",
+                TechId::FusionPower,
+                93,
+                93,
+                false,
+            ),
+            (
+                "Inca FusionPower control stored 92 -> dest razes",
+                TechId::FusionPower,
+                93,
+                92,
+                false,
+            ),
+            (
+                "Inca FusionPower control stored 94 -> home finishes Settler, dest survives",
+                TechId::FusionPower,
+                93,
+                94,
+                true,
+            ),
+            (
+                "Inca FusionPower control food 0 stored 93 -> dest razes",
+                TechId::FusionPower,
+                0,
+                93,
+                false,
+            ),
+            (
+                "Inca RecursiveAi pop 5->6 stored 93 -> dest razes",
+                TechId::RecursiveAi,
+                93,
+                93,
+                false,
+            ),
+            (
+                "Inca StealthTechnology pop 5->6 stored 93 -> dest razes",
+                TechId::StealthTechnology,
+                93,
+                93,
+                false,
+            ),
+        ] {
+            let (s, home, dest, plane) =
+                build_base(Faction::Inca, Some(omit), home_food, home_prod);
+            let view = player_view(&s, p0);
+            let plan_orders = vec![Order::Action {
+                action: Action::ChooseFreeTechs { techs: vec![omit] },
+            }];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                projected_lost.is_empty(),
+                expect_available,
+                "{label}: projected_raze_lost_aircraft"
+            );
+            assert_eq!(survived, expect_available, "{label}: resolve_turn");
+        }
+
+        // Russia all techs switching Gold -> Production while home grows pop 5 -> 6.
+        // Compute Russia's exact pre-growth Production after Gold->Production so the boundary case
+        // sits 1 Production short of 108 pre-growth (and would falsely reach 108 post-growth).
+        let (probe, probe_home, _, _) = build_base(Faction::Russia, None, 93, 0);
+        let mut probe_prod_state = probe;
+        probe_prod_state.player_mut(p0).science_conversion = ScienceConversion::Production;
+        let russia_pre_prod = legatum_core::economy::city_totals(
+            &probe_prod_state,
+            &probe_prod_state.cities[&probe_home],
+        )
+        .production;
+        let boundary = 108 - russia_pre_prod - 1;
+        for (label, home_food, home_prod, expect_available) in [
+            (
+                "Russia Gold->Prod pop 5->6 at pre-growth boundary (would falsely complete post-growth)",
+                93,
+                boundary,
+                false,
+            ),
+            ("Russia Gold->Prod control food 0", 0, boundary, false),
+            (
+                "Russia Gold->Prod control stored -1",
+                93,
+                boundary - 1,
+                false,
+            ),
+            (
+                "Russia Gold->Prod control stored +1 (completes pre-growth)",
+                93,
+                boundary + 1,
+                true,
+            ),
+        ] {
+            let (s, home, dest, plane) = build_base(Faction::Russia, None, home_food, home_prod);
+            let view = player_view(&s, p0);
+            let plan_orders = vec![Order::SetScienceConversion {
+                to: ScienceConversion::Production,
+            }];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                projected_lost.is_empty(),
+                expect_available,
+                "{label}: projected_raze_lost_aircraft"
+            );
+            assert_eq!(survived, expect_available, "{label}: resolve_turn");
+        }
+    }
+
+    /// R10 Blocker 2: Inca Mit'a army Food upkeep (`economy::inca_city_food_upkeep_for`) causes
+    /// home to starve and drop its Settler, leaving dest's Settler cost at 108 so dest razes
+    /// (tested with Fusion Power, Autonomous Systems, Fusion Power + Age 2 Food Tribute, plus
+    /// omit-choice and disband-Spearman controls).
+    #[test]
+    fn rebase_options_accounts_for_inca_army_food_upkeep() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::orders::Action;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, ScienceConversion, TechId, Terrain, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+
+        let build_inca_upkeep = |seed: u64| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Inca, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = seed;
+            for def in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+                s.player_mut(p0).techs.insert(def.id);
+            }
+            s.player_mut(p0).science_conversion = ScienceConversion::Production;
+
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            let home_pos = s.cities[&home].pos;
+            s.map.get_mut(home_pos).unwrap().terrain = Terrain::Grassland;
+            let mut spearmen = Vec::new();
+            for (idx, n) in home_pos.neighbors().into_iter().enumerate() {
+                s.map.get_mut(n).unwrap().terrain = Terrain::Desert;
+                if idx < 3 {
+                    spearmen.push(legatum_core::game::spawn_unit(
+                        &mut s,
+                        p0,
+                        UnitKind::Spearman,
+                        n,
+                    ));
+                }
+            }
+            s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.population = 2;
+                h.food_stored = 0;
+                h.producing = Some(settler);
+                h.production_stored = 107;
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.resistance = 0;
+                d.occupied_from = None;
+                d.razing = true;
+                d.population = 2;
+                d.buildings.clear();
+                d.producing = Some(settler);
+                d.production_stored = 107;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::rules::actions::apply_actions(
+                &mut s,
+                p1,
+                &[Order::Action {
+                    action: Action::Broadcast,
+                }],
+                &mut Vec::new(),
+            );
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            check_state(&s).expect("R10 Blocker 2 fixture must satisfy check_state");
+            (s, home, dest, plane, spearmen)
+        };
+
+        for (label, pick_tech, disband_one, pay_tribute, expect_available) in [
+            (
+                "Inca upkeep + FusionPower -> home starves, dest razes",
+                Some(TechId::FusionPower),
+                false,
+                false,
+                false,
+            ),
+            (
+                "Inca upkeep + AutonomousSystems -> home starves, dest razes",
+                Some(TechId::AutonomousSystems),
+                false,
+                false,
+                false,
+            ),
+            (
+                "Inca upkeep + FusionPower + Food Tribute -> home starves, dest razes",
+                Some(TechId::FusionPower),
+                false,
+                true,
+                false,
+            ),
+            (
+                "Inca upkeep control: omit tech choice -> home still starves, dest razes",
+                None,
+                false,
+                false,
+                false,
+            ),
+            (
+                "Inca upkeep control: disband 1 Spearman -> 0 upkeep, home finishes Settler, dest survives",
+                Some(TechId::FusionPower),
+                true,
+                false,
+                true,
+            ),
+        ] {
+            // Seed 7 has Age 2 objective FoodTribute for Inca (verify when paying tribute).
+            let (s, home, dest, plane, spearmen) = build_inca_upkeep(7);
+            let view = player_view(&s, p0);
+            let mut plan_orders = Vec::new();
+            if disband_one {
+                plan_orders.push(Order::DisbandUnit { unit: spearmen[0] });
+            }
+            if let Some(tech) = pick_tech {
+                plan_orders.push(Order::Action {
+                    action: Action::ChooseFreeTechs { techs: vec![tech] },
+                });
+            }
+            if pay_tribute {
+                let (_, price) = legatum_core::objectives::price_for(&s, p0, 2)
+                    .expect("Age 2 objective must have a price");
+                assert!(
+                    matches!(price, legatum_core::objectives::Price::Food { .. }),
+                    "{label}: expected Age 2 Food Tribute price for Inca, got {price:?}"
+                );
+                plan_orders.push(Order::Action {
+                    action: Action::PayAgeCard {
+                        era: 2,
+                        units: Vec::new(),
+                    },
+                });
+            }
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                projected_lost.is_empty(),
+                expect_available,
+                "{label}: projected_raze_lost_aircraft"
+            );
+            assert_eq!(survived, expect_available, "{label}: resolve_turn");
+        }
+    }
+
+    /// R10 Blocker 3: Science converted to Food grows home pop 1->2 so its finished Workshop
+    /// starts Early Tank and reserves the last Oil, causing dest to skip Early Tank and complete
+    /// its banked Settler (plus 48/50 Food, keeping Gold, and improved-Oil controls).
+    #[test]
+    fn rebase_options_accounts_for_science_conversion_to_food() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, ScienceConversion, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let workshop = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let p0 = PlayerId(0);
+
+        for (label, home_food, switch_to_food, improve_oil, expect_available) in [
+            (
+                "Russia Gold->Food at 49 Food: home grows 1->2, Workshop starts EarlyTank, dest razes",
+                49,
+                true,
+                false,
+                false,
+            ),
+            (
+                "Control 48 Food: home stays pop 1, Workshop skips EarlyTank, dest starts EarlyTank & survives",
+                48,
+                true,
+                false,
+                true,
+            ),
+            (
+                "Control 50 Food: home grows even without conversion, dest razes",
+                50,
+                false,
+                false,
+                false,
+            ),
+            (
+                "Control keep Gold at 49 Food: home stays pop 1, dest survives",
+                49,
+                false,
+                false,
+                true,
+            ),
+            (
+                "Control improved Oil at 49 Food: spare Oil for both tanks, dest survives",
+                49,
+                true,
+                true,
+                true,
+            ),
+        ] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = 7;
+            for def in legatum_core::eras::TECHS.iter() {
+                s.player_mut(p0).techs.insert(def.id);
+            }
+            s.player_mut(p0).science_conversion = ScienceConversion::Gold;
+
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.population = 1;
+                h.food_stored = home_food;
+                h.producing = Some(workshop);
+                h.production_stored = 59;
+                h.production_queue = vec![early_tank];
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.resistance = 0;
+                d.occupied_from = None;
+                d.razing = true;
+                d.population = 2;
+                d.buildings.clear();
+                d.producing = None;
+                d.production_stored = 0;
+                d.production_queue = vec![early_tank, settler];
+                d.production_banked = vec![BankedProduction {
+                    item: settler,
+                    progress: 107,
+                }];
+            }
+            {
+                let t = s.map.get_mut(hex(3, 8)).unwrap();
+                t.resource = Some(Resource::Oil);
+                t.improved = improve_oil;
+            }
+            s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            check_state(&s).expect("R10 Blocker 3 fixture must satisfy check_state");
+
+            let view = player_view(&s, p0);
+            let plan_orders = if switch_to_food {
+                vec![Order::SetScienceConversion {
+                    to: ScienceConversion::Food,
+                }]
+            } else {
+                Vec::new()
+            };
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                projected_lost.is_empty(),
+                expect_available,
+                "{label}: projected_raze_lost_aircraft"
+            );
+            assert_eq!(survived, expect_available, "{label}: resolve_turn");
+        }
+    }
+
+    /// R10 Blocker 4: Autonomous Systems revealing Silicon on a masked center tile raises
+    /// Production from 9 to 12 (or 21 to 24 with Fusion Power). `rebase_options` preserves fog
+    /// (returning identical output whether Silicon is hidden on the tile or absent), flags
+    /// uncertainty instead of offering a misleading safe destination in the ambiguous ranges
+    /// 10..=12 and 22..=24, proves survival above them (>= 13 / >= 25), and agrees exactly when
+    /// Autonomous Systems is not chosen or already researched.
+    #[test]
+    fn rebase_options_flags_fog_safe_uncertainty_for_autonomous_systems_silicon_reveal() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::orders::Action;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, TechId, Terrain, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+
+        let build_turn4 = |has_silicon: bool, already_knows_auto: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = 7;
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            if already_knows_auto {
+                s.player_mut(p0).techs.insert(TechId::AutonomousSystems);
+            }
+
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let base = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            {
+                let b = s.cities.get_mut(&base).unwrap();
+                b.population = 4;
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 6;
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(settler);
+                c.production_stored = 62;
+            }
+            {
+                let t = s.map.get_mut(hex(8, 2)).unwrap();
+                t.terrain = Terrain::Hills;
+                t.resource = has_silicon.then_some(Resource::Silicon);
+            }
+            s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+            s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: base,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+
+            for turn_idx in 0..4 {
+                let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+                if turn_idx == 0 {
+                    orders.insert(
+                        p0,
+                        vec![Order::Raze {
+                            city: dest,
+                            razing: true,
+                        }],
+                    );
+                }
+                if turn_idx == 3 {
+                    orders.insert(
+                        p1,
+                        vec![Order::Action {
+                            action: Action::Broadcast,
+                        }],
+                    );
+                }
+                let (next, _) = resolve_turn(&s, &orders);
+                s = next;
+            }
+            check_state(&s).expect("R10 Blocker 4 fixture must satisfy check_state");
+            (s, base, dest, plane)
+        };
+
+        let (with_si, base, dest, plane) = build_turn4(true, false);
+        let (no_si, _, _, _) = build_turn4(false, false);
+        assert_eq!(with_si.cities[&dest].population, 2);
+        assert_eq!(with_si.cities[&dest].production_stored, 98);
+        let cost = legatum_core::economy::production_cost(&with_si, p0, settler);
+        assert_eq!(cost, 108);
+
+        // Verify fog preservation in PlayerView: hidden Silicon is NOT exposed on dest center.
+        let view_with_si = player_view(&with_si, p0);
+        let view_no_si = player_view(&no_si, p0);
+        assert_eq!(view_with_si.tile(hex(8, 2)).unwrap().resource, None);
+        assert_eq!(view_no_si.tile(hex(8, 2)).unwrap().resource, None);
+
+        // Sweep AutonomousSystems alone across remaining 9..=13 (base prod 9, max with Silicon 12).
+        let choose_auto = vec![Order::Action {
+            action: Action::ChooseFreeTechs {
+                techs: vec![TechId::AutonomousSystems],
+            },
+        }];
+        for remaining in 9..=13 {
+            let mut s_si = with_si.clone();
+            let mut s_no = no_si.clone();
+            s_si.cities.get_mut(&dest).unwrap().production_stored = cost - remaining;
+            s_no.cities.get_mut(&dest).unwrap().production_stored = cost - remaining;
+
+            let v_si = player_view(&s_si, p0);
+            let v_no = player_view(&s_no, p0);
+            let opt_si = rebase_options(&v_si, base, &choose_auto)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let opt_no = rebase_options(&v_no, base, &choose_auto)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+
+            // Strict Pillar 6 fog preservation: identical RebaseOption with or without hidden Silicon.
+            assert_eq!(opt_si, opt_no, "remaining={remaining}: fog leak!");
+
+            let mut turn_orders = choose_auto.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&s_si, p0, &turn_orders).is_empty());
+            let lost_si = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s_si,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next_si, _) = resolve_turn(&s_si, &BTreeMap::from([(p0, turn_orders)]));
+            let survived_si = next_si.cities.contains_key(&dest)
+                && next_si.aircraft.iter().any(|a| a.id == plane);
+            assert_eq!(
+                lost_si.is_empty(),
+                survived_si,
+                "remaining={remaining}: core parity"
+            );
+
+            if remaining <= 9 {
+                assert!(!opt_si.available, "remaining={remaining}: definitely razed");
+                assert!(
+                    opt_si
+                        .blocker
+                        .as_deref()
+                        .is_some_and(|b| b.contains("is razed this turn")),
+                    "remaining={remaining}: expected definite raze blocker, got {:?}",
+                    opt_si.blocker
+                );
+            } else if remaining <= 12 {
+                // Ambiguous range 10..=12: core destroys Fighter when Silicon is present; client
+                // refuses to offer a misleading safe destination and flags uncertainty.
+                assert!(
+                    !survived_si,
+                    "remaining={remaining}: Silicon finishes Settler in core"
+                );
+                assert!(
+                    !opt_si.available,
+                    "remaining={remaining}: must not offer unsafe rebase"
+                );
+                assert!(
+                    opt_si
+                        .blocker
+                        .as_deref()
+                        .is_some_and(|b| b.contains("may be razed")),
+                    "remaining={remaining}: expected uncertainty blocker, got {:?}",
+                    opt_si.blocker
+                );
+            } else {
+                // remaining >= 13: provably survives even with hidden Silicon (+3 -> 12 < 13).
+                assert!(survived_si);
+                assert!(opt_si.available, "remaining={remaining}: provably safe");
+            }
+        }
+
+        // Sweep AutonomousSystems + FusionPower across remaining 21..=25 (base 21, max 24).
+        let choose_both = vec![Order::Action {
+            action: Action::ChooseFreeTechs {
+                techs: vec![TechId::AutonomousSystems, TechId::FusionPower],
+            },
+        }];
+        for remaining in 21..=25 {
+            let mut s_si = with_si.clone();
+            let mut s_no = no_si.clone();
+            s_si.cities.get_mut(&dest).unwrap().production_stored = cost - remaining;
+            s_no.cities.get_mut(&dest).unwrap().production_stored = cost - remaining;
+
+            let v_si = player_view(&s_si, p0);
+            let v_no = player_view(&s_no, p0);
+            let opt_si = rebase_options(&v_si, base, &choose_both)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let opt_no = rebase_options(&v_no, base, &choose_both)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert_eq!(opt_si, opt_no, "both remaining={remaining}: fog leak!");
+
+            let mut turn_orders = choose_both.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&s_si, p0, &turn_orders).is_empty());
+            let (next_si, _) = resolve_turn(&s_si, &BTreeMap::from([(p0, turn_orders)]));
+            let survived_si = next_si.cities.contains_key(&dest)
+                && next_si.aircraft.iter().any(|a| a.id == plane);
+
+            if remaining <= 21 {
+                assert!(!opt_si.available);
+            } else if remaining <= 24 {
+                assert!(
+                    !survived_si,
+                    "both remaining={remaining}: Silicon finishes Settler"
+                );
+                assert!(
+                    !opt_si.available,
+                    "both remaining={remaining}: must flag uncertainty"
+                );
+                assert!(
+                    opt_si
+                        .blocker
+                        .as_deref()
+                        .is_some_and(|b| b.contains("may be razed"))
+                );
+            } else {
+                assert!(survived_si);
+                assert!(
+                    opt_si.available,
+                    "both remaining={remaining}: provably safe"
+                );
+            }
+        }
+
+        // Control: omit AutonomousSystems -> no reveal -> exact agreement at remaining 10.
+        let opt_no_reveal = rebase_options(&view_with_si, base, &[])
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        assert!(
+            opt_no_reveal.available,
+            "without reveal, remaining 10 survives"
+        );
+
+        // Control: AutonomousSystems already researched -> Silicon visible in view -> exact agreement.
+        let (known_si, k_base, k_dest, k_plane) = build_turn4(true, true);
+        let mut s_known = known_si;
+        s_known.cities.get_mut(&k_dest).unwrap().production_stored = cost - 12;
+        let v_known = player_view(&s_known, p0);
+        assert_eq!(
+            v_known.tile(hex(8, 2)).unwrap().resource,
+            Some(Resource::Silicon)
+        );
+        let opt_known = rebase_options(&v_known, k_base, &[])
+            .into_iter()
+            .find(|o| o.city == k_dest)
+            .unwrap();
+        assert!(
+            !opt_known.available,
+            "known Silicon gives 12 prod and razes dest"
+        );
+        assert!(
+            opt_known
+                .blocker
+                .as_deref()
+                .is_some_and(|b| b.contains("is razed this turn"))
+        );
+        let (next_known, _) = resolve_turn(
+            &s_known,
+            &BTreeMap::from([(
+                p0,
+                vec![Order::Rebase {
+                    plane: k_plane,
+                    to: k_dest,
+                }],
+            )]),
+        );
+        assert!(!next_known.cities.contains_key(&k_dest));
     }
 }

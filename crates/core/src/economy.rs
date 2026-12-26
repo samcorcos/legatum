@@ -540,24 +540,59 @@ fn yields_for_item<const FULL: bool>(
     if city.resistance > 0 {
         return y.y;
     }
-    if owner.faction == Faction::Egypt && state.setup.rule_experiments.egypt_nile() {
-        nile(state, city, item, &mut y);
+    let inca_food_upkeep =
+        if owner.faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+            inca_city_food_upkeep(state, city.id)
+        } else {
+            0
+        };
+    apply_yields_item_modifiers::<FULL>(
+        &state.setup.rule_experiments,
+        owner.faction,
+        city.population,
+        item,
+        inca_food_upkeep,
+        crate::scoring::decadence_percent(state, city.owner),
+        crate::eras::all_researched(&owner.techs),
+        owner.science_conversion,
+        owner.tomb_work,
+        &mut y,
+    );
+    y.y
+}
+
+/// Apply all build-dependent and empire-wide city yield modifiers in core's exact order:
+/// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects, Decadence,
+/// post-tech-tree Science conversion (Food / Production / Gold), Royal Tomb, and Inca no-Gold.
+/// Shared by [`yields_for_item`] and [`city_totals_from_tiles`].
+#[allow(clippy::too_many_arguments)]
+fn apply_yields_item_modifiers<const FULL: bool>(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    population: i32,
+    item: Option<ProductionItem>,
+    inca_food_upkeep: i32,
+    decadence_pct: i32,
+    all_researched: bool,
+    science_conversion: ScienceConversion,
+    tomb_work: bool,
+    y: &mut YieldsBuilder<FULL>,
+) {
+    if faction == Faction::Egypt && rules.egypt_nile() {
+        nile(rules, population, item, y);
     }
-    if owner.faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
-        mita_city(state, city, &mut y);
+    if faction == Faction::Inca && rules.inca_mita() {
+        mita_city(inca_food_upkeep, y);
     }
     // A Gold or Science project turns part of the city's Production into Gold or Science; after the
     // Nile, so an Egyptian city converts the build progress its surplus Food makes.
     if let Some(ProductionItem::Project { project }) = item
         && project != IndustryProject::Grow
     {
-        let pct = state
-            .setup
-            .rule_experiments
-            .project_percent(owner.faction, project);
+        let pct = rules.project_percent(faction, project);
         let made = y.y.total.production.max(0) * pct / 100;
         // Egypt has no Production: its project converts the build progress its Food makes.
-        let from = if owner.faction == Faction::Egypt {
+        let from = if faction == Faction::Egypt {
             "build progress"
         } else {
             "Production"
@@ -578,9 +613,8 @@ fn yields_for_item<const FULL: bool>(
             IndustryProject::Grow => {}
         }
     }
-    let pct = crate::scoring::decadence_percent(state, city.owner);
-    if pct > 0 {
-        let cut = decadence_cut(y.y.total, pct);
+    if decadence_pct > 0 {
+        let cut = decadence_cut(y.y.total, decadence_pct);
         let lines = [
             (
                 Yields::new(0, -cut.production, 0, 0),
@@ -594,13 +628,16 @@ fn yields_for_item<const FULL: bool>(
         ];
         for (taken, why) in lines {
             if taken != Yields::ZERO {
-                y.add(|| format!("Decadence \u{2212}{pct}% {why}"), taken);
+                y.add(
+                    || format!("Decadence \u{2212}{decadence_pct}% {why}"),
+                    taken,
+                );
             }
         }
     }
-    if crate::eras::all_researched(&owner.techs) {
+    if all_researched {
         let converted = y.y.total.science / 2;
-        match owner.science_conversion {
+        match science_conversion {
             ScienceConversion::Food => y.add(
                 "Science conversion: Food (50%)",
                 Yields::new(converted, 0, 0, 0),
@@ -612,11 +649,11 @@ fn yields_for_item<const FULL: bool>(
             ScienceConversion::Gold => {}
         }
     }
-    if owner.tomb_work {
+    if tomb_work {
         // The royal tomb (Egypt, `goals::GoalRule::Tomb`): the city's Production and its Food
         // beyond what its people eat are taken, so it neither builds nor grows. A Food
         // deficit is left, so it still starves.
-        let surplus = (y.y.total.food - FOOD_PER_POP * city.population).max(0);
+        let surplus = (y.y.total.food - FOOD_PER_POP * population).max(0);
         let production = y.y.total.production.max(0);
         if surplus > 0 || production > 0 {
             y.add(
@@ -625,19 +662,15 @@ fn yields_for_item<const FULL: bool>(
             );
         }
     }
-    if owner.faction == Faction::Inca
-        && state.setup.rule_experiments.inca_mita()
-        && y.y.total.gold != 0
-    {
+    if faction == Faction::Inca && rules.inca_mita() && y.y.total.gold != 0 {
         let gold = y.y.total.gold;
         y.add("Mit'a: Inca use no Gold", Yields::new(0, 0, -gold, 0));
     }
-    y.y
 }
 
 /// Inca Mit'a moneyless economy (#1218): +25% Production in every city (rounded down on positive
 /// Production) and army Food upkeep deducted across cities instead of Gold upkeep.
-fn mita_city<const FULL: bool>(state: &GameState, city: &City, y: &mut YieldsBuilder<FULL>) {
+fn mita_city<const FULL: bool>(food_upkeep: i32, y: &mut YieldsBuilder<FULL>) {
     let prod = y.y.total.production;
     if prod > 0 {
         let extra = (i64::from(prod) * i64::from(data::INCA_MITA_PRODUCTION_PERCENT) / 100) as i32;
@@ -645,7 +678,6 @@ fn mita_city<const FULL: bool>(state: &GameState, city: &City, y: &mut YieldsBui
             y.add("Mit'a (+25%)", Yields::new(0, extra, 0, 0));
         }
     }
-    let food_upkeep = inca_city_food_upkeep(state, city.id);
     if food_upkeep > 0 {
         y.add(
             || format!("Mit'a army upkeep (−{food_upkeep} Food)"),
@@ -654,13 +686,55 @@ fn mita_city<const FULL: bool>(state: &GameState, city: &City, y: &mut YieldsBui
     }
 }
 
-/// Total Food per turn paid by an Inca empire for military units beyond the free allowance.
-pub fn inca_army_food_upkeep_total(state: &GameState, p: PlayerId) -> i32 {
-    if state.player(p).faction != Faction::Inca || !state.setup.rule_experiments.inca_mita() {
+/// Total Food per turn paid by an Inca empire for `upkeep_units` upkeep-paying military units
+/// beyond the free allowance. Shared by [`inca_army_food_upkeep_total`] and client forecasts.
+pub fn inca_army_food_upkeep_total_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    upkeep_units: i32,
+) -> i32 {
+    if faction != Faction::Inca || !rules.inca_mita() {
         return 0;
     }
-    let military = upkeep_unit_count(state, p) as i32;
-    (military - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP
+    (upkeep_units - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP
+}
+
+/// Total Food per turn paid by an Inca empire for military units beyond the free allowance.
+pub fn inca_army_food_upkeep_total(state: &GameState, p: PlayerId) -> i32 {
+    inca_army_food_upkeep_total_for(
+        &state.setup.rule_experiments,
+        state.player(p).faction,
+        upkeep_unit_count(state, p) as i32,
+    )
+}
+
+/// Deterministic share of Inca's army Food upkeep borne by `city_id`, given `upkeep_units` and
+/// every non-resisting owned city's `(id, population)`. Shared by [`inca_city_food_upkeep`] and
+/// client forecasts.
+pub fn inca_city_food_upkeep_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    upkeep_units: i32,
+    active_cities: impl IntoIterator<Item = (CityId, i32)>,
+    city_id: CityId,
+) -> i32 {
+    let total = inca_army_food_upkeep_total_for(rules, faction, upkeep_units);
+    if total <= 0 {
+        return 0;
+    }
+    let mut owned: Vec<(std::cmp::Reverse<i32>, CityId)> = active_cities
+        .into_iter()
+        .map(|(id, pop)| (std::cmp::Reverse(pop), id))
+        .collect();
+    owned.sort_unstable();
+    let n = owned.len() as i32;
+    if n == 0 {
+        return 0;
+    }
+    let Some(idx) = owned.iter().position(|&(_, id)| id == city_id) else {
+        return 0;
+    };
+    total / n + i32::from((idx as i32) < (total % n))
 }
 
 /// Deterministic share of Inca's army Food upkeep borne by `city_id`: distributed evenly across
@@ -674,24 +748,17 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
     if city.resistance > 0 {
         return 0;
     }
-    let total = inca_army_food_upkeep_total(state, city.owner);
-    if total <= 0 {
-        return 0;
-    }
-    let mut owned: Vec<(std::cmp::Reverse<i32>, CityId)> = state
-        .cities_of(city.owner)
-        .filter(|c| c.resistance == 0)
-        .map(|c| (std::cmp::Reverse(c.population), c.id))
-        .collect();
-    owned.sort_unstable();
-    let n = owned.len() as i32;
-    if n == 0 {
-        return 0;
-    }
-    let Some(idx) = owned.iter().position(|&(_, id)| id == city_id) else {
-        return 0;
-    };
-    total / n + i32::from((idx as i32) < (total % n))
+    let owner = state.player(city.owner);
+    inca_city_food_upkeep_for(
+        &state.setup.rule_experiments,
+        owner.faction,
+        upkeep_unit_count(state, city.owner) as i32,
+        state
+            .cities_of(city.owner)
+            .filter(|c| c.resistance == 0)
+            .map(|c| (c.id, c.population)),
+        city_id,
+    )
 }
 
 /// Whether an Egyptian city on the Nile rule turns its surplus Food into build progress: it does
@@ -711,12 +778,11 @@ pub fn egypt_nile_builds(item: Option<ProductionItem>) -> bool {
 /// on Food stored earlier; a deficit is left as Food, so it still starves. On Grow, or with nothing in production, the
 /// surplus grows it.
 fn nile<const FULL: bool>(
-    state: &GameState,
-    city: &City,
+    rules: &crate::experiments::RuleExperiments,
+    population: i32,
     item: Option<ProductionItem>,
     y: &mut YieldsBuilder<FULL>,
 ) {
-    let rules = state.setup.rule_experiments;
     let food = y.y.total.food;
     if food > 0 {
         let pct = rules.egypt_nile_food_percent();
@@ -742,7 +808,7 @@ fn nile<const FULL: bool>(
         );
     }
     if egypt_nile_builds(item) {
-        let surplus = y.y.total.food - FOOD_PER_POP * city.population;
+        let surplus = y.y.total.food - FOOD_PER_POP * population;
         if surplus > 0 {
             let pct = rules.egypt_nile_build_percent();
             let progress = (i64::from(surplus) * i64::from(pct) / 100) as i32;
@@ -936,6 +1002,83 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         improvements,
     );
 
+    let is_capital = state
+        .capital_of(city.owner)
+        .is_some_and(|capital| capital.id == city.id);
+    let occupied_from = crate::rules::occupation::city_freeze(state, city);
+    apply_yields_base_modifiers::<FULL>(
+        &state.setup.rule_experiments,
+        owner.faction,
+        city.population,
+        is_capital,
+        &city.buildings,
+        knows,
+        |building| crate::resources::idle_tier(owner, city.id, building),
+        || {
+            state
+                .cities_of(city.owner)
+                .filter(|other| {
+                    other.id != city.id && other.pos.distance(city.pos) <= INDIA_NETWORK_RADIUS
+                })
+                .count() as i32
+        },
+        || {
+            state
+                .capital_of(city.owner)
+                .map(|cap| cap.pos.distance(city.pos))
+        },
+        |add_wonder| {
+            if let Some(ws) = wonders {
+                for &(i, wonder) in ws {
+                    if state.map.tiles[i].city == Some(city.id) {
+                        add_wonder(wonder);
+                    }
+                }
+            } else {
+                for tile in &state.map.tiles {
+                    if tile.city != Some(city.id) {
+                        continue;
+                    }
+                    if let Some(wonder) = tile.wonder {
+                        add_wonder(wonder);
+                    }
+                }
+            }
+        },
+        occupied_from.is_some(),
+        || {
+            let from = occupied_from.expect("occupied");
+            format!(
+                "Occupied: builds nothing {}",
+                crate::rules::occupation::until_peace(state, from)
+            )
+        },
+        &mut y,
+    );
+    y.y
+}
+
+/// Apply all post-tile base city yield modifiers in core's exact order: minimum city Production
+/// floor, citizens Science, capital bonus, standing buildings (skipping idle tiers), Germany
+/// industry Food, tech bonuses, faction bonuses (Switzerland, India, Mongols), Recursive AI,
+/// natural wonders, and occupation freeze. Shared by [`yields_base`] and
+/// [`city_totals_from_tiles`].
+#[allow(clippy::too_many_arguments)]
+fn apply_yields_base_modifiers<'a, const FULL: bool>(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    population: i32,
+    is_capital: bool,
+    buildings: impl IntoIterator<Item = &'a BuildingKind> + Copy,
+    knows: impl Fn(TechId) -> bool,
+    idle_tier: impl Fn(BuildingKind) -> Option<crate::resources::Resource>,
+    india_neighbors: impl FnOnce() -> i32,
+    capital_distance: impl FnOnce() -> Option<i32>,
+    for_each_wonder: impl FnOnce(&mut dyn FnMut(crate::wonders::Wonder)),
+    occupied: bool,
+    occupied_label: impl FnOnce() -> String,
+    y: &mut YieldsBuilder<FULL>,
+) {
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
     let production_floor = (CITY_MIN_PRODUCTION - y.y.total.production).max(0);
@@ -944,30 +1087,23 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         Yields::new(0, production_floor, 0, 0),
     );
 
-    y.add("Citizens", Yields::new(0, 0, 0, city.population / 2));
-    if state
-        .capital_of(city.owner)
-        .is_some_and(|capital| capital.id == city.id)
-    {
+    y.add("Citizens", Yields::new(0, 0, 0, population / 2));
+    if is_capital {
         y.add("Capital", Yields::new(0, 2, 0, CAPITAL_BASE_SCIENCE));
     }
 
-    for b in &city.buildings {
-        let mut tier = Some(*b);
+    for &b in buildings {
+        let mut tier = Some(b);
         while let Some(building) = tier {
-            let yields = state
-                .setup
-                .rule_experiments
-                .building_stats_for(owner.faction, building)
-                .yields;
-            y.add(data::building_name_for(owner.faction, building), yields);
+            let yields = rules.building_stats_for(faction, building).yields;
+            y.add(data::building_name_for(faction, building), yields);
             // Short of strategic supply, the tier yields nothing until supply returns.
-            if let Some(r) = crate::resources::idle_tier(owner, city.id, building) {
+            if let Some(r) = idle_tier(building) {
                 y.add(
                     || {
                         format!(
                             "{} idle: no {}",
-                            data::building_name_for(owner.faction, building),
+                            data::building_name_for(faction, building),
                             crate::resources::name(r)
                         )
                     },
@@ -977,15 +1113,10 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
             tier = data::building_predecessor(building);
         }
     }
-    if owner.faction == Faction::Germany
-        && !state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::GermanyIndustryFood)
-    {
+    if faction == Faction::Germany && !rules.rule_off(FactionRule::GermanyIndustryFood) {
         let mut names = Vec::new();
         let mut count = 0;
-        for &built in &city.buildings {
+        for &built in buildings {
             let mut tier = Some(built);
             let mut family = Vec::new();
             while let Some(building) = tier {
@@ -999,7 +1130,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
             {
                 count += 1;
                 if FULL {
-                    names.push(data::building_name_for(owner.faction, building));
+                    names.push(data::building_name_for(faction, building));
                 }
             }
         }
@@ -1019,48 +1150,42 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     if knows(TechId::Philosophy) {
         y.add("Philosophy", Yields::new(0, 0, 0, 1));
     }
-    if knows(TechId::CropRotation) && data::has_building(&city.buildings, BuildingKind::Granary) {
+    if knows(TechId::CropRotation) && data::has_building(buildings, BuildingKind::Granary) {
         y.add("Crop Rotation: Granary", Yields::new(1, 0, 0, 0));
     }
-    if knows(TechId::Guilds) && data::has_building(&city.buildings, BuildingKind::Workshop) {
+    if knows(TechId::Guilds) && data::has_building(buildings, BuildingKind::Workshop) {
         y.add("Guilds: Workshop", Yields::new(0, 1, 0, 0));
     }
     if knows(TechId::AssemblyLine)
-        && data::has_building(&city.buildings, BuildingKind::Factory)
-        && crate::resources::idle_tier(owner, city.id, BuildingKind::Factory).is_none()
+        && data::has_building(buildings, BuildingKind::Factory)
+        && idle_tier(BuildingKind::Factory).is_none()
     {
         y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
-    if knows(TechId::PrintingPress) && data::has_building(&city.buildings, BuildingKind::Market) {
+    if knows(TechId::PrintingPress) && data::has_building(buildings, BuildingKind::Market) {
         y.add("Printing Press: Market", Yields::new(0, 0, 1, 0));
     }
-    if data::has_building(&city.buildings, BuildingKind::Library) {
+    if data::has_building(buildings, BuildingKind::Library) {
         // Printing Press adds Science to the Library family.
         if knows(TechId::PrintingPress) {
             y.add("Printing Press", Yields::new(0, 0, 0, 1));
         }
     }
     // Electricity: lit laboratories. +1 Science per University family.
-    if knows(TechId::Electricity) && data::has_building(&city.buildings, BuildingKind::University) {
+    if knows(TechId::Electricity) && data::has_building(buildings, BuildingKind::University) {
         y.add("Electricity: University", Yields::new(0, 0, 0, 1));
     }
 
-    let rules = state.setup.rule_experiments;
-    match owner.faction {
+    match faction {
         Faction::Switzerland if !rules.rule_off(FactionRule::SwissTolls) => y.add(
             "Switzerland: tolls",
-            Yields::new(0, 0, city.population / SWISS_TOLL_POPULATION, 0),
+            Yields::new(0, 0, population / SWISS_TOLL_POPULATION, 0),
         ),
         Faction::India => {
             if !rules.rule_off(FactionRule::IndiaFood) {
                 y.add("India network", Yields::new(INDIA_NETWORK_FOOD, 0, 0, 0));
             }
-            let neighbors = state
-                .cities_of(city.owner)
-                .filter(|other| {
-                    other.id != city.id && other.pos.distance(city.pos) <= INDIA_NETWORK_RADIUS
-                })
-                .count() as i32;
+            let neighbors = india_neighbors();
             if neighbors > 0 && !rules.rule_off(FactionRule::IndiaNetwork) {
                 let percent = neighbors * INDIA_NETWORK_PERCENT_PER_CITY;
                 let bonus = Yields::new(
@@ -1074,21 +1199,15 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
                     bonus,
                 );
             }
-            if let Some(capital) = state
-                .capital_of(city.owner)
-                .filter(|_| !rules.rule_off(FactionRule::IndiaCorruption))
+            if !rules.rule_off(FactionRule::IndiaCorruption)
+                && let Some(dist) = capital_distance()
             {
-                let beyond = (capital.pos.distance(city.pos) - INDIA_CAPITAL_RADIUS).max(0);
+                let beyond = (dist - INDIA_CAPITAL_RADIUS).max(0);
                 if beyond > 0 {
                     let loss = data::india_distance_loss_percent(beyond);
                     let penalty = y.y.total.percent(100 - loss) - y.y.total;
                     y.add(
-                        || {
-                            format!(
-                                "Corruption: {} tiles from the capital (−{loss}%)",
-                                capital.pos.distance(city.pos)
-                            )
-                        },
+                        || format!("Corruption: {dist} tiles from the capital (−{loss}%)"),
                         penalty,
                     );
                 }
@@ -1100,18 +1219,10 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         }
         Faction::Mongols
             if !rules.rule_off(FactionRule::MongolsCommerce)
-                && data::has_building(&city.buildings, BuildingKind::Market)
-                && state
-                    .capital_of(city.owner)
-                    .is_some_and(|cap| cap.pos.distance(city.pos) >= 8) =>
+                && data::has_building(buildings, BuildingKind::Market)
+                && capital_distance().is_some_and(|dist| dist >= 8) =>
         {
-            let gold = i32::from(
-                state
-                    .setup
-                    .rule_experiments
-                    .mongols_commerce_gold
-                    .unwrap_or(2),
-            );
+            let gold = i32::from(rules.mongols_commerce_gold.unwrap_or(2));
             y.add("Mongols: long-road commerce", Yields::new(0, 0, gold, 0));
         }
         _ => {}
@@ -1125,38 +1236,91 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     // Landmarks scale from the city's ordinary output, including faction and building bonuses.
     // Use one pre-wonder base for every landmark so two wonders never compound one another.
     let base = y.y.total;
-    if let Some(ws) = wonders {
-        for &(i, wonder) in ws {
-            if state.map.tiles[i].city == Some(city.id) {
-                let bonus = wonder.bonus(base);
-                y.add(|| format!("{} (+25%)", wonder.name()), bonus);
-            }
-        }
-    } else {
-        for tile in &state.map.tiles {
-            if tile.city != Some(city.id) {
-                continue;
-            }
-            if let Some(wonder) = tile.wonder {
-                let bonus = wonder.bonus(base);
-                y.add(|| format!("{} (+25%)", wonder.name()), bonus);
-            }
-        }
-    }
+    for_each_wonder(&mut |wonder| {
+        let bonus = wonder.bonus(base);
+        y.add(|| format!("{} (+25%)", wonder.name()), bonus);
+    });
     // Occupation lock: a frozen city makes no Production (Food, Gold and Science stay).
-    if let Some(from) = crate::rules::occupation::city_freeze(state, city) {
+    if occupied {
         let lost = y.y.total.production;
-        y.add(
-            || {
-                format!(
-                    "Occupied: builds nothing {}",
-                    crate::rules::occupation::until_peace(state, from)
-                )
-            },
-            Yields::new(0, -lost, 0, 0),
-        );
+        y.add(occupied_label, Yields::new(0, -lost, 0, 0));
     }
-    y.y
+}
+
+/// Pure inputs for [`city_totals_from_tiles`], decoupling core's city-yield arithmetic from
+/// `GameState` so client-side forecasts share the exact same formulas and modifier order.
+pub struct CityYieldInputs<'a> {
+    pub rules: &'a crate::experiments::RuleExperiments,
+    pub faction: Faction,
+    pub population: i32,
+    pub is_capital: bool,
+    pub resisting: bool,
+    pub occupied: bool,
+    pub buildings: &'a [BuildingKind],
+    pub wonders: &'a [crate::wonders::Wonder],
+    pub india_neighbors: i32,
+    pub capital_distance: Option<i32>,
+    pub decadence_percent: i32,
+    pub all_researched: bool,
+    pub science_conversion: ScienceConversion,
+    pub tomb_work: bool,
+    pub inca_food_upkeep: i32,
+    pub item: Option<ProductionItem>,
+}
+
+/// Compute total city yields from pre-summed tile yields (`city center + fresh water + worked
+/// tiles + river tiles + resources + improvements`) using the exact same post-tile and per-item
+/// modifier pipeline as [`city_totals`].
+pub fn city_totals_from_tiles(
+    inputs: &CityYieldInputs<'_>,
+    tile_totals: Yields,
+    knows: impl Fn(TechId) -> bool,
+    is_idle: impl Fn(BuildingKind) -> bool,
+) -> Yields {
+    if inputs.resisting {
+        return Yields::ZERO;
+    }
+    let mut y = YieldsBuilder::<false> {
+        y: CityYields {
+            total: tile_totals,
+            sources: Vec::new(),
+            worked: Vec::new(),
+            focus: CityFocus::Balanced,
+            focus_reason: String::new(),
+        },
+    };
+    apply_yields_base_modifiers::<false>(
+        inputs.rules,
+        inputs.faction,
+        inputs.population,
+        inputs.is_capital,
+        inputs.buildings,
+        knows,
+        |building| is_idle(building).then_some(crate::resources::Resource::Iron),
+        || inputs.india_neighbors,
+        || inputs.capital_distance,
+        |add_wonder| {
+            for &wonder in inputs.wonders {
+                add_wonder(wonder);
+            }
+        },
+        inputs.occupied,
+        String::new,
+        &mut y,
+    );
+    apply_yields_item_modifiers::<false>(
+        inputs.rules,
+        inputs.faction,
+        inputs.population,
+        inputs.item,
+        inputs.inca_food_upkeep,
+        inputs.decadence_percent,
+        inputs.all_researched,
+        inputs.science_conversion,
+        inputs.tomb_work,
+        &mut y,
+    );
+    y.y.total
 }
 
 /// Gold paid each turn by this empire for its team's active Alliances, by partner. Every empire
@@ -3394,6 +3558,119 @@ mod tests {
                 expected.science += y.science;
             }
             assert_eq!(sum, expected, "totals mismatch for {pid:?}");
+        }
+    }
+
+    #[test]
+    fn city_totals_from_tiles_matches_city_totals_across_modifiers() {
+        for faction in [
+            Faction::Inca,
+            Faction::Russia,
+            Faction::Egypt,
+            Faction::Germany,
+            Faction::India,
+            Faction::Switzerland,
+            Faction::Mongols,
+        ] {
+            let mut setup = GameSetup::all_ai(7);
+            setup.players.truncate(2);
+            setup.players[0].faction = faction;
+            let mut s = crate::new_game(&setup);
+            let p0 = PlayerId(0);
+            for def in crate::eras::TECHS.iter() {
+                s.player_mut(p0).techs.insert(def.id);
+            }
+            if faction == Faction::Inca {
+                s.player_mut(p0).science_conversion = ScienceConversion::Production;
+                let cap_pos = s.capital_of(p0).unwrap().pos;
+                for n in cap_pos.neighbors().into_iter().take(4) {
+                    if s.map.move_cost(n).is_some() {
+                        crate::game::spawn_unit(&mut s, p0, UnitKind::Spearman, n);
+                    }
+                }
+            } else if faction == Faction::Russia {
+                s.player_mut(p0).science_conversion = ScienceConversion::Food;
+            } else if faction == Faction::Egypt {
+                s.player_mut(p0).tomb_work = true;
+            }
+            let cid = s.capital_of(p0).unwrap().id;
+            if faction == Faction::Germany {
+                s.cities.get_mut(&cid).unwrap().producing = Some(ProductionItem::Project {
+                    project: IndustryProject::Food,
+                });
+            }
+            let c = &s.cities[&cid];
+            let owner = s.player(p0);
+            let expected = city_totals(&s, c);
+
+            let knows = |t: TechId| owner.techs.contains(&t);
+            let mut tile_totals = Yields::ZERO;
+            if let Some(center) = s.map.get(c.pos) {
+                tile_totals += CITY_CENTER_YIELDS + data::terrain_yields(faction, center.terrain);
+                if center.has_river() {
+                    tile_totals.food += crate::rivers::RIVER_CITY_FOOD;
+                }
+                if center.landmark.is_none() {
+                    tile_totals +=
+                        crate::improvements::tile_improvement_yields(center, true, knows);
+                }
+            }
+            for h in worked_tiles(&s, c) {
+                if let Some(tile) = s.map.get(h)
+                    && tile.landmark.is_none()
+                {
+                    tile_totals += data::terrain_yields(faction, tile.terrain)
+                        + crate::resources::tile_river_yields(tile)
+                        + crate::improvements::tile_improvement_yields(tile, false, knows);
+                }
+            }
+            let buildings: Vec<BuildingKind> = c.buildings.iter().copied().collect();
+            let wonders: Vec<crate::wonders::Wonder> = s
+                .map
+                .tiles
+                .iter()
+                .filter(|t| t.city == Some(cid))
+                .filter_map(|t| t.wonder)
+                .collect();
+            let active_cities: Vec<(CityId, i32)> = s
+                .cities_of(p0)
+                .filter(|x| x.resistance == 0)
+                .map(|x| (x.id, x.population))
+                .collect();
+            let inca_upkeep = inca_city_food_upkeep_for(
+                &s.setup.rule_experiments,
+                faction,
+                upkeep_unit_count(&s, p0) as i32,
+                active_cities,
+                cid,
+            );
+            let inputs = CityYieldInputs {
+                rules: &s.setup.rule_experiments,
+                faction,
+                population: c.population,
+                is_capital: true,
+                resisting: c.resistance > 0,
+                occupied: crate::rules::occupation::city_freeze(&s, c).is_some(),
+                buildings: &buildings,
+                wonders: &wonders,
+                india_neighbors: s
+                    .cities_of(p0)
+                    .filter(|other| {
+                        other.id != cid && other.pos.distance(c.pos) <= INDIA_NETWORK_RADIUS
+                    })
+                    .count() as i32,
+                capital_distance: Some(0),
+                decadence_percent: crate::scoring::decadence_percent(&s, p0),
+                all_researched: crate::eras::all_researched(&owner.techs),
+                science_conversion: owner.science_conversion,
+                tomb_work: owner.tomb_work,
+                inca_food_upkeep: inca_upkeep,
+                item: c.producing,
+            };
+            let got = city_totals_from_tiles(&inputs, tile_totals, knows, |b| {
+                crate::resources::idle_tier(owner, cid, b).is_some()
+            });
+            assert_eq!(got, expected, "mismatch for {faction:?}");
         }
     }
 }
