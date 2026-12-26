@@ -1078,7 +1078,7 @@ impl Planner<'_> {
     /// A campaign's treasury clock owns the production choice before bankruptcy reacts.
     /// Changing the active build changes automatic tile focus this turn; Gold projects or
     /// Markets add income, while interrupting a finishing nonessential troop avoids upkeep.
-    fn fund_campaign_clock(&mut self) {
+    pub(crate) fn fund_campaign_clock(&mut self) {
         // A siege that captures on the last payable turn still needs to hold through
         // resistance, when the new city yields no income. Extend the runway early
         // with a unit outside the committed force, before bankruptcy chooses a captor.
@@ -1136,7 +1136,7 @@ impl Planner<'_> {
         let Some(deadline) = deadline else { return };
         for c in &self.ctx.own_cities {
             let Some(d) = &c.detail else { continue };
-            if d.resistance > 0 {
+            if d.resistance > 0 || self.defend_controls_production(c.id) {
                 continue;
             }
             let finishing_troop = d.producing.is_some_and(is_military_unit)

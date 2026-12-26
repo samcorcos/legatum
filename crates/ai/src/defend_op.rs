@@ -41,10 +41,8 @@ pub(crate) const DEFEND_AUTO_TURNS: u32 = 12;
 /// Per-city cooldown (turns) after an auto-`Defend` expires before it may restart unless the
 /// city is forecast to fall within 2 turns.
 pub(crate) const DEFEND_RESTART_COOLDOWN: u32 = 6;
-/// Visible at-war enemy radius that triggers an auto-started Hard `Defend` operation.
+/// Visible at-war enemy radius that triggers and retains an auto-started Hard `Defend` operation.
 const DEFEND_TRIGGER_RADIUS: i32 = 5;
-/// Clear radius required before an auto-started Hard `Defend` operation releases.
-const DEFEND_RELEASE_RADIUS: i32 = 6;
 /// Radius around the defended city within which visible at-war foes are counter-targeted.
 const DEFEND_ENGAGE_RADIUS: i32 = 4;
 /// Defensive ring radius around the defended city.
@@ -177,7 +175,9 @@ impl<'a> Planner<'a> {
                 .map(|e| e.pos.distance(city.pos))
                 .min()
                 .unwrap_or(99);
-            let damaged_heavy = city.hp * 100 <= city.max_hp.max(1) * 75 && min_dist <= 3;
+            let in_resistance = city.detail.as_ref().is_some_and(|d| d.resistance > 0);
+            let damaged_heavy =
+                !in_resistance && city.hp * 100 <= city.max_hp.max(1) * 75 && min_dist <= 3;
             if capturers == 0 && !damaged_heavy {
                 continue;
             }
@@ -299,17 +299,20 @@ impl<'a> Planner<'a> {
         if !auto {
             return;
         }
-        let foes = self.defend_visible_foes(city, DEFEND_RELEASE_RADIUS);
+        let foes = self.defend_visible_foes(city, DEFEND_TRIGGER_RADIUS);
         let risk = self.defense_risk(city, None);
-        if foes.is_empty() && city.hp >= city.max_hp && !risk.threatened {
+        // Release immediately once the threat clears — never stay sticky just because a healed
+        // or freshly captured city is still below max HP (that would freeze the roster and block
+        // counter-attacks for 10+ turns after the rush is gone).
+        if foes.is_empty() && !risk.threatened {
             self.end_operation(OperationOutcome::PlanEnded);
             return;
         }
-        // If this city is currently healthy and not falling while another own city is forecast to
-        // fall AND `defend_auto_target` would actually pivot to it (consistent major-civ filter),
+        // If this city is not falling while another own city is forecast to fall AND
+        // `defend_auto_target` would actually pivot to it (consistent major-civ filter),
         // release immediately so `start_defend_operation` can pivot cleanly.
         if !risk.falls
-            && city.hp >= city.max_hp
+            && city.hp * 2 >= city.max_hp.max(1)
             && let Some(other_id) = self.defend_auto_target()
             && other_id != city_id
             && self
@@ -811,9 +814,24 @@ impl<'a> Planner<'a> {
                 .min()
                 .unwrap_or(6);
             let walls_in_progress = d.producing == Some(walls_item);
-            let walls_viable = walls_in_progress
-                || walls_opt.turns <= min_block_turns.max(1) + 1
-                || (!risk.falls && has_garrison_or_bought && walls_opt.turns <= 6);
+            let walls_turns = if walls_in_progress {
+                d.turns_to_complete.unwrap_or(walls_opt.turns)
+            } else {
+                walls_opt.turns
+            };
+            // If an at-war enemy within 2 hexes will reach adjacent / strike THIS turn,
+            // `walls_work_blocked` pauses Walls at end of turn; multi-turn Walls cannot finish
+            // before the siege arrives, so switch to a fast defender unit immediately instead of
+            // wasting a turn on soon-blocked Walls.
+            let blocked_this_turn = foes.iter().any(|e| {
+                e.pos.distance(city.pos) <= 2
+                    && (self.threat_reaches_this_turn(e, city.pos)
+                        || strike_turns(e, city.pos) <= 1)
+            });
+            let walls_viable = !(blocked_this_turn && walls_turns >= 2)
+                && (walls_in_progress
+                    || walls_opt.turns <= min_block_turns.max(1) + 1
+                    || (!risk.falls && has_garrison_or_bought && walls_opt.turns <= 6));
             if walls_viable {
                 if !walls_in_progress {
                     self.orders.push(Order::SetProduction {
@@ -1317,6 +1335,29 @@ impl<'a> Planner<'a> {
                     });
                 match firing_spot {
                     Some(to) => self.go_to(u, to),
+                    None if !self.can_defend_at(u, u.pos) => {
+                        let safe_ring = pos
+                            .within_iter(DEFEND_RING_RADIUS)
+                            .filter(|h| {
+                                *h != pos
+                                    && *h != u.pos
+                                    && self.free_tile_for(u, *h)
+                                    && self.reaches_this_turn(u, *h)
+                                    && self.can_defend_at(u, *h)
+                            })
+                            .min_by_key(|h| {
+                                (
+                                    h.distance(pos),
+                                    -self.defend_tile_cover(*h),
+                                    h.distance(u.pos),
+                                    *h,
+                                )
+                            });
+                        match safe_ring {
+                            Some(to) => self.go_to(u, to),
+                            None => self.hold_or_upgrade(u),
+                        }
+                    }
                     None => self.hold_or_upgrade(u),
                 }
             } else if dist == DEFEND_RING_RADIUS {
@@ -1343,8 +1384,26 @@ impl<'a> Planner<'a> {
                     Some(to) => self.go_to(u, to),
                     None => self.hold_or_upgrade(u),
                 }
+            } else if !self.can_defend_at(u, u.pos) {
+                // Exposed ring-1 melee unit: step to a safe ring-1 tile around the same city
+                // rather than absorbing unreciprocated focus-fire in place (never abandoning
+                // ring 1 for ring 2).
+                let safe_ring = pos
+                    .neighbors()
+                    .into_iter()
+                    .filter(|h| {
+                        *h != u.pos
+                            && self.free_tile_for(u, *h)
+                            && self.reaches_this_turn(u, *h)
+                            && self.can_defend_at(u, *h)
+                    })
+                    .min_by_key(|h| (-self.defend_tile_cover(*h), h.distance(u.pos), *h));
+                match safe_ring {
+                    Some(to) => self.go_to(u, to),
+                    None => self.hold_or_upgrade(u),
+                }
             } else {
-                // Already on ring 1: fortify / upgrade in place (or support city after dedupe).
+                // Already on safe ring 1: fortify / upgrade in place (or support city after dedupe).
                 self.hold_or_upgrade(u);
             }
         }
@@ -1457,6 +1516,16 @@ impl<'a> Planner<'a> {
         let Some(mut forecast) = self.supported_forecast(city, &attackers, &[], swap_ids) else {
             return;
         };
+        // Against 1-2 melee attackers, only pin adjacent melee units into passive supported
+        // defence when the city is actually threatened with breach/capture (not a healthy
+        // 200-HP city where field units are better off screening or counter-attacking).
+        if attackers.len() < 3
+            && forecast.capture_chance == 0
+            && forecast.city_hp_after > 0
+            && city.hp * 2 > city.max_hp.max(1)
+        {
+            return;
+        }
         let roster: BTreeSet<UnitId> = self
             .operation()
             .map(|op| op.roster.iter().copied().collect())
@@ -2769,6 +2838,282 @@ mod tests {
         assert!(
             p.orders.is_empty(),
             "neither plan_air_guard nor plan_air_offense_production may overwrite Defend's Walls: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn defend_protects_walls_from_fund_campaign_clock() {
+        let home = off(8, 6);
+        let rear = off(3, 6);
+        let enemy_city = off(18, 6);
+        let walls = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let market = ProductionItem::Building {
+            building: BuildingKind::Market,
+        };
+
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .known_techs(&[TechId::Masonry, TechId::Currency])
+                .gold(20)
+                .city(1, ME, home, 3)
+                .city(2, ME, rear, 3)
+                .city(3, ENEMY, enemy_city, 3)
+                .unit(1, ME, UnitKind::Spearman, home)
+                .unit(10, ENEMY, UnitKind::Spearman, off(12, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(12, 7))
+                .build(),
+        );
+        v.economy.gold_per_turn.total = -5;
+        for c in &mut v.cities {
+            if c.owner != ME {
+                continue;
+            }
+            let d = c.detail.as_mut().unwrap();
+            d.producing = Some(walls);
+            d.turns_to_complete = Some(3);
+            d.yields.total.gold = 2;
+            d.walls_blocked = false;
+            for opt in &mut d.options {
+                if opt.item == market {
+                    opt.yields.total.gold = 8;
+                    opt.turns = 4;
+                }
+            }
+        }
+
+        let neg_campaign = crate::campaign::Campaign {
+            target: CityId(3),
+            start_turn: v.turn,
+            committed: vec![],
+            deadline: Some(v.turn + 4),
+            expected_value: 100,
+            target_was_unwalled: true,
+            target_owner: Some(ENEMY),
+        };
+
+        // Control: without Defend, fund_campaign_clock switches both cities onto Market for Gold.
+        let mut control = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        control.difficulty = AiDifficulty::Hard;
+        control.campaigns.active = Some(neg_campaign.clone());
+        control.fund_campaign_clock();
+        assert!(
+            control.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction { city: CityId(1), item } if *item == market
+            )),
+            "control check: fund_campaign_clock must switch unprotected city off Walls: {:?}",
+            control.orders
+        );
+
+        // With Defend active on CityId(1), fund_campaign_clock must skip CityId(1) while still
+        // switching the non-defended rear city CityId(2).
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        p.campaigns.active = Some(neg_campaign);
+        p.fund_campaign_clock();
+        assert!(
+            !p.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    city: CityId(1),
+                    ..
+                }
+            )),
+            "fund_campaign_clock must NOT switch Defend-controlled CityId(1) off Walls: {:?}",
+            p.orders
+        );
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction { city: CityId(2), item } if *item == market
+            )),
+            "fund_campaign_clock should still fund campaign from non-defended CityId(2): {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn defend_auto_releases_when_foes_clear_even_while_damaged() {
+        let home = off(8, 6);
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .city(1, ME, home, 3)
+                .unit(1, ME, UnitKind::Spearman, home)
+                .unit(2, ME, UnitKind::Spearman, off(7, 6))
+                .build(),
+        );
+        // Damaged city (40/200 HP) with ZERO visible foes after the rush cleared or war ended.
+        v.cities[0].hp = 40;
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        let mut op = Operation::new(
+            OperationKind::Defend {
+                city: CityId(1),
+                reserve: 0,
+            },
+            v.turn.saturating_sub(2),
+            DEFEND_AUTO_TURNS,
+            DEFEND_AUTO_RADIUS,
+        );
+        op.auto = true;
+        p.campaigns.operation = Some(op);
+        p.review_operation();
+        assert_eq!(
+            p.campaigns.operation.as_ref().map(|o| o.outcome),
+            Some(OperationOutcome::PlanEnded),
+            "auto-Defend must release immediately when foes clear even if city.hp < max_hp"
+        );
+
+        // Freshly captured city in resistance (20 HP) with a single distant enemy at distance 3
+        // must NOT auto-trigger Defend via damaged_heavy alone.
+        let mut cap = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .city(1, ME, home, 3)
+                .unit(1, ME, UnitKind::Spearman, home)
+                .unit(2, ME, UnitKind::Spearman, off(7, 6))
+                .unit(10, ENEMY, UnitKind::Spearman, off(11, 6))
+                .build(),
+        );
+        cap.cities[0].hp = 20;
+        cap.cities[0].detail.as_mut().unwrap().resistance = 3;
+        let mut p2 = Planner::new(
+            &cap,
+            Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p2.difficulty = AiDifficulty::Hard;
+        p2.plan_routing = true;
+        p2.start_defend_operation();
+        assert!(
+            p2.campaigns.operation.is_none(),
+            "single distant unit near a captured resistance city must not auto-trigger Defend: {:?}",
+            p2.campaigns.operation
+        );
+    }
+
+    #[test]
+    fn defend_switches_off_soon_blocked_walls_when_foe_arrives_this_turn() {
+        let home = off(8, 6);
+        let walls = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .known_techs(&[TechId::Masonry])
+                .city(1, ME, home, 3)
+                .unit(1, ME, UnitKind::Spearman, home)
+                // Two Spearmen at distance 2 (max_moves=2) will step adjacent THIS turn and
+                // trigger `walls_work_blocked` before 3-turn Walls can finish.
+                .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                .build(),
+        );
+        {
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.producing = Some(walls);
+            d.turns_to_complete = Some(3);
+            d.walls_blocked = false;
+            for opt in &mut d.options {
+                if opt.item == walls {
+                    opt.turns = 3;
+                }
+            }
+        }
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        p.defend_city_production();
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    city: CityId(1),
+                    item: ProductionItem::Unit { unit }
+                } if composition::is_combat(*unit)
+            )),
+            "in-progress multi-turn Walls must switch to a defender when enemies at dist 2 will block Walls this turn: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn defend_repositions_exposed_ring1_melee_onto_safe_ring1_tile() {
+        let home = off(8, 6);
+        let exposed_pos = off(9, 6);
+        let v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .city(1, ME, home, 3)
+                .unit(1, ME, UnitKind::Spearman, home)
+                // Ring-1 Spearman standing right in front of 3 enemy Spearmen (exposed kill zone).
+                .unit(2, ME, UnitKind::Spearman, exposed_pos)
+                .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(10, 5))
+                .unit(12, ENEMY, UnitKind::Spearman, off(10, 7))
+                .build(),
+        );
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        let u2 = p
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .find(|u| u.id == UnitId(2))
+            .unwrap();
+        assert!(
+            !p.can_defend_at(u2, exposed_pos),
+            "precondition: UnitId(2) must be exposed on {exposed_pos:?}"
+        );
+        p.execute_operation();
+        let moved_to = p.orders.iter().find_map(|o| match o {
+            Order::MoveUnit { unit, to } if *unit == UnitId(2) => Some(*to),
+            _ => None,
+        });
+        let to = moved_to.unwrap_or_else(|| {
+            panic!(
+                "exposed ring-1 melee defender must reposition to a safe ring-1 tile, got: {:?}",
+                p.orders
+            )
+        });
+        assert_eq!(
+            to.distance(home),
+            1,
+            "repositioned defender must remain on ring 1 (moved to {to:?})"
+        );
+        assert!(
+            p.can_defend_at(u2, to),
+            "repositioned ring-1 tile {to:?} must satisfy can_defend_at"
+        );
+    }
+
+    #[test]
+    fn defend_support_orders_skip_healthy_city_against_few_attackers() {
+        let home = off(8, 6);
+        let v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .city(1, ME, home, 3)
+                .unit(1, ME, UnitKind::Spearman, home)
+                .unit(2, ME, UnitKind::Spearman, off(7, 6))
+                // Only 2 enemy Spearmen at distance 2 against a full 200-HP city.
+                .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                .build(),
+        );
+        let mut p = defend_planner(&v, CityId(1), 0, 6);
+        p.defend_city_support_orders();
+        assert!(
+            !p.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit { unit: UnitId(2), to } if *to == home
+            )),
+            "healthy 200-HP city facing <3 attackers with 0% capture risk must not pin adjacent melee into passive support: {:?}",
             p.orders
         );
     }

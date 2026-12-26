@@ -2037,14 +2037,14 @@ mod tests {
         // Mapgen faction start-location biases (rules 163, #2212) shift this fixed start to 1/3/4 cities and 0/2 VP at T60/T100, no win.
         // Hard Mongols Turn 1-35 3-Horseman opening (#3036) strengthens the Mongol rival, holding the seat to 2/3/2 cities and 0/1 VP at T60/T100, no win.
         // Anti-thrash campaign commitment & Strike assault execution fixes (#3236, PR #3278) keep 2/3/2 cities and 0/1 VP at T60/T100, and the seat wins by vp_hold at T500.
-        // Hard OperationKind::Defend execution (#3236 Step 1d) stops the T500 win and holds the seat to 2/2/2 cities and 0/1 VP at T60/T100, no win.
+        // Hard OperationKind::Defend execution (#3236 Step 1d) stops the T500 win and holds the seat to 2/2/2 cities and 0/0 VP at T60/T100, no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 2,
                 "cities_t62": 2,
-                "vp_t100": 1,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
