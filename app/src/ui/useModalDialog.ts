@@ -64,14 +64,24 @@ export function useModalDialog(options: UseModalDialogOptions): { ref: RefObject
   const ref = useRef<HTMLDialogElement>(null);
   const closing = useRef(false);
   const focusedRef = useRef<HTMLElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const opts = useRef(options);
   opts.current = options;
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!open || !el) return;
+    if (!open) {
+      // Run after commitMutationEffects / resetAfterCommit so React's selection restoration cannot
+      // pull focus back into a still-mounted closed <dialog> (e.g. in happy-dom or exit transitions).
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      return;
+    }
+    if (!el) return;
     const { restoreFocus, initialFocus, onOpen } = opts.current;
     const opener = restoreFocus && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openerRef.current = opener;
     closeTips();
     openModal(el);
     initialFocus?.current?.focus({ preventScroll: true });

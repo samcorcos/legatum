@@ -51,7 +51,6 @@ export function FactionPicker({
   const choices: FactionChoice[] = ['Random', ...FACTIONS];
   const titleId = useId();
   const sheetId = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
   const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
@@ -61,7 +60,6 @@ export function FactionPicker({
   const close = () => {
     setOpen(false);
     setPreview(null);
-    trigger.current?.focus();
   };
   // Arrow keys move the selection: the next faction becomes the seat's choice, same as a click.
   // `step` is the way to look for a choosable tile when the target is locked (End looks back from the end).
@@ -78,7 +76,7 @@ export function FactionPicker({
   };
 
   const { dialogProps } = useModalDialog({
-    open, onClose: close, backdrop: 'click',
+    open, onClose: close, restoreFocus: true, backdrop: 'click',
     onOpen: () => { tiles.current[current]?.focus({ preventScroll: true }); tiles.current[current]?.scrollIntoView({ block: 'nearest' }); },
     trapKeys: {
       escape: false,
@@ -101,12 +99,11 @@ export function FactionPicker({
   return (
     <div className="faction-picker">
       <button
-        ref={trigger}
         className="lobby-select faction-current"
         aria-haspopup="dialog"
         aria-label={`${label}: ${value === 'Random' ? value : FACTION_INFO[value].name}`}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={(e) => { e.currentTarget.focus({ preventScroll: true }); setOpen(true); }}
       >
         {/* Eager: a lazy image in a button that is on screen from the first frame can stay blank in iOS WebKit. */}
         <PortraitRoundel faction={value} size={48} eager />

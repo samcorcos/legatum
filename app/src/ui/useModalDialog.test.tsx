@@ -72,6 +72,22 @@ describe('useModalDialog', () => {
     opener.remove();
   });
 
+  it('restores opener focus when open flips false while the dialog stays mounted', () => {
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    const onClose = vi.fn();
+
+    act(() => root.render(<TestDialog focusSecond options={{ open: true, onClose, restoreFocus: true }} />));
+    const dialog = host.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="second"]'));
+
+    act(() => root.render(<TestDialog focusSecond options={{ open: false, onClose, restoreFocus: true }} />));
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it('ignores cleanup close events during StrictMode double-effect replay', () => {
     const onClose = vi.fn();
     act(() =>
