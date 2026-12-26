@@ -35,12 +35,27 @@ impl BrainKind {
     }
 }
 
+/// Build a Hard AI seat wrapped in `SearchBrain` with the given `SearchConfig`.
+fn hard_with_search(
+    base: ScriptedBrain,
+    config: legatum_ai::search::SearchConfig,
+) -> Box<dyn Brain> {
+    Box::new(legatum_ai::search::SearchBrain::new(base, config))
+}
+
 /// The Hard AI that players face: a scripted Hard with the look-ahead search on top.
 fn shipped_hard(base: ScriptedBrain) -> Box<dyn Brain> {
-    Box::new(legatum_ai::search::SearchBrain::new(
-        base,
-        legatum_ai::search::SearchConfig::experimental_full(),
-    ))
+    hard_with_search(base, legatum_ai::search::SearchConfig::experimental_full())
+}
+
+/// Whether `player` is a non-training scripted Hard AI seat eligible for `SearchConfig` overrides.
+fn is_hard_search_seat(state: &GameState, player: PlayerId, kind: BrainKind) -> bool {
+    kind == BrainKind::Scripted
+        && state
+            .setup
+            .players
+            .get(player.0 as usize)
+            .is_some_and(|p| !p.is_human && p.difficulty == AiDifficulty::Hard && !p.search)
 }
 
 /// Scripted seats play the scripted brain at their difficulty; Hard adds the search.
@@ -198,6 +213,9 @@ pub struct Session {
     /// Online: the Hard brain playing a human seat while its player is away (`stand_in_orders`).
     /// Never saved; the seat stays human in the setup and the save.
     stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
+    /// Optional opt-in `SearchConfig` override for non-training Hard AI seats (used by real-WASM
+    /// challenger latency benchmarking; `None` = shipped `SearchConfig::experimental_full()`).
+    hard_search_override: Option<legatum_ai::search::SearchConfig>,
 }
 
 /// Pre-plan basis for a turn: exact state hash, per-seat brain profiles, and pre-plan
@@ -225,6 +243,7 @@ pub struct PlanSource {
     state: GameState,
     memories: BTreeMap<PlayerId, legatum_ai::OpponentMemory>,
     kinds: BTreeMap<PlayerId, BrainKind>,
+    hard_search: Option<legatum_ai::search::SearchConfig>,
 }
 
 /// War and treaties stay with the absent player, who would come back bound by them: the
@@ -278,7 +297,52 @@ impl Session {
             ai_plan: AiPlanState::Idle,
             outcomes: Default::default(),
             stand_ins: BTreeMap::new(),
+            hard_search_override: None,
         }
+    }
+
+    /// Override the `SearchConfig` used by every non-training `Hard` scripted AI seat (opt-in for
+    /// real-WASM challenger benchmarking). Leaves Easy, Normal, training, human, and stand-in seats
+    /// untouched, preserves each Hard seat's `OpponentMemory`, and resets `ai_plan` to `Idle` so
+    /// subsequent `plan_ahead` / `adopt_planned` calls observe the updated `live_profiles()`.
+    pub fn set_hard_search_config(&mut self, config: legatum_ai::search::SearchConfig) {
+        self.hard_search_override = Some(config);
+        for (&player, (kind, brain)) in &mut self.brains {
+            if !is_hard_search_seat(&self.state, player, *kind) {
+                continue;
+            }
+            let memory = brain.opponent_memory();
+            let base = ScriptedBrain::with_difficulty(
+                self.state.player(player).faction,
+                brain_seed(self.state.setup.seed, player),
+                player,
+                AiDifficulty::Hard,
+            );
+            let mut next = hard_with_search(base, config);
+            if let Some(mem) = memory {
+                next.restore_opponent_memory(mem);
+            }
+            *brain = next;
+        }
+        self.ai_plan = AiPlanState::Idle;
+    }
+
+    /// Parse a `SearchConfig` spec string (same syntax as `legatum-sim --search`, e.g.
+    /// `"k=0,jt,jtd=2,vf,wp"`) and apply it to every non-training `Hard` AI seat. Rejects empty,
+    /// malformed, or diagnostic-only (`omniscient`) specs without mutating state, returning the
+    /// canonical `SearchConfig::label()` on success.
+    pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, String> {
+        let trimmed = spec.trim();
+        if !trimmed.split(',').any(|part| !part.trim().is_empty()) {
+            return Err("search spec must not be empty".into());
+        }
+        let config = legatum_ai::search::SearchConfig::parse(trimmed)?;
+        if config.omniscient {
+            return Err("omniscient search is diagnostic-only and not supported in WASM".into());
+        }
+        let label = config.label();
+        self.set_hard_search_config(config);
+        Ok(label)
     }
 
     /// Swap the brain of an AI seat (the simulator plays scenarios with tuned parameters).
@@ -499,6 +563,7 @@ impl Session {
                 .iter()
                 .map(|(id, (kind, _))| (*id, *kind))
                 .collect(),
+            hard_search: self.hard_search_override,
         }
     }
 
@@ -509,6 +574,9 @@ impl Session {
             kinds.get(&id).copied().unwrap_or(BrainKind::Scripted)
         });
         session.history = None;
+        if let Some(config) = source.hard_search {
+            session.set_hard_search_config(config);
+        }
         for (id, memory) in source.memories {
             if let Some((_, brain)) = session.brains.get_mut(&id) {
                 brain.restore_opponent_memory(memory);
@@ -1842,5 +1910,186 @@ mod tests {
         training.continue_after_victory().unwrap();
         assert!(matches!(training.ai_plan, AiPlanState::Idle));
         assert!(training.step_training_run(1, 0).is_none());
+    }
+
+    #[test]
+    fn set_hard_search_spec_applies_to_hard_seats_and_leaves_easy_normal_training_untouched() {
+        let mut setup = GameSetup::all_ai(7_100_041);
+        setup.players.truncate(5);
+        setup.players[0].is_human = true;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].difficulty = AiDifficulty::Easy;
+        setup.players[2].difficulty = AiDifficulty::Normal;
+        setup.players[3].difficulty = AiDifficulty::Hard;
+        setup.players[3].search = false;
+        setup.players[4].difficulty = AiDifficulty::Hard;
+        setup.players[4].search = true;
+
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        let easy_before = session.brain(PlayerId(1)).unwrap().plan_profile().unwrap();
+        let normal_before = session.brain(PlayerId(2)).unwrap().plan_profile().unwrap();
+        let training_before = session.brain(PlayerId(4)).unwrap().plan_profile().unwrap();
+        assert_eq!(easy_before.search, None);
+        assert_eq!(normal_before.search, None);
+        assert_eq!(training_before.search, None);
+        assert_eq!(
+            session
+                .brain(PlayerId(3))
+                .unwrap()
+                .plan_profile()
+                .unwrap()
+                .search,
+            Some(legatum_ai::search::SearchConfig::experimental_full())
+        );
+
+        let spec = "k=0,jt,jtd=2,vf,wp";
+        let expected_cfg = legatum_ai::search::SearchConfig::parse(spec).unwrap();
+        let label = session.set_hard_search_spec(spec).unwrap();
+        assert_eq!(label, expected_cfg.label());
+        assert_eq!(
+            session
+                .brain(PlayerId(3))
+                .unwrap()
+                .plan_profile()
+                .unwrap()
+                .search,
+            Some(expected_cfg)
+        );
+        assert_eq!(
+            session.brain(PlayerId(1)).unwrap().plan_profile().unwrap(),
+            easy_before
+        );
+        assert_eq!(
+            session.brain(PlayerId(2)).unwrap().plan_profile().unwrap(),
+            normal_before
+        );
+        assert_eq!(
+            session.brain(PlayerId(4)).unwrap().plan_profile().unwrap(),
+            training_before
+        );
+        assert!(!session.is_ai(PlayerId(0)));
+
+        let op_spec = "k=3,h=8,d=1,r=3,z,jt,jtd=2,vf,wp,rc=full";
+        let op_cfg = legatum_ai::search::SearchConfig::parse(op_spec).unwrap();
+        let op_label = session.set_hard_search_spec(op_spec).unwrap();
+        assert_eq!(op_label, op_cfg.label());
+        assert_eq!(
+            session
+                .brain(PlayerId(3))
+                .unwrap()
+                .plan_profile()
+                .unwrap()
+                .search,
+            Some(op_cfg)
+        );
+    }
+
+    #[test]
+    fn set_hard_search_spec_rejects_invalid_specs_without_mutating_state_or_ai_plan() {
+        let mut setup = GameSetup::all_ai(7_100_042);
+        setup.players.truncate(4);
+        for p in &mut setup.players {
+            p.difficulty = AiDifficulty::Hard;
+        }
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        let remaining = session.plan_ahead();
+        assert!(remaining > 0);
+        assert!(matches!(session.ai_plan, AiPlanState::Partial { .. }));
+        let profiles_before = session.live_profiles().unwrap();
+        let hash_before = session.state_hash();
+
+        for bad in [
+            "",
+            "   ",
+            ",,, ",
+            "bogus=1",
+            "jtd=2",
+            "rc=invalid",
+            "k=abc",
+            "omniscient",
+            "k=0,jt,omniscient",
+        ] {
+            let err = session
+                .set_hard_search_spec(bad)
+                .expect_err(&format!("spec {bad:?} must be rejected"));
+            assert!(!err.is_empty());
+            assert!(
+                matches!(session.ai_plan, AiPlanState::Partial { .. }),
+                "rejected spec {bad:?} must not clear Partial ai_plan"
+            );
+            assert_eq!(session.live_profiles().unwrap(), profiles_before);
+            assert_eq!(session.state_hash(), hash_before);
+            assert_eq!(session.hard_search_override, None);
+        }
+
+        let spec = "k=0,jt,jtd=2,vf,wp";
+        session.set_hard_search_spec(spec).unwrap();
+        assert!(matches!(session.ai_plan, AiPlanState::Idle));
+        let expected_cfg = legatum_ai::search::SearchConfig::parse(spec).unwrap();
+        assert_eq!(session.hard_search_override, Some(expected_cfg));
+        for (_, (_, profile)) in session.live_profiles().unwrap() {
+            assert_eq!(profile.search, Some(expected_cfg));
+        }
+    }
+
+    #[test]
+    fn set_hard_search_spec_preserves_determinism_with_plan_ahead_and_adopt_planned() {
+        let mut setup = GameSetup::all_ai(7_100_043);
+        setup.players.truncate(4);
+        setup.width = 40;
+        setup.height = 26;
+        for p in &mut setup.players {
+            p.difficulty = AiDifficulty::Hard;
+        }
+        let spec = "k=0,jt,jtd=2,vf,wp";
+
+        let mut sync = Session::new(&setup, |_| BrainKind::Scripted);
+        let mut ahead = Session::new(&setup, |_| BrainKind::Scripted);
+        let mut adopted = Session::new(&setup, |_| BrainKind::Scripted);
+        sync.set_hard_search_spec(spec).unwrap();
+        ahead.set_hard_search_spec(spec).unwrap();
+        adopted.set_hard_search_spec(spec).unwrap();
+
+        // A planner built with default shipped Hard must be rejected by `adopt_planned` because
+        // `live_profiles()` reflects the challenger `SearchConfig`.
+        let mut default_planner = Session::new(&setup, |_| BrainKind::Scripted);
+        default_planner.plan_all_seats();
+        assert!(!adopted.adopt_planned(default_planner));
+
+        for turn in 0..8 {
+            let sync_orders = sync.ai_orders();
+
+            while ahead.plan_ahead() > 0 {}
+            let ahead_orders = ahead.take_ai_orders();
+
+            let source = adopted.plan_source();
+            let planner = Session::planned_from(source);
+            assert!(
+                adopted.adopt_planned(planner),
+                "challenger planner from plan_source must adopt cleanly on turn {turn}"
+            );
+            let adopted_orders = adopted.take_ai_orders();
+
+            assert_eq!(ahead_orders, sync_orders, "plan_ahead orders turn {turn}");
+            assert_eq!(
+                adopted_orders, sync_orders,
+                "adopt_planned orders turn {turn}"
+            );
+
+            sync.step(&sync_orders);
+            ahead.step(&ahead_orders);
+            adopted.step(&adopted_orders);
+
+            assert_eq!(
+                ahead.state_hash(),
+                sync.state_hash(),
+                "ahead hash turn {turn}"
+            );
+            assert_eq!(
+                adopted.state_hash(),
+                sync.state_hash(),
+                "adopted hash turn {turn}"
+            );
+        }
     }
 }

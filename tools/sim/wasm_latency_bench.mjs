@@ -167,12 +167,20 @@ export function phaseForTurn(turn) {
 }
 
 /**
- * Honest baseline labeling. `GameSetup` (`crates/core/src/state.rs`) has no search challenger
- * override: Hard (`difficulty: "Hard"`, `search: false`) runs shipped `SearchBrain`
- * (`SearchConfig::experimental_full()`).
+ * Honest baseline & challenger labeling.
+ * - Shipped Hard (no `--search-spec`) runs `SearchBrain` with `SearchConfig::experimental_full()`.
+ * - Opt-in `--search-spec <spec>` applies a live `SearchConfig` override via
+ *   `Game.set_hard_search_spec(spec)` before Turn 1.
  */
-export function profileMetadataForDifficulty(difficulty) {
+export function profileMetadataForDifficulty(difficulty, searchSpec = null) {
   if (difficulty === 'Hard') {
+    if (typeof searchSpec === 'string' && searchSpec.trim().length > 0) {
+      const spec = searchSpec.trim();
+      return {
+        profileKind: 'live_search_challenger',
+        profileLabel: `Hard search challenger (${spec})`,
+      };
+    }
     return {
       profileKind: 'shipped_hard_baseline',
       profileLabel: 'Shipped Hard baseline',
@@ -639,6 +647,7 @@ export function parseArgs(argv) {
     seeds: DEFAULT_SEEDS,
     startSeed: DEFAULT_START_SEED,
     difficulty: 'Hard',
+    searchSpec: null,
     allAiSeats: false,
     deals: true,
     barbarians: true,
@@ -758,6 +767,14 @@ export function parseArgs(argv) {
         opts.difficulty = val;
         break;
       }
+      case '--search-spec': {
+        const val = readVal().trim();
+        if (!val || !val.split(',').some((p) => p.trim().length > 0)) {
+          throw new Error('--search-spec must be a non-empty search spec string');
+        }
+        opts.searchSpec = val;
+        break;
+      }
       case '--all-ai-seats':
         opts.allAiSeats = true;
         break;
@@ -801,6 +818,10 @@ export function parseArgs(argv) {
     }
   }
 
+  if (opts.searchSpec !== null && opts.difficulty !== 'Hard') {
+    throw new Error(`--search-spec requires --difficulty Hard, got --difficulty ${opts.difficulty}`);
+  }
+
   assertSafeSeedRange(opts.startSeed, opts.seeds);
 
   return opts;
@@ -827,6 +848,8 @@ export function usageText() {
     `  --seeds <n>               Number of consecutive seeds per lobby size (default: ${DEFAULT_SEEDS})`,
     `  --start-seed <n>          First seed (default: ${DEFAULT_START_SEED})`,
     '  --difficulty <level>      AI difficulty: Easy | Normal | Hard (default: Hard; !=Hard -> NON_GATING)',
+    '  --search-spec <spec>      Optional SearchConfig spec override for Hard AI seats (e.g.',
+    '                            "k=0,jt,jtd=2,vf,wp"; omit = shipped Hard baseline)',
     '  --all-ai-seats            Make all N seats AI (default: N-1 AI seats + 1 active stand-in seat)',
     '  --no-deals                Disable diplomacy deals (default: deals ON; off-spec -> NON_GATING)',
     '  --no-barbarians           Disable barbarians (default: barbarians ON)',
@@ -1222,7 +1245,7 @@ function processRssMb() {
  * Play one deterministic game inside the real WASM engine, measuring per-seat
  * `plan_ahead`, whole-lobby AI planning, `end_turn` resolution, and whole-lobby total.
  */
-export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
+export function runSingleGame(wasmMod, setup, maxTurns, { timed = true, searchSpec = null } = {}) {
   const allAiSeats = setup.players.every((p) => !p.is_human);
   if (!allAiSeats && typeof wasmMod.advisor_orders !== 'function') {
     throw new Error('WASM module does not export advisor_orders (required for active stand-in seat)');
@@ -1233,11 +1256,30 @@ export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
   let humanAlive = !allAiSeats;
   let finished = false;
   let winner = null;
-  let finalHash = game.hash();
+  let finalHash = null;
   let turnsPlayed = 0;
   let peakRssMb = processRssMb();
+  let searchSpecLabel = null;
 
   try {
+    if (searchSpec !== null && searchSpec !== undefined) {
+      if (typeof game.set_hard_search_spec !== 'function') {
+        throw new Error(
+          'WASM module Game instance does not export set_hard_search_spec (required for --search-spec)',
+        );
+      }
+      try {
+        const returnedLabel = game.set_hard_search_spec(searchSpec);
+        if (typeof returnedLabel === 'string' && returnedLabel.length > 0) {
+          searchSpecLabel = returnedLabel;
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`invalid --search-spec "${searchSpec}": ${msg}`);
+      }
+    }
+    finalHash = game.hash();
+
     for (let i = 0; i < maxTurns; i++) {
       const turn = game.turn();
 
@@ -1330,6 +1372,8 @@ export function runSingleGame(wasmMod, setup, maxTurns, { timed = true } = {}) {
     winner,
     finalHash,
     peakRssMb,
+    searchSpec: searchSpec ?? null,
+    searchSpecLabel,
     turnRecords,
   };
 }
@@ -1351,14 +1395,26 @@ export function buildJsonReport({ config, environment, lobbies }) {
     })),
     config.thresholdMs,
   );
-  const meta = profileMetadataForDifficulty(config.difficulty);
+  const searchSpec =
+    typeof config.searchSpec === 'string' && config.searchSpec.trim().length > 0
+      ? config.searchSpec.trim()
+      : null;
+  const searchSpecLabel =
+    typeof config.searchSpecLabel === 'string' && config.searchSpecLabel.trim().length > 0
+      ? config.searchSpecLabel.trim()
+      : null;
+  const meta = profileMetadataForDifficulty(config.difficulty, searchSpec);
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
     profileKind: config.profileKind ?? meta.profileKind,
     profileLabel: config.profileLabel ?? meta.profileLabel,
+    searchSpec,
+    ...(searchSpecLabel ? { searchSpecLabel } : {}),
     config: {
       ...config,
+      searchSpec,
+      ...(searchSpecLabel ? { searchSpecLabel } : {}),
       profileKind: config.profileKind ?? meta.profileKind,
       profileLabel: config.profileLabel ?? meta.profileLabel,
     },
@@ -1408,8 +1464,11 @@ export function formatSummaryTable(report) {
       : environment.buildVerified === false
         ? ' | verified=NO (NON_GATING)'
         : '';
-  const profileLabel = report.profileLabel ?? config.profileLabel ?? profileMetadataForDifficulty(config.difficulty).profileLabel;
-  const profileKind = report.profileKind ?? config.profileKind ?? profileMetadataForDifficulty(config.difficulty).profileKind;
+  const searchSpec = report.searchSpec ?? config.searchSpec ?? null;
+  const searchSpecLabel = report.searchSpecLabel ?? config.searchSpecLabel ?? null;
+  const fallbackMeta = profileMetadataForDifficulty(config.difficulty, searchSpec);
+  const profileLabel = report.profileLabel ?? config.profileLabel ?? fallbackMeta.profileLabel;
+  const profileKind = report.profileKind ?? config.profileKind ?? fallbackMeta.profileKind;
 
   lines.push(`=== Real WASM Whole-Lobby Latency Benchmark — ${profileLabel} (RFC #3236 Gate G4) ===`);
   lines.push(
@@ -1419,11 +1478,19 @@ export function formatSummaryTable(report) {
     `WASM: ${wasmSizeStr} | profile=${buildProfileStr} | ${stampSummary}${verifiedSuffix}${staleSuffix}`,
   );
   lines.push(`WASM SHA-256: ${wasmShaStr}`);
+  if (searchSpec) {
+    const canonicalSuffix = searchSpecLabel ? ` | canonical=${searchSpecLabel}` : '';
+    lines.push(
+      `Profile: ${profileLabel} (profileKind=${profileKind}; searchSpec=${searchSpec}${canonicalSuffix})`,
+    );
+  } else {
+    lines.push(
+      `Baseline: ${profileLabel} (profileKind=${profileKind}; shipped Hard SearchConfig::experimental_full())`,
+    );
+  }
+  const searchSpecConfigSuffix = searchSpec ? ` | searchSpec=${searchSpec}` : '';
   lines.push(
-    `Baseline: ${profileLabel} (profileKind=${profileKind}; GameSetup has no search challenger override)`,
-  );
-  lines.push(
-    `Config: players=${config.playersList.join(',')} | seeds=${config.seeds} (${config.startSeed}..${config.startSeed + config.seeds - 1}) | maxTurns=${config.maxTurns} | difficulty=${config.difficulty} | mode=${config.allAiSeats ? 'all-AI' : 'N-1 AI + active stand-in'} | deals=${config.deals ? 'ON' : 'OFF'} | warmup=${config.warmupTurns}t | minLateTurns=${config.minLateTurns ?? DEFAULT_MIN_LATE_TURNS} | G4<= ${config.thresholdMs} ms`,
+    `Config: players=${config.playersList.join(',')} | seeds=${config.seeds} (${config.startSeed}..${config.startSeed + config.seeds - 1}) | maxTurns=${config.maxTurns} | difficulty=${config.difficulty}${searchSpecConfigSuffix} | mode=${config.allAiSeats ? 'all-AI' : 'N-1 AI + active stand-in'} | deals=${config.deals ? 'ON' : 'OFF'} | warmup=${config.warmupTurns}t | minLateTurns=${config.minLateTurns ?? DEFAULT_MIN_LATE_TURNS} | G4<= ${config.thresholdMs} ms`,
   );
 
   for (const lobby of lobbies) {
@@ -1527,6 +1594,7 @@ export function runBenchmark(opts, deps = {}) {
   });
 
   try {
+    let searchSpecLabel = null;
     // Untimed warmup before measurement so V8 JIT compilation and WASM memory allocation
     // are warm before the first measured seed starts.
     if (opts.warmupTurns > 0) {
@@ -1547,7 +1615,13 @@ export function runBenchmark(opts, deps = {}) {
         width: opts.width,
         height: opts.height,
       });
-      runSingleGame(wasmPkg.wasmMod, warmupSetup, opts.warmupTurns, { timed: false });
+      const warmupRes = runSingleGame(wasmPkg.wasmMod, warmupSetup, opts.warmupTurns, {
+        timed: false,
+        searchSpec: opts.searchSpec ?? null,
+      });
+      if (warmupRes.searchSpecLabel) {
+        searchSpecLabel = warmupRes.searchSpecLabel;
+      }
     }
 
     const lobbies = [];
@@ -1578,7 +1652,13 @@ export function runBenchmark(opts, deps = {}) {
           );
         }
         const wallStart = performance.now();
-        const result = runSingleGame(wasmPkg.wasmMod, setup, opts.maxTurns, { timed: true });
+        const result = runSingleGame(wasmPkg.wasmMod, setup, opts.maxTurns, {
+          timed: true,
+          searchSpec: opts.searchSpec ?? null,
+        });
+        if (result.searchSpecLabel && !searchSpecLabel) {
+          searchSpecLabel = result.searchSpecLabel;
+        }
         const elapsedS = (performance.now() - wallStart) / 1000;
         if (!opts.quiet) {
           process.stderr.write(
@@ -1621,7 +1701,7 @@ export function runBenchmark(opts, deps = {}) {
     }
 
     const cpus = os.cpus();
-    const profileMeta = profileMetadataForDifficulty(opts.difficulty);
+    const profileMeta = profileMetadataForDifficulty(opts.difficulty, opts.searchSpec ?? null);
     const report = buildJsonReport({
       config: {
         wasmDir: wasmPkg.wasmDir,
@@ -1629,6 +1709,8 @@ export function runBenchmark(opts, deps = {}) {
         profile: wasmPkg.profile,
         profileKind: profileMeta.profileKind,
         profileLabel: profileMeta.profileLabel,
+        searchSpec: opts.searchSpec ?? null,
+        searchSpecLabel,
         playersList: opts.playersList,
         seeds: opts.seeds,
         startSeed: opts.startSeed,
