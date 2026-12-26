@@ -177,7 +177,7 @@ As built:
   the decisions with pictures, cities in danger, hurt units beside enemies, an Age card to pay, every order with its ×
   (a cancelled one keeps its row, with Put back, until the list closes), and Undo for 6 seconds after an order the map draws
   no mark for. Not yet: last turn's report as a tab beside it (a row opens it),
-  campaign and seat rows, refused builds and promotions as decisions, and Undo for moves and shots (their × is in the list).
+  campaign and seat rows, refused builds as decisions, and Undo for moves and shots (their × is in the list).
 - Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
   `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
   `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page
@@ -428,7 +428,10 @@ orders and More. Found city (when the founder can found here) or Ranged Attack (
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; with another order queued, the question names the order it replaces; once ordered it stays pressed
 in the tray) and orders that cannot be given now, with the reason, are on the unit page that More opens (below). A waiting promotion takes the tray's
-place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
+place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). It is
+also a decision (`Decision::Promotion`), before the units' orders as on the web: the turn button reads "Promote Spearman",
+and it or the row in This turn opens the choice, for a unit held in a captured city too, which a tap on the map skips. A
+unit that needs orders as well counts once. The advisor teaches it once. A
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
 Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
 now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare

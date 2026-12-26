@@ -471,3 +471,81 @@ fn a_keshig_with_nothing_to_shoot_has_no_orb() {
     );
     assert!(!all.contains("\"aim\""), "{all}");
 }
+
+/// A unit held in a captured city can't be tapped on the map, so the turn button and This turn ask for its promotion
+/// (#2805). Put off, it is still asked for, and either one opens the choice again.
+#[test]
+fn a_held_units_promotion_is_a_decision_the_turn_button_opens() {
+    let (mut held, mut free) = (UnitId(0), UnitId(0));
+    let mut s = staged(true, |state| {
+        city(state, ME, at(4, 4));
+        city(state, FOE, at(18, 10));
+        let taken = city(state, FOE, at(10, 8));
+        let c = state.cities.get_mut(&taken).unwrap();
+        c.owner = ME;
+        c.occupied_from = Some(FOE);
+        held = spawn_unit(state, ME, UnitKind::Spearman, at(10, 8));
+        free = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        for id in [held, free] {
+            state.units.get_mut(&id).unwrap().xp = 20;
+        }
+        legatum_core::rules::occupation::hold_locked_units(state);
+    });
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(10, 8))}));
+    assert_ne!(snap["selected"]["id"], json!(held.0), "a tap skips it");
+    let snap = call(&mut s, json!({"m": "deselect"}));
+    let of = |snap: &Value, kind: &str| -> Vec<u64> {
+        let list = snap["decisions"].as_array().unwrap();
+        list.iter()
+            .filter(|d| d["kind"] == kind)
+            .map(|d| d["id"].as_u64().unwrap())
+            .collect()
+    };
+    assert_eq!(
+        of(&snap, "promotion"),
+        [u64::from(held.0), u64::from(free.0)]
+    );
+    // The free one needs orders too, and counts once.
+    assert!(of(&snap, "unit").is_empty(), "{}", snap["decisions"]);
+    assert_eq!(snap["decisions"][0]["id"], json!(held.0));
+
+    let snap = call(&mut s, json!({"m": "open_this_turn"}));
+    let rows = snap["turn_list"]["page"]["needs"].as_array().unwrap();
+    let subs: Vec<&Value> = rows
+        .iter()
+        .filter(|r| r["rest"] == "can be promoted")
+        .map(|r| &r["sub"])
+        .collect();
+    assert_eq!(subs.len(), 2, "{rows:?}");
+    assert!(!subs[0].as_str().unwrap().contains("Needs orders"));
+    assert!(subs[1].as_str().unwrap().starts_with("Needs orders · "));
+
+    let snap = call(&mut s, json!({"m": "next_decision"}));
+    assert_eq!(snap["selected"]["id"], json!(held.0));
+    assert_eq!(snap["selected"]["promotion"]["open"], json!(true));
+    assert_eq!(
+        snap["selected"]["promotion"]["note"],
+        "Free. Kept when it upgrades."
+    );
+    let snap = order(&mut s, "put_off_promotion");
+    assert_eq!(snap["selected"]["promotion"]["open"], json!(false));
+    let snap = call(&mut s, json!({"m": "next_decision"}));
+    assert_eq!(snap["selected"]["promotion"]["open"], json!(true));
+
+    let perk = snap["selected"]["promotion"]["choices"][0]["perk"].clone();
+    let snap = call(
+        &mut s,
+        json!({"m": "unit_order", "do": "promote", "unit": held.0, "perk": perk}),
+    );
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    assert_eq!(of(&snap, "promotion"), [u64::from(free.0)]);
+    // With its promotion chosen, the free unit still asks for its orders.
+    let perk =
+        call(&mut s, json!({"m": "next_decision"}))["selected"]["promotion"]["choices"][0]["perk"]
+            .clone();
+    let snap = call(
+        &mut s,
+        json!({"m": "unit_order", "do": "promote", "unit": free.0, "perk": perk}),
+    );
+    assert_eq!(of(&snap, "unit"), [u64::from(free.0)]);
+}

@@ -402,6 +402,12 @@ pub enum Decision {
         id: UnitId,
         label: String,
     },
+    /// A land or sea unit with a promotion to choose, one held in a captured city included (TS kind `promotion`).
+    /// An aircraft's is `Air`.
+    Promotion {
+        id: UnitId,
+        label: String,
+    },
     /// An aircraft with a target in reach and no answer yet (added by the native session, `crates/native/src/air.rs`).
     Air {
         id: UnitId,
@@ -451,8 +457,8 @@ pub fn wonder_elsewhere(view: &PlayerView, orders: &[Order], city: CityId) -> bo
 }
 
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
-/// choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
-/// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, promotions, the treasury,
+/// choose, units' promotions to choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
+/// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.
 pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
@@ -544,6 +550,17 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             ),
         });
     }
+    let mut veterans: Vec<_> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && u.promotion_choices.is_some())
+        .filter(|u| crate::unit_orders::pending_promotion(orders, u.id).is_none())
+        .collect();
+    veterans.sort_by_key(|u| u.id);
+    out.extend(veterans.into_iter().map(|u| Decision::Promotion {
+        id: u.id,
+        label: format!("Promote {}", unit_name(view, u.owner, u.kind)),
+    }));
     if view.turn == 1 {
         out.extend(city_decisions.iter().cloned());
     }

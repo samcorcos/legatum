@@ -1222,7 +1222,9 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         Decision::City { id, .. } => {
             screen.production_picker == Some(*id) || (!picker_open && screen.city_page == Some(*id))
         }
-        Decision::Unit { id, .. } => !covered && screen.selected_unit == Some(*id),
+        Decision::Unit { id, .. } | Decision::Promotion { id, .. } => {
+            !covered && screen.selected_unit == Some(*id)
+        }
         Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
     };
     let ordered = decisions
@@ -1317,6 +1319,29 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                 if let Some(s) = unit_suggestion(input, unit, choice) {
                     return Some(pan_hint(s));
                 }
+            }
+            // Taught once, while the turn button asks for it: a tap on the map skips a unit held in a captured city.
+            Decision::Promotion { id, .. } => {
+                let selected = screen.selected_unit == Some(*id);
+                if memory.seen("promotion") || !(selected || first_decision(&decisions, d)) {
+                    continue;
+                }
+                let Some(unit) = own_units(view).find(|u| u.id == *id) else {
+                    continue;
+                };
+                let name = unit_name(view, unit.owner, unit.kind);
+                return Some(Suggestion {
+                    id: "promotion".into(),
+                    title: format!("Promote your {name}"),
+                    why: "It earned a promotion in battle. Promoting is free.".into(),
+                    detail: None,
+                    steps: vec![
+                        step(format!("Tap Promote {name}."), control(Control::Turn)),
+                        step("Choose one of the two promotions.", None),
+                    ],
+                    current: usize::from(selected),
+                    acknowledge: true,
+                });
             }
             // Answering an offer is not taught on the native screens yet: the race page asks.
             Decision::Diplomacy { .. } => continue,
