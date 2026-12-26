@@ -1947,6 +1947,7 @@ export const useGame = create<State>((set, get) => {
             unitIntros,
             spectator: nextSpectator,
             views: next,
+            introSeats: view.turn === 1 && introEnabled() && !orders[0]?.length ? [0] : [],
             ...emptySeats(1),
             orders,
             busy: null,
