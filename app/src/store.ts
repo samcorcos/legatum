@@ -46,6 +46,7 @@ import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './un
 import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
+import { playedBoard, type PlayedBoard } from './map/playedBoard';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
 import { buildTracks } from './vp';
 import {
@@ -161,6 +162,8 @@ interface MoveAnim {
   plan?: CombatPlan | null;
   /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
+  /** The 3D table's board as far as the turn has played (`map/playedBoard.ts`). */
+  board?: PlayedBoard | null;
   /** Held at its first frame while the attackers' sprite sheets decode; released with `start` on the first frame that can draw them. */
   hold?: boolean;
 }
@@ -1384,6 +1387,7 @@ export const useGame = create<State>((set, get) => {
     for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
     const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
+    const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
     const eliminationTurns = { ...turnsOut };
     const eliminationRanks = { ...ranksOut };
     next.forEach((v, i) => {
@@ -1412,7 +1416,7 @@ export const useGame = create<State>((set, get) => {
       return p === prev && n === next && s.seat === seat && s.observer === obs && s.spectator === spec
         && s.eliminationTurns === turnsOut && s.eliminationRanks === ranksOut && s.unitIntros === introsBefore;
     };
-    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, moments, eliminationTurns, eliminationRanks, unitIntros, report, current };
+    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
   };
 
   /** New views after a resolution: report, slide animation, fresh orders. */
@@ -1421,7 +1425,7 @@ export const useGame = create<State>((set, get) => {
     const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result);
     if (!turn) return;
     trainedThisTurn = null;
-    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, moments, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
+    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
@@ -1454,7 +1458,7 @@ export const useGame = create<State>((set, get) => {
         ? get().reportOpen
         : (lines[seat] ?? []).some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
-        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, ...(prepSheets.length ? { hold: true } : {}) }
+        ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
@@ -2937,7 +2941,8 @@ export const useGame = create<State>((set, get) => {
       if (q.replay) { set({ anim: null }); return; }
       const t = observerAnimElapsedMs(a, performance.now());
       if (t >= q.end) return;
-      set({ anim: { ...a, plan: skipQueue(a.plan, t), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+      const plan = skipQueue(a.plan, t);
+      set({ anim: { ...a, plan, board: a.board?.again(plan), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
     },
 
     replayFight: (at) => {

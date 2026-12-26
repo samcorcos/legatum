@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { emptyGesture, gestureStep, isDoubleTap, MAX_ZOOM, MIN_ZOOM, zoomCamera, type GestureEvent } from './gestures';
+import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, MAX_ZOOM, MIN_ZOOM, zoomCamera, type GestureEvent } from './gestures';
 import { retapsPreview, tapOrder, type TapOrder } from './tapOrders';
+
+import { tableStandIn } from './tableStandIn';
+import { Board, worldToScreen } from './view';
 
 const size = { w: 1366, h: 1024 };
 const camera = { x: 120, y: 90, zoom: 0.9 };
@@ -15,6 +18,14 @@ function gesture(...events: GestureEvent[]) {
 const world = (c: typeof camera, p: { x: number; y: number }) => ({ x: c.x + (p.x - size.w / 2) / c.zoom, y: c.y + (p.y - size.h / 2) / c.zoom });
 
 describe('camera gestures', () => {
+  it.each([[90, 0], [50, 0], [20, 40], [35, -120]])('fits the whole world as the table stands (lean %i, turn %i)', (lean, turn) => {
+    const b = { minX: 0, maxX: 4000, minY: 0, maxY: 2200 }, c = fitWorldCamera(b, size, 24, { lean, turn, board: new Board(tableStandIn(64, 40)) });
+    const at = [[b.minX, b.minY], [b.maxX, b.minY], [b.minX, b.maxY], [b.maxX, b.maxY]].map(([x, y]) => worldToScreen(c, size.w, size.h, x, y));
+    for (const p of at) { expect(p.x).toBeGreaterThan(18); expect(p.x).toBeLessThan(size.w - 18); expect(p.y).toBeGreaterThan(18); expect(p.y).toBeLessThan(size.h - 18); }
+    // No smaller than it has to be.
+    const wide = Math.max(...at.map((p) => p.x)) - Math.min(...at.map((p) => p.x)), high = Math.max(...at.map((p) => p.y)) - Math.min(...at.map((p) => p.y));
+    expect(Math.max(wide / (size.w - 48), high / (size.h - 48))).toBeGreaterThan(0.97);
+  });
   it('keeps the world point under the original midpoint under the moving midpoint, also at zoom limits', () => {
     const from = { x: 300, y: 400 }, to = { x: 560, y: 510 };
     for (const factor of [1, 1.5, 0.01, 100]) {
@@ -94,4 +105,16 @@ describe('tap-to-confirm', () => {
     expect(retapsPreview(made, { x: 195, y: 332 }, made.cam)).toBe(false);
     expect(retapsPreview(null, { x: 195, y: 332 }, glided)).toBe(false);
   });
+});
+
+it('uses an explicit inspection ceiling for the moving pinch and leaves the fit and default limit alone', () => {
+  const events = [down(1,400), down(2,440), move(2,900)];
+  let result = {state: emptyGesture(),camera} as ReturnType<typeof gestureStep>;
+  for (const event of events) result = gestureStep(result.state,event,result.camera,size,MIN_ZOOM,4.8);
+  expect(result.camera.zoom).toBe(4.8);
+  const at = world(result.camera,{x:650,y:300});
+  const start = world(camera,{x:420,y:300});
+  expect(at.x).toBeCloseTo(start.x);
+  expect(at.y).toBeCloseTo(start.y);
+  expect(gesture(...events).camera.zoom).toBe(2.4);
 });

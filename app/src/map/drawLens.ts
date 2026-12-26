@@ -1,7 +1,7 @@
 import type { LookId } from '../brand/look';
 import { centerX, centerY, HEX_SIZE, hexPath } from './grid';
 import { lensMetrics, type LensTile } from './lenses';
-import type { Camera } from './render';
+import { worldToScreen, type Camera } from './view';
 import type { Rect } from './compass';
 import { SETTLE_BANDS, type SiteBand } from './settleAdvice';
 import { MAP_STYLES } from './style';
@@ -24,7 +24,7 @@ export interface LensDrawOptions {
 /** Settle tint below tokens, with ranked site badges above them. */
 export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, pass: 'tint' | 'labels' = 'tint', unitBottoms: ReadonlyMap<number, number> = new Map(), avoid: readonly Rect[] = [], medallionAbove: (index: number) => number = () => 0, opts: LensDrawOptions = {}) {
   const r = HEX_SIZE * cam.zoom;
-  const at = (index: number): { x: number; y: number } => ({ x: (centerX(index, mapWidth) - cam.x) * cam.zoom + width / 2, y: (centerY(index, mapWidth) - cam.y) * cam.zoom + height / 2 });
+  const at = (index: number): { x: number; y: number } => worldToScreen(cam, width, height, centerX(index, mapWidth), centerY(index, mapWidth));
   const metrics = lensMetrics(r);
   ctx.save();
   // The house VP gilt (the capital seal's ring).

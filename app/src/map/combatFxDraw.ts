@@ -32,7 +32,7 @@ const WASH: Record<Wash, { light: string; shade: string }> = {
 const sprites = new Map<string, HTMLCanvasElement | null>();
 const SPRITE = 96;
 
-function cachedSprite(key: string, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement | null {
+export function cachedSprite(key: string, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement | null {
   const existing = sprites.get(key);
   if (existing !== undefined) return existing;
   let canvas: HTMLCanvasElement | null = null;
@@ -50,7 +50,7 @@ function cachedSprite(key: string, paint: (g: CanvasRenderingContext2D) => void)
 }
 
 /** An elliptical dab with a broad feather and a slightly denser core. Only used to bake sprites. */
-function washDab(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rgb: string, alpha: number) {
+export function washDab(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rgb: string, alpha: number) {
   g.save();
   g.translate(x, y);
   g.scale(rx, ry);
@@ -91,9 +91,11 @@ export interface FxView {
   h: number;
   colorOf(owner: number): string;
   cityGround?(id: number): Pt | null;
+  /** Where a shot leaves a modelled unit's weapon, on screen. A painted unit has none: its shot leaves its token. */
+  muzzle?(s: FxShot): Pt | null;
 }
 
-const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
+export const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
 
 function puff(ctx: CanvasRenderingContext2D, tone: Wash, seed: number, x: number, y: number, r: number, alpha: number) {
   if (alpha <= 0.01 || r <= 0.5) return;
@@ -104,8 +106,8 @@ function puff(ctx: CanvasRenderingContext2D, tone: Wash, seed: number, x: number
   ctx.drawImage(s, x - r, y - r, r * 2, r * 2);
 }
 
-/** A cloud of puffs born at `t0` around (x, y): they spread, drift and fade. */
-export function cloud(ctx: CanvasRenderingContext2D, tone: Wash, seed: number, t: number, t0: number, life: number, x: number, y: number, n: number, r0: number, r1: number, spread: number, drift: Pt, alpha: number) {
+/** A cloud of puffs born at `t0` around (x, y): they spread, drift and fade. `veil` thins a puff over what must stay readable. */
+export function cloud(ctx: CanvasRenderingContext2D, tone: Wash, seed: number, t: number, t0: number, life: number, x: number, y: number, n: number, r0: number, r1: number, spread: number, drift: Pt, alpha: number, veil?: (x: number, y: number, r: number) => number) {
   const dt = t - t0;
   if (dt < 0 || dt > life * 1.3) return;
   r0 *= SIZE; r1 *= SIZE; spread *= SIZE;
@@ -117,7 +119,8 @@ export function cloud(ctx: CanvasRenderingContext2D, tone: Wash, seed: number, t
     const d = spread * (0.35 + rnd(seed, i * 5 + 3) * 0.65) * easeOut(k);
     const px = x + Math.cos(a) * d + drift.x * k;
     const py = y + Math.sin(a) * d * 0.6 + drift.y * k;
-    puff(ctx, tone, seed + i, px, py, r0 + (r1 - r0) * easeOut(k), alpha * (1 - k) * (k < 0.08 ? k / 0.08 : 1));
+    const r = r0 + (r1 - r0) * easeOut(k);
+    puff(ctx, tone, seed + i, px, py, r, alpha * (1 - k) * (k < 0.08 ? k / 0.08 : 1) * (veil ? veil(px, py, r) : 1));
   }
 }
 
@@ -208,9 +211,9 @@ function arcAt(a: Pt, b: Pt, height: number, k: number): { p: Pt; d: Pt } {
   return { p, d: { x: d.x / len, y: d.y / len } };
 }
 
-const PER_SHOT: Record<FxShot['kind'], number> = { arrows: 6, bolts: 3, shot: 4, stone: 1, ball: 1, shell: 1, rocket: 1, drone: 1, bombs: 3 };
-const GUNPOWDER = new Set<FxShot['kind']>(['shot', 'ball', 'shell', 'rocket']);
-const HEAVY = new Set<FxShot['kind']>(['stone', 'ball', 'shell', 'rocket', 'bombs']);
+export const PER_SHOT: Record<FxShot['kind'], number> = { arrows: 6, bolts: 3, shot: 4, stone: 1, ball: 1, shell: 1, rocket: 1, drone: 1, bombs: 3 };
+export const GUNPOWDER = new Set<FxShot['kind']>(['shot', 'ball', 'shell', 'rocket']);
+export const HEAVY = new Set<FxShot['kind']>(['stone', 'ball', 'shell', 'rocket', 'bombs']);
 
 /** One shot: its missiles in flight (into the shared stroke paths), and its launch and impact effects. */
 function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView, shafts: Path2D, heads: Path2D, trails: Path2D) {
@@ -232,11 +235,13 @@ function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView
     return;
   }
   // The muzzle: flash and a bank of grey-blue smoke for gunpowder; for a city, from its wall.
+  const m = v.muzzle?.(s);
   if (GUNPOWDER.has(s.kind)) {
-    flash(ctx, t, s.launch, a.x + sx * hp * 0.3, a.y + sy * hp * 0.3 - hp * 0.2, hp * (s.kind === 'shot' ? 0.16 : 0.26), 110, false);
-    rays(ctx, s.seed + 1, t, s.launch, a.x + sx * hp * 0.35, a.y + sy * hp * 0.35 - hp * 0.2, hp * (s.kind === 'shot' ? 0.22 : 0.36), 7, 0, 160);
+    const o = m ? { x: m.x - sx * hp * 0.3, y: m.y - sy * hp * 0.3 + hp * 0.2 } : a;
+    flash(ctx, t, s.launch, o.x + sx * hp * 0.3, o.y + sy * hp * 0.3 - hp * 0.2, hp * (s.kind === 'shot' ? 0.16 : 0.26), 110, false);
+    rays(ctx, s.seed + 1, t, s.launch, o.x + sx * hp * 0.35, o.y + sy * hp * 0.35 - hp * 0.2, hp * (s.kind === 'shot' ? 0.22 : 0.36), 7, 0, 160);
     // The bank of smoke rolls out in front of the muzzle and lifts, so the gun stays visible behind it.
-    cloud(ctx, 'smoke', s.seed, t, s.launch, s.kind === 'shot' ? 1000 : 1350, a.x + sx * hp * 0.6, a.y + sy * hp * 0.6 - hp * 0.3,
+    cloud(ctx, 'smoke', s.seed, t, s.launch, s.kind === 'shot' ? 1000 : 1350, o.x + sx * hp * 0.6, o.y + sy * hp * 0.6 - hp * 0.3,
       s.kind === 'shot' ? 3 : 5, hp * 0.12, hp * (s.kind === 'shot' ? 0.32 : 0.42), hp * 0.3, { x: sx * hp * 0.5, y: -hp * 0.6 }, 1);
   }
   for (let j = 0; j < n; j++) {
@@ -247,7 +252,7 @@ function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView
     // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
     const spread = s.city ? 0.42 : n > 1 ? 0.22 : 0;
     const off = (rnd(s.seed, j + 12) - 0.5) * 2 * spread * hp;
-    const from = { x: a.x - sy * off, y: a.y + sx * off - hp * 0.25 };
+    const from = m ?? { x: a.x - sy * off, y: a.y + sx * off - hp * 0.25 };
     const land = n > 1 ? 0.34 : 0.1;
     const to = { x: b.x + (rnd(s.seed, j + 13) - 0.5) * 2 * land * hp, y: b.y + (rnd(s.seed, j + 14) - 0.5) * 1.4 * land * hp };
     if (k < 1) {
@@ -359,7 +364,7 @@ function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView
  * The strike's aircraft: its painted plan-view sprite (`assets/units/air`, the same aircraft as its miniature) crossing
  * high over the target on its way from its base, its shadow sliding over the ground below, dropping its bombs as it passes.
  */
-const AIR_HEIGHT = 1.8;
+export const AIR_HEIGHT = 1.8;
 /** How wide each aircraft flies, in hexes, along its longer side (a Bomber's span against a Fighter's). */
 const AIR_SPAN: Record<NonNullable<FxShot['craft']>, number> = { Biplane: 1.0, Fighter: 1.1, JetFighter: 1.1, Bomber: 1.6, JetBomber: 1.6, StealthFighter: 1.2, StealthBomber: 1.7 };
 /** One clock for the painted pass and for hiding the selected hangar miniature while it flies. */
@@ -370,7 +375,9 @@ export function aircraftPassProgress(s: FxShot, t: number): number | null {
   const k = (t - (s.launch - pass / 2)) / pass;
   return k >= 0 && k <= 1 ? k : null;
 }
-function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number) {
+/** Draws an aircraft's shadow on the ground at (x, y): the 3D table's own, in place of the engraved map's soft oval. */
+export type AirShade = (craft: Craft, x: number, y: number, ang: number, size: number, alpha: number) => void;
+export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade) {
   // Over the target when it releases (the launch), so the bombs fall straight down onto it.
   const k = aircraftPassProgress(s, t);
   if (k == null) return;
@@ -380,10 +387,13 @@ function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt
   const cx = b.x + ux * run * (k - 0.5), cy = b.y - hp * AIR_HEIGHT + uy * run * (k - 0.5);
   const fade = Math.min(1, k * 6, (1 - k) * 6);
   const ang = Math.atan2(uy, ux);
-  // Shadow on the ground.
-  ctx.globalAlpha = 0.16 * fade; ctx.fillStyle = INK;
-  ctx.beginPath(); ctx.ellipse(cx + hp * 0.5, cy + hp * AIR_HEIGHT, hp * 0.6, hp * 0.18, ang, 0, Math.PI * 2); ctx.fill();
   const craft = s.craft ?? 'Bomber';
+  // Shadow on the ground.
+  if (shade) shade(craft, cx + hp * 0.5, cy + hp * AIR_HEIGHT, ang, hp * AIR_SPAN[craft], fade);
+  else {
+    ctx.globalAlpha = 0.16 * fade; ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.ellipse(cx + hp * 0.5, cy + hp * AIR_HEIGHT, hp * 0.6, hp * 0.18, ang, 0, Math.PI * 2); ctx.fill();
+  }
   const img = airPlanImage(craft);
   if (!img) return;
   const sc = hp * AIR_SPAN[craft] / Math.max(img.naturalWidth, img.naturalHeight);
@@ -395,12 +405,15 @@ function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt
 }
 
 /** One aircraft of an interception as drawn: lifted by its altitude, banked (the sprite foreshortened across its wings), its shadow on the ground. */
-function drawPlane(ctx: CanvasRenderingContext2D, craft: Craft, pose: AirPose, v: FxView) {
+export function drawPlane(ctx: CanvasRenderingContext2D, craft: Craft, pose: AirPose, v: FxView, shade?: AirShade) {
   const hp = v.hexPx;
   const g = v.toScreen(pose);
   const lift = hp * AIR_HEIGHT * pose.alt;
-  ctx.globalAlpha = 0.16 * pose.alpha * (0.4 + 0.6 * pose.alt); ctx.fillStyle = INK;
-  ctx.beginPath(); ctx.ellipse(g.x + hp * 0.5 * pose.alt, g.y, hp * 0.5, hp * 0.15, pose.ang, 0, Math.PI * 2); ctx.fill();
+  if (shade) shade(craft, g.x + hp * 0.5 * pose.alt, g.y, pose.ang, hp * AIR_SPAN[craft], pose.alpha * (0.4 + 0.6 * pose.alt));
+  else {
+    ctx.globalAlpha = 0.16 * pose.alpha * (0.4 + 0.6 * pose.alt); ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.ellipse(g.x + hp * 0.5 * pose.alt, g.y, hp * 0.5, hp * 0.15, pose.ang, 0, Math.PI * 2); ctx.fill();
+  }
   const img = airPlanImage(craft);
   if (!img) return;
   const sc = hp * AIR_SPAN[craft] * (0.82 + 0.18 * pose.alt) / Math.max(img.naturalWidth, img.naturalHeight);
@@ -413,7 +426,7 @@ function drawPlane(ctx: CanvasRenderingContext2D, craft: Craft, pose: AirPose, v
 }
 
 /** Smoke streaming behind a damaged or falling aircraft: puffs left where it was a moment ago, spreading and thinning. */
-function drawTrail(ctx: CanvasRenderingContext2D, x: FxIntercept, which: 'striker' | 'fighter', t: number, v: FxView, seed: number) {
+export function drawTrail(ctx: CanvasRenderingContext2D, x: FxIntercept, which: 'striker' | 'fighter', t: number, v: FxView, seed: number) {
   const hp = v.hexPx;
   for (let i = 9; i >= 1; i--) {
     const p = interceptPoses(x, t - i * 65)[which];
@@ -443,7 +456,7 @@ function drawTracers(ctx: CanvasRenderingContext2D, from: Pt, to: Pt, t: number,
 }
 
 /** The air position (screen) of a pose: its ground point lifted by its altitude. */
-const airAt = (p: AirPose, v: FxView): Pt => { const g = v.toScreen(p); return { x: g.x, y: g.y - v.hexPx * AIR_HEIGHT * p.alt }; };
+export const airAt = (p: AirPose, v: FxView): Pt => { const g = v.toScreen(p); return { x: g.x, y: g.y - v.hexPx * AIR_HEIGHT * p.alt }; };
 
 /** "Intercepted", with what came of it, on a vellum slip over the meeting: the one line that says what the map just showed. */
 export function interceptCaption(x: FxIntercept): string {
@@ -466,7 +479,7 @@ function fighterRise(x: FxIntercept): number {
   return Math.max(0, ...[x.tMeet, x.tOut].map((t) => (x.meet.y - (interceptPoses(x, t).fighter?.y ?? x.meet.y)) / HEX_SIZE));
 }
 
-function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
+export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
   const dt = t - x.tMeet;
   if (dt < 0 || dt > INTERCEPT_LABEL_MS) return;
   const R = v.hexPx;
@@ -593,6 +606,22 @@ function drawDeath(ctx: CanvasRenderingContext2D, d: FxDeath, t: number, v: FxVi
   cloud(ctx, 'soot', d.seed, t, d.t + 80, 1500, p.x, p.y - hp * 0.1, 5, hp * 0.12, hp * 0.5, hp * 0.22, { x: hp * 0.08, y: -hp * 0.95 }, 0.8);
 }
 
+export function drawRazed(ctx: CanvasRenderingContext2D, c: FxCapture, t: number, p: Pt, hp: number) {
+  if (t >= c.t && t < c.t + CAPTURE_MS) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (t - c.t) / 180, (c.t + CAPTURE_MS - t) / 300);
+    ctx.font = `bold ${Math.max(12, hp * 0.32)}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = VELLUM;
+    ctx.strokeText('Razed', p.x, p.y - hp * 0.9);
+    ctx.fillStyle = INK;
+    ctx.fillText('Razed', p.x, p.y - hp * 0.9);
+    ctx.restore();
+  }
+}
+
 function drawCapture(ctx: CanvasRenderingContext2D, c: FxCapture, t: number, v: FxView) {
   const p = v.toScreen(c.at);
   const hp = v.hexPx;
@@ -600,19 +629,7 @@ function drawCapture(ctx: CanvasRenderingContext2D, c: FxCapture, t: number, v: 
   if (c.razed) {
     cloud(ctx, 'soot', c.city + 31, t, c.t, CAPTURE_MS * 1.4, p.x, p.y - hp * 0.2, 9, hp * 0.2, hp * 0.75, hp * 0.5, { x: hp * 0.2, y: -hp * 1.6 }, 0.9);
     debris(ctx, c.city, t, c.t, p.x, p.y, hp, 10, RED);
-    if (c.orderedRaze && t >= c.t && t < c.t + CAPTURE_MS) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (t - c.t) / 180, (c.t + CAPTURE_MS - t) / 300);
-      ctx.font = `bold ${Math.max(12, hp * 0.32)}px serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = VELLUM;
-      ctx.strokeText('Razed', p.x, p.y - hp * 0.9);
-      ctx.fillStyle = INK;
-      ctx.fillText('Razed', p.x, p.y - hp * 0.9);
-      ctx.restore();
-    }
+    if (c.orderedRaze) drawRazed(ctx, c, t, p, hp);
     return;
   }
   // The city falls: a shock of ink rings (the taker's colour inside) and dust off the walls. The gilt sunburst is the
@@ -625,6 +642,28 @@ function drawCapture(ctx: CanvasRenderingContext2D, c: FxCapture, t: number, v: 
 /** Coin metal: a muted brass with a pale highlight (the text tone `gold` goes brown at this size). */
 const BRASS = '#c39a3e';
 const BRASS_LIGHT = '#eedca4';
+
+/** The Gold taken, rising under the city. */
+export function drawLootAmount(ctx: CanvasRenderingContext2D, l: FxLoot, t: number, a: Pt, hp: number) {
+  const dt = t - (l.t + 200);
+  if (dt >= 0 && dt < LOOT_MS) {
+    const rise = easeOut(Math.min(1, dt / LOOT_MS)) * hp * 0.25;
+    const size = Math.max(12, hp * 0.3);
+    const label = `\u2212${l.gold}`;
+    const y = a.y + hp * 0.75 - rise;
+    ctx.globalAlpha = Math.min(1, dt / 150, (LOOT_MS - dt) / 300);
+    ctx.font = `600 ${size}px serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = VELLUM;
+    ctx.strokeText(label, a.x + size * 0.1, y);
+    ctx.fillStyle = INK;
+    ctx.fillText(label, a.x + size * 0.1, y);
+    const icon = tintedIcon('yield-gold', ATLAS.tone.gold, Math.ceil(size * 1.1 * (globalThis.devicePixelRatio || 1)));
+    if (icon) ctx.drawImage(icon, a.x + size * 0.2, y - size * 0.55, size * 1.1, size * 1.1);
+  }
+}
 
 /**
  * Raiders loot a city: dust off the gate, then coins arc low out of the city to the raider, one after another, and the
@@ -667,76 +706,82 @@ function drawLoot(ctx: CanvasRenderingContext2D, l: FxLoot, t: number, v: FxView
       ctx.fill();
     }
   }
-  // The amount taken, under the city.
-  const dt = t - (l.t + 200);
-  if (dt >= 0 && dt < LOOT_MS) {
-    const rise = easeOut(Math.min(1, dt / LOOT_MS)) * hp * 0.25;
-    const size = Math.max(12, hp * 0.3);
-    const label = `\u2212${l.gold}`;
-    const y = a.y + hp * 0.75 - rise;
-    ctx.globalAlpha = Math.min(1, dt / 150, (LOOT_MS - dt) / 300);
-    ctx.font = `600 ${size}px serif`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = VELLUM;
-    ctx.strokeText(label, a.x + size * 0.1, y);
-    ctx.fillStyle = INK;
-    ctx.fillText(label, a.x + size * 0.1, y);
-    const icon = tintedIcon('yield-gold', ATLAS.tone.gold, Math.ceil(size * 1.1 * (globalThis.devicePixelRatio || 1)));
-    if (icon) ctx.drawImage(icon, a.x + size * 0.2, y - size * 0.55, size * 1.1, size * 1.1);
+  drawLootAmount(ctx, l, t, a, hp);
+  ctx.restore();
+}
+
+/** What draws each part of the plan. The 3D table has its own hand (combatFxTable.ts). */
+export interface FxHand {
+  shot(s: FxShot): void;
+  clash(c: FxClash, stepMs: number): void;
+  death(d: FxDeath, at: Pt): void;
+  intercept(x: FxIntercept): void;
+  capture(c: FxCapture): void;
+  loot(l: FxLoot): void;
+  breach(b: CombatPlan['breaches'][number]): void;
+}
+
+/** Everything of the plan that plays at `t` ms and is on the screen. */
+export function playFx(plan: CombatPlan, t: number, v: FxView, deathAt: (d: FxDeath) => Pt, hand: FxHand) {
+  const m = v.hexPx * 3;
+  const on = (p: Pt) => { const s = v.toScreen(p); return s.x > -m && s.x < v.w + m && s.y > -m && s.y < v.h + m; };
+  for (const s of plan.shots) {
+    if (t < s.launch - (s.kind === 'bombs' ? s.flight : 50) || t > s.launch + s.flight + 1700) continue;
+    if (!on(s.from) && !on(s.to)) continue;
+    hand.shot(s);
   }
+  for (const c of plan.clashes) {
+    const stepMs = c.stepMs ?? plan.stepMs;
+    if (t < c.t - stepMs || t > c.t + 1300 || (!on(c.from) && !on(c.to))) continue;
+    hand.clash(c, stepMs);
+  }
+  for (const d of plan.deaths) {
+    if (t < d.t || t > d.t + 2000) continue;
+    const at = deathAt(d);
+    if (on(at)) hand.death(d, at);
+  }
+  for (const x of plan.intercepts ?? []) {
+    if (t < x.t0 || t > interceptEnd(x) || (!on(x.meet) && !on(x.base))) continue;
+    hand.intercept(x);
+  }
+  for (const c of plan.captures) if (t >= c.t && t < c.t + CAPTURE_MS * 1.5 && on(c.at)) hand.capture(c);
+  for (const l of plan.loots) if (t >= l.t && t < l.t + LOOT_MS + 400 && (on(l.at) || on(l.to))) hand.loot(l);
+  for (const b of plan.breaches) if (t >= b.t && t - b.t <= 900 && on(b.at)) hand.breach(b);
+}
+
+/** A short engraved fracture at the front of the city's ring, then falling masonry. No glow or particle emitter. */
+function drawBreach(ctx: CanvasRenderingContext2D, b: CombatPlan['breaches'][number], t: number, v: FxView) {
+  const p = v.cityGround?.(b.city);
+  if (!p) return;
+  const r = v.hexPx * 0.22;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - (t - b.t) / 900);
+  ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, v.hexPx / 45);
+  ctx.beginPath();
+  ctx.moveTo(p.x - r * .25, p.y - r * .25);
+  ctx.lineTo(p.x + r * .08, p.y + r * .05);
+  ctx.lineTo(p.x - r * .10, p.y + r * .20);
+  ctx.lineTo(p.x + r * .22, p.y + r * .45);
+  ctx.stroke();
+  if (!v.far) debris(ctx, b.city, t, b.t + 120, p.x, p.y + r * .3, r * .55, 7, INK2);
   ctx.restore();
 }
 
 /** Every effect of the plan at `t` ms (callers skip this once `t` is past the plan's total). */
 export function drawCombatFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: number, v: FxView, deathAt: (d: FxDeath) => Pt) {
-  const m = v.hexPx * 3;
-  const on = (p: Pt) => { const s = v.toScreen(p); return s.x > -m && s.x < v.w + m && s.y > -m && s.y < v.h + m; };
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const shafts = new Path2D(), heads = new Path2D(), trails = new Path2D();
-  for (const s of plan.shots) {
-    if (t < s.launch - (s.kind === 'bombs' ? s.flight : 50) || t > s.launch + s.flight + 1700) continue;
-    if (!on(s.from) && !on(s.to)) continue;
-    drawShot(ctx, s, t, v, shafts, heads, trails);
-  }
-  for (const c of plan.clashes) {
-    const stepMs = c.stepMs ?? plan.stepMs;
-    if (t < c.t - stepMs || t > c.t + 1300 || (!on(c.from) && !on(c.to))) continue;
-    drawClash(ctx, c, t, v, stepMs);
-  }
-  for (const d of plan.deaths) {
-    if (t < d.t || t > d.t + 2000) continue;
-    const at = deathAt(d);
-    if (on(at)) drawDeath(ctx, d, t, v, at);
-  }
-  for (const x of plan.intercepts ?? []) {
-    if (t < x.t0 || t > interceptEnd(x) || (!on(x.meet) && !on(x.base))) continue;
-    drawIntercept(ctx, x, t, v);
-  }
-  for (const c of plan.captures) if (t >= c.t && t < c.t + CAPTURE_MS * 1.5 && on(c.at)) drawCapture(ctx, c, t, v);
-  for (const l of plan.loots) if (t >= l.t && t < l.t + LOOT_MS + 400 && (on(l.at) || on(l.to))) drawLoot(ctx, l, t, v);
-  // A short engraved fracture at the front of the city's ring, then falling masonry. No glow or particle emitter.
-  for (const b of plan.breaches) {
-    const dt = t - b.t;
-    if (dt < 0 || dt > 900 || !on(b.at)) continue;
-    const p = v.cityGround?.(b.city);
-    if (!p) continue;
-    const r = v.hexPx * 0.22;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - dt / 900);
-    ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, v.hexPx / 45);
-    ctx.beginPath();
-    ctx.moveTo(p.x - r * .25, p.y - r * .25);
-    ctx.lineTo(p.x + r * .08, p.y + r * .05);
-    ctx.lineTo(p.x - r * .10, p.y + r * .20);
-    ctx.lineTo(p.x + r * .22, p.y + r * .45);
-    ctx.stroke();
-    if (!v.far) debris(ctx, b.city, t, b.t + 120, p.x, p.y + r * .3, r * .55, 7, INK2);
-    ctx.restore();
-  }
+  playFx(plan, t, v, deathAt, {
+    shot: (s) => drawShot(ctx, s, t, v, shafts, heads, trails),
+    clash: (c, stepMs) => drawClash(ctx, c, t, v, stepMs),
+    death: (d, at) => drawDeath(ctx, d, t, v, at),
+    intercept: (x) => drawIntercept(ctx, x, t, v),
+    capture: (c) => drawCapture(ctx, c, t, v),
+    loot: (l) => drawLoot(ctx, l, t, v),
+    breach: (b) => drawBreach(ctx, b, t, v),
+  });
   // Missiles in flight, all in three strokes: trails under shafts under heads.
   ctx.globalAlpha = 0.45; ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke(trails);
   ctx.globalAlpha = 1; ctx.strokeStyle = VELLUM; ctx.lineWidth = 3.4; ctx.stroke(shafts);
@@ -838,8 +883,8 @@ export function drawSiegeAmbient(ctx: CanvasRenderingContext2D, at: Pt, damage: 
     }
   }
   for (let c = 0; c < columns; c++) {
-    const ox = (rnd(seed, c * 7 + 1) - 0.5) * hp * 0.8, oy = (rnd(seed, c * 7 + 2) - 0.3) * hp * 0.35;
-    const bx = at.x + ox, by = at.y + oy;
+    const east = rnd(seed, c * 7 + 1) - 0.5, south = rnd(seed, c * 7 + 2) - 0.3;
+    const bx = at.x + east * hp * 0.8, by = at.y + south * hp * 0.35;
     if (damage > 0.35) {
       const phase = t / 95 + c * 2.3;
       const width = hp * (0.47 + 0.04 * Math.sin(phase * 0.8));
@@ -869,6 +914,87 @@ export function drawSiegeAmbient(ctx: CanvasRenderingContext2D, at: Pt, damage: 
       const y = by - hp * 0.2 - ph * hp * 1.7;
       const alpha = Math.sin(Math.PI * Math.min(1, ph * 1.15)) * (0.45 + 0.45 * damage);
       puff(ctx, damage > 0.5 ? 'soot' : 'smoke', seed + c * 13 + i, x, y, hp * (0.1 + 0.28 * ph) * SIZE, alpha);
+    }
+  }
+  ctx.restore();
+}
+
+/** Each small fire's tongues: where they stand in the picture, how tall, and how far they lean. No two fires of a town are alike. */
+const TONGUES = [
+  [[36, 1, 10], [58, 0.42, 4], [24, 0.3, 2]],
+  [[52, 0.86, -7], [34, 0.5, 5]],
+  [[24, 0.46, 5], [43, 0.74, 9], [70, 0.36, 3]],
+  [[28, 0.34, 6], [42, 0.5, 2], [57, 0.4, 7], [72, 0.27, 2]],
+] as const;
+
+/** A small fire without an outline: soft dabs, dark red at the tips and amber only low in its heart, over one bed of embers. */
+function fireSprite(variant: number): HTMLCanvasElement | null {
+  return cachedSprite(`fire${variant}`, (g) => {
+    washDab(g, 48, 81, 36, 9, '176,66,22', 0.6);
+    for (const [foot, size, lean] of TONGUES[variant]) {
+      for (const [rgb, wide, tall, alpha] of [['112,38,18', 16, 68, 0.36], ['190,78,26', 11, 54, 0.46], ['240,164,74', 7, 30, 0.5]] as const) {
+        for (let i = 0; i < 12; i++) {
+          const k = i / 11, w = (wide * (1 - k) ** 0.75 + 1.5) * (0.35 + 0.65 * size);
+          washDab(g, foot + lean * k * k + Math.sin(k * 6 + foot) * 3.5 * k, 82 - tall * size * k, w, w * 1.3, rgb, alpha * (1 - 0.55 * k));
+        }
+      }
+    }
+  });
+}
+
+/** Dark smoke drawn out along the wind, its edges ragged and soft, with a little light on the side of the sun.
+ * Without a fire under it, it's ashier, so that it shows over dark woods too. */
+function reekSprite(variant: number, ashy: boolean): HTMLCanvasElement | null {
+  return cachedSprite(`${ashy ? 'ash' : 'reek'}${variant}`, (g) => {
+    for (const lift of [-20, 0, 20]) washDab(g, 48 - lift * 0.45, 48 + lift, 27, 27, ashy ? '74,69,64' : '40,36,33', 0.5);
+    for (let i = 0; i < 16; i++) {
+      const down = -28 + 56 * rnd(variant, i * 3 + 60), aside = (rnd(variant, i * 3 + 61) - 0.5) * 34, r = 8 + rnd(variant, i * 3 + 62) * 9;
+      washDab(g, 48 - down * 0.45 + aside, 48 + down, r, r, aside < (ashy ? 2 : -3) ? (ashy ? '176,168,156' : '128,119,108') : '30,27,25', 0.24 + rnd(variant, i * 3 + 63) * 0.18);
+    }
+  });
+}
+
+/** How high a town's smoke stands (px). Far out it stays tall enough to show past a name plate. */
+const plumeHeight = (hp: number) => Math.max(hp * 1.9, 62);
+
+/** What `drawTownFires` can cover. */
+export function townFiresBox(at: Pt, hp: number): { x: number; y: number; w: number; h: number } {
+  const tall = plumeHeight(hp);
+  return { x: at.x - hp * 1.2, y: at.y - hp * 1.2 - tall, w: hp * 2.4 + tall * 0.6, h: hp * 2.1 + tall };
+}
+
+/**
+ * A damaged town on the 3D table: small fires between its houses under one dark plume for each place that burns. `ground` says where a
+ * point of the map this far from the city's middle, in map units, is on screen. The places are those where the board's roofs are black
+ * and its walls lit (`fires` in crates/render/src/board/towns.rs). They follow from the health as in `burntBy`.
+ */
+export function drawTownFires(ctx: CanvasRenderingContext2D, damage: number, seed: number, t: number, hp: number, ground: (dx: number, dy: number) => Pt) {
+  if (damage <= 0) return;
+  const places = 1 + (damage > 0.5 ? 1 : 0) + (damage >= 1 ? 1 : 0), burning = damage > 0.35;
+  // Few pictures, because every one is drawn again in each frame while the town burns.
+  const n = 6, thick = 0.92, roof = hp * 0.08, tall = plumeHeight(hp);
+  ctx.save();
+  for (let c = 0; c < places; c++) {
+    const east = (rnd(seed, c * 7 + 1) - 0.5) * 28.8, south = (rnd(seed, c * 7 + 2) - 0.3) * 16.4;
+    const foot = ground(east, south), clock = t / (7000 + rnd(seed, c + 40) * 1200);
+    // The plume: dense and narrow at the roofs, thinning as it leans with the wind.
+    for (let i = 0; i < n; i++) {
+      const turn = clock + i / n, ph = turn % 1, up = ph * Math.sqrt(ph), r = hp * 0.12 + (hp * 0.2 + tall * 0.12) * up;
+      // Each breath of smoke keeps its picture from the roofs up.
+      const sprite = reekSprite((Math.floor(turn) + i + c) % 3, !burning);
+      ctx.globalAlpha = Math.min(1, ph * 7) * (1 - ph * ph) * thick;
+      if (sprite) ctx.drawImage(sprite, foot.x + up * tall * 0.45 - r * 0.75, foot.y - roof - up * tall * 0.85 - r * 1.7, r * 2, r * 3);
+    }
+    if (!burning) continue;
+    for (let i = 0; i < (c > 0 ? 1 : 2); i++) {
+      const a = rnd(seed, c * 5 + i + 400) * 6.28, far = i ? 4.5 : 0;
+      const p = ground(east + Math.cos(a) * far, south + Math.sin(a) * far), phase = t / 150 + c * 2.3 + i * 1.7;
+      const size = Math.max(7, hp * (i ? 0.19 : 0.26)) * (0.85 + 0.3 * rnd(seed, c * 5 + i + 420));
+      const h = size * (1 + 0.1 * Math.sin(phase) + 0.05 * Math.sin(phase * 2.7)), w = size * 1.1;
+      // The first place takes two of the four pictures, and the others one each.
+      const sprite = fireSprite((Math.floor(rnd(seed, 440) * 4) + c + (i || c ? 1 : 0)) % 4);
+      ctx.globalAlpha = 0.95;
+      if (sprite) ctx.drawImage(sprite, p.x - w / 2, p.y - roof * 0.7 - h * 0.86, w, h);
     }
   }
   ctx.restore();

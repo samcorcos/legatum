@@ -1,0 +1,285 @@
+import { unitClass } from '../data';
+import { pixelToHex, tileIndex } from '../hex';
+import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
+import { shownPlane } from './aircraftHud';
+import { deathPos, DEATH_MS, glideEase, world, type CombatPlan, type FxStep, type Pt } from './combatFx';
+import { CITY_UNIT_DROP, HEX_SIZE, stackOffset, stackSpacing } from './grid';
+import type { RenderInput } from './render';
+import { unitPiece, type UnitPiece } from './unitModel';
+
+// Solid pieces for the painted tokens' own clock and places. Every unit in sight gets one row on every frame, whatever
+// else is going on and however far away the view is.
+
+/** A unit on its way: the hexes it walks, and the eased share of them behind it. */
+export interface Walk { path: readonly Hex[]; share: number }
+
+/** crates/render/src/board.rs, `Pose::read`. */
+const enum Clip { Rest, Walk, Strike, Hit, Fall }
+/** Share of a strike at which it lands. */
+const CONTACT = 0.35;
+const STRIKE_MS = 1000;
+const HIT_MS = 620;
+/** A fallen body lies still from here on, and fades. */
+const LIES = 0.66;
+/** How long before the blow a walk gives way to the strike. */
+const CHARGE_MS = 120;
+/** A body turns to its mark, and later back to rest. Both run on the frame clock. */
+const TURN_MS = 220;
+const RETURN_MS = 420;
+const CORNER_MS = 80;
+const SLIP_MS = 90;
+
+interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number }
+interface Member { unit: UnitView; death?: number }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number }
+
+const clamp = (k: number) => Math.max(0, Math.min(1, k));
+const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
+const heading = (from: Pt, to: Pt) => Math.atan2(from.x - to.x, to.y - from.y);
+const span = (from: Pt, to: Pt) => Math.hypot(to.x - from.x, to.y - from.y);
+
+/** Where a unit's siege gear stands from the middle of the hex, in world units: beside it, toward the player, and inside the hex. */
+function gearSpot(kind: UnitKind, stacked: boolean, town: boolean): Pt {
+  const wide = unitClass(kind) === 'Mounted';
+  if (stacked) return town ? { x: wide ? -3 : 1, y: wide ? 23.5 : 25 } : { x: wide ? 5 : 14, y: wide ? 21 : 17 };
+  return town ? { x: wide ? 22 : 19, y: wide ? 11 : 12 } : { x: wide ? 23 : 20, y: wide ? 6 : 5 };
+}
+
+/** The tile a piece may stand on: one this seat sees. */
+function footing(view: PlayerView, h: Hex): number {
+  const i = tileIndex(h, view.width, view.height);
+  return view.tiles[i]?.visible ? i : -1;
+}
+
+const beatLists = new WeakMap<CombatPlan, Map<number, Beat[]>>();
+function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
+  const known = beatLists.get(plan);
+  if (known) return known;
+  const beats = new Map<number, Beat[]>();
+  const add = (id: number | null, b: Beat) => { if (id != null) beats.set(id, [...beats.get(id) ?? [], b]); };
+  const strike = (id: number | null, at: number, from: Pt, to: Pt) =>
+    add(id, { clip: Clip.Strike, from: Math.max(0, at - STRIKE_MS * CONTACT), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to) });
+  const hit = (id: number | null, at: number, from: Pt, to: Pt) =>
+    add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from) });
+  for (const s of plan.shots) {
+    strike(s.shooter, s.launch, s.from, s.to);
+    if (s.hit) hit(s.target, s.launch + s.flight, s.from, s.to);
+  }
+  for (const c of plan.clashes) {
+    strike(c.attacker, c.t, c.from, c.to);
+    if (c.hit) hit(c.defender, c.t, c.from, c.to);
+  }
+  for (const list of beats.values()) list.sort((a, b) => a.at - b.at);
+  beatLists.set(plan, beats);
+  return beats;
+}
+
+/** When a beat takes over. One that would begin during a walk lets the walk go on, a strike's until just before the blow. */
+function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
+  const road = steps?.find(s => s.t0 < b.from && s.t1 > b.from);
+  return road ? Math.min(road.t1, b.clip === Clip.Strike ? Math.max(b.from, b.at - CHARGE_MS) : b.at) : b.from;
+}
+
+/** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and ends as it fades. */
+interface Wait { until: number; end: number }
+const waitLists = new WeakMap<CombatPlan, Map<FxStep, Wait>>();
+const edgeOf = (s: FxStep) => 1 - 0.5 / (s.path.length - 1);
+const eased = (s: FxStep, t: number) => glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1);
+function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
+  const known = waitLists.get(plan);
+  if (known) return known;
+  const waits = new Map<FxStep, Wait>();
+  const bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), until: d.t + DEATH_MS * LIES, end: d.t + DEATH_MS }));
+  for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
+    const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.end - DEATH_MS <= s.t1)
+      .sort((a, b) => b.end - a.end)[0];
+    // Someone who marches on in the next round has no time to wait.
+    if (body && eased(s, body.until) > edgeOf(s) && !(steps[i + 1]?.t0 < body.end)) waits.set(s, body);
+  });
+  waitLists.set(plan, waits);
+  return waits;
+}
+/** The share of a step behind its unit. */
+function shareOf(s: FxStep, wait: Wait | undefined, t: number): number {
+  if (!wait) return eased(s, t);
+  const edge = edgeOf(s);
+  return t < wait.until ? Math.min(eased(s, t), edge) : edge + (1 - edge) * smooth((t - wait.until) / (wait.end - wait.until));
+}
+
+/** Everyone this view, or the fight on screen, may show. */
+function members(view: PlayerView, plan: CombatPlan | undefined): Member[] {
+  const out: Member[] = [];
+  const add = (unit: UnitView, death?: number) => {
+    if (footing(view, unit.pos) >= 0) out.push({ unit, death });
+  };
+  for (const u of view.units) add(u);
+  const living = new Set(view.units.map(u => u.id));
+  // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
+  if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d.t);
+  return out;
+}
+
+/** This frame's step along a walk: its two ends, the share between them, and the ground covered. */
+function legOf(path: readonly Pt[], share: number) {
+  const legs = path.length - 1, e = clamp(share) * legs, i = Math.min(legs - 1, Math.floor(e));
+  let done = 0, total = 0;
+  for (let k = 0; k < legs; k++) {
+    const own = span(path[k], path[k + 1]);
+    total += own;
+    done += own * clamp(e - k);
+  }
+  return { a: path[i], b: path[i + 1], share: e - i, done, total };
+}
+
+/** Which tiles hold more than one token, in the painter's order. The selected aircraft takes a place too. */
+function stacks(input: RenderInput): Map<string, { id: number; military: boolean }[]> {
+  const byTile = new Map<string, { id: number; military: boolean }[]>();
+  const add = (h: Hex, u: { id: number; military: boolean }) => {
+    const k = `${h.q},${h.r}`, group = byTile.get(k);
+    if (group) group.push(u);
+    else byTile.set(k, [u]);
+  };
+  for (const u of input.view.units) add(u.pos, u);
+  const plane = shownPlane(input);
+  if (plane) add(plane.pos, plane);
+  for (const group of byTile.values()) if (group.length > 1) group.sort((a, b) => Number(b.military) - Number(a.military) || a.id - b.id);
+  return byTile;
+}
+
+export const POSE_WIDTH = 13;
+export interface Poses {
+  rows: Float32Array;
+  /** Where each body stands, in map pixels. Its marks go there too. */
+  places: Map<number, Pt>;
+  /** Someone is still turning or easing into place, so another frame is due. */
+  settling: boolean;
+}
+
+/** One map's units, with what each body was doing on the last frame. */
+export function unitPoser() {
+  let shown: { view: PlayerView; plan?: CombatPlan; members: Member[] } | undefined;
+  let memory = new Map<number, Memory>();
+  let last = 0;
+  return {
+    /** The units to name, when they differ from the last call's. */
+    cast(input: RenderInput): UnitPiece[] | undefined {
+      const { view } = input, plan = input.fx?.plan;
+      if (shown?.view === view && shown.plan === plan) return;
+      if (shown?.view.me !== view.me) memory.clear();
+      shown = { view, plan, members: members(view, plan) };
+      return shown.members.map(m => unitPiece(view, m.unit));
+    },
+    pose(input: RenderInput, now: number): Poses {
+      const { view, fx, cam } = input;
+      const rows: number[] = [], places = new Map<number, Pt>();
+      const hexPx = cam.zoom * HEX_SIZE;
+      const next = new Map<number, Memory>();
+      const dt = Math.max(0, now - last);
+      last = now;
+      let settling = false;
+      if (!shown || !(cam.zoom > 0)) {
+        memory = next;
+        return { rows: new Float32Array(), places, settling };
+      }
+      const tiles = stacks(input);
+      const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
+      const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
+      shown.members.forEach(({ unit: u, death }, index) => {
+        const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
+        if (death !== undefined && !ghost) return;
+        const t = fx?.t ?? 0, fallen = death !== undefined && t >= death;
+        const key = `${u.pos.q},${u.pos.r}`;
+        const steps = fx?.plan.moves.get(u.id), walk = input.walks?.get(u.id);
+        const step = fallen ? undefined : steps?.find(s => t >= s.t0 && t <= (waits?.get(s)?.end ?? s.t1));
+        const wait = step && waits?.get(step);
+        const road = step ? step.path : walk && walk.share > 0 && walk.share < 1 ? walk.path : undefined;
+        const leg = step ? legOf(step.path, shareOf(step, wait, t))
+          : road && legOf(walk!.path.map(world), walk!.share);
+
+        // The painted token's own place.
+        const held = wait && leg && { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share };
+        const moved = ghost ?? held ?? input.unitPos.get(u.id);
+        const at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
+        const middle = { ...at };
+        const group = tiles.get(key);
+        const stacked = !moved && !!group && group.length > 1;
+        if (stacked) {
+          const o = stackOffset(group.findIndex(m => m.id === u.id), hexPx, stackSpacing(hexPx));
+          at.x += o.x / cam.zoom;
+          at.y += o.y / cam.zoom;
+        }
+        if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
+        const still = { ...at };
+        const shift = ghost ? undefined : input.unitShift?.get(u.id);
+        if (shift) { at.x += shift.x; at.y += shift.y; }
+
+        const was = memory.get(u.id);
+        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0 };
+        // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
+        const state = `${!!moved}${stacked}${towns.has(key)}`;
+        if (was && was.state !== state) {
+          const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
+          m.slip = input.reducedMotion || Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
+        }
+        const keep = Math.exp(-dt / SLIP_MS);
+        m.slip = Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
+        m.state = state;
+        m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
+        // Its gear keeps its place on the ground through a lunge, and slides across when the unit changes places.
+        const spot = gearSpot(u.kind as UnitKind, stacked, towns.has(key)), rest = { x: middle.x + spot.x - still.x, y: middle.y + spot.y - still.y };
+        const lag = !m.gear || input.reducedMotion || Math.hypot(m.gear.x - rest.x, m.gear.y - rest.y) * keep < 0.05 ? 0 : keep;
+        m.gear = { x: rest.x + ((m.gear?.x ?? 0) - rest.x) * lag, y: rest.y + ((m.gear?.y ?? 0) - rest.y) * lag };
+
+        // A blow on its way interrupts nothing until it lands.
+        const running = [...beats?.get(u.id) ?? []].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen));
+        const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
+        const fighting = beat && !(wait && t >= wait.until);
+        let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
+        if (leg && !fighting) {
+          clip = Clip.Walk;
+          progress = leg.done;
+          total = leg.total;
+          m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
+          m.done = leg.done;
+        }
+        m.road = road;
+        if (fighting && beat.clip === Clip.Strike) {
+          clip = Clip.Strike;
+          progress = t < beat.at ? CONTACT * (t - beat.from) / Math.max(1, beat.at - beat.from) : CONTACT + (1 - CONTACT) * (t - beat.at) / (beat.to - beat.at);
+        } else if (fighting) {
+          // He faces the blow before it lands.
+          clip = Clip.Hit;
+          progress = Math.max(0, (t - beat.at) / (beat.to - beat.at));
+        }
+        if (fallen) {
+          const k = (t - death) / DEATH_MS;
+          clip = Clip.Fall;
+          progress = k;
+          fade = smooth((k - LIES) / (1 - LIES));
+        }
+
+        const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
+        if (facing !== undefined) {
+          const off = Math.atan2(Math.sin(facing - m.facing), Math.cos(facing - m.facing));
+          const near = m.turn === 0 || input.reducedMotion || Math.abs(off) < 0.01;
+          m.facing = near ? facing : m.facing + off * (1 - Math.exp(-dt / CORNER_MS));
+        }
+        if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
+        else if (facing !== undefined) m.turn = clamp(m.turn + dt / TURN_MS);
+        else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
+        settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0;
+        next.set(u.id, m);
+
+        const place = { x: at.x + m.slip.x, y: at.y + m.slip.y };
+        // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
+        const home = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
+          : moved ? pixelToHex(still.x, still.y, HEX_SIZE) : u.pos);
+        rows.push(index, home >= 0 ? home : footing(view, u.pos), place.x, place.y, m.facing, smooth(m.turn),
+          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
+        places.set(u.id, place);
+      });
+      memory = next;
+      return { rows: new Float32Array(rows), places, settling };
+    },
+  };
+}

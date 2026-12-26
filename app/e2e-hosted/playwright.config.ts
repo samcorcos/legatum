@@ -39,11 +39,12 @@ const projects: Project[] = engines.map((browserName) => ({
 
 export default defineConfig({
   testDir: '.',
-  workers: 1,
+  // One at a time by default. LEGATUM_HOSTED_WORKERS=4 runs the 3D map's tests side by side.
+  workers: Number(process.env.LEGATUM_HOSTED_WORKERS ?? 1),
   timeout: 180_000,
   expect: { timeout: 15_000 },
   outputDir: '../test-results/hosted',
-  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1440, height: 900 }, headless: true, screenshot: 'only-on-failure', trace: 'off' },
+  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1440, height: 900 }, headless: true, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   projects,
   webServer: { command: `node e2e-hosted/serve.mjs ${port} dist`, url: `http://127.0.0.1:${port}`, reuseExistingServer: false, timeout: 30_000, cwd: '..' },
 });

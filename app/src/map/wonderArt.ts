@@ -6,7 +6,8 @@ import { ATLAS } from './style';
 import { centerX, centerY, HEX_SIZE, isFar } from './grid';
 import { hexAt, neighbors, tileIndex } from '../hex';
 import { clusterShift, YIELD_FILL } from './yieldIcons';
-import type { Camera } from './render';
+import { drawPlateStem, type PieceBox } from './tableMarks';
+import { worldToScreen, type Camera } from './view';
 
 const images = new Map<Wonder, HTMLImageElement>();
 const listeners = new Set<() => void>();
@@ -16,6 +17,9 @@ export function onWonderArtLoad(cb: () => void): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
 }
+
+/** How many paintings have come, for a picture that must be painted again with them. */
+export const wonderArtEpoch = () => [...images.values()].filter((i) => i.complete).length;
 
 export function wonderImage(wonder: Wonder): HTMLImageElement {
   let image = images.get(wonder);
@@ -47,46 +51,53 @@ function drawFarWonder(ctx: CanvasRenderingContext2D, x: number, y: number): voi
 }
 
 /** The painting's width in hex radii (about 1.4 hex widths): a little past its own hex. It sits under every mark, so it can never hide one. */
-const WONDER_ART_SPAN = 2.5;
+export const WONDER_ART_SPAN = 2.5;
+/** How far down the painting its hex centre lies. */
+export const WONDER_ART_MIDDLE = 0.58;
 
 /**
  * The painted landmark, drawn right after the terrain and before every improvement, lens wash, yield
  * icon, resource medallion, border, unit and banner, so nothing it overhangs is ever hidden by it.
- * Under a lens it drops to a quiet wash of itself (the lens reads first), and a little under the Yields overlay.
+ * One in `solid` stands on the 3D board already. Under a lens it drops to a quiet wash of itself (the lens reads first), and a little under the Yields overlay.
  */
-export function drawWonderArt(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, lens: string | undefined, yieldsOn = false, towns?: TownStamp): void {
+export function drawWonderArt(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, lens: string | undefined, yieldsOn = false, towns?: TownStamp, solid?: ReadonlySet<number>): void {
   const hexPx = HEX_SIZE * cam.zoom;
   if (isFar(hexPx)) return;
   const size = hexPx * WONDER_ART_SPAN;
+  const shown: number[] = [];
+  for (let i = 0; i < view.tiles.length; i++) {
+    const t = view.tiles[i];
+    if (!t.explored || !t.wonder || solid?.has(i)) continue;
+    const { x, y } = at(i);
+    if (x < -size || x > w + size || y < -size || y > h + size) continue;
+    shown.push(i);
+  }
+  function at(i: number) {
+    return worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
+  }
   // A painting that reaches a neighbouring town is drawn on a scratch canvas and the town's shape cut out of it, so the
   // town stands in front of the wonder (the terrain cache drew the town before this layer).
-  const reach = new Set<number>();
-  if (towns) for (let i = 0; i < view.tiles.length; i++) if (view.tiles[i].wonder && view.tiles[i].explored) for (const n of neighbors(hexAt(i, view.width))) reach.add(tileIndex(n, view.width, view.height));
-  const cityNear = towns && view.cities.some((c) => reach.has(tileIndex(c.pos, view.width, view.height)));
+  const reach = new Set(towns ? shown.flatMap((i) => neighbors(hexAt(i, view.width)).map((n) => tileIndex(n, view.width, view.height))) : []);
+  const cityNear = view.cities.some((c) => reach.has(tileIndex(c.pos, view.width, view.height)));
   const target = cityNear ? scratch(ctx, w, h, dpr) : null;
   const g = target ?? ctx;
   g.save();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  for (let i = 0; i < view.tiles.length; i++) {
-    const t = view.tiles[i];
-    if (!t.explored || !t.wonder) continue;
-    const x = (centerX(i, view.width) - cam.x) * cam.zoom + w / 2, y = (centerY(i, view.width) - cam.y) * cam.zoom + h / 2;
-    if (x < -size || x > w + size || y < -size || y > h + size) continue;
-    const image = wonderImage(t.wonder);
-    if (!image.complete || image.naturalWidth === 0) continue;
+  for (const i of shown) {
+    const t = view.tiles[i], image = wonderImage(t.wonder!);
+    if (!image.complete || !image.naturalWidth) continue;
+    const { x, y } = at(i);
     g.globalAlpha = wonderArtAlpha(t.visible, lens, yieldsOn);
-    g.drawImage(image, x - size / 2, y - size * 0.58, size, size);
+    g.drawImage(image, x - size / 2, y - size * WONDER_ART_MIDDLE, size, size);
   }
   if (target && towns) {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'destination-out';
     towns(target, (tile) => reach.has(tile));
-    g.restore();
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(target.canvas, 0, 0);
     ctx.restore();
-    return;
   }
   g.restore();
 }
@@ -152,9 +163,10 @@ type Cover = { x: number; y: number; w: number; h: number };
  * and are never given way to while any slot clears them; `soft` covers (resting unit counters) are avoided when possible.
  * `overUnit` says the chosen slot still meets a counter, so the pill is drawn above the units. When every slot touches a
  * hard cover (zoomed out, the pill is wider than its hex), the least covered one: the bonus never vanishes.
+ * `first` are places tried before all these.
  */
-export function wonderBadgeAt(x: number, cy: number, r: number, L: BadgeLayout, yieldsOn: boolean, hard: readonly Cover[], soft: readonly Cover[] = []): { x: number; y: number; overUnit: boolean } | undefined {
-  const slots = yieldsOn ? [L.dy, L.dy * 1.5, 0] : [L.dy, -L.dy, L.dy * 1.5, 0];
+export function wonderBadgeAt(x: number, cy: number, r: number, L: BadgeLayout, yieldsOn: boolean, hard: readonly Cover[], soft: readonly Cover[] = [], first: readonly number[] = []): { x: number; y: number; overUnit: boolean } | undefined {
+  const slots = [...first, ...(yieldsOn ? [L.dy, L.dy * 1.5, 0] : [L.dy, -L.dy, L.dy * 1.5, 0])];
   // A visible gap from every cover, so a pill under a banner never reads as one of its rows.
   const pad = Math.max(4, r * 0.12);
   const grow = (c: Cover) => ({ x: c.x - pad, y: c.y - pad, w: c.w + pad * 2, h: c.h + pad * 2 });
@@ -171,6 +183,38 @@ export function wonderBadgeAt(x: number, cy: number, r: number, L: BadgeLayout, 
     ?? options.filter((o) => o.hard === 0).sort((a, b) => a.soft - b.soft)[0]
     ?? [...options].sort((a, b) => a.hard - b.hard)[0];
   return pick && { x: pick.x, y: pick.y, overUnit: pick.soft > 0 };
+}
+
+/** A tile's box on the screen of the 3D table, and the part of it a wonder's picture fills: the corners of the hex are plain ground. */
+function hexBoxes(view: PlayerView, cam: Camera, w: number, h: number, tile: number): { rect: Cover; picture: Cover } {
+  const rim = Array.from({ length: 6 }, (_, k) => worldToScreen(cam, w, h, centerX(tile, view.width) + HEX_SIZE * Math.sin(k * Math.PI / 3), centerY(tile, view.width) + HEX_SIZE * Math.cos(k * Math.PI / 3)));
+  const x = Math.min(...rim.map((p) => p.x)), y = Math.min(...rim.map((p) => p.y)), rw = Math.max(...rim.map((p) => p.x)) - x, rh = Math.max(...rim.map((p) => p.y)) - y;
+  return { rect: { x, y, w: rw, h: rh }, picture: { x: x + rw * 0.1, y: y + rh * 0.15, w: rw * 0.8, h: rh * 0.7 } };
+}
+const offScreen = (r: Cover, w: number, h: number) => r.x + r.w < -200 || r.x > w + 200 || r.y + r.h < -200 || r.y > h + 200;
+
+/** Each built wonder that stands `solid` in view on the 3D table, for the towns' plates to leave in sight where they can. */
+export const builtBoxes = (view: PlayerView, cam: Camera, w: number, h: number, solid: ReadonlySet<number>): Cover[] =>
+  [...solid].map((tile) => hexBoxes(view, cam, w, h, tile)).filter((b) => !offScreen(b.rect, w, h)).map((b) => b.picture);
+
+/** Each natural wonder in view on the 3D table, and its badge, for the towns' plates to keep clear of. */
+export function wonderBoxes(view: PlayerView, cam: Camera, w: number, h: number): PieceBox[] {
+  const { width, height } = wonderBadgeLayout(HEX_SIZE * cam.zoom);
+  return view.tiles.flatMap((t, i) => {
+    if (!t.explored || !t.wonder) return [];
+    const { rect, picture } = hexBoxes(view, cam, w, h, i);
+    if (offScreen(rect, w, h)) return [];
+    const pos = hexAt(i, view.width), middle = worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
+    const label = { x: middle.x - width / 2, y: middle.y + tableBadgeSlots(view, cam, w, h, i, middle.y, height).first[0]! - height / 2, w: width, h: height };
+    return [{ pos, badge: picture, rect }, { pos, badge: label, rect: label }];
+  });
+}
+
+/** On the 3D table the badge stands just over the wonder's hex, or hangs just under it while a piece stands there: how far its middle is from the hex's. */
+function tableBadgeSlots(view: PlayerView, cam: Camera, w: number, h: number, tile: number, cy: number, height: number): { first: number[]; under: number } {
+  const corners = Array.from({ length: 6 }, (_, k) => worldToScreen(cam, w, h, centerX(tile, view.width) + HEX_SIZE * Math.sin(k * Math.PI / 3), centerY(tile, view.width) + HEX_SIZE * Math.cos(k * Math.PI / 3)).y);
+  const over = Math.min(...corners) - 2 - height / 2 - cy, under = Math.max(...corners) + 2 + height / 2 - cy;
+  return view.units.some((u) => tileIndex(u.pos, view.width, view.height) === tile) ? { first: [under, over], under } : { first: [over, under], under };
 }
 
 /**
@@ -192,7 +236,7 @@ export function drawWonderBadges(ctx: CanvasRenderingContext2D, view: PlayerView
     if (!t.explored || !t.wonder) continue;
     // Folded into the tile's yield icons (yieldIcons.ts foldedBonuses): no pill.
     if (!far && folded.has(i)) continue;
-    const x = (centerX(i, view.width) - cam.x) * cam.zoom + w / 2, cy = (centerY(i, view.width) - cam.y) * cam.zoom + h / 2;
+    const { x, y: cy } = worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
     if (x < -90 || x > w + 90 || cy < -90 || cy > h + 90) continue;
     const kind = WONDER_INFO[t.wonder].yield;
     const alpha = t.visible ? 1 : 0.78;
@@ -204,8 +248,11 @@ export function drawWonderBadges(ctx: CanvasRenderingContext2D, view: PlayerView
       ctx.lineWidth = 1.2; ctx.strokeStyle = ATLAS.tone.vellum; ctx.stroke();
       continue;
     }
-    const at = wonderBadgeAt(x, cy, hexPx, L, yieldsOn, covers, units);
+    const slots = cam.table && tableBadgeSlots(view, cam, w, h, i, cy, L.height);
+    const at = wonderBadgeAt(x, cy, hexPx, L, yieldsOn, covers, units, slots?.first);
     if (!at) continue;
+    // Under its hex it lies in the next one, so a stem says which is its own. It starts in front of whoever stands there.
+    if (slots && at.y === cy + slots.under) drawPlateStem(ctx, { from: { x, y: cy + slots.under * 0.4 }, to: { x: at.x, y: at.y } }, 'atlas');
     // A pill a resting counter would cover is drawn after the units (still under the banners), so it stays readable.
     if (at.overUnit) later.push(() => drawPill(ctx, at.x, at.y, L, kind, alpha, dpr));
     else drawPill(ctx, at.x, at.y, L, kind, alpha, dpr);

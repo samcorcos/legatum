@@ -19,6 +19,13 @@ rayon = "1"
 clap = { version = "4", features = ["derive"] }
 wasm-bindgen = "0.2"
 
+# Tests of the 3D map unpack its pictures, which takes minutes in code that isn't optimized.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
 [profile.release]
 debug = false
 

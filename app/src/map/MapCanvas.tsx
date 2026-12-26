@@ -1,18 +1,22 @@
-import { chooseMap, mapFailed, useMapDisplay } from '../platform/mapDisplay';
+import { glideSegment } from './glideSegment';
+import type { Walk } from './unitPoses';
+import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
-import { visibleTilePoint } from '../celebrate/visibleTile';
+import { inspectionFrame } from './inspectionFrame';
+import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
+import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
-import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
+import { distance, hexEq, hexToPixel, tileIndex, within } from '../hex';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
+import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -46,8 +50,9 @@ import { pendingTomb } from '../goalCities';
 import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
-import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
-import { observeHudLayout } from './hudObserver';
+import { MapStopped } from './MapStopped';
+import { COMPASS_CLIMB, COMPASS_R, compassCovered, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
+import { clearMiddle, observeHudLayout } from './hudObserver';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
@@ -60,13 +65,15 @@ import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, queuedWarTeams, warQueuedLater, withQueuedWars } from '../diplomacy';
 
-import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
+import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, MAX_ZOOM, INSPECTION_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
 import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { notifyMapCamera, registerMapCamera } from './camera';
+import { hexOnScreen, hexUnder, panned, worldToScreen, type Stance, type Table } from './view';
+import { dragged, NORMAL, setStance, useStance } from './stance';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -90,6 +97,8 @@ export function frameChanged<T extends Record<string, unknown>>(prev: T, next: T
 
 /** The fields that follow the tile under the pointer: the hover mark and the selected unit's route preview. */
 const HOVER_FIELDS = new Set(['hover', 'hoverSelect', 'pathInfo', 'pathAttack', 'pathDoomed']);
+/** How long the view of the 3D table has lain still when it counts as at rest. */
+const VIEW_RESTS_MS = 180;
 /** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
 const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
@@ -178,15 +187,27 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   }, [celebration.active]);
   const compassRef = useRef<HTMLDivElement>(null);
   const panels = useRef<CompassObstacle[]>([]);
+  const panelFaces = useRef<Rect[]>([]);
+  /** On the 3D table: the compass, and it with the panels, for plates and labels to keep off. */
+  const compassFace = useRef<Rect | undefined>(undefined);
+  const taken = useRef<{ panels: Rect[]; all: Rect[] }>({ panels: [], all: [] });
   const labels = useRef<Rect[]>([]);
   const banners = useRef<Rect[]>([]);
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
   const liftedHits = useRef<ReturnType<typeof draw>['liftedHits']>([]);
+  const unitHits = useRef<ReturnType<typeof draw>['unitHits']>([]);
+  const playedFrom = useRef<PlayerView | undefined>(undefined);
   const cam = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
+  // How the 3D table stands belongs to the view: a look at the 2D map and back keeps it, as it keeps the place and the zoom.
+  const stance = useRef<Stance>(NORMAL);
   // While GPU work drains, gestures can advance the requested camera.
   // Anchors and picks must stay on the last frame the player can see.
   const presented = useRef<Camera | null>(null);
+  /** What stands in 3D on that frame: a clipped frame repaints the marks round the same pieces. */
+  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'paintedUnits' | 'paintedWoods'> | null>(null);
   const visibleCamera = () => presented.current ?? cam.current;
+  // An Option drag on the 3D table: where it began, and how the table stood.
+  const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
   /** The last jump-to (focus.seq) this map has acted on. */
   const appliedSeq = useRef(0);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
@@ -291,10 +312,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // belong to this map for the lifetime of both surfaces.
   const requested3d = useMapDisplay(s => s.enabled) && !shell;
   const failed = useMapDisplay(s => s.failed);
-  useLayoutEffect(() => {
-    useMapDisplay.setState({ desktop: !shell });
-    return () => { useMapDisplay.setState({ desktop: false }); };
-  }, [shell]);
+  const starting = useMapDisplay(s => s.starting);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
@@ -323,16 +341,51 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // another seat. Only a synchronous draw of the current frame can reveal it.
     const layer = document.createElement('canvas');
     layer.setAttribute('aria-hidden', 'true');
-    layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:#000';
     const activation = new AbortController();
     let disposed = false, shown = false;
     let renderer: import('./mapSurface').MapSurface | undefined;
+    let table: Table | undefined;
+    // A deferred request may be several gestures ahead of the visible map.
+    // Restore the painted limit around the last presented world centre and
+    // discard any animation or pinch still targeting the inspection range.
+    function leaveInspection() {
+      const shown = visibleCamera();
+      if (Math.max(shown.zoom, cam.current.zoom, zoomAnim.current?.target.zoom ?? 0) <= MAX_ZOOM) return;
+      cancelZoom();
+      cancelAnimationFrame(focusAnimation.current);
+      cancelAnimationFrame(revealGlide.current);
+      // A pointer released after the scale change may be over another tile.
+      if (gesture.current.contacts.length) {
+        if (holdTimer.current) clearTimeout(holdTimer.current);
+        if (gesture.current.phase === 'path') setDragTarget(null);
+        gesture.current = emptyGesture();
+      }
+      lastTap.current = null;
+      Object.assign(cam.current, shown, {zoom: Math.min(shown.zoom, MAX_ZOOM)});
+    }
+    // The flat map takes over: nothing may ask the renderer's view again.
+    function leaveTable() {
+      if (!cam.current.table) return;
+      cancelZoom();
+      cancelAnimationFrame(focusAnimation.current);
+      cancelAnimationFrame(revealGlide.current);
+      delete cam.current.table;
+      delete presented.current?.table;
+      leaning.current = null;
+      useStance.setState({ stance: null, held: undefined });
+    }
     function retire(status: 'off' | 'failed') {
       if (disposed) return;
       disposed = true;
       activation.abort();
       stopWaiting();
+      window.clearInterval(looking);
+      useMapDisplay.setState({ starting: false });
+      leaveInspection();
+      leaveTable();
       surface.current = null;
+      standing.current = null;
       releaseSurfaceMarks();
       recordingGround.current = null;
       layer.remove();
@@ -340,6 +393,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       canvas.dataset.mapStatus = status;
       dirty.current = true;
       renderer?.dispose();
+      layer.width = layer.height = 0;
     }
     const lost = (reason: unknown) => {
       if (disposed) return;
@@ -350,27 +404,48 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
     const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
     let stopWaiting = startWaiting();
+    // The first pictures may lack pieces that are still loading. The sign stays until one has them all.
+    let looking: number | undefined;
+    useMapDisplay.setState({ starting: true });
+    let offStance: (() => void) | undefined;
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
-      renderer = await createMapSurface(layer, () => lost('The graphics device was lost'), activation.signal);
+      renderer = await createMapSurface(layer, lost, activation.signal, {
+        redraw: () => { if (!disposed) dirty.current = true; },
+      });
       if (disposed) { renderer.dispose(); return; }
-      const active = renderer;
+      const active = renderer, board = active.board;
+      table = { ...stance.current, board };
+      offStance = useStance.subscribe(({ stance: next }) => {
+        if (!next) return;
+        stance.current = next;
+        table = { ...next, board };
+        if (cam.current.table) cam.current.table = table;
+        dirty.current = true;
+      });
       surface.current = (input) => {
         if (layer.width !== canvas.width) layer.width = canvas.width;
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
+        if (table) input.cam = { ...cam.current, table };
         try { presented = active.draw(input); }
-        catch (error) { lost(error); return false; }
-        if (disposed) return false;
+        catch (error) { lost(error); presented = false; }
         if (presented === 'defer' && layer.isConnected) return 'defer';
+        // The flat map draws this very frame, and must not ask a renderer that may be gone where anything stands.
+        if (presented !== true) input.cam = cam.current;
+        if (disposed) return false;
         if (presented !== true) {
           if (layer.isConnected) {
+            leaveInspection();
+            leaveTable();
             recordingGround.current = null;
             layer.remove();
             stopWaiting = startWaiting();
+            window.clearInterval(looking);
+            useMapDisplay.setState({ starting: true });
             canvas.dataset.mapMode = '2d';
             canvas.dataset.mapStatus = 'loading';
           }
@@ -380,13 +455,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         if (!layer.isConnected) {
           shown = true;
           stopWaiting();
+          looking = window.setInterval(() => {
+            if (!active.complete()) return;
+            window.clearInterval(looking);
+            useMapDisplay.setState({ starting: false });
+          }, 100);
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);
           recordingGround.current = composite;
+          table = { ...stance.current, board };
+          useStance.setState({ stance: stance.current });
           canvas.dataset.mapMode = '3d';
           canvas.dataset.mapStatus = 'active';
           setRendererMode('3d');
         }
+        if (table) cam.current.table = table;
         return true;
       };
       dirty.current = true;
@@ -405,6 +488,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('legatum-map-recording', recordingChanged);
     return () => {
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
+      offStance?.();
       retire('off');
     };
   }, [requested3d, client, seat, viewer, perspective, failed]);
@@ -418,11 +502,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (canvas?.hasAttribute('data-map-recording')) paintRecording.current?.();
     return () => {
       clearPerspectiveTerrain();
+      canvas?.removeAttribute('data-inspection');
       presented.current = null;
       labels.current = [];
       banners.current = [];
       bannerHits.current = [];
       liftedHits.current = [];
+      unitHits.current = [];
       // On seat or match replacement, even the transparent marks belong to
       // the previous player. Wipe them before the browser can composite again.
       for (const target of [canvas, flights]) {
@@ -654,6 +740,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
     anchoringPreview: !!activePreview,
+    sourceView: view,
     view,
     selUnit,
     selection,
@@ -694,7 +781,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -702,13 +789,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   frame.current = nextFrame;
 
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
-  const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
+  const hudObstacles = (canvas: HTMLCanvasElement, game: Element, inspecting = false) => {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
     // In the phone shell: its floating parts (.m-fl) and the advisor's line, which stays in its slot there.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
+    // The transparent VP and turn dock wrappers span much more than their controls.
+    const rails = inspecting ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';
+    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot`), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -760,7 +849,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
-        if (visible) p = { x: p.x + (origin.x - visible.x) / zoom, y: p.y + (origin.y - visible.y) / zoom };
+        if (visible) p = panned({ ...cam.current, ...p }, { w: r.width, h: r.height }, origin, visible);
       }
     }
     const start = { ...cam.current };
@@ -800,7 +889,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!v || !size.current.w || !size.current.h) return;
     cancelAnimationFrame(focusAnimation.current);
     cancelAnimationFrame(revealGlide.current);
-    const fitted = fitWorldCamera(worldBounds(v), size.current);
+    const fitted = fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table);
     cam.current.x = fitted.x;
     cam.current.y = fitted.y;
     cam.current.zoom = fitted.zoom;
@@ -823,11 +912,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
-      const origin = { x: (world.x - camera.x) * camera.zoom + r.width / 2, y: (world.y - camera.y) * camera.zoom + r.height / 2 };
+      const origin = worldToScreen(camera, r.width, r.height, world.x, world.y);
       const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 };
       // A unit already off screen is one the player panned or jumped away from: a panel opening is no reason to fly back.
       if (origin.x < 0 || origin.y < 0 || origin.x > r.width || origin.y > r.height) return;
-      const obstacles = hudObstacles(canvas, game);
+      const placed = standing.current;
+      const index = tileIndex(at, view.width, view.height);
+      const inspecting = selection.kind === 'city' && camera.zoom > MAX_ZOOM &&
+        canvas.hasAttribute('data-inspection') && placed?.view === frame.current.view && !!placed?.modeledCities?.has(index);
+      const obstacles = hudObstacles(canvas, game, inspecting);
       const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
       // A phone tap selects what is under the finger. While that tile is in view, keep it there, so the next tap
       // at the same spot reaches it again (a garrison first, then its city).
@@ -838,9 +931,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room, 0);
         return margin && visibleTilePoint(origin, margin, bounds, obstacles);
       };
-      const visible = banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
+      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles) ?? tile
+        : camera.table ? nearestWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, (room) => banner(room) ?? visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, pieceRise(camera)) }, bounds, obstacles)) ?? tile
+        : banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
-      const dx = (origin.x - visible.x) / camera.zoom, dy = (origin.y - visible.y) / camera.zoom;
+      // An inspected town is framed anew on each look: less than half a pixel is no reason to move.
+      if (inspecting && Math.abs(visible.x - origin.x) + Math.abs(visible.y - origin.y) < .5) return;
+      const to = panned(camera, { w: r.width, h: r.height }, origin, visible), dx = to.x - camera.x, dy = to.y - camera.y;
       if (!dx && !dy) return;
       // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
       const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
@@ -856,7 +953,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       step(t0);
     };
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
-    const observer = new ResizeObserver(schedule);
+    // The minimap may change docks when crossing the zoom limit. That
+    // layout change must not recenter a wheel gesture or a return to 2D.
+    let inspection = canvas.hasAttribute('data-inspection');
+    const observer = new ResizeObserver(entries => {
+      const changed = inspection !== canvas.hasAttribute('data-inspection');
+      inspection = canvas.hasAttribute('data-inspection');
+      if (changed && !entries.some(e => e.target === canvas)) clearTimeout(timer);
+      else schedule();
+    });
     observer.observe(canvas);
     for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .m-tray')) observer.observe(el);
     // The phone shell swaps its bottom surface for the same selection (the unit tray for the taller promotion tray,
@@ -903,12 +1008,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (!r.width || !r.height) return;
       cancelAnimationFrame(focusAnimation.current);
       const start = { ...cam.current };
-      const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
+      const origin = worldToScreen(start, r.width, r.height, world.x, world.y);
       const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
       const roomy = Math.max(48, HEX_SIZE * start.zoom + 24), withBanner = bannerRoom(at, start.zoom, roomy);
       const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles)) ?? visibleTilePoint(origin, roomy, bounds, obstacles);
       if (!visible) return;
-      const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
+      const target = panned(start, { w: r.width, h: r.height }, origin, visible);
       if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
       const t0 = performance.now();
       const step = (t: number) => {
@@ -942,11 +1047,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const r = canvas.getBoundingClientRect(), b = card?.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const start = { ...cam.current };
-      const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
+      const origin = worldToScreen(start, r.width, r.height, world.x, world.y);
       const obstacles = [...hudObstacles(canvas, game), ...(b ? [{ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }] : [])];
       const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
       if (!visible) return;
-      const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
+      const target = panned(start, { w: r.width, h: r.height }, origin, visible);
       if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
       cancelAnimationFrame(focusAnimation.current);
       const t0 = performance.now();
@@ -1005,16 +1110,24 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     setMapProjector((h: Hex) => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
-      const rect = canvas.getBoundingClientRect(), p = hexToPixel(h, HEX_SIZE), c = visibleCamera();
-      return { x: rect.left + (p.x - c.x) * c.zoom + size.current.w / 2, y: rect.top + (p.y - c.y) * c.zoom + size.current.h / 2, radius: HEX_SIZE * c.zoom };
+      const rect = canvas.getBoundingClientRect(), p = toScreen(h);
+      const camera = visibleCamera(), at = { x: rect.left + p.x, y: rect.top + p.y, radius: HEX_SIZE * camera.zoom };
+      if (!camera.table) return at;
+      const c = hexToPixel(h, HEX_SIZE), { w, h: high } = size.current;
+      return { ...at, corners: Array.from({ length: 6 }, (_, k) => {
+        const a = (k * Math.PI) / 3 - Math.PI / 2, q = worldToScreen(camera, w, high, c.x + HEX_SIZE * Math.cos(a), c.y + HEX_SIZE * Math.sin(a));
+        return { x: rect.left + q.x, y: rect.top + q.y };
+      }) };
     });
     // Debug/testing hook: where a hex is on screen (CSS pixels, relative to the canvas).
     (window as unknown as { legatumMap: unknown }).legatumMap = {
-      toScreen: (h: Hex) => {
-        const p = hexToPixel(h, HEX_SIZE);
-        const c = visibleCamera();
-        return { x: (p.x - c.x) * c.zoom + size.current.w / 2, y: (p.y - c.y) * c.zoom + size.current.h / 2 };
-      },
+      toScreen,
+      /** The hex a click at this point of the canvas acts on. */
+      hexAt: (x: number, y: number) => targetAtScreen(x, y),
+      /** The 3D table's unit badges as last drawn. */
+      get unitBadges() { return unitHits.current; },
+      /** While a turn plays back on the 3D table: this seat's view before it, which the board may still show. */
+      get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
       perf,
       /** Terrain chunk bookkeeping after the last draw: cached, renders so far, visible chunks missing or stale. */
@@ -1100,6 +1213,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
     const shell = !!el.closest('.game')?.querySelector('.m-shell');
     const { x, y, covered } = compassPlace(worldBounds(v), visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
+    const rose = visibleCamera().table && !compassCovered(x, y, panels.current) ? { x: x - COMPASS_R, y: y - COMPASS_R, w: 2 * COMPASS_R, h: 2 * COMPASS_R } : undefined, was = compassFace.current;
+    if (taken.current.panels !== panelFaces.current || rose?.x !== was?.x || rose?.y !== was?.y) {
+      compassFace.current = rose;
+      taken.current = { panels: panelFaces.current, all: rose ? [...panelFaces.current, rose] : panelFaces.current };
+      if (rose) dirty.current = true;
+    }
+    const north = `${-(visibleCamera().table?.turn ?? 0)}deg`;
+    if (el.style.getPropertyValue('--north') !== north) el.style.setProperty('--north', north);
+    el.classList.toggle('on-table', !!visibleCamera().table);
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
@@ -1114,10 +1236,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
-      panels.current = [...document.querySelectorAll(selector)].map((e) => {
+      const elements = [...document.querySelectorAll(selector)];
+      panels.current = elements.map((e) => {
         const r = e.getBoundingClientRect();
         return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, climb: e.matches('.m-turn, .m-notes > *') };
       });
+      // The table's plates step out from under what is really painted there: the sidebar's own box is mostly clear map.
+      const faces = '.topbar, .report, .moment-lane, .advisor-card, .d-chrome, .minimap, .map-lenses, .leader-ribbon, .sidebar-scroll > *, .hud-bottom-right > *, .left-dock > *, .m-top, .m-shell .m-fl';
+      panelFaces.current = [...document.querySelectorAll(faces)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height)
+        // Above the bar along the top there is no screen: a plate is no better off there than under it.
+        .map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }))
+        .map((r) => r.y > 0 ? r : { ...r, y: r.y - 200, h: r.h + 200 });
+      if (cam.current.table) dirty.current = true;
+      // The "Starting the 3D map" sign stands in a row of its own under the top bar.
+      const middle = `${Math.round(clearMiddle(panelFaces.current, o.width, 72, 106, 176))}px`;
+      if (wrap.style.getPropertyValue('--sign') !== middle) wrap.style.setProperty('--sign', middle);
       placeCompass();
     };
     return observeHudLayout(wrap, selector, sample);
@@ -1132,7 +1265,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let lastSmoulder = 0;
     let lastFonts = -1;
     let reported = '';
-    let lastCam = { x: NaN, y: NaN, zoom: NaN };
+    let lastCam: Camera = { x: NaN, y: NaN, zoom: NaN };
+    // When the view last moved, for the plates on the 3D table: they take their best places once it rests.
+    let movedAt = -Infinity;
+    let platesWait = false;
     let settled: ReturnType<typeof setTimeout> | undefined;
     let hadFullMotion = false;
     let lastIdle = -Infinity;
@@ -1162,6 +1298,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // Resolve opt-in spritesheet experiment config once per mount so default-off static frames do zero extra work.
     const spriteCfg = resolveUnitSpriteConfig();
     const spriteEnabled = spriteCfg.mode !== 'off';
+    const movedSince = (c: Camera) => c.x !== lastCam.x || c.y !== lastCam.y || c.zoom !== lastCam.zoom || c.table !== lastCam.table;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -1198,12 +1335,16 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const fxRunning = !!plan && fxLive(plan, fxT);
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
-      const mplan = !still ? f.anim?.moments ?? null : null;
+      const onTable = !!cam.current.table;
+      // The table shows the board as far as the turn has played.
+      const played = onTable && !still && f.anim?.board?.after === f.view && animT < f.anim.board.total ? f.anim.board : null;
+      const mplan = !still ? (onTable && f.anim?.board?.moments) || f.anim?.moments || null : null;
       const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
       const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
-      const animating = fxRunning || momentsRunning || glideRunning;
-      const pulse = !still && !!f.selection && t - lastPulse > 33;
+      const animating = fxRunning || momentsRunning || glideRunning || !!played;
+      // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
+      const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
       // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
@@ -1261,6 +1402,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         lastSmoulder = t;
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
+      if (onTable && !Number.isNaN(lastCam.x) && movedSince(cam.current)) movedAt = t;
+      const viewMoves = onTable && t - movedAt < VIEW_RESTS_MS;
+      if (platesWait && !viewMoves) dirty.current = true;
+      // A mark that lies on the leaned table has no box of its own to repaint.
+      if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean)) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
       if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
@@ -1277,7 +1423,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // WebGPU discards the presented texture. Only a fresh draw in this
       // same animation callback can be composited into an observer video.
       const recording3d = !!surface.current && canvas.hasAttribute('data-map-recording');
-      const pulseOnly = !recording3d && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
+      // The water shader uses the full frame clock. Let the existing idle
+      // cadence advance it only when water is visible in 3D.
+      const surfaceTick = idleTick && idleInView && onTable;
+      const selectedAir = f.selection?.kind === 'air' ? f.selection.id : null;
+      const pulseOnly = (!standing.current || standing.current.view === f.view) && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -1306,6 +1456,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       let unitShift: Map<number, { x: number; y: number }> | undefined;
       let unitMotion: Map<number, FxUnitMotion> | undefined;
       let ghosts: FxGhost[] | undefined;
+      let walks: Map<number, Walk> | undefined;
       // Marching (momentFx.ts): a stride in the step and dust off the heels, with map animations on.
       let march: Map<number, March> | undefined;
       const marching = !still;
@@ -1322,15 +1473,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       } else if (!plan && f.anim && animating) {
         const k = Math.min(1, Math.max(0, animT / f.anim.duration));
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        if (surface.current) walks = new Map();
         if (spriteEnabled) unitMotion = new Map();
         for (const [id, path] of f.anim.paths) {
           if (path.length < 2) continue;
-          const pos = e * (path.length - 1);
-          const i = Math.min(path.length - 2, Math.floor(pos));
-          const fr = pos - i;
+          const {index: i, fraction: fr} = glideSegment(path.length, e);
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
+          walks?.set(id, { path, share: e });
           if (unitMotion && k > 0 && k < 1) {
             unitMotion.set(id, glideMoveMotion(a, b, animT));
           }
@@ -1343,10 +1494,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             const at = (tt: number) => {
               const kk = Math.min(1, Math.max(0, tt / anim.duration));
               const ee = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
-              const pos = ee * (path.length - 1);
-              const i = Math.min(path.length - 2, Math.floor(pos));
+              const {index: i, fraction: fr} = glideSegment(path.length, ee);
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
-              return { x: a.x + (b.x - a.x) * (pos - i), y: a.y + (b.y - a.y) * (pos - i) };
+              return { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr };
             };
             const m = marchOf(at, animT, true);
             if (m) march.set(id, m);
@@ -1359,6 +1509,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const e = 1 - Math.pow(1 - k, 3);
         const a = hexToPixel(gift.at, HEX_SIZE), b = hexToPixel(gift.scout.to, HEX_SIZE);
         unitPos.set(gift.scout.unit, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+        if (surface.current) (walks ??= new Map()).set(gift.scout.unit, { path: [gift.at, gift.scout.to], share: e });
       }
       if (pulseOnly) {
         perf.partialFrames++;
@@ -1369,8 +1520,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         ctx.clip();
       }
       const input: RenderInput = {
-        view: f.view,
+        hostBusy: !!surface.current && useGame.getState().busy !== null,
+        view: played?.at(animT) ?? f.view,
         cam: cam.current,
+        viewMoves,
         width: size.current.w,
         height: size.current.h,
         dpr: size.current.dpr,
@@ -1387,8 +1540,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         overlays: f.overlays,
         yieldTiles: f.yieldTiles,
         lensAvoid: panels.current,
+        panels: taken.current.all,
+        compass: compassFace.current,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null,
-        selectedAir: f.selection?.kind === 'air' ? f.selection.id : null,
+        selectedAir,
         selectedCity: f.selection?.kind === 'city' ? f.selection.id : null,
         path: f.pathInfo?.steps ?? null,
         pathAttack: f.pathAttack,
@@ -1424,6 +1579,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         unitPos,
         unitShift,
         unitMotion,
+        walks,
         spriteMode: spriteCfg.mode,
         spriteIdle: spriteCfg.idle,
         ghosts,
@@ -1437,6 +1593,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         siege: f.siege,
         reducedMotion: still,
       };
+      playedFrom.current = played?.before;
       // A clipped frame only repaints marks. Surface lifecycle changes and
       // camera moves always request a full frame.
       const underlay = pulseOnly ? canvas.dataset.mapMode === '3d' : surface.current?.(input) ?? false;
@@ -1446,10 +1603,18 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         dirty.current = true;
         return;
       }
-      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input, underlay);
-      if (!pulseOnly) presented.current = underlay ? { ...cam.current } : null;
+      if (!pulseOnly) {
+        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods } = input;
+        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods } : null;
+      } else if (underlay) Object.assign(input, standing.current);
+      const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
+      if (!pulseOnly) {
+        const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
+        if (inspecting !== ((presented.current?.zoom ?? 0) > MAX_ZOOM)) canvas.toggleAttribute('data-inspection', inspecting);
+        presented.current = underlay ? { ...cam.current } : null;
+      }
       // Tell the minimap where the map looks, only when that changed.
-      const where = `${cam.current.x},${cam.current.y},${cam.current.zoom},${size.current.w},${size.current.h}`;
+      const where = `${cam.current.x},${cam.current.y},${cam.current.zoom},${cam.current.table?.lean},${cam.current.table?.turn},${size.current.w},${size.current.h}`;
       if (where !== reported) { reported = where; notifyMapCamera(); }
       if (underlay && recording3d) recordingGround.current?.();
       if (pulseOnly) ctx.restore();
@@ -1468,7 +1633,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         flightCtx.setTransform(dpr, 0, 0, dpr, 0, 0); flightCtx.clearRect(0, 0, flight.w, flight.h);
         if (f.celebration.active?.at && t >= celebStarted) {
           const from = hexToPixel(f.celebration.active.at, HEX_SIZE);
-          const origin = { x: (from.x - cam.current.x) * cam.current.zoom + w / 2 + flight.x, y: (from.y - cam.current.y) * cam.current.zoom + h / 2 + flight.y };
+          const at = worldToScreen(cam.current, w, h, from.x, from.y), origin = { x: at.x + flight.x, y: at.y + flight.y };
           const bounds = canvas.getBoundingClientRect(), race = raceRect.current;
           const momentCard = document.querySelector('.moment-card:not(.unlock)')?.getBoundingClientRect();
           const targets = Object.fromEntries(Object.entries(celebrationTargets.current).map(([key, point]) => [key, { x: point.x + flight.x, y: point.y + flight.y }]));
@@ -1485,11 +1650,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       banners.current = bannerRects ?? [];
       bannerHits.current = hits ?? [];
       liftedHits.current = lifted ?? [];
+      unitHits.current = badges ?? [];
       const c = cam.current;
-      const camMoved = c.x !== lastCam.x || c.y !== lastCam.y || c.zoom !== lastCam.zoom;
+      const camMoved = movedSince(c);
+      platesWait = viewMoves;
       if (!pulseOnly || camMoved) placeCompass();
       if (camMoved) {
-        lastCam = { x: c.x, y: c.y, zoom: c.zoom };
+        lastCam = { ...c };
         placeInspector.current?.();
         // Once the camera rests, the hover card, route preview and hover mark follow what is now under a still mouse.
         clearTimeout(settled);
@@ -1498,6 +1665,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Terrain chunks still rendering, or fonts and icons arriving: keep drawing.
       // A clipped frame that finished a chunk, or settled on another zoom level, has shown it in its boxes only.
       if (fontEpoch() !== lastFonts || (pulseOnly && terrainLanded())) dirty.current = true;
+      if (platesSlide) dirty.current = true;
       if (pending) terrainWaiting = true;
       lastFonts = fontEpoch();
     };
@@ -1539,11 +1707,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const tick = () => {
       // Focus or an overlay may change while a pan key is still held down.
       if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
-      const sp = 14 / cam.current.zoom;
-      if (keys.has('w') || keys.has('arrowup')) cam.current.y -= sp;
-      if (keys.has('s') || keys.has('arrowdown')) cam.current.y += sp;
-      if (keys.has('a') || keys.has('arrowleft')) cam.current.x -= sp;
-      if (keys.has('d') || keys.has('arrowright')) cam.current.x += sp;
+      const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+      if (keys.has('w') || keys.has('arrowup')) to.y += 14;
+      if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
+      if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
+      if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
+      Object.assign(cam.current, panned(cam.current, size.current, mid, to));
       dirty.current = true;
       if (keys.size) raf = requestAnimationFrame(tick);
     };
@@ -1575,16 +1744,16 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   }, []);
 
 
-  const hexAtScreen = (sx: number, sy: number): Hex => {
-    const w = screenToWorld(visibleCamera(), size.current.w, size.current.h, sx, sy);
-    return pixelToHex(w.x, w.y, HEX_SIZE);
-  };
+  const hexAtScreen = (sx: number, sy: number): Hex => hexUnder(visibleCamera(), size.current.w, size.current.h, sx, sy);
+  // The unit whose own badge is under a screen point, on the 3D table.
+  const badgeAt = (sx: number, sy: number) => pickerOpen() ? undefined
+    : unitHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h);
   // What a click or hover at a screen point acts on: a token raised clear of a banner (its head pokes
   // above its own hex) wins first, then the hex underneath (except while picking a tile or a plane's target).
   // City title banners are full pass-through so overhanging banners never capture clicks, orders, or hover.
   const targetAtScreen = (sx: number, sy: number): Hex => {
     if (pickerOpen()) return hexAtScreen(sx, sy);
-    return liftedHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h)?.hex
+    return badgeAt(sx, sy)?.hex ?? liftedHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h)?.hex
       ?? hexAtScreen(sx, sy);
   };
 
@@ -1597,14 +1766,20 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || !size.current.w || !size.current.h) return MIN_ZOOM;
-    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current).zoom);
+    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table).zoom);
+  };
+
+  const effectiveMaxZoom = () => {
+    if (!surface.current || canvasRef.current?.dataset.mapMode !== '3d') return MAX_ZOOM;
+    const game = useGame.getState();
+    return game.observer.active || game.spectator.watching ? MAX_ZOOM : INSPECTION_ZOOM;
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
     cancelAnimationFrame(focusAnimation.current);
     cancelAnimationFrame(revealGlide.current);
     const base = zoomAnim.current?.target ?? cam.current;
-    const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
+    const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom(), effectiveMaxZoom());
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
       cancelZoom();
       Object.assign(cam.current, target);
@@ -1631,7 +1806,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     state.raf = requestAnimationFrame(step);
   };
 
-  const clickHex = (h: Hex, allowRanged = true) => {
+  const clickHex = (h: Hex, allowRanged = true, unit?: number) => {
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || tileIndex(h, v.width, v.height) < 0) return;
@@ -1662,7 +1837,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     const cur = s.selection;
     const idx = cur ? cands.findIndex((c) => c.kind === cur.kind && c.id === cur.id) : -1;
-    s.select(cands[(idx + 1) % cands.length]);
+    s.select(cands.find((c) => c.kind === 'unit' && c.id === unit) ?? cands[(idx + 1) % cands.length]);
     if (lockedOwn && ownSelectable.length === 0) {
       s.set({ error: occupationSelectionNotice(v, lockedOwn) });
     }
@@ -1735,7 +1910,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const stepGesture = (event: GestureEvent) => {
     if (event.type === 'down') cancelZoom();
-    const result = gestureStep(gesture.current, event, cam.current, size.current, effectiveMinZoom());
+    const result = gestureStep(gesture.current, event, cam.current, size.current, effectiveMinZoom(), effectiveMaxZoom());
     gesture.current = result.state;
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
@@ -1767,11 +1942,35 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const hex = targetAtScreen(intent.point.x, intent.point.y);
       if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
         setTouchInfo({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
-      } else clickHex(hex, true);
+      } else clickHex(hex, true, badgeAt(intent.point.x, intent.point.y)?.id);
     } else touchHex(intent.point, false);
   };
 
+  // An Option press leans and turns the 3D table and nothing else. Every pointer handler asks this first.
+  const leansTable = (e: React.PointerEvent<HTMLCanvasElement>): boolean => {
+    const drag = leaning.current;
+    if (e.type === 'pointerdown') {
+      const { table } = cam.current;
+      if (!table || !e.altKey) return !!drag;
+      if (drag || gesture.current.contacts.length) return true;
+      leaning.current = { id: e.pointerId, from: local(e), stance: table };
+      useStance.setState({ held: table });
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setHover(null);
+      return true;
+    }
+    if (!drag || drag.id !== e.pointerId) return !!drag;
+    if (e.type === 'pointermove') setStance(dragged(drag.stance, drag.from, local(e)));
+    else {
+      leaning.current = null;
+      useStance.setState({ held: undefined });
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    return true;
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (leansTable(e)) return;
     cancelAnimationFrame(focusAnimation.current);
     canvasRef.current?.focus({ preventScroll: true });
     lastPointerType.current = e.pointerType || 'mouse';
@@ -1779,7 +1978,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     e.currentTarget.setPointerCapture(e.pointerId);
     const u = selectedOwnUnit();
     stepGesture({ type: 'down', id: e.pointerId, point, kind: lastPointerType.current, button: e.button,
-      pathDrag: e.button === 0 && !!u && hexEq(u.pos, hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
+      pathDrag: e.button === 0 && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
     if (holdTimer.current) clearTimeout(holdTimer.current);
     if (lastPointerType.current !== 'mouse' && gesture.current.contacts.length === 1) {
       holdTimer.current = setTimeout(() => stepGesture({ type: 'hold' }), LONG_PRESS_MS);
@@ -1794,20 +1993,23 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!hover || !hexEq(hover.hex, h)) setHover({ hex: h });
   };
 
-  const onPointerMove = (e: React.PointerEvent) => {
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (leansTable(e)) return;
     const point = local(e);
     stepGesture({ type: 'move', id: e.pointerId, point });
     if ((e.pointerType || 'mouse') === 'mouse') updateMouseHover(point);
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (leansTable(e)) return;
     if (holdTimer.current) clearTimeout(holdTimer.current);
     if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
-  const onPointerCancel = (e: React.PointerEvent) => {
+  const onPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (leansTable(e)) return;
     if (holdTimer.current) clearTimeout(holdTimer.current);
     stepGesture({ type: 'cancel', id: e.pointerId });
     lastTap.current = null;
@@ -1817,6 +2019,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    if (e.altKey && cam.current.table) return;
     // iPad/Android may synthesize contextmenu after a hold; only a real mouse right-click commits.
     if (lastPointerType.current !== 'mouse' || ('pointerType' in e.nativeEvent && e.nativeEvent.pointerType === 'touch')) return;
     clearTouch();
@@ -1883,11 +2086,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   }, []);
 
   // Cards sit beside the hovered hex, clear of the selected unit and the docked panels.
-  const toScreen = (h: Hex) => {
-    const p = hexToPixel(h, HEX_SIZE);
-    const c = visibleCamera();
-    return { x: (p.x - c.x) * c.zoom + size.current.w / 2, y: (p.y - c.y) * c.zoom + size.current.h / 2 };
-  };
+  const toScreen = (h: Hex) => hexOnScreen(visibleCamera(), size.current.w, size.current.h, h);
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const at = toScreen(hover.hex);
     const r = HEX_SIZE * visibleCamera().zoom;
@@ -1918,10 +2117,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         // Safari/WKWebView can deliver a mouse move without a matching pointer move.
         // A touch screen also sends a compatibility mouse move after a tap: only a real mouse hovers (on a phone the
         // hover tile card stood over the tapped tile's own card).
-        onMouseMove={(e) => { if (!gesture.current.contacts.length && lastPointerType.current === 'mouse') updateMouseHover(local(e)); }}
+        onMouseMove={(e) => { if (!gesture.current.contacts.length && !leaning.current && lastPointerType.current === 'mouse') updateMouseHover(local(e)); }}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onLostPointerCapture={(e) => { if (gesture.current.contacts.some((p) => p.id === e.pointerId)) onPointerCancel(e); }}
+        onLostPointerCapture={(e) => { if (leaning.current?.id === e.pointerId || gesture.current.contacts.some((p) => p.id === e.pointerId)) onPointerCancel(e); }}
         onPointerLeave={() => setHover(null)}
         onMouseLeave={() => setHover(null)}
         onContextMenu={onContextMenu}
@@ -1929,6 +2128,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       />
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
+      {starting && <p className="map-starting" role="status">Starting the 3D map</p>}
+      {previewEnabled && !shell && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} phone={phone} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}

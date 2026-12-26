@@ -5,7 +5,7 @@ use legatum_core::types::{Faction, ImprovementKind, PlayerId, Terrain, UnitKind}
 use legatum_core::wonders::Wonder;
 use serde::Deserialize;
 
-/// The form of all the packets. Whoever changes what one of them holds raises it here and in whatever sends them.
+/// The form of all the packets. Whoever changes what one of them holds raises it here and in mapSurface.ts together.
 pub const FORMAT: u32 = 4;
 
 /// A hex the seat has explored: its land, whether it is in sight now, and its river edges.
