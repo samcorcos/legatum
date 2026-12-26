@@ -21,7 +21,7 @@ let accountTourPages: [TourPage] = [
              shown: { $0.account.state != nil && !$0.account.signedIn && $0.account.work == nil && $0.account.step == .code
                  && !$0.keychainHasSignIn && lateCancelTested && Keyboard.up }),
     TourPage("account-sync",
-             open: { await $0.signIn(); await $0.wait { $0.account.state?.local.isEmpty == false && $0.account.state?.listed == true } },
+             open: { game in await game.signIn(); await game.wait { game.account.state?.local.isEmpty == false && game.account.state?.listed == true } },
              shown: { $0.keychainHasSignIn && $0.account.state?.local.isEmpty == false && $0.account.state?.status == "1 game not synced" }),
     TourPage("account", open: { await $0.signIn(); await $0.syncThisGame(); await $0.playTurns(1) },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
