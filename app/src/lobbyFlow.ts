@@ -66,6 +66,15 @@ function forgetHostRoom(roomId: string | undefined) {
   if (roomId && saved?.seat === 0 && saved.roomId === roomId) rememberSeat(null);
 }
 
+function clearClosedStatusStaging(roomId: string | undefined) {
+  if (!roomId) return;
+  useGame.setState((s) => (
+    s.net?.status.staging?.room_id === roomId
+      ? { net: { ...s.net, status: { ...s.net.status, staging: null } } }
+      : {}
+  ));
+}
+
 /** An online host's first seat carries the player's saved name. */
 function hostNamed(lobby: Lobby, mode: LobbyMode): Lobby {
   const name = mode === 'host' ? savedPlayerName() : null;
@@ -75,18 +84,19 @@ function hostNamed(lobby: Lobby, mode: LobbyMode): Lobby {
 /** The saved game a new game would replace: asked about before Start goes ahead. */
 export interface Replacing { label: string; turn: number }
 
-/** Internal host-room draft lifecycle: restoring, active editing, starting, closing, or exiting. */
+/** Internal host-room draft lifecycle: restoring, holding an unconfirmed live room, active editing, starting, or closing. */
 export type LobbyDraftState =
   | { kind: 'restoring'; roomId: string }
+  | { kind: 'holding'; roomId: string }
   | { kind: 'editing'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
   | { kind: 'starting'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
-  | { kind: 'closing'; lobby: Lobby | null; roomId: string | undefined }
-  | { kind: 'exiting' };
+  | { kind: 'closing'; lobby: Lobby | null; roomId: string | undefined };
 
 /** Observable host-room phase derived from draft + live staging sync state. */
 export type HostRoomPhase =
   | { kind: 'local' }
   | { kind: 'restoring'; roomId: string }
+  | { kind: 'holding'; roomId: string }
   | { kind: 'opening' }
   | { kind: 'syncing' }
   | { kind: 'ready' }
@@ -95,46 +105,70 @@ export type HostRoomPhase =
 
 export type RestoreResolution =
   | { kind: 'wait' }
-  | { kind: 'restored'; lobby: Lobby }
-  | { kind: 'exit'; reason: 'room-mismatch' | 'credential-lost' }
+  | { kind: 'hold'; roomId: string }
+  | { kind: 'restored'; roomId: string; lobby: Lobby }
   | { kind: 'reset'; reason: 'missing' | 'credential-lost' | 'invalid-snapshot' };
 
 /**
  * Pure decision for host-room restoration so malformed, mismatched, or expired snapshots
- * never trap the UI on "Restoring the game room…" and never overwrite another live room.
+ * never trap the UI on "Restoring the game room…" and never overwrite or shut down another live room.
  */
 export function resolveRestoreSnapshot(input: {
+  draftKind: 'restoring' | 'holding';
   restoringRoomId: string;
   rawStaging: StagingState | null;
   stagingSeat: number | null;
   status: Pick<ServerStatus, 'staging' | 'has_game'> | null | undefined;
   remembered: ReturnType<typeof rememberedSeat>;
 }): RestoreResolution {
-  const { restoringRoomId, rawStaging, stagingSeat, status, remembered } = input;
+  const { draftKind, restoringRoomId, rawStaging, stagingSeat, status, remembered } = input;
   // A missed game handoff just succeeded via staging_started: let remote join proceed untouched.
   if (remembered?.gameId) return { kind: 'wait' };
-  // A live snapshot for another room means a different room is active on the server: exit safely
-  // without starting a fresh draft whose settings POST would overwrite that live room.
-  if (rawStaging && rawStaging.room_id !== restoringRoomId) {
-    return { kind: 'exit', reason: 'room-mismatch' };
+  const liveRoomId = rawStaging && typeof rawStaging.room_id === 'string' && rawStaging.room_id.length > 0
+    ? rawStaging.room_id
+    : null;
+  // A live snapshot for another room means a different room is active on this host.
+  // Keep the host alive with settings writes disabled; recover it only from a confirmed private host snapshot.
+  if (liveRoomId && liveRoomId !== restoringRoomId) {
+    if (stagingSeat === 0 && rawStaging?.seed !== undefined && isValidStagingSnapshot(rawStaging)) {
+      try {
+        return { kind: 'restored', roomId: liveRoomId, lobby: lobbyFromStaging(rawStaging, false) };
+      } catch {
+        return { kind: 'hold', roomId: liveRoomId };
+      }
+    }
+    return { kind: 'hold', roomId: liveRoomId };
   }
   if (stagingSeat === 0 && rawStaging?.room_id === restoringRoomId && rawStaging.seed !== undefined) {
     if (!isValidStagingSnapshot(rawStaging)) {
-      return { kind: 'reset', reason: 'invalid-snapshot' };
+      return draftKind === 'holding'
+        ? { kind: 'wait' }
+        : { kind: 'reset', reason: 'invalid-snapshot' };
     }
     try {
-      return { kind: 'restored', lobby: lobbyFromStaging(rawStaging, false) };
+      return { kind: 'restored', roomId: rawStaging.room_id, lobby: lobbyFromStaging(rawStaging, false) };
     } catch {
-      return { kind: 'reset', reason: 'invalid-snapshot' };
+      return draftKind === 'holding'
+        ? { kind: 'wait' }
+        : { kind: 'reset', reason: 'invalid-snapshot' };
     }
   }
-  // If StagingClient already cleared/replaced our room credential (e.g. seat_lost, seat_expired, no_room, staging_closed),
-  // stop waiting even if the older HTTP status snapshot still had a staging object.
-  // If a live room snapshot is still present on the socket, exit safely instead of overwriting it.
+  // If StagingClient already cleared/replaced our room credential (e.g. seat_lost, seat_expired, no_room, staging_closed):
+  // - If a live room snapshot is present on the socket, hold with writes disabled instead of overwriting or closing it.
+  // - If we entered holding from status.staging without a saved credential, wait until the room confirms or closes.
+  // - Otherwise (restoring our own room with no live snapshot), reset to a fresh lobby.
   if (remembered?.roomId !== restoringRoomId) {
-    return rawStaging
-      ? { kind: 'exit', reason: 'credential-lost' }
-      : { kind: 'reset', reason: 'credential-lost' };
+    if (liveRoomId) {
+      return draftKind === 'holding' && liveRoomId === restoringRoomId
+        ? { kind: 'wait' }
+        : { kind: 'hold', roomId: liveRoomId };
+    }
+    if (draftKind === 'holding') {
+      return status && !status.staging && !status.has_game
+        ? { kind: 'reset', reason: 'missing' }
+        : { kind: 'wait' };
+    }
+    return { kind: 'reset', reason: 'credential-lost' };
   }
   if (!rawStaging && status && !status.staging && !status.has_game) {
     return { kind: 'reset', reason: 'missing' };
@@ -176,14 +210,26 @@ export function useLobbyFlow() {
   const checking = useRef(false);
   const [draft, setDraft] = useState<LobbyDraftState>(() => {
     const saved = rememberedSeat();
-    const restoringRoomId = mode === 'host' && status?.is_local && saved?.seat === 0 && saved.token ? saved.roomId : undefined;
-    return restoringRoomId
-      ? { kind: 'restoring', roomId: restoringRoomId }
-      : { kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true };
+    if (mode === 'host' && status?.is_local) {
+      if (saved?.seat === 0 && saved.token && saved.roomId) {
+        return { kind: 'restoring', roomId: saved.roomId };
+      }
+      // Guard initial writes when a live room is already present without a confirmed matching seat
+      // (for example, when boot() opened staging before mount and room B replaced a stale credential).
+      const existingRoomId = rawStaging?.room_id || status.staging?.room_id;
+      if (existingRoomId) {
+        return { kind: 'holding', roomId: existingRoomId };
+      }
+    }
+    return { kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true };
   });
-  const restoringRoomId = draft.kind === 'restoring' ? draft.roomId : draft.kind === 'editing' || draft.kind === 'starting' ? draft.restoredRoomId : undefined;
-  const room = mode === 'host' && draft.kind !== 'exiting' && (draft.kind === 'restoring' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
-  const lobby = draft.kind === 'restoring' || draft.kind === 'exiting' ? null : draft.lobby;
+  const restoringRoomId = draft.kind === 'restoring' || draft.kind === 'holding'
+    ? draft.roomId
+    : draft.kind === 'editing' || draft.kind === 'starting'
+      ? draft.restoredRoomId
+      : undefined;
+  const room = mode === 'host' && (draft.kind === 'restoring' || draft.kind === 'holding' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
+  const lobby = draft.kind === 'restoring' || draft.kind === 'holding' ? null : draft.lobby;
   const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings : false;
 
   const setLobby = (next: Lobby) => {
@@ -201,8 +247,9 @@ export function useLobbyFlow() {
   };
   const { staging, synced, stop } = useStagingHost(room, lobby, writeSettings);
   useEffect(() => {
-    if (draft.kind !== 'restoring') return;
+    if (draft.kind !== 'restoring' && draft.kind !== 'holding') return;
     const resolution = resolveRestoreSnapshot({
+      draftKind: draft.kind,
       restoringRoomId: draft.roomId,
       rawStaging,
       stagingSeat,
@@ -210,30 +257,29 @@ export function useLobbyFlow() {
       remembered: rememberedSeat(),
     });
     if (resolution.kind === 'restored') {
+      if (resolution.roomId !== draft.roomId) forgetHostRoom(draft.roomId);
       // Wait for the host-only snapshot. Posting public settings or new defaults would
       // replace the seed; copying guests' choices into config would reset their Ready flags.
-      setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false, restoredRoomId: draft.roomId });
-    } else if (resolution.kind === 'exit') {
-      // Protect any active live room: drop the stale credential and return to title without
-      // writing settings or deleting the server's room.
+      setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false, restoredRoomId: resolution.roomId });
+    } else if (resolution.kind === 'hold') {
+      // Protect any active live room: discard the stale credential and hold with writes disabled
+      // without calling goto('title') (which would stop this tab's live BrowserHost and drop guests).
       forgetHostRoom(draft.roomId);
-      setDraft({ kind: 'exiting' });
-      useGame.getState().exitStaging();
-      set({ error: null });
-      goto('title');
+      setDraft({ kind: 'holding', roomId: resolution.roomId });
     } else if (resolution.kind === 'reset') {
       forgetHostRoom(draft.roomId);
+      clearClosedStatusStaging(draft.roomId);
       // Discard the client's in-memory credential too, before claiming a new host seat.
       useGame.getState().exitStaging();
       if (stagingEnabled(status)) useGame.getState().enterStaging(true);
       setDraft({ kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true });
       set({ error: null });
     }
-  }, [draft, mode, rawStaging, stagingSeat, status, error, set, goto]);
+  }, [draft, mode, rawStaging, stagingSeat, status, error, set]);
 
   const back = async () => {
     // Read the live state so repeated clicks cannot queue another room deletion.
-    if (draft.kind === 'closing' || draft.kind === 'exiting' || useGame.getState().busy) return;
+    if (draft.kind === 'closing' || useGame.getState().busy) return;
     if (room) {
       const liveStaging = useGame.getState().staging;
       const closingRoomId = liveStaging?.room_id ?? restoringRoomId ?? rememberedSeat()?.roomId;
@@ -247,8 +293,12 @@ export function useLobbyFlow() {
         await stop();
         await closeStaging();
         forgetHostRoom(closingRoomId);
+        clearClosedStatusStaging(closingRoomId);
       } catch (e) {
-        if (shouldForgetHostRoomOnCloseError(e, hadLiveRoom)) forgetHostRoom(closingRoomId);
+        if (shouldForgetHostRoomOnCloseError(e, hadLiveRoom)) {
+          forgetHostRoom(closingRoomId);
+          clearClosedStatusStaging(closingRoomId);
+        }
       }
       set({ busy: null });
     }
@@ -258,6 +308,7 @@ export function useLobbyFlow() {
   const phase: HostRoomPhase = !room
     ? { kind: 'local' }
     : draft.kind === 'restoring' ? { kind: 'restoring', roomId: draft.roomId }
+    : draft.kind === 'holding' ? { kind: 'holding', roomId: draft.roomId }
     : draft.kind === 'closing' ? { kind: 'closing' }
     : draft.kind === 'starting' ? { kind: 'starting' }
     : !staging ? { kind: 'opening' }

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import type { StagingConfig, StagingState } from '../staging';
-import { rememberedSeat, rememberSeat, type ServerStatus } from '../remote';
+import { hostingHere, rememberedSeat, rememberSeat, type ServerStatus } from '../remote';
 import { FakeSocket } from '../test/fakeSocket';
 import { LobbyScreen } from './LobbyScreen';
 import { hostThisTab } from '../test/fakeHosting';
@@ -492,7 +492,7 @@ it.each([
   expect(posted).toHaveLength(1);
 });
 
-it('protects a valid live room B with a ready guest on restore mismatch (no automatic POST or DELETE)', async () => {
+it.each(['after', 'before'] as const)('protects a hosted live room B with a ready guest on restore mismatch when room B arrives %s mount', async (arrival) => {
   const liveRoomB: StagingState = {
     room_id: 'room-b',
     seed: '999',
@@ -508,21 +508,65 @@ it('protects a valid live room B with a ready guest on restore mismatch (no auto
       { name: 'Alice', faction: 'India', connected: true, ready: true, is_host: false },
     ],
   };
-  const net = useGame.getState().net!;
-  useGame.setState({ net: { ...net, status: { ...net.status, staging: liveRoomB } } });
-  rememberSeat({ seat: 0, name: 'Host A', roomId: 'room-a', gameId: null, token: 'stale-secret', room: '' });
-  const fetch = vi.fn(async () => ({ ok: true, text: async () => '{}' }));
+  const publicRoomB: StagingState = {
+    room_id: liveRoomB.room_id,
+    config: liveRoomB.config,
+    occupants: liveRoomB.occupants,
+  };
+  const status: ServerStatus = { mode: 'server', has_game: false, turn: 0, seats: [], is_local: true, staging: publicRoomB };
+  const mutations: Array<{ url: string; method: string }> = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (method !== 'GET') mutations.push({ url, method });
+    return { ok: true, status: 200, text: async () => JSON.stringify(status) };
+  });
   vi.stubGlobal('fetch', fetch);
-  await act(async () => root.render(createElement(HostFlow)));
-  expect(container.textContent).toContain('Restoring the game room…');
-  await act(async () => {
-    sockets[0].open();
+  useGame.setState(useGame.getInitialState(), true);
+  rememberSeat({ seat: 0, name: 'Host A', roomId: 'room-a', gameId: null, token: 'stale-secret', room: '' });
+  hostThisTab();
+  await useGame.getState().boot();
+  expect(useGame.getState()).toMatchObject({ screen: 'setup', setupMode: 'host' });
+  expect(hostingHere()).toBe(true);
+  sockets[0].open();
+
+  if (arrival === 'before') {
     sockets[0].push({ type: 'staging', state: liveRoomB });
+    expect(rememberedSeat()).toBeNull();
+    await act(async () => root.render(createElement(HostFlow)));
+  } else {
+    await act(async () => root.render(createElement(HostFlow)));
+    expect(container.textContent).toContain('Restoring the game room…');
+    await act(async () => {
+      sockets[0].push({ type: 'staging', state: liveRoomB });
+    });
+  }
+
+  await act(async () => {
     await vi.advanceTimersByTimeAsync(1000);
   });
+
+  expect(mutations).toEqual([]);
+  expect(hostingHere()).toBe(true);
   expect(rememberedSeat()).toBeNull();
-  expect(useGame.getState().screen).toBe('title');
-  expect(fetch).not.toHaveBeenCalled();
+  expect(useGame.getState().screen).toBe('setup');
+  expect(useGame.getState().staging?.room_id).toBe('room-b');
+  expect(useGame.getState().staging?.seed).toBe('999');
+  expect(useGame.getState().staging?.occupants[1]?.ready).toBe(true);
+  expect(sockets).toHaveLength(1);
+
+  // Once the host seat on room B is confirmed with its private snapshot, room B recovers cleanly without writes.
+  await act(async () => {
+    sockets[0].push({ type: 'staging_taken', room_id: 'room-b', seat: 0, token: 'host-b-secret' });
+    sockets[0].push({ type: 'staging', state: liveRoomB });
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(mutations).toEqual([]);
+  expect(hostingHere()).toBe(true);
+  expect(rememberedSeat()?.roomId).toBe('room-b');
+  expect(container.querySelector<HTMLInputElement>('[aria-label="Map seed"]')?.value).toBe('999');
+  expect(useGame.getState().staging?.occupants[1]?.ready).toBe(true);
 });
 
 it('recovers into a fresh lobby when seat_expired arrives during restore while status.staging is still set', async () => {
