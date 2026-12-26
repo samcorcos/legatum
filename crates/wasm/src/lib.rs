@@ -841,7 +841,6 @@ impl Game {
             }
         }
         let events = self.session.step(&orders);
-        self.session.training_run = None;
         outcome_lines.extend(
             self.session
                 .outcomes
@@ -897,28 +896,7 @@ impl Game {
     /// studying the training seats' battles. Returns the progress, or `null` when this game
     /// has no training seat. Idempotent within a turn.
     pub fn training_begin_json(&mut self, cap_ms: f64) -> Result<String, String> {
-        if !self.session.has_training() || self.session.state.finished {
-            return Ok("null".into());
-        }
-        let turn = self.session.state.turn;
-        if self
-            .session
-            .training_run
-            .as_ref()
-            .is_none_or(|r| r.turn() != turn)
-        {
-            let hard = self.session.training_hard_orders();
-            let cfg = legatum_ai::training::TrainingConfig {
-                cap_ms: cap_ms.max(0.0) as u64,
-                ..Default::default()
-            };
-            self.session.training_run = Some(legatum_ai::training::TrainingRun::new(
-                &self.session.state,
-                hard,
-                &cfg,
-            ));
-        }
-        to_json(&self.session.training_run.as_ref().map(|r| r.progress()))
+        to_json(&self.session.begin_training_run(cap_ms.max(0.0) as u64))
     }
 
     /// Run up to `max_rollouts` rollouts. `elapsed_ms` since the turn began.
@@ -927,28 +905,22 @@ impl Game {
         max_rollouts: u32,
         elapsed_ms: f64,
     ) -> Result<String, String> {
-        let Some(run) = self.session.training_run.as_mut() else {
-            return Ok("null".into());
-        };
-        run.step(max_rollouts as usize, elapsed_ms.max(0.0) as u64);
-        to_json(&run.progress())
+        to_json(
+            &self
+                .session
+                .step_training_run(max_rollouts as usize, elapsed_ms.max(0.0) as u64),
+        )
     }
 
     /// Stop, play the best orders found and return the result (log lines
     /// as JSON strings in `lines`).
     pub fn training_finish_json(&mut self, elapsed_ms: f64) -> Result<String, String> {
-        let Some(run) = self.session.training_run.take() else {
+        let Some(result) = self
+            .session
+            .finish_training_run(elapsed_ms.max(0.0) as u64)?
+        else {
             return Ok("null".into());
         };
-        let result = run.finish(elapsed_ms.max(0.0) as u64);
-        self.apply_training(result)
-    }
-
-    fn apply_training(
-        &mut self,
-        result: legatum_ai::training::TrainingResult,
-    ) -> Result<String, String> {
-        self.session.apply_training(&result)?;
         let lines: Vec<String> = result
             .records
             .iter()
