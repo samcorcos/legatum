@@ -71,7 +71,7 @@ import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
-import { notifyMapCamera, registerMapCamera } from './camera';
+import { createCameraDriver, notifyMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { hexOnScreen, hexUnder, panned, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { followQueue } from './queueCamera';
@@ -80,7 +80,7 @@ import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
 import { strikeTags, unitTags, warForecast, type DrawnTag } from './targetTags';
 import { MapCards, useHoverReady, useMapPreview, useTouchDismiss } from './MapCards';
-import { clearTouch, setTapPreview, setTouchInfo, useMapTouch } from './mapTouch';
+import { clearTouch, useMapTouch, type TouchInfo } from './mapTouch';
 
 /** Whether a field the draw loop reads changed between two renders (by identity; the effects flag by value). */
 const NO_PINGS: PingMark[] = [];
@@ -208,20 +208,50 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const visibleCamera = () => presented.current ?? cam.current;
   // An Option drag on the 3D table: where it began, and how the table stood.
   const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
-  /** The last jump-to (focus.seq) this map has acted on. */
-  const appliedSeq = useRef(0);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
-  const focusAnimation = useRef(0);
-  // The selection's reveal glide. A focus, minimap, zoom or fit-world move ends it, or what is left of it would be added
-  // on top. When a focus or minimap move is still running as the glide falls due (until `movingUntil`), the glide is dropped.
-  const revealGlide = useRef(0), movingUntil = useRef(0);
-  const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
-  const cancelZoom = () => {
-    if (!zoomAnim.current) return;
-    cancelAnimationFrame(zoomAnim.current.raf);
-    zoomAnim.current = null;
+  const cameraDriverRef = useRef<CameraDriverController | null>(null);
+  const cameraDriver = cameraDriverRef.current ??= createCameraDriver();
+  const pointerDriverToken = useRef(0);
+  // Tracks an active mouse secondary press so a camera takeover suppresses its late contextmenu.
+  const secondaryContextMenu = useRef<'idle' | 'pending' | 'suppressed'>('idle');
+  const clearPointerGesture = () => {
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+    const contacts = gesture.current.contacts;
+    if (secondaryContextMenu.current === 'pending' && contacts.some((c) => c.kind === 'mouse' && c.button === 2)) {
+      secondaryContextMenu.current = 'suppressed';
+    }
+    gesture.current = emptyGesture();
+    const canvas = canvasRef.current;
+    if (canvas) {
+      for (const c of contacts) {
+        if (canvas.hasPointerCapture?.(c.id)) canvas.releasePointerCapture(c.id);
+      }
+    }
+    lastTap.current = null;
+    setDragTarget(null);
+  };
+  /** Called by CameraDriver when another navigation takes over from an active pointer gesture. */
+  const interruptPointer = () => {
+    pointerDriverToken.current = 0;
+    clearPointerGesture();
+  };
+  /** Normal release when all pointer contacts lift without interruption. */
+  const releasePointerDriver = () => {
+    const tok = pointerDriverToken.current;
+    if (!tok) return;
+    pointerDriverToken.current = 0;
+    cameraDriver.complete(tok);
+  };
+  const cancelPointerGesture = () => {
+    const tok = pointerDriverToken.current;
+    pointerDriverToken.current = 0;
+    if (tok) cameraDriver.cancelIf(tok);
+    clearPointerGesture();
   };
   const [hover, setHover] = useState<Hover | null>(null);
   // Where the mouse last was on the map: a move of the camera puts another tile under it without a pointer event.
@@ -236,6 +266,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // The waiting tap and the open touch card: in a store, so the Rust map's cards read the same (mapTouch.ts).
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
+  const resetTouch = () => {
+    previewTap.current = null;
+    clearTouch();
+  };
+  const setTouch = (nextInfo: TouchInfo | null, nextPreview: TapOrder | null = null, nextTap: PreviewTap | null = null) => {
+    previewTap.current = nextTap;
+    useMapTouch.setState({ tapPreview: nextPreview, touchInfo: nextInfo });
+  };
   const tileHoverReady = useHoverReady(hover?.hex);
   const inspectorRef = useRef<HTMLElement>(null);
 
@@ -261,7 +299,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     );
     return cancelBattleSounds;
   }, [anim, still]);
-  useLandSound();
   const focus = useGame((s) => s.focus);
   const fitWorldSeq = useGame((s) => s.observer.fitWorldSeq);
   const client = useGame((s) => s.client);
@@ -351,25 +388,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // discard any animation or pinch still targeting the inspection range.
     function leaveInspection() {
       const shown = visibleCamera();
-      if (Math.max(shown.zoom, cam.current.zoom, zoomAnim.current?.target.zoom ?? 0) <= MAX_ZOOM) return;
-      cancelZoom();
-      cancelAnimationFrame(focusAnimation.current);
-      cancelAnimationFrame(revealGlide.current);
-      // A pointer released after the scale change may be over another tile.
-      if (gesture.current.contacts.length) {
-        if (holdTimer.current) clearTimeout(holdTimer.current);
-        if (gesture.current.phase === 'path') setDragTarget(null);
-        gesture.current = emptyGesture();
-      }
-      lastTap.current = null;
+      if (Math.max(shown.zoom, cam.current.zoom, cameraDriver.zoomTarget()?.zoom ?? 0) <= MAX_ZOOM) return;
+      cameraDriver.cancel();
+      clearPointerGesture();
       Object.assign(cam.current, shown, {zoom: Math.min(shown.zoom, MAX_ZOOM)});
     }
     // The flat map takes over: nothing may ask the renderer's view again.
     function leaveTable() {
       if (!cam.current.table) return;
-      cancelZoom();
-      cancelAnimationFrame(focusAnimation.current);
-      cancelAnimationFrame(revealGlide.current);
+      cameraDriver.cancel();
       delete cam.current.table;
       delete presented.current?.table;
       leaning.current = null;
@@ -560,26 +587,24 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     if (!inspectRequest) return;
     setHover(null);
-    setTapPreview(null);
-    setTouchInfo({ hex: inspectRequest, context: true, placement: phone ? 'bottom' : 'top' });
+    setTouch({ hex: inspectRequest, context: true, placement: phone ? 'bottom' : 'top' });
   }, [inspectRequest]);
   useEffect(() => {
-    gesture.current = emptyGesture();
-    lastTap.current = null;
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    cancelPointerGesture();
+    resetTouch();
   }, [seat, view?.turn, busy]);
   useTouchDismiss(wrapRef);
   useEffect(() => {
     const stop = () => {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
-      gesture.current = emptyGesture();
-      lastTap.current = null;
-      setDragTarget(null);
-      clearTouch();
+      cancelPointerGesture();
+      resetTouch();
     };
     window.addEventListener('blur', stop);
     return () => {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (holdTimer.current) {
+        clearTimeout(holdTimer.current);
+        holdTimer.current = null;
+      }
       window.removeEventListener('blur', stop);
     };
   }, []);
@@ -834,8 +859,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   useEffect(() => {
     if (!focus) return;
-    cancelAnimationFrame(revealGlide.current);
-    appliedSeq.current = focus.seq;
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if ((focus.clear || selection) && canvas && game) {
@@ -854,32 +877,48 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     const start = { ...cam.current };
     const t0 = performance.now();
-    const step = (t: number) => {
-      const k = Math.min(1, Math.max(0, t - t0) / 380);
-      const e = 1 - Math.pow(1 - k, 3);
-      cam.current.x = start.x + (p.x - start.x) * e;
-      cam.current.y = start.y + (p.y - start.y) * e;
-      dirty.current = true;
-      if (k < 1) focusAnimation.current = requestAnimationFrame(step);
-    };
     // First focus of a game snaps instead of flying across the planet.
     if (still || focus.seq <= 1 || (start.x === 0 && start.y === 0)) {
+      cameraDriver.cancel();
       cam.current.x = p.x;
       cam.current.y = p.y;
       dirty.current = true;
-    } else {
-      movingUntil.current = t0 + 400;
-      focusAnimation.current = requestAnimationFrame(step);
+      return;
     }
-    return () => cancelAnimationFrame(focusAnimation.current);
+    const token = cameraDriver.enterGlide('focus', (tok, setRaf, done) => {
+      const step = (t: number) => {
+        if (!cameraDriver.is(tok)) return;
+        const k = Math.min(1, Math.max(0, t - t0) / 380);
+        const e = 1 - Math.pow(1 - k, 3);
+        cam.current.x = start.x + (p.x - start.x) * e;
+        cam.current.y = start.y + (p.y - start.y) * e;
+        dirty.current = true;
+        if (k < 1) setRaf(requestAnimationFrame(step));
+        else done();
+      };
+      setRaf(requestAnimationFrame(step));
+    }, 400);
+    return () => cameraDriver.cancelIf(token);
   }, [focus, still]);
+  useLandSound();
 
   // The engagement queue (#2097): the camera glides to each of your fights in turn; Esc or a map click skips (queueCamera.ts).
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!anim || still || !canvas) return;
-    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; }, clearHover: () => setHover(null),
-      covers: () => { const game = canvas.closest('.game'); return game ? hudObstacles(canvas, game) : []; } });
+    return followQueue(anim, {
+      canvas,
+      cam: cam.current,
+      glide: (run) => {
+        const token = cameraDriver.enterGlide('queue', (tok, setRaf, done) => {
+          run(() => cameraDriver.is(tok), setRaf, done);
+        });
+        return () => cameraDriver.cancelIf(token);
+      },
+      redraw: () => { dirty.current = true; },
+      clearHover: () => setHover(null),
+      covers: () => { const game = canvas.closest('.game'); return game ? hudObstacles(canvas, game) : []; },
+    });
   }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
@@ -887,8 +926,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!fitWorldSeq) return;
     const v = useGame.getState().views?.[useGame.getState().seat];
     if (!v || !size.current.w || !size.current.h) return;
-    cancelAnimationFrame(focusAnimation.current);
-    cancelAnimationFrame(revealGlide.current);
+    cameraDriver.cancel();
     const fitted = fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table);
     cam.current.x = fitted.x;
     cam.current.y = fitted.y;
@@ -905,10 +943,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if (!at || !canvas || !game) return;
-    let timer: ReturnType<typeof setTimeout>;
+    let cancelPending = () => {};
+    let glideToken = 0;
     const reveal = () => {
-      cancelAnimationFrame(revealGlide.current);
-      if (performance.now() < movingUntil.current) return;
+      if (glideToken) cameraDriver.cancelIf(glideToken);
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
@@ -942,24 +980,28 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
       const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
       let done = 0;
-      const step = (t: number) => {
-        const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = 1 - (1 - k) ** 3;
-        camera.x += dx * (ease - done);
-        camera.y += dy * (ease - done);
-        done = ease;
-        dirty.current = true;
-        if (k < 1) revealGlide.current = requestAnimationFrame(step);
-      };
-      step(t0);
+      glideToken = cameraDriver.enterGlide('reveal', (tok, setRaf, finish) => {
+        const step = (t: number) => {
+          if (!cameraDriver.is(tok)) return;
+          const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = 1 - (1 - k) ** 3;
+          camera.x += dx * (ease - done);
+          camera.y += dy * (ease - done);
+          done = ease;
+          dirty.current = true;
+          if (k < 1) setRaf(requestAnimationFrame(step));
+          else finish();
+        };
+        step(t0);
+      });
     };
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
+    const schedule = () => { cancelPending = cameraDriver.scheduleReveal(420, reveal); };
     // The minimap may change docks when crossing the zoom limit. That
     // layout change must not recenter a wheel gesture or a return to 2D.
     let inspection = canvas.hasAttribute('data-inspection');
     const observer = new ResizeObserver(entries => {
       const changed = inspection !== canvas.hasAttribute('data-inspection');
       inspection = canvas.hasAttribute('data-inspection');
-      if (changed && !entries.some(e => e.target === canvas)) clearTimeout(timer);
+      if (changed && !entries.some(e => e.target === canvas)) cancelPending();
       else schedule();
     });
     observer.observe(canvas);
@@ -973,7 +1015,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     });
     if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
-    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(revealGlide.current); };
+    const cancel = () => {
+      cancelPending();
+      if (glideToken) cameraDriver.cancelIf(glideToken);
+    };
     // A player already moving the mouse to the next click keeps the map still under the cursor, a glide under way included.
     let aimFrom: Point | null = null;
     const aim = (e: PointerEvent) => {
@@ -1000,13 +1045,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const moment = celebration.active;
     if (moment?.tier !== 'legendary' || !moment.at) return;
     const at = moment.at, world = hexToPixel(at, HEX_SIZE);
+    let navGen = cameraDriver.generation;
     let measureFrame = 0;
+    let glideToken = 0;
     const reveal = () => {
+      if (cameraDriver.generation !== navGen) return;
       const canvas = canvasRef.current, game = canvas?.closest('.game');
       if (!canvas || !game) return;
       const r = canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      cancelAnimationFrame(focusAnimation.current);
       const start = { ...cam.current };
       const origin = worldToScreen(start, r.width, r.height, world.x, world.y);
       const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
@@ -1016,22 +1063,31 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const target = panned(start, { w: r.width, h: r.height }, origin, visible);
       if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
       const t0 = performance.now();
-      const step = (t: number) => {
-        const k = still ? 1 : Math.min(1, (t - t0) / 380);
-        const ease = 1 - (1 - k) ** 3;
-        cam.current.x = start.x + (target.x - start.x) * ease;
-        cam.current.y = start.y + (target.y - start.y) * ease;
-        dirty.current = true;
-        if (k < 1) focusAnimation.current = requestAnimationFrame(step);
-      };
-      step(t0);
+      glideToken = cameraDriver.enterGlide('celebration', (tok, setRaf, done) => {
+        const step = (t: number) => {
+          if (!cameraDriver.is(tok)) return;
+          const k = still ? 1 : Math.min(1, (t - t0) / 380);
+          const ease = 1 - (1 - k) ** 3;
+          cam.current.x = start.x + (target.x - start.x) * ease;
+          cam.current.y = start.y + (target.y - start.y) * ease;
+          dirty.current = true;
+          if (k < 1) setRaf(requestAnimationFrame(step));
+          else done();
+        };
+        step(t0);
+      });
+      navGen = cameraDriver.generation;
     };
     const schedule = () => { cancelAnimationFrame(measureFrame); measureFrame = requestAnimationFrame(reveal); };
     const observer = new ResizeObserver(schedule);
     const game = canvasRef.current?.closest('.game');
     for (const el of game?.querySelectorAll('.map-canvas, .moment-lane, .report') ?? []) observer.observe(el);
     schedule();
-    return () => { observer.disconnect(); cancelAnimationFrame(measureFrame); cancelAnimationFrame(focusAnimation.current); };
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(measureFrame);
+      if (glideToken) cameraDriver.cancelIf(glideToken);
+    };
   }, [celebration.active, celebration.holding, focus, still]);
 
   // On a phone the tapped tile's card (Confirm move, attack) always stands in one place, at the foot above the turn
@@ -1040,7 +1096,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     if (!touchKey || !touchInfo) return;
     const world = hexToPixel(touchInfo.hex, HEX_SIZE);
+    const navGen = cameraDriver.generation;
+    let glideToken = 0;
     const frameId = requestAnimationFrame(() => {
+      if (cameraDriver.generation !== navGen) return;
       const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
       // The phone shell shows an aimed attack on its forecast strip, not this card: the strip is among the HUD's obstacles.
       if (!canvas || !game) return;
@@ -1053,19 +1112,25 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (!visible) return;
       const target = panned(start, { w: r.width, h: r.height }, origin, visible);
       if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
-      cancelAnimationFrame(focusAnimation.current);
       const t0 = performance.now();
-      const step = (t: number) => {
-        const k = still ? 1 : Math.min(1, (t - t0) / 300);
-        const ease = 1 - (1 - k) ** 3;
-        cam.current.x = start.x + (target.x - start.x) * ease;
-        cam.current.y = start.y + (target.y - start.y) * ease;
-        dirty.current = true;
-        if (k < 1) focusAnimation.current = requestAnimationFrame(step);
-      };
-      step(t0);
+      glideToken = cameraDriver.enterGlide('touch', (tok, setRaf, done) => {
+        const step = (t: number) => {
+          if (!cameraDriver.is(tok)) return;
+          const k = still ? 1 : Math.min(1, (t - t0) / 300);
+          const ease = 1 - (1 - k) ** 3;
+          cam.current.x = start.x + (target.x - start.x) * ease;
+          cam.current.y = start.y + (target.y - start.y) * ease;
+          dirty.current = true;
+          if (k < 1) setRaf(requestAnimationFrame(step));
+          else done();
+        };
+        step(t0);
+      });
     });
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      if (glideToken) cameraDriver.cancelIf(glideToken);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touchKey]);
 
@@ -1159,10 +1224,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const unregister = registerMapCamera({
       viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
       center: (x, y, smooth) => {
-        cancelZoom();
-        cancelAnimationFrame(focusAnimation.current);
-        cancelAnimationFrame(revealGlide.current);
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+          cameraDriver.cancel();
           cam.current.x = x;
           cam.current.y = y;
           dirty.current = true;
@@ -1170,6 +1233,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         }
         const from = { x: cam.current.x, y: cam.current.y };
         if (Math.hypot(x - from.x, y - from.y) < 1) {
+          cameraDriver.cancel();
           cam.current.x = x;
           cam.current.y = y;
           dirty.current = true;
@@ -1177,20 +1241,23 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         }
         const t0 = performance.now();
         const dur = 200;
-        movingUntil.current = t0 + dur + 20;
-        const step = (now: number) => {
-          const k = Math.min(1, Math.max(0, now - t0) / dur);
-          const e = 1 - Math.pow(1 - k, 3);
-          cam.current.x = from.x + (x - from.x) * e;
-          cam.current.y = from.y + (y - from.y) * e;
-          dirty.current = true;
-          if (k < 1) focusAnimation.current = requestAnimationFrame(step);
-        };
-        focusAnimation.current = requestAnimationFrame(step);
+        cameraDriver.enterGlide('center', (tok, setRaf, done) => {
+          const step = (now: number) => {
+            if (!cameraDriver.is(tok)) return;
+            const k = Math.min(1, Math.max(0, now - t0) / dur);
+            const e = 1 - Math.pow(1 - k, 3);
+            cam.current.x = from.x + (x - from.x) * e;
+            cam.current.y = from.y + (y - from.y) * e;
+            dirty.current = true;
+            if (k < 1) setRaf(requestAnimationFrame(step));
+            else done();
+          };
+          setRaf(requestAnimationFrame(step));
+        }, dur + 20);
       },
     });
     return () => {
-      cancelZoom();
+      cameraDriver.cancel();
       setMapProjector(null);
       unregister();
       offCityArt();
@@ -1699,22 +1766,16 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Keyboard panning.
   useEffect(() => {
     const keys = new Set<string>();
-    let raf = 0;
-    const stop = () => {
+    let keyToken = 0;
+    const clearKeys = () => {
       keys.clear();
-      cancelAnimationFrame(raf);
+      keyToken = 0;
     };
-    const tick = () => {
-      // Focus or an overlay may change while a pan key is still held down.
-      if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
-      const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
-      if (keys.has('w') || keys.has('arrowup')) to.y += 14;
-      if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
-      if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
-      if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
-      Object.assign(cam.current, panned(cam.current, size.current, mid, to));
-      dirty.current = true;
-      if (keys.size) raf = requestAnimationFrame(tick);
+    const stop = () => {
+      const tok = keyToken;
+      keys.clear();
+      keyToken = 0;
+      if (tok) cameraDriver.cancelIf(tok);
     };
     const panKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
     const down = (e: KeyboardEvent) => {
@@ -1722,7 +1783,28 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const k = e.key.toLowerCase();
       if (!panKeys.includes(k)) return;
       e.preventDefault();
-      if (!keys.size) raf = requestAnimationFrame(tick);
+      // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
+      // the camera on OS auto-repeat; require a fresh keydown press instead.
+      if (e.repeat && !keys.has(k)) return;
+      if (!keys.size) {
+        keyToken = cameraDriver.enterKeyboard(clearKeys, (tok, setRaf, done) => {
+          const tick = () => {
+            if (!cameraDriver.is(tok)) return;
+            // Focus or an overlay may change while a pan key is still held down.
+            if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
+            const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+            if (keys.has('w') || keys.has('arrowup')) to.y += 14;
+            if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
+            if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
+            if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
+            Object.assign(cam.current, panned(cam.current, size.current, mid, to));
+            dirty.current = true;
+            if (keys.size) setRaf(requestAnimationFrame(tick));
+            else done();
+          };
+          setRaf(requestAnimationFrame(tick));
+        });
+      }
       keys.add(k);
     };
     const up = (e: KeyboardEvent) => {
@@ -1735,7 +1817,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     window.addEventListener('blur', stop);
     window.addEventListener('focusin', focusChanged);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', stop);
@@ -1776,34 +1858,31 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
-    cancelAnimationFrame(focusAnimation.current);
-    cancelAnimationFrame(revealGlide.current);
-    const base = zoomAnim.current?.target ?? cam.current;
+    const base = cameraDriver.zoomTarget() ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom(), effectiveMaxZoom());
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
-      cancelZoom();
+      cameraDriver.cancel();
       Object.assign(cam.current, target);
       dirty.current = true;
       return;
     }
     const from: Camera = { ...cam.current };
-    cancelZoom();
     const started = performance.now();
     const dur = 120;
-    const state = { raf: 0, from, target, started };
-    zoomAnim.current = state;
-    const step = (now: number) => {
-      if (zoomAnim.current !== state) return;
-      const k = Math.min(1, (now - state.started) / dur);
-      const e = 1 - Math.pow(1 - k, 3);
-      cam.current.x = state.from.x + (state.target.x - state.from.x) * e;
-      cam.current.y = state.from.y + (state.target.y - state.from.y) * e;
-      cam.current.zoom = state.from.zoom + (state.target.zoom - state.from.zoom) * e;
-      dirty.current = true;
-      if (k < 1) state.raf = requestAnimationFrame(step);
-      else zoomAnim.current = null;
-    };
-    state.raf = requestAnimationFrame(step);
+    cameraDriver.enterZoom(from, target, started, (tok, setRaf, done) => {
+      const step = (now: number) => {
+        if (!cameraDriver.is(tok)) return;
+        const k = Math.min(1, (now - started) / dur);
+        const e = 1 - Math.pow(1 - k, 3);
+        cam.current.x = from.x + (target.x - from.x) * e;
+        cam.current.y = from.y + (target.y - from.y) * e;
+        cam.current.zoom = from.zoom + (target.zoom - from.zoom) * e;
+        dirty.current = true;
+        if (k < 1) setRaf(requestAnimationFrame(step));
+        else done();
+      };
+      setRaf(requestAnimationFrame(step));
+    });
   };
 
   const clickHex = (h: Hex, allowRanged = true, unit?: number) => {
@@ -1849,7 +1928,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const u = selectedOwnUnit();
     const v = s.views?.[s.seat];
     if (!u || !v || s.busy || !sameOrderContext(order, { unit: u.id, seat: s.seat, turn: v.turn, mode: s.mode })) return;
-    clearTouch();
+    resetTouch();
     // The same command and validation pipeline as desktop right-click, including ranged mode.
     moveSelected(order.target);
   };
@@ -1860,7 +1939,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const hex = again ? tapPreview.target : targetAtScreen(point.x, point.y);
     const s = useGame.getState();
     const v = s.views?.[s.seat];
-    if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { clearTouch(); return; }
+    if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { resetTouch(); return; }
     const unit = selectedOwnUnit();
     // Touch selects another own unit, but an empty own city remains a move destination.
     const selectsUnit = pointerIntent(v, unit, hex, s.mode) === 'select'
@@ -1874,7 +1953,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // joins), never a tile card; the attack goes in with the declaration (02-spec.md, "Attack and the forecast").
       const war = result.action === 'preview' && !context && shell && unit?.military ? peaceTapAsksWar(v, s.orders[s.seat] ?? [], unit, hex, s.mode === 'ranged') : null;
       if (war) {
-        clearTouch();
+        resetTouch();
         // A unit that fights only at range shoots, as it would once the War is on (moveSelected's shootsOnTap rule).
         if (war === 'shot') rangedSelected(hex); else confirmOrder(result.order);
         return;
@@ -1882,9 +1961,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (result.action === 'confirm' && !context) confirmOrder(result.order);
       else {
         if (!context) feel.preview();
-        previewTap.current = { point, cam: { ...cam.current } };
-        setTapPreview(result.order);
-        setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+        setTouch({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' }, result.order, { point, cam: { ...cam.current } });
       }
       return;
     }
@@ -1892,42 +1969,49 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // While a tile is being placed or bought, a second tap on the tile confirms it (tilePickers.ts): it never zooms.
     if (!context && !s.place && isDoubleTap(lastTap.current, tap)) {
       zoomAt(point.x, point.y, 1.5);
-      clearTouch();
+      resetTouch();
       lastTap.current = null;
       return;
     }
     lastTap.current = context ? null : tap;
-    setTapPreview(null);
     if (s.mode === 'normal' && lens === 'settle' && siteAt(hex)) {
       // Inspect occupied sites too, without cycling away from the selected Settler.
-      setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+      setTouch({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
     if (!context) clickHex(hex, false);
-    setTouchInfo(context || !phone ? { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' } : null);
+    setTouch(context || !phone ? { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' } : null);
   };
 
   const stepGesture = (event: GestureEvent) => {
-    if (event.type === 'down') cancelZoom();
+    const prevPhase = gesture.current.phase;
     const result = gestureStep(gesture.current, event, cam.current, size.current, effectiveMinZoom(), effectiveMaxZoom());
     gesture.current = result.state;
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
-    if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) dirty.current = true;
-    Object.assign(c, result.camera);
+    if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) {
+      Object.assign(c, result.camera);
+      dirty.current = true;
+    }
     if (result.state.phase !== 'pending' || result.state.contacts.length !== 1) {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (holdTimer.current) {
+        clearTimeout(holdTimer.current);
+        holdTimer.current = null;
+      }
     }
     if (result.state.phase === 'pan' || result.state.phase === 'pinch') {
       lastTap.current = null;
-      clearTouch();
+      resetTouch();
       setHover(null);
     }
     if (result.state.phase === 'path') {
       const point = result.state.contacts[0]?.point;
       if (point) setDragTarget(hexAtScreen(point.x, point.y));
+    } else if (prevPhase === 'path') {
+      setDragTarget(null);
     }
+    if (!result.state.contacts.length) releasePointerDriver();
     const intent = result.intent;
     if (!intent) return;
     if (intent.type === 'context') {
@@ -1938,11 +2022,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       setDragTarget(null);
       moveSelected(hexAtScreen(intent.point.x, intent.point.y));
     } else if (intent.kind === 'mouse') {
-      clearTouch();
       const hex = targetAtScreen(intent.point.x, intent.point.y);
       if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
-        setTouchInfo({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
-      } else clickHex(hex, true, badgeAt(intent.point.x, intent.point.y)?.id);
+        setTouch({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+      } else {
+        resetTouch();
+        clickHex(hex, true, badgeAt(intent.point.x, intent.point.y)?.id);
+      }
     } else touchHex(intent.point, false);
   };
 
@@ -1971,17 +2057,30 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (leansTable(e)) return;
-    cancelAnimationFrame(focusAnimation.current);
+    if (!pointerDriverToken.current || !cameraDriver.is(pointerDriverToken.current)) {
+      pointerDriverToken.current = cameraDriver.enterPointer(interruptPointer);
+    }
     canvasRef.current?.focus({ preventScroll: true });
     lastPointerType.current = e.pointerType || 'mouse';
+    if (lastPointerType.current === 'mouse' && e.button === 2) {
+      secondaryContextMenu.current = 'pending';
+    }
     const point = local(e);
     e.currentTarget.setPointerCapture(e.pointerId);
     const u = selectedOwnUnit();
     stepGesture({ type: 'down', id: e.pointerId, point, kind: lastPointerType.current, button: e.button,
       pathDrag: e.button === 0 && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     if (lastPointerType.current !== 'mouse' && gesture.current.contacts.length === 1) {
-      holdTimer.current = setTimeout(() => stepGesture({ type: 'hold' }), LONG_PRESS_MS);
+      const tok = pointerDriverToken.current;
+      holdTimer.current = setTimeout(() => {
+        holdTimer.current = null;
+        if (!tok || !cameraDriver.is(tok)) return;
+        stepGesture({ type: 'hold' });
+      }, LONG_PRESS_MS);
     }
   };
 
@@ -2002,7 +2101,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (leansTable(e)) return;
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (!gesture.current.contacts.some((c) => c.id === e.pointerId)) {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
@@ -2010,11 +2116,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (leansTable(e)) return;
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (!gesture.current.contacts.some((c) => c.id === e.pointerId)) {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     stepGesture({ type: 'cancel', id: e.pointerId });
     lastTap.current = null;
     setDragTarget(null);
-    clearTouch();
+    resetTouch();
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -2022,7 +2136,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (e.altKey && cam.current.table) return;
     // iPad/Android may synthesize contextmenu after a hold; only a real mouse right-click commits.
     if (lastPointerType.current !== 'mouse' || ('pointerType' in e.nativeEvent && e.nativeEvent.pointerType === 'touch')) return;
-    clearTouch();
+    if (secondaryContextMenu.current === 'suppressed') {
+      secondaryContextMenu.current = 'idle';
+      return;
+    }
+    secondaryContextMenu.current = 'idle';
+    resetTouch();
     const p = local(e);
     // Shift+right-click adds a stop to the route; a plain right-click plans the whole route.
     if (e.shiftKey) addWaypointSelected(targetAtScreen(p.x, p.y));

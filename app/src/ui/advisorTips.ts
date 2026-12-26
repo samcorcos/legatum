@@ -49,7 +49,34 @@ export type TipLog = Readonly<Record<string, number>>;
 /** First turn this browser saw each unit locked against a rival, keyed by unit and rival id. */
 export type LockLog = Readonly<Record<string, number>>;
 export const tipKind = (key: string) => key.split(':')[0];
-type TipKind = keyof typeof TIP_COOLDOWN;
+export type TipKind = keyof typeof TIP_COOLDOWN;
+/** Explicit rationing decision for a tip on a given turn. */
+export type TipRationState =
+  | { readonly status: 'active-this-turn' }
+  | { readonly status: 'ready' }
+  | { readonly status: 'cooling-down'; readonly untilTurn: number }
+  | { readonly status: 'gap-blocked'; readonly untilTurn: number };
+
+/** A log containing entries from a later turn than `turn` belongs to a previous game and starts clean. */
+export function effectiveTipLog(saved: TipLog, turn: number): TipLog {
+  return Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > turn) ? {} : saved;
+}
+
+/** Determine whether a tip is already showing this turn, ready, on kind cooldown, or waiting on the inter-tip gap. */
+export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: number): TipRationState {
+  if (log[key] === turn) return { status: 'active-this-turn' };
+  const shown = Object.entries(log).filter(([k]) => !k.startsWith('#'));
+  const lastOfKind = Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
+  const wait = TIP_COOLDOWN[kind] * 2 ** Math.max(0, (log[`#${kind}`] ?? 0) - 1);
+  if (turn - lastOfKind < wait) return { status: 'cooling-down', untilTurn: lastOfKind + wait };
+  // Points on offer (an Age card, a faction act) skip the gap (#2147): the end-turn check stops on them, so another
+  // recent tip must not leave the advisor saying "End the turn" first. Their own cooldowns still apply.
+  if (kind !== 'goal' && kind !== 'card' && kind !== 'limit') {
+    const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== 'limit').map(([, t]) => t));
+    if (turn - lastOther < TIP_GAP) return { status: 'gap-blocked', untilTurn: lastOther + TIP_GAP };
+  }
+  return { status: 'ready' };
+}
 interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number; keepClear?: Hex[] }
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
@@ -899,7 +926,7 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
 /** The support tip as a suggestion, or null. It answers a city alarm, so the advisor checks it before the turn's alarms too. */
 export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], plan: readonly Order[] | null = null): Suggestion | null {
   if (view.turn < 3) return null;
-  const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
+  const log = effectiveTipLog(saved, view.turn);
   const tip = supportTip(view, log, touch, selection, orders, plan);
   return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
 }
@@ -908,26 +935,16 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
 export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, phone = false, shell: ShellPage = null, preview: Hex | null = null, dealPrice: DealPrice = unknownPrice): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
-  const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
-  const shownThisTurn = (key: string) => log[key] === view.turn;
-  const shown = Object.entries(log).filter(([k]) => !k.startsWith('#'));
-  const lastOther = (key: string) => Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== 'limit').map(([, t]) => t));
-  const lastOfKind = (kind: TipKind) => Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
-  const ready = (tip: Tip) => {
-    if (shownThisTurn(tip.key)) return true;
-    const wait = TIP_COOLDOWN[tip.kind] * 2 ** Math.max(0, (log[`#${tip.kind}`] ?? 0) - 1);
-    if (view.turn - lastOfKind(tip.kind) < wait) return false;
-    // Points on offer (an Age card, a faction act) skip the gap (#2147): the end-turn check stops on them, so another
-    // recent tip must not leave the advisor saying "End the turn" first. Their own cooldowns still apply.
-    return tip.kind === 'goal' || tip.kind === 'card' || tip.kind === 'limit' || view.turn - lastOther(tip.key) >= TIP_GAP;
-  };
+  const log = effectiveTipLog(saved, view.turn);
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
   const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, dealPrice), allyTip(view, touch, phone, orders, plan, shell, dealPrice), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan), limitTip(view)].filter((t): t is Tip => !!t);
-  const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
+  const tip = early
+    ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
+    ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
 }

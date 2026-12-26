@@ -6,11 +6,9 @@ use legatum_core::view::CityView;
 use legatum_core::{AiDifficulty, Faction, Hex, ProductionItem, UnitClass, UnitKind, data};
 
 impl Planner<'_> {
-    /// Rome, or Sparta with gene `sparta_rome_opening`: the seat plays the committed
-    /// conquest opening (march, finish, second war).
+    /// Rome and Sparta play the committed conquest opening (march, finish, second war).
     pub(crate) fn conquest_opening_faction(&self) -> bool {
-        self.faction == Faction::Rome
-            || (self.faction == Faction::Sparta && self.decisions.sparta_rome_opening > 0)
+        matches!(self.faction, Faction::Rome | Faction::Sparta)
     }
 
     pub(crate) fn rome_opening_active(&self) -> bool {
@@ -518,19 +516,17 @@ mod tests {
     }
 
     #[test]
-    fn sparta_plays_the_opening_only_with_its_gene_and_may_strike_with_two() {
+    fn sparta_plays_the_opening_on_hard_and_may_strike_with_two() {
         let mut view = opening_view();
         view.units.retain(|u| u.id.0 != 3);
         let knobs = Knobs::for_faction(Faction::Sparta);
         let mut planner = Planner::new(&view, knobs, Faction::Sparta, 1);
-        planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 0;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, None);
 
         let mut planner = Planner::new(&view, knobs, Faction::Sparta, 1);
         planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
         planner.decisions.sparta_opening_ready = 0;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(2)));
@@ -556,13 +552,10 @@ mod tests {
             1,
         );
         planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
-        planner.decisions.sparta_chain_opening = 1;
         planner.campaigns.rome_victim = Some(PlayerId(99));
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(2)));
-        planner.decisions.sparta_chain_opening = 0;
-        assert!(!planner.rome_opening_active());
+        assert!(planner.rome_opening_active());
     }
 
     #[test]
@@ -577,8 +570,6 @@ mod tests {
             1,
         );
         planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
-        planner.decisions.sparta_chain_opening = 1;
         planner.campaigns.rome_victim = Some(ENEMY);
         planner.campaigns.rome_walled_peace_window = true;
         planner.choose_rome_opening();
@@ -596,7 +587,6 @@ mod tests {
             1,
         );
         planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
         planner.decisions.sparta_opening_search = 10;
         planner.choose_rome_opening();
         assert!(planner.sparta_opening_seeking());
@@ -608,7 +598,6 @@ mod tests {
             1,
         );
         planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
         planner.decisions.sparta_opening_search = 10;
         planner.choose_rome_opening();
         assert!(!planner.sparta_opening_seeking());
@@ -661,9 +650,7 @@ mod tests {
             1,
         );
         planner.difficulty = AiDifficulty::Hard;
-        planner.decisions.sparta_rome_opening = 1;
         planner.decisions.sparta_opening_search = 10;
-        planner.decisions.sparta_chain_opening = 1;
         planner.campaigns.rome_victim = Some(ENEMY);
         planner.choose_rome_opening();
         assert_eq!(planner.rome_opening_last_turn(), 50);

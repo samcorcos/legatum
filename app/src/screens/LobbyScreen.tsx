@@ -25,11 +25,11 @@ const TITLES: Record<LobbyMode, string> = { solo: 'Single Player', host: 'Game r
 
 /** The desktop setup and game room (a phone has its own: mobile/pregame/, chosen in App.tsx). */
 export function LobbyScreen() {
-  const { mode, lobby, setLobby, shown, staging, room, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = useLobbyFlow();
+  const { mode, phase, lobby, setLobby, shown, staging, room, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = useLobbyFlow();
 
-  if (!lobby || !shown) {
+  if (phase.kind === 'restoring' || !lobby || !shown) {
     return (
-      <LobbyFrame title={TITLES[mode]} onBack={back} backDisabled={!!busy} error={error}>
+      <LobbyFrame title={TITLES[mode]} onBack={back} backDisabled={!!busy || phase.kind === 'closing'} error={error}>
         <div className="waiting-host staging-wait">
           <div className="spinner" />
           Restoring the game room…

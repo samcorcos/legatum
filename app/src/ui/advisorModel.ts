@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -18,7 +18,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -182,7 +182,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
     // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
     const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
-    if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. Production waits.`;
+    if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. The build waits.`;
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const yields = buildingStatsFor(factionOf(view), item.building).yields;
@@ -196,7 +196,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (opt?.improvement?.repair) return `Repair the pillaged ${impName} at half cost to restore its tile bonus.`;
       return `${impName} adds its tile bonus in ${city.name}.`;
     }
-    return `${city.name} can put its Production to work.`;
+    return `${city.name} can put its ${costYield(factionOf(view))} to work.`;
   }
   if (order.type === 'SetResearch' || order.type === 'SetResearchQueue') {
     return researchWhy(order, view);
@@ -626,16 +626,23 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${solo ? 'End turn' : 'Ready'}.`, key: ctx.touch ? undefined : 'Return', target: control('turn', 'end') }], current: 0 };
 }
 
-interface AdvisorPreferences { enabled: boolean; seen: string[]; practice: Practice; tips: TipLog; locks: LockLog }
+interface AdvisorPreferences { enabled: boolean; seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
 export function readAdvisorPreferences(): AdvisorPreferences {
   try {
     const raw: unknown = JSON.parse(globalThis.localStorage?.getItem(ADVISOR_KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
-      const p = raw as { enabled?: unknown; seen?: unknown; tutorial?: unknown; practice?: unknown };
-      return { enabled: p.enabled !== false, practice: readPractice(p.practice), tips: readTips((p as { tips?: unknown }).tips), locks: readTips((p as { locks?: unknown }).locks), seen: Array.isArray(p.seen) ? p.seen.filter((x): x is string => typeof x === 'string') : Array.isArray(p.tutorial) ? p.tutorial.filter((x): x is string => typeof x === 'string') : [] };
+      const p = raw as { enabled?: unknown; seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
+      return {
+        enabled: p.enabled !== false,
+        practice: readPractice(p.practice),
+        tips: readTips(p.tips),
+        locks: readTips(p.locks),
+        seen: Array.isArray(p.seen) ? p.seen.filter((x): x is string => typeof x === 'string') : Array.isArray(p.tutorial) ? p.tutorial.filter((x): x is string => typeof x === 'string') : [],
+        gameKey: typeof p.gameKey === 'string' && p.gameKey.length > 0 ? p.gameKey : null,
+      };
     }
   } catch { /* Storage may be unavailable. */ }
-  return { enabled: true, seen: [], practice: {}, tips: {}, locks: {} };
+  return { enabled: true, seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
 }
 const PRACTICE_KINDS: readonly PracticeKind[] = ['move', 'fortify', 'skip', 'explore', 'endTurn', 'closeResearch'];
 function readPractice(raw: unknown): Practice {
@@ -651,9 +658,27 @@ function readTips(raw: unknown): TipLog {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])));
 }
-function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPreferences) {
-  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks })); } catch { /* Session state still works. */ }
+function savePreferences({ enabled, seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
+  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
 }
+/** Cohesive turn-tagged set so turn-scoped items can never drift out of sync with their turn. */
+export type TurnScoped<T> =
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'active'; readonly turn: number; readonly items: readonly T[] };
+
+export const EMPTY_TURN_SCOPE: TurnScoped<never> = { kind: 'empty' };
+
+export function itemsForTurn<T>(scope: TurnScoped<T>, turn: number): readonly T[] {
+  return scope.kind === 'active' && scope.turn === turn ? scope.items : [];
+}
+
+export function addTurnItems<T>(scope: TurnScoped<T>, turn: number, items: readonly T[]): TurnScoped<T> {
+  const existing = itemsForTurn(scope, turn);
+  const fresh = [...new Set(items)].filter((item) => !existing.includes(item));
+  if (!fresh.length) return scope.kind === 'active' && scope.turn === turn ? scope : EMPTY_TURN_SCOPE;
+  return { kind: 'active', turn, items: [...existing, ...fresh] };
+}
+
 interface AdvisorState extends AdvisorPreferences {
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
@@ -661,54 +686,125 @@ interface AdvisorState extends AdvisorPreferences {
   tileTarget: boolean;
   /** True while the advisor is off or must stay silent (paused, the Guide, a takeover, a celebration, no game). */
   quiet: boolean;
-  skippedTurn: number;
-  skipped: string[];
+  /** Turn-tagged suggestions dismissed with "Not now" for the active turn. */
+  turnSkipped: TurnScoped<string>;
   markSeen(id: string, turn?: number): void;
   discoveryTurn: number;
-  /** Turn-scoped, so a routine done twice in one turn counts once. */
-  practisedTurn: number;
-  practised: PracticeKind[];
+  /** Turn-tagged routines already counted this turn, so doing one twice in one turn counts once. */
+  turnPractised: TurnScoped<PracticeKind>;
+  /** Last turn observed in the active game session (not persisted), used to detect rewinds/restarts. */
+  lastObservedTurn: number | null;
   practise(kinds: readonly PracticeKind[], turn: number): void;
   resetPractice(): void;
   /** Record a tip as shown on this turn. An earlier turn than any logged means a new game: the log starts over. */
   noteTip(key: string, turn: number): void;
+  /** Observe the live game view and stable game identity (campaign or online game id) to update locks and reset per-game history on game switches. */
+  observeGame(view: PlayerView, gameKey?: string | null): void;
   observeLocks(view: PlayerView): void;
   skip(id: string, turn: number): void;
   setEnabled(enabled: boolean): void;
 }
+
+/** True when `turn` / `gameKey` belongs to a different or rewound game than the advisor store's current per-game history. */
+export function isNewGameScope(
+  s: Pick<AdvisorState, 'gameKey' | 'lastObservedTurn' | 'discoveryTurn' | 'tips'>,
+  turn: number,
+  gameKey?: string | null,
+): boolean {
+  const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
+  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const tipsAhead = effectiveTipLog(s.tips, turn) !== s.tips;
+  const turnRegressed = (s.lastObservedTurn !== null && turn < s.lastObservedTurn) || s.discoveryTurn > turn || tipsAhead;
+  return switchedGame || turnRegressed;
+}
+
+function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | null): AdvisorState {
+  const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
+  const nextGameKey = normalizedKey ?? s.gameKey;
+  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const newGame = isNewGameScope(s, view.turn, gameKey);
+  const turnRegressed = newGame && !switchedGame;
+  const locks: Record<string, number> = {};
+  for (const unit of view.units) {
+    if (unit.owner !== view.me || unit.occupation_lock == null) continue;
+    const key = `${unit.id}:${unit.occupation_lock}`;
+    const since = switchedGame ? undefined : s.locks[key];
+    locks[key] = since !== undefined && since <= view.turn ? since : view.turn;
+  }
+  const locksChanged = Object.keys(locks).length !== Object.keys(s.locks).length
+    || Object.entries(locks).some(([key, since]) => s.locks[key] !== since);
+  const nextTips = switchedGame
+    ? (Object.keys(s.tips).length ? {} : s.tips)
+    : turnRegressed
+      ? effectiveTipLog(s.tips, view.turn)
+      : s.tips;
+  const tipsChanged = nextTips !== s.tips;
+  const gameKeyChanged = nextGameKey !== s.gameKey;
+  const nextDiscoveryTurn = newGame ? -1 : s.discoveryTurn;
+  const nextTurnSkipped = newGame ? EMPTY_TURN_SCOPE : s.turnSkipped;
+  const nextTurnPractised = newGame ? EMPTY_TURN_SCOPE : s.turnPractised;
+  const sessionChanged = gameKeyChanged || s.lastObservedTurn !== view.turn
+    || nextDiscoveryTurn !== s.discoveryTurn || nextTurnSkipped !== s.turnSkipped || nextTurnPractised !== s.turnPractised;
+  if (!locksChanged && !tipsChanged && !sessionChanged) return s;
+  const next: AdvisorState = {
+    ...s,
+    locks: locksChanged ? locks : s.locks,
+    tips: nextTips,
+    gameKey: nextGameKey,
+    discoveryTurn: nextDiscoveryTurn,
+    turnSkipped: nextTurnSkipped,
+    turnPractised: nextTurnPractised,
+    lastObservedTurn: view.turn,
+  };
+  if (locksChanged || tipsChanged || gameKeyChanged) savePreferences(next);
+  return next;
+}
+
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), showing: null, tileTarget: false, quiet: true, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(),
+  showing: null,
+  tileTarget: false,
+  quiet: true,
+  discoveryTurn: -1,
+  turnSkipped: EMPTY_TURN_SCOPE,
+  turnPractised: EMPTY_TURN_SCOPE,
+  lastObservedTurn: null,
   practise: (kinds, turn) => set((s) => {
-    const done = s.practisedTurn === turn ? s.practised : [];
+    const done = itemsForTurn(s.turnPractised, turn);
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));
     if (!fresh.length) return s;
     const practice = { ...s.practice };
     for (const k of fresh) practice[k] = Math.min((practice[k] ?? 0) + 1, PRACTICE_TURNS);
-    const next = { ...s, practice, practisedTurn: turn, practised: [...done, ...fresh] };
+    const next = { ...s, practice, turnPractised: addTurnItems(s.turnPractised, turn, fresh) };
     savePreferences(next);
     return next;
   }),
-  markSeen: (id, turn) => set((s) => { if (s.seen.includes(id)) return s; const next = { ...s, seen: [...s.seen, id], discoveryTurn: turn !== undefined && DISCOVERY_IDS.some((known) => known === id) ? turn : s.discoveryTurn }; savePreferences(next); return next; }),
-  skip: (id, turn) => set((s) => ({ skippedTurn: turn, skipped: [...(s.skippedTurn === turn ? s.skipped : []), id] })),
+  markSeen: (id, turn) => set((s) => {
+    if (s.seen.includes(id)) return s;
+    const next = {
+      ...s,
+      seen: [...s.seen, id],
+      discoveryTurn: turn !== undefined && DISCOVERY_IDS.some((known) => known === id) ? turn : s.discoveryTurn,
+    };
+    savePreferences(next);
+    return next;
+  }),
+  skip: (id, turn) => set((s) => ({ turnSkipped: addTurnItems(s.turnSkipped, turn, [id]) })),
   noteTip: (key, turn) => set((s) => {
     if (s.tips[key] === turn) return s;
-    const newGame = Object.entries(s.tips).some(([k, t]) => !k.startsWith('#') && t > turn);
-    const log = newGame ? {} : s.tips, count = `#${tipKind(key)}`;
-    const next = { ...s, tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 } };
+    const log = effectiveTipLog(s.tips, turn);
+    const newGame = log !== s.tips;
+    const count = `#${tipKind(key)}`;
+    const next = {
+      ...s,
+      tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 },
+      discoveryTurn: newGame && s.discoveryTurn > turn ? -1 : s.discoveryTurn,
+    };
     savePreferences(next);
     return next;
   }),
-  observeLocks: (view) => set((s) => {
-    const locks: Record<string, number> = {};
-    for (const unit of view.units) {
-      if (unit.owner !== view.me || unit.occupation_lock == null) continue;
-      const key = `${unit.id}:${unit.occupation_lock}`;
-      const since = s.locks[key];
-      locks[key] = since !== undefined && since <= view.turn ? since : view.turn;
-    }
-    if (Object.keys(locks).length === Object.keys(s.locks).length && Object.entries(locks).every(([key, since]) => s.locks[key] === since)) return s;
-    const next = { ...s, locks }; savePreferences(next); return next;
-  }),
-  resetPractice: () => set((s) => { const next = { ...s, practice: {}, practised: [] }; savePreferences(next); return next; }),
+  observeGame: (view, gameKey) => set((s) => observeGameState(s, view, gameKey)),
+  observeLocks: (view) => set((s) => observeGameState(s, view)),
+  resetPractice: () => set((s) => { const next = { ...s, practice: {}, turnPractised: EMPTY_TURN_SCOPE }; savePreferences(next); return next; }),
   setEnabled: (enabled) => set((s) => { const next = { ...s, enabled }; savePreferences(next); return next; }),
 }));

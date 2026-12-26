@@ -575,7 +575,7 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
                     format!(
                         "{}{} a turn",
                         if income >= 0 { "+" } else { "\u{2212}" },
-                        income.abs()
+                        grouped(i64::from(income).abs())
                     ),
                     None,
                 ),
@@ -583,7 +583,7 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
             if income > 0 {
                 rows.push(row(
                     "Turns to earn it back",
-                    div_ceil(i64::from(*amount), i64::from(income)).to_string(),
+                    grouped(div_ceil(i64::from(*amount), i64::from(income))),
                     None,
                 ));
             }
@@ -593,7 +593,7 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
             let per_turn = tribute_food_per_turn(view);
             let mut rows = vec![row(
                 "Your surplus Food",
-                format!("+{per_turn} a turn"),
+                format!("+{} a turn", grouped(per_turn.into())),
                 None,
             )];
             if per_turn > 0 {
@@ -619,7 +619,11 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
                     grouped(left.into()),
                     (left > 0).then_some("neg"),
                 ),
-                row("Your Science", format!("+{per_turn} a turn"), None),
+                row(
+                    "Your Science",
+                    format!("+{} a turn", grouped(per_turn.into())),
+                    None,
+                ),
             ];
             if left > 0 && per_turn > 0 {
                 rows.push(row(

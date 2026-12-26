@@ -2049,11 +2049,7 @@ impl Planner<'_> {
         let horizon = self.plan_horizon();
         let truce = legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32;
         let dead = self.dead_war(other);
-        let danger_from_party = if self.decisions.peace_pair_scope > 0 {
-            self.endangered_by(other)
-        } else {
-            self.endangered()
-        };
+        let danger_from_party = self.endangered_by(other);
         let reversal = !danger_from_party && self.severe_war_reversal(other);
         let mut terms = vec![
             ("base", 10),
@@ -2119,13 +2115,11 @@ impl Planner<'_> {
         ];
         // A separate Peace removes one army from a coalition without ending the remaining war.
         // Keep the value small: the surviving ally still threatens us.
-        if self.decisions.peace_pair_scope > 0
-            && v.diplomacy.relations.iter().any(|r| {
-                r.state == RelationState::Alliance
-                    && (r.a == other || r.b == other)
-                    && v.teams_at_war(v.team, if r.a == other { r.b } else { r.a })
-            })
-        {
+        if v.diplomacy.relations.iter().any(|r| {
+            r.state == RelationState::Alliance
+                && (r.a == other || r.b == other)
+                && v.teams_at_war(v.team, if r.a == other { r.b } else { r.a })
+        }) {
             terms.push(("separate alliance peace", 15));
         }
         // Gene `dead_war_peace`: a war nobody fights is worth ending, the more so while a
@@ -2619,11 +2613,7 @@ impl Planner<'_> {
 
     /// `wants_peace` with the gate that decided it (diagnostics: `peace_diagnosis`).
     pub(crate) fn wants_peace_why(&self, against: TeamId) -> (bool, &'static str) {
-        let danger_from_party = if self.decisions.peace_pair_scope > 0 {
-            self.endangered_by(against)
-        } else {
-            self.endangered()
-        };
+        let danger_from_party = self.endangered_by(against);
         let reversal = self.severe_war_reversal(against);
         let acute_danger = danger_from_party || reversal;
         if self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against) {
@@ -3620,21 +3610,21 @@ mod tests {
 
     #[test]
     fn separate_peace_prices_only_the_named_enemy_alliance_member() {
-        let mut v = coalition_view(500, &[(0, 2), (0, 3)]);
+        let unallied = coalition_view(500, &[(0, 2), (0, 3)]);
+        let unallied_terms = planner_for(&unallied).peace_terms(TeamId(2), 10, 0, false);
+        assert!(
+            !unallied_terms
+                .iter()
+                .any(|(name, _)| *name == "separate alliance peace")
+        );
+
+        let mut v = unallied;
         let mut alliance = war(2, 3);
         alliance.state = RelationState::Alliance;
         alliance.war_id = None;
         v.diplomacy.relations.push(alliance);
-        let mut planner = planner_for(&v);
-        let terms = planner.peace_terms(TeamId(2), 10, 0, false);
+        let terms = planner_for(&v).peace_terms(TeamId(2), 10, 0, false);
         assert!(terms.contains(&("separate alliance peace", 15)));
-        planner.decisions.peace_pair_scope = 0;
-        let legacy_terms = planner.peace_terms(TeamId(2), 10, 0, false);
-        assert!(
-            !legacy_terms
-                .iter()
-                .any(|(name, _)| *name == "separate alliance peace")
-        );
     }
 
     /// An ally's help in our war counts for what it can reach: all of it within 8 hexes of the
