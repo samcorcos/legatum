@@ -88,10 +88,14 @@ const NO_ORDERS: Order[] = [];
 export function CityPanel({ city: standing, view }: { city: CityView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
   const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
-  const [razeConfirm, setRazeConfirm] = useState(false);
+  const [razeConfirmCity, setRazeConfirmCity] = useState<number | null>(null);
+  const razeConfirm = razeConfirmCity === city.id;
+  useEffect(() => {
+    setRazeConfirmCity((prev) => (prev === city.id ? prev : null));
+  }, [city.id]);
   useEffect(() => {
     if (!razeConfirm) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setRazeConfirm(false); } };
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setRazeConfirmCity(null); } };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [razeConfirm]);
@@ -185,12 +189,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const productionErrs = errorsWhere(orders, errors, (o: Order) => isProductionOrder(o, city.id));
   const errs = errorsWhere(orders, errors, (o: Order) => orderCity(o) === city.id && !isProductionOrder(o, city.id));
   const panel = useRef<HTMLDivElement>(null);
-  const placementReturnScroll = useRef<number | null>(null);
+  const placementReturnScroll = useRef<{ city: number; top: number } | null>(null);
   useLayoutEffect(() => {
     if (place || placementReturnScroll.current === null || !panel.current) return;
-    panel.current.scrollTop = placementReturnScroll.current;
+    const saved = placementReturnScroll.current;
     placementReturnScroll.current = null;
-  }, [place]);
+    if (saved.city === city.id) {
+      panel.current.scrollTop = saved.top;
+    }
+  }, [place, city.id]);
   /** The Queue button just pressed says "Queued #2" for a moment, in place (no layout change). */
   const [flash, setFlash] = useState<{ city: number; key: string; label: string } | null>(null);
   // Shift+click Build queues with a mouse; a device with a touch screen (even beside a trackpad) keeps a + Queue button per card.
@@ -403,7 +410,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     }
     return <div className="raze-row">
       <p>Loses 1 population each turn while on ({turnLabel} to destroy){razeWorks.length ? ` and destroys ${razeWorks.join(' and ')} at 0 population` : ''}: growth paused{noGold ? '.' : ', +10 Gold per population.'}</p>
-      <button className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirm(true)}>Raze city</button>
+      <button className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();
   // One compact block: the confirm replaces the idle row in place, so a captured city's build list sits no lower than it must.
@@ -419,10 +426,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         ? <p>Its tiles are released at 0 population. Turning Raze off or losing the city stops razing.</p>
         : <p>You gain 10 Gold per population removed (+{razeGold} Gold total if completed). Turning Raze off or losing the city stops razing.</p>}
       <div className="raze-buttons">
-        <button className="btn" data-testid="raze-keep" autoFocus onClick={() => setRazeConfirm(false)}>Keep it</button>
+        <button className="btn" data-testid="raze-keep" autoFocus onClick={() => setRazeConfirmCity(null)}>Keep it</button>
         <button className="btn danger" data-testid="raze-confirm-go" onClick={() => {
           editOrders((list) => withRaze(list, city.id, true), 'commit');
-          setRazeConfirm(false);
+          setRazeConfirmCity(null);
         }}>Raze {city.name}</button>
       </div>
     </div> : razeToggleRow}
@@ -656,7 +663,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     setImproveHover(null);
     const s = useGame.getState();
     const cancel = placing(building) && place!.intent === intent;
-    if (!cancel) placementReturnScroll.current = panel.current?.scrollTop ?? 0;
+    if (!cancel) placementReturnScroll.current = { city: city.id, top: panel.current?.scrollTop ?? 0 };
     s.set({ place: cancel ? null : { city: city.id, building, intent, pick: null } });
     if (!cancel) s.jumpTo(city.pos);
   };
@@ -664,7 +671,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const startBuyTile = () => {
     setImproveHover(null);
     const s = useGame.getState();
-    placementReturnScroll.current = panel.current?.scrollTop ?? 0;
+    placementReturnScroll.current = { city: city.id, top: panel.current?.scrollTop ?? 0 };
     s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
     s.jumpTo(city.pos);
   };
