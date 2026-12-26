@@ -37,7 +37,7 @@ struct Cli {
     #[arg(long, default_value_t = 6, value_parser = clap::value_parser!(u32).range(1..))]
     train_seeds: u32,
     /// Held-out dice seeds (indices 10000..) for the final check; never used to select.
-    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=(u32::MAX - FRESH_START) as i64))]
     fresh: u32,
     /// Passes over the card's turns.
     #[arg(long, default_value_t = 2)]
@@ -846,7 +846,10 @@ fn run(cli: &Cli) -> Result<(), String> {
             return Err(format!("Refusing to search: {why}."));
         }
     }
-    let fresh: Vec<u32> = (FRESH_START..FRESH_START + cli.fresh).collect();
+    let fresh_end = FRESH_START
+        .checked_add(cli.fresh)
+        .ok_or("--fresh seed range overflows u32")?;
+    let fresh: Vec<u32> = (FRESH_START..fresh_end).collect();
     let train: Vec<u32> = (1..=cli.train_seeds).collect();
     std::fs::create_dir_all(&cli.out).map_err(|e| e.to_string())?;
     let hard = measure(&file, &Line::default(), &fresh)?;
@@ -1060,6 +1063,10 @@ mod tests {
             let args = base.iter().copied().chain([flag, "0"]);
             assert!(Cli::try_parse_from(args).is_err(), "{flag} 0");
         }
+        assert!(
+            Cli::try_parse_from(base.iter().copied().chain(["--fresh", "4294967295"])).is_err(),
+            "overflowing --fresh range must be rejected"
+        );
     }
 
     #[test]

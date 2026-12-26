@@ -298,7 +298,8 @@ pub fn percentile(sorted: &[u32], p: usize) -> Option<u32> {
     if sorted.is_empty() {
         return None;
     }
-    let idx = (p * (sorted.len() - 1) + 50) / 100;
+    let p = p.min(100) as u128;
+    let idx = ((p * (sorted.len() - 1) as u128 + 50) / 100) as usize;
     Some(sorted[idx.min(sorted.len() - 1)])
 }
 
@@ -576,7 +577,7 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
         s.total_turns += r.turns as u64;
         s.total_game_ms += r.wall_ms;
         elims += r.eliminations.len() as u64;
-        let mut team_vp = 0;
+        let mut team_vp = 0u32;
         for p in &r.players {
             let won = r.winner_team == Some(p.team);
             let f = s.by_faction.entry(p.faction).or_default();
@@ -638,7 +639,7 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
             cities += p.cities as u64;
             techs += p.techs as u64;
             if won {
-                team_vp += p.vp;
+                team_vp = team_vp.saturating_add(p.vp);
             }
         }
         if r.winner_team.is_some() {
@@ -660,12 +661,12 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
         c.work_started_turn = Dist::of(work);
     }
     s.by_faction.values_mut().for_each(rate);
-    let winning_seats: u32 = s.by_faction.values().map(|w| w.wins).sum();
+    let winning_seats: u64 = s.by_faction.values().map(|w| u64::from(w.wins)).sum();
     if winning_seats > 0 {
         s.win_share_by_faction = s
             .by_faction
             .iter()
-            .map(|(f, w)| (*f, f64::from(w.wins) / f64::from(winning_seats)))
+            .map(|(f, w)| (*f, f64::from(w.wins) / winning_seats as f64))
             .collect();
     }
     s.length_by_outcome = lengths_by_outcome
@@ -1766,5 +1767,35 @@ mod tests {
         value["max_era"] = serde_json::json!(6);
         let r: GameRecord = serde_json::from_value(value).unwrap();
         assert_eq!(r.max_era, Some(6));
+    }
+
+    #[test]
+    fn percentile_and_summarize_handle_extreme_edge_cases_without_overflow_or_nan() {
+        assert_eq!(percentile(&[5, 10, 20], usize::MAX), Some(20));
+        assert_eq!(percentile(&[42], 0), Some(42));
+        assert_eq!(percentile(&[42], 50), Some(42));
+        assert_eq!(percentile(&[42], 100), Some(42));
+
+        // All-panic, single-game, tied/eliminated, and huge-VP edge cases must summarize with finite JSON.
+        let mut huge = game(0, Some(0), Outcome::Vp, u32::MAX);
+        huge.players[0].team = 0;
+        huge.players[0].vp = u32::MAX;
+        huge.players[1].team = 0;
+        huge.players[1].vp = u32::MAX;
+        huge.players[1].alive = false;
+        let all_panics = vec![GameRecord::panicked(0, 1, "boom".into(), 0)];
+        for records in [vec![], all_panics, vec![huge]] {
+            let s = summarize(&records);
+            let json = serde_json::to_string(&s).unwrap();
+            assert!(
+                !json.contains("NaN") && !json.contains("Infinity"),
+                "{json}"
+            );
+            assert!(s.avg_turns.is_finite());
+            assert!(s.avg_cities.is_finite());
+            assert!(s.avg_techs.is_finite());
+            assert!(s.avg_eliminations.is_finite());
+            assert!(s.world_war_share.is_finite());
+        }
     }
 }

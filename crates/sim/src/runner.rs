@@ -949,6 +949,7 @@ pub fn run_game_archived_with_trace(
     if mirrored {
         policies.params[..opts.lobby.players].reverse();
         policies.legacy_hard[..opts.lobby.players].reverse();
+        policies.search[..opts.lobby.players].reverse();
     }
     let proxy =
         opts.proxy
@@ -1581,6 +1582,30 @@ mod tests {
             (record.players[1].faction, record.players[0].faction),
             (legatum_core::Faction::ALL[0], legatum_core::Faction::ALL[1])
         );
+    }
+
+    #[test]
+    fn mirrored_search_rotation_reverses_search_seat_on_second_orientation() {
+        let mut opts = standard_opts();
+        opts.lobby.players = 2;
+        opts.lobby.map_size = crate::lobby::MapSize::Small;
+        opts.lobby.mirror = true;
+        opts.tuning = super::Tuning {
+            difficulty: Some(legatum_core::AiDifficulty::Hard),
+            search: Some(legatum_ai::search::SearchConfig::parse("k=2,h=4,d=1").unwrap()),
+            search_rotation: true,
+            ..Default::default()
+        };
+        opts.safety_cap = Some(2);
+        let (a, _) = super::run_game(0, 7777, &opts);
+        let (b, _) = super::run_game(1, 7777, &opts);
+        assert_eq!(a.panic, None);
+        assert_eq!(b.panic, None);
+        assert!(!a.mirrored && b.mirrored);
+        assert!(a.players[0].brain.starts_with("scripted+search:"));
+        assert_eq!(a.players[1].brain, "scripted");
+        assert_eq!(b.players[0].brain, "scripted");
+        assert!(b.players[1].brain.starts_with("scripted+search:"));
     }
 
     #[test]

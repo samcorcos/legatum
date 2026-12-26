@@ -376,9 +376,15 @@ fn main() -> ExitCode {
         };
     }
     let threads = cli.threads.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1)
+        std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| n >= 1)
+            .unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1)
+            })
     });
     let pool = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
         Ok(p) => p,
@@ -437,7 +443,9 @@ fn sanitize(label: &str) -> String {
 
 /// Write via a temp file + rename so readers never see a half-written file.
 fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
     fs::write(&tmp, contents)?;
     fs::rename(&tmp, path)
 }
@@ -654,10 +662,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         if let Some(path) = &cli.status_file {
             let (done, finished, label, started_at) = (&done, &finished, &label, &started_at);
             scope.spawn(move || {
-                let mut last = Instant::now() - Duration::from_secs(10);
+                let mut last: Option<Instant> = None;
                 loop {
                     let stop = finished.load(Ordering::Acquire);
-                    if stop || last.elapsed() >= Duration::from_secs(2) {
+                    if stop || last.is_none_or(|t| t.elapsed() >= Duration::from_secs(2)) {
                         let body = {
                             let recs = done.lock().unwrap_or_else(|p| p.into_inner());
                             status_json(label, games, &recs, started_at)
@@ -665,7 +673,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                         if let Err(e) = write_atomic(path, &body) {
                             eprintln!("status file {}: {e}", path.display());
                         }
-                        last = Instant::now();
+                        last = Some(Instant::now());
                     }
                     if stop {
                         break;
@@ -868,7 +876,8 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     }
     eprintln!("wrote {}", md_path.display());
     eprintln!("wrote {}", json_path.display());
-    let tape_errors = tape_errors.into_inner().unwrap_or_else(|p| p.into_inner());
+    let mut tape_errors = tape_errors.into_inner().unwrap_or_else(|p| p.into_inner());
+    tape_errors.sort();
     for e in &tape_errors {
         eprintln!("tape write failed: {e}");
     }
@@ -977,8 +986,14 @@ fn retrain(
             return ExitCode::FAILURE;
         }
     };
-    let mut output =
-        std::io::BufWriter::new(std::fs::File::create(&out).expect("create retrain output"));
+    let file = match std::fs::File::create(&out) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("cannot create {}: {e}", out.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut output = std::io::BufWriter::new(file);
     let (mut battles, mut written, mut failed) = (0, 0, 0);
     for line in input
         .lines()
@@ -990,7 +1005,10 @@ fn retrain(
                 battles += usize::from(!records.is_empty());
                 for r in records {
                     let line = legatum_ai::training::LogLine::Decision(Box::new(r)).json();
-                    writeln!(output, "{line}").expect("write retrain output");
+                    if let Err(e) = writeln!(output, "{line}") {
+                        eprintln!("write {}: {e}", out.display());
+                        return ExitCode::FAILURE;
+                    }
                     written += 1;
                 }
             }
@@ -1000,7 +1018,10 @@ fn retrain(
             }
         }
     }
-    output.flush().expect("flush retrain output");
+    if let Err(e) = output.flush() {
+        eprintln!("flush {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
     eprintln!(
         "retrained {battles} battles into {written} lines ({failed} skipped): {}",
         out.display()

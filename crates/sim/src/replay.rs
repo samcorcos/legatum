@@ -228,10 +228,10 @@ fn snapshot(state: &GameState, turn: u32, events: &[Event]) -> Frame {
             .players
             .iter()
             .map(|p| {
-                let sources: BTreeMap<_, _> = scoring::vp(state, p.id)
-                    .into_iter()
-                    .map(|(s, v)| (vp_source_label(&s), v))
-                    .collect();
+                let mut sources: BTreeMap<String, u32> = BTreeMap::new();
+                for (s, v) in scoring::vp(state, p.id) {
+                    *sources.entry(vp_source_label(&s)).or_default() += v;
+                }
                 Score {
                     player: p.id.0,
                     total: sources.values().sum(),
@@ -528,7 +528,8 @@ fn final_margin(record: &GameRecord) -> u32 {
         .collect();
     for p in &record.players {
         if alive.contains(&p.team) {
-            *teams.entry(p.team).or_default() += p.vp;
+            let entry = teams.entry(p.team).or_default();
+            *entry = entry.saturating_add(p.vp);
         }
     }
     let mut values: Vec<_> = teams.into_values().collect();
@@ -980,5 +981,40 @@ mod tests {
             notable_events(&state, 10, &[battle(70), battle(70), battle(70)]).len(),
             1
         );
+    }
+
+    #[test]
+    fn snapshot_sums_repeated_vp_source_labels_and_matches_core_vp_total() {
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(1));
+        // Give player 0 two rival original capitals so `scoring::vp` emits two
+        // `VpSource::CapitalTaken` entries mapping to the same `"Capital held"` label.
+        for rival in [PlayerId(1), PlayerId(2)] {
+            let cap_id = state
+                .cities_of(rival)
+                .find(|c| c.original_capital)
+                .unwrap()
+                .id;
+            state.cities.get_mut(&cap_id).unwrap().owner = PlayerId(0);
+        }
+        let frame = snapshot(&state, 1, &[]);
+        let p0 = frame.vp.iter().find(|s| s.player == 0).unwrap();
+        let expected_total = scoring::vp_total(&state, PlayerId(0));
+        assert_eq!(p0.total, expected_total);
+        assert_eq!(p0.sources.get("Capital held").copied(), Some(2));
+    }
+
+    #[test]
+    fn final_margin_saturates_huge_teammate_vp_without_overflow() {
+        let mut r = candidate(0, 0, 0, 0);
+        r.players[0].team = 0;
+        r.players[0].vp = u32::MAX;
+        r.players[1].team = 0;
+        r.players[1].vp = u32::MAX;
+        let mut foe = r.players[0].clone();
+        foe.id = 2;
+        foe.team = 1;
+        foe.vp = 10;
+        r.players.push(foe);
+        assert_eq!(final_margin(&r), u32::MAX - 10);
     }
 }

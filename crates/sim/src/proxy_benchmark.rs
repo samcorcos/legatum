@@ -399,12 +399,17 @@ impl Metric {
         let mut v: Vec<_> = values.collect();
         v.sort();
         let n = v.len();
-        let total = v.iter().sum();
+        let total_i128: i128 = v.iter().map(|&x| i128::from(x)).sum();
+        let total = total_i128.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
         Self {
             observations: n,
             total,
-            mean: (n > 0).then(|| total as f64 / n as f64),
-            median: (n > 0).then(|| (v[(n - 1) / 2] + v[n / 2]) as f64 / 2.0),
+            mean: (n > 0).then(|| total_i128 as f64 / n as f64),
+            median: (n > 0).then(|| {
+                let lo = v[(n - 1) / 2] as f64;
+                let hi = v[n / 2] as f64;
+                lo + (hi - lo) / 2.0
+            }),
         }
     }
 }
@@ -442,12 +447,13 @@ fn wilson_95(wins: usize, games: usize) -> [f64; 2] {
     if games == 0 {
         return [0.0, 1.0];
     }
+    let wins = wins.min(games);
     let n = games as f64;
     let p = wins as f64 / n;
     let z = 1.959963984540054;
     let denom = 1.0 + z * z / n;
     let center = (p + z * z / (2.0 * n)) / denom;
-    let half = z * ((p * (1.0 - p) + z * z / (4.0 * n)) / n).sqrt() / denom;
+    let half = z * ((p * (1.0 - p) + z * z / (4.0 * n)) / n).max(0.0).sqrt() / denom;
     [(center - half).max(0.0), (center + half).min(1.0)]
 }
 
@@ -964,5 +970,37 @@ mod tests {
         assert_eq!(summary.proxy_techs[&150].median, Some(3.0));
         assert_eq!(summary.proxy_tech_lead[&150].median, Some(1.0));
         assert_eq!(summary.ai_empires_alive[&150].median, Some(6.0));
+    }
+
+    #[test]
+    fn wilson_95_and_metric_handle_extreme_inputs_without_nan_or_overflow() {
+        for (wins, games) in [
+            (0, 0),
+            (0, 1),
+            (1, 1),
+            (2, 1),
+            (usize::MAX, 10),
+            (usize::MAX, usize::MAX),
+        ] {
+            let [lo, hi] = wilson_95(wins, games);
+            assert!(lo.is_finite() && hi.is_finite(), "({wins}, {games})");
+            assert!(
+                (0.0..=1.0).contains(&lo) && (0.0..=1.0).contains(&hi) && lo <= hi,
+                "({wins}, {games}) -> [{lo}, {hi}]"
+            );
+        }
+        let max_pair = Metric::of([i64::MAX, i64::MAX].into_iter());
+        assert_eq!(max_pair.observations, 2);
+        assert_eq!(max_pair.total, i64::MAX);
+        assert!(max_pair.mean.unwrap().is_finite());
+        assert!(max_pair.median.unwrap().is_finite());
+        let min_pair = Metric::of([i64::MIN, i64::MIN].into_iter());
+        assert_eq!(min_pair.observations, 2);
+        assert_eq!(min_pair.total, i64::MIN);
+        assert!(min_pair.mean.unwrap().is_finite());
+        assert!(min_pair.median.unwrap().is_finite());
+        let span_pair = Metric::of([i64::MIN, i64::MAX].into_iter());
+        assert!(span_pair.mean.unwrap().is_finite());
+        assert!(span_pair.median.unwrap().is_finite());
     }
 }

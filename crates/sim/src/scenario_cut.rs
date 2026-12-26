@@ -230,7 +230,7 @@ fn objective(
     seat: PlayerId,
     turns: u32,
 ) -> Result<Objective, String> {
-    let end = state.turn + turns;
+    let end = state.turn.saturating_add(turns);
     let (kind, arg) = spec.split_once(':').unwrap_or((spec, ""));
     let names = || arg.split('+').map(str::trim).filter(|s| !s.is_empty());
     let own = state.cities_of(seat).count();

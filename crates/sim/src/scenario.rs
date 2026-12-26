@@ -212,7 +212,7 @@ pub fn play(
             crate::scenario_told::Told::from_card(
                 &file.objective.win,
                 &file.objective.keep,
-                active.start.turn + file.objective.turns,
+                active.start.turn.saturating_add(file.objective.turns),
                 opts.tell_hold_city,
             )
         });
@@ -238,7 +238,7 @@ pub fn play(
     }];
     let (mut decisions, mut economy, mut diplomacy) = (vec![], vec![], vec![]);
     let mut first_war_turn = None;
-    let limit = file.objective.turns + 1;
+    let limit = file.objective.turns.saturating_add(1);
     let mut played = 0;
     while status.outcome == Outcome::Playing && played < limit {
         let turn = session.state.turn;
@@ -247,7 +247,7 @@ pub fn play(
             legatum_wasm::rusher::apply(&mut orders, &session.state, r);
         }
         let mine = orders.get(&seat).cloned().unwrap_or_default();
-        if turn < active.start.turn + decision_turns {
+        if turn < active.start.turn.saturating_add(decision_turns) {
             decisions.push(TurnOrders {
                 turn,
                 orders: mine.clone(),
@@ -373,9 +373,24 @@ pub struct Distribution {
 }
 
 pub fn distribution(scores: &[i32]) -> Distribution {
+    if scores.is_empty() {
+        return Distribution {
+            min: 0,
+            p10: 0,
+            p25: 0,
+            median: 0,
+            p75: 0,
+            p90: 0,
+            max: 0,
+            mean_x100: 0,
+        };
+    }
     let mut s = scores.to_vec();
     s.sort_unstable();
     let at = |pct: usize| s[((s.len() - 1) * pct + 50) / 100];
+    let sum: i128 = s.iter().map(|&x| i128::from(x)).sum();
+    let mean_x100 =
+        (sum * 100 / s.len() as i128).clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     Distribution {
         min: s[0],
         p10: at(10),
@@ -384,7 +399,7 @@ pub fn distribution(scores: &[i32]) -> Distribution {
         p75: at(75),
         p90: at(90),
         max: s[s.len() - 1],
-        mean_x100: s.iter().map(|&x| i64::from(x)).sum::<i64>() * 100 / s.len() as i64,
+        mean_x100,
     }
 }
 
@@ -589,7 +604,7 @@ fn decision_table(start: &GameState, runs: &[RunResult], turns: u32) -> Vec<Deci
     }
     table
         .into_iter()
-        .filter(|((turn, _), _)| *turn < start.turn + turns)
+        .filter(|((turn, _), _)| *turn < start.turn.saturating_add(turns))
         .map(|((turn, actor), counts)| {
             let mut counts: Vec<_> = counts.into_iter().collect();
             counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -810,16 +825,17 @@ fn markdown(
         );
     }
     out += "\nScore histogram:\n\n```\n";
-    let lo = dist.min;
-    let span = (dist.max - lo).max(1);
-    let bins = 10.min(n).max(1) as i32;
-    let width = (span + bins) / bins;
+    let lo = i64::from(dist.min);
+    let span = (i64::from(dist.max) - lo).max(1);
+    let bins = 10.min(n).max(1) as i64;
+    let width = ((span + bins) / bins).max(1);
     let mut counts = vec![0usize; bins as usize];
     for r in runs {
-        counts[(((r.score - lo) / width).min(bins - 1)) as usize] += 1;
+        let bucket = ((i64::from(r.score) - lo).max(0) / width).min(bins - 1);
+        counts[bucket as usize] += 1;
     }
     for (i, c) in counts.iter().enumerate() {
-        let from = lo + i as i32 * width;
+        let from = lo + i as i64 * width;
         // An empty bin ends at the bar, without trailing whitespace (git diff --check).
         let line = format!(
             "{:>6} to {:>6} | {}",
@@ -889,6 +905,67 @@ mod tests {
         );
         assert_eq!(hundredths(distribution(&[1, 2]).mean_x100), "1.50");
         assert_eq!(hundredths(0), "0.00");
+    }
+
+    #[test]
+    fn distribution_handles_empty_singleton_and_extreme_i32_scores_without_overflow() {
+        let empty = distribution(&[]);
+        assert_eq!(
+            (empty.min, empty.median, empty.max, empty.mean_x100),
+            (0, 0, 0, 0)
+        );
+        let single = distribution(&[-7]);
+        assert_eq!(
+            (
+                single.min,
+                single.p10,
+                single.median,
+                single.p90,
+                single.max,
+                single.mean_x100
+            ),
+            (-7, -7, -7, -7, -7, -700)
+        );
+        let extreme = distribution(&[i32::MIN, i32::MAX]);
+        assert_eq!((extreme.min, extreme.max), (i32::MIN, i32::MAX));
+        assert_eq!(extreme.mean_x100, -50);
+
+        // Histogram rendering must handle wide negative-to-positive i32 score ranges without overflow.
+        let file =
+            ScenarioFile::parse(include_str!("../../../scenarios/opening-race.json")).unwrap();
+        let cli = <super::Cli as clap::Parser>::try_parse_from(["scenario", "x.json"]).unwrap();
+        let mk_run = |run, score| super::RunResult {
+            run,
+            seed: run.to_string(),
+            outcome: super::Outcome::Lost,
+            score,
+            reason: String::new(),
+            ended_turn: 10,
+            score_lines: vec![],
+            timeline: vec![],
+            decisions: vec![],
+            economy: vec![],
+            diplomacy: vec![],
+            first_war_turn: None,
+            city_changes: vec![],
+            told: vec![],
+            trace: vec![],
+        };
+        let runs = vec![mk_run(0, i32::MIN), mk_run(1, i32::MAX)];
+        let md = super::markdown(
+            &file,
+            &cli,
+            &runs,
+            &extreme,
+            &std::collections::BTreeMap::from([("Lost".into(), 2)]),
+            0,
+            &std::collections::BTreeMap::new(),
+            &[],
+            &[],
+            "2026-12-26T00:00:00Z",
+            0,
+        );
+        assert!(md.contains("Score histogram:") && md.contains('#'));
     }
 
     /// As `--ai-params` does to every AI seat: the opponents keep the shipped Hard, search included.
