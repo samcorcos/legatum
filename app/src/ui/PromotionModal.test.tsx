@@ -336,7 +336,7 @@ it('with a land veteran and an aircraft both ready, shows the one This Turn name
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: 40, perk: 'Shock' });
 });
 
-it('promotes a garrison held in a captured city without the no-orders notice, then lets go of it', async () => {
+it('promotes a garrison held in a captured city without the refusal notice, then lets go of it', async () => {
   const { client, view, unit } = await makeFixture();
   const city = view.cities.find((c) => c.owner === view.me)!;
   const held: UnitView = { ...structuredClone(unit), id: unit.id + 100, pos: city.pos, occupation_lock: view.players.find((p) => p.id !== view.me)!.id, promotion_choices: ['HeavyArmour', 'Breakthrough'] };
@@ -360,7 +360,7 @@ it('promotes a garrison held in a captured city without the no-orders notice, th
   expect(useGame.getState().orders[0]).toEqual([{ type: 'PromoteUnit', unit: held.id, perk: 'HeavyArmour' }]);
   expect(useGame.getState().selection).toBeNull();
   // The fixture's engine doesn't know this added unit, so only the refusal itself is ruled out.
-  expect(useGame.getState().error ?? '').not.toContain('no orders until Peace');
+  expect(useGame.getState().error ?? '').not.toContain('until Peace');
 });
 
 it('leaves focus on the film that mounts in the same update as promotion activation', async () => {

@@ -590,12 +590,18 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'promotion') {
       if (skipped.includes(`promotion:${d.id}`)) continue;
       const unit = ownUnits(v).find((u) => u.id === d.id);
-      // A held garrison can't be clicked on the map: the turn button opens its promotion, so there is no "Click your unit" step to teach.
-      if (!unit || (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id))) continue;
+      if (!unit) continue;
+      // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
+      if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
+        if (decisions[0] !== d) continue;
+        return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: 'It is garrisoning a city, and promoting is still a free action.', current: 0,
+          steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
+      }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
       if (planned) {
         const suggestion = unitSuggestion(ctx, unit, planned);
-        if (suggestion) return withTouchPanHint(suggestion);
+        // Its own id: Not now puts off the promotion, not the unit's order for the turn.
+        if (suggestion) return withTouchPanHint({ ...suggestion, id: `promotion:${unit.id}` });
       }
     }
     if (d.kind === 'unit') {

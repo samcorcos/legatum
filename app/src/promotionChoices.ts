@@ -8,7 +8,7 @@ import type { Order, PlayerView, UnitKind, VeteranPerk } from './types';
 export interface Promotable {
   id: number; owner: number; kind: UnitKind; military: boolean; air: boolean;
   promotions?: VeteranPerk[]; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null;
-  /** Set on a unit held in a captured city (occupation lock): it takes its perk, but no other turn's action. */
+  /** Set on a unit held in a captured city (occupation lock): it takes its perk, but cannot move or shoot. */
   occupation_lock?: number | null;
 }
 

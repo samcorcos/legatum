@@ -17,7 +17,7 @@ import { MovePips } from './MovePips';
 import { movesSentence } from '../moveWords';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
-import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
+import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, releaseHeldUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
@@ -364,7 +364,7 @@ export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; na
 }
 
 /** Inline binary A/B veteran specialization picker shown when a combat unit or an aircraft has an unpicked tier ready. */
-export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: Pick<UnitView, 'id' | 'promotions' | 'promotion_choices'>; pending?: Order; air?: boolean }) {
+export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: Pick<UnitView, 'id' | 'promotions' | 'promotion_choices'> & { occupation_lock?: number | null }; pending?: Order; air?: boolean }) {
   const choices = unit.promotion_choices;
   if (!choices) return null;
   const tier = (unit.promotions?.length ?? 0) + 1;
@@ -379,9 +379,9 @@ export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: P
           return (
             <Tip key={perk} className="promote-choice-wrap" content={<>
               <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
-              <p>{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'} It keeps the promotion when it upgrades.</p>
+              <p>{air ? 'Free action: this aircraft still flies this turn.' : unit.occupation_lock != null ? 'Free action.' : 'Free action: this unit still acts this turn.'} It keeps the promotion when it upgrades.</p>
             </>}>
-              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteUnit(unit.id, perk)}>
+              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => { if (promoteUnit(unit.id, perk)) releaseHeldUnit(); }}>
                 <span className="promote-choice-name">{perkName(perk)}</span>
                 <small className="promote-choice-effect">{perkSummary(perk)}</small>
               </button>

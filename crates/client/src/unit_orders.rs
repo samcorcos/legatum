@@ -432,7 +432,8 @@ pub fn set_promotion(orders: &mut Vec<Order>, unit: UnitId, perk: VeteranPerk) {
 }
 
 /// TS `promotionNote` for a land unit, one line at 320 px: it costs nothing and the unit still acts; the last tier
-/// names an unnamed unit, and the others are kept when it upgrades. A unit held in a captured city can't act.
+/// names an unnamed unit, and the others are kept when it upgrades. A unit held in a captured city can't
+/// move or shoot, so its line doesn't say it still acts.
 pub fn promotion_note(unit: &UnitView) -> String {
     let still = unit.occupation_lock.is_none().then_some("acts");
     perk_note(&unit.promotions, unit.name.is_some(), still)
