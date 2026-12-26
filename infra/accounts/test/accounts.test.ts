@@ -1,6 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import schemaSql from "../migrations/0001_init.sql?raw";
+import deletedSavesSql from "../migrations/0002_deleted_saves.sql?raw";
 import { gzipBytes } from "../src/crypto";
 import type { Env } from "../src/index";
 
@@ -17,7 +18,7 @@ function makeSaveJson(turn: number, savedAt = "2026-12-13T12:00:00.000Z", rulesV
 }
 
 async function applySchema(db: D1Database): Promise<void> {
-  const statements = schemaSql
+  const statements = `${schemaSql}\n${deletedSavesSql}`
     .replace(/^--.*$/gm, "")
     .split(";")
     .map((s) => s.trim())
@@ -63,6 +64,7 @@ describe("legatum-accounts worker", () => {
     await testEnv.DB.batch([
       testEnv.DB.prepare("DELETE FROM pending_r2_deletes"),
       testEnv.DB.prepare("DELETE FROM cloud_saves"),
+      testEnv.DB.prepare("DELETE FROM deleted_saves"),
       testEnv.DB.prepare("DELETE FROM sessions"),
       testEnv.DB.prepare("DELETE FROM auth_codes"),
       testEnv.DB.prepare("DELETE FROM accounts"),
@@ -525,6 +527,92 @@ describe("legatum-accounts worker", () => {
     const { saves } = (await listResp.json()) as { saves: Array<{ campaignId: string }> };
     const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-dr/` });
     expect(objs.objects).toHaveLength(saves.length);
+  });
+
+  describe("a save deleted on one device (#2441)", () => {
+    const put = (token: string, campaign: string, turn: number, base?: number) =>
+      SELF.fetch(`https://accounts.playlegatum.com/v1/saves/${campaign}`, {
+        method: "PUT",
+        headers: {
+          Origin: ORIGIN,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          ...(base === undefined ? {} : { "X-Save-Base-Revision": String(base) }),
+        },
+        body: makeSaveJson(turn, `2026-12-13T12:${String(turn).padStart(2, "0")}:00.000Z`),
+      });
+    const remove = (token: string, campaign: string) =>
+      SELF.fetch(`https://accounts.playlegatum.com/v1/saves/${campaign}`, {
+        method: "DELETE",
+        headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` },
+      });
+    const listed = async (token: string) => {
+      const resp = await SELF.fetch("https://accounts.playlegatum.com/v1/saves", {
+        headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` },
+      });
+      return ((await resp.json()) as { saves: Array<{ campaignId: string }> }).saves.map((s) => s.campaignId);
+    };
+
+    it("stays deleted when another device uploads its next turn, and leaves no blob", async () => {
+      const user = await signIn("elsewhere@example.com");
+      const other = await signIn("bystander@example.com");
+      expect((await put(user.token, "camp-x", 1)).status).toBe(200);
+      expect((await remove(user.token, "camp-x")).status).toBe(200);
+
+      const refused = await put(user.token, "camp-x", 2, 1);
+      expect(refused.status).toBe(409);
+      expect(((await refused.json()) as { reason: string }).reason).toBe("deleted");
+      expect(await listed(user.token)).toEqual([]);
+      expect((await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/` })).objects).toHaveLength(0);
+
+      // The marker belongs to one account.
+      expect((await put(other.token, "camp-x", 2, 1)).status).toBe(200);
+    });
+
+    it("can be synced again without a base revision, and later turns then upload", async () => {
+      const user = await signIn("again@example.com");
+      await put(user.token, "camp-x", 1);
+      await remove(user.token, "camp-x");
+      expect((await put(user.token, "camp-x", 2)).status).toBe(200);
+      expect((await put(user.token, "camp-x", 3, 1)).status).toBe(200);
+      expect(await listed(user.token)).toEqual(["camp-x"]);
+      const markers = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM deleted_saves").first<{ n: number }>();
+      expect(markers?.n).toBe(0);
+    });
+
+    it("lets a game the server pruned upload again", async () => {
+      testEnv.MAX_CLOUD_SAVES = "1";
+      const user = await signIn("pruned@example.com");
+      await put(user.token, "camp-old", 1);
+      await new Promise((r) => setTimeout(r, 5));
+      await put(user.token, "camp-new", 2);
+      expect(await listed(user.token)).toEqual(["camp-new"]);
+      await new Promise((r) => setTimeout(r, 5));
+      expect((await put(user.token, "camp-old", 3, 1)).status).toBe(200);
+      expect(await listed(user.token)).toEqual(["camp-old"]);
+    });
+
+    it("forgets the delete after 90 days, and with the account", async () => {
+      const user = await signIn("forget@example.com");
+      const count = async () =>
+        (await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM deleted_saves").first<{ n: number }>())?.n;
+      await put(user.token, "camp-x", 1);
+      await remove(user.token, "camp-x");
+      await testEnv.DB.prepare("UPDATE deleted_saves SET deleted_at = ?")
+        .bind(Date.now() - 91 * 24 * 60 * 60 * 1000)
+        .run();
+      expect((await put(user.token, "camp-x", 2, 1)).status).toBe(200);
+
+      // Deleting any save clears expired markers; deleting the account clears its own.
+      await testEnv.DB.prepare("INSERT INTO deleted_saves VALUES (?, 'camp-stale', 1)").bind(user.account.id).run();
+      await remove(user.token, "camp-x");
+      expect(await count()).toBe(1);
+      await SELF.fetch("https://accounts.playlegatum.com/v1/account", {
+        method: "DELETE",
+        headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+      });
+      expect(await count()).toBe(0);
+    });
   });
 
   it("reconciles exact replay after a lost acknowledgement and allows turn 12 on the recovered base", async () => {
