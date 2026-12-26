@@ -207,8 +207,7 @@ impl Planner<'_> {
         let view = self.view();
         let map = view.tiles.terrain_map(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(self, map);
-        let conflict =
-            self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
+        let conflict = self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
         self.assault_groups.pop();
         self.assault_attacks = attacks;
         conflict
@@ -835,7 +834,7 @@ mod tests {
                     if row == 3 && (3..=8).contains(&col) {
                         Terrain::Grassland
                     } else {
-                        Terrain::Mountains
+                        Terrain::Ocean
                     },
                 );
             }
@@ -860,7 +859,7 @@ mod tests {
                     if open {
                         Terrain::Grassland
                     } else {
-                        Terrain::Mountains
+                        Terrain::Ocean
                     },
                 );
             }
@@ -920,7 +919,7 @@ mod tests {
             view.tiles[i].terrain = Some(if h.r == 8 && (5..=10).contains(&h.q) {
                 Terrain::Grassland
             } else {
-                Terrain::Mountains
+                Terrain::Ocean
             });
         }
         for blocked_route in [false, true] {
@@ -1028,7 +1027,7 @@ mod tests {
                         if row == 3 && (2..=9).contains(&col) {
                             Terrain::Grassland
                         } else {
-                            Terrain::Mountains
+                            Terrain::Ocean
                         },
                     );
                 }

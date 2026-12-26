@@ -347,7 +347,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : null;
   // A unit its own fight destroys (or that is skipped after lethal earlier waves) never advances, so it has no aftermath.
   const peak = !ranged && peakAttackCost(view, unit.kind, target) !== null
-    ? 'Your unit attacks from the next tile and stays there even if it wins.' : null;
+    ? 'Your unit stays beside the Mountain even if it wins.' : null;
   const aftermath = ranged || peak || loss >= 100 || skippedAfterLethal ? null : attackAftermath(view, unit, target, f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.

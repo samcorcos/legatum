@@ -10,7 +10,7 @@
 import type { Hex, PlayerView, UnitView } from './types';
 import { neighbors, tileIndex } from './hex';
 import { isThreat } from './diplomacy';
-import { COAST_MOVES, unitTileMoveCost } from './data';
+import { canCrossMountains, COAST_MOVES, unitTileMoveCost } from './data';
 
 /** Steps from `unit` to every explored, passable tile within `limit` steps (breadth-first; terrain cost is ignored: a round is one step). */
 function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: boolean): Map<number, number> {
@@ -38,8 +38,8 @@ function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: b
 
 /** The viewer's known military threats (enemies at war; barbarians never count for the Celts), with the tiles they can reach by step count. */
 export interface EnemyReach {
-  /** True when no known enemy can strike a unit standing on `hex` at the start of round `round` (1 is before anyone has moved). */
-  threatened(hex: Hex, round: number, final?: boolean): boolean;
+  /** True when a known enemy can strike a unit standing on `hex` at the start of round `round` (1 is before anyone has moved). */
+  threatened(hex: Hex, round: number, final?: boolean, military?: boolean): boolean;
   /** Whether any known enemy could ever matter (skips work for a quiet map). */
   readonly any: boolean;
 }
@@ -57,14 +57,17 @@ export function enemyReach(view: PlayerView): EnemyReach {
     const onCoast = view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast';
     const moves = u.max_moves + (onCoast ? COAST_MOVES : 0);
     return {
+      owner: u.owner,
       moves,
       steps: stepField(view, u, Math.max(0, moves - 1), visiblyEmbarkedOwners.has(u.owner)),
     };
   });
   return {
     any: enemies.length > 0,
-    threatened(hex, round, final = false) {
-      return fields.some(({ moves, steps }) => {
+    threatened(hex, round, final = false, military = true) {
+      const sheltered = !military && view.tiles[tileIndex(hex, view.width, view.height)]?.terrain === 'Mountains';
+      return fields.some(({ owner, moves, steps }) => {
+        if (sheltered && !canCrossMountains(view, owner)) return false;
         // The enemy acts in rounds 1..moves; striking a unit that arrives at `round` means acting in round + 1 or later.
         if (round + 1 > moves) return false;
         // A unit that has stopped for the turn is attackable in every later round, so it needs only `moves - 1` steps.

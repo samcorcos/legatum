@@ -6,6 +6,8 @@ use crate::{player_view, visibility};
 
 fn fixture() -> (PlayerView, UnitView) {
     let mut s = game(&[0, 1]);
+    // Most travel fixtures use impassable ridges to bound a corridor.
+    s.player_mut(PlayerId(0)).faction = Faction::Athens;
     let id = unit(&mut s, 0, UnitKind::Settler, hex(5, 5));
     let mut v = player_view(&s, PlayerId(0));
     for t in &mut v.tiles {
@@ -897,4 +899,22 @@ fn for_each_within_and_ring_match_hex_within_across_edges_and_parities() {
             );
         }
     }
+}
+
+#[test]
+fn alpine_settlement_travel_crosses_peaks_but_cannot_found_on_them() {
+    let (mut view, u) = fixture();
+    for row in 0..view.height {
+        let i = view.index(hex(6, row)).unwrap();
+        view.tiles[i].terrain = Some(Terrain::Mountains);
+    }
+    let goal = view.index(hex(7, 5)).unwrap();
+    assert_eq!(travel_field(&view, &u, true, i32::MAX)[goal], i32::MAX);
+    view.players
+        .iter_mut()
+        .find(|p| p.id == u.owner)
+        .unwrap()
+        .faction = Faction::Switzerland;
+    assert_eq!(travel_field(&view, &u, true, i32::MAX)[goal], 2);
+    assert!(settlement_site(&view, &u, &[], hex(6, 5)).is_none());
 }

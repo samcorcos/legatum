@@ -2482,7 +2482,7 @@ impl PlayerView {
         if entry.can_enter_packed(self, owners[ai]) {
             return false;
         }
-        let (packed, _) = self.tiles.packed_tiles();
+        let (packed, _) = self.packed_tiles_for(owner);
         let exits = self.exit_distances_packed(entry.player, packed, |i| {
             entry.can_enter_packed(self, owners[i])
         });

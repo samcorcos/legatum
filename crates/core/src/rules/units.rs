@@ -1011,7 +1011,7 @@ fn check_move(
     from: Hex,
     to: Hex,
     target: Option<UnitId>,
-    terrain_regions: &mut Option<path::TerrainRegions>,
+    terrain_regions: &mut [Option<path::TerrainRegions>; 2],
 ) -> Result<(), String> {
     if !state.map.contains(to) {
         return Err("destination is off the map".into());
@@ -1030,8 +1030,8 @@ fn check_move(
         return Ok(());
     }
     let can_embark = state.can_embark_coast(owner);
-    // TerrainRegions is shared by all players and deliberately excludes peaks.
-    if state.map.len() <= 256 || attack_peak || state.can_cross_mountains(owner) {
+    // A combat-only endpoint must never connect regions on opposite sides of a ridge.
+    if state.map.len() <= 256 || attack_peak {
         let end = state.map.index(to).expect("on map");
         let reachable = path::find_path_by_index(&state.map, from, to, |_, bi| {
             if attack_peak && bi == end {
@@ -1046,7 +1046,9 @@ fn check_move(
         }
         return Ok(());
     }
-    let regions = terrain_regions.get_or_insert_with(|| path::TerrainRegions::new(&state.map));
+    let alpine = state.can_cross_mountains(owner);
+    let regions = terrain_regions[usize::from(alpine)]
+        .get_or_insert_with(|| path::TerrainRegions::for_movement(&state.map, alpine));
     if !regions.connected(&state.map, from, to, can_embark) {
         return Err("destination cannot be reached".into());
     }
@@ -1302,7 +1304,7 @@ pub fn apply_unit_orders(
         }
         crate::campaigns::cancel_empty_campaign_reinforcements(state);
     }
-    let mut terrain_regions: Option<path::TerrainRegions> = None;
+    let mut terrain_regions = [None, None];
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
@@ -3734,3 +3736,55 @@ mod tests {
 #[cfg(test)]
 #[path = "ruins_tests.rs"]
 mod ruins_tests;
+
+#[cfg(test)]
+mod alpine_order_tests {
+    use super::*;
+    use crate::rules::test_support::*;
+
+    #[test]
+    fn ridge_connectivity_is_separate_for_each_movement_rule() {
+        let mut s = war_game(
+            7,
+            20,
+            20,
+            &[(Faction::Switzerland, 0), (Faction::Athens, 1)],
+        );
+        for r in 0..20 {
+            set_terrain(&mut s, hex(8, r), Terrain::Mountains);
+        }
+        let mut cache = [None, None];
+        for id in [0, 1, 0, 1] {
+            let result = check_move(&s, PlayerId(id), hex(6, 7), hex(10, 7), None, &mut cache);
+            assert_eq!(result.is_ok(), id == 0);
+        }
+    }
+
+    #[test]
+    fn a_sheltered_settler_can_neither_found_nor_be_taken_from_the_valley() {
+        let mut s = war_game(
+            7,
+            12,
+            10,
+            &[(Faction::Switzerland, 0), (Faction::Athens, 1)],
+        );
+        let peak = hex(6, 4);
+        set_terrain(&mut s, peak, Terrain::Mountains);
+        let settler = unit(&mut s, 0, UnitKind::Settler, peak);
+        let from = peak.neighbor(0);
+        unit(&mut s, 1, UnitKind::Spearman, from);
+        assert!(crate::rules::cities::check_found_city(&s, settler).is_err());
+        let view = crate::player_view(&s, PlayerId(1));
+        assert!(
+            check_known_move(&view, UnitKind::Spearman, from, peak)
+                .unwrap_err()
+                .contains("sheltered")
+        );
+        unit(&mut s, 0, UnitKind::Archer, peak);
+        let view = crate::player_view(&s, PlayerId(1));
+        assert!(check_known_move(&view, UnitKind::Spearman, from, peak).is_ok());
+        assert!(check_known_path(&view, UnitKind::Spearman, from, peak, &[peak]).is_ok());
+        let far = peak.neighbor(3);
+        assert!(check_known_path(&view, UnitKind::Spearman, from, far, &[peak, far]).is_err());
+    }
+}

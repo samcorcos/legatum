@@ -21,7 +21,7 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     const f = fight({ ranged: false, win_chance: 100, defender_hp: 1 });
     const m = forecastModel(f, false, v, me, target, []);
     expect(m.aftermath).toBeNull();
-    expect(forecastWhy(f, m, v, me, target, { ranged: false }).notes.find((n) => n.key === 'peak')?.text).toContain('stays there');
+    expect(forecastWhy(f, m, v, me, target, { ranged: false }).notes.find((n) => n.key === 'peak')?.text).toContain('stays beside the Mountain');
   });
 
   it('lists each strength term with an icon and its value, and both sides’ health before and after', async () => {

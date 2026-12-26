@@ -1153,6 +1153,9 @@ fn alpine_enemy_reach_uses_the_movers_faction_on_a_mountain_road() {
     spawn_unit(&mut s, 0, UnitKind::Scout, hex(2, 1));
     let mut view = view_of(s, 0);
     assert!(EnemyReach::new(&view).threatened(hex(4, 2), 1, true));
+    assert!(EnemyReach::new(&view).threatened_for(hex(3, 2), 1, true, false));
     view.players[1].faction = Faction::Rome;
+    assert!(!EnemyReach::new(&view).threatened_for(hex(3, 2), 1, true, false));
+    assert!(EnemyReach::new(&view).threatened_for(hex(3, 2), 1, true, true));
     assert!(!EnemyReach::new(&view).threatened(hex(4, 2), 1, true));
 }

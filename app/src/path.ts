@@ -153,7 +153,7 @@ export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
 
 /** Mirrors core shelter_notice. A military escort can still be attacked. */
 export function shelterNotice(view: PlayerView, h: Hex): string | null {
-  const tile = view.tiles[tileIndex(h, view.width, view.height)];
+  const tile = view.tiles?.[tileIndex(h, view.width, view.height)];
   return tile?.terrain === 'Mountains' && tile.visible && !canCrossMountains(view)
     && view.units.some((u) => u.kind === 'Settler' && hexEq(u.pos, h) && atWar(view, u.owner))
     && !view.units.some((u) => u.military && hexEq(u.pos, h))
@@ -162,9 +162,9 @@ export function shelterNotice(view: PlayerView, h: Hex): string | null {
 
 /** Price the final melee attack only. It never makes a peak available as a waypoint. */
 export function peakAttackCost(view: PlayerView, kind: UnitView['kind'], h: Hex, from?: Hex): number | null {
-  const tile = view.tiles[tileIndex(h, view.width, view.height)];
+  const tile = view.tiles?.[tileIndex(h, view.width, view.height)];
   if (tile?.terrain !== 'Mountains' || !tile.visible || !UNIT_STATS[kind].military || canCrossMountains(view)
-    || !view.units.some((u) => u.military && hexEq(u.pos, h) && atWar(view, u.owner))) return null;
+    || !view.units?.some((u) => u.military && hexEq(u.pos, h) && atWar(view, u.owner))) return null;
   return tileMoveCost('Hills', tile.road)! + (from && hasUnbridgedRiver(view, from, h) ? 1 : 0);
 }
 
@@ -602,7 +602,7 @@ function exposedSteps(view: PlayerView, path: Hex[], from: Hex, to: Hex, mover: 
   const hexes: Hex[] = [];
   let first = false;
   planTurns(view, path, from, mover.max_moves, crossable, mover).filter((s) => s.turn === 1).forEach((s, i) => {
-    if (hexEq(s.hex, to) || !reach.threatened(s.hex, i + 1, s.endsTurn)) return;
+    if (hexEq(s.hex, to) || !reach.threatened(s.hex, i + 1, s.endsTurn, mover.military)) return;
     hexes.push(s.hex);
     if (i === 0) first = true;
   });

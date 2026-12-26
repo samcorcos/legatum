@@ -1998,6 +1998,8 @@ mod tests {
             let i = v.index(h).unwrap();
             v.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
         }
+        assert!(declaration_routes(&v, &v.units[0]).len() > 1);
+        v.players[ENEMY.0 as usize].faction = legatum_core::Faction::Rome;
         assert_eq!(declaration_routes(&v, &v.units[0]), BTreeSet::from([pos]));
     }
 

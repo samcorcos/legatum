@@ -460,7 +460,7 @@ fn path_avoiding(
 ) -> Option<Vec<legatum_core::Hex>> {
     let map = view.tiles.terrain_map(view.width, view.height);
     let to_idx = map.index(to)?;
-    let attack = view.can_attack_peak(view.me,kind,to);
+    let attack = view.can_attack_peak(view.me, kind, to);
     let entry = view.entry_table(view.me, kind);
     let open_idx = |i: usize| entry.can_enter(view, view.tiles[i].owner);
     let exits = (!open_idx(map.index(from)?))
@@ -484,7 +484,7 @@ fn path_avoiding(
         let base = if bi == to_idx && attack {
             legatum_core::data::mountain_cost(view.tiles[bi].road != 0)
         } else {
-            view.tile_move_cost_for(view.me,b)?
+            view.tile_move_cost_for(view.me, b)?
         };
         let border_ok =
             open_idx(bi) || (!open_idx(ai) && exits.as_deref().is_some_and(|d| d[bi] < d[ai]));
@@ -496,7 +496,7 @@ fn path_avoiding(
             return Some(1);
         }
         if map.tiles[bi].terrain == legatum_core::Terrain::Mountains {
-            return Some(base + i32::from(view.has_unbridged_river(map.hex_at(ai),b)));
+            return Some(base + i32::from(view.has_unbridged_river(map.hex_at(ai), b)));
         }
         map.step_cost_dir(ai, bi, dir)
     })?;

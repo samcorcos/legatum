@@ -70,6 +70,14 @@ pub fn move_destination(order: &Order) -> Option<Hex> {
     }
 }
 
+/// Keep the Swiss AI profile in old corridor fixtures whose only route must stay open in the valley.
+pub fn impassable_mountains(setup: &mut GameSetup) {
+    setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::SwissAlpinePasses);
+}
+
 pub fn flat_game_with(
     seed: u64,
     width: i32,

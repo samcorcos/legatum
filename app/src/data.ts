@@ -358,7 +358,7 @@ export function tileMoveCost(t: Terrain | null, road?: number | null): number | 
 
 /** Core PlayerView::can_cross_mountains. Roads alone never grant passage. */
 export function canCrossMountains(view: Pick<PlayerView, 'me' | 'players' | 'rule_experiments'>, owner = view.me): boolean {
-  return view.players.find((p) => p.id === owner)?.faction === 'Switzerland'
+  return view.players?.find((p) => p.id === owner)?.faction === 'Switzerland'
     && !view.rule_experiments?.faction_rules_off?.includes('swiss_alpine_passes');
 }
 

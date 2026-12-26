@@ -64,6 +64,9 @@ it('projects an attack across a mountain road only for a Swiss enemy', () => {
   peak.road = 1;
   const target = { q: 4, r: 2 };
   expect(enemyReach(view).threatened(target, 1, true)).toBe(false);
+  expect(enemyReach(view).threatened({ q: 3, r: 2 }, 1, true, true)).toBe(true);
+  expect(enemyReach(view).threatened({ q: 3, r: 2 }, 1, true, false)).toBe(false);
   view.players[1].faction = 'Switzerland';
+  expect(enemyReach(view).threatened({ q: 3, r: 2 }, 1, true, false)).toBe(true);
   expect(enemyReach(view).threatened(target, 1, true)).toBe(true);
 });

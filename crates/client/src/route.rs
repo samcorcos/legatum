@@ -555,6 +555,7 @@ pub fn preview_route_with(
         };
         let safe = safer_route(
             view,
+            mover,
             to,
             path,
             replan.then_some(&plan as &Replan),
@@ -612,6 +613,7 @@ struct Safer {
 /// only checked, never replaced.
 fn safer_route(
     view: &PlayerView,
+    mover: &UnitView,
     to: Hex,
     path: Vec<Hex>,
     replan: Option<&Replan>,
@@ -633,7 +635,9 @@ fn safer_route(
         let mut first = false;
         let mut hexes = Vec::new();
         for (i, s) in turns(p).iter().filter(|s| s.turn == 1).enumerate() {
-            if s.hex == to || !reach.threatened(s.hex, i as i32 + 1, s.ends_turn) {
+            if s.hex == to
+                || !reach.threatened_for(s.hex, i as i32 + 1, s.ends_turn, mover.military)
+            {
                 continue;
             }
             hexes.push(s.hex);

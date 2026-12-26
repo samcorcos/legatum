@@ -504,7 +504,7 @@ fn travel_field_into(
 
     // Match the mover's border permissions, including mandatory progress toward an
     // exit for units stranded by a treaty. Only known owners/terrain constrain advice.
-    let (packed, _) = view.tiles.packed_tiles();
+    let (packed, _) = view.packed_tiles_for(unit.owner);
     let owners = view.tiles.packed_owners();
     let entry = view.entry_table(unit.owner, unit.kind);
     let mut open_owner = [false; 257];

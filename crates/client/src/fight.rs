@@ -1031,7 +1031,7 @@ pub fn fight_card(
     });
     let taken_now = win >= 100 && win_label.contains("capture");
     let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
-        .then_some("Your unit attacks from the next tile and stays there even if it wins.");
+        .then_some("Your unit stays beside the Mountain even if it wins.");
     let line = match (city, f.sack_gold) {
         _ if peak.is_some() => peak.map(String::from),
         (Some(_), Some(gold)) if taken_now => Some(if gold > 0 {
