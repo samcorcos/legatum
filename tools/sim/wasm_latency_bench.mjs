@@ -15,7 +15,17 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -37,21 +47,19 @@ function repoRootFromHere() {
 }
 
 /**
- * Derive a worktree-specific default WASM output directory so sibling worktrees
- * never collide or silently reuse another branch's binary.
+ * Create a fresh private temporary directory (`0o700`) for an ephemeral WASM build.
+ * Default benchmark runs build here and remove the directory on exit so runs never
+ * share a predictable `/tmp` cache or load untrusted JS/WASM artifacts.
  */
-export function defaultWasmDir(repoRoot) {
-  let canonical;
+export function createPrivateWasmDir() {
+  const dir = mkdtempSync(join(os.tmpdir(), 'legatum-wasm-bench-'));
   try {
-    canonical = realpathSync(repoRoot);
+    chmodSync(dir, 0o700);
   } catch {
-    canonical = resolve(repoRoot);
+    // Best-effort on platforms where POSIX permission bits do not apply.
   }
-  const shortHash = createHash('sha256').update(canonical).digest('hex').slice(0, 12);
-  return `/tmp/legatum-wasm-bench-${shortHash}`;
+  return dir;
 }
-
-export const DEFAULT_WASM_DIR = defaultWasmDir(repoRootFromHere());
 
 export const FACTIONS = Object.freeze([
   'Switzerland',
@@ -175,22 +183,108 @@ export function profileMetadataForDifficulty(difficulty) {
 }
 
 /**
+ * Determine whether a loaded WASM package is eligible to certify RFC #3236 Gate G4 PASS.
+ * Eligibility requires a fresh, non-stale, stamped, optimized `wasm-release` build from a
+ * clean git tree matching current `HEAD` with verified `.wasm` and JS entry SHA-256 digests.
+ */
+export function evaluateBuildEligibility({
+  stamp = null,
+  stale = false,
+  staleReasons = [],
+  profile = 'unknown',
+  noOpt = null,
+  wasmSha256 = null,
+  entrySha256 = null,
+  gitCommit = null,
+  gitDirty = null,
+} = {}) {
+  const reasons = [];
+  const addReason = (reason) => {
+    if (reason && !reasons.includes(reason)) reasons.push(reason);
+  };
+
+  if (stale) {
+    const detail = Array.isArray(staleReasons) && staleReasons.length > 0 ? `: ${staleReasons.join('; ')}` : '';
+    addReason(`stale WASM build${detail}`);
+  }
+  if (!stamp || typeof stamp !== 'object' || Array.isArray(stamp)) {
+    addReason(`build is unstamped (missing ${BUILD_STAMP_FILENAME}; profile=${profile})`);
+  }
+  if (profile !== DEFAULT_PROFILE) {
+    addReason(`build profile is ${profile} (G4 requires ${DEFAULT_PROFILE})`);
+  }
+  if (noOpt === true) {
+    addReason('build used --no-opt (G4 requires wasm-opt enabled)');
+  } else if (noOpt !== false) {
+    addReason('wasm-opt status is unknown (G4 requires optimized wasm-release)');
+  }
+  if (typeof gitCommit !== 'string' || gitCommit.length === 0) {
+    addReason('current git HEAD commit is unknown');
+  }
+  if (gitDirty === true) {
+    addReason('working tree is dirty (G4 requires a clean git tree)');
+  } else if (gitDirty !== false) {
+    addReason('working tree cleanliness is unknown (G4 requires a clean git tree)');
+  }
+
+  if (stamp && typeof stamp === 'object' && !Array.isArray(stamp)) {
+    if (stamp.gitDirty === true) {
+      addReason('WASM package was built from a dirty working tree (G4 requires a clean git tree)');
+    } else if (stamp.gitDirty !== false) {
+      addReason('WASM package build-tree cleanliness is unknown');
+    }
+    if (typeof gitCommit === 'string' && gitCommit.length > 0 && stamp.gitCommit !== gitCommit) {
+      addReason(`WASM build commit ${stamp.gitCommit ?? 'unknown'} does not match HEAD ${gitCommit}`);
+    }
+    if (typeof wasmSha256 === 'string' && stamp.wasmSha256 !== wasmSha256) {
+      addReason('WASM binary SHA-256 does not match build stamp');
+    }
+    if (typeof entrySha256 === 'string' && stamp.entrySha256 !== entrySha256) {
+      addReason('WASM JS entry SHA-256 does not match build stamp');
+    }
+  }
+
+  return {
+    buildVerified: reasons.length === 0,
+    buildNonGatingReasons: reasons,
+  };
+}
+
+/**
  * Evaluate RFC #3236 Gate G4:
  * - Gating spec requires: deals === true && difficulty === "Hard" && players >= 6 &&
- *   thresholdMs === 2000 && late.turns >= minLateTurns (default 20).
- * - FAIL beats INCOMPLETE: if ANY populated phase already exceeds thresholdMs, report FAIL
- *   even if another phase has 0 samples.
- * - Off-spec runs (deals/difficulty/players/thresholdMs or late.turns < minLateTurns) report
- *   NON_GATING with explicit `nonGatingReasons` instead of printing G4 PASS.
- * - On-spec runs with 0 samples in any phase (and no populated phase failing) report INCOMPLETE.
- * - PASS iff on-spec, all 3 phases have samples, late.turns >= minLateTurns, and every phase
- *   p95 <= thresholdMs.
+ *   thresholdMs === 2000 && late.turns >= minLateTurns (default 20) && buildVerified === true
+ *   (a clean-tree, stamped, non-stale, optimized `wasm-release` build matching current HEAD).
+ * - FAIL beats INCOMPLETE and NON_GATING: if ANY populated phase already exceeds thresholdMs,
+ *   report FAIL even if another phase has 0 samples or the build/config is non-gating.
+ * - Off-spec or unverified-build runs (deals/difficulty/players/thresholdMs, unverified/stale/
+ *   unstamped/dirty/non-wasm-release/--no-opt build, or late.turns < minLateTurns) report
+ *   NON_GATING with explicit `nonGatingReasons` instead of printing G4 PASS (never PASS / exit 0).
+ * - On-spec, verified-build runs with 0 samples in any phase (and no populated phase failing)
+ *   report INCOMPLETE.
+ * - PASS iff on-spec, buildVerified === true, all 3 phases have samples, late.turns >= minLateTurns,
+ *   and every phase p95 <= thresholdMs.
  */
 export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS, spec = {}) {
   const deals = spec.deals ?? true;
   const difficulty = spec.difficulty ?? 'Hard';
   const players = spec.players ?? 6;
   const minLateTurns = spec.minLateTurns ?? DEFAULT_MIN_LATE_TURNS;
+
+  const buildNonGatingReasons = [];
+  if (Array.isArray(spec.buildNonGatingReasons)) {
+    for (const r of spec.buildNonGatingReasons) {
+      if (typeof r === 'string' && r.length > 0 && !buildNonGatingReasons.includes(r)) {
+        buildNonGatingReasons.push(r);
+      }
+    }
+  }
+  const buildVerified = (spec.buildVerified ?? true) && buildNonGatingReasons.length === 0;
+  if (!buildVerified && buildNonGatingReasons.length === 0) {
+    buildNonGatingReasons.push(
+      'WASM build is unverified (G4 requires a clean, stamped, optimized wasm-release build matching HEAD)',
+    );
+  }
 
   const missingPhases = [];
   const failingPhases = [];
@@ -230,13 +324,13 @@ export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS
     lateTurnsReasons.push(`late phase has ${lateTurns} turns (G4 requires >= ${minLateTurns})`);
   }
 
-  const nonGatingReasons = [...configOffSpecReasons, ...lateTurnsReasons];
+  const nonGatingReasons = [...configOffSpecReasons, ...buildNonGatingReasons, ...lateTurnsReasons];
   const gating = nonGatingReasons.length === 0;
 
   let verdict;
   if (failingPhases.length > 0) {
     verdict = 'FAIL';
-  } else if (configOffSpecReasons.length > 0) {
+  } else if (configOffSpecReasons.length > 0 || !buildVerified) {
     verdict = 'NON_GATING';
   } else if (missingPhases.length > 0) {
     verdict = 'INCOMPLETE';
@@ -249,6 +343,8 @@ export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS
   return {
     verdict,
     gating,
+    buildVerified,
+    buildNonGatingReasons,
     thresholdMs,
     minLateTurns,
     missingPhases,
@@ -268,6 +364,7 @@ export function aggregateG4Verdicts(lobbyVerdicts, thresholdMs = DEFAULT_G4_THRE
     return {
       verdict: 'INCOMPLETE',
       gating: false,
+      buildVerified: false,
       thresholdMs,
       worstP95Ms: null,
       nonGatingReasons: [],
@@ -277,6 +374,7 @@ export function aggregateG4Verdicts(lobbyVerdicts, thresholdMs = DEFAULT_G4_THRE
   let hasFail = false;
   let hasIncomplete = false;
   let hasNonGating = false;
+  let allBuildsVerified = true;
   let worstP95Ms = null;
   const nonGatingReasons = [];
 
@@ -284,6 +382,7 @@ export function aggregateG4Verdicts(lobbyVerdicts, thresholdMs = DEFAULT_G4_THRE
     if (item.verdict === 'FAIL') hasFail = true;
     else if (item.verdict === 'INCOMPLETE') hasIncomplete = true;
     else if (item.verdict === 'NON_GATING') hasNonGating = true;
+    if (item.buildVerified === false) allBuildsVerified = false;
 
     if (typeof item.worstP95Ms === 'number' && (worstP95Ms === null || item.worstP95Ms > worstP95Ms)) {
       worstP95Ms = item.worstP95Ms;
@@ -299,13 +398,14 @@ export function aggregateG4Verdicts(lobbyVerdicts, thresholdMs = DEFAULT_G4_THRE
     ? 'FAIL'
     : hasIncomplete
       ? 'INCOMPLETE'
-      : hasNonGating
+      : hasNonGating || !allBuildsVerified
         ? 'NON_GATING'
         : 'PASS';
 
   return {
     verdict,
-    gating: nonGatingReasons.length === 0,
+    gating: nonGatingReasons.length === 0 && allBuildsVerified,
+    buildVerified: allBuildsVerified,
     thresholdMs,
     worstP95Ms,
     nonGatingReasons,
@@ -313,6 +413,8 @@ export function aggregateG4Verdicts(lobbyVerdicts, thresholdMs = DEFAULT_G4_THRE
       players: v.players,
       verdict: v.verdict,
       gating: v.gating ?? (Array.isArray(v.nonGatingReasons) ? v.nonGatingReasons.length === 0 : true),
+      buildVerified: v.buildVerified ?? true,
+      buildNonGatingReasons: v.buildNonGatingReasons ?? [],
       worstP95Ms: v.worstP95Ms,
       missingPhases: v.missingPhases ?? [],
       failingPhases: v.failingPhases ?? [],
@@ -498,7 +600,7 @@ export function buildGameSetup({
  */
 export function parseArgs(argv) {
   const opts = {
-    wasmDir: DEFAULT_WASM_DIR,
+    wasmDir: null,
     explicitWasmDir: false,
     forceBuild: false,
     allowAutoBuild: true,
@@ -557,10 +659,13 @@ export function parseArgs(argv) {
       case '--help':
         opts.help = true;
         break;
-      case '--wasm-dir':
-        opts.wasmDir = readVal();
+      case '--wasm-dir': {
+        const val = readVal();
+        if (!val) throw new Error('--wasm-dir must be a non-empty path');
+        opts.wasmDir = val;
         opts.explicitWasmDir = true;
         break;
+      }
       case '--build':
         opts.forceBuild = true;
         break;
@@ -668,18 +773,22 @@ export function usageText() {
     'Usage: node tools/sim/wasm_latency_bench.mjs [options]',
     '',
     'Options:',
-    `  --wasm-dir <path>         Path to built nodejs wasm-pack pkg (default: ${DEFAULT_WASM_DIR})`,
+    '  --wasm-dir <path>         Explicit path for building/reusing a nodejs wasm-pack pkg',
+    '                            (default: fresh private temp dir, mode 0700, removed on exit)',
     '  --build                   Force wasm-pack rebuild before running',
-    '  --no-build                Refuse to auto-build if pkg is missing or .build-stamp.json is stale',
-    '  --allow-stale             Allow reusing a stale stamped pkg when --no-build is set',
-    `  --profile <name>          Build profile: wasm-release | release | wasm-playtest (default: ${DEFAULT_PROFILE})`,
+    '  --no-build                Refuse to auto-build (requires --wasm-dir; refuses stale/dirty',
+    '                            stamped packages unless --allow-stale is also set)',
+    '  --allow-stale             Allow diagnostic reuse of a stale/dirty stamped pkg with --no-build',
+    '                            (marks the run NON_GATING; ineligible for Gate G4 PASS)',
+    `  --profile <name>          Build profile: wasm-release | release | wasm-playtest (default: ${DEFAULT_PROFILE};`,
+    '                            non-wasm-release profiles report NON_GATING)',
     '  --cargo-target-dir <path> Override CARGO_TARGET_DIR for wasm-pack build',
-    '  --no-opt                  Pass --no-opt to wasm-pack build',
-    '  --players <csv>           Comma-separated lobby sizes (default: 6; e.g. 6,8)',
+    '  --no-opt                  Pass --no-opt to wasm-pack build (diagnostic only -> NON_GATING)',
+    '  --players <csv>           Comma-separated lobby sizes (default: 6; e.g. 6,8; <6 -> NON_GATING)',
     `  --max-turns <n>           Maximum turns per game (default: ${DEFAULT_MAX_TURNS})`,
     `  --seeds <n>               Number of consecutive seeds per lobby size (default: ${DEFAULT_SEEDS})`,
     `  --start-seed <n>          First seed (default: ${DEFAULT_START_SEED})`,
-    '  --difficulty <level>      AI difficulty: Easy | Normal | Hard (default: Hard)',
+    '  --difficulty <level>      AI difficulty: Easy | Normal | Hard (default: Hard; !=Hard -> NON_GATING)',
     '  --all-ai-seats            Make all N seats AI (default: N-1 AI seats + 1 active stand-in seat)',
     '  --no-deals                Disable diplomacy deals (default: deals ON; off-spec -> NON_GATING)',
     '  --no-barbarians           Disable barbarians (default: barbarians ON)',
@@ -692,6 +801,16 @@ export function usageText() {
     '  --json-out <path>         Write machine-readable JSON report to PATH',
     '  --quiet                   Suppress per-seed progress logs on stderr',
     '  -h, --help                Show this help',
+    '',
+    'Gate G4 Eligibility:',
+    '  PASS (exit 0 under --strict) requires BOTH on-spec settings (deals=true, difficulty=Hard,',
+    `  players>=6, thresholdMs=${DEFAULT_G4_THRESHOLD_MS}, late.turns>=minLateTurns) AND a verified build (clean git`,
+    '  tree, matching HEAD commit, .build-stamp.json matching both .wasm and JS entry SHA-256,',
+    `  profile=${DEFAULT_PROFILE}, wasm-opt enabled, not stale). Stale, unstamped (profile=unknown),`,
+    '  dirty-tree, --no-opt, or non-wasm-release builds stay runnable for diagnostics but report',
+    '  NON_GATING (exit 3 under --strict; FAIL exit 1 still wins if a populated phase breaches thresholdMs).',
+    '  When --wasm-dir is provided on a dirty git tree, cached builds are never treated as fresh',
+    '  (rebuilt automatically, or refused under --no-build unless --allow-stale is passed).',
   ].join('\n');
 }
 
@@ -720,7 +839,7 @@ export function computeFileSha256(filePath) {
 }
 
 /**
- * Inspect git HEAD and working-tree dirtiness for binary build provenance.
+ * Inspect git HEAD and working-tree cleanliness for binary build provenance.
  */
 export function getGitProvenance(repoRoot) {
   try {
@@ -735,56 +854,34 @@ export function getGitProvenance(repoRoot) {
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     const gitDirty = porcelain.trim().length > 0;
-    let dirtyDiffSha256 = null;
-    if (gitDirty) {
-      const hash = createHash('sha256');
-      hash.update(porcelain);
-      try {
-        const diff = execFileSync(
-          'git',
-          ['diff', 'HEAD', '--', 'crates/', 'Cargo.toml', 'Cargo.lock'],
-          {
-            cwd: repoRoot,
-            encoding: 'utf8',
-            maxBuffer: 32 * 1024 * 1024,
-            stdio: ['ignore', 'pipe', 'ignore'],
-          },
-        );
-        hash.update('\0');
-        hash.update(diff);
-      } catch {
-        // Porcelain status is already hashed.
-      }
-      dirtyDiffSha256 = hash.digest('hex');
-    }
-    return { gitCommit, gitDirty, dirtyDiffSha256 };
+    return { gitCommit, gitDirty };
   } catch {
-    return { gitCommit: null, gitDirty: null, dirtyDiffSha256: null };
+    return { gitCommit: null, gitDirty: null };
   }
 }
 
 /**
- * Verify a `.build-stamp.json` object against expected `{ gitCommit, gitDirty, profile, noOpt, wasmSha256 }`
- * (and `dirtyDiffSha256` when both sides are dirty and record it).
+ * Verify a `.build-stamp.json` object against expected `{ gitCommit, gitDirty, profile, noOpt, wasmSha256, entrySha256 }`.
+ * Dirty working trees (and dirty/unknown stamps) are NEVER treated as fresh for reuse.
  */
 export function validateBuildStamp(stamp, expected) {
   const mismatches = [];
   if (!stamp || typeof stamp !== 'object' || Array.isArray(stamp)) {
     return { ok: false, mismatches: ['invalid .build-stamp.json'] };
   }
+  if (typeof expected.gitCommit !== 'string' || expected.gitCommit.length === 0) {
+    mismatches.push('current gitCommit is unknown');
+  }
+  if (expected.gitDirty === true) {
+    mismatches.push('working tree is dirty (dirty trees are never reused as fresh)');
+  } else if (expected.gitDirty !== false) {
+    mismatches.push('working tree cleanliness (gitDirty) is unknown');
+  }
+  if (stamp.gitDirty !== false) {
+    mismatches.push(`built from dirty/unknown tree (gitDirty=${stamp.gitDirty})`);
+  }
   if (stamp.gitCommit !== expected.gitCommit) {
     mismatches.push(`gitCommit mismatch (built=${stamp.gitCommit}, current=${expected.gitCommit})`);
-  }
-  if (stamp.gitDirty !== expected.gitDirty) {
-    mismatches.push(`gitDirty mismatch (built=${stamp.gitDirty}, current=${expected.gitDirty})`);
-  }
-  if (
-    expected.gitDirty === true &&
-    typeof stamp.dirtyDiffSha256 === 'string' &&
-    typeof expected.dirtyDiffSha256 === 'string' &&
-    stamp.dirtyDiffSha256 !== expected.dirtyDiffSha256
-  ) {
-    mismatches.push('working tree changes differ from stamped dirty build');
   }
   if (stamp.profile !== expected.profile) {
     mismatches.push(`profile mismatch (built=${stamp.profile}, requested=${expected.profile})`);
@@ -794,6 +891,9 @@ export function validateBuildStamp(stamp, expected) {
   }
   if (stamp.wasmSha256 !== expected.wasmSha256) {
     mismatches.push(`wasmSha256 mismatch (stamp=${stamp.wasmSha256}, actual=${expected.wasmSha256})`);
+  }
+  if (expected.entrySha256 !== undefined && stamp.entrySha256 !== expected.entrySha256) {
+    mismatches.push(`entrySha256 mismatch (stamp=${stamp.entrySha256}, actual=${expected.entrySha256})`);
   }
   return { ok: mismatches.length === 0, mismatches };
 }
@@ -832,8 +932,8 @@ function defaultRunWasmPack({ args, repoRoot, cargoTargetDir, quiet }) {
 }
 
 export function ensureWasmPackage({
-  wasmDir,
-  explicitWasmDir = false,
+  wasmDir = null,
+  explicitWasmDir = wasmDir !== null && wasmDir !== undefined,
   forceBuild = false,
   allowAutoBuild = true,
   allowStale = false,
@@ -845,8 +945,16 @@ export function ensureWasmPackage({
   _getGitProvenance = getGitProvenance,
   _runWasmPack = defaultRunWasmPack,
 }) {
-  const absWasmDir = resolve(wasmDir);
   const git = _getGitProvenance(repoRoot);
+  const useEphemeralDir = !explicitWasmDir || !wasmDir;
+  if (useEphemeralDir && !allowAutoBuild) {
+    throw new Error(
+      'Cannot use --no-build without --wasm-dir (default mode builds a fresh package in a private temporary directory)',
+    );
+  }
+
+  const ephemeralDir = useEphemeralDir ? createPrivateWasmDir() : null;
+  const absWasmDir = ephemeralDir ?? resolve(wasmDir);
 
   const performBuild = () => {
     const args = ['build', 'crates/wasm', '--target', 'nodejs'];
@@ -868,21 +976,23 @@ export function ensureWasmPackage({
     if (!builtWasmBin) {
       throw new Error(`wasm-pack completed but no .wasm binary found in ${absWasmDir}`);
     }
-    const builtSha256 = computeFileSha256(builtWasmBin);
+    const builtWasmSha256 = computeFileSha256(builtWasmBin);
+    const builtEntrySha256 = computeFileSha256(builtEntry);
     const stamp = {
       gitCommit: git.gitCommit,
       gitDirty: git.gitDirty,
-      ...(git.dirtyDiffSha256 ? { dirtyDiffSha256: git.dirtyDiffSha256 } : {}),
       profile,
       noOpt,
-      wasmSha256: builtSha256,
+      wasmSha256: builtWasmSha256,
+      entrySha256: builtEntrySha256,
       builtAt: new Date().toISOString(),
     };
     writeFileSync(join(absWasmDir, BUILD_STAMP_FILENAME), `${JSON.stringify(stamp, null, 2)}\n`, 'utf8');
     return {
       entry: builtEntry,
       wasmBin: builtWasmBin,
-      wasmSha256: builtSha256,
+      wasmSha256: builtWasmSha256,
+      entrySha256: builtEntrySha256,
       wasmBytes: statSync(builtWasmBin).size,
       profile: stamp.profile,
       noOpt: stamp.noOpt,
@@ -893,158 +1003,158 @@ export function ensureWasmPackage({
     };
   };
 
-  let pkg;
-  let entry = resolveWasmEntry(absWasmDir);
-  let wasmBin = resolveWasmBinary(absWasmDir);
-
-  if (forceBuild) {
-    pkg = performBuild();
-  } else if (!entry || !wasmBin) {
-    if (!allowAutoBuild) {
-      throw new Error(`No nodejs WASM package found in ${absWasmDir} (pass --build or omit --no-build)`);
-    }
-    pkg = performBuild();
-  } else {
-    const actualSha256 = computeFileSha256(wasmBin);
-    const actualBytes = statSync(wasmBin).size;
-    const stampRead = readBuildStamp(absWasmDir);
-
-    if (!stampRead.exists) {
-      if (explicitWasmDir) {
-        // External --wasm-dir without a build stamp: reuse without clobbering,
-        // and never misreport the CLI --profile flag as having built this binary.
-        if (!quiet) {
-          process.stderr.write(
-            `[wasm-bench] external --wasm-dir ${absWasmDir} has no ${BUILD_STAMP_FILENAME}; reporting profile="unknown", stamp=null\n`,
-          );
-        }
-        pkg = {
-          entry,
-          wasmBin,
-          wasmSha256: actualSha256,
-          wasmBytes: actualBytes,
-          profile: 'unknown',
-          noOpt: null,
-          stamp: null,
-          stale: false,
-          staleReasons: [],
-          rebuilt: false,
-        };
-      } else if (allowAutoBuild) {
-        if (!quiet) {
-          process.stderr.write(
-            `[wasm-bench] ${absWasmDir} is missing ${BUILD_STAMP_FILENAME}; rebuilding to stamp provenance\n`,
-          );
-        }
-        pkg = performBuild();
-      } else if (allowStale) {
-        if (!quiet) {
-          process.stderr.write(
-            `[wasm-bench] WARNING: reusing unstamped default package at ${absWasmDir} (--allow-stale)\n`,
-          );
-        }
-        pkg = {
-          entry,
-          wasmBin,
-          wasmSha256: actualSha256,
-          wasmBytes: actualBytes,
-          profile: 'unknown',
-          noOpt: null,
-          stamp: null,
-          stale: true,
-          staleReasons: [`missing ${BUILD_STAMP_FILENAME}`],
-          rebuilt: false,
-        };
-      } else {
-        throw new Error(
-          `WASM package at ${absWasmDir} is missing ${BUILD_STAMP_FILENAME} and --no-build was set ` +
-            '(omit --no-build to rebuild, or pass --allow-stale to override)',
-        );
-      }
-    } else {
-      const check = stampRead.parseError
-        ? { ok: false, mismatches: [stampRead.parseError] }
-        : validateBuildStamp(stampRead.stamp, {
-            gitCommit: git.gitCommit,
-            gitDirty: git.gitDirty,
-            dirtyDiffSha256: git.dirtyDiffSha256,
-            profile,
-            noOpt,
-            wasmSha256: actualSha256,
-          });
-
-      if (check.ok) {
-        pkg = {
-          entry,
-          wasmBin,
-          wasmSha256: actualSha256,
-          wasmBytes: actualBytes,
-          profile: stampRead.stamp.profile,
-          noOpt: stampRead.stamp.noOpt,
-          stamp: stampRead.stamp,
-          stale: false,
-          staleReasons: [],
-          rebuilt: false,
-        };
-      } else if (allowAutoBuild) {
-        if (!quiet) {
-          process.stderr.write(
-            `[wasm-bench] stale WASM build in ${absWasmDir} (${check.mismatches.join('; ')}); rebuilding...\n`,
-          );
-        }
-        pkg = performBuild();
-      } else if (allowStale) {
-        if (!quiet) {
-          process.stderr.write(
-            `[wasm-bench] WARNING: reusing stale WASM build in ${absWasmDir} (--allow-stale): ${check.mismatches.join('; ')}\n`,
-          );
-        }
-        pkg = {
-          entry,
-          wasmBin,
-          wasmSha256: actualSha256,
-          wasmBytes: actualBytes,
-          profile: typeof stampRead.stamp?.profile === 'string' ? stampRead.stamp.profile : 'unknown',
-          noOpt: typeof stampRead.stamp?.noOpt === 'boolean' ? stampRead.stamp.noOpt : null,
-          stamp: stampRead.stamp,
-          stale: true,
-          staleReasons: check.mismatches,
-          rebuilt: false,
-        };
-      } else {
-        throw new Error(
-          `Refusing to reuse stale WASM package at ${absWasmDir} with --no-build: ${check.mismatches.join('; ')} ` +
-            '(omit --no-build to auto-rebuild, or pass --allow-stale to override)',
-        );
-      }
-    }
-  }
-
-  const require = createRequire(import.meta.url);
   try {
-    const resolvedEntry = require.resolve(pkg.entry);
-    delete require.cache[resolvedEntry];
-  } catch {
-    // Best-effort cache clear for rebuilt modules.
+    let pkg;
+    if (useEphemeralDir || forceBuild) {
+      pkg = performBuild();
+    } else {
+      const entry = resolveWasmEntry(absWasmDir);
+      const wasmBin = resolveWasmBinary(absWasmDir);
+
+      if (!entry || !wasmBin) {
+        if (!allowAutoBuild) {
+          throw new Error(`No nodejs WASM package found in ${absWasmDir} (pass --build or omit --no-build)`);
+        }
+        pkg = performBuild();
+      } else {
+        const actualWasmSha256 = computeFileSha256(wasmBin);
+        const actualEntrySha256 = computeFileSha256(entry);
+        const actualBytes = statSync(wasmBin).size;
+        const stampRead = readBuildStamp(absWasmDir);
+
+        if (!stampRead.exists) {
+          // Explicit --wasm-dir without a build stamp: keep diagnostic runs available without
+          // clobbering, never misreport the CLI --profile flag, and mark NON_GATING via eligibility.
+          if (!quiet) {
+            process.stderr.write(
+              `[wasm-bench] external --wasm-dir ${absWasmDir} has no ${BUILD_STAMP_FILENAME}; reporting profile="unknown", stamp=null (NON_GATING)\n`,
+            );
+          }
+          pkg = {
+            entry,
+            wasmBin,
+            wasmSha256: actualWasmSha256,
+            entrySha256: actualEntrySha256,
+            wasmBytes: actualBytes,
+            profile: 'unknown',
+            noOpt: null,
+            stamp: null,
+            stale: false,
+            staleReasons: [],
+            rebuilt: false,
+          };
+        } else {
+          const check = stampRead.parseError
+            ? { ok: false, mismatches: [stampRead.parseError] }
+            : validateBuildStamp(stampRead.stamp, {
+                gitCommit: git.gitCommit,
+                gitDirty: git.gitDirty,
+                profile,
+                noOpt,
+                wasmSha256: actualWasmSha256,
+                entrySha256: actualEntrySha256,
+              });
+
+          if (check.ok) {
+            pkg = {
+              entry,
+              wasmBin,
+              wasmSha256: actualWasmSha256,
+              entrySha256: actualEntrySha256,
+              wasmBytes: actualBytes,
+              profile: stampRead.stamp.profile,
+              noOpt: stampRead.stamp.noOpt,
+              stamp: stampRead.stamp,
+              stale: false,
+              staleReasons: [],
+              rebuilt: false,
+            };
+          } else if (allowAutoBuild) {
+            if (!quiet) {
+              process.stderr.write(
+                `[wasm-bench] stale/dirty WASM build in ${absWasmDir} (${check.mismatches.join('; ')}); rebuilding...\n`,
+              );
+            }
+            pkg = performBuild();
+          } else if (allowStale) {
+            if (!quiet) {
+              process.stderr.write(
+                `[wasm-bench] WARNING: reusing stale WASM build in ${absWasmDir} (--allow-stale, NON_GATING): ${check.mismatches.join('; ')}\n`,
+              );
+            }
+            pkg = {
+              entry,
+              wasmBin,
+              wasmSha256: actualWasmSha256,
+              entrySha256: actualEntrySha256,
+              wasmBytes: actualBytes,
+              profile: typeof stampRead.stamp?.profile === 'string' ? stampRead.stamp.profile : 'unknown',
+              noOpt: typeof stampRead.stamp?.noOpt === 'boolean' ? stampRead.stamp.noOpt : null,
+              stamp: stampRead.stamp,
+              stale: true,
+              staleReasons: check.mismatches,
+              rebuilt: false,
+            };
+          } else {
+            throw new Error(
+              `Refusing to reuse stale WASM package at ${absWasmDir} with --no-build: ${check.mismatches.join('; ')} ` +
+                '(omit --no-build to auto-rebuild, or pass --allow-stale for a NON_GATING diagnostic run)',
+            );
+          }
+        }
+      }
+    }
+
+    const require = createRequire(import.meta.url);
+    try {
+      const resolvedEntry = require.resolve(pkg.entry);
+      delete require.cache[resolvedEntry];
+    } catch {
+      // Best-effort cache clear for rebuilt modules.
+    }
+    const wasmMod = require(pkg.entry);
+    if (typeof wasmMod.Game !== 'function') {
+      throw new Error(`WASM module at ${pkg.entry} does not export Game`);
+    }
+
+    const eligibility = evaluateBuildEligibility({
+      stamp: pkg.stamp,
+      stale: pkg.stale,
+      staleReasons: pkg.staleReasons,
+      profile: pkg.profile,
+      noOpt: pkg.noOpt,
+      wasmSha256: pkg.wasmSha256,
+      entrySha256: pkg.entrySha256,
+      gitCommit: git.gitCommit,
+      gitDirty: git.gitDirty,
+    });
+
+    return {
+      wasmMod,
+      entry: pkg.entry,
+      wasmDir: absWasmDir,
+      ephemeralDir,
+      wasmBinaryPath: pkg.wasmBin,
+      wasmBytes: pkg.wasmBytes,
+      wasmSha256: pkg.wasmSha256,
+      entrySha256: pkg.entrySha256,
+      profile: pkg.profile,
+      noOpt: pkg.noOpt,
+      stamp: pkg.stamp,
+      stale: pkg.stale,
+      staleReasons: pkg.staleReasons,
+      rebuilt: pkg.rebuilt,
+      gitCommit: git.gitCommit,
+      gitDirty: git.gitDirty,
+      buildVerified: eligibility.buildVerified,
+      buildNonGatingReasons: eligibility.buildNonGatingReasons,
+    };
+  } catch (err) {
+    if (ephemeralDir) {
+      rmSync(ephemeralDir, { recursive: true, force: true });
+    }
+    throw err;
   }
-  const wasmMod = require(pkg.entry);
-  if (typeof wasmMod.Game !== 'function') {
-    throw new Error(`WASM module at ${pkg.entry} does not export Game`);
-  }
-  return {
-    wasmMod,
-    entry: pkg.entry,
-    wasmDir: absWasmDir,
-    wasmBinaryPath: pkg.wasmBin,
-    wasmBytes: pkg.wasmBytes,
-    wasmSha256: pkg.wasmSha256,
-    profile: pkg.profile,
-    noOpt: pkg.noOpt,
-    stamp: pkg.stamp,
-    stale: pkg.stale,
-    staleReasons: pkg.staleReasons,
-    rebuilt: pkg.rebuilt,
-  };
 }
 
 function measureCpuMs(startCpu) {
@@ -1240,6 +1350,12 @@ export function formatSummaryTable(report) {
   const staleSuffix = environment.wasmStale
     ? ` | STALE (${(environment.wasmStaleReasons ?? []).join('; ')})`
     : '';
+  const verifiedSuffix =
+    environment.buildVerified === true
+      ? ' | verified=YES'
+      : environment.buildVerified === false
+        ? ' | verified=NO (NON_GATING)'
+        : '';
   const profileLabel = report.profileLabel ?? config.profileLabel ?? profileMetadataForDifficulty(config.difficulty).profileLabel;
   const profileKind = report.profileKind ?? config.profileKind ?? profileMetadataForDifficulty(config.difficulty).profileKind;
 
@@ -1248,7 +1364,7 @@ export function formatSummaryTable(report) {
     `Runtime: Node ${environment.nodeVersion} (${environment.platform}/${environment.arch}, ${environment.cpuModel})`,
   );
   lines.push(
-    `WASM: ${wasmSizeStr} | profile=${buildProfileStr} | ${stampSummary}${staleSuffix}`,
+    `WASM: ${wasmSizeStr} | profile=${buildProfileStr} | ${stampSummary}${verifiedSuffix}${staleSuffix}`,
   );
   lines.push(`WASM SHA-256: ${wasmShaStr}`);
   lines.push(
@@ -1340,8 +1456,8 @@ export function formatSummaryTable(report) {
   return lines.join('\n');
 }
 
-export function runBenchmark(opts) {
-  const repoRoot = repoRootFromHere();
+export function runBenchmark(opts, deps = {}) {
+  const repoRoot = deps._repoRoot ?? repoRootFromHere();
   const wasmPkg = ensureWasmPackage({
     wasmDir: opts.wasmDir,
     explicitWasmDir: Boolean(opts.explicitWasmDir),
@@ -1353,144 +1469,160 @@ export function runBenchmark(opts) {
     noOpt: opts.noOpt,
     repoRoot,
     quiet: opts.quiet,
+    ...(deps._getGitProvenance ? { _getGitProvenance: deps._getGitProvenance } : {}),
+    ...(deps._runWasmPack ? { _runWasmPack: deps._runWasmPack } : {}),
   });
 
-  // Untimed warmup before measurement so V8 JIT compilation and WASM memory allocation
-  // are warm before the first measured seed starts.
-  if (opts.warmupTurns > 0) {
-    const warmupPlayers = opts.playersList[0];
-    const warmupSeed = opts.startSeed > 0 ? opts.startSeed - 1 : 999999;
-    if (!opts.quiet) {
-      process.stderr.write(
-        `[wasm-bench] warmup: ${warmupPlayers}p seed ${warmupSeed} for ${opts.warmupTurns} turns (untimed)\n`,
-      );
-    }
-    const warmupSetup = buildGameSetup({
-      seed: warmupSeed,
-      players: warmupPlayers,
-      difficulty: opts.difficulty,
-      allAiSeats: opts.allAiSeats,
-      deals: opts.deals,
-      barbarians: opts.barbarians,
-      width: opts.width,
-      height: opts.height,
-    });
-    runSingleGame(wasmPkg.wasmMod, warmupSetup, opts.warmupTurns, { timed: false });
-  }
-
-  const lobbies = [];
-  for (const players of opts.playersList) {
-    const allTurnRecords = [];
-    const seedSummaries = [];
-    const dims = {
-      width: opts.width ?? defaultMapDimensions(players).width,
-      height: opts.height ?? defaultMapDimensions(players).height,
-    };
-
-    for (let sIdx = 0; sIdx < opts.seeds; sIdx++) {
-      const seed = opts.startSeed + sIdx;
-      const setup = buildGameSetup({
-        seed,
-        players,
+  try {
+    // Untimed warmup before measurement so V8 JIT compilation and WASM memory allocation
+    // are warm before the first measured seed starts.
+    if (opts.warmupTurns > 0) {
+      const warmupPlayers = opts.playersList[0];
+      const warmupSeed = opts.startSeed > 0 ? opts.startSeed - 1 : 999999;
+      if (!opts.quiet) {
+        process.stderr.write(
+          `[wasm-bench] warmup: ${warmupPlayers}p seed ${warmupSeed} for ${opts.warmupTurns} turns (untimed)\n`,
+        );
+      }
+      const warmupSetup = buildGameSetup({
+        seed: warmupSeed,
+        players: warmupPlayers,
         difficulty: opts.difficulty,
         allAiSeats: opts.allAiSeats,
         deals: opts.deals,
         barbarians: opts.barbarians,
-        width: dims.width,
-        height: dims.height,
+        width: opts.width,
+        height: opts.height,
       });
+      runSingleGame(wasmPkg.wasmMod, warmupSetup, opts.warmupTurns, { timed: false });
+    }
 
-      if (!opts.quiet) {
-        process.stderr.write(
-          `[wasm-bench] running ${players}p seed ${seed} (${sIdx + 1}/${opts.seeds}, maxTurns=${opts.maxTurns})...\n`,
-        );
-      }
-      const wallStart = performance.now();
-      const result = runSingleGame(wasmPkg.wasmMod, setup, opts.maxTurns, { timed: true });
-      const elapsedS = (performance.now() - wallStart) / 1000;
-      if (!opts.quiet) {
-        process.stderr.write(
-          `[wasm-bench] done ${players}p seed ${seed}: ${result.turnsPlayed} turns in ${elapsedS.toFixed(1)}s` +
-            (result.finished ? ` (won by team ${result.winner})` : ' (turn cap)') +
-            '\n',
-        );
+    const lobbies = [];
+    for (const players of opts.playersList) {
+      const allTurnRecords = [];
+      const seedSummaries = [];
+      const dims = {
+        width: opts.width ?? defaultMapDimensions(players).width,
+        height: opts.height ?? defaultMapDimensions(players).height,
+      };
+
+      for (let sIdx = 0; sIdx < opts.seeds; sIdx++) {
+        const seed = opts.startSeed + sIdx;
+        const setup = buildGameSetup({
+          seed,
+          players,
+          difficulty: opts.difficulty,
+          allAiSeats: opts.allAiSeats,
+          deals: opts.deals,
+          barbarians: opts.barbarians,
+          width: dims.width,
+          height: dims.height,
+        });
+
+        if (!opts.quiet) {
+          process.stderr.write(
+            `[wasm-bench] running ${players}p seed ${seed} (${sIdx + 1}/${opts.seeds}, maxTurns=${opts.maxTurns})...\n`,
+          );
+        }
+        const wallStart = performance.now();
+        const result = runSingleGame(wasmPkg.wasmMod, setup, opts.maxTurns, { timed: true });
+        const elapsedS = (performance.now() - wallStart) / 1000;
+        if (!opts.quiet) {
+          process.stderr.write(
+            `[wasm-bench] done ${players}p seed ${seed}: ${result.turnsPlayed} turns in ${elapsedS.toFixed(1)}s` +
+              (result.finished ? ` (won by team ${result.winner})` : ' (turn cap)') +
+              '\n',
+          );
+        }
+
+        for (const rec of result.turnRecords) allTurnRecords.push(rec);
+        seedSummaries.push({
+          seed: result.seed,
+          turnsPlayed: result.turnsPlayed,
+          finished: result.finished,
+          winner: result.winner,
+          finalHash: result.finalHash,
+          peakRssMb: result.peakRssMb,
+        });
       }
 
-      for (const rec of result.turnRecords) allTurnRecords.push(rec);
-      seedSummaries.push({
-        seed: result.seed,
-        turnsPlayed: result.turnsPlayed,
-        finished: result.finished,
-        winner: result.winner,
-        finalHash: result.finalHash,
-        peakRssMb: result.peakRssMb,
+      const aggregated = aggregateTurnRecords(allTurnRecords, opts.thresholdMs, {
+        deals: opts.deals,
+        difficulty: opts.difficulty,
+        players,
+        minLateTurns: opts.minLateTurns,
+        buildVerified: wasmPkg.buildVerified,
+        buildNonGatingReasons: wasmPkg.buildNonGatingReasons,
+      });
+      lobbies.push({
+        players,
+        aiSeats: opts.allAiSeats ? players : players - 1,
+        seatMode: opts.allAiSeats ? 'all-ai-seats' : 'active-stand-in',
+        mapSize: dims,
+        seeds: seedSummaries.map((s) => s.seed),
+        seedSummaries,
+        phases: aggregated.phases,
+        overall: aggregated.overall,
+        gateG4: aggregated.gateG4,
       });
     }
 
-    const aggregated = aggregateTurnRecords(allTurnRecords, opts.thresholdMs, {
-      deals: opts.deals,
-      difficulty: opts.difficulty,
-      players,
-      minLateTurns: opts.minLateTurns,
+    const cpus = os.cpus();
+    const profileMeta = profileMetadataForDifficulty(opts.difficulty);
+    const report = buildJsonReport({
+      config: {
+        wasmDir: wasmPkg.wasmDir,
+        ephemeralWasmDir: Boolean(wasmPkg.ephemeralDir),
+        profile: wasmPkg.profile,
+        profileKind: profileMeta.profileKind,
+        profileLabel: profileMeta.profileLabel,
+        playersList: opts.playersList,
+        seeds: opts.seeds,
+        startSeed: opts.startSeed,
+        maxTurns: opts.maxTurns,
+        difficulty: opts.difficulty,
+        allAiSeats: opts.allAiSeats,
+        deals: opts.deals,
+        barbarians: opts.barbarians,
+        warmupTurns: opts.warmupTurns,
+        thresholdMs: opts.thresholdMs,
+        minLateTurns: opts.minLateTurns,
+        strict: opts.strict,
+      },
+      environment: {
+        nodeVersion: process.version,
+        platform: process.platform,
+        arch: process.arch,
+        cpuModel: cpus?.[0]?.model?.trim() || 'unknown',
+        cpuCount: cpus?.length ?? 0,
+        wasmBytes: wasmPkg.wasmBytes,
+        wasmSha256: wasmPkg.wasmSha256,
+        wasmEntrySha256: wasmPkg.entrySha256,
+        wasmProfile: wasmPkg.profile,
+        wasmNoOpt: wasmPkg.noOpt,
+        buildStamp: wasmPkg.stamp,
+        wasmStale: wasmPkg.stale,
+        wasmStaleReasons: wasmPkg.staleReasons,
+        gitCommit: wasmPkg.gitCommit,
+        gitDirty: wasmPkg.gitDirty,
+        buildVerified: wasmPkg.buildVerified,
+        buildNonGatingReasons: wasmPkg.buildNonGatingReasons,
+      },
+      lobbies,
     });
-    lobbies.push({
-      players,
-      aiSeats: opts.allAiSeats ? players : players - 1,
-      seatMode: opts.allAiSeats ? 'all-ai-seats' : 'active-stand-in',
-      mapSize: dims,
-      seeds: seedSummaries.map((s) => s.seed),
-      seedSummaries,
-      phases: aggregated.phases,
-      overall: aggregated.overall,
-      gateG4: aggregated.gateG4,
-    });
+
+    if (opts.jsonOut) {
+      const outPath = resolve(opts.jsonOut);
+      mkdirSync(dirname(outPath), { recursive: true });
+      writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    }
+
+    return report;
+  } finally {
+    if (wasmPkg.ephemeralDir) {
+      rmSync(wasmPkg.ephemeralDir, { recursive: true, force: true });
+    }
   }
-
-  const cpus = os.cpus();
-  const profileMeta = profileMetadataForDifficulty(opts.difficulty);
-  const report = buildJsonReport({
-    config: {
-      wasmDir: wasmPkg.wasmDir,
-      profile: wasmPkg.profile,
-      profileKind: profileMeta.profileKind,
-      profileLabel: profileMeta.profileLabel,
-      playersList: opts.playersList,
-      seeds: opts.seeds,
-      startSeed: opts.startSeed,
-      maxTurns: opts.maxTurns,
-      difficulty: opts.difficulty,
-      allAiSeats: opts.allAiSeats,
-      deals: opts.deals,
-      barbarians: opts.barbarians,
-      warmupTurns: opts.warmupTurns,
-      thresholdMs: opts.thresholdMs,
-      minLateTurns: opts.minLateTurns,
-      strict: opts.strict,
-    },
-    environment: {
-      nodeVersion: process.version,
-      platform: process.platform,
-      arch: process.arch,
-      cpuModel: cpus?.[0]?.model?.trim() || 'unknown',
-      cpuCount: cpus?.length ?? 0,
-      wasmBytes: wasmPkg.wasmBytes,
-      wasmSha256: wasmPkg.wasmSha256,
-      wasmProfile: wasmPkg.profile,
-      wasmNoOpt: wasmPkg.noOpt,
-      buildStamp: wasmPkg.stamp,
-      wasmStale: wasmPkg.stale,
-      wasmStaleReasons: wasmPkg.staleReasons,
-    },
-    lobbies,
-  });
-
-  if (opts.jsonOut) {
-    const outPath = resolve(opts.jsonOut);
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  }
-
-  return report;
 }
 
 function isMainModule() {

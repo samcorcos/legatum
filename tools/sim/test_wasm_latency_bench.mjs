@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -18,9 +18,10 @@ import {
   buildGameSetup,
   buildJsonReport,
   computeFileSha256,
+  createPrivateWasmDir,
   defaultMapDimensions,
-  defaultWasmDir,
   ensureWasmPackage,
+  evaluateBuildEligibility,
   evaluateG4Gate,
   exitCodeForVerdict,
   formatSummaryTable,
@@ -28,9 +29,11 @@ import {
   parseArgs,
   phaseForTurn,
   profileMetadataForDifficulty,
+  runBenchmark,
   runSingleGame,
   summarizeDistribution,
   summarizeSamples,
+  usageText,
   validateBuildStamp,
 } from './wasm_latency_bench.mjs';
 
@@ -91,13 +94,62 @@ module.exports = {
   writeFileSync(join(dir, 'legatum_wasm_bg.wasm'), Buffer.from(wasmContent, 'utf8'));
 }
 
-test('defaultWasmDir is deterministic and worktree-specific', () => {
-  const dirA = defaultWasmDir('/tmp/worktree-alpha');
-  const dirB = defaultWasmDir('/tmp/worktree-beta');
-  assert.match(dirA, /^\/tmp\/legatum-wasm-bench-[0-9a-f]{12}$/);
-  assert.match(dirB, /^\/tmp\/legatum-wasm-bench-[0-9a-f]{12}$/);
-  assert.notEqual(dirA, dirB);
-  assert.equal(dirA, defaultWasmDir('/tmp/worktree-alpha'));
+function writeStampForMockPkg(
+  dir,
+  {
+    gitCommit,
+    gitDirty = false,
+    profile = DEFAULT_PROFILE,
+    noOpt = false,
+    wasmSha256 = computeFileSha256(join(dir, 'legatum_wasm_bg.wasm')),
+    entrySha256 = computeFileSha256(join(dir, 'legatum_wasm.js')),
+  },
+) {
+  const stamp = {
+    gitCommit,
+    gitDirty,
+    profile,
+    noOpt,
+    wasmSha256,
+    entrySha256,
+    builtAt: '2026-12-26T00:00:00.000Z',
+  };
+  writeFileSync(join(dir, BUILD_STAMP_FILENAME), `${JSON.stringify(stamp, null, 2)}\n`, 'utf8');
+  return stamp;
+}
+
+function makeTempGitRepoWithBench() {
+  const repoDir = makeTempDir('legatum-wasm-cli-repo-');
+  const scriptDir = join(repoDir, 'tools', 'sim');
+  mkdirSync(scriptDir, { recursive: true });
+  const scriptPath = join(scriptDir, 'wasm_latency_bench.mjs');
+  copyFileSync(BENCH_SCRIPT, scriptPath);
+  execFileSync('git', ['init', '-q'], { cwd: repoDir });
+  execFileSync('git', ['add', 'tools/sim/wasm_latency_bench.mjs'], { cwd: repoDir });
+  execFileSync(
+    'git',
+    ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init'],
+    { cwd: repoDir },
+  );
+  const headCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoDir, encoding: 'utf8' }).trim();
+  return { repoDir, scriptPath, headCommit };
+}
+
+test('createPrivateWasmDir creates unique private mode-0700 directories', () => {
+  const dirA = createPrivateWasmDir();
+  const dirB = createPrivateWasmDir();
+  try {
+    assert.notEqual(dirA, dirB);
+    assert.ok(dirA.startsWith(join(os.tmpdir(), 'legatum-wasm-bench-')));
+    assert.ok(dirB.startsWith(join(os.tmpdir(), 'legatum-wasm-bench-')));
+    if (process.platform !== 'win32') {
+      assert.equal(statSync(dirA).mode & 0o777, 0o700);
+      assert.equal(statSync(dirB).mode & 0o777, 0o700);
+    }
+  } finally {
+    rmSync(dirA, { recursive: true, force: true });
+    rmSync(dirB, { recursive: true, force: true });
+  }
 });
 
 test('nearestRankPercentile uses exact nearest-rank indexing', () => {
@@ -259,6 +311,130 @@ test('evaluateG4Gate enforces PASS, FAIL beats INCOMPLETE, INCOMPLETE, and NON_G
   assert.equal(fewLateTurns.verdict, 'NON_GATING');
   assert.equal(fewLateTurns.gating, false);
   assert.ok(fewLateTurns.nonGatingReasons.some((r) => r.includes('late phase has 19 turns')));
+
+  // Unverified build is NEVER eligible for PASS -> NON_GATING even with passing latency.
+  const unverifiedBuild = evaluateG4Gate(okPhases, 2000, {
+    deals: true,
+    difficulty: 'Hard',
+    players: 6,
+    minLateTurns: 20,
+    buildVerified: false,
+    buildNonGatingReasons: ['build is unstamped (missing .build-stamp.json; profile=unknown)'],
+  });
+  assert.equal(unverifiedBuild.verdict, 'NON_GATING');
+  assert.equal(unverifiedBuild.gating, false);
+  assert.equal(unverifiedBuild.buildVerified, false);
+  assert.ok(unverifiedBuild.nonGatingReasons.some((r) => r.includes('unstamped')));
+
+  // Unverified build with omitted reasons synthesizes an explicit fallback reason.
+  const unverifiedFallback = evaluateG4Gate(okPhases, 2000, {
+    deals: true,
+    difficulty: 'Hard',
+    players: 6,
+    minLateTurns: 20,
+    buildVerified: false,
+  });
+  assert.equal(unverifiedFallback.verdict, 'NON_GATING');
+  assert.equal(unverifiedFallback.gating, false);
+  assert.equal(unverifiedFallback.buildVerified, false);
+  assert.ok(unverifiedFallback.buildNonGatingReasons.length > 0);
+
+  // FAIL still wins over NON_GATING when a populated phase breaches thresholdMs (diagnostic FAIL).
+  const unverifiedFail = evaluateG4Gate(
+    {
+      early: { count: 60, p95: 2500 },
+      mid: { count: 0, p95: null },
+      late: { count: 0, p95: null },
+    },
+    2000,
+    {
+      deals: true,
+      difficulty: 'Hard',
+      players: 6,
+      buildVerified: false,
+      buildNonGatingReasons: ['working tree is dirty'],
+    },
+  );
+  assert.equal(unverifiedFail.verdict, 'FAIL');
+  assert.equal(unverifiedFail.gating, false);
+  assert.equal(unverifiedFail.buildVerified, false);
+});
+
+test('evaluateBuildEligibility certifies only clean, stamped, non-stale, optimized wasm-release builds matching HEAD', () => {
+  const validStamp = {
+    gitCommit: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    gitDirty: false,
+    profile: 'wasm-release',
+    noOpt: false,
+    wasmSha256: '1111111111111111111111111111111111111111111111111111111111111111',
+    entrySha256: '2222222222222222222222222222222222222222222222222222222222222222',
+  };
+  const validInput = {
+    stamp: validStamp,
+    stale: false,
+    staleReasons: [],
+    profile: 'wasm-release',
+    noOpt: false,
+    wasmSha256: validStamp.wasmSha256,
+    entrySha256: validStamp.entrySha256,
+    gitCommit: validStamp.gitCommit,
+    gitDirty: false,
+  };
+  assert.deepEqual(evaluateBuildEligibility(validInput), {
+    buildVerified: true,
+    buildNonGatingReasons: [],
+  });
+
+  // Unstamped / profile=unknown
+  const unstamped = evaluateBuildEligibility({ ...validInput, stamp: null, profile: 'unknown', noOpt: null });
+  assert.equal(unstamped.buildVerified, false);
+  assert.ok(unstamped.buildNonGatingReasons.some((r) => r.includes('unstamped')));
+
+  // Stale / mismatched commit
+  const mismatchedCommit = evaluateBuildEligibility({
+    ...validInput,
+    stale: true,
+    staleReasons: ['gitCommit mismatch'],
+    gitCommit: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+  });
+  assert.equal(mismatchedCommit.buildVerified, false);
+  assert.ok(mismatchedCommit.buildNonGatingReasons.some((r) => r.includes('stale')));
+  assert.ok(mismatchedCommit.buildNonGatingReasons.some((r) => r.includes('does not match HEAD')));
+
+  // Dirty working tree
+  const dirtyTree = evaluateBuildEligibility({
+    ...validInput,
+    gitDirty: true,
+    stamp: { ...validStamp, gitDirty: true },
+  });
+  assert.equal(dirtyTree.buildVerified, false);
+  assert.ok(dirtyTree.buildNonGatingReasons.some((r) => r.includes('dirty')));
+
+  // --no-opt
+  const noOptBuild = evaluateBuildEligibility({
+    ...validInput,
+    noOpt: true,
+    stamp: { ...validStamp, noOpt: true },
+  });
+  assert.equal(noOptBuild.buildVerified, false);
+  assert.ok(noOptBuild.buildNonGatingReasons.some((r) => r.includes('--no-opt')));
+
+  // --profile release
+  const releaseProfile = evaluateBuildEligibility({
+    ...validInput,
+    profile: 'release',
+    stamp: { ...validStamp, profile: 'release' },
+  });
+  assert.equal(releaseProfile.buildVerified, false);
+  assert.ok(releaseProfile.buildNonGatingReasons.some((r) => r.includes('profile is release')));
+
+  // Tampered JS entry SHA-256
+  const tamperedEntry = evaluateBuildEligibility({
+    ...validInput,
+    entrySha256: 'deadbeef',
+  });
+  assert.equal(tamperedEntry.buildVerified, false);
+  assert.ok(tamperedEntry.buildNonGatingReasons.some((r) => r.includes('JS entry SHA-256')));
 });
 
 test('aggregateG4Verdicts preserves FAIL > INCOMPLETE > NON_GATING > PASS', () => {
@@ -394,9 +570,10 @@ test('buildGameSetup creates live-matching deterministic setups and honest basel
   }
 });
 
-test('parseArgs defaults profile to wasm-release and parses new flags cleanly', () => {
+test('parseArgs defaults profile to wasm-release and ephemeral wasmDir=null', () => {
   assert.equal(DEFAULT_PROFILE, 'wasm-release');
   const defaults = parseArgs([]);
+  assert.equal(defaults.wasmDir, null);
   assert.equal(defaults.profile, 'wasm-release');
   assert.equal(defaults.explicitWasmDir, false);
   assert.equal(defaults.allowStale, false);
@@ -446,16 +623,22 @@ test('parseArgs defaults profile to wasm-release and parses new flags cleanly', 
   assert.throws(() => parseArgs(['--players', '1']));
   assert.throws(() => parseArgs(['--profile', 'bogus']));
   assert.throws(() => parseArgs(['--min-late-turns', '0']));
+  assert.throws(() => parseArgs(['--wasm-dir=']));
+
+  const help = usageText();
+  assert.match(help, /private temp dir, mode 0700, removed on exit/);
+  assert.match(help, /Gate G4 Eligibility:/);
+  assert.match(help, /NON_GATING/);
 });
 
-test('validateBuildStamp detects commit, dirty, profile, noOpt, and wasmSha256 mismatches', () => {
+test('validateBuildStamp rejects commit, dirty-tree, profile, noOpt, wasmSha256, and entrySha256 mismatches', () => {
   const base = {
     gitCommit: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     gitDirty: false,
-    dirtyDiffSha256: null,
     profile: 'wasm-release',
     noOpt: false,
     wasmSha256: '1111111111111111111111111111111111111111111111111111111111111111',
+    entrySha256: '2222222222222222222222222222222222222222222222222222222222222222',
   };
   assert.deepEqual(validateBuildStamp(base, base), { ok: true, mismatches: [] });
 
@@ -463,9 +646,14 @@ test('validateBuildStamp detects commit, dirty, profile, noOpt, and wasmSha256 m
   assert.equal(badCommit.ok, false);
   assert.ok(badCommit.mismatches.some((m) => m.includes('gitCommit')));
 
-  const badDirty = validateBuildStamp({ ...base, gitDirty: true }, base);
-  assert.equal(badDirty.ok, false);
-  assert.ok(badDirty.mismatches.some((m) => m.includes('gitDirty')));
+  // Dirty current tree is NEVER treated as fresh, even if the stamp was also dirty!
+  const dirtyCurrent = validateBuildStamp({ ...base, gitDirty: true }, { ...base, gitDirty: true });
+  assert.equal(dirtyCurrent.ok, false);
+  assert.ok(dirtyCurrent.mismatches.some((m) => m.includes('working tree is dirty')));
+
+  const badStampDirty = validateBuildStamp({ ...base, gitDirty: true }, base);
+  assert.equal(badStampDirty.ok, false);
+  assert.ok(badStampDirty.mismatches.some((m) => m.includes('dirty/unknown')));
 
   const badProfile = validateBuildStamp({ ...base, profile: 'release' }, base);
   assert.equal(badProfile.ok, false);
@@ -475,16 +663,60 @@ test('validateBuildStamp detects commit, dirty, profile, noOpt, and wasmSha256 m
   assert.equal(badNoOpt.ok, false);
   assert.ok(badNoOpt.mismatches.some((m) => m.includes('noOpt')));
 
-  const badSha = validateBuildStamp({ ...base, wasmSha256: 'deadbeef' }, base);
-  assert.equal(badSha.ok, false);
-  assert.ok(badSha.mismatches.some((m) => m.includes('wasmSha256')));
+  const badWasmSha = validateBuildStamp({ ...base, wasmSha256: 'deadbeef' }, base);
+  assert.equal(badWasmSha.ok, false);
+  assert.ok(badWasmSha.mismatches.some((m) => m.includes('wasmSha256')));
+
+  const badEntrySha = validateBuildStamp({ ...base, entrySha256: 'deadbeef' }, base);
+  assert.equal(badEntrySha.ok, false);
+  assert.ok(badEntrySha.mismatches.some((m) => m.includes('entrySha256')));
 });
 
-test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and enforces --no-build / --allow-stale', () => {
+test('ensureWasmPackage defaults to private ephemeral build and cleans up via runBenchmark', () => {
+  let builtDir = null;
+  let buildCount = 0;
+  const mockBuild = ({ args }) => {
+    buildCount += 1;
+    const outIdx = args.indexOf('--out-dir');
+    builtDir = args[outIdx + 1];
+    writeMockWasmPkg(builtDir, { wasmContent: `ephemeral-${buildCount}`, finishOnTurn: 180 });
+  };
+
+  // --no-build without --wasm-dir is refused.
+  assert.throws(
+    () =>
+      ensureWasmPackage({
+        wasmDir: null,
+        explicitWasmDir: false,
+        allowAutoBuild: false,
+        repoRoot: os.tmpdir(),
+        quiet: true,
+        _getGitProvenance: () => ({ gitCommit: 'commit-clean', gitDirty: false }),
+        _runWasmPack: mockBuild,
+      }),
+    /Cannot use --no-build without --wasm-dir/,
+  );
+
+  // Default runBenchmark builds into a fresh private dir (0700), certifies PASS, and deletes the dir on exit.
+  const opts = parseArgs(['--players', '6', '--seeds', '1', '--max-turns', '170', '--warmup-turns', '0', '--quiet']);
+  const report = runBenchmark(opts, {
+    _repoRoot: os.tmpdir(),
+    _getGitProvenance: () => ({ gitCommit: 'commit-clean', gitDirty: false }),
+    _runWasmPack: mockBuild,
+  });
+  assert.equal(buildCount, 1);
+  assert.ok(builtDir && builtDir.startsWith(join(os.tmpdir(), 'legatum-wasm-bench-')));
+  assert.equal(existsSync(builtDir), false, 'ephemeral private temp dir must be cleaned up on exit');
+  assert.equal(report.config.ephemeralWasmDir, true);
+  assert.equal(report.environment.buildVerified, true);
+  assert.equal(report.gateG4.verdict, 'PASS');
+});
+
+test('ensureWasmPackage writes .build-stamp.json, rebuilds stale/dirty explicit --wasm-dir, and enforces --no-build / --allow-stale', () => {
   const tmpDir = makeTempDir();
   try {
     let buildCount = 0;
-    let currentGit = { gitCommit: 'commit-1111', gitDirty: false, dirtyDiffSha256: null };
+    let currentGit = { gitCommit: 'commit-1111', gitDirty: false };
     let buildWasmBytes = 'wasm-v1';
 
     const mockBuild = ({ args }) => {
@@ -494,10 +726,10 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
       writeMockWasmPkg(outDir, { wasmContent: `${buildWasmBytes}-${buildCount}` });
     };
 
-    // 1. Fresh build creates package and writes .build-stamp.json with exact wasmSha256.
+    // 1. Fresh build into explicit --wasm-dir writes .build-stamp.json with exact wasmSha256 & entrySha256.
     const first = ensureWasmPackage({
       wasmDir: tmpDir,
-      explicitWasmDir: false,
+      explicitWasmDir: true,
       profile: 'wasm-release',
       noOpt: false,
       repoRoot: tmpDir,
@@ -507,21 +739,26 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
     });
     assert.equal(buildCount, 1);
     assert.equal(first.rebuilt, true);
+    assert.equal(first.ephemeralDir, null);
     assert.equal(first.profile, 'wasm-release');
     assert.equal(first.stale, false);
+    assert.equal(first.buildVerified, true);
+    assert.deepEqual(first.buildNonGatingReasons, []);
     assert.equal(first.wasmSha256, computeFileSha256(join(tmpDir, 'legatum_wasm_bg.wasm')));
+    assert.equal(first.entrySha256, computeFileSha256(join(tmpDir, 'legatum_wasm.js')));
     const stampOnDisk = JSON.parse(readFileSync(join(tmpDir, BUILD_STAMP_FILENAME), 'utf8'));
     assert.equal(stampOnDisk.gitCommit, 'commit-1111');
     assert.equal(stampOnDisk.gitDirty, false);
     assert.equal(stampOnDisk.profile, 'wasm-release');
     assert.equal(stampOnDisk.noOpt, false);
     assert.equal(stampOnDisk.wasmSha256, first.wasmSha256);
+    assert.equal(stampOnDisk.entrySha256, first.entrySha256);
     assert.equal(typeof stampOnDisk.builtAt, 'string');
 
-    // 2. Reusing with matching git/profile/sha256 does NOT rebuild.
+    // 2. Reusing explicit --wasm-dir with clean matching git/profile/sha256 does NOT rebuild and stays verified.
     const reused = ensureWasmPackage({
       wasmDir: tmpDir,
-      explicitWasmDir: false,
+      explicitWasmDir: true,
       profile: 'wasm-release',
       noOpt: false,
       repoRoot: tmpDir,
@@ -532,15 +769,102 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
     assert.equal(buildCount, 1);
     assert.equal(reused.rebuilt, false);
     assert.equal(reused.stale, false);
+    assert.equal(reused.buildVerified, true);
     assert.equal(reused.profile, 'wasm-release');
 
-    // 3. When gitCommit advances and --no-build is set (without --allow-stale), refuse with clear error.
-    currentGit = { gitCommit: 'commit-2222', gitDirty: false, dirtyDiffSha256: null };
+    // 3. When working tree becomes dirty (gitDirty === true), NEVER treat cached build as fresh:
+    //    - under --no-build (without --allow-stale): refuse!
+    currentGit = { gitCommit: 'commit-1111', gitDirty: true };
     assert.throws(
       () =>
         ensureWasmPackage({
           wasmDir: tmpDir,
-          explicitWasmDir: false,
+          explicitWasmDir: true,
+          allowAutoBuild: false,
+          allowStale: false,
+          profile: 'wasm-release',
+          noOpt: false,
+          repoRoot: tmpDir,
+          quiet: true,
+          _getGitProvenance: () => currentGit,
+          _runWasmPack: mockBuild,
+        }),
+      /Refusing to reuse stale WASM package.*working tree is dirty/,
+    );
+    assert.equal(buildCount, 1);
+
+    //    - when auto-build is allowed on dirty tree: ALWAYS rebuild, and still mark buildVerified=false!
+    const dirtyRebuilt = ensureWasmPackage({
+      wasmDir: tmpDir,
+      explicitWasmDir: true,
+      allowAutoBuild: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: tmpDir,
+      quiet: true,
+      _getGitProvenance: () => currentGit,
+      _runWasmPack: mockBuild,
+    });
+    assert.equal(buildCount, 2);
+    assert.equal(dirtyRebuilt.rebuilt, true);
+    assert.equal(dirtyRebuilt.buildVerified, false);
+    assert.ok(dirtyRebuilt.buildNonGatingReasons.some((r) => r.includes('dirty')));
+
+    //    - even a second consecutive run on the same dirty tree MUST rebuild again (never reuse dirty cache).
+    const dirtyRebuiltAgain = ensureWasmPackage({
+      wasmDir: tmpDir,
+      explicitWasmDir: true,
+      allowAutoBuild: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: tmpDir,
+      quiet: true,
+      _getGitProvenance: () => currentGit,
+      _runWasmPack: mockBuild,
+    });
+    assert.equal(buildCount, 3);
+    assert.equal(dirtyRebuiltAgain.rebuilt, true);
+    assert.equal(dirtyRebuiltAgain.buildVerified, false);
+
+    //    - with --no-build --allow-stale on dirty tree: reuse for diagnostic run, marked stale & NON_GATING.
+    const dirtyAllowedStale = ensureWasmPackage({
+      wasmDir: tmpDir,
+      explicitWasmDir: true,
+      allowAutoBuild: false,
+      allowStale: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: tmpDir,
+      quiet: true,
+      _getGitProvenance: () => currentGit,
+      _runWasmPack: mockBuild,
+    });
+    assert.equal(buildCount, 3);
+    assert.equal(dirtyAllowedStale.stale, true);
+    assert.equal(dirtyAllowedStale.buildVerified, false);
+
+    // 4. Clean commit advances: --no-build refuses; --no-build --allow-stale reports stamp's profile & buildVerified=false.
+    currentGit = { gitCommit: 'commit-2222', gitDirty: false };
+    const cleanRebuild = ensureWasmPackage({
+      wasmDir: tmpDir,
+      explicitWasmDir: true,
+      allowAutoBuild: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: tmpDir,
+      quiet: true,
+      _getGitProvenance: () => currentGit,
+      _runWasmPack: mockBuild,
+    });
+    assert.equal(buildCount, 4);
+    assert.equal(cleanRebuild.buildVerified, true);
+
+    currentGit = { gitCommit: 'commit-3333', gitDirty: false };
+    assert.throws(
+      () =>
+        ensureWasmPackage({
+          wasmDir: tmpDir,
+          explicitWasmDir: true,
           allowAutoBuild: false,
           allowStale: false,
           profile: 'wasm-release',
@@ -552,12 +876,11 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
         }),
       /Refusing to reuse stale WASM package.*gitCommit mismatch/,
     );
-    assert.equal(buildCount, 1);
+    assert.equal(buildCount, 4);
 
-    // 4. With --no-build --allow-stale and a different CLI --profile, succeed but report the STAMP's profile (not CLI flag).
     const allowedStale = ensureWasmPackage({
       wasmDir: tmpDir,
-      explicitWasmDir: false,
+      explicitWasmDir: true,
       allowAutoBuild: false,
       allowStale: true,
       profile: 'release', // CLI flag differs from stamped 'wasm-release'
@@ -567,16 +890,17 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
       _getGitProvenance: () => currentGit,
       _runWasmPack: mockBuild,
     });
-    assert.equal(buildCount, 1);
+    assert.equal(buildCount, 4);
     assert.equal(allowedStale.stale, true);
+    assert.equal(allowedStale.buildVerified, false);
     assert.equal(allowedStale.profile, 'wasm-release', 'must report stamped profile, never CLI --profile');
     assert.ok(allowedStale.staleReasons.some((r) => r.includes('gitCommit')));
     assert.ok(allowedStale.staleReasons.some((r) => r.includes('profile')));
 
-    // 5. When building is allowed and stamp is stale, automatically rebuild!
+    // 5. Auto-rebuild on clean commit-3333 restores buildVerified=true.
     const autoRebuilt = ensureWasmPackage({
       wasmDir: tmpDir,
-      explicitWasmDir: false,
+      explicitWasmDir: true,
       allowAutoBuild: true,
       profile: 'wasm-release',
       noOpt: false,
@@ -585,11 +909,11 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
       _getGitProvenance: () => currentGit,
       _runWasmPack: mockBuild,
     });
-    assert.equal(buildCount, 2);
+    assert.equal(buildCount, 5);
     assert.equal(autoRebuilt.rebuilt, true);
     assert.equal(autoRebuilt.stale, false);
-    assert.equal(autoRebuilt.stamp.gitCommit, 'commit-2222');
-    assert.notEqual(autoRebuilt.wasmSha256, first.wasmSha256);
+    assert.equal(autoRebuilt.buildVerified, true);
+    assert.equal(autoRebuilt.stamp.gitCommit, 'commit-3333');
 
     // 6. Tampered .wasm binary on disk mismatches stamp.wasmSha256 -> refused with --no-build!
     writeFileSync(join(tmpDir, 'legatum_wasm_bg.wasm'), Buffer.from('tampered-binary', 'utf8'));
@@ -597,7 +921,7 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
       () =>
         ensureWasmPackage({
           wasmDir: tmpDir,
-          explicitWasmDir: false,
+          explicitWasmDir: true,
           allowAutoBuild: false,
           allowStale: false,
           profile: 'wasm-release',
@@ -609,12 +933,42 @@ test('ensureWasmPackage writes .build-stamp.json, auto-rebuilds when stale, and 
         }),
       /wasmSha256 mismatch/,
     );
+
+    // 7. Rebuild, then tamper with legatum_wasm.js -> refused with --no-build (entrySha256 mismatch)!
+    ensureWasmPackage({
+      wasmDir: tmpDir,
+      explicitWasmDir: true,
+      allowAutoBuild: true,
+      profile: 'wasm-release',
+      noOpt: false,
+      repoRoot: tmpDir,
+      quiet: true,
+      _getGitProvenance: () => currentGit,
+      _runWasmPack: mockBuild,
+    });
+    writeFileSync(join(tmpDir, 'legatum_wasm.js'), `${readFileSync(join(tmpDir, 'legatum_wasm.js'), 'utf8')}\n// tampered\n`, 'utf8');
+    assert.throws(
+      () =>
+        ensureWasmPackage({
+          wasmDir: tmpDir,
+          explicitWasmDir: true,
+          allowAutoBuild: false,
+          allowStale: false,
+          profile: 'wasm-release',
+          noOpt: false,
+          repoRoot: tmpDir,
+          quiet: true,
+          _getGitProvenance: () => currentGit,
+          _runWasmPack: mockBuild,
+        }),
+      /entrySha256 mismatch/,
+    );
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('ensureWasmPackage reports profile="unknown" and stamp=null for unstamped external --wasm-dir', () => {
+test('ensureWasmPackage reports profile="unknown", stamp=null, and buildVerified=false for unstamped external --wasm-dir', () => {
   const extDir = makeTempDir('legatum-ext-wasm-');
   try {
     writeMockWasmPkg(extDir, { wasmContent: 'external-prebuilt-binary' });
@@ -628,7 +982,7 @@ test('ensureWasmPackage reports profile="unknown" and stamp=null for unstamped e
       noOpt: false,
       repoRoot: extDir,
       quiet: true,
-      _getGitProvenance: () => ({ gitCommit: 'abc', gitDirty: false, dirtyDiffSha256: null }),
+      _getGitProvenance: () => ({ gitCommit: 'abc', gitDirty: false }),
       _runWasmPack: () => {
         buildCalled = true;
       },
@@ -637,6 +991,8 @@ test('ensureWasmPackage reports profile="unknown" and stamp=null for unstamped e
     assert.equal(pkg.profile, 'unknown');
     assert.equal(pkg.noOpt, null);
     assert.equal(pkg.stamp, null);
+    assert.equal(pkg.buildVerified, false);
+    assert.ok(pkg.buildNonGatingReasons.some((r) => r.includes('unstamped')));
     assert.equal(pkg.wasmSha256, computeFileSha256(join(extDir, 'legatum_wasm_bg.wasm')));
   } finally {
     rmSync(extDir, { recursive: true, force: true });
@@ -712,6 +1068,7 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
       cpuCount: 8,
       wasmBytes: 4 * 1024 * 1024,
       wasmSha256: fakeSha,
+      wasmEntrySha256: fakeSha,
       wasmProfile: 'wasm-release',
       wasmNoOpt: false,
       buildStamp: {
@@ -720,10 +1077,13 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
         profile: 'wasm-release',
         noOpt: false,
         wasmSha256: fakeSha,
+        entrySha256: fakeSha,
         builtAt: '2026-12-26T00:00:00.000Z',
       },
       wasmStale: false,
       wasmStaleReasons: [],
+      buildVerified: true,
+      buildNonGatingReasons: [],
     },
     lobbies: [
       {
@@ -766,6 +1126,7 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   const table = formatSummaryTable(roundTripped);
   assert.match(table, /Shipped Hard baseline/);
   assert.match(table, /profileKind=shipped_hard_baseline/);
+  assert.match(table, /verified=YES/);
   assert.match(table, new RegExp(`WASM SHA-256: ${fakeSha}`));
   assert.match(table, /AliveAI/);
   assert.match(table, /3\/3\.5\/4/);
@@ -858,20 +1219,131 @@ test('runSingleGame drives plan_ahead, advisor stand-in, end_turn, peakRssMb, an
   }
 });
 
-test('CLI --strict exits 0 on PASS, 1 on FAIL, 2 on INCOMPLETE, and 3 on NON_GATING', () => {
-  const pkgFast = makeTempDir('legatum-cli-fast-');
+test('CLI --strict enforces build eligibility (PASS only for verified clean wasm-release; NON_GATING for unstamped/stale/dirty/no-opt/release)', () => {
+  const { repoDir, scriptPath, headCommit } = makeTempGitRepoWithBench();
+  const pkgVerified = makeTempDir('legatum-cli-verified-');
+  const pkgUnstamped = makeTempDir('legatum-cli-unstamped-');
+  const pkgStaleCommit = makeTempDir('legatum-cli-stale-');
+  const pkgNoOpt = makeTempDir('legatum-cli-noopt-');
+  const pkgRelease = makeTempDir('legatum-cli-release-');
   const pkgSlow = makeTempDir('legatum-cli-slow-');
-  try {
-    writeMockWasmPkg(pkgFast, { wasmContent: 'cli-fast', endTurnDelayMs: 0, finishOnTurn: 200 });
-    writeMockWasmPkg(pkgSlow, { wasmContent: 'cli-slow', endTurnDelayMs: 3, finishOnTurn: 5 });
+  const jsonDir = makeTempDir('legatum-cli-json-');
 
-    // PASS -> exit 0 (on-spec 6p, deals ON, Hard, 2000ms, >= 20 late turns).
+  try {
+    writeMockWasmPkg(pkgVerified, { wasmContent: 'cli-verified', endTurnDelayMs: 0, finishOnTurn: 200 });
+    writeStampForMockPkg(pkgVerified, { gitCommit: headCommit, gitDirty: false, profile: 'wasm-release', noOpt: false });
+
+    writeMockWasmPkg(pkgUnstamped, { wasmContent: 'cli-unstamped', endTurnDelayMs: 0, finishOnTurn: 200 });
+
+    writeMockWasmPkg(pkgStaleCommit, { wasmContent: 'cli-stale', endTurnDelayMs: 0, finishOnTurn: 200 });
+    writeStampForMockPkg(pkgStaleCommit, {
+      gitCommit: '0000000000000000000000000000000000000000',
+      gitDirty: false,
+      profile: 'wasm-release',
+      noOpt: false,
+    });
+
+    writeMockWasmPkg(pkgNoOpt, { wasmContent: 'cli-noopt', endTurnDelayMs: 0, finishOnTurn: 200 });
+    writeStampForMockPkg(pkgNoOpt, { gitCommit: headCommit, gitDirty: false, profile: 'wasm-release', noOpt: true });
+
+    writeMockWasmPkg(pkgRelease, { wasmContent: 'cli-release', endTurnDelayMs: 0, finishOnTurn: 200 });
+    writeStampForMockPkg(pkgRelease, { gitCommit: headCommit, gitDirty: false, profile: 'release', noOpt: false });
+
+    writeMockWasmPkg(pkgSlow, { wasmContent: 'cli-slow', endTurnDelayMs: 3, finishOnTurn: 5 });
+    writeStampForMockPkg(pkgSlow, { gitCommit: headCommit, gitDirty: false, profile: 'wasm-release', noOpt: false });
+
+    // 1. Properly stamped, matching-commit, clean, optimized wasm-release mock -> PASS (exit 0)!
+    const passJsonPath = join(jsonDir, 'pass.json');
     const passRes = spawnSync(
       process.execPath,
       [
-        BENCH_SCRIPT,
-        '--wasm-dir', pkgFast,
+        scriptPath,
+        '--wasm-dir', pkgVerified,
         '--no-build',
+        '--players', '6',
+        '--seeds', '1',
+        '--max-turns', '170',
+        '--warmup-turns', '0',
+        '--json-out', passJsonPath,
+        '--strict',
+        '--quiet',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(passRes.status, 0, passRes.stderr);
+    assert.match(passRes.stdout, /verified=YES/);
+    assert.match(passRes.stdout, /G4 WASM Verdict \(6p\): PASS/);
+    assert.match(passRes.stdout, /OVERALL G4 WASM VERDICT: PASS/);
+    const passJson = JSON.parse(readFileSync(passJsonPath, 'utf8'));
+    assert.equal(passJson.environment.buildVerified, true);
+    assert.equal(passJson.gateG4.verdict, 'PASS');
+    assert.equal(passJson.gateG4.buildVerified, true);
+    assert.equal(passJson.lobbies[0].gateG4.verdict, 'PASS');
+
+    // 2. Unstamped mock (profile=unknown) -> NON_GATING (exit 3), NEVER PASS!
+    const unstampedJsonPath = join(jsonDir, 'unstamped.json');
+    const unstampedRes = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        '--wasm-dir', pkgUnstamped,
+        '--no-build',
+        '--players', '6',
+        '--seeds', '1',
+        '--max-turns', '170',
+        '--warmup-turns', '0',
+        '--json-out', unstampedJsonPath,
+        '--strict',
+        '--quiet',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(unstampedRes.status, 3, unstampedRes.stderr);
+    assert.match(unstampedRes.stdout, /profile=unknown/);
+    assert.match(unstampedRes.stdout, /verified=NO \(NON_GATING\)/);
+    assert.match(unstampedRes.stdout, /G4 WASM Verdict \(6p\): NON_GATING/);
+    assert.match(unstampedRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
+    const unstampedJson = JSON.parse(readFileSync(unstampedJsonPath, 'utf8'));
+    assert.equal(unstampedJson.environment.buildVerified, false);
+    assert.equal(unstampedJson.gateG4.verdict, 'NON_GATING');
+    assert.equal(unstampedJson.gateG4.buildVerified, false);
+    assert.equal(unstampedJson.lobbies[0].gateG4.verdict, 'NON_GATING');
+
+    // 3. Mismatched commit with --no-build --allow-stale -> NON_GATING (exit 3), NEVER PASS!
+    const staleJsonPath = join(jsonDir, 'stale.json');
+    const staleRes = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        '--wasm-dir', pkgStaleCommit,
+        '--no-build',
+        '--allow-stale',
+        '--players', '6',
+        '--seeds', '1',
+        '--max-turns', '170',
+        '--warmup-turns', '0',
+        '--json-out', staleJsonPath,
+        '--strict',
+        '--quiet',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(staleRes.status, 3, staleRes.stderr);
+    assert.match(staleRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
+    const staleJson = JSON.parse(readFileSync(staleJsonPath, 'utf8'));
+    assert.equal(staleJson.environment.wasmStale, true);
+    assert.equal(staleJson.environment.buildVerified, false);
+    assert.equal(staleJson.gateG4.verdict, 'NON_GATING');
+    assert.equal(staleJson.lobbies[0].gateG4.verdict, 'NON_GATING');
+
+    // 4. --no-opt stamped build -> NON_GATING (exit 3), NEVER PASS!
+    const noOptRes = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        '--wasm-dir', pkgNoOpt,
+        '--no-build',
+        '--no-opt',
         '--players', '6',
         '--seeds', '1',
         '--max-turns', '170',
@@ -881,16 +1353,37 @@ test('CLI --strict exits 0 on PASS, 1 on FAIL, 2 on INCOMPLETE, and 3 on NON_GAT
       ],
       { encoding: 'utf8' },
     );
-    assert.equal(passRes.status, 0, passRes.stderr);
-    assert.match(passRes.stdout, /OVERALL G4 WASM VERDICT: PASS/);
-    assert.match(passRes.stdout, /profile=unknown/);
+    assert.equal(noOptRes.status, 3, noOptRes.stderr);
+    assert.match(noOptRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
+    assert.match(noOptRes.stdout, /--no-opt/);
 
-    // NON_GATING -> exit 3 (off-spec --no-deals, even though latency is tiny).
+    // 5. --profile release stamped build -> NON_GATING (exit 3), NEVER PASS!
+    const releaseRes = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        '--wasm-dir', pkgRelease,
+        '--no-build',
+        '--profile', 'release',
+        '--players', '6',
+        '--seeds', '1',
+        '--max-turns', '170',
+        '--warmup-turns', '0',
+        '--strict',
+        '--quiet',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(releaseRes.status, 3, releaseRes.stderr);
+    assert.match(releaseRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
+    assert.match(releaseRes.stdout, /profile is release/);
+
+    // 6. Off-spec --no-deals on verified build -> NON_GATING (exit 3).
     const nonGatingRes = spawnSync(
       process.execPath,
       [
-        BENCH_SCRIPT,
-        '--wasm-dir', pkgFast,
+        scriptPath,
+        '--wasm-dir', pkgVerified,
         '--no-build',
         '--players', '6',
         '--seeds', '1',
@@ -905,12 +1398,12 @@ test('CLI --strict exits 0 on PASS, 1 on FAIL, 2 on INCOMPLETE, and 3 on NON_GAT
     assert.equal(nonGatingRes.status, 3, nonGatingRes.stderr);
     assert.match(nonGatingRes.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
 
-    // INCOMPLETE -> exit 2 (on-spec 6p, max-turns=100 so Late has 0 samples).
+    // 7. On-spec verified build with max-turns=100 (missing Late) -> INCOMPLETE (exit 2).
     const incompleteRes = spawnSync(
       process.execPath,
       [
-        BENCH_SCRIPT,
-        '--wasm-dir', pkgFast,
+        scriptPath,
+        '--wasm-dir', pkgVerified,
         '--no-build',
         '--players', '6',
         '--seeds', '1',
@@ -924,11 +1417,11 @@ test('CLI --strict exits 0 on PASS, 1 on FAIL, 2 on INCOMPLETE, and 3 on NON_GAT
     assert.equal(incompleteRes.status, 2, incompleteRes.stderr);
     assert.match(incompleteRes.stdout, /OVERALL G4 WASM VERDICT: INCOMPLETE/);
 
-    // FAIL -> exit 1 (Early exceeds threshold-ms=1 even though Mid/Late have 0 samples -> FAIL beats INCOMPLETE).
+    // 8. FAIL -> exit 1 (Early exceeds threshold-ms=1 even though Mid/Late have 0 samples -> FAIL beats INCOMPLETE).
     const failRes = spawnSync(
       process.execPath,
       [
-        BENCH_SCRIPT,
+        scriptPath,
         '--wasm-dir', pkgSlow,
         '--no-build',
         '--players', '6',
@@ -944,11 +1437,11 @@ test('CLI --strict exits 0 on PASS, 1 on FAIL, 2 on INCOMPLETE, and 3 on NON_GAT
     assert.equal(failRes.status, 1, failRes.stderr);
     assert.match(failRes.stdout, /OVERALL G4 WASM VERDICT: FAIL/);
 
-    // Without --strict, FAIL still exits 0.
+    // 9. Without --strict, FAIL still exits 0.
     const nonStrictFail = spawnSync(
       process.execPath,
       [
-        BENCH_SCRIPT,
+        scriptPath,
         '--wasm-dir', pkgSlow,
         '--no-build',
         '--players', '6',
@@ -961,8 +1454,56 @@ test('CLI --strict exits 0 on PASS, 1 on FAIL, 2 on INCOMPLETE, and 3 on NON_GAT
       { encoding: 'utf8' },
     );
     assert.equal(nonStrictFail.status, 0, nonStrictFail.stderr);
+
+    // 10. Dirty working tree (even an untracked file):
+    //     - --no-build refuses reuse of previously verified package;
+    //     - --no-build --allow-stale runs diagnostically and reports NON_GATING (exit 3).
+    writeFileSync(join(repoDir, 'untracked_module.rs'), '// dirty untracked file\n', 'utf8');
+    const dirtyRefused = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        '--wasm-dir', pkgVerified,
+        '--no-build',
+        '--players', '6',
+        '--seeds', '1',
+        '--max-turns', '170',
+        '--warmup-turns', '0',
+        '--strict',
+        '--quiet',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(dirtyRefused.status, 2);
+    assert.match(dirtyRefused.stderr, /working tree is dirty/);
+
+    const dirtyAllowedStale = spawnSync(
+      process.execPath,
+      [
+        scriptPath,
+        '--wasm-dir', pkgVerified,
+        '--no-build',
+        '--allow-stale',
+        '--players', '6',
+        '--seeds', '1',
+        '--max-turns', '170',
+        '--warmup-turns', '0',
+        '--strict',
+        '--quiet',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(dirtyAllowedStale.status, 3, dirtyAllowedStale.stderr);
+    assert.match(dirtyAllowedStale.stdout, /OVERALL G4 WASM VERDICT: NON_GATING/);
+    assert.match(dirtyAllowedStale.stdout, /working tree is dirty/);
   } finally {
-    rmSync(pkgFast, { recursive: true, force: true });
+    rmSync(repoDir, { recursive: true, force: true });
+    rmSync(pkgVerified, { recursive: true, force: true });
+    rmSync(pkgUnstamped, { recursive: true, force: true });
+    rmSync(pkgStaleCommit, { recursive: true, force: true });
+    rmSync(pkgNoOpt, { recursive: true, force: true });
+    rmSync(pkgRelease, { recursive: true, force: true });
     rmSync(pkgSlow, { recursive: true, force: true });
+    rmSync(jsonDir, { recursive: true, force: true });
   }
 });
