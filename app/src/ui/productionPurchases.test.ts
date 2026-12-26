@@ -576,10 +576,10 @@ describe('tile purchases', () => {
     const c1Musket = c1.detail!.options.find((o) => sameItem(o.item, musket))!;
     const c2Musket = c2.detail!.options.find((o) => sameItem(o.item, musket))!;
     c1Musket.buy_blocker = null;
-    c1Musket.buy_block = null;
+    c1Musket.buy_block = undefined;
     c1Musket.resource_blocker = null;
     c2Musket.buy_blocker = null;
-    c2Musket.buy_block = null;
+    c2Musket.buy_block = undefined;
     c2Musket.resource_blocker = null;
 
     const buyC1: Order[] = [{ type: 'BuyItem', city: 1, item: musket }];
@@ -601,7 +601,7 @@ describe('tile purchases', () => {
     const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
     const c1Forge = c1.detail!.options.find((o) => sameItem(o.item, forge))!;
     c1Forge.buy_blocker = null;
-    c1Forge.buy_block = null;
+    c1Forge.buy_block = undefined;
     c1Forge.resource_blocker = null;
     const buildForge: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [forge] }];
     expect(purchasePreviews(remote(), c1, view, buildForge, []).options.get(itemKey(forge))?.reason).toBeNull();
