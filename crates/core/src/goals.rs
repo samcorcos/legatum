@@ -748,7 +748,8 @@ pub struct FactionGoalView {
     pub done: bool,
 }
 
-fn thousands(n: i32) -> String {
+/// Thousands grouped, as every price reads ("1,200").
+pub(crate) fn thousands(n: i32) -> String {
     let digits = n.abs().to_string();
     let mut out = String::new();
     for (i, ch) in digits.chars().enumerate() {
@@ -838,7 +839,12 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
         GoalRule::Hall => {
             // Held: whoever owns the Station's city scores; the owner's own meter says only whether it does.
             let holds = hall_holder(state, p) == Some(p);
+            let site = crate::landmarks::site(state, p, BuildingKind::YamRelayStation);
             let label = match hall_city(state, p).map(|c| (c.owner, c.name.as_str())) {
+                // Its city is gone but its tile still stands, and nobody owns it.
+                _ if matches!(site, Some((_, None))) => {
+                    "The Yam Relay Station stands on unclaimed land".to_string()
+                }
                 None => "The Yam Relay Station is not built".to_string(),
                 Some((o, name)) if o == p => format!("The Yam Relay Station stands in {name}"),
                 Some((_, name)) => format!("A rival holds the Yam Relay Station in {name}"),

@@ -2,8 +2,7 @@ import { type ReactNode } from 'react';
 import { useGame } from '../../store';
 import { factionColor } from '../../theme';
 import { FactionPicker } from '../../ui/FactionPicker';
-import { OpenSeatButton } from '../../ui/OpenSeatButton';
-import { RemoveSeatButton } from '../../ui/RemoveSeatButton';
+import { OpenSeatButton, RemoveSeatButton } from '../../ui/HostSeatButtons';
 import { Icon } from '../../ui/bits';
 import { Tip } from '../../ui/Tip';
 import { MAX_PLAYERS } from '../../gameSetup';
@@ -90,7 +89,7 @@ function Occupancy({ room, seat }: { room: RoomView; seat: number }) {
   const removePlayer = useGame((s) => s.removeStagingPlayer);
   const o = room.state.occupants[seat];
   if (!o) return <span className="occupant empty">Open · waiting for a player…</span>;
-  const status = !o.connected ? 'disconnected' : o.is_host ? 'host' : o.ready ? 'Ready' : 'not ready';
+  const status = !o.connected ? 'not connected' : o.is_host ? 'host' : o.ready ? 'Ready' : 'not ready';
   return (
     <span className={`occupant ${o.ready || o.is_host ? 'ready' : ''}`}>
       <span className="occupant-name">{o.name}</span>

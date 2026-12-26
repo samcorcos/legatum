@@ -725,7 +725,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn hard_defense(&self) -> bool {
-        self.difficulty == AiDifficulty::Hard && self.opening.is_none()
+        self.difficulty == AiDifficulty::Hard
     }
 
     pub(crate) fn prepare_hard_defense(&mut self) {

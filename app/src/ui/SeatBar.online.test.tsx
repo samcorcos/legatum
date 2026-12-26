@@ -108,7 +108,7 @@ it('lets the host remove an open seat no guest has taken, so it stops holding up
   const remove = container.querySelector<HTMLButtonElement>(`[data-testid=online-seat-1] .remove-player`);
   expect(remove).not.toBeNull();
   act(() => remove!.click());
-  act(() => container.querySelector<HTMLButtonElement>(`[data-testid=online-seat-1] .remove-confirm .confirm`)!.click());
+  act(() => container.querySelector<HTMLButtonElement>(`[data-testid=online-seat-1] .seat-confirm .confirm`)!.click());
   // The store passes the request on: with no live connection in this test it asks to connect
   // first, where before it dropped the request for a seat with nobody connected.
   expect(useGame.getState().error).toBeTruthy();

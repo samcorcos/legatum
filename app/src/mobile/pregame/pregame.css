@@ -30,7 +30,8 @@
 .m-seg.m-seg-2 { border-radius: 16px; padding: 3px; align-items: stretch; }
 :root .m-seg.m-seg-2 button { height: auto; min-height: 54px; padding: 7px 6px; border-radius: 13px; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   white-space: normal; text-align: center; line-height: 1.2; }
-.m-seg.m-seg-2 button b { display: block; font: 600 14.5px/1.15 var(--sans); color: inherit; }
+.m-seg.m-seg-2 button b { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 19px; font: 600 14.5px/1.15 var(--sans); color: inherit; }
+.m-seg-tag { padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 9px; font: 700 12px/1.25 var(--sans); color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--tip-bg)); }
 .m-seg.m-seg-2 button small { display: block; font: 500 12px/1.2 var(--sans); color: var(--ink-2); }
 
 /* Opponents stepper & summary row; stacked radio rows for AI level. */

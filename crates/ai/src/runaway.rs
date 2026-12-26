@@ -887,7 +887,7 @@ impl Planner<'_> {
     /// Bit 2: start a second-front operation on the runaway when its main army is committed
     /// away from its cities. Called before the operation review, so the roster fills this turn.
     pub(crate) fn start_second_front(&mut self) {
-        if !(self.runaway_gene(2) || self.runaway_gene(16)) || self.opening.is_some() {
+        if !(self.runaway_gene(2) || self.runaway_gene(16)) {
             return;
         }
         let v = self.view();

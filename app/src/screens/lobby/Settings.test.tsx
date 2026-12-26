@@ -45,3 +45,10 @@ it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are
   expect(host.querySelector('[role=radiogroup][aria-label=Preset]')).toBeNull();
   expect(host.textContent).not.toContain('Co-op');
 });
+
+it('flags Blitz mode with a clear Beta badge in solo setup', () => {
+  act(() => root.render(<Settings lobby={newLobby('solo', '42')} onChange={vi.fn()} />));
+  const tag = host.querySelector('[data-testid=seg-tag-blitz]');
+  expect(tag?.textContent).toBe('Beta');
+  expect(host.querySelector('[data-testid=seg-tag-standard]')).toBeNull();
+});

@@ -1472,6 +1472,7 @@ impl Planner<'_> {
 
     /// Find the exact integer Gold threshold at which this AI accepts an incoming `kind` offer
     /// from `from_team`.
+    #[cfg(test)]
     pub(crate) fn suggest_deal_gold(
         &mut self,
         from_team: TeamId,
@@ -1571,25 +1572,7 @@ impl Planner<'_> {
         );
         let (budget, earlier_decisions, _) =
             self.prepare_and_answer_incoming(Some((std::cmp::Reverse(first_score), synthetic_id)));
-        let earlier_count = earlier_decisions
-            .iter()
-            .filter(|o| {
-                !(self.rushing()
-                    && matches!(
-                        o,
-                        Order::RespondToProposal {
-                            proposal,
-                            accept: true,
-                            ..
-                        } if v
-                            .diplomacy
-                            .proposals
-                            .iter()
-                            .any(|offer| offer.id == *proposal && offer.kind == TreatyKind::Alliance)
-                    ))
-            })
-            .count();
-        let response_index = self.orders.len() + earlier_count;
+        let response_index = self.orders.len() + earlier_decisions.len();
         if crate::difficulty::order_lapses(self.difficulty, self.seed, v, response_index) {
             return DealSuggestion::NoAnswer;
         }
@@ -2287,42 +2270,6 @@ mod tests {
             Some(false),
             "live AI must reject Alliance at 1 Gold worse ({})",
             gold_competing - 1
-        );
-    }
-
-    #[test]
-    fn suggest_deal_gold_refuses_alliance_during_rushing_opening_matching_live_orders() {
-        use crate::openings::{Opening, OpeningBrain, OpeningPolicy};
-        use crate::{Brain, ScriptedBrain};
-        use legatum_core::AiDifficulty;
-
-        let mut s = three_player_state(false);
-        s.turn = 3; // Early turn so Rush opening stays in Phase::Opening (rushing).
-        let v = player_view(&s, PlayerId(0));
-
-        let make_opening = || {
-            let base =
-                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
-            let policy = OpeningPolicy::builtin(Opening::Rush);
-            OpeningBrain::new(base, policy)
-        };
-
-        let opening = make_opening();
-        assert_eq!(
-            opening.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
-            DealSuggestion::Refused { reason: None },
-            "rushing opening strips accepted Alliances with a private (reason-less) refusal"
-        );
-
-        // Verify live OpeningBrain::orders does NOT accept even a 999 Gold Alliance offer.
-        let pid = push_incoming(&mut s, 1, TeamId(1), TreatyKind::Alliance, 999);
-        let v_offer = player_view(&s, PlayerId(0));
-        let mut opening_live = make_opening();
-        let orders = opening_live.orders(&v_offer);
-        assert_ne!(
-            response_accept(&orders, pid),
-            Some(true),
-            "rushing OpeningBrain must not accept Alliance"
         );
     }
 

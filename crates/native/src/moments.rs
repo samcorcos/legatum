@@ -20,6 +20,7 @@ mod unlocks;
 pub use reveals::Seen;
 pub use strips::strips;
 
+use legatum_client::age_cards::price_words;
 use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{
     RaceTeam, empire_name, final_race, is_score_game, plural_name, verb_for,
@@ -506,9 +507,9 @@ fn teams_listed(view: &PlayerView, teams: &[TeamId], called: fn(String) -> Strin
 pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
     use legatum_core::objectives::Price;
     match price {
-        Price::Gold { amount } => format!("Pay {amount} Gold"),
-        Price::Food { amount } => format!("Pay {amount} Food"),
-        Price::Science { amount } => format!("Pay {amount} Science"),
+        Price::Gold { .. } | Price::Food { .. } | Price::Science { .. } => {
+            format!("Pay {}", price_words(price))
+        }
         Price::Veterans { units, .. } => {
             format!(
                 "Retire {units} {}",
@@ -548,7 +549,7 @@ fn pay_trace_for(
     // The engine: Gold is taken when the order resolves; a Treatise takes all Science until paid
     // (research waits); the Inca's Food Tribute takes each city's surplus Food, so cities don't grow (rules 136).
     let line = match price {
-        Some(Price::Gold { amount }) => Some(format!("\u{2212}{amount} Gold")),
+        Some(gold @ Price::Gold { .. }) => Some(format!("\u{2212}{}", price_words(gold))),
         Some(Price::Science { .. }) => Some("Research paused until it's paid".to_string()),
         Some(Price::Food { .. }) => Some("Cities don't grow until it's paid".to_string()),
         _ => None,
@@ -1302,8 +1303,12 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             }
         } else if ready {
             "Ready to pay.".to_string()
-        } else if let Some(legatum_core::objectives::Price::Gold { amount }) = &card.price {
-            format!("You have {} of {amount} Gold.", view.economy.gold.max(0))
+        } else if let Some(price @ legatum_core::objectives::Price::Gold { .. }) = &card.price {
+            format!(
+                "You have {} of {}.",
+                thousands(view.economy.gold.max(0)),
+                price_words(price)
+            )
         } else if let Some(blocker) = progress.and_then(|p| p.blocker.clone()) {
             let b = blocker.trim_end_matches('.');
             format!("{b}.")
@@ -2223,6 +2228,7 @@ mod tests {
     fn the_pay_button_names_the_price() {
         use legatum_core::objectives::Price;
         assert_eq!(pay_label(&Price::Gold { amount: 60 }), "Pay 60 Gold");
+        assert_eq!(pay_label(&Price::Gold { amount: 1400 }), "Pay 1,400 Gold");
         assert_eq!(pay_label(&Price::Science { amount: 90 }), "Pay 90 Science");
         // Short enough to sit beside Not now at 320 pt.
         assert_eq!(pay_label(&Price::People { cities: 3 }), "Halve 3 cities");

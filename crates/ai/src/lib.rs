@@ -62,14 +62,12 @@ mod door;
 mod dual;
 mod focus;
 mod hard_defense;
-pub mod hard_v2;
 pub mod hold;
 mod investment;
 mod knobs;
 mod military;
 mod modernization;
 mod movement;
-pub mod openings;
 pub mod operation;
 mod opportunity;
 mod params;
@@ -98,7 +96,6 @@ mod supply_value;
 mod tactics;
 pub mod threat;
 pub mod training;
-pub mod tuned_openings;
 mod victory;
 mod war_diagnosis;
 pub mod winchance;
@@ -237,19 +234,6 @@ pub trait Brain: Send {
         false
     }
     fn observe_true_state(&mut self, _state: std::sync::Arc<legatum_core::GameState>) {}
-    fn opening_handoff(&self) -> Option<openings::OpeningHandoff> {
-        None
-    }
-    fn primitive_coalition_march(&self) -> Option<&openings::CoalitionMarch> {
-        None
-    }
-    fn opening_phase_switches(&self) -> &[openings::PhaseSwitch] {
-        &[]
-    }
-    /// The opening this brain plays, if it runs an opening policy (Hard v2, league seats).
-    fn opening(&self) -> Option<openings::Opening> {
-        None
-    }
     /// This brain's decisions for one turn.
     fn plan(&mut self, view: &PlayerView) -> Vec<Order>;
 

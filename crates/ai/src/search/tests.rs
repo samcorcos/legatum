@@ -210,7 +210,7 @@ fn mongols_win_t14_search_stages_and_presses_attack_after_early_defense() {
             brains[&me].search_events().last().expect("T14 search");
             assert!(matches!(
                 brains[&me]
-                    .hard()
+                    .inner
                     .campaigns
                     .plan
                     .active
@@ -591,8 +591,10 @@ fn search_options_parse() {
     let c = SearchConfig::parse("w,g,f,s,sh=6").unwrap();
     assert_eq!(c.label(), "k3h20d4-w-g-f-s6");
     assert_eq!(SearchConfig::default().label(), "k3h20d4");
-    let c = SearchConfig::parse("h=end,o,oh=80,v=3,t").unwrap();
-    assert_eq!(c.label(), "k3hendd4-o80-v3-t");
+    let c = SearchConfig::parse("h=end,v=2,t").unwrap();
+    assert_eq!(c.label(), "k3hendd4-v2-t");
+    assert!(SearchConfig::parse("o").is_err());
+    assert!(SearchConfig::parse("oh=80").is_err());
     assert_eq!(SearchConfig::parse("a=2").unwrap().label(), "k3h20d4-a2");
     assert_eq!(
         SearchConfig::parse("c=12,y").unwrap().label(),

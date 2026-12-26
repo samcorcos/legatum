@@ -163,14 +163,14 @@ describe('the Age cards of a seat', () => {
           }],
         }
       : e));
-    foodView.players = foodView.players.map((p) => (p.id === foodView.me ? { ...p, food_tribute: { era: 2, price: 450, paid: 400 } } : p));
+    foodView.players = foodView.players.map((p) => (p.id === foodView.me ? { ...p, food_tribute: { era: 2, price: 1450, paid: 400 } } : p));
     const foodTribute = ageCards(foodView).find((c) => c.era === 2)!;
     expect(foodTribute).toMatchObject({
       status: 'paying',
-      rule: "Pay 450 Food. Your cities don't grow until it is paid.",
-      price: { price: 'Food', amount: 450 },
+      rule: "Pay 1,450 Food. Your cities don't grow until it is paid.",
+      price: { price: 'Food', amount: 1450 },
       current: 400,
-      target: 450,
+      target: 1450,
     });
     expect(nextPriceLine(foodTribute)).toBeNull();
   });

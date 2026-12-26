@@ -620,49 +620,14 @@ fn campaign_commitment_ratio_gene_preserves_default_and_can_require_more_power()
 }
 
 #[test]
-fn rush_campaign_keeps_the_declared_city_even_with_low_aggression() {
-    use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
-    let view = ViewBuilder::new(32, 20)
-        .city(1, ME, Hex::new(5, 5), 3)
-        .city(9, ENEMY, TARGET, 2)
-        .city(10, legatum_core::PlayerId(3), Hex::new(7, 6), 1)
-        .unit(1, ME, UnitKind::Spearman, Hex::new(6, 8))
-        .unit(2, ME, UnitKind::Archer, Hex::new(6, 9))
-        .build();
-    let mut p = planner(&view);
-    p.knobs.aggression = 0;
-    assert_eq!(p.campaign_target(&p.ctx.own_units), None);
-    let policy = OpeningPolicy::builtin(Opening::Rush);
-    for phase in [Phase::Opening, Phase::Conquer] {
-        p.opening = Some(OpeningPlan {
-            investment: None,
-            policy: &policy,
-            phase,
-            next_build: None,
-        });
-        p.strike_target = Some(view.team_of(ENEMY));
-        p.strike_city = Some(legatum_core::CityId(9));
-        assert_eq!(p.campaign_target(&p.ctx.own_units), Some(TARGET));
-    }
-}
-
-#[test]
-fn wounded_rush_troops_leave_city_fire_before_healing() {
-    use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
+fn wounded_troops_leave_city_fire_before_healing() {
     let view = ViewBuilder::new(30, 20)
         .city(1, ME, Hex::new(5, 5), 3)
         .city(9, ENEMY, TARGET, 3)
         .walled(9)
         .unit_hp(1, ME, UnitKind::Spearman, Hex::new(13, 8), 55)
         .build();
-    let policy = OpeningPolicy::builtin(Opening::Rush);
     let mut p = planner(&view);
-    p.opening = Some(OpeningPlan {
-        investment: None,
-        policy: &policy,
-        phase: Phase::Conquer,
-        next_build: None,
-    });
     p.recover_city_fire(&p.ctx.own_units.clone());
     assert!(p.retreats.contains(&UnitId(1)));
     p.dedupe_first_steps();
@@ -675,8 +640,7 @@ fn wounded_rush_troops_leave_city_fire_before_healing() {
 }
 
 #[test]
-fn rush_rotates_an_archer_before_two_city_volleys_can_kill_it() {
-    use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
+fn siege_rotates_an_archer_before_two_city_volleys_can_kill_it() {
     let mut view = ViewBuilder::new(30, 20)
         .city(1, ME, Hex::new(5, 5), 3)
         .city(9, ENEMY, TARGET, 1)
@@ -693,14 +657,7 @@ fn rush_rotates_an_archer_before_two_city_volleys_can_kill_it() {
         first.damage * 2 < 100,
         "a doubled mean misses the wound penalty"
     );
-    let policy = OpeningPolicy::builtin(Opening::Rush);
     let mut p = planner(&view);
-    p.opening = Some(OpeningPlan {
-        investment: None,
-        policy: &policy,
-        phase: Phase::Conquer,
-        next_build: None,
-    });
     p.recover_city_fire(&p.ctx.own_units.clone());
     assert!(p.retreats.contains(&UnitId(1)));
     p.dedupe_first_steps();
@@ -710,7 +667,6 @@ fn rush_rotates_an_archer_before_two_city_volleys_can_kill_it() {
 
 #[test]
 fn siege_retreats_override_traffic_holds_and_leave_rough_terrain_in_stages() {
-    use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
     let mut builder = ViewBuilder::new(30, 20)
         .city(9, ENEMY, TARGET, 3)
         .walled(9)
@@ -724,14 +680,7 @@ fn siege_retreats_override_traffic_holds_and_leave_rough_terrain_in_stages() {
         unit.goto = Some(TARGET);
         unit.moves_left = unit.max_moves;
     }
-    let policy = OpeningPolicy::builtin(Opening::Rush);
     let mut p = planner(&view);
-    p.opening = Some(OpeningPlan {
-        investment: None,
-        policy: &policy,
-        phase: Phase::Conquer,
-        next_build: None,
-    });
     p.plan_yields();
     assert!(!p.has_acted(UnitId(2)), "city fire outranks a traffic hold");
     p.recover_city_fire(&p.ctx.own_units.clone());
@@ -745,8 +694,7 @@ fn siege_retreats_override_traffic_holds_and_leave_rough_terrain_in_stages() {
 }
 
 #[test]
-fn rush_bombards_then_commits_one_capturer_with_archer_support() {
-    use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
+fn siege_bombards_then_commits_one_capturer_with_archer_support() {
     let mut view = ViewBuilder::new(30, 20)
         .city(1, ME, Hex::new(5, 5), 3)
         .city(9, ENEMY, TARGET, 2)
@@ -755,18 +703,9 @@ fn rush_bombards_then_commits_one_capturer_with_archer_support() {
         .unit(3, ME, UnitKind::Archer, Hex::new(12, 8))
         .unit(4, ME, UnitKind::Archer, Hex::new(12, 9))
         .build();
-    let policy = OpeningPolicy::builtin(Opening::Rush);
     for (hp, capturers) in [(200, 2), (30, 1)] {
         view.cities[1].hp = hp;
         let mut p = planner(&view);
-        p.opening = Some(OpeningPlan {
-            investment: None,
-            policy: &policy,
-            phase: Phase::Conquer,
-            next_build: None,
-        });
-        p.strike_target = Some(view.team_of(ENEMY));
-        p.strike_city = Some(legatum_core::CityId(9));
         p.plan_military();
         p.dedupe_first_steps();
         assert_eq!(
@@ -790,8 +729,7 @@ fn rush_bombards_then_commits_one_capturer_with_archer_support() {
 }
 
 #[test]
-fn rush_occupies_a_defeated_city_with_one_survivor() {
-    use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
+fn siege_occupies_a_defeated_city_with_one_survivor() {
     let mut view = ViewBuilder::new(30, 20)
         .city(1, ME, Hex::new(5, 5), 3)
         .city(9, ENEMY, TARGET, 2)
@@ -801,16 +739,7 @@ fn rush_occupies_a_defeated_city_with_one_survivor() {
         .unit(4, ME, UnitKind::Archer, Hex::new(12, 9))
         .build();
     view.cities[1].hp = 0;
-    let policy = OpeningPolicy::builtin(Opening::Rush);
     let mut p = planner(&view);
-    p.opening = Some(OpeningPlan {
-        investment: None,
-        policy: &policy,
-        phase: Phase::Conquer,
-        next_build: None,
-    });
-    p.strike_target = Some(view.team_of(ENEMY));
-    p.strike_city = Some(legatum_core::CityId(9));
     p.plan_military();
     assert!(
         p.orders.contains(&Order::MoveUnit {

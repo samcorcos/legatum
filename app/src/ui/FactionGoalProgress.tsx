@@ -65,7 +65,8 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
   if (action) return <section className="sidebar-goal sidebar-goal-action goal-chip" data-testid="faction-goal-chip">
     <GoalActionRow />
   </section>;
-  const badge = p.done ? (p.live ? 'Held' : 'Scored') : `${thousands(Math.min(p.value, p.target))}/${thousands(p.target)}`;
+  // A goal of one step has no count to show: its words are in the body.
+  const badge = p.done ? (p.live ? 'Held' : 'Scored') : p.target > 1 ? `${thousands(Math.min(p.value, p.target))}/${thousands(p.target)}` : null;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule(me.faction)}.</p><p className="muted">{cappedGoalLabel(p.label)}</p></>;
   return <details className={`sidebar-goal goal-chip${p.done ? ' is-done' : ''}`} data-testid="faction-goal-chip">
     <summary>
@@ -73,7 +74,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
         <RingMedallion icon={goal.icon} tone={p.done ? 'gilt' : 'hollow'} size={18} />
         <span className="goal-chip-name">{goal.name}</span>
       </Tip>
-      <span className="goal-chip-meta">{badge} · <Amounts text={`+${vp} VP`} /></span>
+      <span className="goal-chip-meta">{badge && <>{badge} · </>}<Amounts text={`+${vp} VP`} /></span>
     </summary>
     <div className="goal-chip-body">
       <p>{factionGoalRule(me.faction)}. {cappedGoalLabel(p.label)}.</p>

@@ -288,3 +288,15 @@ it('a one-step goal of yours shows its words, never a 0/1 bar, and says once why
   expect(mine.querySelector('.vh-meter-label')?.textContent).toBe(goal.progress!.label);
   expect(mine.querySelector('.sl-goal-note'), 'the public line would repeat it').toBeNull();
 });
+
+it('the Mongols’ opened row says once that their Station is not built (#2428)', () => {
+  const view = structuredClone(useGame.getState().views![0]!);
+  view.players.find((p) => p.id === view.me)!.faction = 'Mongols';
+  view.faction_goal = { ...view.faction_goal!, value: 0, target: 1, label: 'The Yam Relay Station is not built', done: false };
+  useGame.setState({ views: [view] });
+  act(() => root.render(<ObjectiveSheet />));
+  if (!document.getElementById('sl-detail-held-goal')) act(() => row('held-goal').querySelector<HTMLButtonElement>('.sl-row-btn')!.click());
+  const mine = document.querySelector('#sl-detail-held-goal li.me')!;
+  expect(mine.querySelector('.vh-meter-label')?.textContent).toBe('The Yam Relay Station is not built');
+  expect(mine.querySelector('.sl-goal-note')).toBeNull();
+});

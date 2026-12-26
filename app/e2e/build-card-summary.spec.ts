@@ -24,6 +24,9 @@ for (const size of SIZES) {
         const panel = page.locator('.city-panel');
         const focus = panel.locator('.production-choice').first();
         await expect(focus).toBeVisible();
+        const cutNames = await panel.locator('.production-choice .prod-name').evaluateAll((els) =>
+          els.map((el) => ({ text: el.textContent?.trim(), over: el.scrollWidth - el.clientWidth })).filter((x) => x.over > 0));
+        expect(cutNames, `no card name spills out of its column at ${size.width}x${size.height}`).toEqual([]);
         await panel.evaluate((el) => {
           const target = el.querySelector('.cp-choose-title')!.getBoundingClientRect();
           const head = el.querySelector('.cp-head')!.getBoundingClientRect();

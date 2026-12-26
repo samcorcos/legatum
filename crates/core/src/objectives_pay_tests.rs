@@ -302,7 +302,19 @@ fn a_two_vp_card_scores_two_vp() {
     let before = scoring::team_vp(&s, s.team_of(P0));
     let (control, _) = turn(&s, Vec::new());
     let (after, events) = turn(&s, vec![pay(8)]);
-    assert_eq!(scores(&events, P0), [(8, 2, "Paid 1900 Gold".to_string())]);
+    assert_eq!(scores(&events, P0), [(8, 2, "Paid 1,900 Gold".to_string())]);
+    // Players read the price with its comma. The history is hashed with the state, so it keeps the plain number.
+    assert_eq!(text_now(&s, 8).unwrap(), "Tribute: pay 1,900 Gold");
+    assert!(crate::player_view(&s, P0).eras.iter().any(|e| {
+        e.objectives
+            .iter()
+            .any(|o| o.text == "Tribute: pay 1,900 Gold")
+    }));
+    assert!(
+        serde_json::to_string(&after.history)
+            .unwrap()
+            .contains("Tribute: pay 1900 Gold")
+    );
     assert_eq!(after.player(P0).gold, control.player(P0).gold - 1900);
     assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     assert_eq!(scoring::team_vp(&after, after.team_of(P0)), before + 2);
@@ -435,6 +447,18 @@ fn a_treatise_the_bank_covers_scores_the_turn_it_is_ordered() {
         after.player(P0).science_stored,
         7 + science_made(&after) as i32
     );
+}
+
+#[test]
+fn a_late_treatise_says_its_price_with_a_comma() {
+    let mut s = card_game(Objective::Treatise, 8, 8);
+    let price = treatise_price(&s, 8);
+    assert!((1_000..10_000).contains(&price));
+    s.player_mut(P0).researching = None;
+    s.player_mut(P0).science_stored = price as i32;
+    let (_, events) = turn(&s, vec![pay(8)]);
+    let words = format!("Spent {},{:03} Science", price / 1000, price % 1000);
+    assert_eq!(scores(&events, P0), [(8, 2, words)]);
 }
 
 #[test]

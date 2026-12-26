@@ -1,12 +1,14 @@
-import { test, expect } from '../fixtures';
+import { test, expect, soloContext } from '../fixtures';
+import { GREAT_WORK_VP } from '../../src/data';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { empireOfPlayer } from '../../src/empires';
+import { ring, tileIndex } from '../../src/hex';
 import { pluralName, upperFirst } from '../../src/plural';
 import { withThe } from '../../src/resources';
 import type { Event } from '../../src/types';
-import { SIZES, loadFixture, primaries, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, frameHall, loadFixture, primaries, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
 for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -119,5 +121,60 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     await expect(page.locator('.production-warning')).toContainText(`${empireOfPlayer(rival.view, rival.id)} ${pluralName(empireOfPlayer(rival.view, rival.id)) ? 'are' : 'is'} also building the Marib Dam and should finish in about 2 turns`);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'marib-dam-race-warning');
+  });
+
+  test('wonder capture: the builder regains and loses a world wonder city', async ({ page, browser, baseURL }) => {
+    const stageWonderCapture = async (p: import('@playwright/test').Page, regained: boolean) => {
+      const s = improvementCity({ techs: ['Masonry'] });
+      const city = s.cities[0];
+      if (regained) city.resistance = 6;
+      await loadFixture(p, coreFixture(s), 12);
+      await p.evaluate(({ index, cityId, award }) => {
+        const game = (window as unknown as GameWindow).legatum;
+        const state = game.getState();
+        const views = [...state.views!];
+        const v = views[state.seat];
+        const tiles = [...v.tiles];
+        tiles[index] = { ...tiles[index], terrain: 'Plains', resource: null, landmark: { building: 'MaribDam', city: cityId, of: v.me } };
+        views[state.seat] = { ...v, tiles,
+          players: v.players.map((pl) => pl.id === v.me ? { ...pl, vp: pl.vp + award } : pl),
+          standings: v.standings.map((row) => row.members.includes(v.me) ? { ...row, vp: row.vp + award } : row),
+        };
+        game.setState({ views, techOpen: false });
+      }, { index: tileIndex(ring(city.pos, 2)[1], s.width, s.height), cityId: city.id, award: regained ? GREAT_WORK_VP : 0 });
+      await frameHall(p, city.pos, 1.1);
+      const [from, to] = regained ? [1, 0] : [0, 1];
+      await stageHallReport(p, [
+        { type: 'CityCaptured', city: city.id, from, to },
+        regained
+          ? { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: GREAT_WORK_VP, again: true }
+          : { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: GREAT_WORK_VP },
+      ]);
+      return city;
+    };
+
+    const regainedCity = await stageWonderCapture(page, true);
+    const award = page.getByTestId('vp-takeover');
+    await expect(award).toHaveAttribute('data-amount', String(GREAT_WORK_VP));
+    await expect(award.getByRole('heading', { name: 'Marib Dam' })).toBeVisible();
+    await expect(award.getByTestId('vp-how')).toContainText(`regained ${regainedCity.name}`);
+    await expect(award.locator('.vp-keep')).toContainText('and you lose the point');
+    await expect(award.getByText('The city makes nothing for 6 turns.')).toBeInViewport({ ratio: 1 });
+    await award.getByRole('button', { name: /^Continue/ }).click();
+    const report = page.getByRole('complementary', { name: 'Turn report' });
+    if (!await report.isVisible()) await page.keyboard.press('l');
+    await expect(report).toContainText('Marib Dam');
+
+    const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
+    try {
+      const p = await context.newPage();
+      const lostCity = await stageWonderCapture(p, false);
+      const loss = p.locator('.moment-card').filter({ hasText: 'World wonder lost' });
+      await expect(loss).toContainText('Marib Dam');
+      await expect(loss).toContainText(lostCity.name);
+      const lostReport = p.getByRole('complementary', { name: 'Turn report' });
+      if (!await lostReport.isVisible()) await p.keyboard.press('l');
+      await expect(lostReport).toContainText('Marib Dam');
+    } finally { await context.close(); }
   });
 });
