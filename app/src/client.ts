@@ -80,6 +80,11 @@ export interface GameClient {
   /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
   combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CombinedUnitForecast | null;
   /**
+   * Which of `player`'s aircraft razing `city` would destroy this turn, given `orders`. Null while an online host has
+   * not answered, or can't: the losses are then unknown, not none.
+   */
+  razeLostAircraft?(player: number, city: number, orders: readonly Order[]): number[] | null;
+  /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
    * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
    */

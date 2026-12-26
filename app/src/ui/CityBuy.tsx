@@ -6,6 +6,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { possessiveName } from '../plural';
 import { useGame } from '../store';
+import { thousands } from '../score';
 import type { CityView, Order, PlayerView } from '../types';
 import { empireOfPlayer } from '../empires';
 import { revealBelowStickyHead } from './cityPanelScroll';
@@ -46,7 +47,7 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
     const buyNow = () => edit((os) => withBuy(os, city.id));
     const undo = () => edit((os) => withoutBuy(os));
     const owner = empireOfPlayer(view, city.owner);
-    const label = `Buy ${city.name} (${choice.price} Gold)`;
+    const label = `Buy ${city.name} (${thousands(choice.price)} Gold)`;
     return <section className="city-buy" data-testid="city-buy">
       <Tip as="div" content={<BreakdownTable b={{ total: buy.price, parts: priceLines(buy.breakdown) }} title={`Price of ${city.name}`} unit="Gold" />}>
         <div className="city-buy-title"><Icon name="yield-gold" size={16} /> Buy for <Amount n={choice.price} unit="Gold" /></div>
@@ -68,7 +69,7 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
     const buyer = empireOfPlayer(view, pub.buyer);
     return <section className="city-buy owner" data-testid="city-buy-owner">
       <Tip as="div" content={<BreakdownTable b={{ total: pub.price, parts: priceLines(pub.breakdown) }} title={`${possessiveName(buyer)} price for ${city.name}`} unit="Gold" />}>
-        <p className="city-buy-detail"><Icon name="yield-gold" size={14} /> <Amounts text={`${buyer} can buy this city for ${pub.price} Gold.`} /></p>
+        <p className="city-buy-detail"><Icon name="yield-gold" size={14} /> <Amounts text={`${buyer} can buy this city for ${thousands(pub.price)} Gold.`} /></p>
       </Tip>
       <p className="city-buy-options">Military units in or next to it and Walls raise the price.</p>
     </section>;

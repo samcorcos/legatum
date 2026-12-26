@@ -1075,7 +1075,7 @@ fn sure_to_clear(state: &GameState, occ: &Occupancy, id: UnitId) -> bool {
     else {
         return false;
     };
-    let f = battle::plan_fight_on(state, 1, id, Target::Unit(d), FightKind::Melee, false);
+    let f = battle::plan_fight_on(state, id, Target::Unit(d), FightKind::Melee, false);
     let (att, def) = (f.attacker_strength.total, f.defender_strength.total);
     combat::damage(att, def, combat::ROLL_MIN) >= state.units[&d].hp
         && combat::damage(def, att, combat::ROLL_MAX) < u.hp
@@ -2124,7 +2124,6 @@ fn movement_round_cached(
     initial_public_dirty: bool,
     events: &mut Vec<Event>,
 ) -> Option<Option<BTreeMap<TeamId, crate::bitset::BitSet>>> {
-    let stage = 1 + round;
     // Occupation lock: a locked unit never leaves its city; its route is dropped.
     if state.cities.values().any(|c| c.occupied_from.is_some()) {
         let locked: Vec<UnitId> = state
@@ -2648,7 +2647,6 @@ fn movement_round_cached(
             Step::Attack(Target::City(_)) if contested_ruins.contains(&i.to) => {}
             Step::Attack(t) => fights.push(battle::plan_fight_on(
                 state,
-                stage,
                 i.unit,
                 t,
                 FightKind::Melee,
@@ -2661,7 +2659,6 @@ fn movement_round_cached(
                 if pairs.insert(pair) {
                     fights.push(battle::plan_fight(
                         state,
-                        stage,
                         pair.0,
                         Target::Unit(pair.1),
                         FightKind::Meeting,
@@ -2699,7 +2696,6 @@ fn movement_round_cached(
                 {
                     let mut fight = battle::plan_fight(
                         state,
-                        stage,
                         a.min(b),
                         Target::Unit(a.max(b)),
                         FightKind::Meeting,
@@ -2727,13 +2723,8 @@ fn movement_round_cached(
         });
         match defender {
             Some(g) if state.units.contains_key(&h.attacker) => {
-                let mut shot = battle::plan_fight(
-                    state,
-                    stage,
-                    h.attacker,
-                    Target::Unit(g),
-                    FightKind::Ranged,
-                );
+                let mut shot =
+                    battle::plan_fight(state, h.attacker, Target::Unit(g), FightKind::Ranged);
                 shot.at = city.pos;
                 volleys.push(shot);
                 fired.push(*h);

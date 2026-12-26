@@ -2,6 +2,7 @@ import { GoalActionRow } from './GoalActions';
 import { useGame } from '../store';
 import { Amounts } from './Amounts';
 import { FACTION_GOAL, factionGoalVp, factionGoalRule, factionGoalTerms } from '../data';
+import { thousands } from '../score';
 import type { PlayerView } from '../types';
 import { Tip } from './Tip';
 import { cappedGoalLabel } from './goalText';
@@ -64,7 +65,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
   if (action) return <section className="sidebar-goal sidebar-goal-action goal-chip" data-testid="faction-goal-chip">
     <GoalActionRow />
   </section>;
-  const badge = p.done ? (p.live ? 'Held' : 'Scored') : `${Math.min(p.value, p.target)}/${p.target}`;
+  const badge = p.done ? (p.live ? 'Held' : 'Scored') : `${thousands(Math.min(p.value, p.target))}/${thousands(p.target)}`;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule(me.faction)}.</p><p className="muted">{cappedGoalLabel(p.label)}</p></>;
   return <details className={`sidebar-goal goal-chip${p.done ? ' is-done' : ''}`} data-testid="faction-goal-chip">
     <summary>

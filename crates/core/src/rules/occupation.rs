@@ -103,7 +103,7 @@ pub fn city_refusal(state: &GameState, city: &City) -> Option<String> {
 pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
-            "{} is holding {} down and cannot leave {}",
+            "{} is garrisoning {} and cannot leave {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
             until_peace(state, from)
@@ -115,7 +115,7 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
 pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
-            "{} is holding {} down: no shooting {}",
+            "{} is garrisoning {}: no shooting {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
             until_peace(state, from)

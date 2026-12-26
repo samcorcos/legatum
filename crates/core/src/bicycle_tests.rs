@@ -383,7 +383,7 @@ fn siege_forecast_and_resolution_hit_the_city_while_it_shields_its_garrison() {
         "10 + 8 population + 15 Bastion; level II adds to the Walls bar, not strength"
     );
     assert!(f.garrison.as_ref().is_some_and(|g| g.shielded));
-    let fight = battle::plan_fight(&s, 0, a, battle::Target::City(c), battle::FightKind::Ranged);
+    let fight = battle::plan_fight(&s, a, battle::Target::City(c), battle::FightKind::Ranged);
     assert_eq!(f.attacker_strength, fight.attacker_strength);
     assert_eq!(f.defender_strength, fight.defender_strength);
     // At 0 HP the garrison is the target.
@@ -391,8 +391,7 @@ fn siege_forecast_and_resolution_hit_the_city_while_it_shields_its_garrison() {
     let f = forecast_attack_mode(&player_view(&s, P), a, target, AttackMode::Ranged).unwrap();
     assert_eq!(f.attacker_strength.total, 28);
     assert!(f.garrison.as_ref().is_some_and(|g| !g.shielded));
-    let at_garrison =
-        battle::plan_fight(&s, 0, a, battle::Target::Unit(g), battle::FightKind::Ranged);
+    let at_garrison = battle::plan_fight(&s, a, battle::Target::Unit(g), battle::FightKind::Ranged);
     assert_eq!(f.attacker_strength, at_garrison.attacker_strength);
     assert_eq!(f.defender_strength, at_garrison.defender_strength);
     s.units.remove(&g);

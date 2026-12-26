@@ -1,14 +1,13 @@
 // What razing a captured city destroys, from the core's raze rule (`rules/cities.rs::apply_order`, Order::Raze): the city and every
 // building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
-import { Game } from './engineGame';
+import type { GameClient } from './client';
 import { BUILDING_NAME, GREAT_WORK_VP, RULES, factionGoalVp, isGreatWork, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
 import { effectiveProduction } from './orders';
 import { counted } from './plural';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
-import { liveEngineFor } from './settlement';
 import { cityAfterTombOrder } from './tombForecast';
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionOption } from './types';
 
@@ -20,7 +19,8 @@ export interface RazeLosses {
   buildings: string[];
   /** Improved tiles among every tile the city owns. */
   improved: number;
-  aircraft: number;
+  /** Null while unknown: the confirm then says any aircraft still there would be lost. */
+  aircraft: number | null;
 }
 
 /** The faction whose goal a capturable goal building scores. */
@@ -120,21 +120,15 @@ export function isRazingFinalTurn(
   return projectedPopulationForRaze(city, orders, tombStopped, view) <= 1;
 }
 
-/** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */
-export function projectedRazeLostAircraft(view: PlayerView, cityId: number, orders: readonly Order[] = []): number[] {
+/** How many aircraft razing the city this turn would destroy, from the engine. Null: not known yet, or no engine to ask. */
+function lostAircraft(view: PlayerView, cityId: number, orders: readonly Order[], client: Pick<GameClient, 'razeLostAircraft'> | null | undefined): number | null {
   const hasPlaneHere = (view.aircraft ?? []).some((a) => a.city === cityId)
     || orders.some((o) => o.type === 'Rebase' && o.to === cityId);
-  if (!hasPlaneHere) return [];
-  const ordersJson = JSON.stringify(orders);
-  const live = liveEngineFor(view);
-  return engineWork(() => JSON.parse(
-    live?.engine.player_raze_lost_aircraft
-      ? live.engine.player_raze_lost_aircraft(live.player, cityId, ordersJson)
-      : Game.raze_lost_aircraft(JSON.stringify(view), cityId, ordersJson),
-  ) as number[]);
+  if (!hasPlaneHere) return 0;
+  return engineWork(() => client?.razeLostAircraft?.(view.me, cityId, orders))?.length ?? null;
 }
 
-export function razeLosses(view: PlayerView, city: CityView, orders: readonly Order[] = []): RazeLosses {
+export function razeLosses(view: PlayerView, city: CityView, orders: readonly Order[] = [], client?: Pick<GameClient, 'razeLostAircraft'> | null): RazeLosses {
   const owner = view.players.find((p) => p.id === city.owner)?.faction;
   const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark] : []));
   const detail = city.detail;
@@ -145,7 +139,7 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
       ...goalCitiesAt(view, city.id).map((g) => ({ name: GOAL_CITY_TITLE[g.kind], vp: factionGoalVp(GOAL_CITY_FACTION[g.kind]) }))],
     buildings: (detail?.buildings ?? []).map((b) => itemName({ kind: 'Building', building: b }, owner)),
     improved: (detail?.territory ?? []).filter((h) => view.tiles[tileIndex(h, view.width, view.height)]?.improvement).length,
-    aircraft: projectedRazeLostAircraft(view, city.id, orders).length,
+    aircraft: lostAircraft(view, city.id, orders, client),
   };
 }
 
@@ -159,6 +153,6 @@ export function razeLossLines(l: RazeLosses): string[] {
     ...l.goals.map(razeWorkText),
     ...(l.buildings.length ? [`${counted(l.buildings.length, 'building')}: ${l.buildings.join(', ')}`] : []),
     ...(l.improved ? [`${counted(l.improved, 'improvement')} on its tiles`] : []),
-    ...(l.aircraft ? [`${counted(l.aircraft, 'aircraft', 'aircraft')} based there`] : []),
+    ...(l.aircraft === null ? ['any aircraft still based there'] : l.aircraft ? [`${counted(l.aircraft, 'aircraft', 'aircraft')} based there`] : []),
   ];
 }

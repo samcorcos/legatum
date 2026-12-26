@@ -16,6 +16,7 @@ pub use staging::{
     FactionChoice, Occupant, SeatKind, StagingConfig, StagingSeat, StagingSettings, StagingState,
 };
 
+use crate::own_orders_view;
 use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
@@ -1010,6 +1011,7 @@ impl Host {
                 deal_quote_gpt: true,
                 observer_perspectives: true,
                 combined_forecast: true,
+                raze_aircraft: true,
             };
             let view = game.seat_view_message(&game.seats[seat]);
             // The joined name is part of the saved history; save only when it changed.
@@ -1095,7 +1097,7 @@ impl Host {
                 pending_promotions,
                 pending_wars,
             } => {
-                let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                let mut view = own_orders_view(&game.session.state, game.seats[seat_index].player);
                 legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let forecast = forecast_attack_mode(&view, unit, target, mode);
@@ -1110,7 +1112,7 @@ impl Host {
                 pending_promotions,
                 pending_wars,
             } => {
-                let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                let mut view = own_orders_view(&game.session.state, game.seats[seat_index].player);
                 legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
@@ -1127,7 +1129,8 @@ impl Host {
                 pending_wars,
             } => {
                 let forecast = if turn == game.session.state.turn {
-                    let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                    let mut view =
+                        own_orders_view(&game.session.state, game.seats[seat_index].player);
                     legatum_core::project_wars_on_view(&mut view, &pending_wars);
                     legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                     forecast_combined_attack_with_departing(&view, target, &attacks, &departing)
@@ -1143,6 +1146,22 @@ impl Host {
                         forecast,
                     },
                 );
+            }
+            ClientMessage::RazeAircraft {
+                req_id,
+                city,
+                orders,
+            } => {
+                if orders.len() > MAX_STAGED_ORDERS {
+                    return Err(format!("Too many orders (at most {MAX_STAGED_ORDERS})"));
+                }
+                let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                    &game.session.state,
+                    game.seats[seat_index].player,
+                    city,
+                    &orders,
+                );
+                self.send(connection, &ServerMessage::RazeAircraft { req_id, lost });
             }
             ClientMessage::DealQuote {
                 req_id,

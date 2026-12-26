@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { UNSUPPLIED_PERCENT, payAgeCard, paymentWords, priceWords, tributeFoodPerTurn, vpWords, type AgeCard } from '../../ageCards';
 import { answerDecision } from '../../notice';
 import { counted } from '../../plural';
+import { thousands } from '../../score';
 import type { PlayerView, UnitId } from '../../types';
 
 interface AgePayState {
@@ -31,8 +32,8 @@ export function payRows(view: PlayerView, card: AgeCard): PayRow[] {
     case 'Gold': {
       const income = view.economy.gold_per_turn.total;
       return [
-        { label: 'Gold now', value: `${card.current}` },
-        { label: 'Gold after', value: `${card.current - price.amount}`, tone: 'neg' },
+        { label: 'Gold now', value: thousands(card.current) },
+        { label: 'Gold after', value: thousands(card.current - price.amount), tone: 'neg' },
         { label: 'Your income', value: `${income >= 0 ? '+' : '−'}${Math.abs(income)} a turn` },
         ...(income > 0 ? [{ label: 'Turns to earn it back', value: `${Math.ceil(price.amount / income)}` }] : []),
       ];
@@ -49,8 +50,8 @@ export function payRows(view: PlayerView, card: AgeCard): PayRow[] {
       const now = Math.min(card.current, price.amount);
       const left = price.amount - now;
       return [
-        { label: 'Science stored, paid at once', value: `${now}` },
-        { label: 'Still to pay', value: `${left}`, tone: left > 0 ? 'neg' : undefined },
+        { label: 'Science stored, paid at once', value: thousands(now) },
+        { label: 'Still to pay', value: thousands(left), tone: left > 0 ? 'neg' : undefined },
         { label: 'Your Science', value: `+${perTurn} a turn` },
         ...(left > 0 && perTurn > 0 ? [{ label: 'Research waits', value: `about ${counted(Math.ceil(left / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
       ];

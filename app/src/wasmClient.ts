@@ -82,7 +82,6 @@ interface WasmGameClass {
   settlement_sites(view: string, unit: number, reserved: string): string;
   settlement_site(view: string, unit: number, q: number, r: number, reserved: string): string;
   site_blocker(view: string, q: number, r: number): string;
-  raze_lost_aircraft(view: string, city: number, orders: string): string;
 }
 
 interface WasmModule {
@@ -283,10 +282,6 @@ export class WasmClient implements GameClient, TrainingEngine {
       engine.player_units_can_reach = (player, units, q, r) =>
         this.g.player_units_can_reach!(player, units, q, r);
     }
-    if (typeof proto?.player_raze_lost_aircraft === 'function') {
-      engine.player_raze_lost_aircraft = (player, city, orders) =>
-        this.g.player_raze_lost_aircraft!(player, city, orders);
-    }
     if (typeof proto?.player_city_fire_on_unit === 'function') {
       let lookup: ReturnType<typeof cityFireSnapshot> | undefined;
       engine.player_city_fire_on_unit = (player, unit) => {
@@ -456,6 +451,11 @@ export class WasmClient implements GameClient, TrainingEngine {
           : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
+  }
+
+  razeLostAircraft(player: number, city: number, orders: readonly Order[]): number[] | null {
+    const lost = this.g.player_raze_lost_aircraft?.(player, city, JSON.stringify(orders));
+    return lost === undefined ? null : JSON.parse(lost) as number[];
   }
 
   suggestDealGold(from: number, to: number, kind: TreatyKind, goldPerTurn = 0): DealSuggestion {
