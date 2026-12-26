@@ -12,6 +12,11 @@ use serde::Serialize;
 
 use crate::map::{NativeMap, with_map};
 
+/// Maximum minimap side in device pixels (guards against unbounded allocation from large finite sizes).
+pub const MAX_MINIMAP_DIM: u32 = 4096;
+/// Maximum total pixels in a rendered minimap (16 MiB RGBA buffer at 4 bytes/pixel).
+pub const MAX_MINIMAP_PIXELS: usize = 4 * 1024 * 1024;
+
 /// The view the map shows, and its world map as last painted (the base is kept while the view and size hold).
 #[derive(Default)]
 pub struct WorldMap {
@@ -38,7 +43,44 @@ impl WorldMap {
         dpr: f32,
         viewport: Option<[f32; 4]>,
     ) -> Option<Pixmap> {
+        if !max_w.is_finite()
+            || !max_h.is_finite()
+            || !dpr.is_finite()
+            || max_w <= 0.0
+            || max_h <= 0.0
+            || dpr <= 0.0
+        {
+            return None;
+        }
         let view = self.view.clone()?;
+        if view.width <= 0 || view.height <= 0 {
+            return None;
+        }
+        let layout = Layout::fit(view.width, view.height, max_w, max_h);
+        if !layout.scale.is_finite()
+            || layout.scale <= 0.0
+            || !layout.w.is_finite()
+            || !layout.h.is_finite()
+            || layout.w <= 0.0
+            || layout.h <= 0.0
+        {
+            return None;
+        }
+        let (pw_f, ph_f) = ((layout.w * dpr).round(), (layout.h * dpr).round());
+        if !pw_f.is_finite()
+            || !ph_f.is_finite()
+            || pw_f < 1.0
+            || ph_f < 1.0
+            || pw_f > MAX_MINIMAP_DIM as f32
+            || ph_f > MAX_MINIMAP_DIM as f32
+        {
+            return None;
+        }
+        let (pw, ph) = (pw_f as u32, ph_f as u32);
+        let pixels = (pw as usize).checked_mul(ph as usize)?;
+        if pixels == 0 || pixels > MAX_MINIMAP_PIXELS || pixels.checked_mul(4).is_none() {
+            return None;
+        }
         if !self
             .painted
             .as_ref()
@@ -58,8 +100,30 @@ impl WorldMap {
 
     /// The world point under (`x`, `y`) points of the world map drawn at `max_w` x `max_h`.
     pub fn world_point(&self, max_w: f32, max_h: f32, x: f32, y: f32) -> Option<[f32; 2]> {
+        if !max_w.is_finite()
+            || !max_h.is_finite()
+            || !x.is_finite()
+            || !y.is_finite()
+            || max_w <= 0.0
+            || max_h <= 0.0
+        {
+            return None;
+        }
         let view = self.view.as_ref()?;
-        Some(Layout::fit(view.width, view.height, max_w, max_h).to_world(x, y))
+        if view.width <= 0 || view.height <= 0 {
+            return None;
+        }
+        let layout = Layout::fit(view.width, view.height, max_w, max_h);
+        if !layout.scale.is_finite()
+            || layout.scale <= 0.0
+            || !layout.w.is_finite()
+            || !layout.h.is_finite()
+            || layout.w < 0.0
+            || layout.h < 0.0
+        {
+            return None;
+        }
+        Some(layout.to_world(x, y))
     }
 }
 
@@ -114,6 +178,34 @@ pub fn world_snapshot(view: &PlayerView) -> WorldSnapshot {
     }
 }
 
+/// Render `world` into an owned RGBA pixel buffer and write its dimensions to `*width` / `*height`.
+/// Returns null without touching either output pointer if `width` or `height` is null or rendering fails.
+///
+/// # Safety
+/// Non-null `width` and `height` must be writable.
+pub unsafe fn write_minimap_raw(
+    world: &mut WorldMap,
+    max_w: f32,
+    max_h: f32,
+    dpr: f64,
+    viewport: Option<[f32; 4]>,
+    width: *mut u32,
+    height: *mut u32,
+) -> *mut u8 {
+    if width.is_null() || height.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Some(image) = world.draw(max_w, max_h, dpr as f32, viewport) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: both pointers were verified non-null above and the caller passes writable pointers.
+    unsafe {
+        *width = image.width();
+        *height = image.height();
+    }
+    Box::into_raw(image.take().into_boxed_slice()).cast()
+}
+
 /// The world map of the shown game as RGBA pixels (premultiplied, opaque), `*width` by `*height`, fitted into
 /// `max_w` x `max_h` points at `dpr` pixels a point. Free with `legatum_map_minimap_free`. Null with no game shown.
 ///
@@ -128,19 +220,12 @@ pub unsafe extern "C" fn legatum_map_minimap(
     width: *mut u32,
     height: *mut u32,
 ) -> *mut u8 {
-    let image = with_map(map, |m| {
+    with_map(map, |m| {
         let viewport = m.viewport();
-        m.world.draw(max_w, max_h, dpr as f32, viewport)
-    });
-    let Some(image) = image else {
-        return std::ptr::null_mut();
-    };
-    // SAFETY: the caller passes writable pointers.
-    unsafe {
-        *width = image.width();
-        *height = image.height();
-    }
-    Box::into_raw(image.take().into_boxed_slice()).cast()
+        // SAFETY: forwarded from caller; null output pointers are checked inside `write_minimap_raw`.
+        Some(unsafe { write_minimap_raw(&mut m.world, max_w, max_h, dpr, viewport, width, height) })
+    })
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// # Safety
@@ -150,7 +235,12 @@ pub unsafe extern "C" fn legatum_map_minimap_free(pixels: *mut u8, width: u32, h
     if pixels.is_null() {
         return;
     }
-    let len = width as usize * height as usize * 4;
+    let Some(len) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+    else {
+        return;
+    };
     // SAFETY: a boxed slice of this length, made by `legatum_map_minimap`.
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(pixels, len)) });
 }
