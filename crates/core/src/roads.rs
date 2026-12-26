@@ -172,29 +172,29 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) ->
 /// Joins every city of `cities` that is not yet on a road to the network rooted at `hub`
 /// (marked as road itself), nearest to the hub first. Returns how many it joined.
 pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
-    connect_for(map, hub, cities, false)
+    connect_for(map, hub, cities.iter().map(|&city| (city, false)).collect())
 }
 
-fn connect_for(map: &mut Map, hub: Hex, cities: &[Hex], alpine: bool) -> usize {
+fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize {
     if let Some(t) = map.get_mut(hub) {
         t.road |= NODE;
         map.roaded = true;
     }
-    let mut pending: Vec<Hex> = cities.to_vec();
-    pending.sort_by_key(|&c| (c.distance(hub), c));
-    if pending.is_empty() {
-        return 0;
-    }
-    let mut net = network_steps(map, hub, alpine);
+    pending.sort_by_key(|&(c, _)| (c.distance(hub), c));
+    // Keep nearest-first trunk sharing across both kinds of destination. Each
+    // new link can change either network, so rebuild lazily on the next query.
+    let mut networks = [None, None];
     let mut joined = 0;
-    for city in pending {
+    for (city, alpine) in pending {
+        let net =
+            networks[usize::from(alpine)].get_or_insert_with(|| network_steps(map, hub, alpine));
         // Already on the hub's network (a road laid for an earlier city may pass through it).
         if map.index(city).is_some_and(|i| net[i] >= 0) {
             continue;
         }
-        if connect_one(map, hub, city, &net, alpine) {
+        if connect_one(map, hub, city, net, alpine) {
             joined += 1;
-            net = network_steps(map, hub, alpine);
+            networks = [None, None];
         }
     }
     joined
@@ -227,23 +227,13 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
     }
     for (hub, owner, range) in works {
         let alpine = state.can_cross_mountains(owner);
-        let mut ordinary = Vec::new();
-        let mut swiss = Vec::new();
-        for city in state
+        let near = state
             .cities
             .values()
             .filter(|c| c.pos != hub && c.pos.distance(hub) <= range)
-        {
-            if alpine && city.owner == owner {
-                swiss.push(city.pos);
-            } else {
-                ordinary.push(city.pos);
-            }
-        }
-        if !swiss.is_empty() {
-            connect_for(&mut state.map, hub, &swiss, true);
-        }
-        connect(&mut state.map, hub, &ordinary);
+            .map(|c| (c.pos, alpine && c.owner == owner))
+            .collect();
+        connect_for(&mut state.map, hub, near);
     }
 }
 

@@ -129,7 +129,7 @@ fn fleeing_settler_can_reach_safety_before_the_charge() {
         ]),
     );
     assert_eq!(next.units[&settler].pos, peak);
-    assert_eq!(next.units[&horse].pos, foot.neighbor(3));
+    assert_eq!(next.units[&horse].pos, foot);
     assert!(events.iter().any(|e| matches!(e, Event::MoveBlocked {unit, reason, ..} if *unit == horse && reason.contains("shelter"))), "{events:?}");
 }
 
@@ -228,4 +228,175 @@ fn friend_cannot_follow_a_winning_peak_attack_into_its_start_tile() {
     assert!(!next.units.contains_key(&archer));
     assert_eq!(next.units[&spear].pos, foot);
     assert_eq!(next.units[&friend].pos, behind);
+}
+
+#[test]
+fn no_shelter_report_when_the_pursuer_spent_its_last_move() {
+    let (mut s, foot, peak) = ridge();
+    let spear = unit(&mut s, 0, UnitKind::Spearman, foot.neighbor(3).neighbor(3));
+    let settler = unit(&mut s, 1, UnitKind::Settler, foot);
+    let (next, events) = resolve_units(
+        &s,
+        &BTreeMap::from([
+            (PlayerId(0), vec![step(spear, foot)]),
+            (PlayerId(1), vec![step(settler, peak)]),
+        ]),
+    );
+    assert_eq!(next.units[&settler].pos, peak);
+    assert_eq!(next.units[&spear].pos, foot);
+    assert_eq!(next.units[&spear].moves_left, 0);
+    assert!(!events.iter().any(|e| matches!(e, Event::MoveBlocked {unit, reason, ..} if *unit == spear && reason.contains("shelter"))), "{events:?}");
+}
+
+#[test]
+fn adjacent_attacker_can_catch_a_settler_before_it_leaves_the_valley() {
+    let (mut s, foot, peak) = ridge();
+    let spear = unit(&mut s, 0, UnitKind::Spearman, foot.neighbor(3));
+    let settler = unit(&mut s, 1, UnitKind::Settler, foot);
+    let (next, _) = resolve_units(
+        &s,
+        &BTreeMap::from([
+            (PlayerId(0), vec![step(spear, foot)]),
+            (PlayerId(1), vec![step(settler, peak)]),
+        ]),
+    );
+    assert_eq!(next.units[&settler].pos, foot);
+    assert_eq!(next.units[&settler].owner, PlayerId(0));
+}
+
+#[test]
+fn killing_the_escort_does_not_pin_a_settler_leaving_the_peak() {
+    let (mut s, foot, peak) = ridge();
+    let spear = unit(&mut s, 0, UnitKind::Spearman, foot);
+    let target = unit(&mut s, 1, UnitKind::Archer, peak);
+    s.units.get_mut(&target).unwrap().hp = 1;
+    let settler = unit(&mut s, 1, UnitKind::Settler, peak);
+    let beyond = peak.neighbor(0);
+    let (next, _) = resolve_units(
+        &s,
+        &BTreeMap::from([
+            (PlayerId(0), vec![step(spear, peak)]),
+            (PlayerId(1), vec![step(settler, beyond)]),
+        ]),
+    );
+    assert!(!next.units.contains_key(&target));
+    assert_eq!(next.units[&settler].pos, beyond);
+    assert_eq!(next.units[&settler].owner, PlayerId(1));
+}
+
+#[test]
+fn swiss_winner_of_a_swap_can_advance() {
+    let (mut s, foot, peak) = ridge();
+    let spear = unit(&mut s, 0, UnitKind::Spearman, foot);
+    s.units.get_mut(&spear).unwrap().hp = 1;
+    let swiss = unit(&mut s, 1, UnitKind::Spearman, peak);
+    let (next, events) = resolve_units(
+        &s,
+        &BTreeMap::from([
+            (PlayerId(0), vec![step(spear, peak)]),
+            (PlayerId(1), vec![step(swiss, foot)]),
+        ]),
+    );
+    assert_eq!(battles(&events), 1);
+    assert!(!next.units.contains_key(&spear));
+    assert_eq!(next.units[&swiss].pos, foot);
+}
+
+#[test]
+fn unreachable_peak_ends_the_order_without_a_stale_target() {
+    let (mut s, _, peak) = ridge();
+    for h in peak.neighbors() {
+        set_terrain(&mut s, h, Terrain::Mountains);
+    }
+    let from = peak.neighbor(3).neighbor(3);
+    let spear = unit(&mut s, 0, UnitKind::Spearman, from);
+    let defender = unit(&mut s, 1, UnitKind::Archer, peak);
+    goto(&mut s, spear, peak);
+    s.units.get_mut(&spear).unwrap().attack_target = Some(defender);
+    let mut events = Vec::new();
+    movement_round(
+        &mut s,
+        0,
+        &BTreeMap::new(),
+        &mut BTreeSet::new(),
+        &mut Pursuit::default(),
+        &mut Vec::new(),
+        &BTreeMap::new(),
+        &mut events,
+    );
+    let u = &s.units[&spear];
+    assert_eq!((u.pos, u.goto, u.attack_target), (from, None, None));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::MoveBlocked { unit, .. } if *unit == spear))
+    );
+}
+
+#[test]
+fn barbarians_can_attack_on_fuji_but_never_occupy_it_or_recruit_rebels_there() {
+    let (mut s, foot, peak) = ridge();
+    s.setup.barbarians = true;
+    s.barbarians = Some(Default::default());
+    s.map.get_mut(peak).unwrap().wonder = Some(crate::wonders::Wonder::MountFuji);
+    let raider = crate::rules::barbarians::spawn(&mut s, UnitKind::Spearman, foot);
+    let defender = unit(&mut s, 1, UnitKind::Archer, peak);
+    goto(&mut s, raider, peak);
+    let mut events = Vec::new();
+    resolve_movement(&mut s, &mut events);
+    assert_eq!(battles(&events), 1, "{events:?}");
+    assert_eq!(s.units[&raider].pos, foot);
+    assert!(s.units.contains_key(&defender));
+    crate::rules::units::check_elimination(&mut s, &mut events);
+    assert!(!s.units.contains_key(&defender));
+}
+
+#[test]
+fn cleared_peak_can_only_retarget_visible_military_after_a_death_this_turn() {
+    for died_this_turn in [false, true] {
+        let (mut s, foot, peak) = ridge();
+        let spear = unit(&mut s, 0, UnitKind::Spearman, foot);
+        let target = unit(&mut s, 1, UnitKind::Archer, peak);
+        goto(&mut s, spear, peak);
+        s.units.get_mut(&spear).unwrap().attack_target = Some(target);
+        s.units.remove(&target);
+        let replacement = unit(&mut s, 1, UnitKind::Spearman, peak);
+        let mut start = BTreeMap::from([(spear, foot), (replacement, peak)]);
+        if died_this_turn {
+            start.insert(target, peak);
+        }
+        let p = start_pursuits(
+            &mut s,
+            &BTreeSet::new(),
+            &TurnStart::BTree(&start),
+            &mut BTreeSet::new(),
+            &mut Vec::new(),
+        );
+        assert_eq!(
+            p.chasing.get(&spear).copied(),
+            died_this_turn.then_some((replacement, peak))
+        );
+        assert_eq!(
+            s.units[&spear].attack_target,
+            died_this_turn.then_some(replacement)
+        );
+    }
+}
+
+#[test]
+fn the_escort_fight_explains_the_stop_even_if_the_settler_reaches_a_peak() {
+    let (mut s, foot, peak) = ridge();
+    let approach = foot.neighbor(3);
+    let from = approach.neighbor(2);
+    let start = approach.neighbor(5);
+    let spear = unit(&mut s, 0, UnitKind::Spearman, from);
+    let settler = unit(&mut s, 1, UnitKind::Settler, start);
+    unit(&mut s, 1, UnitKind::Spearman, foot);
+    s.map.get_mut(peak).unwrap().road = crate::roads::NODE;
+    goto(&mut s, settler, peak);
+    s.units.get_mut(&settler).unwrap().path = vec![foot, peak];
+    let (next, events) = resolve_units(&s, &orders(0, vec![step(spear, start)]));
+    assert_eq!(next.units[&settler].pos, peak, "{events:?}");
+    assert_eq!(battles(&events), 1, "{events:?}");
+    assert!(!events.iter().any(|e| matches!(e, Event::MoveBlocked {unit, reason, ..} if *unit == spear && reason.contains("shelter"))), "{events:?}");
 }

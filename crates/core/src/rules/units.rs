@@ -532,7 +532,9 @@ pub(crate) fn validate_unit_order(
     match order {
         Order::MoveUnitPath { to, path, .. } => {
             let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_known_path(view, u.kind, u.pos, *to, path)?;
+            check_declared_path(view, u.kind, u.pos, *to, path, |team| {
+                declared.contains(&team)
+            })?;
             allied_city_destination(view, player, *to)
         }
         Order::SetAutomation {
@@ -552,14 +554,7 @@ pub(crate) fn validate_unit_order(
                     return Err(err);
                 }
                 // Declared this turn: War begins next turn, when the move needs these borders.
-                let mut at_war = view.clone();
-                for r in &mut at_war.diplomacy.relations {
-                    if (r.a == view.team && declared.contains(&r.b))
-                        || (r.b == view.team && declared.contains(&r.a))
-                    {
-                        r.state = crate::diplomacy::RelationState::War;
-                    }
-                }
+                let at_war = with_declarations(view, |team| declared.contains(&team));
                 check_known_move(&at_war, u.kind, u.pos, *to).map_err(|_| err)
             })?;
             allied_city_destination(view, player, *to)
@@ -818,6 +813,39 @@ fn closed_borders(view: &PlayerView, what: &str, at: Hex) -> String {
     what.to_string()
 }
 
+fn with_declarations(view: &PlayerView, declares: impl Fn(TeamId) -> bool) -> PlayerView {
+    let mut at_war = view.clone();
+    for r in &mut at_war.diplomacy.relations {
+        if (r.a == view.team && declares(r.b)) || (r.b == view.team && declares(r.a)) {
+            r.state = crate::diplomacy::RelationState::War;
+        }
+    }
+    at_war
+}
+
+fn check_declared_path(
+    view: &PlayerView,
+    kind: UnitKind,
+    from: Hex,
+    to: Hex,
+    path: &[Hex],
+    declares: impl Fn(TeamId) -> bool,
+) -> Result<(), String> {
+    // A confirmed peak attack needs the same hostility as a direct attack.
+    // Do not change border or path validation for unrelated destinations.
+    if view
+        .tile(to)
+        .is_some_and(|t| t.terrain == Some(Terrain::Mountains))
+        && view
+            .units
+            .iter()
+            .any(|u| u.pos == to && !u.owner.is_barbarian() && declares(view.team_of(u.owner)))
+    {
+        return check_known_path(&with_declarations(view, declares), kind, from, to, path);
+    }
+    check_known_path(view, kind, from, to, path)
+}
+
 fn check_known_path(
     view: &PlayerView,
     kind: UnitKind,
@@ -837,6 +865,11 @@ fn check_known_path(
         if view.tile_move_cost_for(view.me, h).is_none()
             && !(h == to && view.can_attack_peak(view.me, kind, to))
         {
+            if h == to
+                && let Some(reason) = shelter_notice(view, to)
+            {
+                return Err(reason.into());
+            }
             return Err("route must use explored, passable terrain".into());
         }
         if !view.can_step_borders(view.me, kind, prev, h) {
@@ -862,6 +895,9 @@ pub fn shelter_notice(view: &PlayerView, to: Hex) -> Option<&'static str> {
         .tile(to)
         .is_some_and(|t| t.visible && t.terrain == Some(Terrain::Mountains))
         && !view.can_cross_mountains(view.me)
+        && !view
+            .rule_experiments
+            .rule_off(crate::experiments::FactionRule::SwissAlpinePasses)
         && view
             .units
             .iter()
@@ -1389,7 +1425,7 @@ pub fn apply_unit_orders(
                     {
                         Ok(())
                     } else {
-                        check_known_path(
+                        check_declared_path(
                             view.get_or_insert_with(|| {
                                 crate::view::order_check_view(state, player)
                             }),
@@ -1397,6 +1433,7 @@ pub fn apply_unit_orders(
                             pos,
                             *to,
                             path,
+                            |team| declared.contains(&(state.team_of(player), team)),
                         )
                     };
                     match check {
@@ -3741,6 +3778,80 @@ mod ruins_tests;
 mod alpine_order_tests {
     use super::*;
     use crate::rules::test_support::*;
+
+    #[test]
+    fn peak_attack_uses_hills_cost_for_each_unit_and_shore_transition() {
+        for (faction, kind, expected) in [
+            (Faction::Athens, UnitKind::Spearman, 2),
+            (Faction::Egypt, UnitKind::Archer, 4),
+            (Faction::Inca, UnitKind::Spearman, 1),
+        ] {
+            let mut s = war_game(7, 12, 10, &[(faction, 0), (Faction::Switzerland, 1)]);
+            let foot = hex(4, 4);
+            let peak = foot.neighbor(0);
+            let id = unit(&mut s, 0, kind, foot);
+            set_terrain(&mut s, peak, Terrain::Mountains);
+            for (terrain, cost) in [(Terrain::Plains, expected), (Terrain::Coast, 1)] {
+                set_terrain(&mut s, foot, terrain);
+                let view = crate::player_view(&s, PlayerId(0));
+                let u = view.units.iter().find(|u| u.id == id).unwrap();
+                assert_eq!(
+                    s.mountain_attack_cost(&s.units[&id], foot, peak),
+                    Some(cost)
+                );
+                assert_eq!(view.mountain_attack_cost(u, foot, peak), Some(cost));
+                assert_eq!(view.unit_step_cost_from(u, foot, peak), None);
+            }
+        }
+    }
+
+    #[test]
+    fn confirmed_peak_attack_accepts_a_declaration_and_stays_in_the_valley() {
+        let mut s = war_game(
+            7,
+            12,
+            10,
+            &[(Faction::Athens, 0), (Faction::Switzerland, 1)],
+        );
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        city(&mut s, 0, hex(1, 1), 1);
+        city(&mut s, 1, hex(10, 8), 1);
+        let foot = hex(4, 4);
+        let peak = foot.neighbor(0);
+        set_terrain(&mut s, peak, Terrain::Mountains);
+        let attacker = unit(&mut s, 0, UnitKind::Spearman, foot);
+        unit(&mut s, 1, UnitKind::Archer, peak);
+        crate::visibility::update_explored(&mut s);
+        let path = Order::MoveUnitPath {
+            unit: attacker,
+            to: peak,
+            path: vec![peak],
+            stop_on_block: false,
+        };
+        assert!(!crate::validate_orders(&s, PlayerId(0), std::slice::from_ref(&path)).is_empty());
+        let os = orders(
+            0,
+            vec![
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    breach: false,
+                },
+                path,
+            ],
+        );
+        let errors = crate::validate_orders(&s, PlayerId(0), &os[&PlayerId(0)]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let (next, events) = crate::rules::resolve_turn(&s, &os);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e,Event::Battle{at,..} if *at==peak)),
+            "{events:?}"
+        );
+        assert_eq!(next.units[&attacker].pos, foot);
+    }
 
     #[test]
     fn ridge_connectivity_is_separate_for_each_movement_rule() {

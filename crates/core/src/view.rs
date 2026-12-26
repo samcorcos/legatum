@@ -2164,9 +2164,7 @@ impl PlayerView {
         if t.terrain != Some(Terrain::Mountains) || self.can_cross_mountains(u.owner) {
             return None;
         }
-        let base = crate::data::mountain_cost(t.road != 0);
-        let bridge = t.road != 0 && self.tile(from).is_some_and(|s| s.road != 0);
-        Some(base + i32::from(!bridge && self.has_river_between(from, to)))
+        self.priced_step(u, from, to, crate::data::mountain_cost(t.road != 0))
     }
 
     /// Movement cost for `owner` entering explored tile `index` (Coast costs 1 when embarked).
@@ -2529,8 +2527,11 @@ impl PlayerView {
     /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
     /// and disembarkation) cost 1 move.
     pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+        self.priced_step(u, from, to, self.tile_move_cost_for(u.owner, to)?)
+    }
+
+    fn priced_step(&self, u: &UnitView, from: Hex, to: Hex, base: i32) -> Option<i32> {
         let t_to = self.tile(to)?;
-        let base = self.tile_move_cost_for(u.owner, to)?;
         let t_from = self.tile(from);
         if t_to.terrain == Some(Terrain::Coast)
             || t_from.is_some_and(|t| t.terrain == Some(Terrain::Coast))
@@ -2561,7 +2562,7 @@ impl PlayerView {
         } else if crate::data::ignores_rough_terrain_rules(off, faction, u.kind)
             && t_to
                 .terrain
-                .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+                .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest | Terrain::Mountains))
         {
             Some(1 + river)
         } else {

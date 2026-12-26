@@ -572,8 +572,9 @@ struct Pursuit {
     /// Pursuers that fought the escort screening their target, whether or not the escort fell:
     /// the battle explains why the order stopped.
     fought_escort: BTreeSet<UnitId>,
-    /// Pursuers stopped beside a civilian target because it stands in a hostile city.
-    sheltered: BTreeSet<UnitId>,
+    /// The city or peak that stopped each pursuit. A fleeing civilian
+    /// might leave it again before the end of movement.
+    sheltered: BTreeMap<UnitId, Hex>,
     /// Surviving units that attacked this turn (including meeting participants and assaults on
     /// an ungarrisoned 0-HP city). Their order ends after movement: one attack per order, never
     /// a standing re-attack (G18, rules 121).
@@ -781,24 +782,16 @@ fn start_pursuits(
     for id in ids {
         let u = &state.units[&id];
         let (owner, target) = (u.owner, u.attack_target.expect("target"));
-        // Ranged fire can clear a peak before melee. Neither a surviving Settler
-        // nor the empty tile inherits the attack if the victor cannot move in.
-        if !state.units.contains_key(&target)
-            && let Some(at) = u.goto.filter(|&h| inaccessible_peak(state, owner, h))
-        {
-            events.push(Event::MoveBlocked {
-                unit: id,
-                owner,
-                at: u.pos,
-                toward: at,
-                reason: "The defender fell. Only Swiss units can enter Mountains.".into(),
-            });
-            void_pursuit(state, id);
-            continue;
-        }
         let target = if state.units.contains_key(&target) {
             target
-        } else if let Some(next) = u.goto.and_then(|at| next_target_on(state, owner, at)) {
+        } else if let Some(next) = u.goto.and_then(|at| {
+            let peak = inaccessible_peak(state, owner, at);
+            if peak && !turn_start.contains_key(&target) {
+                return None;
+            }
+            next_target_on(state, owner, at)
+                .filter(|next| !peak || is_military(state.units[next].kind))
+        }) {
             // The target died before movement (ranged fire): the attack goes on against the next
             // enemy on that tile, the one the order would have picked had it stood alone (Sam,
             // 2026-11-21, turn 75: a Keshig's Horseman target fell to a shot and the Settler
@@ -816,6 +809,21 @@ fn start_pursuits(
             // the camp). A target already gone at turn start (a pursuit kept over a turn while
             // War waited) voids the order, and a charge on a unit never becomes an attack on a
             // city founded on its tile.
+            // On a peak, neither the surviving civilian nor the empty hex
+            // inherits the attack of a unit that cannot advance.
+            if let Some(at) = u.goto.filter(|&h| inaccessible_peak(state, owner, h)) {
+                if turn_start.contains_key(&target) {
+                    events.push(Event::MoveBlocked {
+                        unit: id,
+                        owner,
+                        at: u.pos,
+                        toward: at,
+                        reason: "The defender fell. Only Swiss units can enter Mountains.".into(),
+                    });
+                }
+                void_pursuit(state, id);
+                continue;
+            }
             let moves_in = turn_start.contains_key(&target)
                 && u.goto.is_some_and(|at| {
                     !state
@@ -901,11 +909,7 @@ fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitI
         {
             None => void_pursuit(state, id),
             Some(at) if team_sees(state, &mut sight, owner, Some(u_pos), at) => {
-                if !is_military(state.units[&target].kind) && inaccessible_peak(state, owner, at) {
-                    stopped.insert(id);
-                } else {
-                    aim_at(state, id, at);
-                }
+                aim_at(state, id, at)
             }
             Some(_) => {
                 stopped.insert(id);
@@ -1010,7 +1014,8 @@ fn finish_pursuits(
         // One turn, one attack (G18): the order never carries over to another turn.
         end_pursuit(state, id);
         if fought.is_none()
-            && !is_military(state.units[&target].kind)
+            && !p.fought_escort.contains(&id)
+            && p.sheltered.get(&id) == Some(&target_pos)
             && inaccessible_peak(state, owner, target_pos)
         {
             events.push(Event::MoveBlocked {
@@ -1024,7 +1029,7 @@ fn finish_pursuits(
             continue;
         }
         if fought.is_none()
-            && p.sheltered.contains(&id)
+            && p.sheltered.get(&id) == Some(&target_pos)
             && state
                 .city_at(target_pos)
                 .is_some_and(|c| !state.same_team(owner, c.owner))
@@ -1635,7 +1640,7 @@ fn next_step(
     unit: UnitId,
     goto: Hex,
     harrying: bool,
-    attack_only: bool,
+    peak_endpoint: bool,
 ) -> Option<StepRoute> {
     let u = &state.units[&unit];
     let owner = u.owner;
@@ -1761,7 +1766,7 @@ fn next_step(
             let base = i32::from(tb >> TILE_COST_SHIFT);
             if base == 0 {
                 // Impassable terrain is cached for all players. Price only Swiss
-                // crossings and a hostile peak at the very end of an attack route.
+                // crossings and a hostile peak at the very end of a pursuit.
                 let map = &self.state.map;
                 if self.attack_peak == Some(bi) {
                     return self.state.mountain_attack_cost(
@@ -1800,7 +1805,7 @@ fn next_step(
         state,
         unit: u,
         cross_mountains: state.can_cross_mountains(owner),
-        attack_peak: if attack_only {
+        attack_peak: if peak_endpoint {
             state.map.index(goto)
         } else {
             None
@@ -2381,6 +2386,17 @@ fn movement_round_cached(
         let u = &state.units[&id];
         let goto = u.goto.expect("mover has a goto");
         let res_slot = rs.reserved_slot_index((u.owner, is_military(u.kind)));
+        // Follow a fleeing Settler to the foot of the mountain. Only an
+        // active pursuer that reached the last step was stopped by shelter.
+        let sheltered = inaccessible_peak(state, u.owner, goto)
+            && pursuit.chasing.get(&id).is_some_and(|&(target, _)| {
+                u.attack_target == Some(target) && at(goto).civilian == Some(target)
+            });
+        if sheltered && u.pos.distance(goto) == 1 {
+            pursuit.sheltered.insert(id, goto);
+            stopped.insert(id);
+            continue;
+        }
         let attack_only = peak_attack(state, occ, u, goto);
         let route = if let Some(path) = paths.get(&id) {
             // Own traffic can wait for a round without moving. Advance the route cursor
@@ -2411,7 +2427,7 @@ fn movement_round_cached(
                 id,
                 goto,
                 harrying,
-                attack_only,
+                attack_only || sheltered,
             )
         };
         let u = &state.units[&id];
@@ -2436,6 +2452,9 @@ fn movement_round_cached(
                 u.needs_orders = true;
             } else {
                 u.goto = None;
+                if attack_only || sheltered {
+                    u.attack_target = None;
+                }
             }
             stopped.insert(id);
             continue;
@@ -2623,7 +2642,7 @@ fn movement_round_cached(
             };
             if !hits_target {
                 if o.civilian == Some(target) && o.city.iter().any(hostile_city) {
-                    pursuit.sheltered.insert(id);
+                    pursuit.sheltered.insert(id, goto);
                 }
                 stopped.insert(id);
                 continue;

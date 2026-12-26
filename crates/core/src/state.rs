@@ -1581,8 +1581,7 @@ impl GameState {
         if t.terrain != Terrain::Mountains || self.can_cross_mountains(u.owner) {
             return None;
         }
-        let base = crate::data::mountain_cost(t.road != 0);
-        Some(base + i32::from(self.map.has_unbridged_river(from, to)))
+        self.priced_step(u, from, to, crate::data::mountain_cost(t.road != 0))
     }
 
     /// Movement cost for `owner` entering tile `index`, allowing Coast (cost 1, no road bonus)
@@ -1613,7 +1612,10 @@ impl GameState {
     /// including rough terrain and Egyptian Chariot Archers) cost 1 move. Movement resolution and
     /// route previews both use this.
     pub fn unit_step_cost_from(&self, u: &Unit, from: Hex, to: Hex) -> Option<i32> {
-        let base = self.tile_move_cost_for(u.owner, to)?;
+        self.priced_step(u, from, to, self.tile_move_cost_for(u.owner, to)?)
+    }
+
+    fn priced_step(&self, u: &Unit, from: Hex, to: Hex, base: i32) -> Option<i32> {
         if self
             .map
             .get(from)
@@ -1631,10 +1633,12 @@ impl GameState {
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
         } else if self.ignores_rough_terrain(u)
-            && self
-                .map
-                .get(to)
-                .is_some_and(|t| matches!(t.terrain, Terrain::Hills | Terrain::Forest))
+            && self.map.get(to).is_some_and(|t| {
+                matches!(
+                    t.terrain,
+                    Terrain::Hills | Terrain::Forest | Terrain::Mountains
+                )
+            })
         {
             1 + river
         } else {

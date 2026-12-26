@@ -2,6 +2,7 @@
 
 # State of the AI (index)
 
+- **Swiss Alpine Passes (#3353, 2026-12-27).** Swiss armies and Settlers can route over ridges. Rival defense considers that route. Attacks against military units on peaks do not reserve an impassable destination. [First usage measurements](../design/decisions/2026-12/27-swiss-alpine-passes.md).
 - **Designer vs Hard, last 10 finished games:** 10/10 (100% as of 2026-11-09; source: `~/LegatumData/archive/index.jsonl`; run `python3 tools/decision-audit/designer_win_rate.py --write` to refresh).
 Written 2026-11-07 from master `03ba80c64` (`RULES_VERSION` 14; master is at 21 after two-party Peace; the balanced-starts branch makes it 24 (19 was rules-batch-1107), so rows older than that are stale). Read this before any AI work. Update it in the same change as every AI landing. Every number below names its file. Paths are from the repo root.
 

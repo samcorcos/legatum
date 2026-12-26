@@ -267,7 +267,14 @@ fn alpine_roads_are_private_shortcuts_and_capture_requires_a_usable_detour() {
     assert_eq!(s.tile_move_cost_for(P1, peak), None);
     assert_eq!(roads::network_steps_for_tests(&s.map, from)[end], -1);
     // A Station cannot treat the Swiss crossing as an ordinary connection.
-    assert_eq!(roads::connect(&mut s.map, from, &[far]), 0);
+    let mut station = s.clone();
+    give_hall(&mut station, home);
+    roads::extend(&mut station, &mut Vec::new());
+    assert_eq!(station.map.road_hub, Some(from));
+    assert_eq!(roads::network_steps_for_tests(&station.map, from)[end], -1);
+    station.map.get_mut(at(6, 4)).unwrap().terrain = Terrain::Grassland;
+    roads::extend(&mut station, &mut Vec::new());
+    assert!(roads::network_steps_for_tests(&station.map, from)[end] > 0);
     s.cities.get_mut(&other).unwrap().owner = P1;
     s.map.get_mut(at(6, 4)).unwrap().terrain = Terrain::Grassland;
     roads::extend_roadworks(&mut s);
