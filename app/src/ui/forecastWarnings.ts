@@ -93,7 +93,7 @@ export function occupationRangedRefusal(view: PlayerView, unit: UnitView): strin
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is garrisoning ${occupiedCityName(view, unit)}: no orders until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: it cannot leave or shoot until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */

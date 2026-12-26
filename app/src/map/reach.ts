@@ -10,12 +10,13 @@ import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
 /** `movesLeft`: start part-way through the turn (the end of a route being built) instead of at full moves; no start-of-turn road bonus then. */
-export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number }, movesLeft?: number): Set<number> {
+export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number; occupation_lock?: number | null }, movesLeft?: number): Set<number> {
   const W = view.width;
   const H = view.height;
   const start = tileIndex(u.pos, W, H);
   const out = new Set<number>();
-  if (start < 0 || u.max_moves <= 0 || movesLeft === 0) return out;
+  // A garrison held in a captured city cannot leave it until Peace.
+  if (start < 0 || u.max_moves <= 0 || movesLeft === 0 || u.occupation_lock != null) return out;
   const canStep = borderSteps(view, u.kind, u.pos);
   const ignoresRough = u.owner !== undefined && ignoresRoughTerrain(view, { kind: u.kind, owner: u.owner });
   const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + standingBonus(view, u.pos, u.owner)]]);

@@ -857,7 +857,7 @@ it('clicking an occupation-locked garrison never enters unit selection and shows
   });
   tap(city.pos);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
-  expect(useGame.getState().error).toMatch(/ is garrisoning .+: no orders until Peace with .+\.$/);
+  expect(useGame.getState().error).toMatch(/ is garrisoning .+: it cannot leave or shoot until Peace with .+\.$/);
 });
 
 it('desktop hover keeps the city selection affordance and right-click still orders a garrison move', () => {

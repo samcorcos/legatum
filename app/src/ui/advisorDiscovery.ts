@@ -137,7 +137,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const promotable = ctx.selection?.kind === 'unit'
       ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.promotion_choices != null)
       : !ctx.selection
-        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
+        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && u.occupation_lock == null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
         : undefined;
     if (promotable?.promotion_choices && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === promotable.id)) {
       const selectedPromotable = ctx.selection?.kind === 'unit' && ctx.selection.id === promotable.id;
@@ -145,7 +145,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'promotion',
         `Promote your ${unitLabel}`,
-        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action — this unit still acts this turn.`,
+        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action${promotable.occupation_lock != null ? '' : ' — this unit still acts this turn'}.`,
         [
           { instruction: `${click} your ${unitLabel}.`, target: { kind: 'tile', hex: promotable.pos } },
           { instruction: `${click} a perk in the promotion picker.`, target: control('promote') },

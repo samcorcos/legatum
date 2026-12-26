@@ -240,7 +240,7 @@ test.describe('locked garrison lesson 1000x600', () => {
       await expect(advisor).not.toHaveAttribute('data-advisor-id', id!);
     }
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Your garrison cannot take orders or shoot until Peace with Switzerland or their elimination.');
+    await expect(card).toContainText('It cannot leave or shoot until Peace with Switzerland or their elimination.');
     await expect(card).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
     // With Rivals closed, the Advisor points at the control that reveals Diplomacy.
     const rivals = page.getByTestId('leader-ribbon-toggle');
@@ -330,18 +330,18 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   }), { message: 'the card stays centred above the turn button' }).toBe(true);
   // A tall card about a unit in the middle of the smallest window, with another unit's panel open, never covers that unit.
   const card = page.getByTestId('advisor');
-  for (let i = 0; i < 6 && !/^unit:/.test((await card.getAttribute('data-advisor-id')) ?? ''); i++) {
+  for (let i = 0; i < 6 && !/^(unit|promotion):/.test((await card.getAttribute('data-advisor-id')) ?? ''); i++) {
     const id = await card.getAttribute('data-advisor-id');
     await card.getByRole('button', { name: /^(Not now|Got it)/ }).click();
     await expect(card).not.toHaveAttribute('data-advisor-id', id!);
   }
-  const unit = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
+  const about = (await card.getAttribute('data-advisor-id'))!, unit = Number(about.split(':')[1]);
   await page.evaluate((id) => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
     s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me && u.id !== id)!.id });
     s.jumpTo(v.units.find((u) => u.id === id)!.pos);
   }, unit);
-  await expect(card).toHaveAttribute('data-advisor-id', `unit:${unit}`);
+  await expect(card).toHaveAttribute('data-advisor-id', about);
   await expect(card).toContainText(/Step 1 of 2\s*Click your/);
   await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'the unit to click is marked').toBeVisible();
   await page.waitForTimeout(1000);

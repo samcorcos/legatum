@@ -171,6 +171,12 @@ fn reach_covers_two_open_steps_and_never_the_start() {
         .collect();
     assert_eq!(reach, expected);
     assert!(reach_tiles(&view, mover, Some(0)).is_empty());
+    let mut held = mover.clone();
+    held.occupation_lock = Some(PlayerId(1));
+    assert!(
+        reach_tiles(&view, &held, None).is_empty(),
+        "a held garrison cannot leave"
+    );
     assert_eq!(
         reach_tiles(&view, mover, Some(1)),
         tiles(&view, &at.neighbors())

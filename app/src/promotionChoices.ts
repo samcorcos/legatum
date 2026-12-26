@@ -8,6 +8,8 @@ import type { Order, PlayerView, UnitKind, VeteranPerk } from './types';
 export interface Promotable {
   id: number; owner: number; kind: UnitKind; military: boolean; air: boolean;
   promotions?: VeteranPerk[]; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null;
+  /** Set on a unit held in a captured city (occupation lock): it takes its perk, but cannot move or shoot. */
+  occupation_lock?: number | null;
 }
 
 /** Own land units, then based aircraft (their own air ladder), each in id order: the order of This turn (`turnFlow.ts`),
@@ -40,8 +42,8 @@ export function promotionOffered(asked: boolean, dismissedTurn: number | undefin
 
 /** The quiet line under a phone chooser's title, one line at 320 px: it costs nothing, and what the perk then does
  * (the native app's `promotion_note` reads the same). */
-export function promotionNote(unit: Pick<Promotable, 'promotions' | 'name' | 'air'>): string {
-  const free = `Free: it still ${unit.air ? 'flies' : 'acts'}`;
+export function promotionNote(unit: Pick<Promotable, 'promotions' | 'name' | 'air' | 'occupation_lock'>): string {
+  const free = unit.occupation_lock != null ? 'Free' : `Free: it still ${unit.air ? 'flies' : 'acts'}`;
   if (promotionNamesUnit(unit)) return `${free}, and earns a name.`;
   return `${free}. Kept when it upgrades.`;
 }

@@ -502,7 +502,8 @@ export interface State {
   setPingMode(on: boolean): void;
   /** Mark a tile for your team. Returns false when pings are unavailable or you pinged a moment ago. */
   sendPing(hex: Hex): boolean;
-  select(sel: Selection, jump?: boolean): void;
+  /** `toPromote`: a garrison held in a captured city is refused unless it is picked only to choose its promotion. */
+  select(sel: Selection, jump?: boolean, toPromote?: boolean): void;
   setMode(mode: 'normal' | 'ranged' | 'move'): void;
   editOrders(fn: (orders: Order[], view: PlayerView) => Order[], feedback?: OrderFeedback): void;
   nextUnit(): void;
@@ -2559,12 +2560,12 @@ export const useGame = create<State>((set, get) => {
       return true;
     },
 
-    select: (sel, jump = false) => {
+    select: (sel, jump = false, toPromote = false) => {
       const s = get();
       const { selection: prev, attacker, views, seat } = s;
       const v = views?.[seat];
       const readOnly = isReadOnlyObserver(s);
-      if (!readOnly && sel?.kind === 'unit' && v) {
+      if (!readOnly && !toPromote && sel?.kind === 'unit' && v) {
         const lockedUnit = v.units.find((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null);
         if (lockedUnit) {
           const notice = occupationSelectionNotice(v, lockedUnit);
@@ -2747,7 +2748,9 @@ export const useGame = create<State>((set, get) => {
       else if (decision.kind === 'research') set({ selection: null, techOpen: true, mode: 'normal' });
       else if (decision.kind === 'freeTechs') set({ selection: null, freeTechsOpen: true, mode: 'normal' });
       else if (decision.kind === 'promotion') {
-        get().select({ kind: view.aircraft?.some((a) => a.id === decision.id) ? 'air' : 'unit', id: decision.id }, true);
+        // A garrison held in a captured city can't be selected for orders, but its perk is free to take: select it for this
+        // choice only (`commands.ts::releaseHeldUnit` lets go), so the card and the phone's tray show the unit named.
+        get().select({ kind: view.aircraft?.some((a) => a.id === decision.id) ? 'air' : 'unit', id: decision.id }, true, true);
         set({ promotionModalOpen: true, mode: 'normal' });
       }
       else if (decision.kind === 'goal') {

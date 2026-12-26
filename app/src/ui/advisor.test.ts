@@ -241,8 +241,8 @@ describe('one decision at a time', () => {
     const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
-      id: 'garrisonLock', title: `Your ${name} holds ${city.name}`,
-      why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
+      id: 'garrisonLock', title: `Your ${name} is garrisoning ${city.name}`,
+      why: `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
       current: 0, acknowledge: true,
     });
@@ -256,6 +256,30 @@ describe('one decision at a time', () => {
     view.actions.free_techs = { pending: 0, from: null, choices: [] };
     unit.occupation_lock = null;
     expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('garrisonLock');
+  });
+  it('sends a held garrison to its promotion by the turn button, since it cannot be clicked', async () => {
+    const { view, city, unit, ctx } = await opening();
+    view.turn = 5;
+    Object.assign(unit, { kind: 'Spearman', military: true, pos: city.pos, occupation_lock: view.players.find((p) => p.team !== view.team)!.id, promotions: [], promotion_choices: ['Bulwark', 'Shock'] });
+    const seen = ['welcome', 'report', 'howToWin', 'garrisonLock', 'promotion', 'rivers'];
+    const plan: Order[] = [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }];
+    const prompt = advisorSuggestion({ ...ctx([], null, plan), turnLabel: 'Promote veteran' }, seen, []);
+    expect(prompt).toMatchObject({ id: `promotion:${unit.id}`, steps: [{ instruction: 'Click Promote veteran.', target: { kind: 'control', name: 'turn' } }] });
+    expect(advisorSuggestion(ctx([], null, plan), seen, [`promotion:${unit.id}`])?.id).not.toBe(`promotion:${unit.id}`);
+    // Its choice is open: the perk itself, without saying it still acts.
+    const open = advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }, plan), seen, []);
+    expect(open?.steps[open.current]?.target).toMatchObject({ kind: 'control', name: 'promote' });
+    expect(open?.why).toMatch(/Promoting is a free action\.$/);
+  });
+  it('Not now on a promotion puts that promotion off', async () => {
+    const { view, unit, ctx } = await opening();
+    view.turn = 5;
+    Object.assign(unit, { kind: 'Spearman', military: true, promotions: [], promotion_choices: ['Bulwark', 'Shock'] });
+    const seen = ['welcome', 'report', 'howToWin', 'promotion', 'rivers'];
+    const plan: Order[] = [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }];
+    const card = advisorSuggestion(ctx([], null, plan), seen, [])!;
+    expect(card.title).toMatch(/^Promote your /);
+    expect(advisorSuggestion(ctx([], null, plan), seen, [card.id])?.title).not.toBe(card.title);
   });
   it('teaches once that barbarian guns fire over terrain, near a camp after half the empires know Steel', async () => {
     const { view, ctx } = await opening();

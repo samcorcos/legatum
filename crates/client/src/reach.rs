@@ -23,7 +23,8 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
     let Some(start) = view.index(unit.pos) else {
         return out;
     };
-    if unit.max_moves <= 0 || moves_left == Some(0) {
+    // A garrison held in a captured city cannot leave it until Peace.
+    if unit.max_moves <= 0 || moves_left == Some(0) || unit.occupation_lock.is_some() {
         return out;
     }
     let border = BorderSteps::new(view, unit.kind);

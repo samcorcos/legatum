@@ -666,7 +666,7 @@ describe('occupation lock experiment', () => {
     const heldName = itemName({ kind: 'Unit', unit: held.kind }, view.players.find((p) => p.id === held.owner)?.faction);
     expect(occupationRefusal(view, held)).toBe(`${heldName} is garrisoning ${city.name} and cannot leave until Peace with the Mongols`);
     expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is garrisoning ${city.name}: no shooting until Peace with the Mongols`);
-    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is garrisoning ${city.name}: no orders until Peace with the Mongols.`);
+    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is garrisoning ${city.name}: it cannot leave or shoot until Peace with the Mongols.`);
     expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name} until Peace with the Mongols.`);
     expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while the Mongols still fight. This unit cannot leave, shoot, or disband.`);
     const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
