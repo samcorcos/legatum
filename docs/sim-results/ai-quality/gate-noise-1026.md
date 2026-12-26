@@ -33,7 +33,7 @@ branches with their functional checks and generated pins refreshed.
 
 ## Protocol and decision
 
-`tools/sim/quality_gate.py` prepares priority-35 box filler specifications, runs one binary at a time, saves full per-game records and binary/source provenance, and compares each candidate with a frozen master control. The control source is `d3d5dc112`; this is unchanged runtime code from the later 399-win controls. The five latest rule branches are each applied separately to this source, without merging rules together. Only Rust source/example changes enter these benchmark-only source commits; no generated pin or fixture is edited. They are not landing branches.
+tools/sim/quality_gate.py prepares priority-35 box filler specifications, runs one binary at a time, saves full per-game records and binary/source provenance, and compares each candidate with a frozen master control. The control source is `d3d5dc112`; this is unchanged runtime code from the later 399-win controls. The five latest rule branches are each applied separately to this source, without merging rules together. Only Rust source/example changes enter these benchmark-only source commits; no generated pin or fixture is edited. They are not landing branches.
 
 | Requested source branch | Source tip | Benchmark snapshot on frozen master |
 | --- | --- | --- |

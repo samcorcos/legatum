@@ -1,6 +1,8 @@
 # Decision diffs from designer games
 
-The decision diff is part of every designer review (`.claude/agents/legatum-game-coach.md` §4c). Run the recording tag against the save:
+> **Historical note (2026-12-25, #3161):** The decision-audit runner stack (decision_audit.rs, seat_run.rs, and tools/decision-audit/) was retired on 2026-12-25 and superseded by `tools/sim/human_bench.py` (using `crates/sim/examples/audit_states.rs`) and `.github/workflows/ai-bench.yml`. The committed Markdown reports and pattern ledger in this folder remain as historical records; run the ignored decisive-turn tests directly via `cargo test -p legatum-sim --test decisive_turns -- --ignored`.
+
+The decision diff was part of historical designer reviews (`.claude/agents/legatum-game-coach.md` §4c). Historically, running the recording tag against the save used:
 
 ```sh
 tools/decision-audit/designer-diff.sh \

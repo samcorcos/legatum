@@ -63,16 +63,12 @@ Answer with numbers from the save, never vibes:
    - garrison choices, terrain and Walls use, upgrades and era-appropriate units, and air use (Bombers, Fighters).
 
    Note any cheating-adjacent idea and reject it.
-4c. **Decision diff (mandatory every review, user 2026-11-03: "we should obviously make that the default analysis going forward").** Run the decision diff on his seat (`docs/playtests/diffs/README.md`): his orders against Hard-in-his-seat on every turn, the top disagreements valued by 48 paired counterfactual runs. Write `docs/playtests/diffs/<game>-decision-diff.md`. Then:
-   - **Value event windows** around Settler captures, city captures and siege starts; link the `-windows.md` report and keep multi-turn effects separate from one-turn sums.
-   - **Run every rival seat's own-view alternatives** and link the `-rivals.md` top-five report, including the rival VP effect.
-   - **Refresh the machine-readable pattern ledger** and its current-master closure column; decisive-turn fixtures remain ignored in the ordinary sim suite.
-   - **Add the game to the cross-game pattern table** in `docs/playtests/diffs/patterns-<month>.md`, and say which patterns this game strengthens or weakens.
-   - **Check closure:** for every AI fix shipped since the last review, does the pattern it targeted still show up?
-   - **Opponent side:** the rival decisions that would most have cut his estimated win chance at the recorded horizon; distinguish completed-game outcomes.
+4c. **Decision comparison and decisive turns.** Historical decision diffs live in `docs/playtests/diffs/` (the legacy decision-audit/runner stack — decision_audit, seat_run, and tools/decision-audit/ — was retired on 2026-12-25 in #3161 and superseded by `tools/sim/human_bench.py` using `crates/sim/examples/audit_states.rs`, plus `crates/sim/examples/p881_trace.rs` for per-turn order/plan traces). When reviewing a playtest:
+   - **Compare his choices against Hard** via `p881_trace.rs` and `audit_states.rs`, and measure candidate fixes on `tools/sim/human_bench.py` (`--split train` to iterate, full run to accept) and `.github/workflows/ai-bench.yml`.
+   - **Check closure:** verify recorded decisive-turn fixtures (`cargo test -p legatum-sim --test decisive_turns -- --ignored`) and confirm whether shipped fixes closed earlier recurring patterns.
    - **Classify each top disagreement** as a valuation error, an execution gap, or his exploiting an AI weakness, naming the `crates/ai` function or gene.
-   - **Carry the strongest fixes into §6.** Each needs three gates: it fires at his decisive turn, a scenario, the benchmark.
-   - **Ask him three questions.** End with at most three short questions for the lead to put to the designer about his reasoning at the decisive turns where the diff can't tell a valuation error from his exploiting an AI weakness (e.g. "On T140, why the Bomber and not more Pikes?"). Fold his answers into `docs/playtests/human-reasoning.md`.
+   - **Carry the strongest fixes into §6.** Each needs concrete evidence: fires on the recorded turn/position, passes `tools/sim/human_bench.py`, and holds on paired `ai-bench.yml` censuses.
+   - **Ask him three questions.** End with at most three short questions for the lead to put to the designer about his reasoning at the decisive turns where the tape can't tell a valuation error from his exploiting an AI weakness (e.g. "On T140, why the Bomber and not more Pikes?"). Fold his answers into `docs/playtests/human-reasoning.md`.
 4d. **His faction playbook (mandatory when he wins, user 2026-11-05: "whenever you do these reviews where i win games with a faction, you should also take learnings from what I did well compared to hard and try to make hard better").** Every win yields two work items, never only the first: the counter (what rivals should have done) and the playbook (how that faction's Hard AI should play). Write the playbook as a whole-game plan for his faction: opening, expansion, garrison levels, how and when he used the faction's signature and goal trigger, war targets and timing, what he skipped. For each part, say whether Hard playing that faction already does it, citing the `crates/ai` path (e.g. `goal_actions.rs::wild_now`), and give that faction's AI-only win share from the latest census. Recommend the playbook as that faction's committed strategy (one gene, levels), measured by its AI-only win share on vs off plus Hard from his opening position, alongside the §6 counters.
 5. **Was the user's win fair?** Was it skill the AI can learn, an exploit or rules hole, or luck (map, start, neighbours)?
 5a. **Smarter AI or a weaker leader?** (user, 2026-10-17; every review) Split the game's competitiveness into what the rubber bands did and what AI decisions did, with numbers. The rubber bands are deliberate (pillar 11); the question is the balance between the two parts, not whether to keep them.
@@ -84,7 +80,7 @@ Answer with numbers from the save, never vibes:
 6. **Coach's recommendations** for the AI, ranked by expected effect on how often the user wins on Hard. Each needs:
    - the mechanism;
    - where in the code (`crates/ai/...`);
-   - how to measure it: the human-seat benchmark (seat-only and opponents-only) and the war-scenario suite.
+   - how to measure it: `tools/sim/human_bench.py` (public human-seat gate) and paired `.github/workflows/ai-bench.yml` censuses (plus `crates/sim/examples/combat_lab.rs` or `hill_suite.rs` for targeted tactical/air checks).
    
    Also mark which are design or rule questions for the user rather than AI fixes.
 

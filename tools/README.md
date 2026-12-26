@@ -11,7 +11,6 @@ Helper programs around the engine. Everything here is optional for building and 
 | `tools/art/` | Unit-art distinctness checks, art plans and derivative generation; `fetch-sources.py` fetches the art masters kept outside git (`sources-manifest.json`). | App art tests (`app/src/*Art*.test.ts`), art provenance docs | active |
 | `tools/audio/` | Builds the shipped audio from raw downloads: trim, normalise, encode, credits. | Sound docs, `app/src/assets/PROVENANCE.md` | active |
 | `tools/ci/` | `local-ci.sh` (the CI steps run outside GitHub Actions) and test-group splitting. | `ci.yml`, `CLAUDE.md`, workflow skill, `tools/perf/lean_check.py` | active |
-| `tools/decision-audit/` | Designer-seat decision audits, tape building and diff reports (slated for retirement in #3161 PR B). | `crates/sim` examples and tests, playtest reviews | deprecated |
 | `tools/design/` | Brand tokens and app icon. | App styles and art README, `tools/gates/hygiene.py` | active |
 | `tools/gates/` | The merge gates: static checks, art, engine invariants, hygiene, markers. | `ci.yml`, `CLAUDE.md`, `CONTRIBUTING.md`, `tools/ci/local-ci.sh`, scenario lint tests | active |
 | `tools/hill-climb/` | Hard AI hill-climb measurement suite: two engine builds compared on recorded decision points (private tapes). Its `hybrid` mode now runs publicly through `tools/sim/human_bench.py`. | Run by hand | historical |
