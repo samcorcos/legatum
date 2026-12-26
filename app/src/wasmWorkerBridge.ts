@@ -98,20 +98,38 @@ export function createBrowserWasmWorker(): WorkerLike | null {
   }
 }
 
+export type WorkerBridgeState =
+  | { phase: 'idle' }
+  | { phase: 'active'; worker: WorkerLike }
+  | { phase: 'failed'; error: Error }
+  | { phase: 'disposed' };
+
+export type WorkerBridgePhase = WorkerBridgeState['phase'];
+
 export class WasmWorkerBridge {
-  private worker: WorkerLike | null = null;
+  private state: WorkerBridgeState = { phase: 'idle' };
   private nextId = 1;
   private epoch = 0;
-  private disposed = false;
-  private failed = false;
   private pending = new Map<number, PendingCall>();
 
   constructor(private readonly factory: () => WorkerLike | null = createBrowserWasmWorker) {}
 
+  /** Current explicit lifecycle phase of the worker bridge. */
+  get phase(): WorkerBridgePhase {
+    return this.state.phase;
+  }
+
   /** True while this bridge can dispatch work to a Worker (either live or lazily constructible). */
   get available(): boolean {
-    if (this.disposed || this.failed) return false;
-    return this.worker !== null || typeof Worker !== 'undefined' || this.factory !== createBrowserWasmWorker;
+    switch (this.state.phase) {
+      case 'active':
+        return true;
+      case 'idle':
+        return typeof Worker !== 'undefined' || this.factory !== createBrowserWasmWorker;
+      case 'failed':
+      case 'disposed':
+        return false;
+    }
   }
 
   /** Changes whenever `invalidate` or `dispose` supersedes the requests made so far. */
@@ -121,7 +139,7 @@ export class WasmWorkerBridge {
 
   /** True if the underlying Worker has been instantiated and is currently alive. */
   get active(): boolean {
-    return this.worker !== null && !this.disposed && !this.failed;
+    return this.state.phase === 'active';
   }
 
   /**
@@ -129,27 +147,33 @@ export class WasmWorkerBridge {
    * can fall back cleanly to in-process execution.
    */
   ensureStarted(): boolean {
-    if (this.disposed || this.failed) return false;
-    if (this.worker) return true;
-    let w: WorkerLike | null = null;
+    if (this.state.phase === 'active') return true;
+    if (this.state.phase !== 'idle') return false;
+    let worker: WorkerLike | null = null;
+    let factoryError: Error | null = null;
     try {
-      w = this.factory();
-    } catch {
-      w = null;
+      worker = this.factory();
+    } catch (err) {
+      factoryError = err instanceof Error ? err : new Error(String(err));
     }
-    if (!w) {
-      this.failed = true;
+    if (!worker) {
+      const error = factoryError ?? new Error('WASM worker is unavailable');
+      this.teardown({ phase: 'failed', error }, error, false);
       return false;
     }
-    w.onmessage = (event) => this.handleMessage(event.data as WorkerResponse);
-    w.onerror = (event) => {
+    worker.onmessage = (event) => this.handleMessage(worker, event.data as WorkerResponse);
+    worker.onerror = (event) => {
+      if (this.state.phase !== 'active' || this.state.worker !== worker) return;
       const msg = event?.message || (event?.error instanceof Error ? event.error.message : 'WASM worker crashed');
-      this.failAll(new Error(msg));
+      const error = new Error(msg);
+      this.teardown({ phase: 'failed', error }, error, false);
     };
-    w.onmessageerror = () => {
-      this.failAll(new Error('WASM worker message deserialization failed'));
+    worker.onmessageerror = () => {
+      if (this.state.phase !== 'active' || this.state.worker !== worker) return;
+      const error = new Error('WASM worker message deserialization failed');
+      this.teardown({ phase: 'failed', error }, error, false);
     };
-    this.worker = w;
+    this.state = { phase: 'active', worker };
     return true;
   }
 
@@ -168,9 +192,10 @@ export class WasmWorkerBridge {
   }
 
   call<M extends WorkerMethod>(method: M, args: WorkerMethodMap[M]['args']): Promise<WorkerMethodMap[M]['result']> {
-    if (!this.ensureStarted() || !this.worker) {
+    if (!this.ensureStarted() || this.state.phase !== 'active') {
       return Promise.reject(new Error('WASM worker is unavailable'));
     }
+    const { worker } = this.state;
     const id = this.nextId++;
     const callEpoch = this.epoch;
     return new Promise((resolve, reject) => {
@@ -181,36 +206,33 @@ export class WasmWorkerBridge {
       });
       const req: WorkerRequest<M> = { id, method, args };
       try {
-        this.worker!.postMessage(req);
+        worker.postMessage(req);
       } catch (err) {
-        this.pending.delete(id);
-        this.failAll(err instanceof Error ? err : new Error(String(err)));
-        reject(err);
+        const error = err instanceof Error ? err : new Error(String(err));
+        if (this.state.phase === 'active' && this.state.worker === worker) {
+          this.teardown({ phase: 'failed', error }, error, false);
+        }
       }
     });
   }
 
   /** Permanently disable this worker (e.g. WASM fetch/init or initial sync failed) and terminate it. */
   disable(error = new Error('WASM worker disabled')): void {
-    if (this.disposed || this.failed) return;
-    this.failAll(error);
+    if (this.state.phase === 'failed' || this.state.phase === 'disposed') return;
+    this.teardown({ phase: 'failed', error }, error, false);
   }
 
   dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    this.epoch++;
-    for (const entry of this.pending.values()) {
-      entry.reject(new WasmWorkerCancelledError('WASM worker disposed'));
-    }
-    this.pending.clear();
-    if (this.worker) {
-      try { this.worker.terminate(); } catch { /* ignore */ }
-      this.worker = null;
-    }
+    if (this.state.phase === 'disposed') return;
+    this.teardown(
+      { phase: 'disposed' },
+      new WasmWorkerCancelledError('WASM worker disposed'),
+      true,
+    );
   }
 
-  private handleMessage(res: WorkerResponse): void {
+  private handleMessage(worker: WorkerLike, res: WorkerResponse): void {
+    if (this.state.phase !== 'active' || this.state.worker !== worker) return;
     if (!res || typeof res.id !== 'number') return;
     const entry = this.pending.get(res.id);
     if (!entry) return;
@@ -223,16 +245,24 @@ export class WasmWorkerBridge {
     else entry.reject(new Error(res.error));
   }
 
-  private failAll(error: Error): void {
-    this.failed = true;
-    const w = this.worker;
-    this.worker = null;
-    if (w) {
-      try { w.terminate(); } catch { /* ignore */ }
+  private teardown(
+    nextState: Extract<WorkerBridgeState, { phase: 'failed' | 'disposed' }>,
+    rejectReason: Error,
+    bumpEpoch: boolean,
+  ): void {
+    const prev = this.state;
+    this.state = nextState;
+    if (bumpEpoch) this.epoch++;
+    if (prev.phase === 'active') {
+      prev.worker.onmessage = null;
+      prev.worker.onerror = null;
+      prev.worker.onmessageerror = null;
+      try { prev.worker.terminate(); } catch { /* ignore */ }
     }
-    for (const entry of this.pending.values()) {
-      entry.reject(error);
-    }
+    const pending = [...this.pending.values()];
     this.pending.clear();
+    for (const entry of pending) {
+      entry.reject(rejectReason);
+    }
   }
 }

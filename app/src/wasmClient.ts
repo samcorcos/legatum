@@ -206,18 +206,35 @@ function afterNextFrame(): Promise<void> {
 /** How long the steps of a landing turn may share one frame. */
 const STEP_MS = 4;
 
+export type EngineSyncPhase =
+  | 'uninitialized'
+  | 'in-sync'
+  | 'main-ahead'
+  | 'worker-syncing'
+  | 'main-deferred'
+  | 'disposed';
+
+export type SaveCacheState =
+  | { kind: 'empty' }
+  | { kind: 'saved'; json: string }
+  | { kind: 'error'; message: string };
+
+type EngineSyncState =
+  | { phase: 'uninitialized' }
+  | { phase: 'in-sync'; game: WasmGame; generation: number }
+  | { phase: 'main-ahead'; game: WasmGame }
+  | { phase: 'worker-syncing'; game: WasmGame; generation: number; promise: Promise<boolean>; pendingSave: string | null }
+  | { phase: 'main-deferred'; game: WasmGame; pendingSave: string; workerSynced: boolean }
+  | { phase: 'disposed' };
+
 export class WasmClient implements GameClient, TrainingEngine {
   readonly kind = 'wasm' as const;
-  private game: WasmGame | null = null;
+  private sync: EngineSyncState = { phase: 'uninitialized' };
   private generation = 0;
   private liveViews = new WeakMap<PlayerView, { generation: number; player: number }>();
-  private lastSave: string | null = null;
-  private saveError: string | null = null;
+  private saveCache: SaveCacheState = { kind: 'empty' };
   private lastArchive: string | null = null;
   private lastPublicArchive: string | null = null;
-  private mainSyncPending: string | null = null;
-  private workerSyncedGen: number | null = null;
-  private workerLoadPromise: Promise<boolean> | null = null;
   private readonly worker: WasmWorkerBridge | null;
 
   constructor(private readonly Game: WasmGameClass, worker: WasmWorkerBridge | null = null) {
@@ -228,14 +245,67 @@ export class WasmClient implements GameClient, TrainingEngine {
     return Boolean(this.worker?.available);
   }
 
+  /** Current explicit main/worker synchronization phase. */
+  get syncPhase(): EngineSyncPhase {
+    return this.sync.phase;
+  }
+
+  /** Current explicit save-cache state. */
+  get saveCacheKind(): SaveCacheState['kind'] {
+    return this.saveCache.kind;
+  }
+
+  private get currentGame(): WasmGame | null {
+    switch (this.sync.phase) {
+      case 'uninitialized':
+      case 'disposed':
+        return null;
+      case 'in-sync':
+      case 'main-ahead':
+      case 'worker-syncing':
+      case 'main-deferred':
+        return this.sync.game;
+    }
+  }
+
+  private recoverFailedMainSync(previous: WasmGame): void {
+    // Advance generation monotonically so deferred live views cannot match the rolled-back
+    // main-thread game (or collide on a future turn), drop cached outputs from the failed
+    // turn, and force the Worker to reload from the intact previous main-thread game.
+    this.generation++;
+    this.sync = { phase: 'main-ahead', game: previous };
+    this.worker?.invalidate('Main-thread sync failed');
+    this.clearDerivedCaches();
+  }
+
   private syncMainNow(): void {
-    if (this.mainSyncPending === null) return;
-    const saveJson = this.mainSyncPending;
-    const replacement = this.Game.load(saveJson);
-    const previous = this.game;
-    this.game = replacement;
-    this.mainSyncPending = null;
-    previous?.free?.();
+    if (this.sync.phase === 'main-deferred') {
+      const { game: previous, pendingSave, workerSynced } = this.sync;
+      let replacement: WasmGame;
+      try {
+        replacement = this.Game.load(pendingSave);
+      } catch (err) {
+        this.recoverFailedMainSync(previous);
+        throw err;
+      }
+      this.sync = workerSynced && this.worker?.available
+        ? { phase: 'in-sync', game: replacement, generation: this.generation }
+        : { phase: 'main-ahead', game: replacement };
+      previous.free?.();
+      return;
+    }
+    if (this.sync.phase === 'worker-syncing' && this.sync.pendingSave !== null) {
+      const { game: previous, pendingSave } = this.sync;
+      let replacement: WasmGame;
+      try {
+        replacement = this.Game.load(pendingSave);
+      } catch (err) {
+        this.recoverFailedMainSync(previous);
+        throw err;
+      }
+      this.sync = { ...this.sync, game: replacement, pendingSave: null };
+      previous.free?.();
+    }
   }
 
   warm(): void {
@@ -243,9 +313,18 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   private get g(): WasmGame {
-    if (this.mainSyncPending !== null) this.syncMainNow();
-    if (!this.game) throw new Error('No game in progress');
-    return this.game;
+    this.syncMainNow();
+    switch (this.sync.phase) {
+      case 'uninitialized':
+        throw new Error('No game in progress');
+      case 'disposed':
+        throw new Error('WASM client disposed');
+      case 'in-sync':
+      case 'main-ahead':
+      case 'worker-syncing':
+      case 'main-deferred':
+        return this.sync.game;
+    }
   }
 
   private isLiveView(view: PlayerView): number | null {
@@ -253,19 +332,43 @@ export class WasmClient implements GameClient, TrainingEngine {
     return entry && entry.generation === this.generation ? entry.player : null;
   }
 
-  private invalidateCaches(opts?: { keepSave?: string | null; workerSynced?: boolean }): void {
-    this.lastSave = opts?.keepSave ?? null;
-    this.saveError = null;
+  private clearDerivedCaches(): void {
+    this.saveCache = { kind: 'empty' };
     this.lastArchive = null;
     this.lastPublicArchive = null;
-    if (!opts?.workerSynced) {
-      this.workerSyncedGen = null;
-      this.workerLoadPromise = null;
+  }
+
+  private markWorkerDesynced(): void {
+    switch (this.sync.phase) {
+      case 'in-sync':
+        this.sync = { phase: 'main-ahead', game: this.sync.game };
+        break;
+      case 'worker-syncing':
+        this.sync = this.sync.pendingSave !== null
+          ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: false }
+          : { phase: 'main-ahead', game: this.sync.game };
+        break;
+      case 'main-deferred':
+        if (this.sync.workerSynced) {
+          this.sync = { ...this.sync, workerSynced: false };
+        }
+        break;
+      case 'uninitialized':
+      case 'main-ahead':
+      case 'disposed':
+        break;
     }
   }
 
+  private mutateMainAhead(game: WasmGame, reason: string, bumpGeneration: boolean): void {
+    if (bumpGeneration) this.generation++;
+    this.sync = { phase: 'main-ahead', game };
+    this.worker?.invalidate(reason);
+    this.clearDerivedCaches();
+  }
+
   private createLiveViewEngine(view: PlayerView, fireJson?: string | null): LiveViewEngine {
-    const proto = this.game ?? (this.Game.prototype as Partial<WasmGame> | undefined);
+    const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
     if (typeof proto?.player_settlement_sites === 'function') {
       engine.player_settlement_sites = (player, unit, reserved) =>
@@ -303,45 +406,80 @@ export class WasmClient implements GameClient, TrainingEngine {
    * Rethrows `WasmWorkerCancelledError` if superseded by a newer state or explicit cancellation.
    */
   private async ensureWorkerSynced(): Promise<boolean> {
-    if (!this.worker || !this.worker.available) return false;
-    if (this.workerSyncedGen === this.generation && !this.workerLoadPromise) return true;
-    if (this.workerLoadPromise) return this.workerLoadPromise;
+    if (!this.worker?.available) {
+      this.markWorkerDesynced();
+      return false;
+    }
+    switch (this.sync.phase) {
+      case 'uninitialized':
+        throw new Error('No game in progress');
+      case 'disposed':
+        throw new Error('WASM client disposed');
+      case 'in-sync':
+        return true;
+      case 'worker-syncing':
+        return this.sync.promise;
+      case 'main-deferred':
+        if (this.sync.workerSynced) return true;
+        return this.startWorkerSync(this.sync.game, this.sync.pendingSave, this.sync.pendingSave);
+      case 'main-ahead': {
+        const game = this.sync.game;
+        const saveJson = this.save();
+        return this.startWorkerSync(game, saveJson, null);
+      }
+    }
+  }
+
+  private startWorkerSync(game: WasmGame, saveJson: string, pendingSave: string | null): Promise<boolean> {
+    const worker = this.worker!;
     const gen = this.generation;
-    const saveJson = this.save();
-    const p = this.worker.call('load', { saveJson })
+    const epoch = worker.requestEpoch;
+    let syncPromise!: Promise<boolean>;
+    syncPromise = worker.call('load', { saveJson })
       .then(() => {
-        if (this.generation !== gen) throw new WasmWorkerCancelledError();
-        this.workerSyncedGen = gen;
+        if (
+          this.sync.phase !== 'worker-syncing' ||
+          this.sync.promise !== syncPromise ||
+          this.generation !== gen ||
+          worker.requestEpoch !== epoch
+        ) {
+          throw new WasmWorkerCancelledError();
+        }
+        this.sync = this.sync.pendingSave !== null
+          ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: true }
+          : { phase: 'in-sync', game: this.sync.game, generation: gen };
         return true;
       })
       .catch((err) => {
-        if (isWorkerCancelledError(err) || this.generation !== gen) {
+        const isActiveSync = this.sync.phase === 'worker-syncing' && this.sync.promise === syncPromise;
+        if (isWorkerCancelledError(err) || !isActiveSync || this.generation !== gen || worker.requestEpoch !== epoch) {
+          if (isActiveSync) {
+            this.sync = this.sync.pendingSave !== null
+              ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: false }
+              : { phase: 'main-ahead', game: this.sync.game };
+          }
           throw isWorkerCancelledError(err) ? err : new WasmWorkerCancelledError();
         }
-        this.worker?.disable(err instanceof Error ? err : new Error(String(err)));
+        worker.disable(err instanceof Error ? err : new Error(String(err)));
+        this.sync = this.sync.pendingSave !== null
+          ? { phase: 'main-deferred', game: this.sync.game, pendingSave: this.sync.pendingSave, workerSynced: false }
+          : { phase: 'main-ahead', game: this.sync.game };
         return false;
-      })
-      .finally(() => {
-        if (this.workerLoadPromise === p) this.workerLoadPromise = null;
       });
-    this.workerLoadPromise = p;
-    return p;
+    this.sync = { phase: 'worker-syncing', game, generation: gen, promise: syncPromise, pendingSave };
+    return syncPromise;
   }
 
   cancelPending(reason = 'Operation cancelled'): void {
     this.worker?.invalidate(reason);
-    this.workerSyncedGen = null;
-    this.workerLoadPromise = null;
+    this.markWorkerDesynced();
   }
 
   async newGame(setup: GameSetup): Promise<void> {
+    if (this.sync.phase === 'disposed') throw new Error('WASM client disposed');
     const replacement = new this.Game(JSON.stringify(setup));
-    const previous = this.game;
-    this.game = replacement;
-    this.mainSyncPending = null;
-    this.generation++;
-    this.worker?.invalidate('New game started');
-    this.invalidateCaches();
+    const previous = this.currentGame;
+    this.mutateMainAhead(replacement, 'New game started', true);
     previous?.free?.();
   }
 
@@ -354,7 +492,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     const gen = this.generation;
     const v = JSON.parse(g.view(player)) as PlayerView;
     this.liveViews.set(v, { generation: gen, player });
-    registerLiveView(v, player, g, () => this.game === g && this.generation === gen);
+    registerLiveView(v, player, g, () => this.currentGame === g && this.generation === gen);
     return v;
   }
 
@@ -482,10 +620,9 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   endTurn(humanOrders: Record<number, Order[]>): TurnResult {
-    const res = JSON.parse(this.g.end_turn(JSON.stringify(humanOrders))) as TurnResult;
-    this.generation++;
-    this.worker?.invalidate('Turn resolved synchronously');
-    this.invalidateCaches();
+    const g = this.g;
+    const res = JSON.parse(g.end_turn(JSON.stringify(humanOrders))) as TurnResult;
+    this.mutateMainAhead(g, 'Turn resolved synchronously', true);
     return res;
   }
 
@@ -496,10 +633,14 @@ export class WasmClient implements GameClient, TrainingEngine {
   async planAheadAsync(): Promise<number> {
     if (!this.worker?.available) return this.planAhead();
     const gen = this.generation;
-    if (!(await this.ensureWorkerSynced())) return this.planAhead();
-    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    const epoch = this.worker.requestEpoch;
+    if (!(await this.ensureWorkerSynced())) {
+      if (this.generation !== gen || this.worker.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
+      return this.planAhead();
+    }
+    if (this.generation !== gen || this.worker.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
     const { left } = await this.worker.call('planAhead', undefined);
-    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    if (this.generation !== gen || this.worker.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
     return left;
   }
 
@@ -508,10 +649,12 @@ export class WasmClient implements GameClient, TrainingEngine {
       return this.endTurnSyncFallback(humanOrders, options);
     }
     const gen = this.generation;
+    const startEpoch = this.worker.requestEpoch;
     if (!(await this.ensureWorkerSynced())) {
+      if (this.generation !== gen || this.worker.requestEpoch !== startEpoch) throw new WasmWorkerCancelledError();
       return this.endTurnSyncFallback(humanOrders, options);
     }
-    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    if (this.generation !== gen || this.worker.requestEpoch !== startEpoch) throw new WasmWorkerCancelledError();
     const req: WorkerEndTurnRequest = {
       humanOrdersJson: JSON.stringify(humanOrders),
       viewsFor: options.viewsFor ?? [0],
@@ -523,14 +666,13 @@ export class WasmClient implements GameClient, TrainingEngine {
     };
     const epoch = this.worker.requestEpoch;
     const res = await this.worker.call('endTurn', req);
-    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    if (this.generation !== gen || this.worker.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
     if (res.save === null) {
       // Without a serialized snapshot we cannot advance the retained main-thread WasmGame
       // to match the Worker. Disable the Worker and replay the turn deterministically on
       // the unchanged main-thread engine so all synchronous queries stay coherent.
       this.worker.disable(new Error(res.saveError ?? 'Worker could not serialize save'));
-      this.workerSyncedGen = null;
-      this.workerLoadPromise = null;
+      this.markWorkerDesynced();
       return this.endTurnSyncFallback(humanOrders, options);
     }
     // Parse in steps spread over drawn frames, while the finished turn still stands everywhere. The client moves to
@@ -561,15 +703,20 @@ export class WasmClient implements GameClient, TrainingEngine {
       if (options.prepare) await pause();
     } catch (error) {
       // The Worker has resolved a turn this client did not take: it must be loaded again before its next use.
-      if (this.generation === gen) { this.workerSyncedGen = null; this.workerLoadPromise = null; }
+      if (this.generation === gen) this.markWorkerDesynced();
       throw error;
     }
+    const retainedGame = this.currentGame;
+    if (!retainedGame) throw new WasmWorkerCancelledError();
     this.generation++;
     const nextGen = this.generation;
-    this.workerSyncedGen = nextGen;
-    this.mainSyncPending = res.save;
-    this.lastSave = res.save;
-    this.saveError = null;
+    this.sync = {
+      phase: 'main-deferred',
+      game: retainedGame,
+      pendingSave: res.save,
+      workerSynced: this.worker.available,
+    };
+    this.saveCache = { kind: 'saved', json: res.save };
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
     if (!options.observerView) {
@@ -610,7 +757,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       save = this.save();
     } catch (e) {
       saveError = e instanceof Error ? e.message : String(e);
-      this.saveError = saveError;
+      this.saveCache = { kind: 'error', message: saveError };
     }
     const archive = options.includeArchive || result.finished ? this.archive() : null;
     const publicArchive = options.includePublicArchive || result.finished ? this.publicArchive() : null;
@@ -618,26 +765,32 @@ export class WasmClient implements GameClient, TrainingEngine {
   }
 
   cachedSave(): string | null {
-    return this.lastSave;
+    return this.saveCache.kind === 'saved' ? this.saveCache.json : null;
   }
 
   async saveAsync(): Promise<string> {
-    if (this.lastSave !== null) return this.lastSave;
-    if (this.saveError !== null) throw new Error(this.saveError);
+    if (this.saveCache.kind === 'saved') return this.saveCache.json;
+    if (this.saveCache.kind === 'error') throw new Error(this.saveCache.message);
     if (!this.worker?.available) return this.save();
     const gen = this.generation;
-    if (!(await this.ensureWorkerSynced())) return this.save();
-    if (this.generation !== gen) throw new WasmWorkerCancelledError();
+    const epoch = this.worker.requestEpoch;
+    if (!(await this.ensureWorkerSynced())) {
+      if (this.generation !== gen || this.worker.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
+      return this.save();
+    }
+    if (this.generation !== gen || this.worker.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
     const { save } = await this.worker.call('save', undefined);
-    if (this.generation === gen) this.lastSave = save;
+    if (this.generation === gen && this.worker.requestEpoch === epoch) {
+      this.saveCache = { kind: 'saved', json: save };
+    }
     return save;
   }
 
   save(): string {
-    if (this.lastSave !== null) return this.lastSave;
-    if (this.saveError !== null) throw new Error(this.saveError);
+    if (this.saveCache.kind === 'saved') return this.saveCache.json;
+    if (this.saveCache.kind === 'error') throw new Error(this.saveCache.message);
     const s = this.g.save();
-    this.lastSave = s;
+    this.saveCache = { kind: 'saved', json: s };
     return s;
   }
 
@@ -650,47 +803,45 @@ export class WasmClient implements GameClient, TrainingEngine {
     return this.g.public_archive ? this.g.public_archive() : this.g.archive();
   }
   recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string) {
-    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId, workloadJson);
-    this.invalidateCaches();
+    const g = this.g;
+    g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId, workloadJson);
+    this.mutateMainAhead(g, 'Turn time recorded', false);
   }
   recordFrameTime(time: TurnFrameTime) {
-    this.g.record_frame_time?.(JSON.stringify(time));
-    this.invalidateCaches();
+    const g = this.g;
+    g.record_frame_time?.(JSON.stringify(time));
+    this.mutateMainAhead(g, 'Frame time recorded', false);
   }
   forkArchive(): void {
-    this.g.fork_archive();
-    this.worker?.invalidate('Archive forked');
-    this.invalidateCaches();
+    const g = this.g;
+    g.fork_archive();
+    this.mutateMainAhead(g, 'Archive forked', false);
   }
 
   continueAfterVictory(): void {
-    if (typeof this.g.continue_after_victory !== 'function') {
+    const g = this.g;
+    if (typeof g.continue_after_victory !== 'function') {
       throw new Error('This engine build does not support continuing after victory.');
     }
-    this.g.continue_after_victory();
-    this.generation++;
-    this.worker?.invalidate('Continued after victory');
-    this.invalidateCaches();
+    g.continue_after_victory();
+    this.mutateMainAhead(g, 'Continued after victory', true);
   }
 
   load(json: string): void {
+    if (this.sync.phase === 'disposed') throw new Error('WASM client disposed');
     const replacement = this.Game.load(json);
-    const previous = this.game;
-    this.game = replacement;
-    this.mainSyncPending = null;
-    this.generation++;
-    this.worker?.invalidate('Save loaded');
-    this.invalidateCaches();
+    const previous = this.currentGame;
+    this.mutateMainAhead(replacement, 'Save loaded', true);
     previous?.free?.();
   }
 
   dispose(): void {
-    this.worker?.dispose();
-    const previous = this.game;
-    this.game = null;
-    this.mainSyncPending = null;
+    if (this.sync.phase === 'disposed') return;
+    const previous = this.currentGame;
+    this.sync = { phase: 'disposed' };
     this.generation++;
-    this.invalidateCaches();
+    this.clearDerivedCaches();
+    this.worker?.dispose();
     previous?.free?.();
   }
 }
