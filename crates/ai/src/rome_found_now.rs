@@ -163,6 +163,7 @@ impl Planner<'_> {
                     && u.hp < data::UNIT_HP
                     && data::unit_class(u.kind) == Some(UnitClass::Melee)
                     && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
                     && u.upgrade_supply_blocker.is_none()
                     && u.upgrade_cost.is_some()
                     && self
@@ -218,7 +219,11 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| Self::rome_veteran(u) && !self.has_acted(u.id))
+            .filter(|u| {
+                Self::rome_veteran(u)
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .collect();
         if veterans.is_empty() {
             return;

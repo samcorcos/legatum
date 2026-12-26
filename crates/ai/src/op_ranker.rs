@@ -2082,10 +2082,12 @@ mod tests {
         let mut rows = vec![row];
         crate::decision_trace::reconcile(
             &mut rows,
+            &view,
             &[],
             &[],
             &std::collections::BTreeMap::new(),
             &std::collections::BTreeMap::new(),
+            &crate::decision_trace::PlanResolution::default(),
             Some(&ended_op),
         );
         assert_eq!(rows[0].outcome, "aborted");

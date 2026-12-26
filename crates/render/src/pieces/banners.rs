@@ -162,13 +162,27 @@ fn small_caps(
     let mut cx = x;
     let mut pen = pen;
     for ch in text.chars() {
-        let up: String = ch.to_uppercase().collect();
-        let lower = up != ch.to_string();
+        let mut up_iter = ch.to_uppercase();
+        let mut up_buf = [0u8; 4];
+        let (up_owned, up_slice): (Option<String>, &str) = match (up_iter.next(), up_iter.next()) {
+            (Some(c0), None) => (None, c0.encode_utf8(&mut up_buf)),
+            (Some(c0), Some(c1)) => {
+                let mut s = String::new();
+                s.push(c0);
+                s.push(c1);
+                s.extend(up_iter);
+                (Some(s), "")
+            }
+            (None, _) => (None, ""),
+        };
+        let up = up_owned.as_deref().unwrap_or(up_slice);
+        let mut ch_buf = [0u8; 4];
+        let lower = up != ch.encode_utf8(&mut ch_buf);
         let size = if lower { px * 0.78 } else { px };
         if let Some(p) = pen.as_deref_mut() {
             p.text(
                 face,
-                &up,
+                up,
                 cx,
                 y,
                 size,
@@ -178,7 +192,7 @@ fn small_caps(
                 halo,
             );
         }
-        cx += face.width(&up, size) + track;
+        cx += face.width(up, size) + track;
     }
     cx - x - track
 }
@@ -496,11 +510,18 @@ pub fn meters_size(art: &PieceArt, meters: &[Meter]) -> (f64, f64) {
     if meters.is_empty() {
         return (0.0, 0.0);
     }
-    let widths = meter_widths(art, meters);
-    (
-        10.0 + widths.iter().sum::<f64>() + 9.0 * (meters.len() as f64 - 1.0),
-        16.0,
-    )
+    let m = |t: &str| art.faces.as_ref().map_or(0.0, |f| f.sans.width(t, 11.0));
+    let total: f64 = meters
+        .iter()
+        .map(|mt| {
+            let auto = mt
+                .auto
+                .as_ref()
+                .map_or(0.0, |(label, _)| 6.0 + 11.0 + 1.0 + m(label).ceil());
+            11.0 + 2.0 + METER_BAR + 3.0 + m(&mt.text).ceil() + auto
+        })
+        .sum();
+    (10.0 + total + 9.0 * (meters.len() as f64 - 1.0), 16.0)
 }
 
 fn meter_widths(art: &PieceArt, meters: &[Meter]) -> Vec<f64> {
@@ -631,8 +652,9 @@ pub fn damage_height(look: &BannerLook) -> f64 {
     }
 }
 
-/// `bannerRect` and `bannerCoverLayout` for a block anchored at whole CSS px.
-pub fn block(art: &PieceArt, look: &BannerLook) -> Block {
+/// `bannerRect` and `bannerCoverLayout` for a block anchored at whole CSS px, plus the unrounded plate anchor
+/// `(tax, tay)` so callers can compute the block and anchor in one [`plate_size`] pass.
+pub fn block_with_anchor(art: &PieceArt, look: &BannerLook) -> (Block, f64, f64) {
     let fs = look.fs2 as f64 / 2.0;
     let (tw, th, ax, ay) = plate_size(art, &look.spec, fs);
     let (px, py) = (js_round(-ax), js_round(-ay));
@@ -642,12 +664,21 @@ pub fn block(art: &PieceArt, look: &BannerLook) -> Block {
     let mleft = if mw > 0.0 { js_round(-mw / 2.0) } else { px };
     let left = px.min(mleft);
     let right = (px + tw).max(if mw > 0.0 { mleft + mw } else { px + tw });
-    Block {
-        plate: (px, py, tw, th),
-        cover: (left, py, right - left, th + damage_h + meters_h),
-        origin: (px, py),
-        hurt: look.bar.is_some(),
-    }
+    (
+        Block {
+            plate: (px, py, tw, th),
+            cover: (left, py, right - left, th + damage_h + meters_h),
+            origin: (px, py),
+            hurt: look.bar.is_some(),
+        },
+        ax,
+        ay,
+    )
+}
+
+/// `bannerRect` and `bannerCoverLayout` for a block anchored at whole CSS px.
+pub fn block(art: &PieceArt, look: &BannerLook) -> Block {
+    block_with_anchor(art, look).0
 }
 
 /// A zoomed-in banner block, its anchor at (0, 0): the plate, then the meters and the bar under it as `draw` hangs them.
@@ -674,11 +705,12 @@ pub fn paint_banner(art: &PieceArt, look: &BannerLook, dpr: f64) -> Pen {
     pen
 }
 
-/// Where the bar hangs under a banner of `look` anchored at (0, 0), and how wide it is (its top centre is the
-/// banner's anchor's x): the siege bar 2 px under the plate, the hurt bar 1 px under it.
-pub fn bar_spot(art: &PieceArt, look: &BannerLook) -> Option<(BarKind, f64, f64)> {
-    let b = block(art, look);
-    let (_, py, pw, ph) = b.plate;
+/// Where the bar hangs under a banner whose plate is `plate` (`Block::plate`), avoiding re-measuring the banner.
+pub fn bar_spot_for_plate(
+    plate: (f64, f64, f64, f64),
+    look: &BannerLook,
+) -> Option<(BarKind, f64, f64)> {
+    let (_, py, pw, ph) = plate;
     if look.siege {
         Some((
             BarKind::Siege,
@@ -689,6 +721,12 @@ pub fn bar_spot(art: &PieceArt, look: &BannerLook) -> Option<(BarKind, f64, f64)
         look.bar
             .map(|_| (BarKind::Hurt, py + ph + 1.0, (pw - 16.0).min(72.0)))
     }
+}
+
+/// Where the bar hangs under a banner of `look` anchored at (0, 0), and how wide it is (its top centre is the
+/// banner's anchor's x): the siege bar 2 px under the plate, the hurt bar 1 px under it.
+pub fn bar_spot(art: &PieceArt, look: &BannerLook) -> Option<(BarKind, f64, f64)> {
+    bar_spot_for_plate(block(art, look).plate, look)
 }
 
 /// `drawPopulationNotches`: the population a fallen, empty city has left, as separate pips on its empty bar.

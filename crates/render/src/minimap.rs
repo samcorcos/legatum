@@ -44,9 +44,19 @@ impl Layout {
     pub fn fit(width: i32, height: i32, max_w: f32, max_h: f32) -> Layout {
         let hw = HEX_SIZE * SQRT3;
         let (min_x, min_y) = (-HEX_SIZE, -HEX_SIZE);
-        let max_x = hw * (width as f32 - 0.5) + HEX_SIZE;
-        let max_y = HEX_SIZE * 1.5 * (height as f32 - 1.0) + HEX_SIZE;
+        let max_x = hw * (width.max(1) as f32 - 0.5) + HEX_SIZE;
+        let max_y = HEX_SIZE * 1.5 * (height.max(1) as f32 - 1.0) + HEX_SIZE;
         let (ww, wh) = (max_x - min_x, max_y - min_y);
+        let max_w = if max_w.is_finite() {
+            max_w.max(0.0)
+        } else {
+            0.0
+        };
+        let max_h = if max_h.is_finite() {
+            max_h.max(0.0)
+        } else {
+            0.0
+        };
         let scale = (max_w / ww).min(max_h / wh);
         Layout {
             scale,
@@ -63,7 +73,19 @@ impl Layout {
 
     /// TS `miniToWorld`, the point clamped to the minimap first (as the web's pointer handler does).
     pub fn to_world(&self, mx: f32, my: f32) -> [f32; 2] {
-        let (mx, my) = (mx.clamp(0.0, self.w), my.clamp(0.0, self.h));
+        if !self.scale.is_finite() || self.scale <= 0.0 {
+            return [self.min_x, self.min_y];
+        }
+        let mx = if mx.is_finite() {
+            mx.clamp(0.0, self.w)
+        } else {
+            0.0
+        };
+        let my = if my.is_finite() {
+            my.clamp(0.0, self.h)
+        } else {
+            0.0
+        };
         [mx / self.scale + self.min_x, my / self.scale + self.min_y]
     }
 }
@@ -145,13 +167,21 @@ pub struct Minimap {
     dpr: f32,
     base: Arc<Pixmap>,
     view: Arc<PlayerView>,
-    owners: Owners,
 }
 
 impl Minimap {
     /// Paint the base of `view` fitted into `max_w` x `max_h` CSS px at `dpr` device px per CSS px. None if the
     /// image would be empty.
     pub fn new(view: Arc<PlayerView>, max_w: f32, max_h: f32, dpr: f32) -> Option<Minimap> {
+        if !dpr.is_finite()
+            || dpr <= 0.0
+            || !max_w.is_finite()
+            || !max_h.is_finite()
+            || max_w <= 0.0
+            || max_h <= 0.0
+        {
+            return None;
+        }
         let layout = Layout::fit(view.width, view.height, max_w, max_h);
         let (pw, ph) = (
             (layout.w * dpr).round() as u32,
@@ -160,12 +190,12 @@ impl Minimap {
         let mut base = Pixmap::new(pw, ph)?;
         let owners = Owners::of(&view);
         paint_base(&mut base, &view, &layout, dpr, &owners);
+        paint_view_marks(&mut base, &view, &layout, dpr, &owners);
         Some(Minimap {
             layout,
             dpr,
             base: Arc::new(base),
             view,
-            owners,
         })
     }
 
@@ -179,14 +209,7 @@ impl Minimap {
     /// The finished image: the base with the marks over it (premultiplied RGBA, device px).
     pub fn draw(&self, marks: &MiniMarks) -> Pixmap {
         let mut out = (*self.base).clone();
-        paint_marks(
-            &mut out,
-            &self.view,
-            &self.layout,
-            self.dpr,
-            &self.owners,
-            marks,
-        );
+        paint_dynamic_marks(&mut out, &self.view, &self.layout, self.dpr, marks);
         out
     }
 }
@@ -283,15 +306,9 @@ fn rect_path(x: f32, y: f32, w: f32, h: f32) -> Option<tiny_skia::Path> {
     Rect::from_xywh(x, y, w, h).map(PathBuilder::from_rect)
 }
 
-/// TS `drawMinimapOverlay` (no pings: a teammate's ping is not on the native screens yet).
-fn paint_marks(
-    pm: &mut Pixmap,
-    view: &PlayerView,
-    l: &Layout,
-    dpr: f32,
-    owners: &Owners,
-    marks: &MiniMarks,
-) {
+/// Static view marks (units, cities, capitals, goal cities, scouts): baked once into [`Minimap::base`] since they
+/// depend only on `view`, not on per-frame camera/alarm [`MiniMarks`].
+fn paint_view_marks(pm: &mut Pixmap, view: &PlayerView, l: &Layout, dpr: f32, owners: &Owners) {
     let t = Transform::from_scale(dpr, dpr);
     let at = |h: Hex| {
         let (x, y) = pixel(h);
@@ -406,32 +423,52 @@ fn paint_marks(
             pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(0.8, None), t, None);
         }
     }
+}
+
+/// Dynamic per-frame minimap overlay (alarm rings and viewport box).
+fn paint_dynamic_marks(
+    pm: &mut Pixmap,
+    view: &PlayerView,
+    l: &Layout,
+    dpr: f32,
+    marks: &MiniMarks,
+) {
+    let t = Transform::from_scale(dpr, dpr);
+    let at = |h: Hex| {
+        let (x, y) = pixel(h);
+        l.to_mini(x, y)
+    };
+    let explored = |h: Hex| tile_at(view, h).is_some_and(|t| t.explored);
     // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
     // by its shape as well as its red or amber. Round a capital's frame or a gilt goal ring it is
     // wider, so both show.
     // Red goes over amber where two rings cross.
-    let mut ringed: Vec<_> = known
-        .iter()
-        .filter_map(|c| {
-            let &(_, attack) = marks.alarms.iter().find(|(id, _)| *id == c.id)?;
-            Some((attack, c))
-        })
-        .collect();
-    ringed.sort_by_key(|(attack, _)| *attack);
-    for (attack, c) in ringed {
-        let (x, y) = at(c.pos);
-        let mut goals = view.colonias.iter().chain(view.royal_tombs.iter());
-        let framed = c.original_capital || goals.any(|g| g.city == c.id);
-        let ring = if framed { 11.6 } else { 8.1 };
-        if let Some(p) = circle(x, y, ring) {
-            pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(6.6, None), t, None);
-            pm.stroke_path(&p, &paint(LIGHT, 1.0), &stroke(4.5, None), t, None);
-            let (ink, dash) = if attack {
-                (ATTACK, None)
-            } else {
-                (APPROACH, Some(vec![3.0, 2.0]))
-            };
-            pm.stroke_path(&p, &paint(ink, 1.0), &stroke(2.4, dash), t, None);
+    if !marks.alarms.is_empty() {
+        let mut ringed: Vec<_> = view
+            .cities
+            .iter()
+            .filter(|c| explored(c.pos))
+            .filter_map(|c| {
+                let &(_, attack) = marks.alarms.iter().find(|(id, _)| *id == c.id)?;
+                Some((attack, c))
+            })
+            .collect();
+        ringed.sort_by_key(|(attack, _)| *attack);
+        for (attack, c) in ringed {
+            let (x, y) = at(c.pos);
+            let mut goals = view.colonias.iter().chain(view.royal_tombs.iter());
+            let framed = c.original_capital || goals.any(|g| g.city == c.id);
+            let ring = if framed { 11.6 } else { 8.1 };
+            if let Some(p) = circle(x, y, ring) {
+                pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(6.6, None), t, None);
+                pm.stroke_path(&p, &paint(LIGHT, 1.0), &stroke(4.5, None), t, None);
+                let (ink, dash) = if attack {
+                    (ATTACK, None)
+                } else {
+                    (APPROACH, Some(vec![3.0, 2.0]))
+                };
+                pm.stroke_path(&p, &paint(ink, 1.0), &stroke(2.4, dash), t, None);
+            }
         }
     }
     if let Some([cx, cy, vw, vh]) = marks.viewport {

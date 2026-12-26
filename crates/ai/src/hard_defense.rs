@@ -277,7 +277,11 @@ impl Planner<'_> {
                 .own_units
                 .iter()
                 .copied()
-                .filter(|u| u.military && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                .filter(|u| {
+                    u.military
+                        && !self.allocation.protected_units.contains(&u.id)
+                        && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                })
                 // A stand staged against a neighbour's visible
                 // units does not recall the veteran founding a city this turn (or walking
                 // to its site); the site's own danger gates already priced them.
@@ -319,7 +323,12 @@ impl Planner<'_> {
                 .own_units
                 .iter()
                 .copied()
-                .filter(|u| u.military && u.ranged == 0 && u.pos != city.pos)
+                .filter(|u| {
+                    u.military
+                        && u.ranged == 0
+                        && u.pos != city.pos
+                        && !self.allocation.protected_units.contains(&u.id)
+                })
                 .filter(|u| Some(u.id) != assigned && !staging.contains(&u.id))
                 .filter(|u| Some(u.id) != self.roman_founder)
                 .filter(|u| !self.rome_founders_now.contains(&u.id))
@@ -570,7 +579,11 @@ impl Planner<'_> {
                         .own_units
                         .iter()
                         .copied()
-                        .filter(|u| u.military && u.ranged > 0)
+                        .filter(|u| {
+                            u.military
+                                && u.ranged > 0
+                                && !self.allocation.protected_units.contains(&u.id)
+                        })
                         .filter(|u| self.support_path_this_turn(u, city.pos).is_some())
                         .min_by_key(|u| (u.pos.distance(city.pos), u.id))
                 {
@@ -597,7 +610,12 @@ impl Planner<'_> {
                     .own_units
                     .iter()
                     .copied()
-                    .filter(|u| u.military && u.ranged == 0 && u.pos.distance(city.pos) == 1)
+                    .filter(|u| {
+                        u.military
+                            && u.ranged == 0
+                            && u.pos.distance(city.pos) == 1
+                            && !self.allocation.protected_units.contains(&u.id)
+                    })
                     .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
                     .filter(|u| self.support_path_this_turn(u, city.pos).is_some())
                     .filter(|u| {
@@ -642,7 +660,12 @@ impl Planner<'_> {
                     .own_units
                     .iter()
                     .copied()
-                    .filter(|u| u.military && u.ranged == 0 && u.pos != city.pos)
+                    .filter(|u| {
+                        u.military
+                            && u.ranged == 0
+                            && u.pos != city.pos
+                            && !self.allocation.protected_units.contains(&u.id)
+                    })
                     .filter(|u| {
                         !supporters.contains(&u.id) && garrison.is_none_or(|g| g.id != u.id)
                     })
@@ -713,6 +736,9 @@ impl Planner<'_> {
     }
 
     fn replace_supported_order(&mut self, unit: legatum_core::UnitId, order: Order) {
+        if self.allocation.protected_units.contains(&unit) {
+            return;
+        }
         if let Some(old) = self
             .orders
             .iter_mut()
@@ -1043,13 +1069,18 @@ impl Planner<'_> {
         let cities: Vec<legatum_core::Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
         // A long trip from the empty capital would be recalled on the very next turn
         // under the same pressure (#1716). Keep short founding trips and moves to safety.
-        for s in self
+        let capital_settlers: Vec<&UnitView> = self
             .ctx
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.kind == UnitKind::Settler && u.pos == capital)
-        {
+            .filter(|u| {
+                u.kind == UnitKind::Settler
+                    && u.pos == capital
+                    && !self.unit_protected_by_allocation(u.id)
+            })
+            .collect();
+        for s in capital_settlers {
             if self.settler_arrival(s).is_some_and(|stop| {
                 stop.distance(capital) <= CAPITAL_RECALL && !cities.contains(&stop)
             }) && let Some(order) = self.orders.iter_mut().find(|o| {
@@ -1066,6 +1097,7 @@ impl Planner<'_> {
             .copied()
             .filter(|u| {
                 u.kind == UnitKind::Settler
+                    && !self.unit_protected_by_allocation(u.id)
                     && !cities.contains(&u.pos)
                     && u.pos.distance(capital) <= CAPITAL_RECALL
                     && !self
@@ -1349,13 +1381,14 @@ impl Planner<'_> {
         self.campaigns
             .settler_escorts
             .retain(|settler, escort| alive.contains(settler) && alive.contains(escort));
-        for s in self
+        let settlers: Vec<&UnitView> = self
             .ctx
             .own_units
-            .clone()
-            .into_iter()
-            .filter(|u| u.kind == UnitKind::Settler)
-        {
+            .iter()
+            .copied()
+            .filter(|u| u.kind == UnitKind::Settler && !self.unit_protected_by_allocation(u.id))
+            .collect();
+        for s in settlers {
             let found = self
                 .orders
                 .iter()

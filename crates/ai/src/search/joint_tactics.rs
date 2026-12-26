@@ -3202,6 +3202,15 @@ fn squad_restarts(
         }
 
         if profile.v2 {
+            // Core routes ranged attacks on a hostile city tile to the city while city `hp > 0`
+            // (`rules::battle::target_at`), so skip debiting garrison HP for ranged shots there.
+            let is_enemy_city_absorbing_shot = |pos: Hex| {
+                arena_view
+                    .cities
+                    .iter()
+                    .any(|c| c.pos == pos && arena_view.at_war(me, c.owner) && c.hp > 0)
+            };
+
             // 8. CombinedSiege (Attack): siege ranged bombards target city, ordinary ranged clears
             // killable enemy defenders first (else bombards city), melee storms if capturable/safe
             // or clears blockers and claims siege-ring hexes.
@@ -3235,10 +3244,13 @@ fn squad_restarts(
                                 target: c.pos,
                             };
                         }
-                        // Non-siege ranged: finish a killable defender first.
+                        // Non-siege ranged: finish a killable exposed defender first.
                         if let Some((e, dmg)) = foes
                             .iter()
-                            .filter(|e| rem_hp_cs.get(&e.id).copied().unwrap_or(0) > 0)
+                            .filter(|e| {
+                                rem_hp_cs.get(&e.id).copied().unwrap_or(0) > 0
+                                    && !is_enemy_city_absorbing_shot(e.pos)
+                            })
                             .filter_map(|e| {
                                 shot(u, e.pos).map(|f| (e, f.expected_damage_to_defender))
                             })
@@ -3261,7 +3273,10 @@ fn squad_restarts(
                         }
                         if let Some((e, dmg)) = foes
                             .iter()
-                            .filter(|e| rem_hp_cs.get(&e.id).copied().unwrap_or(0) > 0)
+                            .filter(|e| {
+                                rem_hp_cs.get(&e.id).copied().unwrap_or(0) > 0
+                                    && !is_enemy_city_absorbing_shot(e.pos)
+                            })
                             .filter_map(|e| {
                                 shot(u, e.pos).map(|f| (e, f.expected_damage_to_defender))
                             })
@@ -3386,7 +3401,10 @@ fn squad_restarts(
                     if u.ranged > 0
                         && let Some((e, dmg)) = foes
                             .iter()
-                            .filter(|e| rem_hp_sk.get(&e.id).copied().unwrap_or(0) > 0)
+                            .filter(|e| {
+                                rem_hp_sk.get(&e.id).copied().unwrap_or(0) > 0
+                                    && !is_enemy_city_absorbing_shot(e.pos)
+                            })
                             .filter_map(|e| {
                                 shot(u, e.pos).map(|f| (e, f.expected_damage_to_defender))
                             })
@@ -3548,6 +3566,7 @@ pub(crate) fn choose(
     config: &SearchConfig,
     view: &PlayerView,
     mut scripted: Vec<Order>,
+    allocation: &crate::OperationAllocation,
 ) -> (Vec<Order>, Option<SearchEvent>) {
     let profile = TacticsProfile::from_depth(config.joint_tactics_depth);
     let theaters = find_theaters(view, profile);
@@ -3591,7 +3610,7 @@ pub(crate) fn choose(
         .filter(|u| u.owner == view.me && pinned_positions.contains(&u.pos))
         .map(|u| u.id)
         .collect();
-    let mut fixed_units: BTreeSet<UnitId> = BTreeSet::new();
+    let mut fixed_units: BTreeSet<UnitId> = allocation.protected_units.clone();
     let me_faction = view.faction_of(view.me);
     for o in &scripted {
         if let Order::FoundCity { unit, .. }
@@ -4138,8 +4157,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(2) },
             Order::SkipUnit { unit: UnitId(3) },
         ];
-        let (o1, e1) = choose(&brain, &cfg, &v, idle.clone());
-        let (o2, e2) = choose(&brain, &cfg, &v, idle);
+        let (o1, e1) = choose(
+            &brain,
+            &cfg,
+            &v,
+            idle.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (o2, e2) = choose(
+            &brain,
+            &cfg,
+            &v,
+            idle,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(o1, o2, "joint tactics must be deterministic");
         assert_eq!(e1, e2);
         assert!(e1.is_some());
@@ -4214,7 +4245,13 @@ mod tests {
             ScriptedBrain::with_difficulty(legatum_core::Faction::India, 7, ME, AiDifficulty::Hard);
         let cfg = SearchConfig::experimental_tactics();
         let scripted = vec![Order::SkipUnit { unit: UnitId(10) }];
-        let (out, ev) = choose(&brain, &cfg, &v, scripted.clone());
+        let (out, ev) = choose(
+            &brain,
+            &cfg,
+            &v,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(out, scripted);
         assert!(ev.is_none());
     }
@@ -4255,7 +4292,13 @@ mod tests {
                 to: city,
             },
         ];
-        let (out, ev) = choose(&brain, &cfg, &v, already_strong.clone());
+        let (out, ev) = choose(
+            &brain,
+            &cfg,
+            &v,
+            already_strong.clone(),
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(
             out, already_strong,
             "expected scripted orders unchanged when Stage 3 does not adopt, event={ev:?}"
@@ -4326,8 +4369,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(1) },
             Order::SkipUnit { unit: UnitId(2) },
         ];
-        let (jt_o1, jt_e1) = choose(&hard_jt, &cfg_jt, &view_clean, scripted.clone());
-        let (jt_o2, jt_e2) = choose(&hard_jt, &cfg_jt, &view_added, scripted);
+        let (jt_o1, jt_e1) = choose(
+            &hard_jt,
+            &cfg_jt,
+            &view_clean,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (jt_o2, jt_e2) = choose(
+            &hard_jt,
+            &cfg_jt,
+            &view_added,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(jt_o1, jt_o2, "hidden enemy unit must not alter jt orders");
         assert_eq!(
             jt_e1.as_ref().map(|e| &e.options),
@@ -4403,7 +4458,13 @@ mod tests {
         ];
         let brain = ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
         let cfg = SearchConfig::experimental_full();
-        let (out, _ev) = choose(&brain, &cfg, &v, scripted);
+        let (out, _ev) = choose(
+            &brain,
+            &cfg,
+            &v,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
         assert!(
             out.contains(&upgrade_order),
             "Roman ranged UpgradeUnit must survive joint_tactics even with a wounded target in range: {out:?}"
@@ -4445,7 +4506,13 @@ mod tests {
 
         // At <= 3 cities, the committed founder's MoveUnit march to its remembered site must
         // survive joint_tactics.
-        let (out_early, _) = choose(&brain, &cfg, &v, scripted.clone());
+        let (out_early, _) = choose(
+            &brain,
+            &cfg,
+            &v,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
         assert!(
             out_early.contains(&march_order),
             "Roman founder march at <= 3 cities must survive joint_tactics: {out_early:?}"
@@ -4458,7 +4525,13 @@ mod tests {
             to: off(6, 6),
         };
         let scripted_other = vec![other_move.clone(), Order::SkipUnit { unit: UnitId(2) }];
-        let (out_other, _) = choose(&brain, &cfg, &v, scripted_other);
+        let (out_other, _) = choose(
+            &brain,
+            &cfg,
+            &v,
+            scripted_other,
+            &crate::OperationAllocation::default(),
+        );
         assert!(
             !out_other.contains(&other_move),
             "MoveUnit to a non-founding tile must remain reassignable even at <= 3 cities: {out_other:?}"
@@ -4468,7 +4541,13 @@ mod tests {
         // `rome_founders_now` assignment (e.g. a wounded veteran skipped by founding whose old
         // target hex is now an attack/move destination) must remain reassignable.
         brain.rome_founders_now.clear();
-        let (out_stale, _) = choose(&brain, &cfg, &v, scripted.clone());
+        let (out_stale, _) = choose(
+            &brain,
+            &cfg,
+            &v,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
         assert!(
             !out_stale.contains(&march_order),
             "Matching stale coordinates without current-turn rome_founders_now must remain reassignable: {out_stale:?}"
@@ -4489,7 +4568,13 @@ mod tests {
             .build();
         v4.units[0].level = 1;
         v4.units[2].hp = 35;
-        let (out_late, _) = choose(&brain, &cfg, &v4, scripted);
+        let (out_late, _) = choose(
+            &brain,
+            &cfg,
+            &v4,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
         assert!(
             !out_late.contains(&march_order),
             "At 4+ cities, joint_tactics should remain free to divert the veteran into a favorable kill: {out_late:?}"
@@ -4582,7 +4667,13 @@ mod tests {
             Order::SkipUnit { unit: UnitId(2) },
             Order::SkipUnit { unit: UnitId(3) },
         ];
-        let (out, _) = choose(&brain, &cfg, &v, scripted);
+        let (out, _) = choose(
+            &brain,
+            &cfg,
+            &v,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
         assert!(
             out.contains(&Order::MoveUnit {
                 unit: UnitId(3),
@@ -5346,8 +5437,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(4) },
             Order::SkipUnit { unit: UnitId(5) },
         ];
-        let (out1, ev1) = choose(&brain, &cfg, &v, timid.clone());
-        let (out2, ev2) = choose(&brain, &cfg, &v, timid);
+        let (out1, ev1) = choose(
+            &brain,
+            &cfg,
+            &v,
+            timid.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (out2, ev2) = choose(
+            &brain,
+            &cfg,
+            &v,
+            timid,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(out1, out2, "jtd=2 must be deterministic");
         assert_eq!(ev1, ev2);
         let ev = ev1.expect("active Attack theater emits SearchEvent");
@@ -5450,8 +5553,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(4) },
             Order::SkipUnit { unit: UnitId(5) },
         ];
-        let (out1, ev1) = choose(&brain, &cfg, &v, timid.clone());
-        let (out2, ev2) = choose(&brain, &cfg, &v, timid);
+        let (out1, ev1) = choose(
+            &brain,
+            &cfg,
+            &v,
+            timid.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (out2, ev2) = choose(
+            &brain,
+            &cfg,
+            &v,
+            timid,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(out1, out2, "deep joint_tactics must be deterministic");
         assert_eq!(ev1, ev2);
         let ev = ev1.expect("active Attack theater emits SearchEvent");
@@ -5492,7 +5607,13 @@ mod tests {
             Order::SkipUnit { unit: UnitId(3) },
             Order::SkipUnit { unit: UnitId(4) },
         ];
-        let (out, ev) = choose(&brain, &cfg, &v, idle);
+        let (out, ev) = choose(
+            &brain,
+            &cfg,
+            &v,
+            idle,
+            &crate::OperationAllocation::default(),
+        );
         let hit_a = out.iter().any(|o| {
             matches!(
                 o,
@@ -5558,8 +5679,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(1) },
             Order::SkipUnit { unit: UnitId(2) },
         ];
-        let (o1, e1) = choose(&brain, &cfg, &v1, scripted.clone());
-        let (o2, e2) = choose(&brain, &cfg, &v2, scripted.clone());
+        let (o1, e1) = choose(
+            &brain,
+            &cfg,
+            &v1,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (o2, e2) = choose(
+            &brain,
+            &cfg,
+            &v2,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(o1, o2, "hidden enemy must not alter deep jt orders");
         assert_eq!(
             e1.as_ref().map(|e| &e.options),
@@ -5572,7 +5705,13 @@ mod tests {
         moved_state.units.get_mut(&UnitId(99)).unwrap().pos = off(12, 6);
         let v3 = player_view(&moved_state, p0);
         assert!(!v3.units.iter().any(|u| u.id == UnitId(99)));
-        let (o3, e3) = choose(&brain, &cfg, &v3, scripted);
+        let (o3, e3) = choose(
+            &brain,
+            &cfg,
+            &v3,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(o2, o3, "repositioned hidden enemy must not alter orders");
         assert_eq!(e2, e3, "repositioned hidden enemy must not alter event");
     }
@@ -5629,8 +5768,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(4) },
             Order::SkipUnit { unit: UnitId(5) },
         ];
-        let (out1, ev1) = choose(&brain, &cfg, &v, timid.clone());
-        let (out2, ev2) = choose(&brain, &cfg, &v, timid);
+        let (out1, ev1) = choose(
+            &brain,
+            &cfg,
+            &v,
+            timid.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (out2, ev2) = choose(
+            &brain,
+            &cfg,
+            &v,
+            timid,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(out1, out2, "jtd=3 must be deterministic");
         assert_eq!(ev1, ev2);
         let ev = ev1.expect("active Attack theater emits SearchEvent");
@@ -5871,6 +6022,45 @@ mod tests {
             }),
             "AntiSiege must skip 15-HP garrison inside 100-HP city (absorbed by city) and shoot exposed field foe: {orders:?}"
         );
+
+        // 3) `combined_siege` restart must also skip a 15-HP garrison inside a 100-HP city when
+        //    looking for killable ranged targets, instead finishing a killable exposed field foe.
+        state.units.get_mut(&field_foe).unwrap().hp = 15;
+        legatum_core::visibility::update_explored(&mut state);
+        let rv = legatum_core::view::player_view(&state, ME);
+        let atk_theater = Theater {
+            kind: TheaterKind::Attack,
+            center: cpos,
+            city: Some(cid),
+            enemy: PlayerId(1),
+            units: vec![xbow],
+        };
+        let atk_arena = Arena::from_view(&rv, &atk_theater, 11, 6);
+        let atk_pub = legatum_core::tactical_public_view(&atk_arena.state);
+        let atk_av = legatum_core::tactical_view(&atk_arena.state, ME, &atk_pub);
+        let restarts = squad_restarts(
+            &atk_arena,
+            &atk_av,
+            &rv,
+            &atk_theater,
+            &[Order::SkipUnit { unit: xbow }],
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            TacticsProfile::from_depth(3),
+        );
+        let (_, combined) = restarts
+            .iter()
+            .find(|(name, _)| *name == "combined_siege")
+            .expect("combined_siege restart exists");
+        let exposed_arena = atk_arena.to_arena(exposed_foe_pos).unwrap();
+        assert_eq!(
+            combined[0],
+            Order::RangedAttack {
+                unit: xbow,
+                target: exposed_arena,
+            },
+            "combined_siege must skip 15-HP garrison inside 100-HP city and shoot exposed 15-HP field foe: {combined:?}"
+        );
     }
 
     #[test]
@@ -6020,8 +6210,20 @@ mod tests {
             Order::SkipUnit { unit: UnitId(1) },
             Order::SkipUnit { unit: UnitId(2) },
         ];
-        let (o1, e1) = choose(&brain, &cfg_jt, &view_a, scripted.clone());
-        let (o2, e2) = choose(&brain, &cfg_jt, &view_hidden, scripted.clone());
+        let (o1, e1) = choose(
+            &brain,
+            &cfg_jt,
+            &view_a,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (o2, e2) = choose(
+            &brain,
+            &cfg_jt,
+            &view_hidden,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(o1, o2, "jtd=3 must be fog-safe (hidden unit ignored)");
         assert_eq!(
             e1.as_ref().map(|e| &e.options),
@@ -6034,8 +6236,20 @@ mod tests {
         let view_moved = player_view(&moved_state, seat_a);
         assert!(!view_moved.units.iter().any(|u| u.id == UnitId(99)));
         let cfg_full = SearchConfig::parse("k=0,jt,jtd=3,vf,wp").unwrap();
-        let (o3, e3) = choose(&brain, &cfg_full, &view_hidden, scripted.clone());
-        let (o4, e4) = choose(&brain, &cfg_full, &view_moved, scripted);
+        let (o3, e3) = choose(
+            &brain,
+            &cfg_full,
+            &view_hidden,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (o4, e4) = choose(
+            &brain,
+            &cfg_full,
+            &view_moved,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
         assert_eq!(
             o3, o4,
             "repositioned hidden enemy must not alter jtd=3+vf+wp orders"

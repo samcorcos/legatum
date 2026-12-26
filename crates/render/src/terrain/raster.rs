@@ -260,40 +260,28 @@ pub fn blur_field(f: &mut [f32], w: usize, h: usize, sigma: f64) {
     for v in &mut k {
         *v = (*v as f64 / sum) as f32;
     }
-    let (wi, hi) = (w as i64, h as i64);
-    f.par_chunks_mut(w).for_each(|row| {
-        let tmp: Vec<f32> = (0..wi)
-            .map(|x| {
-                let mut acc = 0.0f64;
-                for i in -r..=r {
-                    let xx = (x + i).clamp(0, wi - 1) as usize;
-                    acc += row[xx] as f64 * k[(i + r) as usize] as f64;
-                }
-                acc as f32
-            })
-            .collect();
-        row.copy_from_slice(&tmp);
-    });
-    let cols: Vec<Vec<f32>> = (0..w)
-        .into_par_iter()
-        .map(|x| {
-            (0..hi)
-                .map(|y| {
+    let blur_axis = |buf: &mut [f32], len: usize| {
+        let len_i = len as i64;
+        buf.par_chunks_mut(len).for_each_init(
+            || vec![0.0f32; len],
+            |tmp, row| {
+                for (x, dst) in tmp.iter_mut().enumerate() {
+                    let xi = x as i64;
                     let mut acc = 0.0f64;
                     for i in -r..=r {
-                        let yy = (y + i).clamp(0, hi - 1) as usize;
-                        acc += f[yy * w + x] as f64 * k[(i + r) as usize] as f64;
+                        let xx = (xi + i).clamp(0, len_i - 1) as usize;
+                        acc += row[xx] as f64 * k[(i + r) as usize] as f64;
                     }
-                    acc as f32
-                })
-                .collect()
-        })
-        .collect();
-    for (x, col) in cols.iter().enumerate() {
-        for (y, &v) in col.iter().enumerate() {
-            f[y * w + x] = v;
-        }
-    }
+                    *dst = acc as f32;
+                }
+                row.copy_from_slice(tmp);
+            },
+        );
+    };
+    blur_axis(f, w);
+    let mut t = transpose(f, w, h);
+    blur_axis(&mut t, h);
+    transpose_into(&t, f, h, w);
 }
 
 /// One blur pass over a line of `n` samples (stride `st` in `src`), into `dst` (contiguous). Outside is zero.
@@ -398,30 +386,40 @@ fn blur_rows(plane: &mut [f32], w: usize, ps: &[Pass]) {
     );
 }
 
-/// A `w` by `h` plane transposed (cache-blocked).
-fn transpose(src: &[f32], w: usize, h: usize) -> Vec<f32> {
-    let mut out = vec![0f32; w * h];
+/// A `w` by `h` plane transposed (cache-blocked) into `out`.
+fn transpose_into(src: &[f32], out: &mut [f32], w: usize, h: usize) {
     const T: usize = 32;
     for by in (0..h).step_by(T) {
+        let y_end = (by + T).min(h);
         for bx in (0..w).step_by(T) {
-            for y in by..(by + T).min(h) {
-                for x in bx..(bx + T).min(w) {
-                    out[x * h + y] = src[y * w + x];
+            let x_end = (bx + T).min(w);
+            for y in by..y_end {
+                let srow = &src[y * w..];
+                for x in bx..x_end {
+                    out[x * h + y] = srow[x];
                 }
             }
         }
     }
+}
+
+/// A `w` by `h` plane transposed (cache-blocked).
+fn transpose(src: &[f32], w: usize, h: usize) -> Vec<f32> {
+    let mut out = vec![0f32; w * h];
+    transpose_into(src, &mut out, w, h);
     out
 }
 
-/// Blur planar f32 images (`w * h` each) in place: rows, then columns as the rows of the transpose.
+/// Blur planar f32 images (`w * h` each) in place: rows, then columns as the rows of the transpose,
+/// reusing one scratch transpose buffer across all channels.
 fn blur_planes(planes: &mut [Vec<f32>], w: usize, h: usize, sigma: f64) {
     let ps = passes(sigma);
+    let mut t = vec![0f32; w * h];
     for plane in planes.iter_mut() {
         blur_rows(plane, w, &ps);
-        let mut t = transpose(plane, w, h);
+        transpose_into(plane, &mut t, w, h);
         blur_rows(&mut t, h, &ps);
-        *plane = transpose(&t, h, w);
+        transpose_into(&t, plane, h, w);
     }
 }
 
@@ -430,13 +428,50 @@ pub fn blur_u8(data: &mut [u8], w: usize, h: usize, c: usize, sigma: f64) {
     if sigma <= 0.3 {
         return;
     }
-    let mut planes: Vec<Vec<f32>> = (0..c)
-        .map(|ch| data.iter().skip(ch).step_by(c).map(|&v| v as f32).collect())
-        .collect();
+    let n = w * h;
+    let mut planes: Vec<Vec<f32>> = match c {
+        1 => vec![data.iter().map(|&v| v as f32).collect()],
+        4 => {
+            let mut p0 = vec![0.0f32; n];
+            let mut p1 = vec![0.0f32; n];
+            let mut p2 = vec![0.0f32; n];
+            let mut p3 = vec![0.0f32; n];
+            for (i, px) in data.as_chunks::<4>().0.iter().enumerate() {
+                p0[i] = px[0] as f32;
+                p1[i] = px[1] as f32;
+                p2[i] = px[2] as f32;
+                p3[i] = px[3] as f32;
+            }
+            vec![p0, p1, p2, p3]
+        }
+        _ => (0..c)
+            .map(|ch| data.iter().skip(ch).step_by(c).map(|&v| v as f32).collect())
+            .collect(),
+    };
     blur_planes(&mut planes, w, h, sigma);
-    for (ch, plane) in planes.iter().enumerate() {
-        for (i, &v) in plane.iter().enumerate() {
-            data[i * c + ch] = (v + 0.5).clamp(0.0, 255.0) as u8;
+    match c {
+        1 => {
+            for (dst, &v) in data.iter_mut().zip(&planes[0]) {
+                *dst = (v + 0.5).clamp(0.0, 255.0) as u8;
+            }
+        }
+        4 => {
+            let [p0, p1, p2, p3] = planes.as_slice() else {
+                unreachable!()
+            };
+            for (i, px) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                px[0] = (p0[i] + 0.5).clamp(0.0, 255.0) as u8;
+                px[1] = (p1[i] + 0.5).clamp(0.0, 255.0) as u8;
+                px[2] = (p2[i] + 0.5).clamp(0.0, 255.0) as u8;
+                px[3] = (p3[i] + 0.5).clamp(0.0, 255.0) as u8;
+            }
+        }
+        _ => {
+            for (ch, plane) in planes.iter().enumerate() {
+                for (i, &v) in plane.iter().enumerate() {
+                    data[i * c + ch] = (v + 0.5).clamp(0.0, 255.0) as u8;
+                }
+            }
         }
     }
 }

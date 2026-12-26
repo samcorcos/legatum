@@ -405,7 +405,11 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && u.kind != UnitKind::Scout)
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !self.allocation.protected_units.contains(&u.id)
+            })
             .collect();
         // A charge at an adjacent enemy is a fight, not a departure: let it go.
         let attack = |to: Hex| {

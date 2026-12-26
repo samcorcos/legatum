@@ -46,8 +46,8 @@ use crate::terrain::art::TerrainArt;
 #[derive(Clone)]
 pub struct Seats {
     /// The faction each player plays, and the faction whose colour it wears.
-    plays: HashMap<u8, Faction>,
-    wears: HashMap<u8, Faction>,
+    plays: [Option<Faction>; 256],
+    wears: [Option<Faction>; 256],
 }
 
 /// `FACTION_PALETTE`: (colour, ink).
@@ -78,33 +78,34 @@ impl Seats {
         let factions: Vec<Faction> = players.iter().map(|p| p.1).collect();
         let mut free = Faction::ALL.iter().filter(|f| !factions.contains(f));
         let mut seen = Vec::new();
-        let mut wears = HashMap::new();
+        let mut wears = [None; 256];
+        let mut plays = [None; 256];
         for &(id, f) in &players {
-            let f = if seen.contains(&f) {
+            plays[id as usize] = Some(f);
+            let wf = if seen.contains(&f) {
                 free.next().copied().unwrap_or(f)
             } else {
                 seen.push(f);
                 f
             };
-            wears.insert(id, f);
+            wears[id as usize] = Some(wf);
         }
-        let mut plays: HashMap<u8, Faction> = players.into_iter().collect();
         // An empire not met yet has no people on the map: grey, a "?" for its emblem, generic figures.
         for p in view.players.iter().filter(|p| people_hidden(view, p)) {
-            plays.remove(&p.id.0);
-            wears.remove(&p.id.0);
+            plays[p.id.0 as usize] = None;
+            wears[p.id.0 as usize] = None;
         }
         Seats { plays, wears }
     }
 
     pub fn player_faction(&self, p: PlayerId) -> Option<Faction> {
-        self.plays.get(&p.0).copied()
+        self.plays[p.0 as usize]
     }
 
     /// `mapPlayerColor`: the faction colour mixed 30% toward umber; grey for no seat.
     pub fn color(&self, p: PlayerId) -> Ink {
-        match self.wears.get(&p.0) {
-            Some(&f) => palette(f).0.mix(ink::atlas::UMBER, 0.3),
+        match self.wears[p.0 as usize] {
+            Some(f) => palette(f).0.mix(ink::atlas::UMBER, 0.3),
             None => Ink::hex(0x888888),
         }
     }
@@ -114,9 +115,7 @@ impl Seats {
         if p == PlayerId::BARBARIAN {
             return Ink::hex(0xb3261e);
         }
-        self.wears
-            .get(&p.0)
-            .map_or(Ink::hex(0x888888), |&f| palette(f).1)
+        self.wears[p.0 as usize].map_or(Ink::hex(0x888888), |f| palette(f).1)
     }
 
     /// `mapPlayerTint`: the map colour mixed toward paper.
@@ -237,11 +236,15 @@ fn kin(piece: &Piece) -> Option<Piece> {
     }
 }
 
-/// A piece on screen for the GPU: its pixels over a world rectangle `[x0, y0, x1, y1]`, at an opacity.
+/// A piece on screen for the GPU: its pixels over a world rectangle `[x0, y0, x1, y1]`,
+/// sampling normalized texture coordinates `[u0, v0, u1, v1]`, at an opacity.
 #[derive(Clone)]
 pub struct SpriteQuad {
     pub pixels: Arc<Pixmap>,
     pub rect: [f32; 4],
+    /// Normalized UV rectangle `[u0, v0, u1, v1]` within `pixels` (`[0.0, 0.0, 1.0, 1.0]` for
+    /// single-canvas sprites; inset by 1 texel for seamlessly tiled sprites with a painted gutter).
+    pub uv: [f32; 4],
     pub alpha: f32,
     /// Turned by this many radians about a world point.
     pub turn: Option<([f32; 2], f32)>,
@@ -265,6 +268,8 @@ pub struct Pieces {
     background: bool,
     view: Option<Arc<PlayerView>>,
     seats: Option<Seats>,
+    /// Precomputed per-view/per-standing layout tables (besieged cities, wonder tiles, unit stacks, city specs).
+    view_cache: Option<layout::ViewCache>,
     /// The moment of the playback shown, if one is on.
     fx: Option<PieceFx>,
     /// Where the units and banners of the last frame stood.
@@ -298,6 +303,7 @@ impl Pieces {
             background,
             view: None,
             seats: None,
+            view_cache: None,
             fx: None,
             spots: layout::Spots::default(),
             ready: HashMap::new(),
@@ -342,20 +348,28 @@ impl Pieces {
 
     fn show_air(&mut self) {
         self.shown = None;
-        let (Some(id), Some(view)) = (self.air, &self.view) else {
-            return;
+        if let (Some(id), Some(view)) = (self.air, &self.view)
+            && let Some(unit) = view
+                .aircraft
+                .iter()
+                .find(|a| a.id == id)
+                .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
+        {
+            let mut shown = PlayerView::clone(view);
+            shown.units.push(unit);
+            self.shown = Some(Arc::new(shown));
+        }
+        self.rebuild_view_cache();
+    }
+
+    fn rebuild_view_cache(&mut self) {
+        self.view_cache = match (&self.view, &self.seats) {
+            (Some(view), Some(seats)) => {
+                let standing = self.shown.as_ref().unwrap_or(view);
+                Some(layout::ViewCache::of(view, standing, seats))
+            }
+            _ => None,
         };
-        let Some(unit) = view
-            .aircraft
-            .iter()
-            .find(|a| a.id == id)
-            .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
-        else {
-            return;
-        };
-        let mut shown = PlayerView::clone(view);
-        shown.units.push(unit);
-        self.shown = Some(Arc::new(shown));
     }
 
     /// Show this view from now on.
@@ -421,14 +435,28 @@ impl Pieces {
     }
 
     fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {
-        let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Default::default();
+        }
+        let (Some(view), Some(seats), Some(cache)) = (&self.view, &self.seats, &self.view_cache)
+        else {
             return Default::default();
         };
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
         let fx = self.fx.as_ref();
         let wings = &self.wings;
-        layout::layout(
+        layout::layout_cached(
             view,
             self.shown.as_ref().unwrap_or(view),
             seats,
@@ -438,6 +466,7 @@ impl Pieces {
             fx,
             &self.focus,
             wings,
+            cache,
         )
     }
 
@@ -448,6 +477,19 @@ impl Pieces {
         w: f32,
         h: f32,
     ) -> (Vec<Standing>, layout::Spots) {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Default::default();
+        }
         let (placed, spots) = self.lay_out(camera, w, h);
         let mut placed: Vec<Standing> = placed.into_iter().map(|p| (p, None)).collect();
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
@@ -548,6 +590,7 @@ impl Pieces {
             layer.push(SpriteQuad {
                 pixels: painted.pixels.clone(),
                 rect: [a[0], a[1], b[0], b[1]],
+                uv: [0.0, 0.0, 1.0, 1.0],
                 alpha: p.alpha,
                 turn: topple.filter(|t| t.0 != 0.0).map(|(turn, foot)| {
                     let feet = camera.screen_to_world(ax as f32, (ay + foot * d) as f32, w, h);
