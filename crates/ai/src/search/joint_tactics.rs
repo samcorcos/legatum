@@ -859,6 +859,22 @@ fn fast_tactical_orders_inner(
             .values()
             .any(|c| c.pos == pos && state.at_war(me, c.owner))
     };
+    let city_assaultable = !deep
+        || enemy_city.is_some_and(|(cpos, chp, walls_hp, _, _)| {
+            walls_hp == 0
+                || chp < data::CITY_HP
+                || est_city_dmg > 0
+                || (est_total_city_dmg > 0 && chp + walls_hp <= est_total_city_dmg * 3)
+                || state.units.values().any(|u| {
+                    if u.owner != me || !is_combat_unit(u.kind) {
+                        return false;
+                    }
+                    let st = data::unit_stats_for(faction, u.kind);
+                    (st.ranged > 0 && u.pos.distance(cpos) <= st.range + 2)
+                        || (data::has_siege(u.kind, u.siege)
+                            && u.pos.distance(cpos) <= st.range.max(1) + 2)
+                })
+        });
 
     // Pass 2: Melee units (strength-aware attacks, breach/storm, hold garrison, or advance).
     for u in state
@@ -944,12 +960,18 @@ fn fast_tactical_orders_inner(
             continue;
         }
 
-        // Otherwise advance 1 step toward objective (enemy city or nearest foe).
-        let goal = enemy_city.map(|(p, _, _, _, _)| p).or_else(|| {
-            foes.iter()
-                .min_by_key(|&&(id, p, _, _, _)| (p.distance(u.pos), id))
-                .map(|&(_, p, _, _, _)| p)
-        });
+        // Otherwise advance 1 step toward objective (assaultable enemy city or nearest exposed foe).
+        // In deep mode, do not march melee units blindly into bombardment range of an undamaged,
+        // uncrackable walled fortress with no ranged/siege support.
+        let goal = enemy_city
+            .filter(|_| city_assaultable)
+            .map(|(p, _, _, _, _)| p)
+            .or_else(|| {
+                foes.iter()
+                    .filter(|&&(_, p, _, _, _)| !is_enemy_city_tile(p))
+                    .min_by_key(|&&(id, p, _, _, _)| (p.distance(u.pos), id))
+                    .map(|&(_, p, _, _, _)| p)
+            });
         if let Some(goal) = goal
             && u.hp >= 45
             && (!deep || u.pos.distance(goal) > 1)
@@ -1350,6 +1372,23 @@ fn fast_tactical_orders_state_v2(
             (0, est_city_dmg)
         };
 
+    let city_assaultable = mode == ContinuationMode::CityRush
+        || enemy_city.is_some_and(|(cpos, chp, walls_hp, _, _)| {
+            walls_hp == 0
+                || chp < data::CITY_HP
+                || est_city_dmg > 0
+                || (est_total_city_dmg > 0 && chp + walls_hp <= est_total_city_dmg * 3)
+                || state.units.values().any(|u| {
+                    if u.owner != me || !is_combat_unit(u.kind) {
+                        return false;
+                    }
+                    let st = data::unit_stats_for(faction, u.kind);
+                    (st.ranged > 0 && u.pos.distance(cpos) <= st.range + 2)
+                        || (data::has_siege(u.kind, u.siege)
+                            && u.pos.distance(cpos) <= st.range.max(1) + 2)
+                })
+        });
+
     // Identify an own threatened city that urgently needs a garrison or supporter: (pos, occupied).
     let mut urgent_own_city: Option<(Hex, bool)> = own_cities
         .iter()
@@ -1533,12 +1572,20 @@ fn fast_tactical_orders_state_v2(
             continue;
         }
 
-        // Advance 1 step toward objective (enemy city, or highest-priority / nearest foe).
-        let goal = enemy_city.map(|(p, _, _, _, _)| p).or_else(|| {
-            foes.iter()
-                .min_by_key(|&&(id, p, _, _, is_siege, _, _)| (p.distance(u.pos), !is_siege, id))
-                .map(|&(_, p, _, _, _, _, _)| p)
-        });
+        // Advance 1 step toward objective (assaultable enemy city, or nearest exposed foe).
+        // Do not march melee units blindly into bombardment range of an undamaged, uncrackable
+        // walled fortress with no ranged/siege support.
+        let goal = enemy_city
+            .filter(|_| city_assaultable)
+            .map(|(p, _, _, _, _)| p)
+            .or_else(|| {
+                foes.iter()
+                    .filter(|&&(_, p, _, _, _, _, _)| !is_enemy_city_tile(p))
+                    .min_by_key(|&&(id, p, _, _, is_siege, _, _)| {
+                        (p.distance(u.pos), !is_siege, id)
+                    })
+                    .map(|&(_, p, _, _, _, _, _)| p)
+            });
         if let Some(goal) = goal
             && u.hp >= 45
             && u.pos.distance(goal) > 1
@@ -1619,6 +1666,10 @@ fn score_arena(
     let mut d_enemy_army = 0i32;
 
     // 1. City ownership changes (captures and losses).
+    // In deep mode, only award positional siege-ring / advance bonuses on Attack when the target
+    // city is actually vulnerable or taking damage (never reward parking melee units next to an
+    // undamaged walled fortress that took zero damage across the rollout). Keep jtd == 0 identical.
+    let mut attack_siege_live = !profile.deep;
     let my_faction = start.player(me).faction;
     for c in start.cities.values() {
         let was_mine = c.owner == me;
@@ -1629,6 +1680,9 @@ fn score_arena(
         let mongol_unwalled = my_faction == legatum_core::Faction::Mongols
             && !legatum_core::data::has_building(&c.buildings, legatum_core::BuildingKind::Walls);
         if !was_mine && now_mine {
+            if is_target {
+                attack_siege_live = true;
+            }
             let base = if is_target { 600 } else { 520 } + 80 * i64::from(c.population);
             total += base + early_turns * 60;
             d_own_cities += 1;
@@ -1638,6 +1692,9 @@ fn score_arena(
                 d_capitals_pts += 250;
             }
         } else if !was_mine && now_owner.is_none() && my_faction == legatum_core::Faction::Celts {
+            if is_target {
+                attack_siege_live = true;
+            }
             // Celts sack non-capitals on capture; reward the city kill.
             let base = if is_target { 520 } else { 440 } + 70 * i64::from(c.population);
             total += base + early_turns * 60;
@@ -1672,23 +1729,32 @@ fn score_arena(
                         // milestone + adjacent siege-ring control, capped strictly below the
                         // city's capture milestone score so capturing always outscores leaving a
                         // walled city uncaptured (even with `vf` off or high-HP walls).
+                        let siege_live = walls_breached
+                            || walls_delta >= 25
+                            || hp_delta >= 20
+                            || c.hp < data::CITY_HP
+                            || c.walls_hp() == 0;
+                        attack_siege_live = siege_live;
                         let capture_base =
                             if my_faction == legatum_core::Faction::Celts && !c.original_capital {
                                 520 + 70 * i64::from(c.population)
                             } else {
                                 600 + 80 * i64::from(c.population)
                             };
-                        let siege_ring = end
-                            .units
-                            .values()
-                            .filter(|u| {
-                                u.owner == me
-                                    && is_combat_unit(u.kind)
-                                    && u.hp >= 40
-                                    && u.pos.distance(c.pos) == 1
-                            })
-                            .count()
-                            .min(3) as i64;
+                        let siege_ring = if siege_live {
+                            end.units
+                                .values()
+                                .filter(|u| {
+                                    u.owner == me
+                                        && is_combat_unit(u.kind)
+                                        && u.hp >= 40
+                                        && u.pos.distance(c.pos) == 1
+                                })
+                                .count()
+                                .min(3) as i64
+                        } else {
+                            0
+                        };
                         let progress = hp_delta * 3 / 2
                             + walls_delta * 3 / 2
                             + if walls_breached { 80 } else { 0 }
@@ -1746,7 +1812,7 @@ fn score_arena(
                         / 100;
                     d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
-                    if theater.kind == TheaterKind::Attack {
+                    if theater.kind == TheaterKind::Attack && attack_siege_live {
                         let progress =
                             i64::from(u.pos.distance(center_arena) - e.pos.distance(center_arena));
                         total += progress * 4;
@@ -2260,36 +2326,42 @@ impl Rollouts<'_> {
         score
     }
 
-    /// Score of a candidate Turn-1 order vector on the first `n_samples` CRN seeds. A known
+    /// Evaluate `unit_orders` on the first `n_samples` CRN seeds, returning `(agg_score, count)`
+    /// and writing each mode's score into `modes_out[..count]` (for `n_samples <= 4`). A known
     /// score still spends budget, so the budget counts samples, not playouts.
     /// For `jtd=0|1|2`, returns the exact mean; for `jtd >= 3` (`profile.v2`), returns the
     /// risk-aware minimax score `(3 * mean + worst) / 4` so search steers away from lines that
     /// collapse against any adversarial opponent mode (such as `CityRush`).
-    fn eval(
+    fn eval_modes(
         &mut self,
         unit_orders: &[Order],
         seeds: &[u64],
         n_samples: usize,
         budget_left: &mut usize,
-    ) -> i64 {
+        modes_out: &mut [i64; 4],
+    ) -> (i64, usize) {
         let count = n_samples.min(seeds.len()).min(*budget_left);
         if count == 0 {
-            return i64::MIN;
+            return (i64::MIN, 0);
         }
         *budget_left -= count;
         let mut sum = 0i64;
         let mut worst = i64::MAX;
         for (i, &seed) in seeds.iter().take(count).enumerate() {
             let sc = self.score(unit_orders, i, seed);
+            if i < 4 {
+                modes_out[i] = sc;
+            }
             sum += sc;
             worst = worst.min(sc);
         }
         let mean = sum / count as i64;
-        if self.profile.v2 {
+        let agg = if self.profile.v2 {
             (mean * 3 + worst) / 4
         } else {
             mean
-        }
+        };
+        (agg, count)
     }
 }
 
@@ -3504,8 +3576,39 @@ fn confirm_adoption_v2(hard_modes: &[i64], best_modes: &[i64]) -> (bool, i64) {
     let max_drop = mean_d.min(MAX_FOE_MODE_DROP);
     let max_regressing = usize::from(m >= 3);
     let standard_ok = regressing <= max_regressing && min_diff >= -max_drop;
+    let minimax_upgrade = regressing <= max_regressing && worst_best >= worst_hard + 100;
     let catastrophe_save = (worst_best - worst_hard) >= 250 && min_diff >= -35;
-    (standard_ok || catastrophe_save, mean_d)
+    (standard_ok || minimax_upgrade || catastrophe_save, mean_d)
+}
+
+/// Deep-mode (`jtd == 1 | 2`) Stage 3 adoption rule with minimax worst-case check:
+/// accepts any candidate accepted by [`confirm_adoption_deep`] OR a strict minimax upgrade
+/// (`mean_d >= MIN_GAIN`, at most 1 regressing mode, and every mode of `best` beats `hard`'s
+/// worst case by at least `+100`).
+fn confirm_adoption_deep_modes(hard_modes: &[i64], best_modes: &[i64]) -> (bool, i64) {
+    let m = hard_modes.len();
+    if m == 0 || m != best_modes.len() {
+        return (false, 0);
+    }
+    let mut diffs = [0i64; 4];
+    let mut worst_hard = i64::MAX;
+    let mut worst_best = i64::MAX;
+    let mut regressing = 0usize;
+    for (i, (&h, &b)) in hard_modes.iter().zip(best_modes).enumerate() {
+        worst_hard = worst_hard.min(h);
+        worst_best = worst_best.min(b);
+        let d = b - h;
+        diffs[i] = d;
+        if d < 0 {
+            regressing += 1;
+        }
+    }
+    let (ok, mean_d) = confirm_adoption_deep(&diffs[..m]);
+    if ok {
+        return (true, mean_d);
+    }
+    let minimax_upgrade = mean_d >= MIN_GAIN && regressing <= 1 && worst_best >= worst_hard + 100;
+    (minimax_upgrade, mean_d)
 }
 
 /// Deep-mode (`jtd == 1 | 2`) Stage 3 adoption rule: deterministic multi-mode worst-case-bounded
@@ -3569,7 +3672,40 @@ pub(crate) fn choose(
     allocation: &crate::OperationAllocation,
 ) -> (Vec<Order>, Option<SearchEvent>) {
     let profile = TacticsProfile::from_depth(config.joint_tactics_depth);
-    let theaters = find_theaters(view, profile);
+    let mut theaters = find_theaters(view, profile);
+    if profile.deep {
+        // Do not launch multi-turn Attack city assaults against a rival we are actively making
+        // peace with this turn (`legacy_all_war` arena rollouts assume the war continues 3-4 turns,
+        // contradicting our own diplomatic Peace order and throwing away units into walls).
+        let peace_teams: BTreeSet<legatum_core::TeamId> = scripted
+            .iter()
+            .filter_map(|o| match o {
+                Order::ProposeTreaty {
+                    to,
+                    kind: legatum_core::diplomacy::TreatyKind::Peace,
+                    ..
+                } => Some(*to),
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } => view
+                    .diplomacy
+                    .proposals
+                    .iter()
+                    .find(|p| {
+                        p.id == *proposal && p.kind == legatum_core::diplomacy::TreatyKind::Peace
+                    })
+                    .map(|p| p.from),
+                _ => None,
+            })
+            .collect();
+        if !peace_teams.is_empty() {
+            theaters.retain(|t| {
+                t.kind != TheaterKind::Attack || !peace_teams.contains(&view.team_of(t.enemy))
+            });
+        }
+    }
     if theaters.is_empty() {
         return (scripted, None);
     }
@@ -3737,10 +3873,31 @@ pub(crate) fn choose(
                 restarts.push((name, cand));
             }
         }
-        let hard_score = rollouts.eval(&restarts[0].1, &search_seeds, screen_n, &mut budget);
+        let mut hard_modes = [0i64; 4];
+        let (hard_score, hard_m) = rollouts.eval_modes(
+            &restarts[0].1,
+            &search_seeds,
+            screen_n,
+            &mut budget,
+            &mut hard_modes,
+        );
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
         let mut best_name = restarts[0].0;
+        let mut best_safe: Option<(i64, Vec<Order>, &'static str)> = None;
+        let mut record_safe = |sc: i64, modes: &[i64], orders: &[Order], name: &'static str| {
+            if !profile.deep || modes.len() != hard_m || sc <= hard_score {
+                return;
+            }
+            let (ok, _) = if profile.v2 {
+                confirm_adoption_v2(&hard_modes[..hard_m], modes)
+            } else {
+                confirm_adoption_deep_modes(&hard_modes[..hard_m], modes)
+            };
+            if ok && best_safe.as_ref().is_none_or(|(bs, _, _)| sc > *bs) {
+                best_safe = Some((sc, orders.to_vec(), name));
+            }
+        };
         let mut scored_restarts: Vec<(&'static str, Vec<Order>, i64)> = if profile.v2 {
             vec![(restarts[0].0, restarts[0].1.clone(), hard_score)]
         } else {
@@ -3751,7 +3908,10 @@ pub(crate) fn choose(
             if budget < screen_n {
                 break;
             }
-            let sc = rollouts.eval(cand, &search_seeds, screen_n, &mut budget);
+            let mut cand_modes = [0i64; 4];
+            let (sc, cm) =
+                rollouts.eval_modes(cand, &search_seeds, screen_n, &mut budget, &mut cand_modes);
+            record_safe(sc, &cand_modes[..cm], cand, name);
             if profile.v2 {
                 scored_restarts.push((name, cand.clone(), sc));
             }
@@ -3789,11 +3949,12 @@ pub(crate) fn choose(
             })
             .collect();
 
-        let run_descent = |rollouts: &mut Rollouts<'_>,
-                           orders: &mut Vec<Order>,
-                           score: &mut i64,
-                           local_budget: &mut usize,
-                           max_passes: usize| {
+        let mut run_descent = |rollouts: &mut Rollouts<'_>,
+                               orders: &mut Vec<Order>,
+                               score: &mut i64,
+                               name: &'static str,
+                               local_budget: &mut usize,
+                               max_passes: usize| {
             for _pass in 0..max_passes {
                 let mut improved_pass = false;
                 for (u_idx, opts) in portfolios.iter().enumerate() {
@@ -3813,7 +3974,15 @@ pub(crate) fn choose(
                             break;
                         }
                         trial[u_idx] = opt.clone();
-                        let sc = rollouts.eval(&trial, &search_seeds, screen_n, local_budget);
+                        let mut cand_modes = [0i64; 4];
+                        let (sc, cm) = rollouts.eval_modes(
+                            &trial,
+                            &search_seeds,
+                            screen_n,
+                            local_budget,
+                            &mut cand_modes,
+                        );
+                        record_safe(sc, &cand_modes[..cm], &trial, name);
                         if sc > *score && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                             best_u_opt = Some((sc, opt.clone()));
                         }
@@ -3835,6 +4004,7 @@ pub(crate) fn choose(
                 &mut rollouts,
                 &mut best_orders,
                 &mut best_score,
+                best_name,
                 &mut budget,
                 profile.descent_passes,
             );
@@ -3860,6 +4030,7 @@ pub(crate) fn choose(
                     &mut rollouts,
                     &mut best_orders,
                     &mut best_score,
+                    best_name,
                     &mut primary_budget,
                     profile.descent_passes,
                 );
@@ -3871,6 +4042,7 @@ pub(crate) fn choose(
                     &mut rollouts,
                     &mut r_orders,
                     &mut r_score,
+                    r_name,
                     &mut secondary_budget,
                     2,
                 );
@@ -3888,6 +4060,7 @@ pub(crate) fn choose(
                     &mut rollouts,
                     &mut best_orders,
                     &mut best_score,
+                    best_name,
                     &mut primary_budget,
                     profile.descent_passes,
                 );
@@ -3971,7 +4144,15 @@ pub(crate) fn choose(
                         trial[i] = oi;
                         trial[j] = oj;
                         pair_trials += 1;
-                        let sc = rollouts.eval(&trial, &search_seeds, screen_n, &mut budget);
+                        let mut cand_modes = [0i64; 4];
+                        let (sc, cm) = rollouts.eval_modes(
+                            &trial,
+                            &search_seeds,
+                            screen_n,
+                            &mut budget,
+                            &mut cand_modes,
+                        );
+                        record_safe(sc, &cand_modes[..cm], &trial, best_name);
                         if sc > best_score {
                             best_score = sc;
                             best_orders = trial;
@@ -3987,40 +4168,61 @@ pub(crate) fn choose(
         // Stage 3: Paired adoption gate (`jtd == 0` preserves the default 12-sample paired gate
         // for bit-identity; `jtd == 1|2` evaluates the 3 distinct Turn-1 opponent responses once;
         // `jtd >= 3` evaluates all deduplicated adversarial modes under risk-aware acceptance).
-        let mut final_gain = 0i64;
-        let adopted = if best_score > hard_score && best_orders != hard_unit_orders {
-            let (ok, mean_d) = if profile.v2 {
+        // When `profile.deep` search wandered onto a high-variance line rejected by Stage 3,
+        // fall back to the highest-scoring Stage-3-confirmable candidate found during search.
+        let confirm_candidate = |rollouts: &mut Rollouts<'_>, cand: &[Order]| -> (bool, i64) {
+            if profile.v2 {
                 let modes = rollouts.active_modes.len().clamp(1, 4);
-                let mut hard_modes = [0i64; 4];
-                let mut best_modes = [0i64; 4];
+                let mut h_modes = [0i64; 4];
+                let mut b_modes = [0i64; 4];
                 for (i, &seed) in confirm_seeds.iter().take(modes).enumerate() {
-                    hard_modes[i] = rollouts.score(&hard_unit_orders, i, seed);
-                    best_modes[i] = rollouts.score(&best_orders, i, seed);
+                    h_modes[i] = rollouts.score(&hard_unit_orders, i, seed);
+                    b_modes[i] = rollouts.score(cand, i, seed);
                 }
-                confirm_adoption_v2(&hard_modes[..modes], &best_modes[..modes])
+                confirm_adoption_v2(&h_modes[..modes], &b_modes[..modes])
             } else if profile.deep {
                 let modes = profile.foe_modes.clamp(1, 3);
-                let mut mode_diffs = [0i64; 3];
+                let mut h_modes = [0i64; 3];
+                let mut b_modes = [0i64; 3];
                 for (i, &seed) in confirm_seeds.iter().take(modes).enumerate() {
-                    let s_hard = rollouts.score(&hard_unit_orders, i, seed);
-                    let s_best = rollouts.score(&best_orders, i, seed);
-                    mode_diffs[i] = s_best - s_hard;
+                    h_modes[i] = rollouts.score(&hard_unit_orders, i, seed);
+                    b_modes[i] = rollouts.score(cand, i, seed);
                 }
-                confirm_adoption_deep(&mode_diffs[..modes])
+                confirm_adoption_deep_modes(&h_modes[..modes], &b_modes[..modes])
             } else {
                 let mut diffs: [i64; CONFIRM_SAMPLES] = [0; CONFIRM_SAMPLES];
                 for (i, &seed) in confirm_seeds.iter().enumerate() {
                     let s_hard = rollouts.score(&hard_unit_orders, i, seed);
-                    let s_best = rollouts.score(&best_orders, i, seed);
+                    let s_best = rollouts.score(cand, i, seed);
                     diffs[i] = s_best - s_hard;
                 }
                 confirm_adoption_base(&diffs)
-            };
+            }
+        };
+
+        let mut final_gain = 0i64;
+        let mut adopted = if best_score > hard_score && best_orders != hard_unit_orders {
+            let (ok, mean_d) = confirm_candidate(&mut rollouts, &best_orders);
             final_gain = mean_d;
             ok
         } else {
             false
         };
+        if !adopted
+            && profile.deep
+            && let Some((safe_sc, safe_orders, safe_name)) = best_safe
+            && safe_orders != best_orders
+            && safe_orders != hard_unit_orders
+        {
+            let (ok, mean_d) = confirm_candidate(&mut rollouts, &safe_orders);
+            if ok {
+                best_score = safe_sc;
+                best_orders = safe_orders;
+                best_name = safe_name;
+                final_gain = mean_d;
+                adopted = true;
+            }
+        }
 
         if adopted {
             any_changed = true;
@@ -6258,5 +6460,128 @@ mod tests {
             e3, e4,
             "repositioned hidden enemy must not alter jtd=3+vf+wp event"
         );
+    }
+
+    #[test]
+    fn deep_joint_tactics_does_not_feed_melee_into_uncrackable_walled_fortress() {
+        // Reproduces the exact T105 Mongols-vs-Therapne tactical failure: 2 melee units (no ranged,
+        // no siege) passing within 2-3 hexes of a full-HP walled enemy city (200 HP + 250 walls)
+        // with Hard ordering withdrawal / hold. Deep jtd=2 and jtd=3 must NOT invent fake
+        // siege-ring/progress bonuses to march melee units adjacent to the undamaged fortress.
+        let city = off(10, 8);
+        let retreat = off(13, 10);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(9, ENEMY, city, 8)
+            .unit(1, ME, UnitKind::Phalangite, off(10, 10))
+            .unit(2, ME, UnitKind::Spearman, off(11, 10))
+            .unit(10, ENEMY, UnitKind::Pikeman, city)
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities[0].hp = data::CITY_HP;
+        v.cities[0].walls = true;
+        v.cities[0].walls_hp = 250;
+        v.cities[0].walls_max_hp = 250;
+        v.units[1].hp = 79;
+
+        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard);
+        let disengage = vec![
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to: retreat,
+            },
+            Order::SkipUnit { unit: UnitId(2) },
+        ];
+        for spec in ["k=0,jt,jtd=2,vf,wp", "k=0,jt,jtd=3,vf,wp"] {
+            let cfg = SearchConfig::parse(spec).unwrap();
+            let (out, _ev) = choose(
+                &brain,
+                &cfg,
+                &v,
+                disengage.clone(),
+                &crate::OperationAllocation::default(),
+            );
+            assert!(
+                !out.iter().any(|o| matches!(
+                    o,
+                    Order::MoveUnit { to, .. } if to.distance(city) <= 1
+                )),
+                "{spec} must not override disengagement to march melee adjacent to undamaged walled fortress: {out:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn deep_joint_tactics_skips_attack_theater_when_proposing_peace() {
+        let city = off(10, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Mongols)
+            .city(9, ENEMY, city, 4)
+            .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
+            .unit(2, ME, UnitKind::Knight, off(9, 8))
+            .unit(3, ME, UnitKind::Knight, off(10, 7))
+            .unit(4, ME, UnitKind::Knight, off(10, 9))
+            .unit(5, ME, UnitKind::Knight, off(11, 8))
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities[0].hp = data::CITY_HP;
+        v.cities[0].walls = true;
+        v.cities[0].walls_hp = 100;
+        v.cities[0].walls_max_hp = 100;
+
+        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard);
+        let peace_scripted = vec![
+            Order::ProposeTreaty {
+                to: v.team_of(ENEMY),
+                kind: legatum_core::diplomacy::TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                resources: Vec::new(),
+            },
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+            Order::SkipUnit { unit: UnitId(3) },
+            Order::SkipUnit { unit: UnitId(4) },
+            Order::SkipUnit { unit: UnitId(5) },
+        ];
+        for spec in ["k=0,jt,jtd=2", "k=0,jt,jtd=3"] {
+            let cfg = SearchConfig::parse(spec).unwrap();
+            let (out, ev) = choose(
+                &brain,
+                &cfg,
+                &v,
+                peace_scripted.clone(),
+                &crate::OperationAllocation::default(),
+            );
+            assert_eq!(
+                out, peace_scripted,
+                "{spec} must not override units to storm a rival we are proposing Peace to"
+            );
+            assert!(
+                ev.is_none(),
+                "{spec} must skip the Attack theater when proposing Peace"
+            );
+        }
+    }
+
+    #[test]
+    fn deep_and_v2_confirm_accept_minimax_upgrade_while_rejecting_collapse() {
+        // Strict minimax upgrade: mean improves (+538), worst improves (+190: 450 -> 640),
+        // 3 of 4 modes win, and the single regressing mode (1292) stays far above old worst (450).
+        let (ok_v2, mean_v2) =
+            confirm_adoption_v2(&[2050, 599, 556, 450], &[1292, 2148, 640, 1729]);
+        assert!(
+            ok_v2 && mean_v2 == 538,
+            "v2 must accept strict minimax upgrade: ok={ok_v2}, mean={mean_v2}"
+        );
+        let (ok_d, mean_d) = confirm_adoption_deep_modes(&[331, 522, 296], &[725, 440, 655]);
+        assert!(
+            ok_d && mean_d == 223,
+            "deep must accept strict minimax upgrade: ok={ok_d}, mean={mean_d}"
+        );
+        // Single-mode collapse and brittle 1-mode spikes remain strictly rejected.
+        assert!(!confirm_adoption_v2(&[100, 100, 100, 100], &[400, 400, 400, -120]).0);
+        assert!(!confirm_adoption_v2(&[100, 100, 100, 100], &[260, 85, 85, 85]).0);
+        assert!(!confirm_adoption_deep_modes(&[100, 100, 100], &[400, 400, -120]).0);
     }
 }
