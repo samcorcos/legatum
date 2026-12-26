@@ -17,18 +17,22 @@ export type CameraDriver =
   | { kind: 'glide'; source: GlideSource; raf: number; token: number }
   | { kind: 'zoom'; raf: number; from: Camera; target: Camera; started: number; token: number }
   | { kind: 'keyboard'; raf: number; stop: () => void; token: number }
-  | { kind: 'pointer'; token: number };
+  | { kind: 'pointer'; stop: () => void; token: number };
 
 export interface CameraDriverController {
   readonly state: CameraDriver;
+  /** Monotonic counter advanced on every explicit navigation (driver entry or snap/cancel). */
+  readonly generation: number;
   /** True while `token` is still the active camera driver. */
   is(token: number): boolean;
   /** Active smooth-zoom target, or null when no zoom animation owns the camera. */
   zoomTarget(): Camera | null;
   /** Cancel any active driver AND any pending selection-reveal timer, returning to `idle`. */
   cancel(): void;
-  /** Cancel only if `token` is still the active driver (safe for effect cleanups). */
+  /** Cancel only if `token` is still the active driver (safe for effect cleanups and interruptions). */
   cancelIf(token: number): void;
+  /** Release ownership on normal completion of `token` (without running interruption `stop`). */
+  complete(token: number): void;
   /** Cancel only the pending selection-reveal timer, leaving any active driver untouched. */
   cancelRevealTimer(): void;
   /** Start an animated glide (cancels prior driver and any pending selection-reveal timer). */
@@ -37,10 +41,6 @@ export interface CameraDriverController {
     run: (token: number, setRaf: (raf: number) => void, done: () => void) => void,
     blockRevealMs?: number,
   ): number;
-  /** Adopt an externally scheduled glide rAF (e.g. engagement queue) as the exclusive driver. */
-  adoptGlide(source: GlideSource, raf: number): number;
-  /** Update the rAF handle for an already-active glide token. */
-  setRaf(token: number, raf: number): void;
   /** Start a smooth wheel zoom (cancels prior driver and any pending selection-reveal timer). */
   enterZoom(
     from: Camera,
@@ -54,7 +54,7 @@ export interface CameraDriverController {
     run: (token: number, setRaf: (raf: number) => void, done: () => void) => void,
   ): number;
   /** Claim camera ownership for an active pointer gesture (cancels prior driver and pending reveal). */
-  enterPointer(): number;
+  enterPointer(stop?: () => void): number;
   /**
    * Schedule a deferred selection-reveal callback without cancelling a concurrent focus glide in the
    * same render. Any later explicit camera driver or `cancel()` clears the timer automatically.
@@ -65,6 +65,7 @@ export interface CameraDriverController {
 export function createCameraDriver(): CameraDriverController {
   let current: CameraDriver = { kind: 'idle' };
   let nextToken = 1;
+  let navGeneration = 0;
   let revealTimer: ReturnType<typeof setTimeout> | null = null;
   let revealToken = 0;
   let movingUntil = 0;
@@ -85,6 +86,8 @@ export function createCameraDriver(): CameraDriverController {
     } else if (prev.kind === 'keyboard') {
       if (prev.raf) cancelAnimationFrame(prev.raf);
       prev.stop();
+    } else if (prev.kind === 'pointer') {
+      prev.stop();
     }
   };
 
@@ -100,17 +103,21 @@ export function createCameraDriver(): CameraDriverController {
 
   return {
     get state() { return current; },
+    get generation() { return navGeneration; },
     is: (token) => current.kind !== 'idle' && current.token === token,
     zoomTarget: () => (current.kind === 'zoom' ? current.target : null),
     cancel: () => {
+      navGeneration++;
       cancelRevealTimer();
       stopCurrent();
     },
     cancelIf: (token) => {
       if (current.kind !== 'idle' && current.token === token) stopCurrent();
     },
+    complete: finish,
     cancelRevealTimer,
     enterGlide: (source, run, blockRevealMs = 0) => {
+      navGeneration++;
       cancelRevealTimer();
       stopCurrent();
       const token = nextToken++;
@@ -119,15 +126,8 @@ export function createCameraDriver(): CameraDriverController {
       run(token, (raf) => setRaf(token, raf), () => finish(token));
       return token;
     },
-    adoptGlide: (source, raf) => {
-      cancelRevealTimer();
-      stopCurrent();
-      const token = nextToken++;
-      current = { kind: 'glide', source, raf, token };
-      return token;
-    },
-    setRaf,
     enterZoom: (from, target, started, run) => {
+      navGeneration++;
       cancelRevealTimer();
       stopCurrent();
       const token = nextToken++;
@@ -136,6 +136,7 @@ export function createCameraDriver(): CameraDriverController {
       return token;
     },
     enterKeyboard: (stop, run) => {
+      navGeneration++;
       cancelRevealTimer();
       stopCurrent();
       const token = nextToken++;
@@ -143,11 +144,12 @@ export function createCameraDriver(): CameraDriverController {
       run(token, (raf) => setRaf(token, raf), () => finish(token));
       return token;
     },
-    enterPointer: () => {
+    enterPointer: (stop = () => {}) => {
+      navGeneration++;
       cancelRevealTimer();
       stopCurrent();
       const token = nextToken++;
-      current = { kind: 'pointer', token };
+      current = { kind: 'pointer', stop, token };
       return token;
     },
     scheduleReveal: (delayMs, fn) => {

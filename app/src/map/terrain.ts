@@ -341,7 +341,7 @@ export class TerrainCache {
   private relief = new Map<string, { patch: ReliefPatch; canvas: AnyCanvas; rock: AnyCanvas }>();
   private rockDetail: AnyCanvas | null = null;
   private forest: Forest | null = null;
-  private reliefWant = new Set<string>();
+  private reliefWant = new Map<string, number[]>();
   private seenReliefEpoch = -1;
   private sig: Int32Array;
   private cityAt = new Map<number, CityView>();
@@ -645,11 +645,11 @@ export class TerrainCache {
   private rebuildRelief(view: PlayerView, rects: [number, number, number, number][]) {
     const terrainAt = (i: number) => (view.tiles[i].explored ? view.tiles[i].terrain : null);
     const inp = { w: this.w, h: this.h, terrainAt };
-    const want = new Set<string>();
+    const want = new Map<string, number[]>();
     let codes: Uint8Array | null = null;
     for (const tiles of highlands(inp)) {
       const sig = `${this.reliefScale}|${reliefSig(inp, tiles)}`;
-      want.add(sig);
+      want.set(sig, tiles);
       if (this.relief.has(sig)) continue;
       codes ??= encodeTerrain(this.w * this.h, terrainAt);
       const now = requestRelief(this.w, this.h, codes, tiles, sig, this.reliefScale);
@@ -668,9 +668,17 @@ export class TerrainCache {
     rects.push(reliefArea(patch));
   }
 
-  /** Drop patches nobody wants once nothing this cache wants is still being built. */
+  /** True once every wanted relief patch is present locally on this cache. */
+  private reliefComplete(): boolean {
+    for (const sig of this.reliefWant.keys()) {
+      if (!this.relief.has(sig)) return false;
+    }
+    return true;
+  }
+
+  /** Drop patches nobody wants only once every wanted replacement is present locally. */
   private retireRelief(rects: [number, number, number, number][]) {
-    if (reliefPending(this.reliefWant)) return;
+    if (!this.reliefComplete()) return;
     for (const [sig, old] of this.relief) {
       if (this.reliefWant.has(sig)) continue;
       this.relief.delete(sig);
@@ -683,10 +691,20 @@ export class TerrainCache {
   /** Take relief that finished building for this cache; true when the map should repaint. */
   private landRelief(): boolean {
     const ep = reliefEpoch();
-    if (ep === this.seenReliefEpoch) return false;
+    if (ep === this.seenReliefEpoch && this.reliefComplete()) return false;
     this.seenReliefEpoch = ep;
     const rects: [number, number, number, number][] = [];
     for (const p of takeRelief(this.reliefWant, this.relief)) this.addRelief(p, rects);
+    // Re-request wanted patches absent from both this cache and the worker's pending set
+    // (e.g. evicted from the bounded shared cache before a delayed sibling read it, or
+    // dropped when the worker failed and fell back to synchronous builds).
+    let codes: Uint8Array | null = null;
+    for (const [sig, tiles] of this.reliefWant) {
+      if (this.relief.has(sig) || reliefPending(sig)) continue;
+      codes ??= encodeTerrain(this.w * this.h, (i) => (this.tiles[i]?.explored ? this.tiles[i].terrain : null));
+      const now = requestRelief(this.w, this.h, codes, tiles, sig, this.reliefScale);
+      if (now) this.addRelief(now, rects);
+    }
     this.retireRelief(rects);
     if (!rects.length) return false;
     // The chunk in flight was painted from the old relief: left to land, it would show a range cut off at its
@@ -1405,6 +1423,7 @@ export class TerrainCache {
       r.rock.width = r.rock.height = 0;
     }
     this.relief.clear();
+    this.reliefWant.clear();
     this.soft = null;
   }
 

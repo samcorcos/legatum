@@ -114,16 +114,38 @@ describe('CameraDriver arbitration', () => {
     expect(frames.size).toBe(0);
   });
 
-  it('adopts externally scheduled queue glides and cancels them when another driver takes over', () => {
+  it('invokes pointer stop on takeover or cancel, but not on normal complete()', () => {
     const driver = createCameraDriver();
-    const q1 = requestAnimationFrame(() => {});
-    const token = driver.adoptGlide('queue', q1);
-    expect(driver.state).toMatchObject({ kind: 'glide', source: 'queue', raf: q1 });
-    const q2 = requestAnimationFrame(() => {});
-    driver.setRaf(token, q2);
-    expect(driver.state).toMatchObject({ kind: 'glide', source: 'queue', raf: q2 });
-    driver.enterPointer();
-    expect(frames.has(q2)).toBe(false);
-    expect(driver.state.kind).toBe('pointer');
+    const stopNormal = vi.fn();
+    const t1 = driver.enterPointer(stopNormal);
+    driver.complete(t1);
+    expect(driver.state.kind).toBe('idle');
+    expect(stopNormal).not.toHaveBeenCalled();
+
+    const stopInterrupted = vi.fn();
+    driver.enterPointer(stopInterrupted);
+    driver.enterKeyboard(() => {}, (_tok, setRaf) => setRaf(requestAnimationFrame(() => {})));
+    expect(stopInterrupted).toHaveBeenCalledTimes(1);
+
+    const stopSnapped = vi.fn();
+    driver.enterPointer(stopSnapped);
+    driver.cancel();
+    expect(stopSnapped).toHaveBeenCalledTimes(1);
+    expect(driver.state.kind).toBe('idle');
+  });
+
+  it('advances generation on every navigation entry and snap, but not on token completion or cancelIf', () => {
+    const driver = createCameraDriver();
+    const g0 = driver.generation;
+    const t1 = driver.enterGlide('focus', (_tok, setRaf) => setRaf(requestAnimationFrame(() => {})));
+    expect(driver.generation).toBe(g0 + 1);
+    driver.complete(t1);
+    expect(driver.generation).toBe(g0 + 1);
+    const t2 = driver.enterPointer();
+    expect(driver.generation).toBe(g0 + 2);
+    driver.cancelIf(t2);
+    expect(driver.generation).toBe(g0 + 2);
+    driver.cancel();
+    expect(driver.generation).toBe(g0 + 3);
   });
 });

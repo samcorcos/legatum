@@ -90,7 +90,11 @@ export function requestRelief(w: number, h: number, codes: Uint8Array, tiles: nu
     return cached;
   }
   const wk = getWorker();
-  if (!wk) return buildReliefPatch({ w, h, terrainAt: decodeTerrain(codes) }, tiles, sig, scale);
+  if (!wk) {
+    const patch = buildReliefPatch({ w, h, terrainAt: decodeTerrain(codes) }, tiles, sig, scale);
+    cachePatch(patch);
+    return patch;
+  }
   if (asked.has(sig)) return null;
   asked.add(sig);
   const id = nextId++;
@@ -101,7 +105,9 @@ export function requestRelief(w: number, h: number, codes: Uint8Array, tiles: nu
     pending.delete(id);
     asked.delete(sig);
     failWorker(wk);
-    return buildReliefPatch({ w, h, terrainAt: decodeTerrain(codes) }, tiles, sig, scale);
+    const patch = buildReliefPatch({ w, h, terrainAt: decodeTerrain(codes) }, tiles, sig, scale);
+    cachePatch(patch);
+    return patch;
   }
   return null;
 }
@@ -112,12 +118,12 @@ export function requestRelief(w: number, h: number, codes: Uint8Array, tiles: nu
  * With no arguments, returns all currently cached finished patches.
  */
 export function takeRelief(
-  wanted?: ReadonlySet<string>,
+  wanted?: ReadonlySet<string> | ReadonlyMap<string, unknown>,
   have?: ReadonlySet<string> | ReadonlyMap<string, unknown>,
 ): ReliefPatch[] {
   if (!wanted) return [...completed.values()];
   const out: ReliefPatch[] = [];
-  for (const sig of wanted) {
+  for (const sig of wanted.keys()) {
     if (have?.has(sig)) continue;
     const patch = completed.get(sig);
     if (patch) out.push(patch);
@@ -127,9 +133,10 @@ export function takeRelief(
 
 export const reliefEpoch = () => epoch;
 
-export function reliefPending(wanted?: ReadonlySet<string>): boolean {
-  if (!wanted) return pending.size > 0;
-  for (const sig of wanted) if (asked.has(sig)) return true;
+export function reliefPending(wanted?: string | ReadonlySet<string> | ReadonlyMap<string, unknown>): boolean {
+  if (wanted === undefined) return pending.size > 0;
+  if (typeof wanted === 'string') return asked.has(wanted);
+  for (const sig of wanted.keys()) if (asked.has(sig)) return true;
   return false;
 }
 

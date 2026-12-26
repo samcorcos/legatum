@@ -214,10 +214,38 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const cameraDriverRef = useRef<CameraDriverController | null>(null);
   const cameraDriver = cameraDriverRef.current ??= createCameraDriver();
   const pointerDriverToken = useRef(0);
-  const releasePointerDriver = () => {
-    if (!pointerDriverToken.current) return;
-    cameraDriver.cancelIf(pointerDriverToken.current);
+  const clearPointerGesture = () => {
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+    const canvas = canvasRef.current;
+    if (canvas) {
+      for (const c of gesture.current.contacts) {
+        if (canvas.hasPointerCapture?.(c.id)) canvas.releasePointerCapture(c.id);
+      }
+    }
+    gesture.current = emptyGesture();
+    lastTap.current = null;
+    setDragTarget(null);
+  };
+  /** Called by CameraDriver when another navigation takes over from an active pointer gesture. */
+  const interruptPointer = () => {
     pointerDriverToken.current = 0;
+    clearPointerGesture();
+  };
+  /** Normal release when all pointer contacts lift without interruption. */
+  const releasePointerDriver = () => {
+    const tok = pointerDriverToken.current;
+    if (!tok) return;
+    pointerDriverToken.current = 0;
+    cameraDriver.complete(tok);
+  };
+  const cancelPointerGesture = () => {
+    const tok = pointerDriverToken.current;
+    pointerDriverToken.current = 0;
+    if (tok) cameraDriver.cancelIf(tok);
+    clearPointerGesture();
   };
   const [hover, setHover] = useState<Hover | null>(null);
   // Where the mouse last was on the map: a move of the camera puts another tile under it without a pointer event.
@@ -356,21 +384,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const shown = visibleCamera();
       if (Math.max(shown.zoom, cam.current.zoom, cameraDriver.zoomTarget()?.zoom ?? 0) <= MAX_ZOOM) return;
       cameraDriver.cancel();
-      pointerDriverToken.current = 0;
-      // A pointer released after the scale change may be over another tile.
-      if (gesture.current.contacts.length) {
-        if (holdTimer.current) clearTimeout(holdTimer.current);
-        if (gesture.current.phase === 'path') setDragTarget(null);
-        gesture.current = emptyGesture();
-      }
-      lastTap.current = null;
+      clearPointerGesture();
       Object.assign(cam.current, shown, {zoom: Math.min(shown.zoom, MAX_ZOOM)});
     }
     // The flat map takes over: nothing may ask the renderer's view again.
     function leaveTable() {
       if (!cam.current.table) return;
       cameraDriver.cancel();
-      pointerDriverToken.current = 0;
       delete cam.current.table;
       delete presented.current?.table;
       leaning.current = null;
@@ -564,26 +584,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     setTouch({ hex: inspectRequest, context: true, placement: phone ? 'bottom' : 'top' });
   }, [inspectRequest]);
   useEffect(() => {
-    gesture.current = emptyGesture();
-    releasePointerDriver();
-    lastTap.current = null;
-    setDragTarget(null);
+    cancelPointerGesture();
     resetTouch();
-    if (holdTimer.current) clearTimeout(holdTimer.current);
   }, [seat, view?.turn, busy]);
   useTouchDismiss(wrapRef);
   useEffect(() => {
     const stop = () => {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
-      gesture.current = emptyGesture();
-      releasePointerDriver();
-      lastTap.current = null;
-      setDragTarget(null);
+      cancelPointerGesture();
       resetTouch();
     };
     window.addEventListener('blur', stop);
     return () => {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (holdTimer.current) {
+        clearTimeout(holdTimer.current);
+        holdTimer.current = null;
+      }
       window.removeEventListener('blur', stop);
     };
   }, []);
@@ -885,29 +900,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!anim || still || !canvas) return;
-    let queueToken = 0;
-    const glide = {
-      get current() {
-        return cameraDriver.state.kind === 'glide' ? cameraDriver.state.raf : 0;
+    return followQueue(anim, {
+      canvas,
+      cam: cam.current,
+      glide: (run) => {
+        const token = cameraDriver.enterGlide('queue', (tok, setRaf, done) => {
+          run(() => cameraDriver.is(tok), setRaf, done);
+        });
+        return () => cameraDriver.cancelIf(token);
       },
-      set current(raf: number) {
-        if (!raf) {
-          if (queueToken) cameraDriver.cancelIf(queueToken);
-          return;
-        }
-        if (cameraDriver.state.kind === 'glide' && cameraDriver.state.source === 'queue' && cameraDriver.state.token === queueToken) {
-          cameraDriver.setRaf(queueToken, raf);
-        } else {
-          queueToken = cameraDriver.adoptGlide('queue', raf);
-        }
-      },
-    };
-    const stopQueue = followQueue(anim, { canvas, cam: cam.current, glide, redraw: () => { dirty.current = true; }, clearHover: () => setHover(null),
-      covers: () => { const game = canvas.closest('.game'); return game ? hudObstacles(canvas, game) : []; } });
-    return () => {
-      stopQueue();
-      if (queueToken) cameraDriver.cancelIf(queueToken);
-    };
+      redraw: () => { dirty.current = true; },
+      clearHover: () => setHover(null),
+      covers: () => { const game = canvas.closest('.game'); return game ? hudObstacles(canvas, game) : []; },
+    });
   }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
@@ -1034,9 +1039,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const moment = celebration.active;
     if (moment?.tier !== 'legendary' || !moment.at) return;
     const at = moment.at, world = hexToPixel(at, HEX_SIZE);
+    let navGen = cameraDriver.generation;
     let measureFrame = 0;
     let glideToken = 0;
     const reveal = () => {
+      if (cameraDriver.generation !== navGen) return;
       const canvas = canvasRef.current, game = canvas?.closest('.game');
       if (!canvas || !game) return;
       const r = canvas.getBoundingClientRect();
@@ -1063,6 +1070,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         };
         step(t0);
       });
+      navGen = cameraDriver.generation;
     };
     const schedule = () => { cancelAnimationFrame(measureFrame); measureFrame = requestAnimationFrame(reveal); };
     const observer = new ResizeObserver(schedule);
@@ -1082,8 +1090,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     if (!touchKey || !touchInfo) return;
     const world = hexToPixel(touchInfo.hex, HEX_SIZE);
+    const navGen = cameraDriver.generation;
     let glideToken = 0;
     const frameId = requestAnimationFrame(() => {
+      if (cameraDriver.generation !== navGen) return;
       const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
       // The phone shell shows an aimed attack on its forecast strip, not this card: the strip is among the HUD's obstacles.
       if (!canvas || !game) return;
@@ -1767,6 +1777,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const k = e.key.toLowerCase();
       if (!panKeys.includes(k)) return;
       e.preventDefault();
+      // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
+      // the camera on OS auto-repeat; require a fresh keydown press instead.
+      if (e.repeat && !keys.has(k)) return;
       if (!keys.size) {
         keyToken = cameraDriver.enterKeyboard(clearKeys, (tok, setRaf, done) => {
           const tick = () => {
@@ -1971,10 +1984,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     gesture.current = result.state;
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
-    if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) dirty.current = true;
-    Object.assign(c, result.camera);
+    if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) {
+      Object.assign(c, result.camera);
+      dirty.current = true;
+    }
     if (result.state.phase !== 'pending' || result.state.contacts.length !== 1) {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (holdTimer.current) {
+        clearTimeout(holdTimer.current);
+        holdTimer.current = null;
+      }
     }
     if (result.state.phase === 'pan' || result.state.phase === 'pinch') {
       lastTap.current = null;
@@ -2033,7 +2051,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (leansTable(e)) return;
-    if (cameraDriver.state.kind !== 'pointer') pointerDriverToken.current = cameraDriver.enterPointer();
+    if (!pointerDriverToken.current || !cameraDriver.is(pointerDriverToken.current)) {
+      pointerDriverToken.current = cameraDriver.enterPointer(interruptPointer);
+    }
     canvasRef.current?.focus({ preventScroll: true });
     lastPointerType.current = e.pointerType || 'mouse';
     const point = local(e);
@@ -2041,9 +2061,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const u = selectedOwnUnit();
     stepGesture({ type: 'down', id: e.pointerId, point, kind: lastPointerType.current, button: e.button,
       pathDrag: e.button === 0 && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     if (lastPointerType.current !== 'mouse' && gesture.current.contacts.length === 1) {
-      holdTimer.current = setTimeout(() => stepGesture({ type: 'hold' }), LONG_PRESS_MS);
+      const tok = pointerDriverToken.current;
+      holdTimer.current = setTimeout(() => {
+        holdTimer.current = null;
+        if (!tok || !cameraDriver.is(tok)) return;
+        stepGesture({ type: 'hold' });
+      }, LONG_PRESS_MS);
     }
   };
 
