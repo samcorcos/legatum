@@ -363,7 +363,11 @@ fn best_buildable_form(state: &GameState, city: &City, floor_kind: UnitKind) -> 
     None
 }
 
-/// Per-class deficit entry: `(class, effective_kind, floor_kind, missing_count)`.
+/// Per-tier deficit entry: `(class, effective_kind, floor_kind, missing_count)`.
+/// Living campaign members and active tagged replacement builds are matched against the highest
+/// snapshot tier they cover first (descending tier order per class), leaving the exact uncovered
+/// snapshot slots so a lost lower-tier unit (e.g. a Rifleman in a mixed Infantry+Rifleman army)
+/// keeps its own floor while a lost higher-tier unit is never downgraded below its own tier.
 fn class_deficits(
     state: &GameState,
     player: PlayerId,
@@ -380,7 +384,7 @@ fn class_deficits(
     else {
         return Vec::new();
     };
-    let mut wanted_by_class: BTreeMap<UnitClass, (u8, UnitKind, UnitKind)> = BTreeMap::new();
+    let mut wanted_by_class: BTreeMap<UnitClass, Vec<(UnitKind, u8)>> = BTreeMap::new();
     for (&kind, &wanted) in &record.target_composition {
         if wanted == 0 {
             continue;
@@ -388,29 +392,19 @@ fn class_deficits(
         let Some(class) = data::unit_class(kind) else {
             continue;
         };
-        let effective = latest_form_for(state, player, kind);
         wanted_by_class
             .entry(class)
-            .and_modify(|(total, best_eff, best_floor)| {
-                *total = total.saturating_add(wanted);
-                if data::unit_era_tier(effective) > data::unit_era_tier(*best_eff) {
-                    *best_eff = effective;
-                }
-                if data::unit_era_tier(kind) > data::unit_era_tier(*best_floor) {
-                    *best_floor = kind;
-                }
-            })
-            .or_insert((wanted, effective, kind));
+            .or_default()
+            .push((kind, wanted));
     }
-    let mut covered: BTreeMap<UnitClass, u8> = BTreeMap::new();
+    let mut existing_by_class: BTreeMap<UnitClass, Vec<UnitKind>> = BTreeMap::new();
     for u in state
         .units
         .values()
         .filter(|u| u.owner == player && u.campaign == Some(target_city))
     {
         if let Some(class) = data::unit_class(u.kind) {
-            let c = covered.entry(class).or_insert(0);
-            *c = c.saturating_add(1);
+            existing_by_class.entry(class).or_default().push(u.kind);
         }
     }
     for city in state.cities_of(player) {
@@ -418,18 +412,32 @@ fn class_deficits(
             && let Some(ProductionItem::Unit { unit }) = city.producing
             && let Some(class) = data::unit_class(unit)
         {
-            let c = covered.entry(class).or_insert(0);
-            *c = c.saturating_add(1);
+            existing_by_class.entry(class).or_default().push(unit);
         }
     }
-    wanted_by_class
-        .into_iter()
-        .filter_map(|(class, (wanted, effective, floor))| {
-            let have = covered.get(&class).copied().unwrap_or(0);
-            let missing = wanted.saturating_sub(have);
-            (missing > 0).then_some((class, effective, floor, missing))
-        })
-        .collect()
+    let mut out = Vec::new();
+    for (class, mut slots) in wanted_by_class {
+        // Sort snapshot slots by descending era tier (highest tier matched first).
+        slots.sort_by_key(|&(kind, _)| (std::cmp::Reverse(data::unit_era_tier(kind)), kind));
+        let mut have = existing_by_class.remove(&class).unwrap_or_default();
+        have.sort_by_key(|&kind| (std::cmp::Reverse(data::unit_era_tier(kind)), kind));
+        for kind in have {
+            let have_tier = data::unit_era_tier(kind);
+            if let Some((_, remaining)) = slots
+                .iter_mut()
+                .find(|(slot_kind, rem)| *rem > 0 && data::unit_era_tier(*slot_kind) <= have_tier)
+            {
+                *remaining -= 1;
+            }
+        }
+        for (floor_kind, missing) in slots {
+            if missing > 0 {
+                let effective = latest_form_for(state, player, floor_kind);
+                out.push((class, effective, floor_kind, missing));
+            }
+        }
+    }
+    out
 }
 
 /// Missing replacements for a maintained campaign targeting `target_city`: target composition
@@ -647,11 +655,18 @@ pub(crate) fn queue_replacements(state: &mut GameState, skip_cities: &BTreeSet<C
             eligible.sort();
 
             for (_, _, cid) in eligible {
-                deficits.sort_by_key(|(class, effective, _, missing)| {
+                let mut class_totals: BTreeMap<UnitClass, u8> = BTreeMap::new();
+                for &(class, _, _, missing) in &deficits {
+                    let entry = class_totals.entry(class).or_insert(0);
+                    *entry = entry.saturating_add(missing);
+                }
+                deficits.sort_by_key(|(class, effective, floor, _)| {
+                    let total = class_totals.get(class).copied().unwrap_or(0);
                     (
                         !(needs_melee && matches!(class, UnitClass::Melee | UnitClass::Mounted)),
-                        std::cmp::Reverse(*missing),
+                        std::cmp::Reverse(total),
                         class_priority(*class),
+                        std::cmp::Reverse(data::unit_era_tier(*floor)),
                         *effective,
                     )
                 });

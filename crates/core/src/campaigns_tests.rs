@@ -1365,3 +1365,150 @@ fn losing_sole_explicit_supplier_pauses_supply_and_never_silently_expands() {
         vec![(UnitKind::Infantry, 1)]
     );
 }
+
+#[test]
+fn mixed_tier_army_matches_highest_covered_slots_first_and_respects_slot_floors() {
+    let mut s = mob_world(&[0, 1]);
+    let home = city(&mut s, 0, hex(3, 4), 4);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[]);
+    s.player_mut(PlayerId(0))
+        .techs
+        .insert(TechId::Industrialization);
+    s.player_mut(PlayerId(0)).techs.insert(TechId::Rifling);
+
+    // 1 unimproved Oil deposit (2 Oil total, both used by the 2 living Infantry -> 0 spare Oil)
+    // + 1 unimproved Coal deposit (2 Coal total -> 2 spare Coal for Rifleman).
+    let oil_tile = s.map.get_mut(hex(3, 3)).unwrap();
+    oil_tile.owner = Some(PlayerId(0));
+    oil_tile.city = Some(home);
+    oil_tile.resource = Some(crate::resources::Resource::Oil);
+    oil_tile.improved = false;
+    let coal_tile = s.map.get_mut(hex(2, 4)).unwrap();
+    coal_tile.owner = Some(PlayerId(0));
+    coal_tile.city = Some(home);
+    coal_tile.resource = Some(crate::resources::Resource::Coal);
+    coal_tile.improved = false;
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+
+    let inf1 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 4));
+    let inf2 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 5));
+    let rifle = unit(&mut s, 0, UnitKind::Rifleman, hex(8, 6));
+    let (base, _) = resolve_units(
+        &s,
+        &orders(
+            0,
+            vec![
+                join(inf1, target),
+                join(inf2, target),
+                join(rifle, target),
+                maintain_order(target, true, vec![]),
+            ],
+        ),
+    );
+
+    // Case 1: Both Infantry survive (using both Oil), Rifleman dies -> the 2 living Infantry cover
+    // both Infantry slots, leaving the Rifleman slot uncovered; Coal is available so `home` falls
+    // back to Rifleman (at-or-above Rifleman's own floor) instead of stalling on 0 spare Oil!
+    let mut s_rifle_lost = base.clone();
+    s_rifle_lost.units.remove(&rifle);
+    campaigns::end_of_turn(&mut s_rifle_lost, &mut Vec::new());
+    assert_eq!(
+        s_rifle_lost.cities[&home].producing,
+        Some(ProductionItem::Unit {
+            unit: UnitKind::Rifleman
+        }),
+        "mixed army with 2 surviving Infantry and lost Rifleman must build Rifleman using Coal"
+    );
+    assert_eq!(
+        s_rifle_lost.cities[&home].campaign_reinforcement,
+        Some(target)
+    );
+
+    // Case 2: 1 Infantry dies while 1 Infantry + 1 Rifleman survive, and 0 spare Oil remains
+    // (remove the Oil deposit so Oil == 0 while Coal == 2): the surviving Rifleman covers only
+    // the Rifleman slot, leaving an Infantry slot uncovered; missing Infantry must NOT downgrade
+    // below its own Infantry floor to Rifleman!
+    let mut s_inf_lost = base.clone();
+    s_inf_lost.units.remove(&inf2);
+    s_inf_lost.map.get_mut(hex(3, 3)).unwrap().resource = None;
+    crate::resources::update_supply(&mut s_inf_lost, &mut Vec::new());
+    campaigns::end_of_turn(&mut s_inf_lost, &mut Vec::new());
+    assert_eq!(
+        s_inf_lost.cities[&home].producing, None,
+        "missing Infantry slot must not be replaced below its own tier"
+    );
+    assert_eq!(s_inf_lost.cities[&home].campaign_reinforcement, None);
+}
+
+#[test]
+fn invalid_maintain_followed_by_valid_disable_has_validation_and_resolution_parity() {
+    let mut s = mob_world(&[0, 1]);
+    let near = city(&mut s, 0, hex(5, 4), 4);
+    let far = city(&mut s, 0, hex(1, 4), 4);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[]);
+    // 1 unimproved Oil deposit = 2 Oil: 1 used by living u1, 1 reserved by `near`'s replacement.
+    let oil_tile = s.map.get_mut(hex(5, 3)).unwrap();
+    oil_tile.owner = Some(PlayerId(0));
+    oil_tile.city = Some(near);
+    oil_tile.resource = Some(crate::resources::Resource::Oil);
+    oil_tile.improved = false;
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+
+    let u1 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 4));
+    let u2 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 5));
+    let (mut base, _) = resolve_units(
+        &s,
+        &orders(
+            0,
+            vec![
+                join(u1, target),
+                join(u2, target),
+                maintain_order(target, true, vec![]),
+            ],
+        ),
+    );
+    base.units.remove(&u2);
+    campaigns::end_of_turn(&mut base, &mut Vec::new());
+    let inf = ProductionItem::Unit {
+        unit: UnitKind::Infantry,
+    };
+    assert_eq!(base.cities[&near].producing, Some(inf));
+
+    // Order 0: invalid supplier (enemy `target`);
+    // Order 1: valid disable Maintain (releases `near`'s Oil);
+    // Order 2: start Infantry in `far` (uses released Oil).
+    // Both `validate_orders` and `resolve_turn` must fail ONLY Order 0 and accept Orders 1 & 2.
+    let list = vec![
+        maintain_order(target, true, vec![target]),
+        maintain_order(target, false, vec![]),
+        Order::SetProduction {
+            city: far,
+            item: inf,
+        },
+    ];
+    let errs = validate_orders(&base, PlayerId(0), &list);
+    assert_eq!(
+        errs.len(),
+        1,
+        "expected exactly 1 validation error: {errs:?}"
+    );
+    assert_eq!(errs[0].index, 0);
+
+    let (after, events) = crate::resolve_turn(&base, &orders(0, list));
+    let failed: Vec<_> = events
+        .iter()
+        .filter(|e| matches!(e, Event::OrderFailed { .. }))
+        .collect();
+    assert_eq!(
+        failed.len(),
+        1,
+        "resolution must emit exactly 1 OrderFailed matching validation: {failed:?}"
+    );
+    assert!(!after.player(PlayerId(0)).campaigns[&target].maintain);
+    assert_eq!(after.cities[&near].producing, None);
+    assert_eq!(after.cities[&near].campaign_reinforcement, None);
+    assert_eq!(after.cities[&far].producing, Some(inf));
+    assert_eq!(after.cities[&far].campaign_reinforcement, None);
+}

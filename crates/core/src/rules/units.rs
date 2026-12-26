@@ -1260,18 +1260,17 @@ pub fn apply_unit_orders(
                     continue;
                 };
                 let fail = |reason: String| Event::OrderFailed { player, reason };
-                if !maintained.insert(*city) {
-                    events.push(fail(format!(
-                        "Campaign for city {} already had a maintain order this turn; extra order ignored",
-                        city.0
-                    )));
-                    continue;
-                }
                 match crate::campaigns::check_maintain(state, player, *city, *maintain, suppliers) {
+                    Err(reason) => events.push(fail(reason)),
+                    Ok(()) if !maintained.insert(*city) => {
+                        events.push(fail(format!(
+                            "Campaign for city {} already had a maintain order this turn; extra order ignored",
+                            city.0
+                        )));
+                    }
                     Ok(()) => {
                         crate::campaigns::apply_maintain(state, player, *city, *maintain, suppliers)
                     }
-                    Err(reason) => events.push(fail(reason)),
                 }
             }
         }
