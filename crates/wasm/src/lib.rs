@@ -254,9 +254,9 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
         } => {
             check_i32_range("atk", atk, -100_000, 100_000)?;
             check_i32_range("def", def, -100_000, 100_000)?;
-            check_i32_range("atk_hp", atk_hp, -10_000, 10_000)?;
-            check_i32_range("def_hp", def_hp, -10_000, 10_000)?;
             check_i32_range("city_percent", city_percent, 0, 10_000)?;
+            // `atk_hp` and `def_hp` are only compared/clamped in `primitive_odds` (never
+            // arithmetic), and callers pass `i32::MAX` as an uncapped-damage sentinel.
             serde_json::json!(forecast::primitive_odds(
                 atk,
                 def,

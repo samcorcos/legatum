@@ -283,9 +283,24 @@ fn combat_projection_extreme_numeric_inputs_never_overflow_or_panic() {
         }
     }
 
-    // Valid combat projections continue to return Ok.
+    // Valid combat projections continue to return Ok, including the app's `i32::MAX` sentinel
+    // `def_hp` for uncapped `exactOdds` damage queries.
     let valid = json!({"op": "damage", "own": 30, "other": 20, "roll": 100}).to_string();
     assert!(Game::combat_projection(&valid).is_ok());
+    let uncapped_odds = json!({
+        "op": "exactOdds",
+        "atk": 30,
+        "def": 20,
+        "atk_hp": 1,
+        "def_hp": i32::MAX,
+        "ranged": true,
+        "city_percent": 100
+    })
+    .to_string();
+    let uncapped: Value =
+        serde_json::from_str(&Game::combat_projection(&uncapped_odds).unwrap()).unwrap();
+    assert_eq!(uncapped["win"], 0);
+    assert!(uncapped["expToDef"].as_i64().unwrap() > 0);
 }
 
 #[test]
