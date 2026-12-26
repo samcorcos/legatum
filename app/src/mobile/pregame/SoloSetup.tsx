@@ -132,7 +132,7 @@ export function SoloSetup() {
         </button>
         <button type="button" role="radio" aria-checked={!!lobby.blitz} className={lobby.blitz ? 'on' : ''}
           onClick={() => { touchHaptic('select'); setLobby(setBlitz(lobby, true)); }}>
-          <b>Blitz</b><small>{blitzSub}</small>
+          <b>Blitz<span className="m-seg-tag" data-testid="blitz-beta">Beta</span></b><small>{blitzSub}</small>
         </button>
       </div>
       {lobby.blitz && <ul className="m-rows m-setup-more">
