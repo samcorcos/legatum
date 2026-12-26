@@ -1338,7 +1338,7 @@ pub(crate) fn process_cities_recorded(
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let wonders = economy::map_wonders(state);
     let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
-    let yields: BTreeMap<CityId, Yields> = state
+    let mut yields: BTreeMap<CityId, Yields> = state
         .cities
         .values()
         .map(|c| {
@@ -1351,6 +1351,28 @@ pub(crate) fn process_cities_recorded(
             )
         })
         .collect();
+    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(state, &yields);
+    // Conserve project output: a donor city exporting Production along a road corridor converts
+    // only its retained (non-exported) Production into Gold/Science/Food project output.
+    for (&cid, &exported) in &corridor_out {
+        if exported > 0
+            && let Some(c) = state.cities.get(&cid)
+            && matches!(
+                c.producing,
+                Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+            )
+        {
+            let denials = denials_by_player
+                .entry(c.owner)
+                .or_insert_with(|| economy::denial_sources(state, c.owner));
+            yields.insert(
+                cid,
+                economy::city_totals_with_wonders_denials_and_export(
+                    state, c, &wonders, denials, exported,
+                ),
+            );
+        }
+    }
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1370,8 +1392,6 @@ pub(crate) fn process_cities_recorded(
             *total = total.saturating_add(y.production.max(0));
         }
     }
-
-    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(state, &yields);
 
     for id in &wonder_race_order(state, &yields) {
         let y = &yields[id];

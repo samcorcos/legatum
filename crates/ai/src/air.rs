@@ -865,6 +865,15 @@ fn hold_or_upgrade(
     };
     let explicit_via = (option.via != default_option.via).then_some(option.via);
     let (to, cost) = (option.to, option.cost);
+    if view.rule_experiments.industry && legatum_core::industry::unit_machines_need(to) {
+        let ind = view.industry.as_ref()?;
+        if !ind.factory_cities.contains(&plane.city)
+            || ind.machines_supply < 1
+            || plane.unsupplied == Some(legatum_core::resources::Resource::Oil)
+        {
+            return None;
+        }
+    }
     let need = crate::supply::aircraft_upgrade_need(plane, explicit_via);
     let supplied = match (&spare, need) {
         (Some(spare), Some(resource)) => spare.get(&resource).copied().unwrap_or(0) > 0,

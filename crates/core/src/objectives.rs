@@ -470,31 +470,23 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
         return 0;
     }
     let industry = state.setup.rule_experiments.industry;
-    let player = state.player(p);
+    let mut counted_units: std::collections::BTreeSet<UnitId> = std::collections::BTreeSet::new();
     let mut count = 0u32;
     for (user, r) in crate::resources::current_users(state, p) {
         match user {
-            crate::resources::SupplyUser::Unit { unit } => {
-                let uses_held = held.contains(&r)
-                    || (industry
-                        && held.contains(&Resource::Oil)
-                        && state
-                            .units
-                            .get(&unit)
-                            .map(|u| u.kind)
-                            .or_else(|| {
-                                state.aircraft.iter().find(|a| a.id == unit).map(|a| a.kind)
-                            })
-                            .is_some_and(crate::industry::unit_machines_need));
-                if uses_held {
+            crate::resources::SupplyUser::Unit { unit }
+            | crate::resources::SupplyUser::Machines { unit } => {
+                if held.contains(&r) && counted_units.insert(unit) {
                     count += 1;
                 }
             }
-            crate::resources::SupplyUser::Building { building, .. }
+            crate::resources::SupplyUser::Building { city, building }
                 if industry
                     && matches!(building, BuildingKind::Forge | BuildingKind::Factory)
                     && held.contains(&r)
-                    && !crate::resources::is_idle(player, user) =>
+                    && state.cities.get(&city).is_some_and(|c| {
+                        crate::resources::building_is_working(state, c, building)
+                    }) =>
             {
                 count += 1;
             }
@@ -731,14 +723,33 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
             }
             let need = LEVY_MIN_USERS[usize::from(card_vp(era) == 2)];
             let users = levy_users(state, p, &resources);
+            let industry = state.setup.rule_experiments.industry;
             (users < need).then(|| match resources.as_slice() {
-                [one] => format!(
-                    "The Levy needs {need} units that use {}; you have {users}",
-                    crate::resources::name(*one)
-                ),
-                _ => format!(
-                    "The Levy needs {need} units that use a strategic resource; you have {users}"
-                ),
+                [one] => {
+                    let noun = if !industry {
+                        "units"
+                    } else {
+                        match one {
+                            Resource::Iron => "units or working Forges",
+                            Resource::Coal => "units or working Factories",
+                            _ => "units",
+                        }
+                    };
+                    format!(
+                        "The Levy needs {need} {noun} that use {}; you have {users}",
+                        crate::resources::name(*one)
+                    )
+                }
+                _ => {
+                    let noun = if industry {
+                        "units or working Forges/Factories"
+                    } else {
+                        "units"
+                    };
+                    format!(
+                        "The Levy needs {need} {noun} that use a strategic resource; you have {users}"
+                    )
+                }
             })
         }
         Price::People { cities } => {

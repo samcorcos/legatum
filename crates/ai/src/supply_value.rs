@@ -22,17 +22,9 @@ use std::collections::BTreeMap;
 
 /// The key buildings that use `resource` under `rules`.
 fn tiers_in(rules: RuleExperiments, resource: Resource) -> impl Iterator<Item = BuildingKind> {
-    resources::SUPPLY_TIERS.into_iter().filter(move |&b| {
-        if rules.industry {
-            match b {
-                BuildingKind::Forge => resource == Resource::Iron,
-                BuildingKind::Factory => resource == Resource::Coal,
-                _ => false,
-            }
-        } else {
-            resources::building_need(b) == Some(resource)
-        }
-    })
+    resources::SUPPLY_TIERS
+        .into_iter()
+        .filter(move |&b| resources::building_need_with_techs(rules, false, b) == Some(resource))
 }
 
 /// A yield in Production per turn, priced like the tile score (Food 4, Production 3, Gold 2,

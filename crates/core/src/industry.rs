@@ -104,15 +104,7 @@ pub fn is_corridor_building(building: BuildingKind) -> bool {
 /// Whether `city` currently operates a working `Factory` (owned, non-resisting, has a Factory,
 /// and neither its Forge nor its Factory tier is idle for lack of strategic supply).
 pub fn city_has_working_factory(state: &GameState, city: &City) -> bool {
-    city.resistance == 0
-        && city.buildings.has_building(BuildingKind::Factory)
-        && resources::idle_tier_in(
-            state.setup.rule_experiments,
-            state.player(city.owner),
-            city.id,
-            BuildingKind::Factory,
-        )
-        .is_none()
+    resources::building_is_working(state, city, BuildingKind::Factory)
 }
 
 /// Refusal when `city` lacks a working `Factory` for training or buying `unit` in `industry` mode.
@@ -120,15 +112,7 @@ pub fn factory_blocker(state: &GameState, city: &City, unit: UnitKind) -> Option
     if !state.setup.rule_experiments.industry || !unit_machines_need(unit) {
         return None;
     }
-    if city.buildings.has_building(BuildingKind::Factory)
-        && resources::idle_tier_in(
-            state.setup.rule_experiments,
-            state.player(city.owner),
-            city.id,
-            BuildingKind::Factory,
-        )
-        .is_none()
-    {
+    if city_has_working_factory(state, city) {
         None
     } else {
         Some(NEEDS_WORKING_FACTORY)
@@ -324,7 +308,7 @@ fn corridor_building_priority(building: BuildingKind) -> u8 {
 }
 
 /// Compute all active (and interdicted) Factory-to-Factory road corridors for `player` from a
-/// single local `yields` snapshot.
+/// single local `yields` snapshot, using true world state (for turn resolution only).
 ///
 /// Determinism invariants:
 /// - Single post-combat snapshot (`yields`), never re-exported.
@@ -338,6 +322,30 @@ pub fn corridors_for_player(
     state: &GameState,
     player: PlayerId,
     yields: &BTreeMap<CityId, Yields>,
+) -> Vec<CorridorView> {
+    corridors_for_player_with(state, player, yields, |from, to| {
+        roads::connected_unblocked(state, player, from, to)
+    })
+}
+
+/// Fog-of-war-safe variant of [`corridors_for_player`] for `PlayerView` and turn forecasts:
+/// uses only explored roads and visible hostile blockers (`roads::connected_unblocked_visible`).
+pub fn corridors_for_player_visible(
+    state: &GameState,
+    player: PlayerId,
+    yields: &BTreeMap<CityId, Yields>,
+    visible: &crate::bitset::BitSet,
+) -> Vec<CorridorView> {
+    corridors_for_player_with(state, player, yields, |from, to| {
+        roads::connected_unblocked_visible(state, player, from, to, visible)
+    })
+}
+
+fn corridors_for_player_with(
+    state: &GameState,
+    player: PlayerId,
+    yields: &BTreeMap<CityId, Yields>,
+    link_fn: impl Fn(Hex, Hex) -> RoadLinkStatus,
 ) -> Vec<CorridorView> {
     if !state.setup.rule_experiments.industry
         || !state.map.has_roads()
@@ -423,7 +431,7 @@ pub fn corridors_for_player(
                 continue;
             }
             let prio = corridor_building_priority(building);
-            match roads::connected_unblocked(state, player, donor_pos, recip_pos) {
+            match link_fn(donor_pos, recip_pos) {
                 RoadLinkStatus::Connected { path } => {
                     let key = (path.len(), prio, recip_id);
                     if best_connected
@@ -474,8 +482,23 @@ pub fn corridors_for_player(
     out
 }
 
-/// Net per-city Production adjustments from all active unblocked road corridors this turn:
-/// `(recipient_bonus, donor_exported)` maps.
+/// Net per-city Production adjustments from a slice of corridors: `(recipient_bonus, donor_exported)`.
+pub(crate) fn transfers_from_corridors(
+    corridors: &[CorridorView],
+) -> (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) {
+    let mut incoming: BTreeMap<CityId, i32> = BTreeMap::new();
+    let mut outgoing: BTreeMap<CityId, i32> = BTreeMap::new();
+    for c in corridors {
+        if c.blocked_at.is_none() && c.production > 0 {
+            *incoming.entry(c.to).or_default() += c.production;
+            *outgoing.entry(c.from).or_default() += c.production;
+        }
+    }
+    (incoming, outgoing)
+}
+
+/// Net per-city Production adjustments from all active unblocked road corridors this turn
+/// (true world state, for turn resolution only): `(recipient_bonus, donor_exported)` maps.
 pub(crate) fn corridor_transfers(
     state: &GameState,
     yields: &BTreeMap<CityId, Yields>,
@@ -489,32 +512,51 @@ pub(crate) fn corridor_transfers(
         if !p.alive {
             continue;
         }
-        for c in corridors_for_player(state, p.id, yields) {
-            if c.blocked_at.is_none() && c.production > 0 {
-                *incoming.entry(c.to).or_default() += c.production;
-                *outgoing.entry(c.from).or_default() += c.production;
-            }
+        let (inc, out) = transfers_from_corridors(&corridors_for_player(state, p.id, yields));
+        for (cid, amt) in inc {
+            *incoming.entry(cid).or_default() += amt;
+        }
+        for (cid, amt) in out {
+            *outgoing.entry(cid).or_default() += amt;
         }
     }
     (incoming, outgoing)
 }
 
-/// Build the viewer's `IndustryView` for `PlayerView::industry`.
+/// Build the viewer's fog-of-war-safe `IndustryView` for `PlayerView::industry`.
 pub fn view(state: &GameState, player: PlayerId) -> IndustryView {
+    let visible = crate::visibility::visible_tiles(state, state.team_of(player));
+    view_with_vision(state, player, &visible, None)
+}
+
+/// Fog-of-war-safe `IndustryView` reusing precomputed team visibility and map wonders.
+pub(crate) fn view_with_vision(
+    state: &GameState,
+    player: PlayerId,
+    visible: &crate::bitset::BitSet,
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+) -> IndustryView {
     let summary = supply_summary(state, player);
     let active_corridors = if state.map.has_roads() && summary.steel_spare() > 0 {
-        let wonders = economy::map_wonders(state);
+        let owned_wonders;
+        let wonders = match wonders {
+            Some(w) => w,
+            None => {
+                owned_wonders = economy::map_wonders(state);
+                &owned_wonders
+            }
+        };
         let denials = economy::denial_sources(state, player);
         let yields: BTreeMap<CityId, Yields> = state
             .cities_of(player)
             .map(|c| {
                 (
                     c.id,
-                    economy::city_totals_with_wonders_and_denials(state, c, &wonders, &denials),
+                    economy::city_totals_with_wonders_and_denials(state, c, wonders, &denials),
                 )
             })
             .collect();
-        corridors_for_player(state, player, &yields)
+        corridors_for_player_visible(state, player, &yields, visible)
     } else {
         Vec::new()
     };

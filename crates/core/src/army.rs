@@ -61,10 +61,7 @@ pub fn aircraft_value(state: &GameState, aircraft: &Aircraft) -> i32 {
         .setup
         .rule_experiments
         .unit_stats_for(state.player(owner).faction, aircraft.kind);
-    let unsupplied = resources::is_idle(
-        state.player(owner),
-        resources::SupplyUser::Unit { unit: aircraft.id },
-    );
+    let unsupplied = resources::aircraft_unsupplied(state, aircraft).is_some();
     let level = promotion::level_for_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(owner).faction,
@@ -145,10 +142,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             .is_some_and(|city| city.owner == player)
     }) {
         let stats = data::unit_stats_for(state.player(player).faction, aircraft.kind);
-        let unsupplied = resources::is_idle(
-            state.player(player),
-            resources::SupplyUser::Unit { unit: aircraft.id },
-        );
+        let unsupplied = resources::aircraft_unsupplied(state, aircraft).is_some();
         let strength = effective_strength(stats.strength, stats.ranged, 0, unsupplied);
         contributions.push(Contribution {
             unit: aircraft.id,

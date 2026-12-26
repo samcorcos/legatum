@@ -1186,8 +1186,7 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 /// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
 fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     use legatum_core::resources::{
-        Resource, SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, fusion_waives,
-        unit_need_in,
+        Resource, SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_with_techs, unit_need_in,
     };
     let rules = view.rule_experiments;
     let has_fusion = view
@@ -1198,18 +1197,7 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     for c in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(d) = c.detail.as_ref() else { continue };
         for tier in SUPPLY_TIERS {
-            let resource = if rules.industry {
-                match tier {
-                    legatum_core::BuildingKind::Forge => Some(Resource::Iron),
-                    legatum_core::BuildingKind::Factory => (!has_fusion).then_some(Resource::Coal),
-                    _ => None,
-                }
-            } else if has_fusion && fusion_waives(tier) {
-                None
-            } else {
-                building_need(tier)
-            };
-            let Some(resource) = resource else {
+            let Some(resource) = building_need_with_techs(rules, has_fusion, tier) else {
                 continue;
             };
             if !d
@@ -1236,12 +1224,25 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     }
     for u in view.units.iter().filter(|u| u.owner == view.me) {
         if let Some(resource) = unit_need_in(rules, u.kind) {
+            let unit_idle = u.unsupplied == Some(resource);
             out.push(SupplyRecord {
                 user: SupplyUser::Unit { unit: u.id },
                 resource,
-                since: if u.unsupplied.is_some() { view.turn } else { 0 },
-                idle: u.unsupplied.is_some(),
+                since: if unit_idle { view.turn } else { 0 },
+                idle: unit_idle,
             });
+            if rules.industry
+                && resource != Resource::Oil
+                && legatum_core::industry::unit_machines_need(u.kind)
+            {
+                let machines_idle = u.unsupplied == Some(Resource::Oil);
+                out.push(SupplyRecord {
+                    user: SupplyUser::Machines { unit: u.id },
+                    resource: Resource::Oil,
+                    since: if machines_idle { view.turn } else { 0 },
+                    idle: machines_idle,
+                });
+            }
         }
     }
     out.sort_by_key(|r| r.user);

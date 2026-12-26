@@ -13,28 +13,13 @@ use std::collections::BTreeMap;
 pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Option<Resource> {
     let rules = view.rule_experiments;
     match item {
-        ProductionItem::Building { building } => {
-            if rules.industry {
-                match building {
-                    legatum_core::BuildingKind::Forge => Some(Resource::Iron),
-                    legatum_core::BuildingKind::Factory => (!view
-                        .research
-                        .known
-                        .contains(&legatum_core::TechId::FusionPower))
-                    .then_some(Resource::Coal),
-                    _ => None,
-                }
-            } else if view
-                .research
+        ProductionItem::Building { building } => resources::building_need_with_techs(
+            rules,
+            view.research
                 .known
-                .contains(&legatum_core::TechId::FusionPower)
-                && resources::fusion_waives(building)
-            {
-                None
-            } else {
-                resources::building_need(building)
-            }
-        }
+                .contains(&legatum_core::TechId::FusionPower),
+            building,
+        ),
         ProductionItem::Unit { unit } => resources::unit_need_in(rules, unit),
         _ => None,
     }

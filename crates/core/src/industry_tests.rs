@@ -104,12 +104,14 @@ fn uneven_coal_and_oil_fields_validate_and_cluster_across_map_sizes() {
     let presets = [
         ("small-2p", 40, 26, 2),
         ("small-4p", 40, 26, 4),
+        ("standard-2p", 48, 32, 2),
         ("standard-6p", 48, 32, 6),
         ("standard-8p", 48, 32, 8),
+        ("large-2p", 60, 40, 2),
         ("large-8p", 60, 40, 8),
     ];
     for (name, w, h, players) in presets {
-        for seed in [1u64, 7, 42] {
+        for seed in [0u64, 1, 7, 9, 42] {
             let setup = make_industry_setup(seed, w, h, players);
             let (map, starts) = mapgen::generate(&setup);
             mapgen::validate(&map, &starts)
@@ -117,11 +119,13 @@ fn uneven_coal_and_oil_fields_validate_and_cluster_across_map_sizes() {
             resources::placement::validate_rivals(&map, &starts, &setup)
                 .unwrap_or_else(|e| panic!("{name} seed {seed}: validate_rivals failed: {e}"));
 
-            // Standard vs Industry determinism check on the same seed.
+            // Determinism check on the same seed.
             let (map2, starts2) = mapgen::generate(&setup);
             assert_eq!(map, map2, "{name} seed {seed} must be deterministic");
             assert_eq!(starts, starts2);
 
+            let land = map.tiles.iter().filter(|t| t.terrain.is_land()).count();
+            let target = resources::placement::border_target(land, starts.len());
             for resource in [Resource::Coal, Resource::Oil] {
                 let positions: Vec<Hex> = map
                     .hexes()
@@ -131,15 +135,16 @@ fn uneven_coal_and_oil_fields_validate_and_cluster_across_map_sizes() {
                     positions.len() >= resources::placement::border_minimum(starts.len()),
                     "{name} seed {seed}: too few {resource:?} deposits"
                 );
-                // At least one tight field cluster exists (deposits within 3 hexes of another,
-                // closer than standard uniform SPACING or forming a multi-deposit cluster).
+                let expected_fields =
+                    resources::placement::industry_field_count_for(map.len(), resource, target);
                 let clustered = positions
                     .iter()
                     .filter(|&&a| positions.iter().any(|&b| a != b && a.distance(b) <= 3))
                     .count();
                 assert!(
-                    clustered >= 2,
-                    "{name} seed {seed}: expected {resource:?} field clusters, found {clustered} of {}",
+                    clustered >= 2 * expected_fields,
+                    "{name} seed {seed}: expected at least {} clustered {resource:?} deposits ({expected_fields} fields, target {target}), found {clustered} of {}",
+                    2 * expected_fields,
                     positions.len()
                 );
             }
@@ -605,6 +610,9 @@ fn contestable_road_corridor_accelerates_factory_blocks_at_pass_and_reroutes() {
     link_chain(&mut s.map, &west_leg);
     link_chain(&mut s.map, &south_leg);
     link_chain(&mut s.map, &east_leg);
+    for i in 0..s.map.len() {
+        s.player_mut(p0).explored.set(i);
+    }
 
     match roads::connected_unblocked(&s, p0, hub, frontier) {
         RoadLinkStatus::Connected { path } => {
@@ -633,4 +641,636 @@ fn contestable_road_corridor_accelerates_factory_blocks_at_pass_and_reroutes() {
         after_partial.cities[&c1].production_stored,
         (donor_local - 3).max(0)
     );
+}
+
+#[test]
+fn corridor_view_never_leaks_hidden_blockers_or_switches_route_in_fog() {
+    let mut s = industry_sandbox([Faction::Germany, Faction::Sparta]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    // Techs through Industrial only (before Flight/Satellites), so the pass is in fog of war.
+    for t in TechId::ALL {
+        if crate::eras::era_of_tech(t) <= 4 {
+            s.player_mut(p0).techs.insert(t);
+        }
+    }
+    if let Some(d) = s.diplomacy.as_mut() {
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::War;
+        }
+    }
+    for r in 0..16 {
+        if r != 6 && r != 10 {
+            s.map.get_mut(Hex::from_offset(8, r)).unwrap().terrain = Terrain::Mountains;
+        }
+    }
+    let pass = Hex::from_offset(8, 6);
+    let alt_pass = Hex::from_offset(8, 10);
+    let hub = Hex::from_offset(4, 6);
+    let frontier = Hex::from_offset(12, 6);
+
+    let c1 = CityId(1);
+    let c2 = CityId(2);
+    let enemy_city = CityId(3);
+    s.cities.insert(c1, bare_city(1, p0, hub, true, 8));
+    s.cities.insert(c2, bare_city(2, p0, frontier, false, 6));
+    s.cities.insert(
+        enemy_city,
+        bare_city(3, p1, Hex::from_offset(20, 6), true, 4),
+    );
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, c2);
+    claim_ring(&mut s, enemy_city);
+
+    put_deposit(&mut s, p0, c1, Hex::from_offset(3, 6), Resource::Iron);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(5, 6), Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Forge);
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    // Mark the map explored for p0 (known roads, but pass is NOT currently visible!).
+    for i in 0..s.map.len() {
+        s.player_mut(p0).explored.set(i);
+    }
+    assert_eq!(roads::connect(&mut s.map, hub, &[frontier]), 1);
+    assert!(s.map.is_road(pass));
+    let factory_item = ProductionItem::Building {
+        building: BuildingKind::Factory,
+    };
+    s.cities.get_mut(&c2).unwrap().producing = Some(factory_item);
+    let donor_local = economy::city_totals(&s, &s.cities[&c1]).production;
+    let recip_local = economy::city_totals(&s, &s.cities[&c2]).production;
+
+    // Case 1: single road through fogged pass. Compare views without vs with hidden Spearman.
+    let mut with_hidden = s.clone();
+    let hidden = spawn_unit(&mut with_hidden, p1, UnitKind::Spearman, pass);
+    for mode in [
+        crate::view::ViewDetail::Full,
+        crate::view::ViewDetail::Decisions,
+    ] {
+        let v_clean = crate::view::player_view_detail(&s, p0, &crate::view::public_view(&s), mode);
+        let v_hidden = crate::view::player_view_detail(
+            &with_hidden,
+            p0,
+            &crate::view::public_view(&with_hidden),
+            mode,
+        );
+        let pass_idx = s.map.index(pass).unwrap();
+        assert!(!v_hidden.tiles[pass_idx].visible);
+        assert!(!v_hidden.units.iter().any(|u| u.id == hidden));
+        assert_eq!(
+            v_hidden.industry.as_ref().unwrap().active_corridors,
+            v_clean.industry.as_ref().unwrap().active_corridors,
+            "{mode:?} view leaked hidden blocker at pass"
+        );
+    }
+    // Turn resolution STILL performs true interdiction!
+    let (resolved, _) = resolve_turn(&with_hidden, &BTreeMap::new());
+    assert_eq!(resolved.cities[&c2].production_stored, recip_local);
+    assert_eq!(resolved.cities[&c1].production_stored, donor_local);
+
+    // Case 2: add an alternate southern loop. In fog, PlayerView must NOT reroute around the
+    // hidden blocker (which would reveal it); resolution DOES reroute through alt_pass!
+    let link_pair = |map: &mut Map, a: Hex, b: Hex| {
+        let d = a
+            .neighbors()
+            .iter()
+            .position(|&n| n == b)
+            .expect("adjacent hexes");
+        map.roaded = true;
+        map.get_mut(a).unwrap().road |= roads::NODE | (1 << d);
+        map.get_mut(b).unwrap().road |= roads::NODE | (1 << ((d + 3) % 6));
+    };
+    let link_chain = |map: &mut Map, chain: &[Hex]| {
+        for w in chain.windows(2) {
+            link_pair(map, w[0], w[1]);
+        }
+    };
+    let west_leg: Vec<Hex> = (6..=10).map(|r| Hex::from_offset(4, r)).collect();
+    let south_leg: Vec<Hex> = (4..=12).map(|c| Hex::from_offset(c, 10)).collect();
+    let east_leg: Vec<Hex> = (6..=10).rev().map(|r| Hex::from_offset(12, r)).collect();
+    for state in [&mut s, &mut with_hidden] {
+        link_chain(&mut state.map, &west_leg);
+        link_chain(&mut state.map, &south_leg);
+        link_chain(&mut state.map, &east_leg);
+    }
+    for mode in [
+        crate::view::ViewDetail::Full,
+        crate::view::ViewDetail::Decisions,
+    ] {
+        let v_clean = crate::view::player_view_detail(&s, p0, &crate::view::public_view(&s), mode);
+        let v_hidden = crate::view::player_view_detail(
+            &with_hidden,
+            p0,
+            &crate::view::public_view(&with_hidden),
+            mode,
+        );
+        assert_eq!(
+            v_hidden.industry.as_ref().unwrap().active_corridors,
+            v_clean.industry.as_ref().unwrap().active_corridors,
+            "{mode:?} view switched corridor route around a hidden blocker"
+        );
+        assert!(
+            v_hidden.industry.as_ref().unwrap().active_corridors[0]
+                .path
+                .contains(&pass)
+        );
+    }
+    assert!(matches!(
+        roads::connected_unblocked(&with_hidden, p0, hub, frontier),
+        RoadLinkStatus::Connected { ref path } if path.contains(&alt_pass) && !path.contains(&pass)
+    ));
+}
+
+#[test]
+fn buy_item_preserves_active_machines_and_silicon_training_reservations() {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let c1 = CityId(1);
+    let c2 = CityId(2);
+    let enemy = CityId(3);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 6));
+    s.cities
+        .insert(c2, bare_city(2, p0, Hex::from_offset(10, 6), false, 6));
+    s.cities
+        .insert(enemy, bare_city(3, p1, Hex::from_offset(18, 6), true, 6));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, c2);
+    claim_ring(&mut s, enemy);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 6), Resource::Iron);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(6, 6), Resource::Coal);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(5, 5), Resource::Oil);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(5, 7), Resource::Silicon);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    // 1 working Factory => 1 Machines. Train Tank at cost - 1, then try to BuyItem Tank.
+    let tank = ProductionItem::Unit {
+        unit: UnitKind::Tank,
+    };
+    let cost = economy::city_production_cost(&s, &s.cities[&c1], tank);
+    s.cities.get_mut(&c1).unwrap().producing = Some(tank);
+    s.cities.get_mut(&c1).unwrap().production_stored = cost - 1;
+    let buy = vec![crate::Order::BuyItem {
+        city: c1,
+        item: tank,
+    }];
+    assert!(
+        economy::buy_blocker(&s, &s.cities[&c1], tank).is_some(),
+        "buy_blocker must preserve active Tank reservation"
+    );
+    let errs = crate::rules::validate_orders(&s, p0, &buy);
+    assert!(!errs.is_empty(), "validate_orders must refuse second Tank");
+    let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, buy)]));
+    assert_eq!(after.units_of(p0).count(), 1);
+    assert_eq!(
+        resources::unit_unsupplied(&after, after.units_of(p0).next().unwrap()),
+        None
+    );
+
+    // 2 working Factories + Oil (2 Machines), but only 1 spare Silicon: training 1
+    // AutonomousArmour must refuse buying a second AutonomousArmour for Silicon!
+    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Factory);
+    resources::update_supply(&mut s, &mut Vec::new());
+    for n in 1..resources::supplied(&s, p0, Resource::Silicon) {
+        spawn_unit(
+            &mut s,
+            p0,
+            UnitKind::HunterKiller,
+            Hex::from_offset(12 + n, 6),
+        );
+    }
+    assert_eq!(resources::spare(&s, p0, Resource::Silicon, None), 1);
+    let auto = ProductionItem::Unit {
+        unit: UnitKind::AutonomousArmour,
+    };
+    s.cities.get_mut(&c1).unwrap().producing = Some(auto);
+    assert!(
+        economy::buy_blocker(&s, &s.cities[&c1], auto)
+            .unwrap()
+            .contains("Silicon")
+    );
+}
+
+#[test]
+fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let c1 = CityId(1);
+    let c2 = CityId(2);
+    let enemy = CityId(3);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 5));
+    s.cities
+        .insert(c2, bare_city(2, p0, Hex::from_offset(10, 6), false, 5));
+    s.cities
+        .insert(enemy, bare_city(3, p1, Hex::from_offset(18, 6), true, 5));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, c2);
+    claim_ring(&mut s, enemy);
+    for id in [c1, c2] {
+        economy::install_building(s.cities.get_mut(&id).unwrap(), BuildingKind::Factory);
+    }
+    for (x, y, r) in [
+        (4, 6, Resource::Iron),
+        (6, 6, Resource::Coal),
+        (5, 5, Resource::Oil),
+        (5, 7, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
+    }
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    // Leave exactly 1 spare Silicon, 2 spare Machines, and 350 Gold.
+    for n in 1..resources::supplied(&s, p0, Resource::Silicon) {
+        spawn_unit(
+            &mut s,
+            p0,
+            UnitKind::HunterKiller,
+            Hex::from_offset(7 + n, 8),
+        );
+    }
+    let mech = spawn_unit(
+        &mut s,
+        p0,
+        UnitKind::MechanisedInfantry,
+        Hex::from_offset(5, 6),
+    );
+    let cav = spawn_unit(&mut s, p0, UnitKind::Cavalry, Hex::from_offset(10, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(resources::spare(&s, p0, Resource::Silicon, None), 1);
+
+    s.player_mut(p0).gold = 350;
+    let orders = vec![
+        crate::Order::UpgradeUnit { unit: mech },
+        crate::Order::UpgradeUnit { unit: cav },
+    ];
+    let errors = crate::rules::validate_orders(&s, p0, &orders);
+    assert!(
+        errors.is_empty(),
+        "validation must match resolution fallback form & cost: {errors:?}"
+    );
+    let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+    assert_eq!(after.units[&mech].kind, UnitKind::HunterKiller);
+    assert_eq!(after.units[&cav].kind, UnitKind::MainBattleTank);
+
+    // Reverse order with 2 spare Machines and 1 spare Silicon: first Cavalry upgrades to
+    // AutonomousArmour (1 Machine + 1 Silicon), second Cavalry sees 1 spare Machine and 0 spare
+    // Silicon and falls back cleanly to MainBattleTank (matching validation and resolution)!
+    let mut s2 = s.clone();
+    s2.player_mut(p0).gold = 2000;
+    let cav2 = spawn_unit(&mut s2, p0, UnitKind::Cavalry, Hex::from_offset(9, 6));
+    let rev = vec![
+        crate::Order::UpgradeUnit { unit: cav },
+        crate::Order::UpgradeUnit { unit: cav2 },
+    ];
+    let rev_errs = crate::rules::validate_orders(&s2, p0, &rev);
+    assert!(rev_errs.is_empty(), "rev_errs: {rev_errs:?}");
+    let (after2, _) = resolve_turn(&s2, &BTreeMap::from([(p0, rev)]));
+    assert_eq!(after2.units[&cav].kind, UnitKind::AutonomousArmour);
+    assert_eq!(after2.units[&cav2].kind, UnitKind::MainBattleTank);
+}
+
+#[test]
+fn air_upgrade_enforces_working_factory_and_machines_gate() {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+    s.player_mut(p0)
+        .techs
+        .remove(&data::unit_stats(UnitKind::JetFighter).requires.unwrap());
+    s.player_mut(p0)
+        .techs
+        .remove(&data::unit_stats(UnitKind::JetBomber).requires.unwrap());
+
+    let c1 = CityId(1);
+    let enemy = CityId(2);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 5));
+    s.cities
+        .insert(enemy, bare_city(2, p1, Hex::from_offset(18, 6), true, 5));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, enemy);
+    crate::rules::air::base_new(&mut s, c1, UnitKind::Biplane);
+    resources::update_supply(&mut s, &mut Vec::new());
+    let plane = s.aircraft[0].id;
+
+    // 0 working Factories, 0 Machines: Biplane -> Fighter and Biplane -> Bomber both refused!
+    for to in [UnitKind::Fighter, UnitKind::Bomber] {
+        let orders = vec![crate::Order::UpgradeAircraft {
+            plane,
+            to: Some(to),
+        }];
+        assert!(
+            !crate::rules::validate_orders(&s, p0, &orders).is_empty(),
+            "Biplane -> {to:?} must be refused with 0 Factories"
+        );
+        let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+        assert_eq!(after.aircraft[0].kind, UnitKind::Biplane);
+    }
+
+    // Add a working Factory in c1, but still 0 Oil (0 Machines): still refused!
+    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 6), Resource::Iron);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(6, 6), Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    resources::update_supply(&mut s, &mut Vec::new());
+    let to_fighter = vec![crate::Order::UpgradeAircraft {
+        plane,
+        to: Some(UnitKind::Fighter),
+    }];
+    assert!(
+        !crate::rules::validate_orders(&s, p0, &to_fighter).is_empty(),
+        "Biplane -> Fighter must be refused with 0 Oil / 0 Machines"
+    );
+    let (after_no_oil, _) = resolve_turn(&s, &BTreeMap::from([(p0, to_fighter.clone())]));
+    assert_eq!(after_no_oil.aircraft[0].kind, UnitKind::Biplane);
+
+    // Add Oil -> 1 working Factory + 1 Machine -> Biplane is supplied and upgrades cleanly!
+    put_deposit(&mut s, p0, c1, Hex::from_offset(5, 5), Resource::Oil);
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert!(crate::rules::validate_orders(&s, p0, &to_fighter).is_empty());
+    let (after_ok, _) = resolve_turn(&s, &BTreeMap::from([(p0, to_fighter)]));
+    assert_eq!(after_ok.aircraft[0].kind, UnitKind::Fighter);
+}
+
+#[test]
+fn corridor_project_conserves_output_and_forecasts_transfer() {
+    let mut s = industry_sandbox([Faction::Germany, Faction::Sparta]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let hub = Hex::from_offset(4, 6);
+    let frontier = Hex::from_offset(10, 6);
+    let c1 = CityId(1);
+    let c2 = CityId(2);
+    let enemy = CityId(3);
+    s.cities.insert(c1, bare_city(1, p0, hub, true, 8));
+    s.cities.insert(c2, bare_city(2, p0, frontier, false, 6));
+    s.cities
+        .insert(enemy, bare_city(3, p1, Hex::from_offset(20, 6), true, 4));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, c2);
+    claim_ring(&mut s, enemy);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(3, 6), Resource::Iron);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(5, 6), Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Forge);
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(roads::connect(&mut s.map, hub, &[frontier]), 1);
+
+    let factory_item = ProductionItem::Building {
+        building: BuildingKind::Factory,
+    };
+    s.cities.get_mut(&c1).unwrap().producing = Some(ProductionItem::Project {
+        project: IndustryProject::Gold,
+    });
+    s.cities.get_mut(&c2).unwrap().producing = Some(factory_item);
+    let donor_local = economy::city_totals(&s, &s.cities[&c1]).production;
+    let recip_local = economy::city_totals(&s, &s.cities[&c2]).production;
+    let pct = s
+        .setup
+        .rule_experiments
+        .project_percent(Faction::Germany, IndustryProject::Gold);
+    let full_project_gold = donor_local * pct / 100;
+    assert!(full_project_gold > 0);
+
+    // Baseline: no corridor export (c2 idle) => donor gets full project Gold.
+    let mut no_export = s.clone();
+    no_export.cities.get_mut(&c2).unwrap().producing = None;
+    let (res_no_export, _) = resolve_turn(&no_export, &BTreeMap::new());
+    // Full export: donor exports 100% of donor_local => project Gold drops by full_project_gold!
+    let (res_full_export, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(
+        res_full_export.cities[&c2].production_stored,
+        recip_local + donor_local
+    );
+    assert_eq!(
+        res_no_export.player(p0).gold - res_full_export.player(p0).gold,
+        full_project_gold,
+        "full corridor export must convert 0 Production into project Gold"
+    );
+    // PlayerView economy forecast matches conserved Gold too!
+    let v_full = player_view(&s, p0);
+    let v_none = player_view(&no_export, p0);
+    assert_eq!(
+        v_none.economy.gold_per_turn.total - v_full.economy.gold_per_turn.total,
+        full_project_gold
+    );
+
+    // Partial export: recipient needs only 5 beyond recip_local => donor retains (donor_local - 5)
+    // and converts only that retained Production into project Gold!
+    let mut partial = s.clone();
+    let cost = economy::city_production_cost(&partial, &partial.cities[&c2], factory_item);
+    partial.cities.get_mut(&c2).unwrap().production_stored = cost - recip_local - 5;
+    let expected_retained_gold = (donor_local - 5).max(0) * pct / 100;
+    let (res_partial, _) = resolve_turn(&partial, &BTreeMap::new());
+    assert!(
+        res_partial.cities[&c2]
+            .buildings
+            .has_building(BuildingKind::Factory)
+    );
+    assert_eq!(
+        res_partial.player(p0).gold - res_full_export.player(p0).gold,
+        expected_retained_gold,
+        "partial corridor export must convert only retained Production into project Gold"
+    );
+
+    // Turn-to-complete forecast: with an idle donor and remaining = recip_local + 1,
+    // PlayerView forecasts 1 turn (matching resolution completing the Factory this turn)!
+    s.cities.get_mut(&c1).unwrap().producing = None;
+    s.cities.get_mut(&c2).unwrap().production_stored = cost - recip_local - 1;
+    let v_forecast = player_view(&s, p0);
+    let c2_detail = v_forecast
+        .cities
+        .iter()
+        .find(|c| c.id == c2)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert_eq!(c2_detail.turns_to_complete, Some(1));
+    assert_eq!(
+        c2_detail
+            .options
+            .iter()
+            .find(|o| o.item == factory_item)
+            .unwrap()
+            .turns,
+        1
+    );
+    let (after_one, _) = resolve_turn(&s, &BTreeMap::new());
+    assert!(
+        after_one.cities[&c2]
+            .buildings
+            .has_building(BuildingKind::Factory)
+    );
+}
+
+#[test]
+fn coal_levy_requires_working_predecessor_chain_and_names_factories() {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    for t in TechId::ALL {
+        if crate::eras::era_of_tech(t) <= 4 && t != TechId::Railways {
+            s.player_mut(p0).techs.insert(t);
+        }
+    }
+    let c1 = CityId(1);
+    let c2 = CityId(2);
+    let enemy = CityId(3);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 6));
+    s.cities
+        .insert(c2, bare_city(2, p0, Hex::from_offset(10, 6), false, 6));
+    s.cities
+        .insert(enemy, bare_city(3, p1, Hex::from_offset(18, 6), true, 6));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, c2);
+    claim_ring(&mut s, enemy);
+    // Coal deposit, NO Iron deposit -> both Forges idle -> Steel = 0 -> 0 working Coal Factories!
+    put_deposit(&mut s, p0, c1, Hex::from_offset(6, 6), Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Factory);
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    assert_eq!(industry::supply_summary(&s, p0).steel_supply, 0);
+    assert_eq!(objectives::levy_users(&s, p0, &[Resource::Coal]), 0);
+
+    // Find a seed whose Age 2 card is Levy, reveal up to World Age 5 (Coal), and verify refusal!
+    for seed in 1..400 {
+        s.setup.seed = seed;
+        if objectives::card_of(&s.setup, 2) == Some(objectives::Objective::Levy) {
+            break;
+        }
+    }
+    crate::scoring::update(&mut s, &mut Vec::new());
+    assert_eq!(objectives::revealed_era(&s), 5);
+    let blocker = objectives::pay_blocker(&s, p0, 2, &[]).expect("Coal Levy must be refused");
+    assert!(
+        blocker.contains("working Factories"),
+        "expected refusal to name working Factories, got: {blocker}"
+    );
+    let pay = vec![crate::Order::Action {
+        action: crate::orders::Action::PayAgeCard {
+            era: 2,
+            units: vec![],
+        },
+    }];
+    assert!(!crate::rules::validate_orders(&s, p0, &pay).is_empty());
+    let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, pay)]));
+    assert!(after.player(p0).levy.is_none());
+}
+
+#[test]
+fn future_machines_shortage_never_blames_silicon() {
+    let mut s = industry_sandbox([Faction::Egypt, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let c1 = CityId(1);
+    let enemy = CityId(2);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 8));
+    s.cities
+        .insert(enemy, bare_city(2, p1, Hex::from_offset(17, 6), true, 8));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, enemy);
+    for (x, y, r) in [
+        (4, 6, Resource::Iron),
+        (6, 6, Resource::Coal),
+        (5, 5, Resource::Oil),
+        (5, 7, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
+    }
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    let tank = spawn_unit(
+        &mut s,
+        p0,
+        UnitKind::AutonomousArmour,
+        Hex::from_offset(5, 6),
+    );
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(resources::unit_unsupplied(&s, &s.units[&tank]), None);
+
+    // Impose an Oil Levy while Silicon supply is plentiful (3+ Silicon).
+    s.player_mut(p0).levy = Some(Levy {
+        until: s.turn + 30,
+        resources: vec![Resource::Oil],
+    });
+    let mut events = Vec::new();
+    resources::update_supply(&mut s, &mut events);
+
+    // Exact shortage cause: Oil/Machines, NEVER Silicon!
+    assert_eq!(
+        resources::unit_unsupplied(&s, &s.units[&tank]),
+        Some(Resource::Oil)
+    );
+    assert!(
+        !events.iter().any(|e| matches!(
+            e,
+            crate::Event::SupplyShortage {
+                resource: Resource::Silicon,
+                ..
+            }
+        )),
+        "Oil Levy must never emit a Silicon SupplyShortage: {events:?}"
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        crate::Event::SupplyShortage {
+            resource: Resource::Oil,
+            idle: 1,
+            supplied: 0,
+            used: 1,
+            ..
+        }
+    )));
+
+    let v = player_view(&s, p0);
+    let uv = v.units.iter().find(|u| u.id == tank).unwrap();
+    assert_eq!(uv.unsupplied, Some(Resource::Oil));
+    let silicon_view = v
+        .supply
+        .iter()
+        .find(|sv| sv.resource == Resource::Silicon)
+        .unwrap();
+    assert!(
+        silicon_view.idle.is_empty(),
+        "Silicon SupplyView must not mark AutonomousArmour idle: {silicon_view:?}"
+    );
+    let oil_view = v
+        .supply
+        .iter()
+        .find(|sv| sv.resource == Resource::Oil)
+        .unwrap();
+    assert!(!oil_view.idle.is_empty());
+
+    // Combat breakdown preserves the -25% penalty and never blames Silicon.
+    let mut b = Breakdown::default();
+    resources::add_unsupplied(
+        &mut b,
+        Faction::Egypt,
+        UnitKind::AutonomousArmour,
+        false,
+        uv.unsupplied,
+    );
+    assert!(b.total < 0);
+    assert!(b.parts.iter().all(|(label, _)| !label.contains("Silicon")));
 }

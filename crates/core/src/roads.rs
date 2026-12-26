@@ -208,11 +208,38 @@ pub enum RoadLinkStatus {
 /// on a road tile interrupts that tile for the turn: if an unblocked alternate road route exists,
 /// returns `Connected { path }`; otherwise if a road route exists only through interdicted tiles,
 /// returns `Blocked { blockers }` naming the blocking hexes; otherwise returns `Disconnected`.
+///
+/// Uses true world state; call during turn resolution only. Views and forecasts must use
+/// [`connected_unblocked_visible`] so unexplored roads and hidden hostile units never leak.
 pub fn connected_unblocked(
     state: &crate::state::GameState,
     player: crate::types::PlayerId,
     from: Hex,
     to: Hex,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, None)
+}
+
+/// Fog-of-war-safe variant of [`connected_unblocked`] for `PlayerView` and turn forecasts:
+/// traverses only road tiles explored by `player` (`visible`, `explored`, or `tile_memory`) and
+/// treats only hostile military units currently visible to `player`'s team (or attack-revealed
+/// this turn) as blockers.
+pub fn connected_unblocked_visible(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: &crate::bitset::BitSet,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, Some(visible))
+}
+
+fn connected_unblocked_inner(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: Option<&crate::bitset::BitSet>,
 ) -> RoadLinkStatus {
     let map = &state.map;
     if !map.has_roads() || !map.is_road(from) || !map.is_road(to) {
@@ -224,7 +251,21 @@ pub fn connected_unblocked(
     let Some(goal) = map.index(to) else {
         return RoadLinkStatus::Disconnected;
     };
+    let owner_player = state.player(player);
+    let team = owner_player.team;
     let tile_allowed = |idx: usize| -> bool {
+        if let Some(vis) = visible {
+            let known = vis.get(idx)
+                || owner_player.explored.get(idx)
+                || owner_player
+                    .tile_memory
+                    .get(idx)
+                    .and_then(Option::as_ref)
+                    .is_some();
+            if !known {
+                return false;
+            }
+        }
         let t = &map.tiles[idx];
         t.is_road()
             && t.owner.is_none_or(|o| {
@@ -244,7 +285,13 @@ pub fn connected_unblocked(
             && crate::rules::is_threat(state, player, u.owner)
             && let Some(idx) = map.index(u.pos)
         {
-            interdicted[idx] = true;
+            let seen = match visible {
+                None => true,
+                Some(vis) => vis.get(idx) || crate::visibility::attack_revealed_to(state, team, u),
+            };
+            if seen {
+                interdicted[idx] = true;
+            }
         }
     }
 

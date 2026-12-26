@@ -1139,13 +1139,7 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     })
                     .collect(),
 
-                unsupplied: crate::resources::unit_need_in(state.setup.rule_experiments, a.kind)
-                    .filter(|_| {
-                        crate::resources::is_idle(
-                            state.player(owner),
-                            crate::resources::SupplyUser::Unit { unit: a.id },
-                        )
-                    }),
+                unsupplied: crate::resources::aircraft_unsupplied(state, a),
                 resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
@@ -3276,7 +3270,39 @@ fn build_player_view(
         }
     }
     let player = state.player(me);
+    let team = player.team;
+    let visible_map = public.visible_by_team.get_or_init(|| {
+        let teams = state.teams();
+        visibility::visible_tiles_by_team(state, &teams)
+    });
+    let fallback_visible;
+    let visible: &crate::bitset::BitSet = match visible_map.get(&team) {
+        Some(v) => v,
+        None => {
+            fallback_visible = visibility::visible_tiles(state, team);
+            &fallback_visible
+        }
+    };
+    let industry_view = (!lightweight && state.setup.rule_experiments.industry)
+        .then(|| crate::industry::view_with_vision(state, me, visible, None));
+    let (corridor_in, corridor_out) = industry_view
+        .as_ref()
+        .map(|iv| crate::industry::transfers_from_corridors(&iv.active_corridors))
+        .unwrap_or_default();
+    let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
+        exported > 0
+            && state.cities.get(&cid).is_some_and(|c| {
+                matches!(
+                    c.producing,
+                    Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+                )
+            })
+    });
     let income = (!lightweight).then(|| {
+        if has_project_export {
+            let wonders = economy::map_wonders(state);
+            return economy::player_income_with_exports(state, me, &wonders, &corridor_out);
+        }
         let cached = public
             .player_incomes
             .get(me.0 as usize)
@@ -3298,19 +3324,6 @@ fn build_player_view(
     // Counted against the forecast's unit total, like a build card's upkeep preview.
     let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let supply = (mode != BuildMode::Map).then(|| crate::resources::ViewSupply::new(state, me));
-    let team = player.team;
-    let visible_map = public.visible_by_team.get_or_init(|| {
-        let teams = state.teams();
-        visibility::visible_tiles_by_team(state, &teams)
-    });
-    let fallback_visible;
-    let visible: &crate::bitset::BitSet = match visible_map.get(&team) {
-        Some(v) => v,
-        None => {
-            fallback_visible = visibility::visible_tiles(state, team);
-            &fallback_visible
-        }
-    };
     let tile_count = state.map.tiles.len();
     let mut own_city_count: usize = 0;
     let blocked_hexes: Vec<bool> = if tactical {
@@ -3622,6 +3635,8 @@ fn build_player_view(
                         forecasts.stalls.remove(&c.id),
                         military_units,
                         gold_per_turn,
+                        corridor_in.get(&c.id).copied().unwrap_or(0),
+                        corridor_out.get(&c.id).copied().unwrap_or(0),
                         detail,
                         supply.as_ref().expect("city detail needs supply"),
                         cache.as_deref_mut().expect("city detail needs cache"),
@@ -3941,11 +3956,7 @@ fn build_player_view(
         players,
         economy: economy.into(),
         supply: crate::resources::supply_views_detail(state, me, supply.as_ref(), full).into(),
-        industry: state
-            .setup
-            .rule_experiments
-            .industry
-            .then(|| crate::industry::view(state, me)),
+        industry: industry_view,
         research: research.into(),
         army_breakdown: if full {
             crate::army::breakdown(state, me)
@@ -4126,6 +4137,27 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
             territory.entry(cid).or_default().push(state.map.hex_at(i));
         }
     }
+    let (obs_corridor_in, obs_corridor_out) =
+        if state.setup.rule_experiments.industry && state.map.has_roads() {
+            let wonders = economy::map_wonders(state);
+            let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
+            let all_yields: BTreeMap<CityId, Yields> = state
+                .cities
+                .values()
+                .map(|c| {
+                    let denials = denials_by_player
+                        .entry(c.owner)
+                        .or_insert_with(|| economy::denial_sources(state, c.owner));
+                    (
+                        c.id,
+                        economy::city_totals_with_wonders_and_denials(state, c, &wonders, denials),
+                    )
+                })
+                .collect();
+            crate::industry::corridor_transfers(state, &all_yields)
+        } else {
+            (BTreeMap::new(), BTreeMap::new())
+        };
     let mut owner_ctx = BTreeMap::new();
     let mut cities: Vec<CityView> = state
         .cities
@@ -4154,6 +4186,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     forecasts.stalls.remove(&c.id),
                     military_units,
                     *gold_per_turn,
+                    obs_corridor_in.get(&c.id).copied().unwrap_or(0),
+                    obs_corridor_out.get(&c.id).copied().unwrap_or(0),
                     ViewDetail::Full,
                     supply,
                     cache,
@@ -4213,8 +4247,15 @@ fn unit_view(
         if full {
             crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
         } else {
-            (!crate::resources::upgrade_has_supply(state, u.owner, u, plan.0, 0, unit_supply))
-                .then(String::new)
+            (!crate::resources::upgrade_has_supply_with(
+                state,
+                u.owner,
+                u,
+                plan.0,
+                |_| 0,
+                unit_supply,
+            ))
+            .then(String::new)
         }
     });
     let upgrade_cost = if own && needs_upgrades {
@@ -4430,6 +4471,8 @@ fn city_detail(
     production_stall: Option<ProductionStall>,
     military_units: i32,
     gold_per_turn: i32,
+    corridor_in: i32,
+    corridor_out: i32,
     detail: ViewDetail,
     supply: &crate::resources::ViewSupply,
     cache: &mut crate::yields_cache::ViewCache,
@@ -4463,9 +4506,10 @@ fn city_detail(
             crate::types::CityFocus::Production => 7,
         },
     };
-    let yields = economy::city_yields_for_item(state, c, c.producing, &base, full);
+    let yields =
+        economy::city_yields_for_item_with_export(state, c, c.producing, &base, full, corridor_out);
     let mut item_yields_cache: [Option<(Yields, crate::types::CityFocus)>; 8] = Default::default();
-    if !full {
+    if !full && corridor_out == 0 {
         item_yields_cache[slot_of(c.producing)] = Some((yields.total, yields.focus));
     }
     let mut yields_for = |item: Option<ProductionItem>| -> economy::CityYields {
@@ -4500,7 +4544,8 @@ fn city_detail(
     let production = yields.total.production;
     let idle_production_cap = crate::rules::cities::bank_cap(state, c);
     let idle_production_waste = if c.producing.is_none() && c.resistance == 0 {
-        (production - (idle_production_cap - c.production_stored).max(0)).max(0)
+        ((production - corridor_out).max(0) - (idle_production_cap - c.production_stored).max(0))
+            .max(0)
     } else {
         0
     };
@@ -4508,7 +4553,7 @@ fn city_detail(
         if c.resistance > 0 {
             None
         } else {
-            let rate = if c
+            let base_rate = if c
                 .producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
             {
@@ -4516,6 +4561,7 @@ fn city_detail(
             } else {
                 production
             };
+            let rate = base_rate.saturating_add(corridor_in);
             turns_needed(remaining, rate)
         }
     };
@@ -4618,17 +4664,19 @@ fn city_detail(
             turns: if matches!(item, ProductionItem::Project { .. }) || c.resistance > 0 {
                 -1
             } else {
-                turns_needed(
-                    cost - stored,
-                    if egypt {
-                        (preview.total.food - FOOD_PER_POP * c.population)
-                            .max(0)
-                            .saturating_mul(2)
-                    } else {
-                        preview.total.production
-                    },
-                )
-                .unwrap_or(-1)
+                let base_rate = if egypt {
+                    (preview.total.food - FOOD_PER_POP * c.population)
+                        .max(0)
+                        .saturating_mul(2)
+                } else {
+                    preview.total.production
+                };
+                let rate = if is_producing {
+                    base_rate.saturating_add(corridor_in)
+                } else {
+                    base_rate
+                };
+                turns_needed(cost - stored, rate).unwrap_or(-1)
             },
             yields: preview,
             supply_need,

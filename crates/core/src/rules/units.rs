@@ -318,28 +318,10 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     earlier: impl Fn(crate::resources::Resource) -> i32,
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
-    let rules = state.setup.rule_experiments;
     let (newest, steps, price) = upgrade_plan(state, player, unit.kind)?;
     for k in (1..=steps.len()).rev() {
         let to = steps[k - 1];
-        let needs_new_machines = rules.industry
-            && crate::industry::unit_machines_need(to)
-            && !crate::industry::unit_machines_need(unit.kind);
-        let supplied = if needs_new_machines {
-            crate::resources::upgrade_has_supply(
-                state,
-                player,
-                unit,
-                to,
-                earlier(crate::resources::Resource::Oil),
-                supply,
-            )
-        } else {
-            crate::resources::unit_upgrade_need_to_in(rules, unit, to).is_none_or(|need| {
-                crate::resources::upgrade_has_supply(state, player, unit, to, earlier(need), supply)
-            })
-        };
-        if supplied {
+        if crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply) {
             if k == steps.len() {
                 return Some((newest, steps, price));
             }
@@ -410,6 +392,19 @@ pub fn check_upgrade(
     unit: UnitId,
     gold: i32,
 ) -> Result<(UnitKind, i32), String> {
+    check_upgrade_with(state, player, unit, gold, |_| 0)
+}
+
+/// Like [`check_upgrade`], accounting for strategic supply already claimed by earlier upgrades
+/// in the same order list (`earlier`) so validation picks the exact same fallback form and Gold
+/// price as resolution.
+pub(crate) fn check_upgrade_with(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    gold: i32,
+    earlier: impl Fn(crate::resources::Resource) -> i32,
+) -> Result<(UnitKind, i32), String> {
     let u = &state.units[&unit];
     let Some(first) = data::unit_stats(u.kind).upgrades_to else {
         return Err(format!("{} has no upgrade", data::unit_name(u.kind)));
@@ -434,12 +429,14 @@ pub fn check_upgrade(
         return Err("units upgrade only in own territory".into());
     }
     let (to, _, price) =
-        supplied_upgrade_plan(state, player, u, |_| 0).expect("researched upgrade");
+        supplied_upgrade_plan(state, player, u, &earlier).expect("researched upgrade");
     let cost = price.total;
     if gold < cost {
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));
     }
-    if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, 0) {
+    if let Some(reason) =
+        crate::resources::upgrade_blocker_with_fn(state, player, u, to, &earlier, None)
+    {
         return Err(format!(
             "upgrading to {}: {}",
             data::unit_name(to),
@@ -494,8 +491,9 @@ fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> 
 }
 
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
-/// `gold` the treasury left after earlier upgrades in the list. `declared` holds the teams this
-/// list validly declares War on.
+/// `gold` the treasury left after earlier upgrades in the list, `taken` strategic supply already
+/// claimed by earlier upgrades in list order, and `upgraded` the resulting unit forms. `declared`
+/// holds the teams this list validly declares War on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_unit_order(
     state: &GameState,
@@ -504,6 +502,8 @@ pub(crate) fn validate_unit_order(
     declared: &BTreeSet<TeamId>,
     acted: &mut BTreeSet<UnitId>,
     gold: &mut i32,
+    taken: &mut BTreeMap<crate::resources::Resource, i32>,
+    upgraded: &mut Vec<(UnitId, UnitKind)>,
     vision: &mut Option<BitSet>,
     view: &mut Option<PlayerView>,
 ) -> Result<(), String> {
@@ -611,13 +611,35 @@ pub(crate) fn validate_unit_order(
             until_healed: true, ..
         } => check_heal(state, u),
         Order::UpgradeUnit { .. } => {
-            let (_, cost) = check_upgrade(state, player, id, *gold)?;
+            let (to, cost) = check_upgrade_with(state, player, id, *gold, |r| {
+                taken.get(&r).copied().unwrap_or(0)
+            })?;
             *gold -= cost;
+            let rules = state.setup.rule_experiments;
+            let needs_new_machines = rules.industry
+                && crate::industry::unit_machines_need(to)
+                && !crate::industry::unit_machines_need(u.kind);
+            if needs_new_machines {
+                *taken.entry(crate::resources::Resource::Oil).or_default() += 1;
+                if let Some(need) = crate::resources::unit_upgrade_need_to_in(rules, u, to)
+                    && need != crate::resources::Resource::Oil
+                {
+                    *taken.entry(need).or_default() += 1;
+                }
+            } else if let Some(need) = crate::resources::unit_upgrade_need_to_in(rules, u, to) {
+                *taken.entry(need).or_default() += 1;
+            }
+            upgraded.push((id, to));
             Ok(())
         }
         Order::UpgradeSiege { .. } => {
-            let price = super::siege::check(state, player, id, *gold, 0)?;
+            let earlier =
+                crate::resources::siege_need().map_or(0, |r| taken.get(&r).copied().unwrap_or(0));
+            let price = super::siege::check(state, player, id, *gold, earlier)?;
             *gold -= price.total;
+            if let Some(need) = crate::resources::siege_need() {
+                *taken.entry(need).or_default() += 1;
+            }
             Ok(())
         }
         Order::Pillage { .. } => match pillage_blocker(state, player, u) {
