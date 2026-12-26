@@ -1,10 +1,14 @@
 //! C1 regressions resolve real turns from small, fogged tactical situations.
 
+mod common;
+
+use common::{
+    assert_roundtrip_orders, assert_valid, at, buy_quote, explore_all, found_cities, resolve_clean,
+    roundtrip, standard_flat_game, war_all,
+};
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::events::Defender;
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
-use legatum_core::state::Map;
+use legatum_core::game::spawn_unit;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
 use std::collections::BTreeMap;
@@ -12,30 +16,20 @@ use std::collections::BTreeMap;
 const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
 
-fn at(col: i32, row: i32) -> Hex {
-    Hex::from_offset(col, row)
-}
-
 fn scenario() -> GameState {
-    let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::India]);
-    setup.width = 24;
-    setup.height = 16;
     // Authored before cities fired back; city strike has its own tests in core.
-    setup.turn_limit = None;
-    setup.players.truncate(2);
-    for (i, p) in setup.players.iter_mut().enumerate() {
-        p.team = TeamId(i as u8);
-    }
-    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    let mut state = standard_flat_game(
+        7,
+        24,
+        16,
+        Terrain::Grassland,
+        [Faction::Athens, Faction::India],
+        |_| {},
+    );
     // These fixtures exercise active combat. New games start at Peace, so make
     // the hostility explicit instead of weakening any tactical assertions.
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = diplomacy::RelationState::War;
-    }
-    for (owner, pos) in [(ME, at(8, 8)), (ENEMY, at(20, 8))] {
-        let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, settler, &mut Vec::new()).unwrap();
-    }
+    war_all(&mut state);
+    found_cities(&mut state, &[(ME, at(8, 8)), (ENEMY, at(20, 8))]);
     state
         .cities
         .values_mut()
@@ -49,27 +43,31 @@ fn scenario() -> GameState {
 
 fn decide(state: &mut GameState, difficulty: AiDifficulty) -> Vec<Order> {
     update_explored(state);
-    let view = player_view(state, ME);
     let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(ME), state.setup.seed, ME, difficulty);
-    let orders = brain.orders(&view);
+        ScriptedBrain::with_difficulty(state.player(ME).faction, state.setup.seed, ME, difficulty);
     // Recreating the brain or serializing a save cannot erase the tactical response.
-    let loaded: GameState = serde_json::from_str(&serde_json::to_string(state).unwrap()).unwrap();
-    assert_eq!(orders, brain.orders(&player_view(&loaded, ME)));
-    assert!(validate_orders(state, ME, &orders).is_empty(), "{orders:?}");
-    orders
+    assert_roundtrip_orders(state, ME, |view| brain.orders(view))
 }
 
 fn play(state: &GameState, ours: Vec<Order>, theirs: Vec<Order>) -> (GameState, Vec<Event>) {
-    assert!(validate_orders(state, ENEMY, &theirs).is_empty());
-    let (next, events) = resolve_turn(state, &BTreeMap::from([(ME, ours), (ENEMY, theirs)]));
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::OrderFailed { .. })),
-        "{events:?}"
-    );
-    (next, events)
+    assert_valid(state, ENEMY, &theirs);
+    resolve_clean(state, &BTreeMap::from([(ME, ours), (ENEMY, theirs)]))
+}
+
+fn my_city(state: &GameState) -> CityId {
+    state.cities_of(ME).next().unwrap().id
+}
+
+fn bought_any_unit(orders: &[Order]) -> bool {
+    orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::BuyItem {
+                item: ProductionItem::Unit { .. },
+                ..
+            }
+        )
+    })
 }
 
 #[test]
@@ -86,9 +84,7 @@ fn scouts_flee_known_attack_reach_toward_home_within_one_turn() {
                 state.units.get_mut(&scout).unwrap().moves_left = 0;
                 let enemy = spawn_unit(&mut state, ENEMY, enemy_kind, at(10 + distance, 8));
                 if fully_explored {
-                    for i in 0..state.map.len() {
-                        state.player_mut(ME).explored.set(i);
-                    }
+                    explore_all(&mut state, ME);
                 }
                 let orders = decide(&mut state, difficulty);
                 let view = player_view(&state, ME);
@@ -190,7 +186,7 @@ fn garrison_sorties_against_an_adjacent_archer_in_one_turn_even_when_wounded() {
 #[test]
 fn a_bombarded_city_buys_ranged_relief_when_its_garrison_cannot_answer() {
     let mut state = scenario();
-    let city = state.cities_of(ME).next().unwrap().id;
+    let city = my_city(&state);
     let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, at(8, 8));
     state.units.get_mut(&spearman).unwrap().fortify = 6;
     let archer = spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(10, 8));
@@ -389,7 +385,7 @@ fn threatened_city_switches_build_and_buys_a_defender_at_the_quoted_price() {
         }),
     ] {
         let mut state = scenario();
-        let city = state.cities_of(ME).next().unwrap().id;
+        let city = my_city(&state);
         state.cities.get_mut(&city).unwrap().producing = producing;
         // A Settler needs population 2 to be built at all.
         state.cities.get_mut(&city).unwrap().population = 2;
@@ -400,20 +396,7 @@ fn threatened_city_switches_build_and_buys_a_defender_at_the_quoted_price() {
         let shooter = ProductionItem::Unit {
             unit: UnitKind::Archer,
         };
-        let quote = player_view(&state, ME)
-            .cities
-            .iter()
-            .find(|c| c.id == city)
-            .unwrap()
-            .detail
-            .as_ref()
-            .unwrap()
-            .options
-            .iter()
-            .find(|o| o.item == shooter)
-            .unwrap()
-            .buy_cost
-            .unwrap();
+        let quote = buy_quote(&state, ME, city, shooter);
         state.player_mut(ME).gold = quote + 100;
         let orders = decide(&mut state, AiDifficulty::Normal);
         if producing.is_some() {
@@ -591,7 +574,7 @@ fn unseen_reinforcements_cannot_change_the_tactical_decision() {
 #[test]
 fn purchase_uses_cheapest_adequate_defender_and_saves_a_falling_city_after_reload() {
     let mut state = scenario();
-    let city = state.cities_of(ME).next().unwrap().id;
+    let city = my_city(&state);
     state.cities.get_mut(&city).unwrap().hp = 1;
     state.player_mut(ME).techs.insert(TechId::Feudalism);
     // Pikeman is over reserve, Spearman is affordable and survives this forecast.
@@ -622,8 +605,7 @@ fn purchase_uses_cheapest_adequate_defender_and_saves_a_falling_city_after_reloa
     state.player_mut(ME).military_purchases = 3;
     assert!(decide(&mut state, AiDifficulty::Normal).contains(&buy));
     state.player_mut(ME).military_purchases = 4;
-    let mut restored: GameState =
-        serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    let mut restored = roundtrip(&state);
     // The lifetime allowance limits optional spending, never rescue from a forecast capture.
     assert!(decide(&mut restored, AiDifficulty::Normal).contains(&buy));
 }
@@ -631,7 +613,7 @@ fn purchase_uses_cheapest_adequate_defender_and_saves_a_falling_city_after_reloa
 #[test]
 fn local_defense_and_unreachable_attackers_do_not_trigger_purchases() {
     let mut state = scenario();
-    let city = state.cities_of(ME).next().unwrap().id;
+    let city = my_city(&state);
     state.cities.get_mut(&city).unwrap().hp = 1;
     state.player_mut(ME).gold = 2000;
     // Two local defenders: the relief forecast answers the lone Spearman, and the
@@ -639,17 +621,7 @@ fn local_defense_and_unreachable_attackers_do_not_trigger_purchases() {
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(8, 7));
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(7, 7));
     spawn_unit(&mut state, ENEMY, UnitKind::Spearman, at(9, 8));
-    assert!(
-        !decide(&mut state, AiDifficulty::Normal)
-            .iter()
-            .any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit { .. },
-                    ..
-                }
-            ))
-    );
+    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Normal)));
     state.units.retain(|_, u| u.owner != ME);
     state
         .units
@@ -661,24 +633,14 @@ fn local_defense_and_unreachable_attackers_do_not_trigger_purchases() {
     for h in at(8, 8).neighbors() {
         state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
     }
-    assert!(
-        !decide(&mut state, AiDifficulty::Normal)
-            .iter()
-            .any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit { .. },
-                    ..
-                }
-            ))
-    );
+    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Normal)));
 }
 
 #[test]
 fn swiss_discount_saves_a_falling_city_without_hoarding_the_goal_reserve() {
     let mut state = scenario();
     state.player_mut(ME).faction = Faction::Switzerland;
-    let city = state.cities_of(ME).next().unwrap().id;
+    let city = my_city(&state);
     let spearman = ProductionItem::Unit {
         unit: UnitKind::Spearman,
     };
@@ -692,17 +654,7 @@ fn swiss_discount_saves_a_falling_city_without_hoarding_the_goal_reserve() {
     // This is the first military unit, so V9 budgets its free slot at zero upkeep.
     let upkeep_buffer = (0 - player_view(&state, ME).economy.gold_per_turn.total).max(0);
     state.player_mut(ME).gold = buy_cost + upkeep_buffer - 1;
-    assert!(
-        !decide(&mut state, AiDifficulty::Normal)
-            .iter()
-            .any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit { .. },
-                    ..
-                }
-            ))
-    );
+    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Normal)));
     state.player_mut(ME).gold = buy_cost + upkeep_buffer;
     let orders = decide(&mut state, AiDifficulty::Normal);
     assert!(orders.contains(&Order::BuyItem {

@@ -1,8 +1,9 @@
 //! Playtest-6: a ranged garrison held instead of shooting; provenance in fixtures/garrison-t32.md.
-use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::rng::{Rng, purpose};
+mod common;
+
+use common::{ArchivedTurn, assert_valid, brain, load_gz, resolve_player, unit_order};
+use legatum_ai::Brain;
 use legatum_core::*;
-use std::collections::BTreeMap;
 
 const ME: PlayerId = PlayerId(4);
 const HUMAN: PlayerId = PlayerId(0);
@@ -11,12 +12,6 @@ const HUMAN_ARCHER: UnitId = UnitId(37);
 const HUMAN_SPEARMAN: UnitId = UnitId(45);
 const RESONATOR: Hex = Hex::new(20, 15);
 
-#[derive(serde::Deserialize)]
-struct ArchivedTurn {
-    turn: u32,
-    orders: BTreeMap<PlayerId, Vec<Order>>,
-}
-
 /// Replay the pinned T32 state and its orders under current rules. The mountain at (21, 14)
 /// blocks the Archer-to-city line, so neither city nor garrison takes these shots.
 fn archived_states() -> Vec<GameState> {
@@ -24,10 +19,7 @@ fn archived_states() -> Vec<GameState> {
 }
 
 fn replay_archived_states(check_pins: bool) -> Vec<GameState> {
-    let mut state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/garrison-t32.json.gz")[..],
-    ))
-    .unwrap();
+    let mut state: GameState = load_gz(include_bytes!("fixtures/garrison-t32.json.gz"));
     assert_eq!(state.turn, 32);
     let turns: Vec<ArchivedTurn> =
         serde_json::from_str(include_str!("fixtures/garrison-t32-t33-orders.json")).unwrap();
@@ -68,19 +60,16 @@ fn repin_current_garrison_hashes() {
 
 fn decide(state: &GameState, difficulty: AiDifficulty) -> Vec<Order> {
     let view = player_view(state, ME);
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, ME.0 as u64]).next_u64();
-    let mut brain = ScriptedBrain::with_difficulty(view.faction_of(ME), seed, ME, difficulty);
+    let mut b = brain(state, ME, difficulty);
     // These positions are about the garrison's ranged shot, not the army-commitment genes
     // (default 1 since 2026-10-31), which move other units.
-    brain.decisions.capture_hold = 0;
-    brain.decisions.strike_kill = 0;
-    brain.orders(&view)
+    b.decisions.capture_hold = 0;
+    b.decisions.strike_kill = 0;
+    b.orders(&view)
 }
 
 fn garrison_order(orders: &[Order]) -> Option<&Order> {
-    orders
-        .iter()
-        .find(|o| legatum_core::rules::units::order_unit(o) == Some(GARRISON))
+    unit_order(orders, GARRISON)
 }
 
 #[test]
@@ -121,7 +110,7 @@ fn archived_positions_have_no_legal_garrison_shot_under_terrain_sight() {
                 "T{} {difficulty:?}",
                 state.turn
             );
-            assert!(validate_orders(&state, ME, &orders).is_empty());
+            assert_valid(&state, ME, &orders);
         }
     }
 }
@@ -151,7 +140,7 @@ fn ranged_garrison_fires_when_the_archived_corridor_is_opened() {
                 "T{} {difficulty:?}: shot {target:?}",
                 state.turn
             );
-            assert!(validate_orders(&state, ME, &orders).is_empty());
+            assert_valid(&state, ME, &orders);
         }
     }
 }
@@ -164,8 +153,8 @@ fn opening_the_archived_corridor_exposes_the_city_but_not_its_garrison() {
         unit: HUMAN_ARCHER,
         target: RESONATOR,
     }];
-    assert!(validate_orders(&state, HUMAN, &orders).is_empty());
-    let (next, _) = resolve_turn(&state, &BTreeMap::from([(HUMAN, orders)]));
+    assert_valid(&state, HUMAN, &orders);
+    let (next, _) = resolve_player(&state, HUMAN, orders);
     assert_eq!(next.units[&GARRISON].hp, 100);
     assert!(
         next.cities
