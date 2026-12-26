@@ -516,8 +516,11 @@ impl Planner<'_> {
             }
         }
         // A home city under attack takes the roster units near it this turn (logged).
-        // Barbarians cannot capture cities, so exclude them from pulling away a strike force.
-        let attacked: Vec<(CityId, Hex)> = self
+        // Ordinary barbarian raids on healthy, walled, or garrisoned cities do not pull a strike
+        // force away, but an ungarrisoned city with no working Walls and low HP can be burned
+        // (`rules::barbarians::burn_city`) or looted (`loot_city`) by a barbarian melee unit; in
+        // that case release only the nearest 1-2 defenders needed to save it.
+        let rival_attacked: Vec<(CityId, Hex)> = self
             .ctx
             .own_cities
             .iter()
@@ -534,13 +537,52 @@ impl Planner<'_> {
         let mut released = Vec::new();
         let mut events = Vec::new();
         for u in &units {
-            if let Some((id, _)) = attacked
+            if let Some((id, _)) = rival_attacked
                 .iter()
                 .find(|(_, at)| at.distance(u.pos) <= RELEASE)
             {
                 released.push(u.id);
                 if !events.contains(id) {
                     events.push(*id);
+                }
+            }
+        }
+        for c in &self.ctx.own_cities {
+            if rival_attacked.iter().any(|(id, _)| *id == c.id) {
+                continue;
+            }
+            let garrisoned = self
+                .ctx
+                .own_units
+                .iter()
+                .any(|u| u.military && u.pos == c.pos);
+            if garrisoned || (c.hp > 0 && (c.walls_hp > 0 || c.hp > 80)) {
+                continue;
+            }
+            let barb_threats = self
+                .ctx
+                .threat_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && e.owner.is_barbarian()
+                        && data::attacks_in_melee(e.kind)
+                        && e.pos.distance(c.pos) <= 2
+                })
+                .count();
+            if barb_threats == 0 {
+                continue;
+            }
+            let mut nearby: Vec<&UnitView> = units
+                .iter()
+                .copied()
+                .filter(|u| !released.contains(&u.id) && c.pos.distance(u.pos) <= RELEASE)
+                .collect();
+            nearby.sort_by_key(|u| (u.pos.distance(c.pos), u.id));
+            for u in nearby.into_iter().take(barb_threats.min(2)) {
+                released.push(u.id);
+                if !events.contains(&c.id) {
+                    events.push(c.id);
                 }
             }
         }
@@ -1025,7 +1067,7 @@ impl Planner<'_> {
                     e.military
                         && e.pos != pos
                         && (v.team_of(e.owner) == against || v.at_war(v.me, e.owner))
-                        && e.pos.distance(pos) <= u_dist.max(4)
+                        && e.pos.distance(pos) <= u_dist
                         && self.reaches_this_turn(u, e.pos)
                         && !self.too_risky(u, e.pos)
                 })
@@ -1086,15 +1128,19 @@ impl Planner<'_> {
     }
 
     /// Close on the target without drifting backward around field threats: during `Assemble`
-    /// take a safe staging route that strictly closes distance; during `Strike`/`Storm` march
-    /// directly onto the nearest open ring-3 tile (using full movement) when safe routing
+    /// take a safe staging route that strictly closes distance (holding if none exists); during
+    /// `Strike`/`Storm` march directly onto the nearest open ring-3/4 tile when safe routing
     /// would stall or detour away from `pos`.
     fn operation_approach(&mut self, u: &UnitView, pos: Hex, pressing: bool) {
         let cur_d = u.pos.distance(pos);
         let direct = |radius: i32| {
             pos.ring(radius)
                 .into_iter()
-                .filter(|h| self.ctx.move_cost(*h).is_some() && self.free_tile_for(u, *h))
+                .filter(|h| {
+                    h.distance(pos) < cur_d
+                        && self.ctx.move_cost(*h).is_some()
+                        && self.free_tile_for(u, *h)
+                })
                 .min_by_key(|h| (h.distance(u.pos), self.enemy_exposure_key(*h), *h))
         };
         let safe = self
@@ -1107,10 +1153,7 @@ impl Planner<'_> {
                         || to.distance(pos) <= ARRIVED
                         || to.distance(u.pos) >= u.max_moves.min(cur_d - ARRIVED))
             });
-        let step = safe
-            .or_else(|| direct(3))
-            .or_else(|| direct(4))
-            .or_else(|| self.ctx.reachable(u.pos, pos).then_some(pos));
+        let step = safe.or_else(|| pressing.then(|| direct(3).or_else(|| direct(4))).flatten());
         match step {
             Some(to) => self.go_to(u, to),
             None => self.hold_or_upgrade(u),
@@ -2227,7 +2270,171 @@ mod tests {
         let op = p.campaigns.operation.unwrap();
         assert_eq!(
             op.log.overrides, 0,
-            "barbarians cannot capture cities and must not pull roster units off a Strike"
+            "ordinary barbarian raids on a healthy city must not pull roster units off a Strike"
+        );
+    }
+
+    #[test]
+    fn strike_barbarian_burn_threat_releases_only_needed_defenders() {
+        let mut v = ViewBuilder::new(40, 20)
+            .faction(Faction::Russia)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, ME, off(8, 5), 2) // non-capital city at risk of burn_city
+            .city(3, ENEMY, off(22, 5), 3)
+            .unit(1, ME, UnitKind::Pikeman, off(10, 5))
+            .unit(2, ME, UnitKind::Pikeman, off(10, 6))
+            .unit(3, ME, UnitKind::Pikeman, off(10, 4))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        let vulnerable = v.cities.iter_mut().find(|c| c.id == CityId(2)).unwrap();
+        vulnerable.is_capital = false;
+        vulnerable.original_capital = false;
+        vulnerable.hp = 0;
+        vulnerable.walls = false;
+        vulnerable.walls_hp = 0;
+        let barb = ViewBuilder::new(40, 20)
+            .unit(
+                9,
+                legatum_core::PlayerId::BARBARIAN,
+                UnitKind::Spearman,
+                off(7, 5),
+            )
+            .build()
+            .units
+            .remove(0);
+        v.units.push(barb);
+
+        let mut op = Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(3),
+                buy: false,
+            },
+            v.turn,
+            20,
+            20,
+        );
+        op.phase = Phase::Strike;
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
+        p.difficulty = AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.decisions.operations = 1;
+        p.decisions.runaway_coalition = 0;
+        p.campaigns.operation = Some(op);
+        p.review_operation();
+        p.update_roster();
+        p.reconcile_campaign();
+        p.choose_plan();
+        p.note_operation_took();
+        p.execute_operation();
+
+        let op = p.campaigns.operation.as_ref().unwrap();
+        assert_eq!(
+            op.log.overrides, 1,
+            "an ungarrisoned 0-HP city with an adjacent barbarian melee unit must trigger a home-defense override"
+        );
+        // Only the 1 nearest Pikeman should be released to save the city; the other 2 remain
+        // ordered by the Strike operation.
+        let ordered_by_op: Vec<UnitId> = [UnitId(1), UnitId(2), UnitId(3)]
+            .into_iter()
+            .filter(|id| {
+                p.orders
+                    .iter()
+                    .any(|o| legatum_core::rules::units::order_unit(o) == Some(*id))
+            })
+            .collect();
+        assert_eq!(
+            ordered_by_op.len(),
+            2,
+            "should release only 1 defender for 1 barbarian threat, keeping 2 on Strike; ordered={ordered_by_op:?}"
+        );
+        assert!(
+            !ordered_by_op.contains(&UnitId(1)),
+            "nearest Pikeman UnitId(1) must be the released defender; ordered={ordered_by_op:?}"
+        );
+    }
+
+    #[test]
+    fn assemble_approach_holds_instead_of_marching_into_exposure_or_city() {
+        let target = off(10, 5);
+        let start = off(5, 5);
+        let mut v = ViewBuilder::new(20, 12)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(2, 5), 3)
+            .city(2, ENEMY, target, 3)
+            .unit(1, ME, UnitKind::Spearman, start)
+            // Enemy Knight covers every tile closer to target with lethal exposure.
+            .unit(9, ENEMY, UnitKind::Knight, off(7, 5))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
+        p.difficulty = AiDifficulty::Hard;
+        let u = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        p.operation_approach(u, target, false);
+        assert!(
+            p.orders
+                .iter()
+                .all(|o| !matches!(o, Order::MoveUnit { to, .. } if *to == target || to.distance(off(7, 5)) <= 3)),
+            "Assemble approach must hold instead of marching beside enemy Knight or onto target city; orders={:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn clear_blocker_does_not_pull_ring_one_siege_unit_backward() {
+        let target = off(12, 5);
+        let mut v = ViewBuilder::new(24, 12)
+            .faction(Faction::Russia)
+            .city(1, ME, off(2, 5), 3)
+            .city(2, ENEMY, target, 3)
+            // Pikeman already on ring 1 of target; weak enemy Scout/Archer sits on ring 3/4 behind it.
+            .unit(1, ME, UnitKind::Pikeman, off(11, 5))
+            .unit(9, ENEMY, UnitKind::Archer, off(9, 5))
+            .build();
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: against,
+            state: RelationState::War,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
+        p.difficulty = AiDifficulty::Hard;
+        let u = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        assert!(
+            !p.operation_clear_blocker(u, target, against),
+            "ring-1 siege unit must not pull backward to ring 3 to chase a field unit; orders={:?}",
+            p.orders
         );
     }
 }
