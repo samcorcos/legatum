@@ -438,6 +438,24 @@ def fit_readable_ridge_torch(ds: Dataset, targets_10pp: list[float], l2: float =
     return {"mode": mode, "feat_scale": FEAT_SCALE, "score_scale": SCORE_SCALE, "feature_names": list(ds.feature_names), "weights": w_i32}
 
 
+def build_mlp_module(in_dim: int, h1: int, h2: int, dropout: float) -> Any:
+    if not HAS_TORCH:
+        raise RuntimeError("PyTorch is required for training")
+    if not math.isfinite(dropout) or not (0.0 <= dropout < 1.0):
+        raise ValueError(f"invalid dropout: {dropout!r} (expected 0.0 <= dropout < 1.0)")
+
+    class OpRankerMLP(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fcs = nn.ModuleList([nn.Linear(in_dim, h1), nn.Linear(h1, h2), nn.Linear(h2, 1)])
+            self.drop = nn.Dropout(dropout) if dropout > 0.0 else nn.Identity()
+
+        def forward(self, x: Any) -> Any:
+            return self.fcs[2](self.drop(F.relu(self.fcs[1](self.drop(F.relu(self.fcs[0](x))))))).squeeze(-1)
+
+    return OpRankerMLP()
+
+
 def train_mlp_torch(
     train_ds: Dataset, val_ds: Dataset, test_ds: Dataset, cfg: dict[str, Any], mono: list[tuple[str, int, int]],
 ) -> tuple[dict[str, Any], list[float], list[float], dict[str, Any]]:
@@ -468,21 +486,17 @@ def train_mlp_torch(
     iw_va, il_va, gap_va = pair_t(build_pairs_by_position(val_ds))
     h1, h2 = int(cfg["hidden"][0]), int(cfg["hidden"][1])
     h1_m, h2_m = (max(1, h1 // 2), max(1, h2 // 2)) if mono else (0, 0)
-    fcs = nn.ModuleList([nn.Linear(len(train_ds.feature_names), h1), nn.Linear(h1, h2), nn.Linear(h2, 1)]).to(dev)
-    drop = nn.Dropout(float(cfg["dropout"])) if float(cfg["dropout"]) > 0.0 else nn.Identity()
-
-    def fwd(x: Any) -> Any:
-        return fcs[2](drop(F.relu(fcs[1](drop(F.relu(fcs[0](x))))))).squeeze(-1)
+    model = build_mlp_module(len(train_ds.feature_names), h1, h2, float(cfg["dropout"])).to(dev)
 
     def project_mono() -> None:
         if mono:
             with torch.no_grad():
                 for _op, fi, s in mono:
-                    fcs[0].weight[:h1_m, fi].clamp_(min=0.0) if s > 0 else fcs[0].weight[:h1_m, fi].clamp_(max=0.0)
-                    fcs[0].weight[h1_m:, fi].zero_()
-                fcs[1].weight[:h2_m, :h1_m].clamp_(min=0.0)
-                fcs[1].weight[h2_m:, :h1_m].zero_()
-                fcs[2].weight[:, :h2_m].clamp_(min=0.0)
+                    model.fcs[0].weight[:h1_m, fi].clamp_(min=0.0) if s > 0 else model.fcs[0].weight[:h1_m, fi].clamp_(max=0.0)
+                    model.fcs[0].weight[h1_m:, fi].zero_()
+                model.fcs[1].weight[:h2_m, :h1_m].clamp_(min=0.0)
+                model.fcs[1].weight[h2_m:, :h1_m].zero_()
+                model.fcs[2].weight[:, :h2_m].clamp_(min=0.0)
 
     def loss_fn(sc: Any, iw: Any, il: Any, g: Any, yt: Any) -> Any:
         d = sc[iw] - sc[il] if iw.numel() > 0 else None
@@ -491,45 +505,45 @@ def train_mlp_torch(
 
     project_mono()
     opt = torch.optim.AdamW([
-        {"params": [p for n, p in fcs.named_parameters() if not n.endswith(".bias")], "weight_decay": float(cfg["weight_decay"])},
-        {"params": [p for n, p in fcs.named_parameters() if n.endswith(".bias")], "weight_decay": 0.0},
+        {"params": [p for n, p in model.named_parameters() if not n.endswith(".bias")], "weight_decay": float(cfg["weight_decay"])},
+        {"params": [p for n, p in model.named_parameters() if n.endswith(".bias")], "weight_decay": 0.0},
     ], lr=float(cfg["lr"]))
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
     best_val, best_state, pkeys, rng = float("inf"), None, list(train_ds.positions.keys()), random.Random(seed)
     bsize = min(64, max(8, len(pkeys) // 5))
     for ep in range(epochs):
-        fcs.train()
+        model.train()
         rng.shuffle(pkeys)
         for start in range(0, len(pkeys), bsize):
             bk = pkeys[start : start + bsize]
             ridxs = [ri for pk in bk for ri in train_ds.positions[pk]]
             iw, il, g = pair_t(build_pairs_by_position(train_ds, pos_keys=bk), {ri: i for i, ri in enumerate(ridxs)})
             opt.zero_grad(set_to_none=True)
-            loss = loss_fn(fwd(x_tr[ridxs]), iw, il, g, y_tr[ridxs])
+            loss = loss_fn(model(x_tr[ridxs]), iw, il, g, y_tr[ridxs])
             check_training_health(float(loss.item()), step_label=f"epoch {ep}")
             loss.backward()
             opt.step()
             project_mono()
         sched.step()
-        fcs.eval()
+        model.eval()
         with torch.no_grad():
-            vl = float(loss_fn(fwd(x_va), iw_va, il_va, gap_va, y_va).item())
+            vl = float(loss_fn(model(x_va), iw_va, il_va, gap_va, y_va).item())
             check_training_health(vl, step_label=f"val epoch {ep}")
             if vl < best_val:
-                best_val, best_state = vl, {k: v.detach().cpu().clone() for k, v in fcs.state_dict().items()}
+                best_val, best_state = vl, {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     check_training_health(best_val, best_val, step_label="final")
     assert best_state is not None
-    fcs.load_state_dict(best_state)
-    fcs.eval()
+    model.load_state_dict(best_state)
+    model.eval()
     with torch.no_grad():
-        tr_fl, te_fl = fwd(x_tr).detach().cpu().tolist(), fwd(x_te).detach().cpu().tolist()
+        tr_fl, te_fl = model(x_tr).detach().cpu().tolist(), model(x_te).detach().cpu().tolist()
     exp = quantize_mlp_weights(
-        [(fc.weight.detach().cpu().tolist(), fc.bias.detach().cpu().tolist(), i < 2) for i, fc in enumerate(fcs)],
+        [(fc.weight.detach().cpu().tolist(), fc.bias.detach().cpu().tolist(), i < 2) for i, fc in enumerate(model.fcs)],
         train_ds.feature_names, mono, h1_m, h2_m, [r.features_i32 for r in (val_ds.rows or train_ds.rows)],
     )
     return exp, tr_fl, te_fl, {
         "backend": "torch", "device": f"{dev.type}:{torch.cuda.get_device_name(0) if dev.type == 'cuda' else 'cpu'}",
-        "best_val_loss": round(best_val, 6), "params": sum(p.numel() for p in fcs.parameters()),
+        "best_val_loss": round(best_val, 6), "params": sum(p.numel() for p in model.parameters()),
     }
 
 
@@ -610,67 +624,101 @@ def cluster_bootstrap_diff_ci(
     return round(pt, 4), round(samples[int(math.floor(0.025 * (n_boot - 1)))], 4), round(samples[int(math.ceil(0.975 * (n_boot - 1)))], 4)
 
 
+VALID_COMPARATORS = ("direct_readable_i32", "distilled_readable_i32")
+
+
+def select_readable_comparator(dir_val_m: dict[str, Any], dist_val_m: dict[str, Any]) -> str:
+    """Select the readable comparator strictly on validation lift before inspecting test metrics."""
+    return "distilled_readable_i32" if float(dist_val_m["policy_lift_pp"]) >= float(dir_val_m["policy_lift_pp"]) else "direct_readable_i32"
+
+
 def compute_distillation_verdict(
     direct_m: dict[str, Any], neural_m: dict[str, Any], distilled_m: dict[str, Any], agreement: dict[str, Any],
     nn_dist_ci: tuple[float, float | None, float | None], nn_dir_ci: tuple[float, float | None, float | None],
-    nn_best_ci: tuple[float, float | None, float | None], nn_inc_ci: tuple[float, float | None, float | None] | None = None,
+    nn_inc_ci: tuple[float, float | None, float | None] | None = None,
+    *,
+    selected_comparator: str = "distilled_readable_i32",
     reopen_gain_pp: float = 3.0, distill_loss_frac_threshold: float = 0.5,
-    best_inc_ci: tuple[float, float | None, float | None] | None = None,
+    selected_inc_ci: tuple[float, float | None, float | None] | None = None,
     n_test_components: int | None = None, min_test_components: int = MIN_TEST_COMPONENTS,
 ) -> dict[str, Any]:
-    """CI-gated RFC Q4 distillation verdict (INCONCLUSIVE state, null undefined %, zero 'ship' claims)."""
+    """CI-gated RFC Q4 distillation verdict using the validation-selected comparator consistently."""
+    if selected_comparator not in VALID_COMPARATORS:
+        raise ValueError(f"invalid selected_comparator {selected_comparator!r}; expected one of {VALID_COMPARATORS}")
     dl, nl, stl = float(direct_m["policy_lift_pp"]), float(neural_m["policy_lift_pp"]), float(distilled_m["policy_lift_pp"])
-    best_r = max(dl, stl)
-    nn_dir, gap, nn_best = round(nl - dl, 4), round(nl - stl, 4), round(nl - best_r, 4)
+    nn_dir, gap = round(nl - dl, 4), round(nl - stl, 4)
+    if selected_comparator == "distilled_readable_i32":
+        sel_lift, nn_sel, nn_sel_ci = stl, gap, nn_dist_ci
+    else:
+        sel_lift, nn_sel, nn_sel_ci = dl, nn_dir, nn_dir_ci
     loss_f = round(gap / nn_dir, 4) if nn_dir > 1e-6 else None
     ret_f = round(1.0 - gap / nn_dir, 4) if nn_dir > 1e-6 else None
     n_comp = int(neural_m["components"]) if (n_test_components is None and "components" in neural_m) else n_test_components
     powered = (
         (n_comp is None or n_comp >= min_test_components)
-        and nn_best_ci[1] is not None and nn_best_ci[2] is not None
+        and nn_sel_ci[1] is not None and nn_sel_ci[2] is not None
         and nn_dist_ci[1] is not None and nn_dist_ci[2] is not None
         and nn_dir_ci[1] is not None and nn_dir_ci[2] is not None
         and (nn_inc_ci is None or nn_inc_ci[1] is not None)
     )
+    # Explicit separate requirement: neural must clear 0 in CI against both readable models to reopen.
+    nn_beats_both_readable_ci = bool(
+        nn_dist_ci[1] is not None and nn_dist_ci[1] > 0.0
+        and nn_dir_ci[1] is not None and nn_dir_ci[1] > 0.0
+    )
     reopen = bool(
         powered
-        and nn_best >= reopen_gain_pp
-        and nn_best_ci[1] is not None and nn_best_ci[1] > 0.0
-        and nn_dist_ci[1] is not None and nn_dist_ci[1] > 0.0
-        and nn_dir_ci[1] is not None and nn_dir_ci[1] > 0.0
+        and nn_sel >= reopen_gain_pp
+        and nn_sel_ci[1] is not None and nn_sel_ci[1] > 0.0
+        and nn_beats_both_readable_ci
         and (True if nn_inc_ci is None else (nn_inc_ci[1] is not None and nn_inc_ci[1] > 0.0))
         and loss_f is not None and loss_f > distill_loss_frac_threshold
     )
     readable_beats_inc = (
-        best_inc_ci[1] is not None and best_inc_ci[1] > 0.0
-        if best_inc_ci is not None
-        else best_r > 0.0
+        selected_inc_ci[1] is not None and selected_inc_ci[1] > 0.0
+        if selected_inc_ci is not None
+        else sel_lift > 0.0
     )
     ci_str = (
-        f"[{nn_best_ci[1]:+.2f}, {nn_best_ci[2]:+.2f}]"
-        if (nn_best_ci[1] is not None and nn_best_ci[2] is not None)
+        f"[{nn_sel_ci[1]:+.2f}, {nn_sel_ci[2]:+.2f}]"
+        if (nn_sel_ci[1] is not None and nn_sel_ci[2] is not None)
         else "unavailable"
     )
     if reopen:
         verdict = "OFFLINE_PRESCREEN_REOPEN_CANDIDATE"
-        rec = f"{verdict}: neural exceeds best readable by {nn_best:+.2f} pp (95% CI {ci_str}) and distillation loses {loss_f * 100.0:.1f}%; verify in G3 full games."
-    elif (not powered) or (nn_best_ci[2] is None) or nn_best_ci[2] >= reopen_gain_pp or not readable_beats_inc:
+        rec = (
+            f"{verdict}: neural exceeds selected readable ({selected_comparator}) by {nn_sel:+.2f} pp "
+            f"(95% CI {ci_str}, beats both readable CIs={nn_beats_both_readable_ci}) and distillation loses "
+            f"{loss_f * 100.0:.1f}%; verify in G3 full games."
+        )
+    elif (not powered) or (nn_sel_ci[2] is None) or nn_sel_ci[2] >= reopen_gain_pp or not readable_beats_inc:
         verdict = "INCONCLUSIVE"
-        rec = f"{verdict}: offline evidence does not clear CI-gated bar (components={n_comp}, min={min_test_components}, neural vs best readable = {nn_best:+.2f} pp, 95% CI {ci_str}, best readable = {best_r:+.2f} pp)."
+        rec = (
+            f"{verdict}: offline evidence does not clear CI-gated bar (components={n_comp}, min={min_test_components}, "
+            f"comparator={selected_comparator}, neural vs selected readable = {nn_sel:+.2f} pp, 95% CI {ci_str}, "
+            f"selected readable = {sel_lift:+.2f} pp, beats both readable CIs={nn_beats_both_readable_ci})."
+        )
     else:
         verdict = "KEEP_READABLE"
-        rec = f"{verdict}: readable additive model clears incumbent CI and stays within RFC Q4 tolerance (neural vs best readable = {nn_best:+.2f} pp, 95% CI {ci_str}); evaluate in G3 full games."
+        rec = (
+            f"{verdict}: selected readable additive model ({selected_comparator}) clears incumbent CI and stays "
+            f"within RFC Q4 tolerance (neural vs selected readable = {nn_sel:+.2f} pp, 95% CI {ci_str}); "
+            "evaluate in G3 full games."
+        )
     return {
         "verdict": verdict, "direct_readable_lift_pp": dl, "neural_lift_pp": nl, "distilled_readable_lift_pp": stl,
-        "best_readable_lift_pp": round(best_r, 4), "neural_over_direct_pp": nn_dir, "distillation_gap_pp": gap,
-        "neural_over_best_readable_pp": nn_best, "distillation_loss_fraction": loss_f, "distillation_retained_fraction": ret_f,
+        "val_selected_readable_comparator": selected_comparator, "selected_readable_lift_pp": round(sel_lift, 4),
+        "neural_over_direct_pp": nn_dir, "distillation_gap_pp": gap, "neural_over_selected_readable_pp": nn_sel,
+        "distillation_loss_fraction": loss_f, "distillation_retained_fraction": ret_f,
         "neural_vs_distilled_ci95_pp": list(nn_dist_ci), "neural_vs_direct_ci95_pp": list(nn_dir_ci),
-        "neural_vs_best_readable_ci95_pp": list(nn_best_ci),
+        "neural_vs_selected_readable_ci95_pp": list(nn_sel_ci),
+        "nn_beats_both_readable_ci": nn_beats_both_readable_ci,
         "neural_vs_incumbent_ci95_pp": list(nn_inc_ci) if nn_inc_ci is not None else None,
-        "best_readable_vs_incumbent_ci95_pp": list(best_inc_ci) if best_inc_ci is not None else None,
+        "selected_readable_vs_incumbent_ci95_pp": list(selected_inc_ci) if selected_inc_ci is not None else None,
         "test_components": n_comp, "min_test_components": min_test_components,
         "teacher_student_agreement": agreement, "reopen_gain_threshold_pp": reopen_gain_pp,
-        "distill_loss_fraction_threshold": distill_loss_frac_threshold, "reopen_2026_12_08_prescreen": reopen, "recommendation": rec,
+        "distill_loss_fraction_threshold": distill_loss_frac_threshold, "reopen_2026_12_08_prescreen": reopen,
+        "recommendation": rec,
     }
 
 
@@ -711,19 +759,18 @@ def run_pipeline(
     # Select readable comparator strictly on validation before touching test labels.
     dir_va_m = evaluate_ranker_scores(val_ds, [eval_readable_i64(direct, r.features_i32)[0] for r in val_ds.rows])
     dist_va_m = evaluate_ranker_scores(val_ds, [eval_readable_i64(dist, r.features_i32)[0] for r in val_ds.rows])
-    comparator_name = "distilled_readable_i32" if dist_va_m["policy_lift_pp"] >= dir_va_m["policy_lift_pp"] else "direct_readable_i32"
-    best_r = dist_te if comparator_name == "distilled_readable_i32" else dir_te
+    comparator_name = select_readable_comparator(dir_va_m, dist_va_m)
+    sel_te = dist_te if comparator_name == "distilled_readable_i32" else dir_te
     verdict = compute_distillation_verdict(
         dir_m, nn_m, dist_m, teacher_student_agreement(test_ds, nn_te, dist_te),
         cluster_bootstrap_diff_ci(test_ds, nn_te, dist_te, n_boot=n_boot, seed=seed),
         cluster_bootstrap_diff_ci(test_ds, nn_te, dir_te, n_boot=n_boot, seed=seed + 1),
-        cluster_bootstrap_diff_ci(test_ds, nn_te, best_r, n_boot=n_boot, seed=seed + 2),
-        cluster_bootstrap_diff_ci(test_ds, nn_te, None, n_boot=n_boot, seed=seed + 3),
+        cluster_bootstrap_diff_ci(test_ds, nn_te, None, n_boot=n_boot, seed=seed + 2),
+        selected_comparator=comparator_name,
         reopen_gain_pp=float(cfg["reopen_gain_pp"]), distill_loss_frac_threshold=float(cfg["distill_loss_frac"]),
-        best_inc_ci=cluster_bootstrap_diff_ci(test_ds, best_r, None, n_boot=n_boot, seed=seed + 4),
+        selected_inc_ci=cluster_bootstrap_diff_ci(test_ds, sel_te, None, n_boot=n_boot, seed=seed + 3),
         n_test_components=len(test_ds.groups), min_test_components=int(cfg["min_test_components"]),
     )
-    verdict["val_selected_readable_comparator"] = comparator_name
     splits_meta = {
         f"{k}_{m}": v for k, ds in (("train", train_ds), ("val", val_ds), ("test", test_ds))
         for m, v in (("rows", len(ds.rows)), ("components", len(ds.groups)), ("positions", len(ds.positions)))

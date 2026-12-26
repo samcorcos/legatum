@@ -196,14 +196,15 @@ class TrainOpRankerTests(unittest.TestCase):
             m_nn, m_dir, m_dis = (mod.evaluate_ranker_scores(ds, sc) for sc in (nn_s, dir_s, dis_s))
             conf_or.append(m_nn["oracle_lift_pp"])
             naive_or.append(m_nn["naive_oracle_lift_pp"])
-            best_s = dis_s if m_dis["policy_lift_pp"] >= m_dir["policy_lift_pp"] else dir_s
+            comp = "distilled_readable_i32" if (s % 2 == 0) else "direct_readable_i32"
+            sel_s = dis_s if comp == "distilled_readable_i32" else dir_s
             v = mod.compute_distillation_verdict(
                 m_dir, m_nn, m_dis, mod.teacher_student_agreement(ds, nn_s, dis_s),
                 mod.cluster_bootstrap_diff_ci(ds, nn_s, dis_s, n_boot=100, seed=s),
                 mod.cluster_bootstrap_diff_ci(ds, nn_s, dir_s, n_boot=100, seed=s + 1),
-                mod.cluster_bootstrap_diff_ci(ds, nn_s, best_s, n_boot=100, seed=s + 2),
-                mod.cluster_bootstrap_diff_ci(ds, nn_s, None, n_boot=100, seed=s + 3),
-                best_inc_ci=mod.cluster_bootstrap_diff_ci(ds, best_s, None, n_boot=100, seed=s + 4),
+                mod.cluster_bootstrap_diff_ci(ds, nn_s, None, n_boot=100, seed=s + 2),
+                selected_comparator=comp,
+                selected_inc_ci=mod.cluster_bootstrap_diff_ci(ds, sel_s, None, n_boot=100, seed=s + 3),
             )
             self.assertNotIn("ship", v["recommendation"].lower())
             reopens += int(v["reopen_2026_12_08_prescreen"])
@@ -226,18 +227,21 @@ class TrainOpRankerTests(unittest.TestCase):
                 ds_sm = mod.build_dataset(rows, ("f_op_is_strike",))
                 nn_s, dir_s, dis_s = ([rng.randint(-500, 500) for _ in ds_sm.rows] for _ in range(3))
                 m_nn, m_dir, m_dis = (mod.evaluate_ranker_scores(ds_sm, sc) for sc in (nn_s, dir_s, dis_s))
-                best_s = dis_s if m_dis["policy_lift_pp"] >= m_dir["policy_lift_pp"] else dir_s
-                ci_best = mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, best_s, n_boot=80, seed=s)
+                comp = "distilled_readable_i32" if (s % 2 == 0) else "direct_readable_i32"
+                sel_s = dis_s if comp == "distilled_readable_i32" else dir_s
+                ci_dist = mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, dis_s, n_boot=80, seed=s)
+                ci_dir = mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, dir_s, n_boot=80, seed=s + 1)
                 if n_comp < 2:
-                    self.assertIsNone(ci_best[1])
-                    self.assertIsNone(ci_best[2])
+                    self.assertIsNone(ci_dist[1])
+                    self.assertIsNone(ci_dist[2])
+                    self.assertIsNone(ci_dir[1])
+                    self.assertIsNone(ci_dir[2])
                 v_sm = mod.compute_distillation_verdict(
                     m_dir, m_nn, m_dis, mod.teacher_student_agreement(ds_sm, nn_s, dis_s),
-                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, dis_s, n_boot=80, seed=s),
-                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, dir_s, n_boot=80, seed=s + 1),
-                    ci_best,
-                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, None, n_boot=80, seed=s + 3),
-                    best_inc_ci=mod.cluster_bootstrap_diff_ci(ds_sm, best_s, None, n_boot=80, seed=s + 4),
+                    ci_dist, ci_dir,
+                    mod.cluster_bootstrap_diff_ci(ds_sm, nn_s, None, n_boot=80, seed=s + 2),
+                    selected_comparator=comp,
+                    selected_inc_ci=mod.cluster_bootstrap_diff_ci(ds_sm, sel_s, None, n_boot=80, seed=s + 3),
                 )
                 self.assertEqual(v_sm["verdict"], "INCONCLUSIVE")
                 self.assertFalse(v_sm["reopen_2026_12_08_prescreen"])
@@ -245,14 +249,16 @@ class TrainOpRankerTests(unittest.TestCase):
         v_undef = mod.compute_distillation_verdict(
             {"policy_lift_pp": 5.0}, {"policy_lift_pp": 5.0}, {"policy_lift_pp": 1.0},
             {"top1_agreement_pct": 80.0, "pairwise_agreement_pct": 80.0, "pairwise_diff_r2": 0.5},
-            (4.0, 2.0, 6.0), (0.0, -1.0, 1.0), (0.0, -1.0, 1.0), (5.0, 3.0, 7.0),
+            (4.0, 2.0, 6.0), (0.0, -1.0, 1.0), (5.0, 3.0, 7.0),
+            selected_comparator="direct_readable_i32",
         )
         self.assertIsNone(v_undef["distillation_loss_fraction"])
         self.assertIsNone(v_undef["distillation_retained_fraction"])
         v_neg = mod.compute_distillation_verdict(
             {"policy_lift_pp": -3.0}, {"policy_lift_pp": -2.0}, {"policy_lift_pp": -3.0},
             {"top1_agreement_pct": 90.0, "pairwise_agreement_pct": 90.0, "pairwise_diff_r2": 0.9},
-            (1.0, -0.5, 2.5), (1.0, -0.5, 2.5), (1.0, -0.5, 2.5), (-2.0, -4.0, 0.0),
+            (1.0, -0.5, 2.5), (1.0, -0.5, 2.5), (-2.0, -4.0, 0.0),
+            selected_comparator="distilled_readable_i32",
         )
         self.assertEqual(v_neg["verdict"], "INCONCLUSIVE")
         self.assertNotIn("ship", v_neg["recommendation"].lower())
@@ -265,12 +271,110 @@ class TrainOpRankerTests(unittest.TestCase):
             {"top1_agreement_pct": 60.0, "pairwise_agreement_pct": 60.0, "pairwise_diff_r2": 0.4},
             (4.0, 3.0, 5.0),
             (5.0, -2.0, 12.0),
-            (4.0, 3.0, 5.0),
             (8.0, 5.0, 11.0),
-            best_inc_ci=(4.0, 2.0, 6.0),
+            selected_comparator="distilled_readable_i32",
+            selected_inc_ci=(4.0, 2.0, 6.0),
         )
         self.assertEqual(v_wide_dir["verdict"], "INCONCLUSIVE")
+        self.assertFalse(v_wide_dir["nn_beats_both_readable_ci"])
         self.assertFalse(v_wide_dir["reopen_2026_12_08_prescreen"])
+
+    def test_reversed_val_test_comparator_consistency(self):
+        agree = {"top1_agreement_pct": 65.0, "pairwise_agreement_pct": 65.0, "pairwise_diff_r2": 0.4}
+        # Validation prefers direct over distilled, while test flips to distilled > direct.
+        comp = mod.select_readable_comparator({"policy_lift_pp": 6.0}, {"policy_lift_pp": 2.0})
+        self.assertEqual(comp, "direct_readable_i32")
+
+        # Direct +1, distilled +5, neural +9: headline point (+8) and CI ([+7, +9]) must both use direct.
+        v_rep = mod.compute_distillation_verdict(
+            {"policy_lift_pp": 1.0, "components": 24},
+            {"policy_lift_pp": 9.0, "components": 24},
+            {"policy_lift_pp": 5.0, "components": 24},
+            agree,
+            (4.0, 3.0, 5.0),
+            (8.0, 7.0, 9.0),
+            (9.0, 7.0, 11.0),
+            selected_comparator=comp,
+            selected_inc_ci=(1.0, 0.2, 1.8),
+        )
+        self.assertEqual(v_rep["val_selected_readable_comparator"], "direct_readable_i32")
+        self.assertEqual(v_rep["selected_readable_lift_pp"], 1.0)
+        self.assertEqual(v_rep["neural_over_selected_readable_pp"], 8.0)
+        self.assertEqual(v_rep["neural_vs_selected_readable_ci95_pp"], [8.0, 7.0, 9.0])
+        self.assertTrue(v_rep["nn_beats_both_readable_ci"])
+        self.assertIn("+8.00 pp", v_rep["recommendation"])
+        self.assertIn("[+7.00, +9.00]", v_rep["recommendation"])
+        self.assertIn("direct_readable_i32", v_rep["recommendation"])
+        self.assertNotIn("+4.00 pp", v_rep["recommendation"])
+
+        # Reopen threshold uses the validation-selected comparator (8.5 >= 5.0 even though nl - stl = 4.5 < 5.0).
+        v_reopen = mod.compute_distillation_verdict(
+            {"policy_lift_pp": 1.0, "components": 24},
+            {"policy_lift_pp": 9.5, "components": 24},
+            {"policy_lift_pp": 5.0, "components": 24},
+            agree,
+            (4.5, 3.5, 5.5),
+            (8.5, 7.5, 9.5),
+            (9.5, 7.5, 11.5),
+            selected_comparator=comp,
+            reopen_gain_pp=5.0,
+            selected_inc_ci=(1.0, 0.2, 1.8),
+        )
+        self.assertEqual(v_reopen["verdict"], "OFFLINE_PRESCREEN_REOPEN_CANDIDATE")
+        self.assertTrue(v_reopen["reopen_2026_12_08_prescreen"])
+        self.assertTrue(v_reopen["nn_beats_both_readable_ci"])
+        self.assertEqual(v_reopen["neural_over_selected_readable_pp"], 8.5)
+        self.assertEqual(v_reopen["neural_vs_selected_readable_ci95_pp"], [8.5, 7.5, 9.5])
+        self.assertIn("+8.50 pp", v_reopen["recommendation"])
+        self.assertIn("[+7.50, +9.50]", v_reopen["recommendation"])
+
+        # Separate requirement: if neural fails CI vs distilled, nn_beats_both_readable_ci blocks reopen
+        # while headline point/CI still consistently report the validation-selected direct comparator.
+        v_blocked = mod.compute_distillation_verdict(
+            {"policy_lift_pp": 1.0, "components": 24},
+            {"policy_lift_pp": 9.5, "components": 24},
+            {"policy_lift_pp": 5.0, "components": 24},
+            agree,
+            (4.5, -0.5, 9.5),
+            (8.5, 7.5, 9.5),
+            (9.5, 7.5, 11.5),
+            selected_comparator=comp,
+            reopen_gain_pp=5.0,
+            selected_inc_ci=(1.0, 0.2, 1.8),
+        )
+        self.assertFalse(v_blocked["nn_beats_both_readable_ci"])
+        self.assertFalse(v_blocked["reopen_2026_12_08_prescreen"])
+        self.assertEqual(v_blocked["verdict"], "INCONCLUSIVE")
+        self.assertEqual(v_blocked["neural_over_selected_readable_pp"], 8.5)
+        self.assertEqual(v_blocked["neural_vs_selected_readable_ci95_pp"], [8.5, 7.5, 9.5])
+
+        # KEEP_READABLE on reversed ordering also uses selected direct comparator consistently.
+        v_keep = mod.compute_distillation_verdict(
+            {"policy_lift_pp": 2.0, "components": 24},
+            {"policy_lift_pp": 3.5, "components": 24},
+            {"policy_lift_pp": 5.0, "components": 24},
+            agree,
+            (-1.5, -2.5, -0.5),
+            (1.5, 0.5, 2.5),
+            (3.5, 2.0, 5.0),
+            selected_comparator=comp,
+            reopen_gain_pp=3.0,
+            selected_inc_ci=(2.0, 0.8, 3.2),
+        )
+        self.assertEqual(v_keep["verdict"], "KEEP_READABLE")
+        self.assertEqual(v_keep["neural_over_selected_readable_pp"], 1.5)
+        self.assertEqual(v_keep["neural_vs_selected_readable_ci95_pp"], [1.5, 0.5, 2.5])
+        self.assertIn("+1.50 pp", v_keep["recommendation"])
+        self.assertIn("[+0.50, +2.50]", v_keep["recommendation"])
+
+        with self.assertRaises(ValueError):
+            mod.compute_distillation_verdict(
+                {"policy_lift_pp": 1.0, "components": 24},
+                {"policy_lift_pp": 2.0, "components": 24},
+                {"policy_lift_pp": 1.0, "components": 24},
+                agree, (1.0, 0.0, 2.0), (1.0, 0.0, 2.0),
+                selected_comparator="unknown_model",
+            )
 
     def test_interaction_signal_monotone_and_diverged_loss(self):
         self.assertEqual(mod.rust_div_i64(-1023, 1024), 0)
@@ -292,7 +396,10 @@ class TrainOpRankerTests(unittest.TestCase):
         m_nn, m_lin = mod.evaluate_ranker_scores(ds, nn_s), mod.evaluate_ranker_scores(ds, lin_s)
         ci = mod.cluster_bootstrap_diff_ci(ds, nn_s, lin_s, n_boot=200, seed=11)
         ci_inc = mod.cluster_bootstrap_diff_ci(ds, nn_s, None, n_boot=200, seed=12)
-        v = mod.compute_distillation_verdict(m_lin, m_nn, m_lin, mod.teacher_student_agreement(ds, nn_s, lin_s), ci, ci, ci, ci_inc)
+        v = mod.compute_distillation_verdict(
+            m_lin, m_nn, m_lin, mod.teacher_student_agreement(ds, nn_s, lin_s), ci, ci, ci_inc,
+            selected_comparator="distilled_readable_i32",
+        )
         self.assertEqual(v["verdict"], "OFFLINE_PRESCREEN_REOPEN_CANDIDATE")
         self.assertGreater(ci[1], 3.0)
 
@@ -304,6 +411,37 @@ class TrainOpRankerTests(unittest.TestCase):
                 mod.check_training_health(bad_loss)
         with self.assertRaises(RuntimeError):
             mod.check_training_health(0.5, float("inf"))
+
+    @unittest.skipUnless(mod.HAS_TORCH, "PyTorch not installed in this environment")
+    def test_torch_eval_mode_disables_dropout_deterministically(self):
+        mod.torch.manual_seed(17)
+        model = mod.build_mlp_module(len(mod.ALLOWED_FEATURES), 16, 8, dropout=0.5)
+        x = mod.torch.randn(32, len(mod.ALLOWED_FEATURES))
+        model.train()
+        self.assertTrue(model.drop.training)
+        model.eval()
+        self.assertFalse(model.drop.training)
+        with mod.torch.no_grad():
+            out1 = model(x)
+            out2 = model(x)
+        self.assertTrue(mod.torch.equal(out1, out2))
+
+        # End-to-end train_mlp_torch with dropout=0.5 must evaluate identical test rows identically.
+        ds = _make_interaction_dataset(n_games=18, seed=29)
+        tr, va, _ = mod.split_train_val_test(ds, val_frac=0.2, test_frac=0.2, split_seed=1337)
+        n_f = len(mod.ALLOWED_FEATURES)
+        dup_feats = [tuple((i * 137 + j * 31) % 1000 for j in range(n_f)) for i in range(4)]
+        te_rows: list[mod.CandidateRow] = []
+        for g_idx, gid in enumerate(("dup_a", "dup_b")):
+            te_rows.append(mod.CandidateRow(gid, 9900 + g_idx, "selfplay", 20, 0, "", "continue", -1, (0,) * n_f, 0.0, 0.0, 0.0))
+            for tid, fv in enumerate(dup_feats):
+                te_rows.append(mod.CandidateRow(gid, 9900 + g_idx, "selfplay", 20, 0, "", "strike", tid, fv, 0.1, 0.1, 0.1))
+        te_dup = mod.build_dataset(te_rows, mod.ALLOWED_FEATURES)
+        cfg = {**mod.DEFAULT_CONFIG, "hidden": [16, 8], "epochs": 6, "dropout": 0.5, "seed": 29}
+        _, _, te_fl, _ = mod.train_mlp_torch(tr, va, te_dup, cfg, [])
+        half = len(te_fl) // 2
+        for a, b in zip(te_fl[:half], te_fl[half:]):
+            self.assertAlmostEqual(a, b, places=5)
 
     @unittest.skipUnless(mod.HAS_TORCH, "PyTorch not installed in this environment")
     def test_torch_pipeline_interaction_monotone_and_divergence(self):
