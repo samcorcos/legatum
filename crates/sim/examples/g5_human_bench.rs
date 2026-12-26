@@ -1,37 +1,57 @@
-//! G5 Human-Offense & Human-Defense Benchmark Harness (Consensus RFC Gate G5).
+//! G5 Human-Offense & Human-Defense Benchmark Harness (Consensus RFC Gate G5 — Automated Suite).
 //!
 //! Automated Rules-166+ benchmark evaluating candidate Hard AI on real human early/mid-war
-//! positions loaded from local private tapes (`--tapes-dir` / `--tape`, NEVER committed to Git):
+//! positions loaded from local private tapes (`--tapes-dir` / `--tape`, NEVER committed to Git).
 //!
-//! 1. **AI Offense (Timing-Attack Suite):** Starting from real human early/mid-war positions with
-//!    `Session`-style `OpponentMemory` warmup (auditing seat difficulties and AI order-replay
-//!    mismatch rates), `initial_hash` + every `turn.hash` verified = 0 mismatches, and shipped Hard
+//! **Scope & Exit-Code Contract:**
+//! - `G5_AUTOMATED_PASS` certifies ONLY the automated Offense + Defense suite on the supplied
+//!   positions. Full Consensus RFC Gate G5 sign-off additionally requires held-out Rules-166+
+//!   human inputs AND the separate preregistered prospective series of 10+ standardized 6p FFA
+//!   human games (outside this harness).
+//! - Exit status `0` indicates the benchmark or paired diff completed cleanly, **even when
+//!   `G5_OFFENSE_PASS`, `G5_DEFENSE_PASS`, or `G5_AUTOMATED_PASS` is `false`** (for example, a
+//!   valid self-comparison). Exit status `1` indicates a runtime/validation/comparability error;
+//!   exit status `2` indicates invalid CLI syntax. Automation MUST inspect `gates.g5_offense_pass`,
+//!   `gates.g5_defense_pass`, and `gates.g5_automated_pass` in the JSON output (or the Markdown
+//!   verdict lines) rather than relying on process exit code alone.
+//!
+//! 1. **AI Offense (Timing-Attack Suite):** Starting from real human early/mid-war positions
+//!    (requiring an actual human attacker seat with no archive AI stand-in on `branch_turn`, and
+//!    unique `(game, turn, attacker, defender, city)` tuples) with `Session`-style `OpponentMemory`
+//!    warmup (auditing seat difficulties and AI order-replay mismatch rates), `initial_hash` +
+//!    every `turn.hash` verified = 0 mismatches, and shipped Hard
 //!    (`SearchBrain(experimental_full())`), measures target capture rate by T+20 (`cap20`), T+20
 //!    retention (`ret20 = cap20 && held_by_atk`), and natural-end (`T500`) attacker win rate
 //!    (`atk_win`). Gate: standard G5 window (`war_window == 20`, `max_turn == 500`), `>= 8`
-//!    positions across `>= 6` distinct games, `0` unfinished games, `cap20` & `ret20` delta
-//!    `>= +15 pp` with both 95% cluster CI lower bounds `> 0`, and non-regressing `WR@T500`
+//!    distinct positions across `>= 6` distinct games, `0` unfinished games, `cap20` & `ret20`
+//!    delta `>= +15 pp` with both 95% cluster CI lower bounds `> 0`, and non-regressing `WR@T500`
 //!    (`delta >= 0`, 95% CI lower bound `>= 0`).
 //! 2. **AI Defense (Anti-Rush Suite):** Starting from those same human rush positions, puts a
 //!    committed aggressive rusher (`OperationKind::Pin` and `OperationKind::Strike`) in the
 //!    aggressor seat and candidate Hard in the defender seat. A rush succeeds whenever
 //!    `def_lost_target_20 = cap20 && !held_by_def` (including captured-and-razed or sacked cities).
 //!    Gate: standard G5 window (`war_window == 20`, `max_turn == 500`, `op_turns == 20`,
-//!    `op_radius == 18`), `>= 8` positions across `>= 6` distinct games, `>= 8` baseline
+//!    `op_radius == 18`), `>= 8` distinct positions across `>= 6` distinct games, `>= 8` baseline
 //!    successful rushes, `0` unfinished games, BOTH `pin` and `strike` arms present with
 //!    `op_took == Some(true)` activation rate `>= 50%` on both arms in both baseline and candidate
 //!    and neither arm regressing, pooled relative rush reduction `>= 30%` with 95% cluster CI
 //!    lower bound `> 0`, and non-regressing defender `WR@T500` & `survival@T500` with at least one
 //!    95% CI lower bound strictly `> 0`.
 //! 3. **Paired Diff Mode (`--baseline-json` vs `--candidate-json` or `--compare-params`):**
-//!    Fails loudly (`Err`) on any non-comparable config mismatch, position-identity mismatch,
-//!    record-vs-position mismatch, or unmatched pair, emits opaque IDs (`game_01`, `pos_01`) by
-//!    default, and prints JSON + Markdown tables with game-clustered 95% Student-t CIs and
-//!    explicit `G5_OFFENSE_PASS` / `G5_DEFENSE_PASS`.
+//!    Validates each report against the exact Cartesian product of its unique positions, requested
+//!    arms, and checked salt range BEFORE pairing; binds every position and record to a stable
+//!    opaque SHA-256 `branch_state_id`; fails loudly (`Err`, exit 1) on any config mismatch,
+//!    position-identity/branch-state/source-key mismatch, duplicate position, incomplete coverage,
+//!    or unmatched pair; emits opaque IDs (`game_01`, `pos_01`) and fixed rejection categories by
+//!    default; and prints JSON + Markdown tables with game-clustered 95% Student-t CIs and
+//!    explicit `G5_OFFENSE_PASS` / `G5_DEFENSE_PASS` / `G5_AUTOMATED_PASS`.
 //! 4. **Self-Test (`--self-test`):** Verifies 6-player uninterrupted `Session` parity (orders,
 //!    `OpponentMemory`, state hash, and tape-replay warmup), corrupted hash rejection,
-//!    verify-before-dedup, real `extract_positions_from_tape` on a synthetic war tape, rusher
-//!    activation (`op_took == true`), manifest error handling, and all positive/negative G5 gates.
+//!    verify-before-dedup, real `extract_positions_from_tape` on synthetic war tapes, human-seat
+//!    & archive stand-in enforcement, duplicate/alias rejection, opaque `branch_state_id` & exact
+//!    Cartesian coverage validation, redaction of malformed numeric `initial_hash` in both JSON
+//!    and Markdown exports, exclusive war-window cutoff alignment, rusher activation, and all
+//!    positive/negative G5 gates.
 
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -48,17 +68,19 @@ use legatum_core::{
     UnitId, UnitKind, ViewCache, ViewDetail, data, player_view, player_view_cached, public_view,
     resolve_turn, try_new_game,
 };
+use legatum_wasm::history::StandInTurn;
 use legatum_wasm::session::{BrainKind, OrderMap, Session, brain_seed, make_brain};
 use legatum_wasm::tape::{Tape, parse_hash};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// Current JSON report / diff schema version.
-const BENCH_SCHEMA_VERSION: u32 = 2;
+const BENCH_SCHEMA_VERSION: u32 = 3;
 /// Consensus RFC G5 Offense gate threshold: >= +15 pp (+0.15) capture and retention gain.
 const G5_OFFENSE_PP_THRESHOLD: f64 = 0.15;
 /// Consensus RFC G5 Defense gate threshold: >= 30% (0.30) relative drop in rush losses (`def_lost_target_20`).
@@ -136,7 +158,8 @@ impl BenchArm {
 #[derive(Parser, Debug)]
 #[command(
     name = "g5_human_bench",
-    about = "G5 Human-Offense & Human-Defense Benchmark Harness (Rules-166+)"
+    about = "G5 Human-Offense & Human-Defense Benchmark Harness (Rules-166+, Automated Suite)",
+    after_long_help = "Exit codes:\n  0  Benchmark or paired diff completed cleanly (even if G5 gates evaluate to false;\n     automation MUST inspect gates.g5_offense_pass / g5_defense_pass / g5_automated_pass).\n  1  Runtime, tape/manifest validation, coverage, or report comparability error.\n  2  Invalid CLI syntax.\n\nScope:\n  G5_AUTOMATED_PASS covers only the automated Offense + Defense portion of Consensus RFC Gate G5.\n  Full Gate G5 additionally requires held-out Rules-166+ human inputs and the preregistered\n  prospective 10+ game human series outside this harness."
 )]
 struct Cli {
     /// Run built-in 6p Session parity, corrupted-hash rejection, and synthetic end-to-end self-test.
@@ -308,6 +331,9 @@ struct ManifestEntry {
 struct PositionMeta {
     position_id: String,
     game_id: String,
+    /// Stable opaque SHA-256 fingerprint binding `(seed, initial_hash, branch_state_hash,
+    /// branch_turn, attacker, defender, target_city)` without revealing private source IDs.
+    branch_state_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -352,6 +378,82 @@ struct WarmupAudit {
     order_mismatch_rate: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum RejectCategory {
+    ReadError,
+    InvalidJson,
+    UnrecognizedEnvelope,
+    UnsupportedTapeVersion,
+    InvalidTapeFormat,
+    InvalidStandIns,
+    InvalidSetup,
+    InitialHashMismatch,
+    TurnSequenceMismatch,
+    TurnHashMismatch,
+    ExtractionError,
+}
+
+impl RejectCategory {
+    fn label(self) -> &'static str {
+        match self {
+            Self::ReadError => "read_error",
+            Self::InvalidJson => "invalid_json",
+            Self::UnrecognizedEnvelope => "unrecognized_envelope",
+            Self::UnsupportedTapeVersion => "unsupported_tape_version",
+            Self::InvalidTapeFormat => "invalid_tape_format",
+            Self::InvalidStandIns => "invalid_stand_ins",
+            Self::InvalidSetup => "invalid_setup",
+            Self::InitialHashMismatch => "initial_hash_mismatch",
+            Self::TurnSequenceMismatch => "turn_sequence_mismatch",
+            Self::TurnHashMismatch => "turn_hash_mismatch",
+            Self::ExtractionError => "extraction_error",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct TapeError {
+    category: RejectCategory,
+    detail: String,
+}
+
+impl TapeError {
+    fn new(category: RejectCategory, detail: impl Into<String>) -> Self {
+        Self {
+            category,
+            detail: detail.into(),
+        }
+    }
+
+    fn format(&self, include_source_ids: bool) -> String {
+        if include_source_ids {
+            format!("{}: {}", self.category.label(), self.detail)
+        } else {
+            self.category.label().to_string()
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct LoadedTape {
+    tape: Tape,
+    /// `(turn, seat)` pairs where an AI stood in for a human seat (`Recording::stand_ins`).
+    stand_in_turns: BTreeSet<(u32, u8)>,
+}
+
+impl LoadedTape {
+    fn from_tape(tape: Tape) -> Self {
+        Self {
+            tape,
+            stand_in_turns: BTreeSet::new(),
+        }
+    }
+
+    fn is_stand_in(&self, turn: u32, seat: u8) -> bool {
+        self.stand_in_turns.contains(&(turn, seat))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct TapeReject {
     tape_id: String,
@@ -364,6 +466,7 @@ struct TapeReject {
 struct GameRecord {
     position_id: String,
     game_id: String,
+    branch_state_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_name: Option<String>,
     branch_turn: u32,
@@ -543,7 +646,7 @@ struct DefenseDiffSummary {
 struct GateVerdict {
     g5_offense_pass: bool,
     g5_defense_pass: bool,
-    g5_overall_pass: bool,
+    g5_automated_pass: bool,
     offense_checks: Vec<String>,
     defense_checks: Vec<String>,
 }
@@ -564,68 +667,291 @@ struct PairedDiffReport {
 }
 
 // ============================================================================
+// Pure-Rust SHA-256 (FIPS 180-4) & Stable Opaque Branch-State Identifier
+// ============================================================================
+
+fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut padded = Vec::with_capacity((data.len() + 9).div_ceil(64) * 64);
+    padded.extend_from_slice(data);
+    padded.push(0x80);
+    while (padded.len() % 64) != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in padded.as_chunks::<64>().0 {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        for (slot, delta) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *slot = slot.wrapping_add(delta);
+        }
+    }
+
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[4 * i..4 * (i + 1)].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+/// Stable one-way opaque identifier binding the exact branch `GameState`, tape identity, turn,
+/// and target matchup without leaking raw seeds, `initial_hash`, or filenames.
+fn compute_branch_state_id(
+    raw_game_key: (u64, u64),
+    state_hash: u64,
+    branch_turn: u32,
+    attacker: u8,
+    defender: u8,
+    target_city: u32,
+) -> String {
+    let mut buf = Vec::with_capacity(64);
+    buf.extend_from_slice(b"legatum:g5:branch_state:v1\0");
+    buf.extend_from_slice(&raw_game_key.0.to_le_bytes());
+    buf.extend_from_slice(&raw_game_key.1.to_le_bytes());
+    buf.extend_from_slice(&state_hash.to_le_bytes());
+    buf.extend_from_slice(&branch_turn.to_le_bytes());
+    buf.push(attacker);
+    buf.push(defender);
+    buf.extend_from_slice(&target_city.to_le_bytes());
+    let digest = sha256(&buf);
+    let mut out = String::with_capacity(3 + 32);
+    out.push_str("bs_");
+    for byte in &digest[..16] {
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+/// Exclusive war-window check (`branch_turn <= turn < branch_turn + war_window`), shared by both
+/// auto-extraction capture lookup and `run_branch` T+window evaluation.
+fn in_war_window(turn: u32, branch_turn: u32, war_window: u32) -> bool {
+    turn >= branch_turn && turn < branch_turn.saturating_add(war_window)
+}
+
+/// Canonical list of arms evaluated for `(suite, rusher)`, shared by `evaluate_suite` and
+/// report coverage validation.
+fn suite_arms(suite: SuiteMode, rusher: RusherMode) -> Vec<BenchArm> {
+    let mut arms = Vec::new();
+    if suite.run_offense() {
+        arms.push(BenchArm::Offense);
+    }
+    if suite.run_defense() {
+        arms.extend(rusher.arms());
+    }
+    arms
+}
+
+/// Canonical salt range `[salt_start, salt_start + salts)` with overflow checking, shared by
+/// `evaluate_suite` and report coverage validation.
+fn salt_range(salt_start: u64, salts: u32) -> Result<Vec<u64>, String> {
+    if salts == 0 {
+        return Err("salts must be >= 1".into());
+    }
+    let mut out = Vec::with_capacity(salts as usize);
+    for s in 0..salts {
+        let salt = salt_start.checked_add(u64::from(s)).ok_or_else(|| {
+            format!("salt range overflow (salt_start={salt_start}, salts={salts})")
+        })?;
+        out.push(salt);
+    }
+    Ok(out)
+}
+
+// ============================================================================
 // Tape loading, strict hash verification, and Session-parity warmup
 // ============================================================================
 
-/// Load a `Tape` from raw tape JSON, wrapped `{"tape": ...}`, archived recording, or `.legatum` save.
-fn load_tape_from_str(raw: &str) -> Result<Tape, String> {
-    let value: Value = serde_json::from_str(raw).map_err(|e| format!("invalid JSON: {e}"))?;
-    if value.get("version").is_some() && value.get("turns").is_some() {
-        return Tape::from_json(raw);
-    }
-    if let Some(tape_val) = value.get("tape") {
-        let s = match tape_val {
-            Value::String(text) => text.clone(),
-            other => serde_json::to_string(other).map_err(|e| format!("serialize tape: {e}"))?,
-        };
-        return Tape::from_json(&s);
-    }
-    if let Some(tape_val) = value.pointer("/archive/tape") {
-        let s =
-            serde_json::to_string(tape_val).map_err(|e| format!("serialize archive tape: {e}"))?;
-        return Tape::from_json(&s);
-    }
-    if let Some(game_str) = value.get("game").and_then(Value::as_str) {
-        let game_val: Value =
-            serde_json::from_str(game_str).map_err(|e| format!("invalid save game JSON: {e}"))?;
-        if let Some(tape_val) = game_val.pointer("/archive/tape") {
-            let s =
-                serde_json::to_string(tape_val).map_err(|e| format!("serialize save tape: {e}"))?;
-            return Tape::from_json(&s);
-        }
-    }
-    Err("unrecognized tape/archive JSON envelope".into())
+fn classify_tape_from_json_err(err: String) -> TapeError {
+    let category = if err.contains("unsupported tape version") {
+        RejectCategory::UnsupportedTapeVersion
+    } else if err.contains("invalid tape") || err.contains("hash must be") {
+        RejectCategory::InvalidTapeFormat
+    } else {
+        RejectCategory::InvalidSetup
+    };
+    TapeError::new(category, err)
 }
 
-fn load_tape_from_path(path: &Path) -> Result<Tape, String> {
-    let raw = std::fs::read_to_string(path).map_err(|e| format!("read error: {e}"))?;
-    load_tape_from_str(&raw)
+fn parse_stand_ins(val: Option<&Value>) -> Result<BTreeSet<(u32, u8)>, TapeError> {
+    let Some(v) = val else {
+        return Ok(BTreeSet::new());
+    };
+    if v.is_null() {
+        return Ok(BTreeSet::new());
+    }
+    let turns: Vec<StandInTurn> = serde_json::from_value(v.clone()).map_err(|e| {
+        TapeError::new(
+            RejectCategory::InvalidStandIns,
+            format!("invalid stand_ins: {e}"),
+        )
+    })?;
+    let mut set = BTreeSet::new();
+    for st in turns {
+        for seat in st.seats {
+            set.insert((st.turn, seat));
+        }
+    }
+    Ok(set)
+}
+
+/// Load a `LoadedTape` (preserving archive `stand_ins` when present) from raw tape JSON,
+/// `Recording` / wrapped `{"tape": ...}`, archived session save, or `.legatum` save.
+fn load_tape_from_str(raw: &str) -> Result<LoadedTape, TapeError> {
+    let value: Value = serde_json::from_str(raw)
+        .map_err(|e| TapeError::new(RejectCategory::InvalidJson, format!("invalid JSON: {e}")))?;
+    if value.get("version").is_some() && value.get("turns").is_some() {
+        let tape = Tape::from_json(raw).map_err(classify_tape_from_json_err)?;
+        return Ok(LoadedTape::from_tape(tape));
+    }
+    if let Some(tape_val) = value.get("tape") {
+        let stand_in_turns = parse_stand_ins(value.get("stand_ins"))?;
+        let s = match tape_val {
+            Value::String(text) => text.clone(),
+            other => serde_json::to_string(other).map_err(|e| {
+                TapeError::new(
+                    RejectCategory::InvalidTapeFormat,
+                    format!("serialize tape: {e}"),
+                )
+            })?,
+        };
+        let tape = Tape::from_json(&s).map_err(classify_tape_from_json_err)?;
+        return Ok(LoadedTape {
+            tape,
+            stand_in_turns,
+        });
+    }
+    if let Some(tape_val) = value.pointer("/archive/tape") {
+        let stand_in_turns = parse_stand_ins(value.pointer("/archive/stand_ins"))?;
+        let s = serde_json::to_string(tape_val).map_err(|e| {
+            TapeError::new(
+                RejectCategory::InvalidTapeFormat,
+                format!("serialize archive tape: {e}"),
+            )
+        })?;
+        let tape = Tape::from_json(&s).map_err(classify_tape_from_json_err)?;
+        return Ok(LoadedTape {
+            tape,
+            stand_in_turns,
+        });
+    }
+    if let Some(game_str) = value.get("game").and_then(Value::as_str) {
+        let game_val: Value = serde_json::from_str(game_str).map_err(|e| {
+            TapeError::new(
+                RejectCategory::InvalidJson,
+                format!("invalid save game JSON: {e}"),
+            )
+        })?;
+        if let Some(tape_val) = game_val.pointer("/archive/tape") {
+            let stand_in_turns = parse_stand_ins(game_val.pointer("/archive/stand_ins"))?;
+            let s = serde_json::to_string(tape_val).map_err(|e| {
+                TapeError::new(
+                    RejectCategory::InvalidTapeFormat,
+                    format!("serialize save tape: {e}"),
+                )
+            })?;
+            let tape = Tape::from_json(&s).map_err(classify_tape_from_json_err)?;
+            return Ok(LoadedTape {
+                tape,
+                stand_in_turns,
+            });
+        }
+    }
+    Err(TapeError::new(
+        RejectCategory::UnrecognizedEnvelope,
+        "unrecognized tape/archive JSON envelope",
+    ))
 }
 
 /// Strictly verify `initial_hash` and EVERY `turn.hash` in the tape (0 mismatches allowed).
-fn verify_tape_hashes(tape: &Tape) -> Result<(), String> {
-    let mut state = try_new_game(&tape.setup)?;
+fn verify_tape_hashes(tape: &Tape) -> Result<(), TapeError> {
+    let mut state =
+        try_new_game(&tape.setup).map_err(|e| TapeError::new(RejectCategory::InvalidSetup, e))?;
     let got_initial = state.hash();
     if got_initial != tape.initial_hash {
-        return Err(format!(
-            "initial_hash mismatch: expected {}, got {}",
-            tape.initial_hash, got_initial
+        return Err(TapeError::new(
+            RejectCategory::InitialHashMismatch,
+            format!(
+                "initial_hash mismatch: expected {}, got {}",
+                tape.initial_hash, got_initial
+            ),
         ));
     }
     for (idx, turn) in tape.turns.iter().enumerate() {
         if state.turn != turn.turn {
-            return Err(format!(
-                "turn index {idx}: state.turn={} != tape.turn={}",
-                state.turn, turn.turn
+            return Err(TapeError::new(
+                RejectCategory::TurnSequenceMismatch,
+                format!(
+                    "turn index {idx}: state.turn={} != tape.turn={}",
+                    state.turn, turn.turn
+                ),
             ));
         }
-        let expected = parse_hash(&turn.hash)?;
+        let expected = parse_hash(&turn.hash)
+            .map_err(|e| TapeError::new(RejectCategory::InvalidTapeFormat, e))?;
         state = resolve_turn(&state, &turn.orders).0;
         let got = state.hash();
         if got != expected {
-            return Err(format!(
-                "turn {} hash mismatch: expected {}, got {}",
-                turn.turn, expected, got
+            return Err(TapeError::new(
+                RejectCategory::TurnHashMismatch,
+                format!(
+                    "turn {} hash mismatch: expected {}, got {}",
+                    turn.turn, expected, got
+                ),
             ));
         }
     }
@@ -728,26 +1054,95 @@ struct TapeExtractionResult {
     warmup_ai_order_mismatches: u64,
 }
 
-/// Verify every hash in `tape` (= 0 mismatches), then extract human early/mid-war positions
+/// Verify every hash in `loaded.tape` (= 0 mismatches), then extract human early/mid-war positions
 /// while warming up every seat's `OpponentMemory` and auditing AI difficulty / order replay parity.
 fn extract_positions_from_tape(
     source_name: &str,
-    tape: &Tape,
+    loaded: &LoadedTape,
     extract_cfg: &ExtractConfig,
     manifest: Option<&[ManifestEntry]>,
 ) -> Result<TapeExtractionResult, String> {
     // Strict full-tape verification (initial_hash + every turn.hash == 0 mismatches).
-    verify_tape_hashes(tape)?;
-    extract_positions_from_verified_tape(source_name, tape, extract_cfg, manifest)
+    verify_tape_hashes(&loaded.tape).map_err(|e| e.format(true))?;
+    extract_positions_from_verified_tape(source_name, loaded, extract_cfg, manifest)
+}
+
+/// Pick the first fog-explored enemy city the human captured strictly inside
+/// `[branch_turn, branch_turn + war_window)` (matching `run_branch`'s exclusive `T+window` bound),
+/// falling back to the explored enemy city nearest the attacker's army.
+fn select_auto_target_city<'a>(
+    state: &GameState,
+    atk: PlayerId,
+    branch_turn: u32,
+    war_window: u32,
+    known_enemy_cities: &[&'a legatum_core::view::CityView],
+    human_captures_by_turn: &[(u32, PlayerId, CityId, PlayerId)],
+) -> &'a legatum_core::view::CityView {
+    let captured_target = human_captures_by_turn.iter().find_map(|&(ct, to, cid, _)| {
+        if to == atk && in_war_window(ct, branch_turn, war_window) {
+            known_enemy_cities.iter().copied().find(|c| c.id == cid)
+        } else {
+            None
+        }
+    });
+    captured_target.unwrap_or_else(|| {
+        *known_enemy_cities
+            .iter()
+            .min_by_key(|c| {
+                (
+                    !c.visible,
+                    min_army_dist(state, atk, c.pos),
+                    min_city_or_unit_dist(state, atk, c.pos),
+                    c.id.0,
+                )
+            })
+            .expect("non-empty known_enemy_cities")
+    })
+}
+
+type RawPositionTuple = ((u64, u64), u32, u8, u8, u32);
+
+/// Reject duplicate `(game, turn, attacker, defender, city)` tuples and duplicate
+/// `branch_state_id`s across extracted positions before assigning sequential IDs.
+fn validate_unique_extracted_positions(positions: &[ExtractedPosition]) -> Result<(), String> {
+    let mut seen_tuples: BTreeSet<RawPositionTuple> = BTreeSet::new();
+    let mut seen_branch_ids: BTreeSet<&str> = BTreeSet::new();
+    for pos in positions {
+        let key = (
+            pos.raw_game_key,
+            pos.meta.branch_turn,
+            pos.meta.attacker,
+            pos.meta.defender,
+            pos.meta.target_city,
+        );
+        if !seen_tuples.insert(key) {
+            return Err(format!(
+                "duplicate position tuple at T{} (attacker=p{}, defender=p{}, target_city={}); duplicate manifest entries and tape aliases are rejected",
+                pos.meta.branch_turn, pos.meta.attacker, pos.meta.defender, pos.meta.target_city
+            ));
+        }
+        if !seen_branch_ids.insert(pos.meta.branch_state_id.as_str()) {
+            return Err(format!(
+                "duplicate branch_state_id `{}` at T{} (attacker=p{}, defender=p{}, target_city={})",
+                pos.meta.branch_state_id,
+                pos.meta.branch_turn,
+                pos.meta.attacker,
+                pos.meta.defender,
+                pos.meta.target_city
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Extract positions from a tape whose hashes have ALREADY been verified (= 0 mismatches).
 fn extract_positions_from_verified_tape(
     source_name: &str,
-    tape: &Tape,
+    loaded: &LoadedTape,
     extract_cfg: &ExtractConfig,
     manifest: Option<&[ManifestEntry]>,
 ) -> Result<TapeExtractionResult, String> {
+    let tape = &loaded.tape;
     let raw_game_key = (tape.setup.seed, tape.initial_hash);
     let non_hard_ai_seats = tape
         .setup
@@ -757,7 +1152,8 @@ fn extract_positions_from_verified_tape(
         .count();
 
     // 1. Determine which turns to inspect & record human city captures within the tape (for
-    //    identifying the exact fog-explored target city a human rushed).
+    //    identifying the exact fog-explored target city a human rushed). Exclude turns where an
+    //    archive `stand_ins` entry records that an AI played the human seat.
     let mut human_captures_by_turn: Vec<(u32, PlayerId, CityId, PlayerId)> = Vec::new();
     let mut candidate_declarations: Vec<(u32, PlayerId, TeamId)> = Vec::new();
     let mut available_turns: BTreeSet<u32> = BTreeSet::new();
@@ -766,6 +1162,9 @@ fn extract_positions_from_verified_tape(
         for turn in &tape.turns {
             available_turns.insert(turn.turn);
             for p in state.players.iter().filter(|p| p.is_human && p.alive) {
+                if loaded.is_stand_in(turn.turn, p.id.0) {
+                    continue;
+                }
                 if let Some(orders) = turn.orders.get(&p.id) {
                     for o in orders {
                         if let Order::DeclareWar { against, .. } = o {
@@ -778,6 +1177,7 @@ fn extract_positions_from_verified_tape(
             for ev in events {
                 if let Event::CityCaptured { city, from, to, .. } = ev
                     && state.player(to).is_human
+                    && !loaded.is_stand_in(turn.turn, to.0)
                 {
                     human_captures_by_turn.push((turn.turn, to, city, from));
                 }
@@ -907,6 +1307,18 @@ fn extract_positions_from_verified_tape(
                 let atk = PlayerId(entry.attacker);
                 let def = PlayerId(entry.defender);
                 let target_id = CityId(entry.target_city);
+                if !state.player(atk).is_human {
+                    return Err(format!(
+                        "manifest entry for `{}` T{}: attacker p{} is not a human seat",
+                        entry.source_name, entry.branch_turn, atk.0
+                    ));
+                }
+                if loaded.is_stand_in(turn.turn, atk.0) {
+                    return Err(format!(
+                        "manifest entry for `{}` T{}: attacker p{} was AI-controlled (stand-in) on turn {}",
+                        entry.source_name, entry.branch_turn, atk.0, turn.turn
+                    ));
+                }
                 if !state.player(atk).alive {
                     return Err(format!(
                         "manifest entry for `{}` T{}: attacker p{} is not alive",
@@ -949,9 +1361,18 @@ fn extract_positions_from_verified_tape(
                     ));
                 };
                 let target_dist = min_city_or_unit_dist(&state, atk, city_v.pos);
+                let branch_state_id = compute_branch_state_id(
+                    raw_game_key,
+                    state.hash(),
+                    turn.turn,
+                    atk.0,
+                    def.0,
+                    target_id.0,
+                );
                 let meta = PositionMeta {
                     position_id: String::new(),
                     game_id: String::new(),
+                    branch_state_id,
                     source_name: None,
                     source_game_key: None,
                     branch_turn: turn.turn,
@@ -993,7 +1414,10 @@ fn extract_positions_from_verified_tape(
                 if extracted.len() >= extract_cfg.max_positions_per_game {
                     break;
                 }
-                if !state.player(atk).alive {
+                if !state.player(atk).is_human
+                    || !state.player(atk).alive
+                    || loaded.is_stand_in(turn.turn, atk.0)
+                {
                     continue;
                 }
                 let atk_mil = count_land_mil(&state, atk);
@@ -1010,32 +1434,16 @@ fn extract_positions_from_verified_tape(
                 if known_enemy_cities.is_empty() {
                     continue;
                 }
-                // Prefer the first explored city of `against_team` the human captured within
-                // `war_window` turns; otherwise pick the explored city nearest the attacker's army.
-                let captured_target =
-                    human_captures_by_turn.iter().find_map(|&(ct, to, cid, _)| {
-                        if to == atk
-                            && ct >= turn.turn
-                            && ct <= turn.turn.saturating_add(extract_cfg.war_window)
-                        {
-                            known_enemy_cities.iter().copied().find(|c| c.id == cid)
-                        } else {
-                            None
-                        }
-                    });
-                let chosen = captured_target.unwrap_or_else(|| {
-                    *known_enemy_cities
-                        .iter()
-                        .min_by_key(|c| {
-                            (
-                                !c.visible,
-                                min_army_dist(&state, atk, c.pos),
-                                min_city_or_unit_dist(&state, atk, c.pos),
-                                c.id.0,
-                            )
-                        })
-                        .expect("non-empty known_enemy_cities")
-                });
+                // Prefer the first explored city of `against_team` the human captured strictly
+                // inside `[branch_turn, branch_turn + war_window)`; otherwise pick nearest army.
+                let chosen = select_auto_target_city(
+                    &state,
+                    atk,
+                    turn.turn,
+                    extract_cfg.war_window,
+                    &known_enemy_cities,
+                    &human_captures_by_turn,
+                );
                 // Require active visibility or close army proximity so we don't pick blind fog wars.
                 if !chosen.visible && min_army_dist(&state, atk, chosen.pos) > 8 {
                     continue;
@@ -1054,9 +1462,18 @@ fn extract_positions_from_verified_tape(
                     continue;
                 }
                 let target_dist = min_city_or_unit_dist(&state, atk, chosen.pos);
+                let branch_state_id = compute_branch_state_id(
+                    raw_game_key,
+                    state.hash(),
+                    turn.turn,
+                    atk.0,
+                    def.0,
+                    chosen.id.0,
+                );
                 let meta = PositionMeta {
                     position_id: String::new(),
                     game_id: String::new(),
+                    branch_state_id,
                     source_name: None,
                     source_game_key: None,
                     branch_turn: turn.turn,
@@ -1110,6 +1527,8 @@ fn extract_positions_from_verified_tape(
             state = resolve_turn(&state, &turn.orders).0;
         }
     }
+
+    validate_unique_extracted_positions(&extracted)?;
 
     Ok(TapeExtractionResult {
         positions: extracted,
@@ -1271,7 +1690,7 @@ fn run_branch(
 
     while !state.finished && state.turn <= cfg.max_turn {
         let turn_now = state.turn;
-        let in_window = turn_now < window_end;
+        let in_window = in_war_window(turn_now, branch_turn, cfg.war_window);
 
         // Snapshot Settler positions & war state BEFORE turn resolution.
         let (def_settlers_before, atk_settlers_before, war_pair_before, def_any_war_before) =
@@ -1453,6 +1872,7 @@ fn run_branch(
     GameRecord {
         position_id: pos.meta.position_id.clone(),
         game_id: pos.meta.game_id.clone(),
+        branch_state_id: pos.meta.branch_state_id.clone(),
         source_name: pos.meta.source_name.clone(),
         branch_turn,
         arm,
@@ -1897,10 +2317,16 @@ fn build_report(
 // Paired Diff Engine & G5 Pass/Fail Gates
 // ============================================================================
 
-type PairKey = (String, String, BenchArm, u64);
+type PairKey = (String, String, String, BenchArm, u64);
 
 fn pair_key(r: &GameRecord) -> PairKey {
-    (r.game_id.clone(), r.position_id.clone(), r.arm, r.salt)
+    (
+        r.game_id.clone(),
+        r.position_id.clone(),
+        r.branch_state_id.clone(),
+        r.arm,
+        r.salt,
+    )
 }
 
 fn paired_proportion_diff(
@@ -2030,6 +2456,17 @@ fn position_identity_mismatch(base: &PositionMeta, cand: &PositionMeta) -> Optio
     if base.game_id != cand.game_id {
         diffs.push(format!("game_id ({} vs {})", base.game_id, cand.game_id));
     }
+    if base.branch_state_id != cand.branch_state_id {
+        diffs.push(format!(
+            "branch_state_id ({} vs {})",
+            base.branch_state_id, cand.branch_state_id
+        ));
+    }
+    if let (Some(bk), Some(ck)) = (&base.source_game_key, &cand.source_game_key)
+        && bk != ck
+    {
+        diffs.push(format!("source_game_key ({bk} vs {ck})"));
+    }
     if base.branch_turn != cand.branch_turn {
         diffs.push(format!(
             "branch_turn ({} vs {})",
@@ -2125,24 +2562,184 @@ fn position_identity_mismatch(base: &PositionMeta, cand: &PositionMeta) -> Optio
     }
 }
 
+/// Validate a single `BenchReport` BEFORE pairing:
+/// 1. Schema version and non-empty positions.
+/// 2. Unique `position_id`, unique `(game_id, branch_turn, attacker, defender, target_city)` tuples,
+///    non-empty unique `branch_state_id`s, and 1-to-1 `game_id <-> source_game_key` consistency
+///    when optional `source_game_key`s are present.
+/// 3. Exact Cartesian-product record coverage against `positions × suite_arms(suite, rusher) ×
+///    salt_range(salt_start, salts)` with zero missing, duplicate, or unexpected records, and
+///    record-to-position identity binding (`game_id`, `branch_turn`, `branch_state_id`).
+fn validate_report(side: &str, report: &BenchReport) -> Result<(), String> {
+    let mut errors = Vec::new();
+    if report.schema_version != BENCH_SCHEMA_VERSION {
+        errors.push(format!(
+            "{side} schema_version={} (expected {})",
+            report.schema_version, BENCH_SCHEMA_VERSION
+        ));
+    }
+    if report.positions.is_empty() {
+        errors.push(format!("{side} report has 0 positions"));
+    }
+    let expected_arms = suite_arms(report.suite, report.rusher);
+    if expected_arms.is_empty() {
+        errors.push(format!("{side} report has 0 expected arms"));
+    }
+    let expected_salts = match salt_range(report.salt_start, report.salts) {
+        Ok(salts) => salts,
+        Err(e) => {
+            errors.push(format!("{side} invalid salt range: {e}"));
+            Vec::new()
+        }
+    };
+
+    let mut pos_map: BTreeMap<&str, &PositionMeta> = BTreeMap::new();
+    let mut seen_tuples: BTreeSet<(&str, u32, u8, u8, u32)> = BTreeSet::new();
+    let mut seen_branch_ids: BTreeSet<&str> = BTreeSet::new();
+    let mut gid_to_source_key: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut source_key_to_gid: BTreeMap<&str, &str> = BTreeMap::new();
+
+    for pos in &report.positions {
+        if pos.position_id.is_empty() {
+            errors.push(format!("{side} report contains empty position_id"));
+            continue;
+        }
+        if pos.game_id.is_empty() {
+            errors.push(format!(
+                "{side} position `{}` has empty game_id",
+                pos.position_id
+            ));
+        }
+        if pos.branch_state_id.is_empty() {
+            errors.push(format!(
+                "{side} position `{}` has empty branch_state_id",
+                pos.position_id
+            ));
+        }
+        if pos_map.insert(pos.position_id.as_str(), pos).is_some() {
+            errors.push(format!(
+                "duplicate {side} position_id `{}`",
+                pos.position_id
+            ));
+        }
+        let tuple = (
+            pos.game_id.as_str(),
+            pos.branch_turn,
+            pos.attacker,
+            pos.defender,
+            pos.target_city,
+        );
+        if !seen_tuples.insert(tuple) {
+            errors.push(format!(
+                "duplicate {side} position tuple (game_id={}, T{}, atk=p{}, def=p{}, city={})",
+                pos.game_id, pos.branch_turn, pos.attacker, pos.defender, pos.target_city
+            ));
+        }
+        if !pos.branch_state_id.is_empty() && !seen_branch_ids.insert(pos.branch_state_id.as_str())
+        {
+            errors.push(format!(
+                "duplicate {side} branch_state_id `{}`",
+                pos.branch_state_id
+            ));
+        }
+        if let Some(ref sk) = pos.source_game_key {
+            if let Some(&prev_sk) = gid_to_source_key.get(pos.game_id.as_str())
+                && prev_sk != sk.as_str()
+            {
+                errors.push(format!(
+                    "{side} report has conflicting source_game_key for `{}` (`{prev_sk}` vs `{sk}`)",
+                    pos.game_id
+                ));
+            }
+            gid_to_source_key.insert(pos.game_id.as_str(), sk.as_str());
+            if let Some(&prev_gid) = source_key_to_gid.get(sk.as_str())
+                && prev_gid != pos.game_id.as_str()
+            {
+                errors.push(format!(
+                    "{side} report maps identical source_game_key `{sk}` to multiple game_ids (`{prev_gid}` and `{}`)",
+                    pos.game_id
+                ));
+            }
+            source_key_to_gid.insert(sk.as_str(), pos.game_id.as_str());
+        }
+    }
+
+    let mut expected_keys: BTreeSet<PairKey> = BTreeSet::new();
+    for pos in pos_map.values() {
+        for &arm in &expected_arms {
+            for &salt in &expected_salts {
+                expected_keys.insert((
+                    pos.game_id.clone(),
+                    pos.position_id.clone(),
+                    pos.branch_state_id.clone(),
+                    arm,
+                    salt,
+                ));
+            }
+        }
+    }
+
+    let mut actual_keys: BTreeSet<PairKey> = BTreeSet::new();
+    for rec in &report.records {
+        match pos_map.get(rec.position_id.as_str()) {
+            Some(pos) => {
+                if rec.game_id != pos.game_id
+                    || rec.branch_turn != pos.branch_turn
+                    || rec.branch_state_id != pos.branch_state_id
+                {
+                    errors.push(format!(
+                        "{side} record `{}` has (game_id={}, branch_turn={}, branch_state_id={}) != positions entry (game_id={}, branch_turn={}, branch_state_id={})",
+                        rec.position_id,
+                        rec.game_id,
+                        rec.branch_turn,
+                        rec.branch_state_id,
+                        pos.game_id,
+                        pos.branch_turn,
+                        pos.branch_state_id
+                    ));
+                }
+            }
+            None => errors.push(format!(
+                "{side} record references unknown position_id `{}`",
+                rec.position_id
+            )),
+        }
+        let k = pair_key(rec);
+        if !actual_keys.insert(k.clone()) {
+            errors.push(format!("duplicate {side} record key: {k:?}"));
+        }
+    }
+
+    let missing_count = expected_keys.difference(&actual_keys).count();
+    let unexpected_count = actual_keys.difference(&expected_keys).count();
+    if missing_count > 0 || unexpected_count > 0 {
+        errors.push(format!(
+            "{side} incomplete/mismatched record coverage: expected {} records ({} pos × {} arms × {} salts starting at {}), got {} ({} missing, {} unexpected)",
+            expected_keys.len(),
+            pos_map.len(),
+            expected_arms.len(),
+            expected_salts.len(),
+            report.salt_start,
+            actual_keys.len(),
+            missing_count,
+            unexpected_count
+        ));
+    }
+
+    if !errors.is_empty() {
+        return Err(format!("invalid {side} report: {}", errors.join("; ")));
+    }
+    Ok(())
+}
+
 fn validate_comparable_reports(
     baseline: &BenchReport,
     candidate: &BenchReport,
 ) -> Result<(), String> {
+    validate_report("baseline", baseline)?;
+    validate_report("candidate", candidate)?;
+
     let mut mismatches = Vec::new();
-    if baseline.schema_version != BENCH_SCHEMA_VERSION
-        || candidate.schema_version != BENCH_SCHEMA_VERSION
-    {
-        mismatches.push(format!(
-            "schema_version (expected {}, baseline={}, candidate={})",
-            BENCH_SCHEMA_VERSION, baseline.schema_version, candidate.schema_version
-        ));
-    } else if baseline.schema_version != candidate.schema_version {
-        mismatches.push(format!(
-            "schema_version ({} vs {})",
-            baseline.schema_version, candidate.schema_version
-        ));
-    }
     if baseline.rules_version != candidate.rules_version {
         mismatches.push(format!(
             "rules_version ({} vs {})",
@@ -2202,31 +2799,18 @@ fn validate_comparable_reports(
     }
 
     // Verify both reports' `positions` lists match 1-to-1 on every position-identifying field
-    // (excluding warmup audit fields and optional source IDs).
-    let mut base_positions: BTreeMap<&str, &PositionMeta> = BTreeMap::new();
-    for pos in &baseline.positions {
-        if base_positions
-            .insert(pos.position_id.as_str(), pos)
-            .is_some()
-        {
-            mismatches.push(format!(
-                "duplicate baseline position_id `{}`",
-                pos.position_id
-            ));
-        }
-    }
-    let mut cand_positions: BTreeMap<&str, &PositionMeta> = BTreeMap::new();
-    for pos in &candidate.positions {
-        if cand_positions
-            .insert(pos.position_id.as_str(), pos)
-            .is_some()
-        {
-            mismatches.push(format!(
-                "duplicate candidate position_id `{}`",
-                pos.position_id
-            ));
-        }
-    }
+    // including `branch_state_id` and non-conflicting `source_game_key` (excluding warmup audit
+    // counters and optional filenames).
+    let base_positions: BTreeMap<&str, &PositionMeta> = baseline
+        .positions
+        .iter()
+        .map(|p| (p.position_id.as_str(), p))
+        .collect();
+    let cand_positions: BTreeMap<&str, &PositionMeta> = candidate
+        .positions
+        .iter()
+        .map(|p| (p.position_id.as_str(), p))
+        .collect();
     for (&pid, &b_pos) in &base_positions {
         match cand_positions.get(pid) {
             Some(&c_pos) => {
@@ -2240,33 +2824,6 @@ fn validate_comparable_reports(
     for &pid in cand_positions.keys() {
         if !base_positions.contains_key(pid) {
             mismatches.push(format!("extra candidate position `{pid}`"));
-        }
-    }
-
-    // Verify every GameRecord's `(position_id, game_id, branch_turn)` matches its entry in `positions`.
-    for (side, records, pos_map) in [
-        ("baseline", &baseline.records, &base_positions),
-        ("candidate", &candidate.records, &cand_positions),
-    ] {
-        for rec in records {
-            match pos_map.get(rec.position_id.as_str()) {
-                Some(pos) => {
-                    if rec.game_id != pos.game_id || rec.branch_turn != pos.branch_turn {
-                        mismatches.push(format!(
-                            "{side} record `{}` has (game_id={}, branch_turn={}) != positions entry (game_id={}, branch_turn={})",
-                            rec.position_id,
-                            rec.game_id,
-                            rec.branch_turn,
-                            pos.game_id,
-                            pos.branch_turn
-                        ));
-                    }
-                }
-                None => mismatches.push(format!(
-                    "{side} record references unknown position_id `{}`",
-                    rec.position_id
-                )),
-            }
         }
     }
 
@@ -2607,7 +3164,7 @@ fn diff_reports(
         false
     };
 
-    let g5_overall_pass = g5_offense_pass && g5_defense_pass;
+    let g5_automated_pass = g5_offense_pass && g5_defense_pass;
 
     Ok(PairedDiffReport {
         schema_version: BENCH_SCHEMA_VERSION,
@@ -2623,7 +3180,7 @@ fn diff_reports(
         gates: GateVerdict {
             g5_offense_pass,
             g5_defense_pass,
-            g5_overall_pass,
+            g5_automated_pass,
             offense_checks,
             defense_checks,
         },
@@ -2837,10 +3394,13 @@ fn render_diff_markdown(diff: &PairedDiffReport) -> String {
         diff.baseline_label, diff.candidate_label
     ));
     md.push_str(&format!(
-        "- **`G5_OFFENSE_PASS`:** `{}`\n- **`G5_DEFENSE_PASS`:** `{}`\n- **`G5_OVERALL_PASS`:** `{}`\n\n",
-        diff.gates.g5_offense_pass, diff.gates.g5_defense_pass, diff.gates.g5_overall_pass
+        "- **`G5_OFFENSE_PASS`:** `{}`\n- **`G5_DEFENSE_PASS`:** `{}`\n- **`G5_AUTOMATED_PASS`:** `{}` *(automated benchmark suite only; full Consensus RFC Gate G5 also requires held-out Rules-166+ human inputs and the preregistered 10+ game prospective human series outside this harness)*\n\n",
+        diff.gates.g5_offense_pass, diff.gates.g5_defense_pass, diff.gates.g5_automated_pass
     ));
     md.push_str("## G5 Gate Policy\n\n");
+    md.push_str(
+        "- **Scope & Exit Code:** `G5_AUTOMATED_PASS` certifies only the automated Offense + Defense portion of Consensus RFC Gate G5 on the supplied inputs (held-out Rules-166+ human inputs and the separate 10+ game prospective human series remain required for full Gate G5). A valid run or paired diff exits `0` even when gates are `false`; automation must inspect `gates.g5_offense_pass`, `gates.g5_defense_pass`, and `gates.g5_automated_pass`.\n",
+    );
     md.push_str(&format!(
         "- **Offense (`G5_OFFENSE_PASS`):** standard G5 window (`war_window == {}`, `max_turn == {}`), `>= {}` positions across `>= {}` distinct games (`df >= {}`), `0` unfinished games in baseline & candidate, `cap20` delta `>= +{:.0} pp` with 95% cluster CI lower bound `> 0`, `ret20` (`cap20 && held_by_atk`) delta `>= +{:.0} pp` with 95% cluster CI lower bound `> 0`, and natural-end attacker `WR` non-regression (`delta >= 0` and 95% cluster CI lower bound `>= 0`).\n",
         G5_STANDARD_WAR_WINDOW,
@@ -3057,58 +3617,60 @@ fn collect_tape_paths(tapes: &[PathBuf], dirs: &[PathBuf]) -> Result<Vec<PathBuf
     Ok(paths)
 }
 
-fn sanitize_reject_reason(reason: &str, include_source_ids: bool) -> String {
-    if include_source_ids {
-        return reason.to_string();
-    }
-    if reason.contains("initial_hash mismatch") {
-        "initial_hash mismatch".into()
-    } else if let Some(prefix) = reason.split(" hash mismatch").next()
-        && reason.contains(" hash mismatch")
-    {
-        format!("{prefix} hash mismatch")
-    } else if reason.starts_with("read error:") {
-        "read error".into()
-    } else {
-        reason.to_string()
-    }
-}
-
-type NamedTape = (String, Tape);
-type RejectEntry = (String, String);
+type NamedTape = (String, LoadedTape);
+type RejectEntry = (String, TapeError);
 
 /// Verify hashes of ALL loaded tapes BEFORE deduplicating by `(setup.seed, initial_hash)`,
-/// so a corrupt longer copy can NEVER discard a valid shorter copy.
+/// so a corrupt longer copy can NEVER discard a valid shorter copy. Also union any archive
+/// `stand_in_turns` across verified aliases of the same `(seed, initial_hash)`.
 fn verify_and_dedup_tapes(
     loaded: Vec<NamedTape>,
     manifest: Option<&[ManifestEntry]>,
 ) -> (Vec<NamedTape>, Vec<RejectEntry>) {
-    let verified_results: Vec<(String, Result<Tape, String>)> = loaded
+    let verified_results: Vec<(String, Result<LoadedTape, TapeError>)> = loaded
         .into_par_iter()
-        .map(|(name, tape)| match verify_tape_hashes(&tape) {
-            Ok(()) => (name, Ok(tape)),
-            Err(reason) => (name, Err(reason)),
-        })
+        .map(
+            |(name, loaded_tape)| match verify_tape_hashes(&loaded_tape.tape) {
+                Ok(()) => (name, Ok(loaded_tape)),
+                Err(err) => (name, Err(err)),
+            },
+        )
         .collect();
 
     let mut valid = Vec::new();
     let mut bad = Vec::new();
+    let mut stand_ins_by_game: BTreeMap<(u64, u64), BTreeSet<(u32, u8)>> = BTreeMap::new();
     for (name, res) in verified_results {
         match res {
-            Ok(tape) => valid.push((name, tape)),
-            Err(reason) => bad.push((name, reason)),
+            Ok(loaded_tape) => {
+                let key = (loaded_tape.tape.setup.seed, loaded_tape.tape.initial_hash);
+                stand_ins_by_game
+                    .entry(key)
+                    .or_default()
+                    .extend(loaded_tape.stand_in_turns.iter().copied());
+                valid.push((name, loaded_tape));
+            }
+            Err(err) => bad.push((name, err)),
+        }
+    }
+
+    for (_, loaded_tape) in &mut valid {
+        let key = (loaded_tape.tape.setup.seed, loaded_tape.tape.initial_hash);
+        if let Some(merged) = stand_ins_by_game.get(&key) {
+            loaded_tape.stand_in_turns.extend(merged.iter().copied());
         }
     }
 
     if let Some(entries) = manifest {
         let needed_names: BTreeSet<&str> = entries.iter().map(|e| e.source_name.as_str()).collect();
-        let mut by_name: BTreeMap<String, Tape> = BTreeMap::new();
-        for (name, tape) in valid {
+        let mut by_name: BTreeMap<String, LoadedTape> = BTreeMap::new();
+        for (name, loaded_tape) in valid {
             if needed_names.contains(name.as_str()) {
                 match by_name.get(&name) {
-                    Some(existing) if existing.turns.len() >= tape.turns.len() => {}
+                    Some(existing) if existing.tape.turns.len() >= loaded_tape.tape.turns.len() => {
+                    }
                     _ => {
-                        by_name.insert(name, tape);
+                        by_name.insert(name, loaded_tape);
                     }
                 }
             }
@@ -3116,15 +3678,16 @@ fn verify_and_dedup_tapes(
         return (by_name.into_iter().collect(), bad);
     }
 
-    let mut dedup: BTreeMap<(u64, u64), (String, Tape)> = BTreeMap::new();
-    for (name, tape) in valid {
-        let key = (tape.setup.seed, tape.initial_hash);
+    let mut dedup: BTreeMap<(u64, u64), (String, LoadedTape)> = BTreeMap::new();
+    for (name, loaded_tape) in valid {
+        let key = (loaded_tape.tape.setup.seed, loaded_tape.tape.initial_hash);
         match dedup.get(&key) {
             Some((existing_name, existing))
-                if existing.turns.len() > tape.turns.len()
-                    || (existing.turns.len() == tape.turns.len() && existing_name <= &name) => {}
+                if existing.tape.turns.len() > loaded_tape.tape.turns.len()
+                    || (existing.tape.turns.len() == loaded_tape.tape.turns.len()
+                        && existing_name <= &name) => {}
             _ => {
-                dedup.insert(key, (name, tape));
+                dedup.insert(key, (name, loaded_tape));
             }
         }
     }
@@ -3132,8 +3695,8 @@ fn verify_and_dedup_tapes(
 }
 
 #[allow(clippy::type_complexity)]
-fn load_and_extract_all(
-    paths: &[PathBuf],
+fn load_and_extract_from_raw(
+    raw_inputs: Vec<(String, Result<String, String>)>,
     extract_cfg: &ExtractConfig,
     manifest: Option<&[ManifestEntry]>,
     include_source_ids: bool,
@@ -3144,18 +3707,18 @@ fn load_and_extract_all(
         return Err("positions manifest is empty".into());
     }
 
-    let mut loaded: Vec<(String, Tape)> = Vec::new();
-    let mut raw_rejected: Vec<(String, String)> = Vec::new();
+    let mut loaded: Vec<NamedTape> = Vec::new();
+    let mut raw_rejected: Vec<RejectEntry> = Vec::new();
 
-    for path in paths {
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("unknown.json")
-            .to_string();
-        match load_tape_from_path(path) {
-            Ok(tape) => loaded.push((name, tape)),
-            Err(e) => raw_rejected.push((name, e)),
+    for (name, raw_res) in raw_inputs {
+        match raw_res {
+            Ok(raw) => match load_tape_from_str(&raw) {
+                Ok(tape) => loaded.push((name, tape)),
+                Err(e) => raw_rejected.push((name, e)),
+            },
+            Err(read_err) => {
+                raw_rejected.push((name, TapeError::new(RejectCategory::ReadError, read_err)))
+            }
         }
     }
 
@@ -3166,15 +3729,17 @@ fn load_and_extract_all(
     // Fail loudly if any manifest-referenced file is missing or failed verification.
     if let Some(entries) = manifest {
         let verified_names: BTreeSet<&str> = unique_tapes.iter().map(|(n, _)| n.as_str()).collect();
-        let rejected_map: BTreeMap<&str, &str> = raw_rejected
-            .iter()
-            .map(|(n, r)| (n.as_str(), r.as_str()))
-            .collect();
+        let rejected_map: BTreeMap<&str, &TapeError> =
+            raw_rejected.iter().map(|(n, e)| (n.as_str(), e)).collect();
         let mut missing = Vec::new();
         for entry in entries {
             if !verified_names.contains(entry.source_name.as_str()) {
-                if let Some(reason) = rejected_map.get(entry.source_name.as_str()) {
-                    missing.push(format!("`{}` (rejected: {reason})", entry.source_name));
+                if let Some(err) = rejected_map.get(entry.source_name.as_str()) {
+                    missing.push(format!(
+                        "`{}` (rejected: {})",
+                        entry.source_name,
+                        err.format(include_source_ids)
+                    ));
                 } else {
                     missing.push(format!(
                         "`{}` (file not found in inputs)",
@@ -3195,10 +3760,10 @@ fn load_and_extract_all(
 
     let results: Vec<(String, Result<TapeExtractionResult, String>)> = unique_tapes
         .par_iter()
-        .map(|(name, tape)| {
+        .map(|(name, loaded_tape)| {
             (
                 name.clone(),
-                extract_positions_from_verified_tape(name, tape, extract_cfg, manifest),
+                extract_positions_from_verified_tape(name, loaded_tape, extract_cfg, manifest),
             )
         })
         .collect();
@@ -3223,7 +3788,10 @@ fn load_and_extract_all(
                 if manifest.is_some() {
                     return Err(format!("manifest extraction failed for `{name}`: {reason}"));
                 }
-                raw_rejected.push((name, reason));
+                raw_rejected.push((
+                    name,
+                    TapeError::new(RejectCategory::ExtractionError, reason),
+                ));
             }
         }
     }
@@ -3238,6 +3806,10 @@ fn load_and_extract_all(
         ));
     }
 
+    // Reject duplicate (game, turn, attacker, defender, city) tuples (including tape aliases)
+    // BEFORE assigning sequential opaque IDs.
+    validate_unique_extracted_positions(&positions)?;
+
     if warmup_audit.total_ai_seat_turns > 0 {
         warmup_audit.order_mismatch_rate =
             warmup_audit.total_ai_order_mismatches as f64 / warmup_audit.total_ai_seat_turns as f64;
@@ -3245,18 +3817,40 @@ fn load_and_extract_all(
 
     assign_position_ids(&mut positions, include_source_ids);
 
-    raw_rejected.sort_by(|a, b| a.0.cmp(&b.0));
+    raw_rejected.sort_by(|a, b| (a.0.as_str(), a.1.category).cmp(&(b.0.as_str(), b.1.category)));
     let rejected: Vec<TapeReject> = raw_rejected
         .into_iter()
         .enumerate()
-        .map(|(idx, (name, reason))| TapeReject {
+        .map(|(idx, (name, err))| TapeReject {
             tape_id: format!("rejected_{:02}", idx + 1),
             source_name: if include_source_ids { Some(name) } else { None },
-            reason: sanitize_reject_reason(&reason, include_source_ids),
+            reason: err.format(include_source_ids),
         })
         .collect();
 
     Ok((verified_count, rejected, warmup_audit, positions))
+}
+
+#[allow(clippy::type_complexity)]
+fn load_and_extract_all(
+    paths: &[PathBuf],
+    extract_cfg: &ExtractConfig,
+    manifest: Option<&[ManifestEntry]>,
+    include_source_ids: bool,
+) -> Result<(usize, Vec<TapeReject>, WarmupAudit, Vec<ExtractedPosition>), String> {
+    let raw_inputs: Vec<(String, Result<String, String>)> = paths
+        .iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("unknown.json")
+                .to_string();
+            let raw = std::fs::read_to_string(path).map_err(|e| format!("read error: {e}"));
+            (name, raw)
+        })
+        .collect();
+    load_and_extract_from_raw(raw_inputs, extract_cfg, manifest, include_source_ids)
 }
 
 fn evaluate_suite(
@@ -3264,20 +3858,15 @@ fn evaluate_suite(
     candidate_spec: &BrainSpec,
     stock_spec: &BrainSpec,
     cfg: &EvalConfig,
-) -> Vec<GameRecord> {
-    let mut arms = Vec::new();
-    if cfg.suite.run_offense() {
-        arms.push(BenchArm::Offense);
-    }
-    if cfg.suite.run_defense() {
-        arms.extend(cfg.rusher.arms());
-    }
+) -> Result<Vec<GameRecord>, String> {
+    let arms = suite_arms(cfg.suite, cfg.rusher);
+    let salts = salt_range(cfg.salt_start, cfg.salts)?;
 
     let mut jobs: Vec<(usize, BenchArm, u64)> = Vec::new();
     for pos_idx in 0..positions.len() {
         for &arm in &arms {
-            for s in 0..cfg.salts {
-                jobs.push((pos_idx, arm, cfg.salt_start + u64::from(s)));
+            for &salt in &salts {
+                jobs.push((pos_idx, arm, salt));
             }
         }
     }
@@ -3298,7 +3887,7 @@ fn evaluate_suite(
     records.sort_by(|a, b| {
         (a.position_id.as_str(), a.arm, a.salt).cmp(&(b.position_id.as_str(), b.arm, b.salt))
     });
-    records
+    Ok(records)
 }
 
 // ============================================================================
@@ -3392,7 +3981,7 @@ fn verify_6p_session_parity(
         .ok_or_else(|| format!("{case_name}: session missing history"))?
         .tape
         .clone();
-    verify_tape_hashes(&tape)?;
+    verify_tape_hashes(&tape).map_err(|e| e.format(true))?;
 
     // Tape-replay + OpponentMemory warmup parity check (T1..split_turn -> Tsplit..total_turns).
     let mut replay_state = try_new_game(&tape.setup)?;
@@ -3559,9 +4148,18 @@ fn make_synthetic_gate_reports() -> (BenchReport, BenchReport) {
     for (pos_num, game_num) in pos_games {
         let pid = format!("pos_{pos_num:02}");
         let gid = format!("game_{game_num:02}");
+        let bsid = compute_branch_state_id(
+            (10_000 + game_num as u64, 20_000 + game_num as u64),
+            30_000 + pos_num as u64,
+            20,
+            0,
+            1,
+            pos_num as u32,
+        );
         positions.push(PositionMeta {
             position_id: pid.clone(),
             game_id: gid.clone(),
+            branch_state_id: bsid.clone(),
             source_name: None,
             source_game_key: None,
             branch_turn: 20,
@@ -3599,6 +4197,7 @@ fn make_synthetic_gate_reports() -> (BenchReport, BenchReport) {
                                 def_alive_end: bool| GameRecord {
                     position_id: pid.clone(),
                     game_id: gid.clone(),
+                    branch_state_id: bsid.clone(),
                     source_name: None,
                     branch_turn: 20,
                     arm,
@@ -3717,6 +4316,15 @@ fn make_synthetic_gate_reports() -> (BenchReport, BenchReport) {
 fn run_self_test() -> Result<(), String> {
     println!("=== G5 Human Bench Self-Test ===");
 
+    // 0. Pure-Rust SHA-256 NIST test vectors (guards `compute_branch_state_id`).
+    let mut sha_hex = String::new();
+    for b in sha256(b"abc") {
+        let _ = write!(&mut sha_hex, "{b:02x}");
+    }
+    if sha_hex != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+        return Err(format!("sha256(\"abc\") mismatch: {sha_hex}"));
+    }
+
     // 1. 6-player uninterrupted Session parity (Core 6p + Goal 6p) + warmup parity.
     let tape1 = verify_6p_session_parity(
         "6p-core",
@@ -3758,8 +4366,8 @@ fn run_self_test() -> Result<(), String> {
     let err_init = verify_tape_hashes(&bad_initial)
         .err()
         .ok_or("corrupted initial_hash was not rejected!")?;
-    if !err_init.contains("initial_hash mismatch") {
-        return Err(format!("unexpected initial_hash error: {err_init}"));
+    if err_init.category != RejectCategory::InitialHashMismatch {
+        return Err(format!("unexpected initial_hash error: {err_init:?}"));
     }
 
     let mut bad_turn = tape1.clone();
@@ -3767,8 +4375,8 @@ fn run_self_test() -> Result<(), String> {
     let err_turn = verify_tape_hashes(&bad_turn)
         .err()
         .ok_or("corrupted turn.hash was not rejected!")?;
-    if !err_turn.contains("hash mismatch") {
-        return Err(format!("unexpected turn hash error: {err_turn}"));
+    if err_turn.category != RejectCategory::TurnHashMismatch {
+        return Err(format!("unexpected turn hash error: {err_turn:?}"));
     }
 
     if load_tape_from_str("{\"not\":\"a_tape\"}").is_ok() {
@@ -3783,8 +4391,14 @@ fn run_self_test() -> Result<(), String> {
     longer_corrupt.turns[10].hash = "1234567890123".into();
     let (dedup_valid, dedup_bad) = verify_and_dedup_tapes(
         vec![
-            ("longer_corrupt.json".into(), longer_corrupt),
-            ("shorter_valid.json".into(), shorter_valid),
+            (
+                "longer_corrupt.json".into(),
+                LoadedTape::from_tape(longer_corrupt),
+            ),
+            (
+                "shorter_valid.json".into(),
+                LoadedTape::from_tape(shorter_valid),
+            ),
         ],
         None,
     );
@@ -3803,7 +4417,8 @@ fn run_self_test() -> Result<(), String> {
         "[PASS] Corrupted hash rejection + verify-before-dedup (valid shorter copy preserved)"
     );
 
-    // 3. Real `extract_positions_from_tape` on synthetic recorded human-war tapes + manifest checks.
+    // 3. Real `extract_positions_from_tape` on synthetic recorded human-war tapes + manifest,
+    //    all-AI rejection, stand-in rejection, duplicate/alias rejection, and capture cutoff.
     let war_tape1 = make_synthetic_war_tape(
         3003,
         [
@@ -3826,6 +4441,8 @@ fn run_self_test() -> Result<(), String> {
             Faction::Switzerland,
         ],
     )?;
+    let loaded_war1 = LoadedTape::from_tape(war_tape1.clone());
+    let loaded_war2 = LoadedTape::from_tape(war_tape2.clone());
     let extract_cfg = ExtractConfig {
         min_branch_turn: 10,
         max_branch_turn: 100,
@@ -3833,10 +4450,18 @@ fn run_self_test() -> Result<(), String> {
         max_positions_per_game: 3,
         war_window: 10,
     };
-    let ext1 =
-        extract_positions_from_tape("secret_human_tape_01.json", &war_tape1, &extract_cfg, None)?;
-    let ext2 =
-        extract_positions_from_tape("secret_human_tape_02.json", &war_tape2, &extract_cfg, None)?;
+    let ext1 = extract_positions_from_tape(
+        "secret_human_tape_01.json",
+        &loaded_war1,
+        &extract_cfg,
+        None,
+    )?;
+    let ext2 = extract_positions_from_tape(
+        "secret_human_tape_02.json",
+        &loaded_war2,
+        &extract_cfg,
+        None,
+    )?;
     if ext1.positions.is_empty() || ext2.positions.is_empty() {
         return Err(format!(
             "extract_positions_from_tape extracted 0 positions (ext1={}, ext2={})",
@@ -3885,7 +4510,7 @@ fn run_self_test() -> Result<(), String> {
     }];
     let m_ok = extract_positions_from_tape(
         "secret_human_tape_01.json",
-        &war_tape1,
+        &loaded_war1,
         &extract_cfg,
         Some(&valid_manifest),
     )?;
@@ -3901,7 +4526,7 @@ fn run_self_test() -> Result<(), String> {
     }];
     if extract_positions_from_tape(
         "secret_human_tape_01.json",
-        &war_tape1,
+        &loaded_war1,
         &extract_cfg,
         Some(&bad_owner_manifest),
     )
@@ -3915,7 +4540,7 @@ fn run_self_test() -> Result<(), String> {
     }];
     if extract_positions_from_tape(
         "secret_human_tape_01.json",
-        &war_tape1,
+        &loaded_war1,
         &extract_cfg,
         Some(&bad_city_manifest),
     )
@@ -3929,7 +4554,7 @@ fn run_self_test() -> Result<(), String> {
     }];
     if extract_positions_from_tape(
         "secret_human_tape_01.json",
-        &war_tape1,
+        &loaded_war1,
         &extract_cfg,
         Some(&bad_turn_manifest),
     )
@@ -3937,8 +4562,370 @@ fn run_self_test() -> Result<(), String> {
     {
         return Err("manifest with out-of-range branch_turn was not rejected!".into());
     }
+
+    // 3b. All-AI tape MUST be rejected in manifest mode (even when attacker/defender/city are valid)
+    //     and extract 0 positions in auto mode.
+    let all_ai_loaded = LoadedTape::from_tape(tape1.clone());
+    let all_ai_auto =
+        extract_positions_from_tape("all_ai.json", &all_ai_loaded, &extract_cfg, None)?;
+    if !all_ai_auto.positions.is_empty() {
+        return Err("all-AI tape unexpectedly yielded auto-extracted human positions!".into());
+    }
+    // Find a valid explored enemy city for seat 0 on T3 of `tape1` so the ONLY reason to reject
+    // is that seat 0 is not human (reproduces peer-review Blocker 1).
+    let mut ai_t3_state = try_new_game(&tape1.setup)?;
+    for t in tape1.turns.iter().take(2) {
+        ai_t3_state = resolve_turn(&ai_t3_state, &t.orders).0;
+    }
+    let ai_target = ai_t3_state
+        .cities
+        .values()
+        .find(|c| c.owner != PlayerId(0))
+        .ok_or("no enemy city on all-AI T3")?;
+    let all_ai_manifest = vec![ManifestEntry {
+        source_name: "all_ai.json".into(),
+        branch_turn: 3,
+        attacker: 0,
+        defender: ai_target.owner.0,
+        target_city: ai_target.id.0,
+    }];
+    let all_ai_err = extract_positions_from_tape(
+        "all_ai.json",
+        &all_ai_loaded,
+        &extract_cfg,
+        Some(&all_ai_manifest),
+    )
+    .err()
+    .ok_or("all-AI tape manifest entry was not rejected!")?;
+    if !all_ai_err.contains("not a human seat") {
+        return Err(format!(
+            "all-AI manifest rejected for wrong reason: {all_ai_err}"
+        ));
+    }
+
+    // 3c. Archive `stand_ins` preservation: AI stand-in turn in a human seat MUST NOT qualify
+    //     in either auto-extraction or manifest mode (both Recording and .legatum envelopes).
+    let war1_json = war_tape1.to_json();
+    let war1_val: Value =
+        serde_json::from_str(&war1_json).map_err(|e| format!("parse war1 json: {e}"))?;
+    let recording_with_stand_in = serde_json::json!({
+        "tape": war1_val,
+        "stand_ins": [{"turn": p0.meta.branch_turn, "seats": [p0.meta.attacker]}]
+    });
+    let loaded_stand_in = load_tape_from_str(&recording_with_stand_in.to_string())
+        .map_err(|e| format!("load stand_in recording: {}", e.format(true)))?;
+    if !loaded_stand_in.is_stand_in(p0.meta.branch_turn, p0.meta.attacker) {
+        return Err("Recording stand_ins metadata was not preserved on load!".into());
+    }
+    let save_with_stand_in = serde_json::json!({
+        "game": serde_json::json!({
+            "archive": {
+                "tape": war1_val,
+                "stand_ins": [{"turn": p0.meta.branch_turn, "seats": [p0.meta.attacker]}]
+            }
+        }).to_string()
+    });
+    let loaded_save_stand_in = load_tape_from_str(&save_with_stand_in.to_string())
+        .map_err(|e| format!("load stand_in .legatum save: {}", e.format(true)))?;
+    if !loaded_save_stand_in.is_stand_in(p0.meta.branch_turn, p0.meta.attacker) {
+        return Err(".legatum archive stand_ins metadata was not preserved on load!".into());
+    }
+    let stand_in_auto = extract_positions_from_tape(
+        "secret_human_tape_01.json",
+        &loaded_stand_in,
+        &extract_cfg,
+        None,
+    )?;
+    if !stand_in_auto.positions.is_empty() {
+        return Err("stand-in AI turn in a human seat unexpectedly qualified in auto mode!".into());
+    }
+    let stand_in_err = extract_positions_from_tape(
+        "secret_human_tape_01.json",
+        &loaded_stand_in,
+        &extract_cfg,
+        Some(&valid_manifest),
+    )
+    .err()
+    .ok_or("stand-in AI turn in a human seat was not rejected in manifest mode!")?;
+    if !stand_in_err.contains("stand-in") {
+        return Err(format!(
+            "stand-in manifest rejected for wrong reason: {stand_in_err}"
+        ));
+    }
+    // Supplying a raw copy (no `stand_ins`) alongside an archive copy (with `stand_ins`) must
+    // preserve `stand_ins` across dedup so the stand-in turn still does not qualify.
+    let (_, _, _, dedup_stand_in_positions) = load_and_extract_from_raw(
+        vec![
+            ("a_raw_copy.json".into(), Ok(war1_json.clone())),
+            (
+                "z_archive_with_stand_in.json".into(),
+                Ok(recording_with_stand_in.to_string()),
+            ),
+        ],
+        &extract_cfg,
+        None,
+        false,
+    )?;
+    if !dedup_stand_in_positions.is_empty() {
+        return Err("raw tape alias stripped archive stand_ins metadata during dedup!".into());
+    }
+
+    // 3d. Duplicate manifest entry AND aliased tape copies MUST be rejected before numbering.
+    let dup_manifest = vec![valid_manifest[0].clone(), valid_manifest[0].clone()];
+    if load_and_extract_from_raw(
+        vec![("secret_human_tape_01.json".into(), Ok(war1_json.clone()))],
+        &extract_cfg,
+        Some(&dup_manifest),
+        false,
+    )
+    .is_ok()
+    {
+        return Err("repeated identical manifest entry was not rejected!".into());
+    }
+    let alias_manifest = vec![
+        ManifestEntry {
+            source_name: "alias_a.json".into(),
+            ..valid_manifest[0].clone()
+        },
+        ManifestEntry {
+            source_name: "alias_b.json".into(),
+            ..valid_manifest[0].clone()
+        },
+    ];
+    if load_and_extract_from_raw(
+        vec![
+            ("alias_a.json".into(), Ok(war1_json.clone())),
+            ("alias_b.json".into(), Ok(war1_json.clone())),
+        ],
+        &extract_cfg,
+        Some(&alias_manifest),
+        false,
+    )
+    .is_ok()
+    {
+        return Err(
+            "duplicate position across aliased copies of the same tape was not rejected!".into(),
+        );
+    }
+
+    // 3e. Exclusive human capture cutoff alignment: capture at `branch_turn + war_window` (e.g.
+    //     T21 for T1+20) MUST NOT select that city, whereas `branch_turn + war_window - 1` DOES.
+    if in_war_window(21, 1, 20) || !in_war_window(20, 1, 20) || !in_war_window(1, 1, 20) {
+        return Err("in_war_window exclusive bound check failed!".into());
+    }
+    {
+        let mut cutoff_state = p0.state.clone();
+        let atk = PlayerId(p0.meta.attacker);
+        let def = PlayerId(p0.meta.defender);
+        let view = player_view(&cutoff_state, atk);
+        let mut enemy_cities: Vec<_> = view
+            .cities
+            .iter()
+            .filter(|c| cutoff_state.player(c.owner).team == cutoff_state.player(def).team)
+            .collect();
+        if enemy_cities.len() < 2 {
+            // Ensure at least two known enemy cities exist by adding a farther synthetic city.
+            let near_city = cutoff_state
+                .cities
+                .get(&CityId(p0.meta.target_city))
+                .cloned()
+                .ok_or("target city missing in cutoff test")?;
+            let far_pos = cutoff_state
+                .map
+                .hexes()
+                .filter(|&h| {
+                    cutoff_state
+                        .map
+                        .index(h)
+                        .is_some_and(|i| cutoff_state.player(atk).explored.get(i))
+                        && cutoff_state.cities.values().all(|c| c.pos != h)
+                        && h.distance(near_city.pos) >= 3
+                })
+                .max_by_key(|&h| min_army_dist(&cutoff_state, atk, h))
+                .ok_or("no explored hex for cutoff test city")?;
+            let far_id = CityId(cutoff_state.cities.keys().map(|c| c.0).max().unwrap_or(0) + 1);
+            let mut far_city = near_city;
+            far_city.id = far_id;
+            far_city.pos = far_pos;
+            far_city.name = "FarCutoffCity".into();
+            far_city.is_capital = false;
+            cutoff_state.cities.insert(far_id, far_city);
+            let view2 = player_view(&cutoff_state, atk);
+            enemy_cities = view2
+                .cities
+                .iter()
+                .filter(|c| cutoff_state.player(c.owner).team == cutoff_state.player(def).team)
+                .collect();
+            let nearest = select_auto_target_city(&cutoff_state, atk, 1, 20, &enemy_cities, &[]);
+            let far_view = enemy_cities
+                .iter()
+                .copied()
+                .find(|c| c.id != nearest.id)
+                .ok_or("expected distinct far city")?;
+            let picked_at_21 = select_auto_target_city(
+                &cutoff_state,
+                atk,
+                1,
+                20,
+                &enemy_cities,
+                &[(21, atk, far_view.id, def)],
+            );
+            if picked_at_21.id != nearest.id {
+                return Err(
+                    "turn-21 capture outside exclusive [1, 21) window wrongly selected far target!"
+                        .into(),
+                );
+            }
+            let picked_at_20 = select_auto_target_city(
+                &cutoff_state,
+                atk,
+                1,
+                20,
+                &enemy_cities,
+                &[(20, atk, far_view.id, def)],
+            );
+            if picked_at_20.id != far_view.id {
+                return Err(
+                    "turn-20 capture inside exclusive [1, 21) window did not select captured target!"
+                        .into(),
+                );
+            }
+        } else {
+            let nearest = select_auto_target_city(&cutoff_state, atk, 1, 20, &enemy_cities, &[]);
+            let other = enemy_cities
+                .iter()
+                .copied()
+                .find(|c| c.id != nearest.id)
+                .ok_or("expected second enemy city")?;
+            let picked_at_21 = select_auto_target_city(
+                &cutoff_state,
+                atk,
+                1,
+                20,
+                &enemy_cities,
+                &[(21, atk, other.id, def)],
+            );
+            if picked_at_21.id != nearest.id {
+                return Err(
+                    "turn-21 capture outside exclusive [1, 21) window wrongly selected target!"
+                        .into(),
+                );
+            }
+            let picked_at_20 = select_auto_target_city(
+                &cutoff_state,
+                atk,
+                1,
+                20,
+                &enemy_cities,
+                &[(20, atk, other.id, def)],
+            );
+            if picked_at_20.id != other.id {
+                return Err(
+                    "turn-20 capture inside exclusive [1, 21) window did not select captured target!"
+                        .into(),
+                );
+            }
+        }
+    }
+
+    // 3f. Malformed numeric `initial_hash` redaction in BOTH JSON and Markdown default exports
+    //     (reproduces peer-review Blocker 3).
+    {
+        let sentinel_num = "12345678901234567890";
+        let mut malformed_val: Value =
+            serde_json::from_str(&war1_json).map_err(|e| format!("parse war1: {e}"))?;
+        malformed_val["initial_hash"] = serde_json::from_str(sentinel_num).unwrap();
+        let malformed_json = malformed_val.to_string();
+        let (v_cnt, rej_default, audit_default, pos_default) = load_and_extract_from_raw(
+            vec![
+                ("valid_secret_tape.json".into(), Ok(war1_json.clone())),
+                (
+                    "malformed_secret_hash.json".into(),
+                    Ok(malformed_json.clone()),
+                ),
+            ],
+            &extract_cfg,
+            None,
+            false,
+        )?;
+        if v_cnt != 1 || rej_default.len() != 1 || pos_default.is_empty() {
+            return Err(format!(
+                "expected 1 valid + 1 rejected tape, got valid={v_cnt}, rejected={}",
+                rej_default.len()
+            ));
+        }
+        if rej_default[0].reason != RejectCategory::InvalidTapeFormat.label() {
+            return Err(format!(
+                "expected fixed rejection category `invalid_tape_format`, got `{}`",
+                rej_default[0].reason
+            ));
+        }
+        let dummy_cfg = EvalConfig {
+            suite: SuiteMode::Offense,
+            rusher: RusherMode::Both,
+            salts: 1,
+            salt_start: 0,
+            max_turn: 55,
+            war_window: 10,
+            op_turns: 10,
+            op_radius: 18,
+            all_seats: false,
+        };
+        let redaction_report = build_report(
+            "redaction-check".into(),
+            &BrainSpec::shipped_hard(),
+            &dummy_cfg,
+            v_cnt,
+            rej_default,
+            audit_default,
+            &pos_default,
+            Vec::new(),
+        );
+        let red_json = serde_json::to_string_pretty(&redaction_report)
+            .map_err(|e| format!("serialize redaction report: {e}"))?;
+        let red_md = render_report_markdown(&redaction_report);
+        for forbidden in [
+            sentinel_num,
+            "expected a string",
+            "invalid type",
+            "malformed_secret_hash.json",
+            "valid_secret_tape.json",
+        ] {
+            if red_json.contains(forbidden) {
+                return Err(format!(
+                    "default JSON export leaked `{forbidden}` from rejected tape!"
+                ));
+            }
+            if red_md.contains(forbidden) {
+                return Err(format!(
+                    "default Markdown export leaked `{forbidden}` from rejected tape!"
+                ));
+            }
+        }
+        if !red_json.contains("invalid_tape_format") || !red_md.contains("invalid_tape_format") {
+            return Err(
+                "default exports missing fixed rejection category `invalid_tape_format`".into(),
+            );
+        }
+        // Opt-in `--include-source-ids` retains source name and raw parser detail for debugging.
+        let (_, rej_debug, _, _) = load_and_extract_from_raw(
+            vec![
+                ("valid_secret_tape.json".into(), Ok(war1_json.clone())),
+                ("malformed_secret_hash.json".into(), Ok(malformed_json)),
+            ],
+            &extract_cfg,
+            None,
+            true,
+        )?;
+        if rej_debug.len() != 1
+            || rej_debug[0].source_name.as_deref() != Some("malformed_secret_hash.json")
+            || !rej_debug[0].reason.contains(sentinel_num)
+        {
+            return Err("opt-in --include-source-ids did not retain debug parser details!".into());
+        }
+    }
     println!(
-        "[PASS] Real extract_positions_from_tape on synthetic war tapes + strict manifest validation"
+        "[PASS] Real extract_positions_from_tape + human/stand-in/duplicate/alias enforcement + capture cutoff + default JSON/MD reject redaction"
     );
 
     // 4. End-to-end evaluation on extracted war positions: prove rusher activation (`op_took == true`),
@@ -3967,7 +4954,7 @@ fn run_self_test() -> Result<(), String> {
         op_radius: 18,
         all_seats: false,
     };
-    let records = evaluate_suite(&positions, &stock, &stock, &cfg);
+    let records = evaluate_suite(&positions, &stock, &stock, &cfg)?;
     if records.len() != positions.len() * 3 {
         return Err(format!(
             "expected {} synthetic records, got {}",
@@ -4002,6 +4989,7 @@ fn run_self_test() -> Result<(), String> {
         "secret_human_tape_02.json",
         &format!("{:016x}", war_tape1.setup.seed),
         &format!("{:016x}", war_tape1.initial_hash),
+        &war_tape1.initial_hash.to_string(),
     ] {
         if json_text.contains(forbidden) || md_report.contains(forbidden) {
             return Err(format!(
@@ -4009,8 +4997,11 @@ fn run_self_test() -> Result<(), String> {
             ));
         }
     }
-    if !json_text.contains("\"game_01\"") || !json_text.contains("\"pos_01\"") {
-        return Err("default report missing opaque IDs game_01/pos_01".into());
+    if !json_text.contains("\"game_01\"")
+        || !json_text.contains("\"pos_01\"")
+        || !json_text.contains("\"bs_")
+    {
+        return Err("default report missing opaque IDs game_01/pos_01/branch_state_id".into());
     }
     let roundtrip: BenchReport =
         serde_json::from_str(&json_text).map_err(|e| format!("json deserialize: {e}"))?;
@@ -4076,7 +5067,7 @@ fn run_self_test() -> Result<(), String> {
     let pass_diff = diff_reports(&base_ok, &cand_ok)?;
     if !pass_diff.gates.g5_offense_pass
         || !pass_diff.gates.g5_defense_pass
-        || !pass_diff.gates.g5_overall_pass
+        || !pass_diff.gates.g5_automated_pass
     {
         return Err(format!(
             "synthetic passing diff failed gates: {:?}",
@@ -4086,10 +5077,13 @@ fn run_self_test() -> Result<(), String> {
     let md_diff = render_diff_markdown(&pass_diff);
     if !md_diff.contains("G5_OFFENSE_PASS")
         || !md_diff.contains("G5_DEFENSE_PASS")
+        || !md_diff.contains("G5_AUTOMATED_PASS")
+        || md_diff.contains("G5_OVERALL_PASS")
+        || !md_diff.contains("prospective")
         || !md_diff.contains("def_lost_target_20")
         || !md_diff.contains("G5 Gate Policy")
     {
-        return Err("Markdown diff missing required G5 gate fields".into());
+        return Err("Markdown diff missing required G5 automated gate fields/scope note".into());
     }
 
     // 6b. Negative: 1-game report -> MUST FAIL (even with 100% point deltas).
@@ -4298,16 +5292,96 @@ fn run_self_test() -> Result<(), String> {
             "record branch_turn disagreeing with positions metadata did not return Err!".into(),
         );
     }
-    // Positive comparability: differing `warmup_ai_order_mismatches` and optional source IDs STILL diff cleanly!
+    // Positive comparability: differing `warmup_ai_order_mismatches` and one-sided optional source
+    // IDs STILL diff cleanly when `branch_state_id` matches!
     let mut cand_diff_audit = cand_ok.clone();
     cand_diff_audit.positions[0].warmup_ai_order_mismatches = 7;
     cand_diff_audit.positions[0].source_name = Some("local_debug.json".into());
     cand_diff_audit.positions[0].source_game_key = Some("deadbeef_cafebabe".into());
     let d_audit = diff_reports(&base_ok, &cand_diff_audit)?;
-    if !d_audit.gates.g5_overall_pass {
+    if !d_audit.gates.g5_automated_pass {
         return Err(
-            "differing warmup_ai_order_mismatches / optional source IDs broke passing diff!".into(),
+            "differing warmup_ai_order_mismatches / one-sided optional source IDs broke passing diff!"
+                .into(),
         );
+    }
+
+    // 6i-2. Peer-review regression tests on imported reports:
+    // (a) Duplicate imported positions (making pos_02 duplicate pos_01 & pos_04 duplicate pos_03) -> MUST return Err!
+    let mut b_dup_pos = base_ok.clone();
+    let mut c_dup_pos = cand_ok.clone();
+    for rep in [&mut b_dup_pos, &mut c_dup_pos] {
+        rep.positions[1].target_city = rep.positions[0].target_city;
+        rep.positions[3].target_city = rep.positions[2].target_city;
+    }
+    if diff_reports(&b_dup_pos, &c_dup_pos).is_ok() {
+        return Err(
+            "duplicate imported position tuples (pos_02==pos_01) did not return Err!".into(),
+        );
+    }
+
+    // (b) Incomplete paired reports: removing 15 of 16 Strike records from BOTH reports -> MUST return Err!
+    let mut b_missing_strike = base_ok.clone();
+    let mut c_missing_strike = cand_ok.clone();
+    for rep in [&mut b_missing_strike, &mut c_missing_strike] {
+        let mut kept_one = false;
+        rep.records.retain(|r| {
+            if r.arm == BenchArm::DefenseStrike {
+                if !kept_one {
+                    kept_one = true;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                true
+            }
+        });
+    }
+    if diff_reports(&b_missing_strike, &c_missing_strike).is_ok() {
+        return Err("equally incomplete paired reports (15/16 Strike missing on both sides) did not return Err!".into());
+    }
+
+    // (c) Shifted `salt_start` (55) while keeping records with salts 0 and 1 on BOTH reports -> MUST return Err!
+    let mut b_shifted_salt = base_ok.clone();
+    let mut c_shifted_salt = cand_ok.clone();
+    b_shifted_salt.salt_start = 55;
+    c_shifted_salt.salt_start = 55;
+    if diff_reports(&b_shifted_salt, &c_shifted_salt).is_ok() {
+        return Err("reports with salt_start=55 but record salts 0..2 did not return Err!".into());
+    }
+
+    // (d) Mismatched `branch_state_id` despite identical sequential IDs and summary stats -> MUST return Err!
+    let mut c_diff_state = cand_ok.clone();
+    let alt_bsid = compute_branch_state_id((99_999, 88_888), 77_777, 20, 0, 1, 1);
+    c_diff_state.positions[0].branch_state_id = alt_bsid.clone();
+    for r in &mut c_diff_state.records {
+        if r.position_id == "pos_01" {
+            r.branch_state_id = alt_bsid.clone();
+        }
+    }
+    if diff_reports(&base_ok, &c_diff_state).is_ok() {
+        return Err(
+            "mismatched branch_state_id with identical sequential IDs did not return Err!".into(),
+        );
+    }
+
+    // (e) Record `branch_state_id` disagreeing with its `PositionMeta.branch_state_id` -> MUST return Err!
+    let mut c_bad_rec_bsid = cand_ok.clone();
+    c_bad_rec_bsid.records[0].branch_state_id = alt_bsid;
+    if diff_reports(&base_ok, &c_bad_rec_bsid).is_ok() {
+        return Err(
+            "record branch_state_id mismatch against PositionMeta did not return Err!".into(),
+        );
+    }
+
+    // (f) Explicitly conflicting `source_game_key` across baseline and candidate -> MUST return Err!
+    let mut b_src_key = base_ok.clone();
+    let mut c_src_key = cand_ok.clone();
+    b_src_key.positions[0].source_game_key = Some("1111111111111111_2222222222222222".into());
+    c_src_key.positions[0].source_game_key = Some("3333333333333333_4444444444444444".into());
+    if diff_reports(&b_src_key, &c_src_key).is_ok() {
+        return Err("conflicting source_game_key across paired reports did not return Err!".into());
     }
 
     // 6j. Negative: Low rusher activation (`op_took = false`) -> G5_DEFENSE_PASS MUST FAIL.
@@ -4555,7 +5629,7 @@ fn run(cli: Cli) -> Result<(), String> {
             search,
         };
         eprintln!("Running baseline suite ({})...", base_spec.label);
-        let base_recs = evaluate_suite(&positions, &base_spec, &stock_spec, &eval_cfg);
+        let base_recs = evaluate_suite(&positions, &base_spec, &stock_spec, &eval_cfg)?;
         let base_report = build_report(
             base_spec.label.clone(),
             &base_spec,
@@ -4567,7 +5641,7 @@ fn run(cli: Cli) -> Result<(), String> {
             base_recs,
         );
         eprintln!("Running candidate suite ({})...", cand_spec.label);
-        let cand_recs = evaluate_suite(&positions, &cand_spec, &stock_spec, &eval_cfg);
+        let cand_recs = evaluate_suite(&positions, &cand_spec, &stock_spec, &eval_cfg)?;
         let cand_report = build_report(
             cand_spec.label.clone(),
             &cand_spec,
@@ -4599,7 +5673,7 @@ fn run(cli: Cli) -> Result<(), String> {
         params: cli.ai_params.as_deref().map(load_ai_params).transpose()?,
         search,
     };
-    let records = evaluate_suite(&positions, &candidate_spec, &stock_spec, &eval_cfg);
+    let records = evaluate_suite(&positions, &candidate_spec, &stock_spec, &eval_cfg)?;
     let report = build_report(
         cli.label,
         &candidate_spec,
