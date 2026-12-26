@@ -231,8 +231,7 @@ test(`${look}: the tech unlock card and city build list keep AA label contrast i
   const state = researchFixture('India');
   state.players[0].research = 'Currency';
   state.players[0].science = 5000;
-  await openGame(page, coreFixture(state), { turn: 2, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(state), { turn: 2 });
   await endPlanning(page);
   const card = page.locator('.moment-card.unlock');
   await expect(card).toBeVisible();

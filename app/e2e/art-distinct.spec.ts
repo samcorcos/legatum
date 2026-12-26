@@ -59,9 +59,7 @@ test('the staged rows are long enough', () => {
 });
 
 async function open(page: Page) {
-  await openGame(page, coreFixture(s.fixture), { turn: 12, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(s.fixture), { turn: 12 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 

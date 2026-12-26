@@ -27,8 +27,7 @@ async function load(page: Page, size: { width: number; height: number }) {
   page.on('pageerror', (e) => errors.push(`${e.message} ${e.stack?.split('\n').slice(0, 4).join(' / ') ?? ''}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.setViewportSize({ width: size.width, height: size.height });
-  await openGame(page, coreFixture(setup.fixture), { turn: 12, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
+  await openGame(page, coreFixture(setup.fixture), { turn: 12 });
   await page.evaluate((at) => {
     const w = window as unknown as MapWindow;
     w.legatum.getState().jumpTo(at);

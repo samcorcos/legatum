@@ -1,12 +1,17 @@
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
+import type { useGame } from '../src/store';
+import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { openGame } from './autosave';
+import { openGame, openSaveFile } from './autosave';
 import { endPlanning } from './turnActions';
 import { diplomacyCoreSave, diplomacyState } from '../src/test/diplomacyFixture';
 import { coreFixture } from '../src/test/coreFixture';
-import { callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../src/test/allianceFixture';
+import { allianceCoreSave, callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../src/test/allianceFixture';
 import { setMapSeed } from './mapSeed';
 import { openRivals } from './rivalsDrawer';
+import { SIZES, loadFixture } from './tour/helpers';
 
 async function openDiplomacy(page: Page) {
   await openRivals(page);
@@ -376,4 +381,174 @@ test.describe('two calls 390×664', () => {
     await expect(page.getByTestId('empire-answered').last()).toContainText(/Join the war on .+: when you end the turn/);
     await expect(page.getByTestId('empire-answer')).toHaveCount(0);
   });
+});
+
+test.describe('relations overview, alliance loop, and alliance upkeep/betrayal', () => {
+  type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
+  const relShots = fileURLToPath(new URL('./__screenshots__/diplomacy-relations/', import.meta.url));
+  const allianceShots = process.env.LEGATUM_SHOTS ?? fileURLToPath(new URL('../test-results/borders-alliance/', import.meta.url));
+
+  for (const size of SIZES) {
+    test(`relations overview at ${size.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await loadFixture(page, allianceCoreSave(), 50);
+      await openDiplomacy(page);
+      const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+      await panel.getByRole('tab', { name: 'Relations' }).click();
+      const tableRegion = panel.getByRole('region', { name: 'Relations table' });
+      await expect(tableRegion).toBeVisible();
+      await expect(panel.locator('.relations-table tbody tr')).toHaveCount(4);
+      expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect(panel.locator('.relations-cell.war')).not.toHaveCount(0);
+      await expect(panel.locator('.relations-cell.alliance')).not.toHaveCount(0);
+      await expect(panel.getByRole('tab', { name: 'Relations' })).toHaveAttribute('aria-selected', 'true');
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await mkdir(relShots, { recursive: true });
+      await page.screenshot({ path: `${relShots}/${size.name}.png`, animations: 'disabled' });
+    });
+  }
+
+  test('declining Switzerland’s Alliance, then declaring War and attacking, never brings the offer back or drops the attack', async ({ page }) => {
+    const SPEARMAN = 3;
+    const SWISS_SPEARMAN: Hex = { q: 29, r: 22 };
+    const SWITZERLAND = 6;
+    await openSaveFile(page, 'p892-alliance-loop-t20.current.legatum.gz', { waitTurn: 20, timeout: 90_000 });
+    const orders = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]; });
+    const cta = page.locator('.seatbar .cta').first();
+    const incomingBadge = incomingOfferBadge(page);
+    const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+    await expect(cta).toContainText('Answer offer');
+    await expect(incomingBadge).toHaveText('1');
+
+    await cta.click();
+    await inbox.getByRole('button', { name: 'Decline', exact: true }).click();
+    expect(await orders()).toEqual([{ type: 'RespondToProposal', proposal: 2, accept: false }]);
+    await expect(cta).not.toContainText('Answer offer');
+
+    await page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      s.set({ diplomacyOpen: false, techOpen: false });
+      s.select({ kind: 'unit', id }); s.jumpTo(v.units.find((u) => u.id === id)!.pos);
+    }, SPEARMAN);
+    let last = { x: NaN, y: NaN };
+    await expect.poll(async () => {
+      const p = await page.evaluate((hex) => {
+        const pt = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+        const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: pt.x + b.left, y: pt.y + b.top };
+      }, SWISS_SPEARMAN);
+      const still = Math.hypot(p.x - last.x, p.y - last.y) < 0.5;
+      last = p;
+      return still;
+    }).toBe(true);
+    await page.mouse.click(last.x, last.y, { button: 'right' });
+    await page.getByRole('dialog', { name: /^Declare War on / }).getByRole('button', { name: 'Declare War and attack' }).click();
+    const plan = [
+      { type: 'DeclareWar', against: SWITZERLAND, breach: false },
+      { type: 'MoveUnit', unit: SPEARMAN, to: SWISS_SPEARMAN },
+    ];
+    await expect.poll(orders).toEqual(plan);
+
+    await expect(cta).not.toContainText('Answer offer');
+    await expect(incomingBadge).toHaveCount(0);
+    await openRivals(page);
+    await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: 'Diplomacy', exact: true }).click();
+    await expect(inbox).toContainText('Ended by your War on');
+    await expect(inbox.getByRole('button', { name: 'Decline', exact: true })).toHaveCount(0);
+    await page.keyboard.press('d');
+    expect(await orders()).toEqual(plan);
+    await page.keyboard.press('Escape');
+    await expect(inbox).toHaveCount(0);
+
+    await endPlanning(page);
+    await expect(page.getByTestId('turn-number')).toHaveText('21', { timeout: 90_000 });
+    const after = await page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      const events = s.report?.events[s.seat] ?? [];
+      return {
+        battle: events.some((e) => e.type === 'Battle' && e.attacker === id),
+        failed: events.filter((e) => e.type === 'OrderFailed').map((e) => e.type === 'OrderFailed' && e.reason),
+        withdrawn: events.some((e) => e.type === 'ProposalInvalidated' && e.proposal.id === 2 && e.reason === 'War was declared'),
+        offers: v.diplomacy.proposals.filter((p) => p.to === v.team).length,
+      };
+    }, SPEARMAN);
+    expect(after).toEqual({ battle: true, failed: [], withdrawn: true, offers: 0 });
+    await expect(cta).not.toContainText('Answer offer');
+  });
+
+  async function allianceShot(page: Page, size: string, name: string) {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.waitForTimeout(400);
+    await mkdir(`${allianceShots}/${size}`, { recursive: true });
+    await page.screenshot({ path: `${allianceShots}/${size}/${name}.png`, animations: 'disabled' });
+  }
+
+  function allianceGame(turn: number, allied = false) {
+    const s = diplomacyState(turn, { met: true });
+    s.cities[0].buildings = ['Granary'];
+    s.cities[0].producing = { kind: 'Unit', unit: 'Settler' };
+    if (allied) {
+      const r = s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!;
+      r.state = 'Alliance'; r.security = { id: 1, started_turn: turn - 2, protected_until: turn + 8 }; r.version = 1;
+      s.diplomacy!.next_treaty_id = 1;
+    }
+    return s;
+  }
+
+  for (const size of SIZES) {
+    test.describe(size.name, () => {
+      test.use({ viewport: { width: size.width, height: size.height } });
+
+      test('Alliance offer card shows upkeep and net income', async ({ page }) => {
+        const s = allianceGame(10);
+        s.diplomacy!.next_proposal_id = 1;
+        s.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 12, relation_version: 0 }];
+        await openGame(page, coreFixture(s), { turn: 10 });
+        await page.getByRole('button', { name: /Answer offer/ }).first().click();
+        const card = page.locator('.offer-card');
+        await expect(card).toBeVisible();
+        await expect(card).toContainText('Upkeep 1 Gold a turn');
+        await expect(card).not.toContainText('Net income');
+        await allianceShot(page, size.name, '04-alliance-offer');
+      });
+
+      test('a betrayal is a visible record: when it happened and when they will ally again', async ({ page }) => {
+        const s = allianceGame(12);
+        s.diplomacy!.betrayals = [{ by: 1, against: 0, turn: 8, until: 28 }];
+        await openGame(page, coreFixture(s), { turn: 12 });
+        await openRivals(page);
+        await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+        const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+        await inbox.locator('.empire-pick').first().click();
+        await expect(inbox.locator('.betrayal-line').first()).toHaveText("Broke an Alliance on turn 8: your team won't ally until turn 28");
+        await allianceShot(page, size.name, '07-betrayal-record');
+      });
+
+      test("an empire you haven't met is hidden: one line counts it, no offers", async ({ page }) => {
+        const s = diplomacyState(12, { strangers: true });
+        await openGame(page, coreFixture(s), { turn: 12 });
+        await openRivals(page);
+        await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+        const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+        await expect(inbox.locator('.empire-pick')).toHaveCount(0);
+        const line = inbox.getByTestId('unmet-empires');
+        await expect(line).toContainText('1 empire not met yet');
+        await expect(inbox.getByTestId('make-deal')).toHaveCount(0);
+        await line.scrollIntoViewIfNeeded();
+        await allianceShot(page, size.name, '08-not-met');
+      });
+
+      test('economy: Gold breakdown includes treaty upkeep', async ({ page }) => {
+        await openGame(page, coreFixture(allianceGame(12, true)), { turn: 12 });
+        await page.locator('.topbar .gold-stat').click();
+        await expect(page.locator('.tip-bubble:not([hidden])')).toContainText('Treaty upkeep: Alliance with');
+        await allianceShot(page, size.name, '05-economy-gold');
+        await page.keyboard.press('Escape');
+        await openRivals(page);
+        await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+        await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toContainText('Protected until turn 20');
+        await allianceShot(page, size.name, '06-diplomacy-allied');
+      });
+    });
+  }
 });

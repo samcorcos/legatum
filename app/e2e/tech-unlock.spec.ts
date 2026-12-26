@@ -20,9 +20,7 @@ async function startOnTheLastResearchTurn(page: Page, settler = false) {
   if (settler) { spawnUnit(state, 0, 'Settler', fromOffset(7, 6), false); refreshVision(state); }
   state.players[0].research = 'Currency';
   state.players[0].science = 5000;
-  await openGame(page, coreFixture(state), { turn: 2, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(state), { turn: 2 });
 }
 
 const card = (page: Page) => page.locator('.moment-card.unlock');

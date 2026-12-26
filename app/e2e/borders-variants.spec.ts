@@ -3,7 +3,7 @@
 // BORDERS_SHOTS=<dir> picks where they go; BORDERS_SHEET=<png path> also builds the portrait comparison
 // sheet. Shots only.
 import type { Page } from '@playwright/test';
-import { expect, test } from './devServer';
+import { test } from './devServer';
 import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,9 +24,7 @@ const maps = [
 ];
 
 async function open(page: Page, f: ReturnType<typeof bordersFixture>) {
-  await openGame(page, coreFixture(f.fixture), { turn: 90, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('90');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(f.fixture), { turn: 90 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 

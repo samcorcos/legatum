@@ -5,7 +5,9 @@ import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
+import { createState, makeStandardSetup } from '../src/test/fixtureEngine';
 import { turnReportFixture } from '../src/test/turnReportFixture';
+import { loadFixture, stageHallReport } from './tour/helpers';
 
 // Playtest-5: a ranged unit was hit, the report flashed by, and there was no obvious way back to
 // it or to where the shot came from. The report now has a Last turn control (and L), keeps recent
@@ -18,8 +20,7 @@ const setup = turnReportFixture();
 const shots = process.env.REPORT_SHOTS;
 
 async function start(page: Page) {
-  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
 }
 
 /** The report, opened if the turn's celebration is holding it back. */
@@ -134,3 +135,67 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }
   });
 }
+
+// The first story card of a turn holds the turn report back; a later one shares a tall window with it (#2535).
+for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.describe(`Turn report beside a later card at ${width}×${height}`, () => {
+  test.use({ viewport: { width, height } });
+  test('the report shows its lines or waits for the card', async ({ page }, info) => {
+    const s = makeStandardSetup('1768', 'Sparta', 'Mongols', 'Ada', 'Rival');
+    s.rule_experiments = { start_met: true };
+    s.players = s.players.slice(0, 6).map((p, team) => ({ ...p, team, is_human: team === 0 }));
+    const state = createState(s);
+    state.turn = 32;
+    const [first, second] = state.cities;
+    for (const [city, name] of [[first, 'Sarai'], [second, 'Karakorum']] as const) Object.assign(city, { name, founder: 1, owner: 0, resistance: 3 });
+    await loadFixture(page, coreFixture(state), state.turn);
+    await page.evaluate(() => {
+      const game = (window as unknown as GameWindow).legatum.getState();
+      game.select(null);
+      game.set({ techOpen: false });
+    });
+    const taken = [first, second].map((city) => ({ type: 'CityCaptured' as const, city: city.id, from: 1, to: 0 }));
+    const story = async () => {
+      await stageHallReport(page, taken);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+    };
+    await story();
+    const card = page.locator('.moment-card'), report = page.locator('.report');
+    await expect(card).toContainText('Sarai');
+    await expect(card.getByText('Makes nothing for 3 turns')).toBeInViewport({ ratio: 1 });
+    await expect(report).toHaveCount(0);
+    await card.getByRole('button', { name: 'Dismiss celebration' }).click();
+    await expect(card).toContainText('Karakorum');
+    await page.screenshot({ path: info.outputPath('second-card.png'), animations: 'disabled' });
+    const line = report.locator('.rline', { hasText: 'You captured Karakorum' });
+    if (height <= 800) await expect(report).toHaveCount(0);
+    else await expect(line).toBeInViewport({ ratio: 1 });
+    await card.getByRole('button', { name: 'Dismiss celebration' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(line).toBeInViewport({ ratio: 1 });
+    await story();
+    await expect(card).toContainText('Sarai');
+    await expect(report).toHaveCount(0);
+    await page.locator('.last-turn').click();
+    await expect(card).toHaveCount(0);
+    await expect(line).toBeInViewport({ ratio: 1 });
+    for (const panel of [false, true]) {
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select(id === null ? null : { kind: 'city', id }), panel ? second.id : null);
+      await expect(page.locator('.city-panel')).toHaveCount(panel ? 1 : 0);
+      await stageHallReport(page, taken.slice(0, 1));
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+      await expect(report).toHaveCount(0);
+      await card.getByRole('button', { name: /Show on map/ }).click();
+      await expect(report).toBeVisible();
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: info.outputPath(`show-on-map${panel ? '-city-panel' : ''}.png`), animations: 'disabled' });
+      const banner = await page.evaluate((id) => {
+        const map = (window as unknown as { legatumMap: { banners: { city: number; cover: { x: number; y: number; w: number; h: number } }[] } }).legatumMap;
+        const { cover } = map.banners.find((x) => x.city === id)!, b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: cover.x + b.left, y: cover.y + b.top, w: cover.w, h: cover.h };
+      }, first.id);
+      const box = (await report.boundingBox())!;
+      const gap = Math.max(box.x - banner.x - banner.w, banner.x - box.x - box.width, box.y - banner.y - banner.h, banner.y - box.y - box.height);
+      expect(gap, `the city and its banner are clear of the report${panel ? ' beside a city panel' : ''}`).toBeGreaterThan(4);
+    }
+  });
+});

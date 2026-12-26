@@ -37,7 +37,7 @@ async function open(page: Page, save: string, turn: number) {
 /** A fixture game (a core save) on the phone shell, nothing selected. */
 async function openFixture(page: Page, game: string, turn: number) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await openGame(page, game, {  turn: 1 , phone: true, waitTurn: false, waitLoaded: false });
+  await openGame(page, game, { turn: 1, phone: true, waitTurn: false, waitLoaded: false });
   await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ techOpen: false }); s.select(null); });

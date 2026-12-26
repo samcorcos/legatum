@@ -127,9 +127,7 @@ for (const size of SIZES) test.describe(`future unit art ${size.name}`, () => {
     // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
     const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
     const game = save.replace(/^\{/, `{"aircraft":${JSON.stringify(planes.map((p) => ({ ...p, city: setup.own, hp: 100 })))},`);
-    await openGame(page, game, { turn: 2, waitTurn: false });
-    await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
-    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    await openGame(page, game, { turn: 2, timeout: 60_000 });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), setup.own);
     await expect(page.locator('.city-hangar')).toContainText('Hangar');
     await page.mouse.move(5, size.height / 2);

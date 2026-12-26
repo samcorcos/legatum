@@ -31,8 +31,7 @@ const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS
 test.beforeEach(async ({ page }, info) => {
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
-  await openGame(page, info.title.includes('every attack') ? bigSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
+  await openGame(page, info.title.includes('every attack') ? bigSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
 

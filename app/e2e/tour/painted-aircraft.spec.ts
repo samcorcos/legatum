@@ -34,9 +34,7 @@ async function start(page: Page, kind: string) {
     game = save.replace(/^\{/, `{"aircraft":${aircraft},`);
   }
   await page.clock.install();
-  await openGame(page, game, { turn: 2, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, game, { turn: 2 });
   await page.clock.runFor(800);
 }
 

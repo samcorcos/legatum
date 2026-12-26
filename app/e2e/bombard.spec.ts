@@ -12,16 +12,11 @@ import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { bombardFixture } from '../src/test/bombardFixture';
+import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 
-type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
+type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
 const fx = bombardFixture();
 const shots = process.env.BOMBARD_SHOTS ? path.resolve(process.env.BOMBARD_SHOTS) : path.resolve('../.progress/art/bombard');
-
-test.beforeEach(async ({ page }) => {
-  await openGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await mkdir(shots, { recursive: true });
-});
 
 async function point(page: Page, hex: Hex) {
   const at = () => page.evaluate((h) => {
@@ -33,6 +28,12 @@ async function point(page: Page, hex: Hex) {
   await expect.poll(async () => { const now = await at(); const still = now.x === last.x && now.y === last.y; last = now; return still; }).toBe(true);
   return last;
 }
+
+test.describe('desktop bombardment', () => {
+test.beforeEach(async ({ page }) => {
+  await openGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'] });
+  await mkdir(shots, { recursive: true });
+});
 
 async function aim(page: Page, id: number) {
   await page.evaluate((u) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id: u }, true), id);
@@ -111,3 +112,89 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.screenshot({ path: path.join(shots, `after-turn-${width}.png`) });
   });
 }
+});
+
+test.describe('phone bombardment', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+
+  async function startPhone(page: Page) {
+    await openGame(page, coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], phone: true });
+    await mkdir(shots, { recursive: true });
+  }
+
+  const centre = (page: Page, hex: Hex) => page.evaluate((hex) => {
+    const w = window as unknown as GameWindow, b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+    const bottom = document.querySelector('.m-tray')?.getBoundingClientRect().top ?? innerHeight;
+    const p = w.legatumMap.toScreen(hex);
+    w.legatumMap.camera.x += (p.x - (innerWidth / 2 - b.left)) / w.legatumMap.camera.zoom;
+    w.legatumMap.camera.y += (p.y - (Math.min(bottom, innerHeight) * 0.45 - b.top)) / w.legatumMap.camera.zoom;
+    w.legatumMap.redraw();
+    const q = w.legatumMap.toScreen(hex);
+    return { x: q.x + b.left, y: q.y + b.top };
+  }, hex);
+
+  test('an Archer tapping an empty fallen city gets a strip that says it kills 1 population', async ({ page }) => {
+    await startPhone(page);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), fx.archer);
+    await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
+    await page.waitForTimeout(900);
+    const at = await centre(page, fx.openPos);
+    await page.touchscreen.tap(at.x, at.y);
+    const strip = page.getByTestId('forecast-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip).toContainText('Kills 1 population');
+    await page.screenshot({ path: path.join(shots, 'phone-forecast.png') });
+  });
+
+  test('your own exposed city says so on its page', async ({ page }) => {
+    await startPhone(page);
+    await page.evaluate((h) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      s.select({ kind: 'city', id: v.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)!.id });
+    }, fx.ownPos);
+    await page.getByTestId('city-tray-page').tap();
+    const row = page.getByText('Undefended: each hit kills 1 population. Move a unit in: it takes the hits first.');
+    await expect(row).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: path.join(shots, 'phone-city.png') });
+  });
+});
+
+test.describe('ranged line of sight', () => {
+  test('desktop blocked ranged target is grey and explains the obstruction', async ({ page }, testInfo) => {
+    const archer: Hex = { q: 6, r: 5 }, target: Hex = { q: 8, r: 5 }, forest: Hex = { q: 7, r: 5 };
+    const setup = makeStandardSetup('7301', 'Switzerland', 'Switzerland', 'Ada', 'Rival');
+    setup.width = 20; setup.height = 12;
+    setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0 }));
+    const s = createState(setup);
+    for (const r of s.diplomacy!.relations) r.state = 'War';
+    s.terrain.fill('Grassland'); s.terrain[idxOf(s, forest)] = 'Forest';
+    s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0);
+    s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
+    for (const p of s.players) spawnUnit(s, p.id, 'Settler', { q: 1 + 12 * p.id, r: 10 }, false);
+    const shooter = spawnUnit(s, 0, 'Archer', archer, false);
+    spawnUnit(s, 0, 'Scout', { q: 8, r: 4 }, false);
+    spawnUnit(s, 1, 'Spearman', target, false);
+    refreshVision(s);
+    await openGame(page, coreFixture(s), { turn: 1 });
+    await page.evaluate(({ id, at }) => {
+      const g = (window as unknown as GameWindow).legatum.getState();
+      g.set({ techOpen: false });
+      g.select({ kind: 'unit', id });
+      g.jumpTo(at);
+      g.setMode('ranged');
+    }, { id: shooter.id, at: archer });
+    await page.waitForTimeout(450);
+    const p = await point(page, target);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.locator('.tilecard')).toContainText("This unit can't shoot past the Forest");
+    await page.screenshot({ path: testInfo.outputPath('terrain-targeting-desktop.png') });
+    await page.mouse.click(p.x, p.y);
+    await expect(page.locator('.toast[role="alert"]', { hasText: /This unit can't shoot past the Forest/ })).toBeVisible();
+    expect(await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum.getState();
+      return g.orders[g.seat].filter((o) => o.type === 'RangedAttack');
+    })).toEqual([]);
+  });
+});

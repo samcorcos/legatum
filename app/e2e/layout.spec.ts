@@ -20,8 +20,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
   test(`${size.width}x${size.height}: Cities remains a visible icon button`, async ({ page }) => {
     await page.setViewportSize(size);
     const game = coreFixture(citiesFixture());
-    await openGame(page, game, { turn: 2, waitTurn: false });
-    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    await openGame(page, game, { turn: 2 });
     const button = page.getByTestId('cities-button');
     await expect(button).toBeVisible();
     await expect(button.locator('.icon')).toBeVisible();
@@ -275,8 +274,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     fixture.players[1].team = fixture.players[0].team;
     fixture.setup.players[1].team = fixture.setup.players[0].team;
     fixture.players[0].research = 'Masonry'; fixture.players[0].research_queue = ['Masonry', 'Writing'];
-    await openGame(page, coreFixture(fixture), { turn: 2, waitTurn: false });
-    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    await openGame(page, coreFixture(fixture), { turn: 2 });
     await expect(page.locator('.seatbar .local-seat')).toHaveCount(0);
     const chip = page.getByTestId('era-chip');
     await expect(chip).toContainText('Ancient');

@@ -34,8 +34,7 @@ async function hexPoint(page: Page, id: number, centered: number) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
 });
 
 test('the unit panel shows level, XP and promoted strength; enemies show their level only', async ({ page }) => {

@@ -20,9 +20,7 @@ const SIEGE_RED = [193, 39, 27];
 
 async function start(page: Page, opts: { fresh?: boolean; approach?: boolean; alarms?: number } = { fresh: true }) {
   const setup = siegeFixture(opts);
-  await openGame(page, coreFixture(setup.fixture), { turn: 2, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(setup.fixture), { turn: 2 });
   return setup;
 }
 

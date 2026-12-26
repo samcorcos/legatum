@@ -37,9 +37,7 @@ async function load(page: Page, { busy = false, gold }: { busy?: boolean; gold?:
     for (const h of within(s.cities[0].pos, 2).filter((h) => distance(h, s.cities[0].pos) === 2).slice(0, 6)) { const i = idxOf(s, h); s.owner[i] = 0; s.tileCity[i] = 0; }
   }
   const game = coreFixture(s);
-  await openGame(page, game, { turn: 12, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, game, { turn: 12 });
 }
 
 async function hexPoint(page: Page, hex: Hex) {

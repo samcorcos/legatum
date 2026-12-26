@@ -14,8 +14,7 @@ async function start(page: Page) {
   const fixture = turnFlowFixture();
   fixture.players[1].isHuman = false;
   fixture.setup.players[1].is_human = false;
-  await openGame(page, coreFixture(fixture), { turn: 2, names: ['Explorer'], waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(fixture), { turn: 2, names: ['Explorer'] });
   await page.locator('[data-game-map]').focus();
 }
 

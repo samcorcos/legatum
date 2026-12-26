@@ -17,9 +17,7 @@ const out = process.env.ART_MAP_SHOTS ? path.resolve(process.env.ART_MAP_SHOTS) 
 const setup = mapArtFixture();
 
 async function open(page: Page) {
-  await openGame(page, coreFixture(setup.fixture), { turn: 12, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(setup.fixture), { turn: 12 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 

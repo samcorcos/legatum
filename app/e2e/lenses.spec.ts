@@ -207,9 +207,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     page.on('pageerror', (e) => errors.push(e.message));
     // Mid-game fixture: the whole island explored, three cities of yours, no Settler anywhere.
     const game = coreFixture(hallFixture('buildable').fixture);
-    await openGame(page, game, { turn: 12, waitTurn: false });
-    await expect(page.getByTestId('turn-number')).toHaveText('12');
-    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    await openGame(page, game, { turn: 12 });
     const hasSettler = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
       s.select(null);

@@ -64,9 +64,7 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
   // Saves are validated: aircraft ids may not exceed the next unit id.
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
   const game = save.replace(/^\{/, planes.length ? `{"aircraft":${aircraft},` : '{');
-  await openGame(page, game, { turn: 2, waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, game, { turn: 2 });
   return { ...setup, destination: destination?.id };
 }
 
