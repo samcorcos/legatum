@@ -95,8 +95,8 @@ describe('CommandCluster', () => {
         net: {
           status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false },
           seats: [
-            { seat: 0, player: 0, name: 'Ada', ready: true, connected: true },
-            { seat: 1, player: 1, name: 'Bo', ready: false, connected: true },
+            { seat: 0, player: 0, name: 'Ada', faction: 'Athens', ready: true, connected: true, orders: 0 },
+            { seat: 1, player: 1, name: 'Bo', faction: 'India', ready: false, connected: true, orders: 0 },
           ],
           mySeat: 0,
           conn: 'open',

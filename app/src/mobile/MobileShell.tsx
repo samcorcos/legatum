@@ -91,7 +91,7 @@ export function resolveMobileSurface(i: MobileSurfaceInput): MobileBottomSurface
   }
   if (i.sheet.kind === 'menu') return { kind: 'menu' };
   if (i.listOpen) return { kind: 'list' };
-  if (turnActive) return { kind: 'turn', focus: i.sheet.focus };
+  if (i.sheet.kind === 'turn' && !i.waiting) return { kind: 'turn', focus: i.sheet.focus };
   if (i.unit) {
     if (i.sheet.kind === 'unit-card' && i.sheet.unitId === i.unit.id && !i.aiming) return { kind: 'card', unit: i.unit };
     if (i.promotingUnit) return { kind: 'promote', unit: i.unit, air: false };

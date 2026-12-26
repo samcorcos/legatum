@@ -5,7 +5,7 @@ import { goalShortName, nextWords } from '../../decisionWords';
 import { endTurn } from '../../gameOutcome';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
-import { nextStep, pendingDecisions, type DecisionTarget } from '../../turnFlow';
+import { nextStep, pendingDecisions, type PendingDecision } from '../../turnFlow';
 import { readyAndPass, requestReady } from '../../turnReady';
 import { Glyph } from '../../ui/glyph';
 import { useCityAlarms } from '../../ui/useCityAlarms';
@@ -17,7 +17,7 @@ export type CommandPlaque =
   | { kind: 'eliminated'; canAdvance: boolean; ready: boolean; disabled: boolean }
   | { kind: 'connection-held'; label: string }
   | { kind: 'ready'; waitingOn: number; disabled: boolean }
-  | { kind: 'decision'; decision: DecisionTarget; wrap: boolean; disabled: boolean }
+  | { kind: 'decision'; decision: PendingDecision; wrap: boolean; disabled: boolean }
   | { kind: 'end-turn'; solo: boolean; disabled: boolean };
 
 export interface CommandPlaqueInput {
@@ -32,7 +32,7 @@ export interface CommandPlaqueInput {
   net: Parameters<typeof turnHeld>[0] | null;
   waitingOn: number;
   solo: boolean;
-  next: DecisionTarget | null;
+  next: PendingDecision | null;
   wrap: boolean;
 }
 
@@ -121,9 +121,10 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
       </button>;
       break;
     case 'decision': {
-      const w = nextWords(view, resolved.decision, resolved.decision.kind === 'siege' ? alarms.find((a) => a.cityId === resolved.decision.id)?.forecast.short : undefined);
+      const d = resolved.decision;
+      const w = nextWords(view, d, d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id)?.forecast.short : undefined);
       // A faction act by its name alone: "Enact Scorched Earth" was cut at 320 (#2131).
-      if (resolved.decision.kind === 'goal') w.what = goalShortName(resolved.decision.action);
+      if (d.kind === 'goal') w.what = goalShortName(d.action);
       plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={resolved.disabled}
         onClick={() => { useGame.getState().nextDecision(resolved.wrap); feel.select(); }}>
         {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Glyph name={w.icon ?? 'mark-move'} size={22} /></span>}
