@@ -44,7 +44,7 @@ Two disjoint 2,048-game batches on exact pinned SHAs (`499aedbac` `k=0,jt,vf,wp,
   - `proxy`: `16/16 -> 16/16` Hard stops (`0/16` Proxy wins, `0/0` panics), median Hard win turn `T265 -> T257.5` (`-7.5` turns).
   - `checkpoints`: `126/224 (56.2%) -> 127/224 (56.7%)` (`+0.4 pp`, `+1/-0`), `held_out` `31/48 (64.6%) -> 32/48 (66.7%)` (`+2.1 pp`), `defense` `99.0% -> 100.0%` (`germany-defend-essen` `93.8% -> 100.0%`).
   - `replay`: `+0.0` across all 35 rows (`256` pooled runs).
-- All `1,176` `legatum-ai` unit tests, `12/12` `legatum-sim --test determinism` pins, `default_ai_tapes_are_pinned`, and `145/145` `legatum-wasm` tests pass with zero tape refreshes.
+- All `1,176` `legatum-ai` unit tests, `12/12` `legatum-sim --test determinism` pins, Easy/Normal `default_ai_tapes_are_pinned`, and `145/145` `legatum-wasm` tests pass unchanged; Hard-only `scripted_hard_city_fire_tape` in `crates/sim/tests/pins.json` refreshed (`17960154533300414115 -> 6627864493421328703`).
 
 ## Failed / Dropped Parallel Experiments (Not Shipped)
 - `gemini/exp-gen-jt-pillage-multicity` & isolated `pillage-only` / `multicity-only`: screen noise (`+3.03 pp` on 1,024g) washed out on 4,096g held-out (`+0.78 pp`, `p = 0.2473`, `+25` elims).
