@@ -207,6 +207,19 @@ impl Bend {
     }
 }
 
+/// The files of a pack in this repository.
+#[cfg(test)]
+pub(crate) fn files(name: &str) -> BTreeMap<String, Vec<u8>> {
+    let packs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop");
+    let list = std::fs::read_dir(packs.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+    list.map(|f| f.unwrap())
+        .map(|f| {
+            let name = f.file_name().into_string().unwrap();
+            (name, std::fs::read(f.path()).unwrap())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

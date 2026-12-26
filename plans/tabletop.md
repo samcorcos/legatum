@@ -29,8 +29,8 @@ later the native apps ask it; none has its own sum. The page's present flat view
    browsers, reviews. An advisor lesson and a Guide entry teach leaning, turning and resetting. Then the Settings switch, once the
    user says yes.
 
-Until the user has played step 1 and confirmed or changed the normal view, the unit size and the controls, art goes only as far as
-the pieces a new game opens with and one solid model per unit class. The full set of looks waits for that.
+Art first went only as far as the pieces a new game opens with and one solid model per unit class, so that the user could play step 1
+and judge the normal view, the unit size and the controls. The full set of looks is built and lands with these packs.
 
 ## Controls
 
@@ -60,5 +60,11 @@ the pieces a new game opens with and one solid model per unit class. The full se
 
 ## The packs of solid models
 
-The packs lie in `app/public/map-gpu/board/`, which Git ignores. Neither they nor the scripts that make them are in the
-repository yet. What shows without them: `plans/map-surface.md`, "Reproduce locally".
+The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
+was made; the scripts that make them are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
+"Reproduce locally".
+
+Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
+(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
+(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
+Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.

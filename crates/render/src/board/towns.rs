@@ -184,21 +184,6 @@ pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
-
-    /// Packs are not in Git. Where any town is built, all have to be.
-    #[test]
-    fn every_city_has_its_pack() {
-        let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/map-gpu/board");
-        let there = |look: &str| built.join(pack(look)).join("manifest.json").is_file();
-        if !LOOKS.concat().iter().any(|look| there(look)) {
-            return;
-        }
-        for look in LOOKS.concat() {
-            assert!(there(look), "{look} has no pack");
-        }
-        assert!(built.join(WORKS).join("manifest.json").is_file());
-    }
 
     /// Worked out with the page's `rnd`.
     #[test]
@@ -292,29 +277,14 @@ mod tests {
         assert_eq!(kinds(0, 12), ["outer3"]);
     }
 
-    fn read(folder: &Path) -> Option<crate::board::pack::Pack> {
-        let files = std::fs::read_dir(folder)
-            .ok()?
-            .flatten()
-            .map(|f| {
-                (
-                    f.file_name().into_string().unwrap(),
-                    std::fs::read(f.path()).unwrap(),
-                )
-            })
-            .collect();
-        Some(crate::board::pack::Pack::read(&files).unwrap())
+    fn read(name: &str) -> crate::board::pack::Pack {
+        crate::board::pack::Pack::read(&crate::board::pack::files(name)).unwrap()
     }
 
-    /// Packs are not in Git, so this reads the ones built on this machine.
     #[test]
-    fn a_built_town_reads_and_stays_inside_its_hex() {
-        let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/map-gpu/board");
+    fn every_town_has_a_pack_that_stays_inside_its_hex() {
         for (age, look) in (0..9).flat_map(|age| LOOKS[age].map(|look| (age, look))) {
-            let folder = built.join(pack(look));
-            let Some(pack) = read(&folder) else {
-                continue;
-            };
+            let pack = read(&pack(look));
             // The Ancient hamlet and town have a pack each.
             let grows = !look.starts_with("ancient");
             for edge in ["less", "more"] {
@@ -343,10 +313,7 @@ mod tests {
     /// cost a little more than a town's own.
     #[test]
     fn a_ring_being_built_is_low_and_stays_inside_its_hex() {
-        let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/map-gpu/board");
-        let Some(pack) = read(&built.join(WORKS)) else {
-            return;
-        };
+        let pack = read(WORKS);
         for (name, model) in &pack.models {
             assert!(scale(SIZES[3]) * model.radius < 36. * 0.866, "{name}");
         }
@@ -365,7 +332,7 @@ mod tests {
         let own = LOOKS
             .concat()
             .into_iter()
-            .filter_map(|look| Some(read(&built.join(super::pack(look)))?.models["wall"].high));
+            .map(|look| read(&super::pack(look)).models["wall"].high);
         assert!(own.into_iter().all(|own| high("great") <= own));
         for (name, model) in &pack.models {
             let begun = name.starts_with("begun") || name.starts_with("poured");
