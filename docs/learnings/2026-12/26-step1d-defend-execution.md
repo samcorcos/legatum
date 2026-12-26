@@ -48,25 +48,25 @@ Initial paired `tools/sim/human_bench.py run --mode all` (`master-1ed75cd16` vs 
 | `supported-defence-hold` | 100% | 100% | 0.00 | 0.00 |
 | **Lab defense suite (7 scenarios)** | **65% (4/7 parity)** | **96% (7/7 parity)** | **2.68 total** | **0.31 total (-88.4%)** |
 
-### Full Paired `tools/sim/human_bench.py run --mode all` (`master-1ed75cd16` vs `pr3301-lane14d` / `96bbae32b`)
+### Full Paired `tools/sim/human_bench.py run --mode all` (`master-e894a8382` vs `pr3301-2cc6d4bab`)
 
 - **Gate verdict: `Gate: PASS`**
-- **Proxy-vs-Hard (16 paired games, seeds `1..16`):** Hard stop rate **`16/16 (100.0%) -> 16/16 (100.0%)`**, Proxy wins `0/16 -> 0/16`, `0/0` panics, Proxy survival `1/16 (6.2%) -> 3/16 (18.8%)`, median Hard win `T257.5 -> T268.5`, VP holds broken `16.7% -> 16.7%`.
-- **Checkpoints (14 checkpoints, 224 paired runs):** **`126/224 (56.2%) -> 126/224 (56.2%)` (`+0.0 pp`, flips `+3 / -3`, McNemar `p = 1.0000`)** — `held_out 32/48 (66.7%) -> 31/48 (64.6%)` (`-2.1 pp`, `+0/-1`, `p = 1.000`), `train 94/176 (53.4%) -> 95/176 (54.0%)` (`+0.6 pp`, `+3/-2`, `p = 1.000`); `stop_leader +1.6 pp` (`war-sparta-next-door-t101 93.8% -> 100.0%`), `timing_push +1.6 pp` (`war-hollow-swiss-t76 0.0% -> 6.2%`), `war-india-sparta-t142 +82.5` score, `war-swiss-tepid-t220 +10.0` score, `defense 99.0% -> 96.9%` (`+1/-3`, `p = 0.625`; `aztecs-hold-chalco-texcoco 93.8% -> 87.5%`, `germany-defend-essen 100.0% -> 93.8%`).
+- **Proxy-vs-Hard (16 paired games, seeds `1..16`):** Hard stop rate **`16/16 (100.0%) -> 16/16 (100.0%)`**, Proxy wins `0/16 -> 0/16`, `0/0` panics, Proxy survival `3/16 (18.8%) -> 3/16 (18.8%)`, median Hard win `T264 -> T278`, VP holds broken **`18.2% -> 33.3%`** (`1 -> 3` comebacks).
+- **Checkpoints (14 checkpoints, 224 paired runs):** **`126/224 (56.2%) -> 128/224 (57.1%)` (`+0.9 pp`, flips `+3 / -1`, McNemar `p = 0.6250`)** — `held_out 32/48 (66.7%) -> 31/48 (64.6%)` (`-2.1 pp`, `+0/-1`, `p = 1.000`), `train 94/176 (53.4%) -> 97/176 (55.1%)` (`+1.7 pp`, `+3/-0`, `p = 0.250`); `defense 99.0% -> 99.0%` (`+1/-1`, `p = 1.000`; `aztecs-hold-chalco-texcoco 93.8% -> 100.0%` [`+51.2` score], `germany-defend-essen 100.0% -> 93.8%`, `war-india-sparta-t142 +85.6` score), `stop_leader 48.4% -> 50.0%` (`+1.6 pp`, `war-sparta-next-door-t101 93.8% -> 100.0%`), `timing_push 0.0% -> 1.6%` (`+1.6 pp`, `war-hollow-swiss-t76 0.0% -> 6.2%`).
 - **Recorded Human Games Replay (4 games × 3 modes × 64 salts):**
   - `pooled all hybrid conquest`: `0.0% -> 0.0%` (`+0.0`)
   - `pooled all hybrid counter`: **`41.4% -> 42.6%` (`+1.2 pp`, CI `-3.7 to +6.1`; `inca-1` `92.2% -> 98.4%`)**
-  - `pooled all race cities`: **`4.6 -> 4.7` (`+0.1`, CI `-0.2 to +0.5`; `rome-2` `4.6 -> 5.3`)**
+  - `pooled all race cities`: `4.6 -> 4.6` (`+0.0`, CI `-0.3 to +0.3`; `rome-2` `4.5 -> 5.0`)
   - `pooled all storm conquest`: **`57.8% -> 57.4%` (`-0.4 pp`, CI `-3.0 to +2.2`; fixed from `+5.5 pp` FAIL on `a1874d4a3c`; `rome-2` `51.6% -> 53.1%` [`+1.6 pp` vs master, improved from `76.6%` on `a1874d4a3c`], `rome-1` `1.6% -> 0.0%`, `rome-3` `78.1% -> 76.6%`)**
   - `pooled all storm counter`: `36.7% -> 30.5%` (`-6.2 pp`, CI `-14.7 to +2.2`; `pooled train` **`32.8% -> 33.3%` [`+0.5 pp`, CI `-8.8 to +9.8`]**, `inca-1` **`39.1% -> 48.4%` [`+9.4 pp`]**)
   - **`rome-3` (`held_out`) / `pooled held_out` (64 runs each, published verbatim — never traced or tuned):**
     - `hybrid conquest`: `0.0% -> 0.0%` (`+0.0`)
     - `hybrid counter`: `1.6% -> 1.6%` (`+0.0`)
-    - `race cities`: `5.8 -> 5.6` (`-0.2`, CI `-1.0 to +0.5`)
+    - `race cities`: `5.8 -> 5.6` (`-0.2`, CI `-0.9 to +0.5`)
     - `storm conquest`: `78.1% -> 76.6%` (`-1.6 pp`, CI `-5.5 to +2.3`)
     - `storm counter`: **`48.4% -> 21.9%` (`-26.6 pp`, CI `-44.4 to -8.7`)** — noted honestly: the pooled `all` gate passes, while held-out `rome-3` `storm counter` drops sharply (in `storm` mode the human-seat rusher also uses shipped Hard with `Defend`, strengthening its own defense of captured cities as well as rival cities; we did not trace or tune on `rome-3`).
 
-### Paired 2,048-Game 6p Hard FFA Benchmark (`ai-bench.yml` run `51944354098`, `1ed75cd16` vs `96bbae32b`, `k=0,jt,vf,wp`, `0` panics)
+### Paired 2,048-Game 6p Hard FFA Benchmark (`ai-bench.yml` run `51944354098`, `1ed75cd16` vs `96bbae32b`, `k=0,jt,vf,wp`, `0` panics; pre-`gold_floor` follow-up)
 
 - **Win rate:** `336/2048 (16.41%) -> 351/2048 (17.14%)` (`+0.73 pp` / `+4.5%` rel, flips `+230/-215`, `p = 0.5070` — statistically neutral on lobby win rate, not a proven win-rate gain).
 - **Eliminations:** **`434 -> 373` (`-61` fewer eliminations, `-14.1%`)**.
@@ -79,8 +79,8 @@ Initial paired `tools/sim/human_bench.py run --mode all` (`master-1ed75cd16` vs 
 ### Unit, Integration, Determinism, WASM, `hard_vs_human` & Pin Checks
 
 - `cargo fmt --all --check` & `cargo clippy --workspace --all-targets -- -D warnings`: clean (`0` warnings).
-- `cargo test -p legatum-ai --release`: all 1,163 lib tests (including 21 `defend_op::tests`, adding regression coverage for `fund_campaign_clock` Walls protection, damaged-city post-threat auto-release & resistance non-trigger, soon-blocked Walls switching, exposed ring-1 safe-ring repositioning, and healthy-city `<3`-attacker support skip) + all integration test binaries passed (`0` failed).
-- `cargo test -p legatum-wasm --release`: all 153 lib + integration tests passed (`0` failed).
+- `cargo test -p legatum-ai --release`: all 1,205 lib tests (including 22 `defend_op::tests`, adding default-gene full-pipeline coverage for carrying `Defend`'s outstanding gold reserve through `OperationAllocation::gold_floor` / `extend_air`, not double-reserving after an emergency buy, and freeing savings on release, plus `fund_campaign_clock` Walls protection, damaged-city post-threat auto-release & resistance non-trigger, soon-blocked Walls switching, exposed ring-1 safe-ring repositioning, and healthy-city `<3`-attacker support skip) + all integration test binaries passed (`0` failed).
+- `cargo test -p legatum-wasm --release`: all 158 lib + integration tests passed (`0` failed).
 - `cargo test -p legatum-sim --release --test determinism`: 12/12 passed.
 - `cargo test -p legatum-sim --release --example hard_vs_human`: 4/4 passed (`first_map_game(true)`: `0/1` VP at T60/T100 [down from 2 VP at T100 on master]; `first_map_game(false)`: `2/2/2` cities, `0/0` VP at T60/T100 [down from 1 VP at T100 on master, and the prior T500 `vp_hold` win is gone]).
-- `cargo test -p legatum-sim --release --bin legatum-sim pinned`: 2/2 passed; Easy/Normal `default_ai_tapes` byte-identical (`16639271000105285493`, `6600005418703886323`, `3440990279385391656`); Hard-only `scripted_hard_city_fire_tape` repinned (`13002936143699056197 -> 6078096463640891547`).
+- `cargo test -p legatum-sim --release --bin legatum-sim pinned`: 2/2 passed; Easy/Normal `default_ai_tapes` byte-identical (`16639271000105285493`, `6600005418703886323`, `3440990279385391656`); Hard-only `scripted_hard_city_fire_tape` repinned (`13002936143699056197 -> 12796370634315224581`).
