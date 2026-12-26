@@ -14,6 +14,7 @@ import { Icon } from './bits';
 import { coloniaFounder } from '../goalDecision';
 import { empireIfMet } from '../empires';
 import { empireHolds } from '../resources';
+import { heldPlace } from '../vpModel';
 
 /** A small This Turn reminder when the faction goal is close or already held. An available goal action already has its own row above, so it gets no second line. */
 export function FactionGoalProgressLine({ view }: { view: PlayerView }) {
@@ -67,6 +68,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
   </section>;
   // A held goal can be lost, so it is never "Scored". A goal of one step has no count to show: its words are in the body.
   const badge = p.done ? (p.live || goal.held ? 'Held' : 'Scored') : p.target > 1 ? `${thousands(Math.min(p.value, p.target))}/${thousands(p.target)}` : null;
+  const where = goal.held ? heldPlace(view, me.id, me.faction) : undefined;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule(me.faction)}.</p><p className="muted">{cappedGoalLabel(p.label)}</p></>;
   return <details className={`sidebar-goal goal-chip${p.done ? ' is-done' : ''}`} data-testid="faction-goal-chip">
     <summary>
@@ -83,7 +85,10 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
           <i style={{ width: `${Math.min(100, 100 * p.value / Math.max(1, p.target))}%` }} />
         </span>
       )}
-      <button type="button" className="link" onClick={() => useGame.getState().set({ vpExpanded: true })}>Score ledger</button>
+      <div className="goal-chip-links">
+        {where && <button type="button" className="link" onClick={() => useGame.getState().jumpTo(where.pos)}>Show on map</button>}
+        <button type="button" className="link" onClick={() => useGame.getState().set({ vpExpanded: true })}>Score ledger</button>
+      </div>
     </div>
   </details>;
 }

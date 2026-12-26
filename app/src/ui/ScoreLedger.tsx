@@ -56,15 +56,15 @@ function WorkCell({ s, e }: { s: Source; e: VpEmpire }) {
   return <div className="sl-cell"><Socket title={`${subjectOf(e)} ${e.isMe || pluralName(e.name) ? 'have' : 'has'} no world wonder`} /></div>;
 }
 
-/** Your goal's progress in its cell: a small bar, or its words when it has one step (as `Meter` in the opened row). */
-function MiniMeter({ goal: { name, progress: p } }: { goal: VpEmpire['goal'] }) {
+/** Your goal's progress in its cell: a small bar, or its words when it has one step (as `Meter` in the opened row). Omitted while the row is open, since the opened row says it. */
+function MiniMeter({ goal: { name, progress: p }, open }: { goal: VpEmpire['goal']; open: boolean }) {
   if (!p) return null;
-  if (p.target <= 1) return <small className="sl-public">{p.label}</small>;
+  if (p.target <= 1) return open ? null : <small className="sl-public">{p.label}</small>;
   return <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)} aria-label={`${name}: ${p.label}`}><i style={{ width: `${Math.min(100, (p.value / p.target) * 100)}%` }} /><b>{fmt(Math.min(p.value, p.target))}/{fmt(p.target)}</b></span>;
 }
 
 /** The faction goal row: each empire's own goal (and any held goal its colours score for). */
-function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boolean }) {
+function GoalCell({ model, e, held, open }: { model: VpModel; e: VpEmpire; held: boolean; open: boolean }) {
   const scoring = e.held.filter((s) => s.kind === 'goal' && Boolean(s.live || s.held) === held);
   const g = e.goal;
   const ownGoalHere = Boolean(g.live || g.held) === held;
@@ -75,14 +75,14 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
     return <div className="sl-cell">
       <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
       <small className="sl-under">{scoring.map((s) => s.name).join(', ')}</small>
-      {e.isMe && ownGoalHere && !ownScored && <MiniMeter goal={g} />}
+      {e.isMe && ownGoalHere && !ownScored && <MiniMeter goal={g} open={open} />}
     </div>;
   }
   const publicLine = g.facts[0]?.label;
   return <div className="sl-cell" title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}`}>
     <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
     <small className="sl-under">{g.name}</small>
-    {e.isMe && <MiniMeter goal={g} />}
+    {e.isMe && <MiniMeter goal={g} open={open} />}
     {!e.isMe && publicLine && <small className="sl-public">{publicLine.replace(/ \(public count\)$/, '')}</small>}
   </div>;
 }
@@ -138,7 +138,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
               {/* Your own progress line already says why nobody holds it. */}
               {g.held && g.holdNote && !measured && <span className="sl-goal-note">{g.holdNote}</span>}
               {measured && <Meter p={g.progress!} color={e.ink} />}
-              {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
+              {g.heldAt && <button type="button" className="link sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
             </div>
             <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${holderName(model.empires.find((x) => x.id === g.owners[0]))}` : 'Done') : 'Not yet'}</span>
           </li>;
@@ -282,7 +282,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
       if (e.unmet) cell = <div className="sl-cell" title="Not met yet"><span className="sl-unknown-cell"><EmpireCrest e={e} size={18} /></span></div>;
       else if (r.kind === 'work') cell = <WorkCell s={r.s!} e={e} />;
       else if (r.kind === 'capital') cell = <CapitalCell model={model} e={e} />;
-      else if (r.kind === 'goal' || r.kind === 'heldGoal') cell = <GoalCell model={model} e={e} held={r.kind === 'heldGoal'} />;
+      else if (r.kind === 'goal' || r.kind === 'heldGoal') cell = <GoalCell model={model} e={e} held={r.kind === 'heldGoal'} open={isOpen} />;
       else cell = <EraCell s={r.s!} e={e} />;
       return <td key={e.id} className={`${e.isMe ? 'mine' : ''}${e.id === columns[0]?.e.id ? ' first' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)}>{cell}</td>;
     });
