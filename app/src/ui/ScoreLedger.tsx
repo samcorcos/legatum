@@ -137,8 +137,8 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
               <span className="sl-goal-rule">{g.rule}.{g.live && !g.held ? ' Lost the turn it stops holding.' : ''}</span>
               {/* Your own progress line already says why nobody holds it. */}
               {g.held && g.holdNote && !measured && <span className="sl-goal-note">{g.holdNote}</span>}
-              {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
               {measured && <Meter p={g.progress!} color={e.ink} />}
+              {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
             </div>
             <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${holderName(model.empires.find((x) => x.id === g.owners[0]))}` : 'Done') : 'Not yet'}</span>
           </li>;
