@@ -28,17 +28,32 @@ interface LiveViewBinding {
   player: number;
   engine: LiveViewEngine;
   isCurrent: () => boolean;
+  isReportReady?: () => boolean;
   observer?: boolean;
 }
 
 const liveViews = new WeakMap<PlayerView, LiveViewBinding>();
 
+interface PrecomputedReportBinding {
+  seated?: string;
+  neutral?: string;
+  isCurrent: () => boolean;
+}
+
+const precomputedReports = new WeakMap<PlayerView, PrecomputedReportBinding>();
+
 /**
  * Associate a `PlayerView` returned by `WasmClient.view(player)` with its live `WasmGame` instance so settlement
  * and reach queries reuse Rust's cached `PlayerView` instead of serializing >1 MB of JSON back across WASM.
  */
-export function registerLiveView(view: PlayerView, player: number, engine: LiveViewEngine, isCurrent: () => boolean) {
-  liveViews.set(view, { player, engine, isCurrent });
+export function registerLiveView(
+  view: PlayerView,
+  player: number,
+  engine: LiveViewEngine,
+  isCurrent: () => boolean,
+  isReportReady?: () => boolean,
+) {
+  liveViews.set(view, { player, engine, isCurrent, isReportReady });
 }
 
 /**
@@ -50,8 +65,33 @@ export function registerLiveObserverView(
   player: number,
   engine: LiveReportEngine,
   isCurrent: () => boolean,
+  isReportReady?: () => boolean,
 ) {
-  liveViews.set(view, { player, engine, isCurrent, observer: true });
+  liveViews.set(view, { player, engine, isCurrent, isReportReady, observer: true });
+}
+
+/**
+ * Attach a compact post-game report JSON precomputed by the Web Worker while it owned the final
+ * `GameState`, so opening the report never triggers a synchronous main-thread `Game.load`.
+ */
+export function registerPrecomputedReport(
+  view: PlayerView,
+  neutral: boolean,
+  reportJson: string,
+  isCurrent: () => boolean = () => true,
+) {
+  const entry = precomputedReports.get(view) ?? { isCurrent };
+  entry.isCurrent = isCurrent;
+  if (neutral) entry.neutral = reportJson;
+  else entry.seated = reportJson;
+  precomputedReports.set(view, entry);
+}
+
+/** Precomputed compact post-game report JSON for `view`, if still current for the requested perspective. */
+export function precomputedReportFor(view: PlayerView, neutral: boolean): string | null {
+  const binding = precomputedReports.get(view);
+  if (!binding || !binding.isCurrent()) return null;
+  return (neutral ? binding.neutral : binding.seated) ?? null;
 }
 
 export function liveEngineFor(view: PlayerView): { player: number; engine: LiveViewEngine } | null {
@@ -64,7 +104,9 @@ export function liveEngineFor(view: PlayerView): { player: number; engine: LiveV
 /** Live engine handle for `postGame()` on both seated player views and live observer views. */
 export function liveReportEngineFor(view: PlayerView): { player: number; engine: LiveReportEngine } | null {
   const binding = liveViews.get(view);
-  return binding && binding.isCurrent() ? { player: binding.player, engine: binding.engine } : null;
+  return binding && binding.isCurrent() && (!binding.isReportReady || binding.isReportReady())
+    ? { player: binding.player, engine: binding.engine }
+    : null;
 }
 
 const siteBlockerTables = new WeakMap<PlayerView, (SiteBlocker | null)[]>();

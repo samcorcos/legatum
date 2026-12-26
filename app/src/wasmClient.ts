@@ -11,7 +11,13 @@
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
-import { registerLiveObserverView, registerLiveView, type LiveReportEngine, type LiveViewEngine } from './settlement';
+import {
+  registerLiveObserverView,
+  registerLiveView,
+  registerPrecomputedReport,
+  type LiveReportEngine,
+  type LiveViewEngine,
+} from './settlement';
 import { nativeEngineAvailable, nativeEngineModule } from './platform/nativeEngine';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
@@ -271,6 +277,12 @@ export class WasmClient implements GameClient, TrainingEngine {
   /** Current explicit save-cache state. */
   get saveCacheKind(): SaveCacheState['kind'] {
     return this.saveCache.kind;
+  }
+
+  /** True while main-thread `this.g` would synchronously run `Game.load(pendingSave)`. */
+  private get isMainDeferred(): boolean {
+    return this.syncState.phase === 'main-deferred' ||
+      (this.syncState.phase === 'worker-syncing' && this.syncState.pendingSave !== null);
   }
 
   private get currentGame(): WasmGame | null {
@@ -786,23 +798,44 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.saveCache = { kind: 'saved', json: res.save };
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
+    const isCurrent = () => this.generation === nextGen;
+    const isReportReady = () => !this.isMainDeferred;
+    const bindPrecomputedReports = (v: PlayerView, seatedIndex: number, expectedPlayer: number) => {
+      const seated = expectedPlayer === v.me && Array.isArray(res.gameReportsJson)
+        ? res.gameReportsJson[seatedIndex]
+        : null;
+      if (typeof seated === 'string' && seated.length > 0 && seated !== 'null') {
+        registerPrecomputedReport(v, false, seated, isCurrent);
+      }
+      if (
+        typeof res.neutralGameReportJson === 'string' &&
+        res.neutralGameReportJson.length > 0 &&
+        res.neutralGameReportJson !== 'null'
+      ) {
+        registerPrecomputedReport(v, true, res.neutralGameReportJson, isCurrent);
+      }
+    };
     if (!options.observerView) {
       for (const [i, v] of views.entries()) {
         const fire = req.viewsFor[i] === v.me && Array.isArray(res.cityFireJson) ? res.cityFireJson[i] : null;
         const liveEngine = this.createLiveViewEngine(v, fire);
         this.liveViews.set(v, { generation: nextGen, player: v.me });
-        registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
+        registerLiveView(v, v.me, liveEngine, isCurrent, isReportReady);
+        bindPrecomputedReports(v, i, req.viewsFor[i]);
       }
     } else {
       const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
-      if (typeof proto?.player_game_report === 'function') {
-        const reportEngine: LiveReportEngine = {
-          player_game_report: (player, neutral, compact) =>
-            this.g.player_game_report!(player, neutral, compact),
-        };
-        for (const v of views) {
-          registerLiveObserverView(v, v.me, reportEngine, () => this.generation === nextGen);
+      const reportEngine: LiveReportEngine | null = typeof proto?.player_game_report === 'function'
+        ? {
+            player_game_report: (player, neutral, compact) =>
+              this.g.player_game_report!(player, neutral, compact),
+          }
+        : null;
+      for (const [i, v] of views.entries()) {
+        if (reportEngine) {
+          registerLiveObserverView(v, v.me, reportEngine, isCurrent, isReportReady);
         }
+        bindPrecomputedReports(v, i, 0);
       }
     }
     return {

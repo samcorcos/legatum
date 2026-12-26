@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { liveEngineFor, liveReportEngineFor } from './settlement';
+import { postGame } from './postgame';
+import { liveEngineFor, liveReportEngineFor, precomputedReportFor } from './settlement';
 import { WasmClient } from './wasmClient';
 import { createWorkerDispatcher, type WorkerWasmGame, type WorkerWasmModule } from './wasmWorker';
 import {
@@ -1332,7 +1333,7 @@ describe('worker city fire snapshot', () => {
     client.dispose();
   });
 
-  it('exposes report-only live engine for observer views without leaking into liveEngineFor', async () => {
+  it('exposes report-only live engine for observer views when synced, without leaking into liveEngineFor or reloading while deferred', async () => {
     const main = makeFakeGameClass();
     const worker = makeFakeGameClass();
     const report = vi.fn((p: number, neutral: boolean, compact: boolean) =>
@@ -1352,9 +1353,18 @@ describe('worker city fire snapshot', () => {
     );
 
     const { views } = await client.endTurnAsync({}, { observerView: true });
+    expect(client.syncPhase).toBe('main-deferred');
     expect(liveEngineFor(views[0])).toBeNull();
-    // Main-thread reload stays deferred until the report query is actually invoked.
+    // While main is deferred behind the Worker, liveReportEngineFor stays null so opening a report
+    // never triggers a synchronous Game.load(pendingSave) on the main thread.
+    expect(liveReportEngineFor(views[0])).toBeNull();
     expect(main.counts.loads).toBe(1);
+
+    // Once main syncs asynchronously via warm(), liveReportEngineFor becomes available with no extra reload.
+    client.warm();
+    expect(client.syncPhase).toBe('in-sync');
+    expect(main.counts.loads).toBe(2);
+    expect(liveEngineFor(views[0])).toBeNull();
     const reportHandle = liveReportEngineFor(views[0]);
     expect(reportHandle).not.toBeNull();
     expect(reportHandle!.engine.player_game_report!(reportHandle!.player, false, true)).toBe(
@@ -1366,6 +1376,209 @@ describe('worker city fire snapshot', () => {
     await client.endTurnAsync({}, { observerView: true });
     expect(liveReportEngineFor(views[0])).toBeNull();
     client.dispose();
+  });
+
+  it('precomputes finished post-game reports in the Worker for seated and observer views without synchronously reloading main', async () => {
+    const sampleReport = (player: number, neutral: boolean) => ({
+      first_turn: 1,
+      last_turn: 2,
+      scored: false,
+      decided_on_score: false,
+      target: 10,
+      partial: false,
+      neutral,
+      empires: [
+        {
+          id: 0,
+          team: 0,
+          faction: 'Rome',
+          name: 'Rome',
+          label: !neutral && player === 0 ? 'You' : 'Rome',
+          ink: '',
+          mine: !neutral && player === 0,
+          winner: true,
+          alive: true,
+        },
+        {
+          id: 1,
+          team: 1,
+          faction: 'Athens',
+          name: 'Athens',
+          label: !neutral && player === 1 ? 'You' : 'Athens',
+          ink: '',
+          mine: !neutral && player === 1,
+          winner: false,
+          alive: true,
+        },
+      ],
+      eras: [],
+      markers: [],
+      timeline: [{ turn: 2, kind: 'Won', icon: 'vp', text: !neutral && player === 0 ? 'You won.' : 'Rome won.', who: [0], tone: !neutral && player === 0 ? 'mine' : 'neutral', yours: !neutral && player === 0, major: true, size: 10 }],
+      story: [{ turn: 2, icon: 'vp', text: !neutral && player === 0 ? 'You won.' : 'Rome won.', tone: !neutral && player === 0 ? 'mine' : 'neutral', mark: !neutral && player === 0 ? 'good' : '' }],
+      stats: [
+        { empire_id: 0, score: 0, vp: 10, peak_vp: 10, cities: 2, peak_cities: 2, population: 6, science: 20, production: 30, techs: 3, peak_army: 40, founded: 2, captured: 0, lost: 0, wars: 0 },
+        { empire_id: 1, score: 0, vp: 4, peak_vp: 4, cities: 1, peak_cities: 1, population: 3, science: 10, production: 15, techs: 2, peak_army: 20, founded: 1, captured: 0, lost: 0, wars: 0 },
+      ],
+    });
+    const finishedView = (me: number, turn: number) => ({
+      me,
+      team: me,
+      turn,
+      width: 2,
+      height: 2,
+      finished: true,
+      winner: 0,
+      units: [],
+      cities: [],
+      tiles: [],
+      players: [
+        { id: 0, name: 'Rome', faction: 'Rome', team: 0, alive: true },
+        { id: 1, name: 'Athens', faction: 'Athens', team: 1, alive: true },
+      ],
+      standings: [
+        { team: 0, members: [0], target: 10 },
+        { team: 1, members: [1], target: 10 },
+      ],
+      history: {
+        first_turn: 1,
+        empires: [
+          { vp: [5, 10], cities: [1, 2], population: [3, 6], science: [10, 10], gold: [0, 0], army: [20, 40], techs: [1, 3], era: [1, 1], production: [15, 15], territory: [6, 12] },
+          { vp: [2, 4], cities: [1, 1], population: [2, 3], science: [5, 5], gold: [0, 0], army: [10, 20], techs: [1, 2], era: [1, 1], production: [7, 8], territory: [6, 6] },
+        ],
+        chronicle: [],
+      },
+    });
+
+    const makeFinishedClient = (withWorkerReport: boolean) => {
+      const main = makeFakeGameClass();
+      const worker = makeFakeGameClass();
+      const mainReport = vi.fn((p: number, neutral: boolean) => JSON.stringify(sampleReport(p, neutral)));
+      const workerReport = vi.fn((p: number, neutral: boolean, compact: boolean) => {
+        expect(compact).toBe(true);
+        return JSON.stringify(sampleReport(p, neutral));
+      });
+      Object.assign(main.FakeGame.prototype, { player_game_report: mainReport });
+      Object.assign(worker.FakeGame.prototype, {
+        end_turn(this: { turnNum: number; planLeft: number }) {
+          worker.counts.endTurns++;
+          this.turnNum++;
+          this.planLeft = 2;
+          return JSON.stringify({ turn: this.turnNum - 1, events: [], events_by_player: {}, hash: String(this.turnNum), finished: true, winner: 0 });
+        },
+        view(this: { turnNum: number }, p: number) {
+          worker.counts.views++;
+          return JSON.stringify(finishedView(p, this.turnNum));
+        },
+        observer_view(this: { turnNum: number }) {
+          worker.counts.views++;
+          return JSON.stringify(finishedView(0, this.turnNum));
+        },
+        ...(withWorkerReport ? { player_game_report: workerReport } : {}),
+      });
+      const bridge = new WasmWorkerBridge(() => makeMockWorker({ Game: worker.FakeGame as never }));
+      const client = new WasmClient(main.FakeGame as never, bridge);
+      client.load('{"turn":1}');
+      return { client, main, mainReport, workerReport };
+    };
+
+    // 1. Seated finished turn: precomputed report serves both seated & neutral perspectives with zero reload.
+    {
+      const { client, main, mainReport, workerReport } = makeFinishedClient(true);
+      const { views } = await client.endTurnAsync({}, { viewsFor: [0] });
+      expect(client.syncPhase).toBe('main-deferred');
+      expect(main.counts.loads).toBe(1);
+      expect(liveReportEngineFor(views[0])).toBeNull();
+      expect(precomputedReportFor(views[0], false)).not.toBeNull();
+      expect(precomputedReportFor(views[0], true)).not.toBeNull();
+
+      const seated = postGame(views[0]);
+      expect(seated).not.toBeNull();
+      expect(seated!.neutral).toBe(false);
+      expect(seated!.empires[0]).toMatchObject({ id: 0, label: 'You', mine: true, winner: true });
+      expect(seated!.story[0].text).toBe('You won.');
+      expect(seated!.stats[0]).toMatchObject({ vp: 10, peakVp: 10, cities: 2, founded: 2 });
+
+      const neutral = postGame(views[0], { neutral: true });
+      expect(neutral).not.toBeNull();
+      expect(neutral!.neutral).toBe(true);
+      expect(neutral!.empires[0]).toMatchObject({ id: 0, label: 'Rome', mine: false, winner: true });
+      expect(neutral!.story[0].text).toBe('Rome won.');
+
+      // Opening the report must leave main-deferred intact with ZERO main-thread loads or report calls.
+      expect(client.syncPhase).toBe('main-deferred');
+      expect(main.counts.loads).toBe(1);
+      expect(mainReport).not.toHaveBeenCalled();
+      expect(workerReport).toHaveBeenCalledTimes(2);
+
+      // Advancing turns invalidates stale precomputed & live report bindings cleanly.
+      await client.endTurnAsync({}, { viewsFor: [0] });
+      expect(precomputedReportFor(views[0], false)).toBeNull();
+      expect(precomputedReportFor(views[0], true)).toBeNull();
+      expect(liveReportEngineFor(views[0])).toBeNull();
+      client.dispose();
+    }
+
+    // 2. Observer finished turn: neutral and non-neutral reports stay off main reload, and dispose invalidates them.
+    {
+      const { client, main, mainReport } = makeFinishedClient(true);
+      const { views } = await client.endTurnAsync({}, { observerView: true });
+      expect(client.syncPhase).toBe('main-deferred');
+      expect(main.counts.loads).toBe(1);
+      expect(liveEngineFor(views[0])).toBeNull();
+      expect(liveReportEngineFor(views[0])).toBeNull();
+
+      const neutral = postGame(views[0], { neutral: true });
+      expect(neutral).not.toBeNull();
+      expect(neutral!.neutral).toBe(true);
+      expect(neutral!.empires[0]).toMatchObject({ id: 0, label: 'Rome', mine: false, winner: true });
+
+      const followed = postGame(views[0], { neutral: false });
+      expect(followed).not.toBeNull();
+      expect(followed!.neutral).toBe(false);
+      expect(followed!.empires[0]).toMatchObject({ id: 0, label: 'You', mine: true, winner: true });
+
+      expect(client.syncPhase).toBe('main-deferred');
+      expect(main.counts.loads).toBe(1);
+      expect(mainReport).not.toHaveBeenCalled();
+
+      client.dispose();
+      expect(precomputedReportFor(views[0], true)).toBeNull();
+      expect(precomputedReportFor(views[0], false)).toBeNull();
+      expect(liveReportEngineFor(views[0])).toBeNull();
+    }
+
+    // 3. Deferred safety guard: if a precomputed report is absent while main is deferred, fall back to
+    // narrow PostGameInput via clientCall instead of synchronously running Game.load(pendingSave).
+    {
+      const g = globalThis as { __legatumClientCall?: (view: string, request: string) => string };
+      const prevClientCall = g.__legatumClientCall;
+      const clientCallSpy = vi.fn((_viewJson: string, reqJson: string) => {
+        const req = JSON.parse(reqJson) as { neutral?: boolean; compact?: boolean };
+        expect(req.compact).toBe(true);
+        return JSON.stringify(sampleReport(0, Boolean(req.neutral)));
+      });
+      g.__legatumClientCall = clientCallSpy;
+      try {
+        const { client, main, mainReport } = makeFinishedClient(false);
+        const { views } = await client.endTurnAsync({}, { observerView: true });
+        expect(client.syncPhase).toBe('main-deferred');
+        expect(main.counts.loads).toBe(1);
+        expect(precomputedReportFor(views[0], true)).toBeNull();
+        expect(liveReportEngineFor(views[0])).toBeNull();
+
+        const report = postGame(views[0], { neutral: true });
+        expect(report).not.toBeNull();
+        expect(report!.neutral).toBe(true);
+        expect(report!.empires[0].label).toBe('Rome');
+        expect(clientCallSpy).toHaveBeenCalledTimes(1);
+        expect(client.syncPhase).toBe('main-deferred');
+        expect(main.counts.loads).toBe(1);
+        expect(mainReport).not.toHaveBeenCalled();
+        client.dispose();
+      } finally {
+        g.__legatumClientCall = prevClientCall;
+      }
+    }
   });
 
   it.each([

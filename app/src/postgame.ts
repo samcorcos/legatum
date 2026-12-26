@@ -1,8 +1,9 @@
-// The post-game report's model: thin typed wrapper over `crates/client/src/postgame.rs` (direct
-// `Game.player_game_report` when backed by a live engine, else narrow `PostGameInput` via `Game.client_call`),
-// plus chart metadata and tiny presentation helpers (`seriesOf`, `drawnLength`, `eraAt`, `timelineByEra`).
+// The post-game report's model: thin typed wrapper over `crates/client/src/postgame.rs` (precomputed
+// worker report while main is deferred, direct `Game.player_game_report` when backed by a synced live
+// engine, else narrow `PostGameInput` via `Game.client_call`), plus chart metadata and tiny
+// presentation helpers (`seriesOf`, `drawnLength`, `eraAt`, `timelineByEra`).
 import { ERA_NAMES } from './data';
-import { liveReportEngineFor } from './settlement';
+import { liveReportEngineFor, precomputedReportFor } from './settlement';
 import { playerInk } from './theme';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 import { clientCall } from './wasmClient';
@@ -142,47 +143,53 @@ export function hasPostGame(view: PlayerView | null | undefined): boolean {
 export function postGame(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): PostGame | null {
   if (!hasPostGame(view)) return null;
   const h = view.history!;
-  const live = liveReportEngineFor(view);
+  const precomputed = precomputedReportFor(view, neutral);
   let raw: RustGameReport | null;
-  if (live?.engine.player_game_report) {
-    raw = JSON.parse(live.engine.player_game_report(live.player, neutral, true)) as RustGameReport | null;
+  if (precomputed !== null) {
+    raw = JSON.parse(precomputed) as RustGameReport | null;
   } else {
-    // Fallback for online guests, replays, and standalone views without a live `WasmGame`: send only
-    // the narrow `PostGameInput` subset (omitting map tiles, units, cities, replay deltas, and unused
-    // chart series) and request compact output.
-    const input = {
-      me: view.me,
-      team: view.team,
-      finished: view.finished,
-      winner: view.winner ?? null,
-      players: view.players.map((p) => ({
-        id: p.id,
-        name: p.name,
-        faction: p.faction,
-        team: p.team,
-        alive: p.alive,
-        ...(p.score?.length ? { score: p.score } : {}),
-      })),
-      standings: (view.standings ?? []).map((s) => ({ members: s.members, target: s.target })),
-      history: {
-        first_turn: h.first_turn,
-        empires: h.empires.map((e) => ({
-          vp: e.vp,
-          cities: e.cities,
-          population: e.population,
-          science: e.science,
-          army: e.army,
-          techs: e.techs,
-          ...(e.era?.length ? { era: e.era } : {}),
-          ...(e.production?.length ? { production: e.production } : {}),
+    const live = liveReportEngineFor(view);
+    if (live?.engine.player_game_report) {
+      raw = JSON.parse(live.engine.player_game_report(live.player, neutral, true)) as RustGameReport | null;
+    } else {
+      // Fallback for online guests, replays, deferred views without a precomputed perspective, and
+      // standalone views without a live `WasmGame`: send only the narrow `PostGameInput` subset
+      // (omitting map tiles, units, cities, replay deltas, and unused chart series) and request
+      // compact output.
+      const input = {
+        me: view.me,
+        team: view.team,
+        finished: view.finished,
+        winner: view.winner ?? null,
+        players: view.players.map((p) => ({
+          id: p.id,
+          name: p.name,
+          faction: p.faction,
+          team: p.team,
+          alive: p.alive,
+          ...(p.score?.length ? { score: p.score } : {}),
         })),
-        ...(h.chronicle?.length ? { chronicle: h.chronicle } : {}),
-      },
-    };
-    raw = clientCall<RustGameReport | null>(
-      input,
-      neutral ? { m: 'game_report', neutral: true, compact: true } : { m: 'game_report', compact: true },
-    );
+        standings: (view.standings ?? []).map((s) => ({ members: s.members, target: s.target })),
+        history: {
+          first_turn: h.first_turn,
+          empires: h.empires.map((e) => ({
+            vp: e.vp,
+            cities: e.cities,
+            population: e.population,
+            science: e.science,
+            army: e.army,
+            techs: e.techs,
+            ...(e.era?.length ? { era: e.era } : {}),
+            ...(e.production?.length ? { production: e.production } : {}),
+          })),
+          ...(h.chronicle?.length ? { chronicle: h.chronicle } : {}),
+        },
+      };
+      raw = clientCall<RustGameReport | null>(
+        input,
+        neutral ? { m: 'game_report', neutral: true, compact: true } : { m: 'game_report', compact: true },
+      );
+    }
   }
   if (!raw) return null;
   const empires = raw.empires.map((e) => ({ ...e, ink: playerInk(e.id) }));
