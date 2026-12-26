@@ -130,6 +130,13 @@ describe('campaign-scoped film caches', () => {
     finishMomentFilm('opening', 'campaign-a');
     expect(momentFilm('opening', 'campaign-a')).toBeNull();
     expect(momentFilm('opening', 'campaign-b')).not.toBeNull();
+
+    // Unscoped finishMomentFilm suppresses globally until resetMomentFilms().
+    finishMomentFilm('victory');
+    expect(momentFilm('victory')).toBeNull();
+    expect(momentFilm('victory', 'campaign-b')).toBeNull();
+    resetMomentFilms();
+    expect(momentFilm('victory', 'campaign-b')).not.toBeNull();
   });
 });
 

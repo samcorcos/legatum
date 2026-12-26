@@ -1,25 +1,34 @@
-import { currentCampaign } from '../store';
 import { filmUrl } from './filmManifest';
 
 export type MomentFilm = 'opening' | 'victory' | 'defeat';
 
-// Scoped per campaign so a new game never inherits the previous campaign's played vignettes.
+// Scoped per campaign when a campaign id is passed (so a new game never inherits the previous
+// campaign's played vignettes), while unscoped calls stay session-wide for callers/tests without one.
+const playedGlobal = new Set<MomentFilm>();
 const playedByCampaign = new Map<string, Set<MomentFilm>>();
-const scopeOf = (campaign?: string) => campaign ?? currentCampaign();
 
-/** Each vignette plays once per campaign; reopening a card never replays it. */
-export const momentFilm = (kind: MomentFilm, campaign?: string): string | null =>
-  playedByCampaign.get(scopeOf(campaign))?.has(kind) ? null : filmUrl(kind);
+/** Each vignette plays once per campaign (or once per session when called without a campaign id). */
+export const momentFilm = (kind: MomentFilm, campaign?: string): string | null => {
+  if (playedGlobal.has(kind)) return null;
+  if (campaign !== undefined && playedByCampaign.get(campaign)?.has(kind)) return null;
+  return filmUrl(kind);
+};
 
 export const finishMomentFilm = (kind: MomentFilm, campaign?: string): void => {
-  const scope = scopeOf(campaign);
-  let set = playedByCampaign.get(scope);
+  if (campaign === undefined) {
+    playedGlobal.add(kind);
+    return;
+  }
+  let set = playedByCampaign.get(campaign);
   if (!set) {
     set = new Set();
-    playedByCampaign.set(scope, set);
+    playedByCampaign.set(campaign, set);
   }
   set.add(kind);
 };
 
 /** Tests only. */
-export const resetMomentFilms = (): void => { playedByCampaign.clear(); };
+export const resetMomentFilms = (): void => {
+  playedGlobal.clear();
+  playedByCampaign.clear();
+};
