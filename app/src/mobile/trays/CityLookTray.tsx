@@ -10,7 +10,7 @@ import { buyChoice, capitalFallLine, renameSeats, withBuy, withoutBuy } from '..
 import { capitalLine, capitalMark, replacementKickerLine, unseated, type CapitalMark } from '../../capitalMark';
 import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
-import { empireOfPlayer, empireTitle, unmetPlayer } from '../../empires';
+import { empireOfPlayer, empireTitle, unmetPlayer, withDeclaredWars } from '../../empires';
 import { upperFirst, verbFor } from '../../plural';
 import { withThe } from '../../resources';
 import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
@@ -19,7 +19,7 @@ import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine } from '../../goalCities';
 import { cityFireStatus } from '../../format';
 import { isReadOnlyObserver, useGame } from '../../store';
 import { playerInk } from '../../theme';
-import type { CityView, PlayerView } from '../../types';
+import type { CityView, Order, OrderError, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
 import { useConnectionOver } from '../shared';
@@ -36,26 +36,31 @@ function capitalShort(mark: CapitalMark, watching: boolean): string {
   return 'Original capital: hold it for 1 VP';
 }
 
+const NO_ORDERS: Order[] = [];
+const NO_ERRORS: OrderError[] = [];
+
 export function CityLookTray({ city, view }: { city: CityView; view: PlayerView }) {
   const attacker = useGame((s) => s.attacker);
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const watching = useGame(isReadOnlyObserver);
   const quiet = useConnectionOver();
+  const contactView = watching ? view : withDeclaredWars(view, orders, errors);
   // Someone who only watches owns nothing: every line names the empire, never "your".
-  const reader = watching ? unseated(view) : view;
+  const reader = watching ? unseated(view) : contactView;
   const owner = view.players.find((p) => p.id === city.owner);
-  const choice = watching ? null : foreignCityChoice(view, city, attacker, orders);
+  const choice = watching ? null : foreignCityChoice(view, city, attacker, orders, errors);
   const teammate = !!owner && owner.team === reader.team && city.owner !== reader.me;
-  const buy = watching ? null : buyChoice(view, city, orders);
-  const celts = watching ? null : celticCapture(view, city);
-  const fire = city.visible ? cityFireStatus(view, city) : null;
-  // A city on fogged land can belong to an empire you have not met: no name, portrait or relation (`unmetTeam`).
-  const unmet = unmetPlayer(view, city.owner);
+  const buy = watching ? null : buyChoice(contactView, city, orders);
+  const celts = watching ? null : celticCapture(contactView, city);
+  const fire = city.visible ? cityFireStatus(contactView, city) : null;
+  // A city on fogged land can belong to an empire you have not met: no name, portrait or relation (`unmetTeam`), until you declare War (#2805).
+  const unmet = unmetPlayer(contactView, city.owner);
   const close = () => useGame.getState().select(null);
   const whose = city.owner === reader.me ? `Your ${city.is_capital ? 'capital' : 'city'}`
     : teammate ? `${city.is_capital ? 'Capital' : 'City'} of ${owner?.name ?? 'your teammate'}`
     : unmet ? 'Unknown empire' : owner ? empireOfPlayer(view, owner.id) : 'Unknown';
-  const relation = choice && (!unmet || choice.declared) ? (choice.declared ? { kind: 'war' as const, text: 'War declared' }
+  const relation = choice && !unmet ? (choice.declared ? { kind: 'war' as const, text: 'War declared' }
     : { kind: choice.state === 'War' ? 'war' as const : choice.state === 'Alliance' ? 'alliance' as const : 'peace' as const, text: choice.state }) : null;
   const unitName = choice?.unit ? itemName({ kind: 'Unit', unit: choice.unit.kind }, view.players.find((p) => p.id === view.me)?.faction) : '';
   const asks = choice && !choice.atWar && !choice.declared;
@@ -117,7 +122,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : sightings.length ? <p className="m-line">Hangar: {sightings.map((a) => itemName({ kind: 'Unit', unit: a.kind }, unmet ? undefined : owner?.faction)).join(', ')}</p>
     : null;
   // What taking it pays (a Swiss city's capture bounty), beside the attack that would take it: only when War can happen.
-  const bounty = warOpen && !teammate && !celts?.burns ? captureBounty(view, city) : null;
+  const bounty = warOpen && !teammate && !celts?.burns ? captureBounty(contactView, city) : null;
   const acts = choice ? <div className="m-look-acts" data-testid="foreign-city-actions">
     {bounty !== null && <Tip className="m-look-bounty" content="Taking a Swiss city pays you part of the Swiss treasury." summary={`Take it: about ${bounty} Gold`}>
       <span data-testid="look-bounty"><YieldIcon k="gold" size={14} />+{bounty.toLocaleString('en-US')} if taken</span></Tip>}

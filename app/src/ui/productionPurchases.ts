@@ -142,7 +142,10 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
   const purchase = orders.find((o) => isPurchase(o, city.id));
   const buying = purchase?.type === 'BuyItem' ? purchase : undefined;
   const local = client?.kind === 'remote' ? null : client;
-  const pendingErrors = local?.validate(view.me, orders) ?? errors;
+  let pendingErrors = errors;
+  if (local && city.detail) {
+    try { pendingErrors = local.validate(view.me, orders); } catch { pendingErrors = errors; }
+  }
   const disbanded = client?.kind === 'remote' ? validDisbands(view, orders, pendingErrors) : new Set<number>();
   const price = (option: ProductionOption, before: number) => quotedBuyCost(option, orders, pendingErrors, before);
   const spend = pendingSpend(view, orders, pendingErrors);
