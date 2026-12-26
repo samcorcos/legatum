@@ -157,7 +157,12 @@ pub(crate) fn project_unit_orders_before_cities(
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
-    // Campaign membership is a free action: at most one per unit, checked on its own.
+    // Campaign membership and Maintain toggles are free actions: at most one SetCampaign per
+    // unit and one SetCampaignMaintain per target city. Project valid SetCampaign,
+    // SetCampaignMaintain, and resulting empty-campaign cancellations onto `unit_state` and
+    // `after_units` so subsequent upgrade and city orders see the exact released supply and
+    // production state that `resolve_turn` sees.
+    let mut campaign_state: Option<GameState> = None;
     let mut joined = BTreeSet::new();
     for (index, order) in orders.iter().enumerate() {
         let Order::SetCampaign { unit, city } = order else {
@@ -170,8 +175,48 @@ pub(crate) fn project_unit_orders_before_cities(
                 index,
                 message: format!("Unit {} already has a campaign order this turn", unit.0),
             });
+        } else {
+            let proj = campaign_state.get_or_insert_with(|| unit_state.clone());
+            crate::campaigns::apply(proj, player, *unit, *city);
         }
     }
+    if orders
+        .iter()
+        .any(|o| matches!(o, Order::SetCampaignMaintain { .. }))
+    {
+        let mut maintained = BTreeSet::new();
+        for (index, order) in orders.iter().enumerate() {
+            let Order::SetCampaignMaintain {
+                city,
+                maintain,
+                suppliers,
+            } = order
+            else {
+                continue;
+            };
+            let check_state = campaign_state.as_ref().unwrap_or(unit_state);
+            if let Err(message) =
+                crate::campaigns::check_maintain(check_state, player, *city, *maintain, suppliers)
+            {
+                errors.push(OrderError { index, message });
+            } else if !maintained.insert(*city) {
+                errors.push(OrderError {
+                    index,
+                    message: format!(
+                        "Campaign for city {} already has a maintain order this turn",
+                        city.0
+                    ),
+                });
+            } else {
+                let proj = campaign_state.get_or_insert_with(|| unit_state.clone());
+                crate::campaigns::apply_maintain(proj, player, *city, *maintain, suppliers);
+            }
+        }
+    }
+    if let Some(proj) = campaign_state.as_mut() {
+        crate::campaigns::cancel_empty_campaign_reinforcements(proj);
+    }
+    let unit_state = campaign_state.as_ref().unwrap_or(unit_state);
     // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
     // that same relationship snapshot, without changing the state used by other orders.
     let mut ranged_state = None;
@@ -239,19 +284,20 @@ pub(crate) fn project_unit_orders_before_cities(
         if errors.iter().any(|e| e.index == index) {
             continue;
         }
-        let Some(u) = state.units.get(unit) else {
+        let Some(u) = unit_state.units.get(unit) else {
             continue;
         };
         // The form this list can supply: an earlier upgrade that took the last Niter leaves this
         // one at its Iron form, as resolution will.
-        let Some((to, _, _)) =
-            units::supplied_upgrade_plan(state, player, u, |r| taken.get(&r).copied().unwrap_or(0))
-        else {
+        let Some((to, _, _)) = units::supplied_upgrade_plan(unit_state, player, u, |r| {
+            taken.get(&r).copied().unwrap_or(0)
+        }) else {
             continue;
         };
         if let Some(need) = crate::resources::unit_upgrade_need_to(u, to) {
             let earlier = taken.entry(need).or_default();
-            if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, *earlier)
+            if let Some(reason) =
+                crate::resources::upgrade_blocker(unit_state, player, u, to, *earlier)
             {
                 errors.push(OrderError {
                     index,
@@ -277,7 +323,7 @@ pub(crate) fn project_unit_orders_before_cities(
         }
         if let Some(need) = crate::resources::siege_need() {
             let earlier = taken.entry(need).or_default();
-            if let Some(reason) = siege::iron_blocker(state, player, *earlier, None) {
+            if let Some(reason) = siege::iron_blocker(unit_state, player, *earlier, None) {
                 errors.push(OrderError {
                     index,
                     message: format!("Siege: {}", units::lowercase_first(&reason)),
@@ -287,7 +333,8 @@ pub(crate) fn project_unit_orders_before_cities(
             *earlier += 1;
         }
     }
-    // Upgrades and disbands resolve before city orders, so purchases see the resulting gold and supply.
+    // Upgrades, disbands, and campaign maintain cancellations resolve before city orders, so
+    // purchases and city builds see the resulting gold, supply, and city production slots.
     let disbanded: Vec<_> = orders
         .iter()
         .enumerate()
@@ -305,10 +352,14 @@ pub(crate) fn project_unit_orders_before_cities(
         })
         .collect();
     let supply_unchanged = taken.is_empty() && sieged.is_empty();
-    let after_units = if gold == start_gold && disbanded.is_empty() && supply_unchanged {
+    let after_units = if gold == start_gold
+        && disbanded.is_empty()
+        && supply_unchanged
+        && campaign_state.is_none()
+    {
         None
     } else {
-        let mut after = state.clone();
+        let mut after = campaign_state.unwrap_or_else(|| state.clone());
         after.player_mut(player).gold = gold;
         for (unit, to) in &upgraded {
             if let Some(u) = after.units.get_mut(unit) {
@@ -526,25 +577,28 @@ pub fn resolve_turn(
     // Same-turn bids on one tile are tried in their line of succession, not by empire id.
     let first_bought_unit = s.next_unit_id;
     let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
+    let mut manual_production: BTreeSet<CityId> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {
-                cities::apply_city_orders_with_evacuations(
+                cities::apply_city_orders_with_manual(
                     &mut s,
                     *p,
                     os,
                     &mut evacuated,
+                    &mut manual_production,
                     &mut events,
                 );
             }
         }
         Some((kept, deferred)) => {
             for (p, os) in &kept {
-                cities::apply_city_orders_with_evacuations(
+                cities::apply_city_orders_with_manual(
                     &mut s,
                     *p,
                     os,
                     &mut evacuated,
+                    &mut manual_production,
                     &mut events,
                 );
             }
@@ -626,6 +680,10 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
+    // Cancel tagged campaign replacement builds if combat or membership changes left no living
+    // members or ended hostility against the target, so a finishing replacement never resurrects
+    // a called-off or wiped-out campaign.
+    crate::campaigns::cancel_empty_campaign_reinforcements(&mut s);
     let production = cities::process_cities_recorded(&mut s, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
@@ -703,7 +761,7 @@ pub fn resolve_turn(
     // the owner's current era tier immediately.
     let walls_changed = cities::scale_walls_to_era(&mut s);
     // Campaigns end, stall or prepare only after every ownership and peace change of the turn.
-    crate::campaigns::end_of_turn(&mut s, &mut events);
+    crate::campaigns::end_of_turn_with_manual(&mut s, &manual_production, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
@@ -1036,6 +1094,7 @@ pub(crate) mod test_support {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
         }
     }
 

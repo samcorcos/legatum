@@ -212,6 +212,21 @@
   font-size: 12px;
   line-height: 1.35;
 }
+.right-sidebar .goal-chip-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.right-sidebar .goal-chip-links .link {
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .right-sidebar .goal-chip-links .link:hover {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+}
 .right-sidebar .sidebar-goal-action.goal-chip {
   width: min(296px, calc(100vw - 32px));
   padding: 6px 10px;

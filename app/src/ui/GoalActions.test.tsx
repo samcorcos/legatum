@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
+import { hexAt } from '../hex';
 import { FixtureClient } from '../test/fixtureEngine';
 import { broadcastState, freeTechsState, retireState, sakokuState, scorchedEarthState, swarmState, tombState, wildCalledState, wildState } from '../test/goalActionsFixture';
 import { UnitPanel } from './UnitPanel';
@@ -551,4 +552,66 @@ it('the race panel says a held goal is held, never scored: it can still be lost 
   expect(meta('Mongols')).toBe('Held · +2 VP');
   expect(meta('India')).toBe('Held · +2 VP');
   expect(meta('Germany')).toBe('Scored · +2 VP');
+});
+
+it('the race panel offers Show on map for a placed Station (including unclaimed land) or Imperial Diwan (#2428)', () => {
+  seat(swarmState());
+  const base = useGame.getState().views![0];
+  const city = base.cities.find((c) => c.owner === base.me)!;
+  const idx = base.tiles.findIndex((t) => t.explored && t.owner == null);
+  expect(idx).toBeGreaterThanOrEqual(0);
+  const jumpTo = vi.fn();
+  useGame.setState({ jumpTo });
+
+  const showBtn = () => [...host.querySelectorAll<HTMLButtonElement>('.goal-chip-body button.link')].find((b) => b.textContent === 'Show on map') ?? null;
+
+  // Mongols: unbuilt -> no Show on map.
+  const mongolBase: PlayerView = {
+    ...structuredClone(base), actions: undefined, courier_halls: [],
+    players: base.players.map((p) => p.id === base.me ? { ...p, faction: 'Mongols' as const } : p),
+    faction_goal: { ...base.faction_goal!, value: 0, target: 1, label: 'The Yam Relay Station is not built', done: false },
+  };
+  render(<SidebarFactionGoal view={mongolBase} />);
+  expect(showBtn()).toBeNull();
+
+  // Mongols: Station on unclaimed explored land -> Show on map jumps to that tile.
+  const unclaimed = structuredClone(mongolBase);
+  unclaimed.faction_goal = { ...unclaimed.faction_goal!, label: "The Yam Relay Station stands on unclaimed land: grow a city's borders over it" };
+  unclaimed.tiles[idx] = { ...unclaimed.tiles[idx], visible: true, landmark: { building: 'YamRelayStation', city: 999, of: unclaimed.me } };
+  render(<SidebarFactionGoal view={unclaimed} />);
+  expect(showBtn()).not.toBeNull();
+  press(showBtn());
+  expect(jumpTo).toHaveBeenLastCalledWith(hexAt(idx, unclaimed.width));
+
+  // Unexplored unclaimed Station does not leak a coordinate.
+  const unexplored = structuredClone(unclaimed);
+  unexplored.tiles[idx].explored = false;
+  render(<SidebarFactionGoal view={unexplored} />);
+  expect(showBtn()).toBeNull();
+
+  // Mongols: Station standing in a city -> Show on map jumps to the city.
+  const standingHall = structuredClone(mongolBase);
+  standingHall.courier_halls = [{ of: standingHall.me, holder: standingHall.me, city: city.id }];
+  standingHall.faction_goal = { ...standingHall.faction_goal!, value: 1, done: true, label: `The Yam Relay Station stands in ${city.name}` };
+  render(<SidebarFactionGoal view={standingHall} />);
+  expect(showBtn()).not.toBeNull();
+  press(showBtn());
+  expect(jumpTo).toHaveBeenLastCalledWith(city.pos);
+
+  // India: Imperial Diwan standing in a city -> Show on map jumps to the city; unbuilt -> no Show on map.
+  const indiaBase: PlayerView = {
+    ...structuredClone(base), actions: undefined, imperial_diwans: [],
+    players: base.players.map((p) => p.id === base.me ? { ...p, faction: 'India' as const } : p),
+    faction_goal: { ...base.faction_goal!, value: 0, target: 1, label: 'Not built', done: false },
+  };
+  render(<SidebarFactionGoal view={indiaBase} />);
+  expect(showBtn()).toBeNull();
+
+  const standingDiwan = structuredClone(indiaBase);
+  standingDiwan.imperial_diwans = [{ of: standingDiwan.me, holder: standingDiwan.me, city: city.id }];
+  standingDiwan.faction_goal = { ...standingDiwan.faction_goal!, value: 1, done: true, label: `The Imperial Diwan stands in ${city.name}` };
+  render(<SidebarFactionGoal view={standingDiwan} />);
+  expect(showBtn()).not.toBeNull();
+  press(showBtn());
+  expect(jumpTo).toHaveBeenLastCalledWith(city.pos);
 });

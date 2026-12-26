@@ -957,6 +957,29 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .weight(2)
                 .tone(ctx.tone_for(*owner, false))
         }
+        Event::CampaignReinforcement {
+            player,
+            target,
+            kind,
+            from_city,
+            ..
+        } => {
+            let unit_label = unit_name(*kind);
+            let from = ctx.city(*from_city);
+            let dest = ctx.city(*target);
+            let text = if *player == me {
+                format!("{from} reinforced your campaign on {dest} with {unit_label}.")
+            } else {
+                format!(
+                    "{from} reinforced {} campaign on {dest} with {unit_label}.",
+                    ctx.whose(*player)
+                )
+            };
+            line(Orders, text)
+                .players([*player])
+                .weight(1)
+                .tone(ctx.tone_for(*player, true))
+        }
         Event::UnitDisbanded {
             unit,
             owner,

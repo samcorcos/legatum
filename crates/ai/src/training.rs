@@ -3173,6 +3173,7 @@ mod tests {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
         };
         s.cities.insert(id, city);
         for h in centre.within(1) {

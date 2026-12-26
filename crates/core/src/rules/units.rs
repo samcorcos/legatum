@@ -1139,7 +1139,9 @@ pub fn apply_unit_orders(
             match order {
                 Order::PromoteUnit { .. } => has_promote = true,
                 Order::RenameUnit { .. } => has_rename = true,
-                Order::SetCampaign { .. } => has_campaign = true,
+                Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. } => {
+                    has_campaign = true
+                }
                 _ => {}
             }
         }
@@ -1266,11 +1268,16 @@ pub fn apply_unit_orders(
             }
         }
     }
-    // Campaign membership is a free action (`campaigns`): it resolves before the unit orders and
-    // never uses the unit's one order this turn.
+    // Campaign membership and Maintain toggles are free actions (`campaigns`): they resolve
+    // before the unit orders and never use any unit's one order this turn.
     if has_campaign {
         for (&player, os) in orders {
-            if !os.iter().any(|o| matches!(o, Order::SetCampaign { .. })) {
+            if !os.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. }
+                )
+            }) {
                 continue;
             }
             let team = state.team_of(player);
@@ -1296,7 +1303,32 @@ pub fn apply_unit_orders(
                     Err(reason) => events.push(fail(reason)),
                 }
             }
+            let mut maintained = BTreeSet::new();
+            for order in os.iter() {
+                let Order::SetCampaignMaintain {
+                    city,
+                    maintain,
+                    suppliers,
+                } = order
+                else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                match crate::campaigns::check_maintain(state, player, *city, *maintain, suppliers) {
+                    Err(reason) => events.push(fail(reason)),
+                    Ok(()) if !maintained.insert(*city) => {
+                        events.push(fail(format!(
+                            "Campaign for city {} already had a maintain order this turn; extra order ignored",
+                            city.0
+                        )));
+                    }
+                    Ok(()) => {
+                        crate::campaigns::apply_maintain(state, player, *city, *maintain, suppliers)
+                    }
+                }
+            }
         }
+        crate::campaigns::cancel_empty_campaign_reinforcements(state);
     }
     let mut terrain_regions: Option<path::TerrainRegions> = None;
     for (&player, os) in orders {

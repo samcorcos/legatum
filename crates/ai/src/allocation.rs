@@ -267,6 +267,7 @@ pub(crate) mod tests {
             | Order::AirRecon { plane, .. }
             | Order::UpgradeAircraft { plane, .. } => *plane == uid,
             Order::SetCampaign { unit, .. } => *unit == uid,
+            Order::SetCampaignMaintain { .. } => false,
             Order::Action { action } => match action {
                 Action::RetireVeteran { unit } => *unit == uid,
                 Action::PayAgeCard { units, .. } => units.contains(&uid),

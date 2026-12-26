@@ -2428,6 +2428,97 @@ mod tests {
             serde_json::from_str(&city_automation_orders_json(&finishing, "[]").unwrap()).unwrap();
         assert!(finishing_plan.orders.iter().any(|o| matches!(o, Order::SetProductionQueue { city: id, queue } if *id == city && queue.first() == Some(&current) && queue.len() == 2)));
 
+        // A city whose finishing build is a campaign reinforcement must not have its tag stripped
+        // by city automation, while a manual SetProductionQueue still overrides it.
+        game.session.state.setup.rule_experiments.mobilization = true;
+        let p0_team = game.session.state.team_of(first.me);
+        let enemy_city = game
+            .session
+            .state
+            .cities
+            .values()
+            .find(|c| game.session.state.team_of(c.owner) != p0_team)
+            .unwrap()
+            .id;
+        let enemy_owner = game.session.state.cities[&enemy_city].owner;
+        let enemy_team = game.session.state.team_of(enemy_owner);
+        if let Some(d) = game.session.state.diplomacy.as_mut() {
+            for rel in &mut d.relations {
+                if (rel.a == p0_team && rel.b == enemy_team)
+                    || (rel.a == enemy_team && rel.b == p0_team)
+                {
+                    rel.state = legatum_core::diplomacy::RelationState::War;
+                }
+            }
+        }
+        let n = game.session.state.map.tiles.len();
+        for i in 0..n {
+            game.session.state.players[0].explored.set(i);
+        }
+        let p0_pos = game.session.state.cities[&city].pos;
+        let member = legatum_core::game::spawn_unit(
+            &mut game.session.state,
+            first.me,
+            UnitKind::Spearman,
+            p0_pos,
+        );
+        legatum_core::campaigns::apply(&mut game.session.state, first.me, member, Some(enemy_city));
+        game.session
+            .state
+            .cities
+            .get_mut(&city)
+            .unwrap()
+            .campaign_reinforcement = Some(enemy_city);
+        game.invalidate_view();
+        let reinf_view = game.view_json(0).unwrap();
+        let reinf_plan: CityAutomationPlan =
+            serde_json::from_str(&city_automation_orders_json(&reinf_view, "[]").unwrap()).unwrap();
+        assert!(
+            !reinf_plan.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
+                    if *id == city
+            )),
+            "city automation must not overwrite a campaign_reinforcement build: {:?}",
+            reinf_plan.orders
+        );
+        // Resolving with the automation orders completes the unit and auto-enrolls it.
+        let (after_auto, auto_events) = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(first.me, reinf_plan.orders.clone())]),
+        );
+        assert!(
+            auto_events.iter().any(|e| matches!(
+                e,
+                legatum_core::Event::CampaignReinforcement {
+                    player,
+                    target,
+                    from_city,
+                    ..
+                } if *player == first.me && *target == enemy_city && *from_city == city
+            )),
+            "automated city must still enroll completed campaign reinforcement: {auto_events:?}"
+        );
+        assert_eq!(after_auto.cities[&city].campaign_reinforcement, None);
+        // Manual SetProductionQueue still overrides and clears campaign_reinforcement.
+        let (after_manual, manual_events) = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(
+                first.me,
+                vec![Order::SetProductionQueue {
+                    city,
+                    queue: vec![current],
+                }],
+            )]),
+        );
+        assert!(
+            !manual_events
+                .iter()
+                .any(|e| matches!(e, legatum_core::Event::CampaignReinforcement { .. })),
+            "manual queue override must clear campaign_reinforcement: {manual_events:?}"
+        );
+        assert_eq!(after_manual.cities[&city].campaign_reinforcement, None);
+
         // Save through a real turn: direct test mutations above intentionally leave the
         // replay archive unchanged, and archived games correctly reject that mismatch.
         let mut saved_game = Game::from_setup_json(&setup).unwrap();
@@ -3766,7 +3857,12 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
             && detail.production_queue.len() == 1
             && detail.auto_queued == detail.production_queue.first().copied();
         // A city frozen by the occupation lock builds nothing, so it is never a choice to make.
-        if detail.resistance > 0 || city.occupation_lock.is_some() || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
+        // Skip cities currently building a campaign reinforcement so automated queueing never
+        // strips `City::campaign_reinforcement` before the replacement completes and enrolls.
+        if detail.resistance > 0
+            || city.occupation_lock.is_some()
+            || detail.campaign_reinforcement.is_some()
+            || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
             || orders.iter().any(|o| matches!(o, Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. } if *id == city.id))
         { continue }
         let next = match detail.producing {

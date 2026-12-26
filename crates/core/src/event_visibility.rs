@@ -267,6 +267,7 @@ pub fn visible_events(
                 | Event::AutomationStopped { owner, .. }
                 | Event::CampaignEnded { owner, .. }
                 | Event::CampaignStalled { owner, .. }
+                | Event::CampaignReinforcement { player: owner, .. }
                 | Event::UnitDisbanded { owner, .. }
                 | Event::UnitUpgraded { owner, .. }
                 | Event::SiegeBought { owner, .. }

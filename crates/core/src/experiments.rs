@@ -396,6 +396,11 @@ pub struct RuleExperiments {
     /// (`scoring::score_parts`). A Blitz game sets it (`blitz::apply`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub score_victory: bool,
+    /// Opt-in Industry (Beta) Slice 3A (#3333): enables Campaign `"Maintain this force"`
+    /// automatic replacement feeding once `TechId::MassMobilisation` is researched. Off by
+    /// default in Standard and Blitz games.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -580,6 +585,7 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
+            "mobilization" => self.mobilization = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

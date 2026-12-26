@@ -398,7 +398,7 @@ fn a_station_on_unclaimed_land_names_its_tile_from_a_city() {
     assert_eq!((goal.value, goal.target), (0, 1));
     assert_eq!(
         goal.label,
-        "The Yam Relay Station stands on unclaimed land: reclaim its tile"
+        "The Yam Relay Station stands on unclaimed land: grow a city's borders over it"
     );
 }
 

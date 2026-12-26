@@ -886,6 +886,9 @@ pub struct CityDetail {
     pub last_auto_pick: Option<ProductionItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_queued: Option<ProductionItem>,
+    /// Campaign target city this city's current build is automatically reinforcing (`campaigns`, #3333).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign_reinforcement: Option<CityId>,
     pub production_stored: i32,
     pub production_cost: Option<i32>,
     pub turns_to_complete: Option<i32>,
@@ -3137,6 +3140,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         build_automation: c.build_automation,
         last_auto_pick: c.last_auto_pick,
         auto_queued: c.auto_queued,
+        campaign_reinforcement: c.campaign_reinforcement,
         production_stored: c.production_stored,
         production_cost: None,
         turns_to_complete: None,
@@ -4799,6 +4803,7 @@ fn city_detail(
         build_automation: c.build_automation,
         last_auto_pick: c.last_auto_pick,
         auto_queued: c.auto_queued,
+        campaign_reinforcement: c.campaign_reinforcement,
         production_stored: c.production_stored,
         production_cost,
         turns_to_complete: production_cost
