@@ -88,3 +88,88 @@ it('waits for your fights, and End turn skips to it instead of ending the turn',
     vi.unstubAllGlobals();
   }
 });
+
+it('preserves holdReopen while stepping pending alarms and jumps cleanly from Coming next Show on map', () => {
+  const view = ageView({ vp: [4, 5, 8] });
+  const firstPos = { q: 2, r: 2 };
+  const secondPos = { q: 7, r: 4 };
+  const alarmA = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Alpha', pos: firstPos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Alpha was captured', details: [], players: [1], weight: 9, category: 'losses', at: firstPos } } as unknown as Alarm;
+  const alarmB = { kind: 'cityLost', team: 2, events: [1], city: { name: 'Beta', pos: secondPos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Beta was captured', details: [], players: [2], weight: 8, category: 'losses', at: secondPos } } as unknown as Alarm;
+  const holdReopen = { team: 2, vp: 8, target: 10, turnsNeeded: 10, near: true };
+  const jumpTo = vi.fn();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    useGame.setState({
+      ...useGame.getInitialState(),
+      seat: 0,
+      views: [view],
+      orders: [[]],
+      reportOpen: true,
+      jumpTo,
+      holdReopen,
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[alarmA, alarmB]] } as never,
+    }, true);
+    act(() => root.render(<AlarmScreen />));
+    expect(host.querySelector('h1')?.textContent).toContain('Alpha');
+
+    // Stepping alarmA via primary preserves queued holdReopen and advances to alarmB.
+    act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
+    expect(useGame.getState().holdReopen).toEqual(holdReopen);
+    expect(host.querySelector('h1')?.textContent).toContain('Beta');
+
+    // Reset to both pending alarms and test "Show on map" inside "Coming next" (rest).
+    act(() => useGame.setState({ alarmStep: { 0: 0 }, alarmSeen: [] }));
+    expect(host.querySelector('h1')?.textContent).toContain('Alpha');
+    const restShow = host.querySelector<HTMLButtonElement>('.alarm-also .alarm-show')!;
+    expect(restShow.textContent).toBe('Show on map');
+    act(() => restShow.click());
+    // Dismissed the pending queue (no Beta alarm popping up over the map) and jumped to Beta's hex.
+    expect(jumpTo).toHaveBeenCalledWith(secondPos);
+    expect(useGame.getState().reportOpen).toBe(false);
+    expect(useGame.getState().alarmSeen).toContain(0);
+    // holdReopen was still preserved while clearing pending alarms.
+    expect(useGame.getState().holdReopen).toEqual(holdReopen);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    useGame.setState(useGame.getInitialState(), true);
+    vi.unstubAllGlobals();
+  }
+});
+
+it('cancels pending focus-restore requestAnimationFrame on cleanup and keeps keydown listener stable across rerenders', () => {
+  const view = ageView({ vp: [4, 5, 8] });
+  const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
+  const addSpy = vi.spyOn(window, 'addEventListener');
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    useGame.setState({
+      ...useGame.getInitialState(),
+      seat: 0,
+      views: [view],
+      orders: [[]],
+      holdReopen: { team: 2, vp: 8, target: 10, turnsNeeded: 10, near: true },
+    }, true);
+    act(() => root.render(<AlarmScreen />));
+    const keydownAddsBefore = addSpy.mock.calls.filter(([t]) => t === 'keydown').length;
+    // Unrelated rerender must not detach/re-attach the keydown listener.
+    act(() => root.render(<AlarmScreen />));
+    const keydownAddsAfter = addSpy.mock.calls.filter(([t]) => t === 'keydown').length;
+    expect(keydownAddsAfter).toBe(keydownAddsBefore);
+
+    // Closing schedules rAF focus restore; unmounting immediately cancels it.
+    act(() => useGame.setState({ holdReopen: null }));
+    act(() => root.unmount());
+    expect(cancelSpy).toHaveBeenCalled();
+  } finally {
+    host.remove();
+    cancelSpy.mockRestore();
+    addSpy.mockRestore();
+    useGame.setState(useGame.getInitialState(), true);
+    vi.unstubAllGlobals();
+  }
+});

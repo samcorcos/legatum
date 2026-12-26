@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { CelebrationProvider } from './MomentLane';
+import { MeetingTakeover } from './MeetingTakeover';
 import { PeaceTalks, WarPlate } from './PeaceTalks';
+import type { Moment } from './moments';
 import type { PlayerView } from '../types';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
@@ -305,4 +307,82 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   expect(plate.querySelector('blockquote, .pt-portrait')).toBeNull();
   expect(useGame.getState().meetingPeople).toBeNull();
   expect([...plate.querySelectorAll('button')].map((b) => b.textContent)).toContain('Keep the Peace');
+});
+
+it('reactively opens a pending Peace offer as soon as an external modal dialog closes', async () => {
+  const external = document.body.appendChild(document.createElement('dialog'));
+  external.setAttribute('open', '');
+  try {
+    render();
+    // Suppressed while the external modal dialog is open.
+    expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+    // Closing the external dialog reactively opens the offer without any other store update.
+    await act(async () => {
+      external.removeAttribute('open');
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+  } finally {
+    external.remove();
+  }
+});
+
+it('cleanly arbitrates manual diplomacyTakeover over an active automatic offer and clears manual takeover on seat switch', () => {
+  render();
+  // Automatic offer 7 opens first.
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+
+  // Opening a manual war takeover supersedes and clears the automatic offer.
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'war', team: 1 } }));
+  expect(host.querySelector('[data-testid="war-takeover"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+  // Closing the manual war takeover returns to idle cleanly instead of reviving the superseded automatic offer.
+  press('Keep the Peace');
+  expect(useGame.getState().diplomacyTakeover).toBeNull();
+  expect(host.querySelector('[data-testid="war-takeover"]')).toBeNull();
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+
+  // Opening a manual takeover on seat 0 then switching to seat 1 clears seat 0's manual takeover.
+  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'war', team: 1 } }));
+  expect(host.querySelector('[data-testid="war-takeover"]')).not.toBeNull();
+  act(() => useGame.setState({ views: [client.view(0), client.view(1)], humans: [0, 1], orders: [[], []], errors: [[], []], ready: [false, false], seat: 1 }));
+  expect(useGame.getState().diplomacyTakeover).toBeNull();
+  expect(host.querySelector('[data-testid="war-takeover"]')).toBeNull();
+});
+
+it('shares meetingPeople music ownership safely between MeetingTakeover and PeaceTalks without clobbering', () => {
+  client.debugState().diplomacy!.proposals = [];
+  const relation = client.debugState().diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!;
+  Object.assign(relation, { state: 'Peace', war_id: null, guarantee_until: 0, declarers: [] });
+  const view = client.view(0);
+  const meetingMoment: Moment = {
+    id: '1:meet:2', eventIndex: 0, tier: 'major', owner: 0, faction: 'Rome', partner: false, at: null,
+    title: 'You meet Rome', effect: '', lore: '', details: [], deltas: [],
+    meeting: { team: 2, members: [{ id: 99, faction: 'Rome' }], where: null },
+  };
+  useGame.setState({ views: [view], seat: 0 });
+  const hostA = document.body.appendChild(document.createElement('div'));
+  const hostB = document.body.appendChild(document.createElement('div'));
+  const rootA = createRoot(hostA);
+  const rootB = createRoot(hostB);
+  try {
+    act(() => rootA.render(<MeetingTakeover moment={meetingMoment} dismiss={() => {}} />));
+    expect(useGame.getState().meetingPeople).toBe('Rome');
+
+    act(() => rootB.render(<WarPlate view={view} team={1} onConfirm={() => {}} onClose={() => {}} />));
+    expect(useGame.getState().meetingPeople).toBe('Athens');
+
+    // Unmounting MeetingTakeover while WarPlate is still mounted must NOT clobber Athens's music.
+    act(() => rootA.unmount());
+    expect(useGame.getState().meetingPeople).toBe('Athens');
+
+    // Unmounting WarPlate clears music to null.
+    act(() => rootB.unmount());
+    expect(useGame.getState().meetingPeople).toBeNull();
+  } finally {
+    hostA.remove();
+    hostB.remove();
+  }
 });

@@ -11,6 +11,7 @@ import { TreatyEmblem } from '../ui/ringMedallion';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt, worldEra } from './eraArt';
 import { GREETING } from './greetings';
+import { useMeetingMusic } from './meetingMusic';
 import type { Moment } from './moments';
 import { asTheirs, showMeetingPlace, whereLine } from './momentActions';
 
@@ -37,12 +38,8 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const primary = useRef<HTMLButtonElement>(null);
   const lead = card?.members[0];
   useEffect(() => { primary.current?.focus({ preventScroll: true }); }, [moment.id]);
-  // Their people's music while the plate is up; your own returns when it closes.
-  useEffect(() => {
-    if (!lead) return;
-    useGame.setState({ meetingPeople: lead.faction });
-    return () => useGame.setState({ meetingPeople: null });
-  }, [lead]);
+  // Their people's music while the plate is up; your own returns when it closes without clobbering another active owner.
+  useMeetingMusic(lead?.faction);
   if (!view || !card || !lead) return null;
   const info = FACTION_INFO[lead.faction];
   const sheet = FACTION_SHEETS[lead.faction];

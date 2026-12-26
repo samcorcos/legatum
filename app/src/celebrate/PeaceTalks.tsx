@@ -1,11 +1,12 @@
 import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { incomingOffers, queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { withThe } from '../resources';
 import { useGame } from '../store';
 import { upperFirst, verbFor } from '../plural';
-import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
+import { pendingDecisions } from '../turnFlow';
+import type { DiplomaticAction, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
 import { ToneIcon } from '../ui/bits';
@@ -13,7 +14,7 @@ import { EmpireCrest } from '../ui/vpParts';
 import { closeTips } from '../ui/Tip';
 import { peaceScope } from '../peaceScope';
 import { useCelebration } from './MomentLane';
-import { usePeaceOffer } from '../usePeaceOffer';
+import { useMeetingMusic } from './meetingMusic';
 import { eraArt } from './eraArt';
 import { PEACE_OFFER, WAR_REPLY } from './greetings';
 import './peaceTalks.css';
@@ -59,11 +60,7 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    if (!lead) return;
-    useGame.setState({ meetingPeople: lead.faction });
-    return () => useGame.setState({ meetingPeople: null });
-  }, [lead?.faction]);
+  useMeetingMusic(lead?.faction);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -209,21 +206,134 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   </Plate>;
 }
 
-/** The turn story owns the screen first; each pending Peace offer then opens once for this seat (`usePeaceOffer`).
+/** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers. */
+export type PeaceTalksScreen =
+  | { kind: 'idle' }
+  | { kind: 'deal'; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialResources?: ResourceTerm[] }
+  | { kind: 'war'; team: TeamId }
+  | { kind: 'offer'; proposal: PeaceProposal; source: 'manual' | 'automatic' };
+
+/** Reactively observe any non-PeaceTalks modal dialog so pending Peace offers open as soon as it closes. */
+function useExternalDialogOpen(): boolean {
+  const query = () => !!document.querySelector('dialog[open]:not(.peace-talks)');
+  const [open, setOpen] = useState(query);
+  useEffect(() => {
+    const check = () => setOpen(query());
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    check();
+    return () => observer.disconnect();
+  }, []);
+  return open;
+}
+
+/** The turn story owns the screen first; each pending Peace offer then opens once for this seat.
  * The phone shell has its own plates (mobile/pages/race/), so this mounts only on the desktop layouts. */
 export function PeaceTalks() {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
+  const client = useGame((s) => s.client);
+  const warPrompt = useGame((s) => s.warPrompt);
+  const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const request = useGame((s) => s.diplomacyTakeover);
+  const orders = useGame((s) => s.orders);
+  const errors = useGame((s) => s.errors);
+  const humans = useGame((s) => s.humans);
   const story = useCelebration();
-  const { offer, close } = usePeaceOffer(story.holding || !!story.active);
-  if (!view || view.finished) return null;
-  if (request?.mode === 'deal') return <DealTable key={`${seat}:${request.team}:${request.kind ?? ''}:${request.gold ?? 0}:${request.gpt ?? 0}:${JSON.stringify(request.resources ?? [])}`} view={view} team={request.team} initialKind={request.kind} initialGold={request.gold} initialGpt={request.gpt} initialResources={request.resources} close={close} />;
-  if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
-    const action = warAction(view, request.team);
-    if (!action || action.blocked_reason) return;
-    useGame.getState().editOrders((current) => queueDiplomacy(current, action.order, view));
-    close();
-  }} />;
-  return offer ? <OfferPlate view={view} proposal={offer} close={close} /> : null;
+  const storyHolds = story.holding || !!story.active;
+  const externalDialogOpen = useExternalDialogOpen();
+
+  const [automatic, setAutomatic] = useState<number | null>(null);
+  const seen = useRef(new Set<string>());
+  const prevClient = useRef(client);
+  const prevSeat = useRef(seat);
+  const lastTurn = useRef(view?.turn);
+
+  useEffect(() => {
+    if (prevClient.current === client) return;
+    prevClient.current = client;
+    seen.current.clear();
+    setAutomatic(null);
+    if (useGame.getState().diplomacyTakeover !== null) useGame.getState().set({ diplomacyTakeover: null });
+  }, [client]);
+
+  useEffect(() => {
+    if (prevSeat.current === seat) return;
+    prevSeat.current = seat;
+    setAutomatic(null);
+    if (useGame.getState().diplomacyTakeover !== null) useGame.getState().set({ diplomacyTakeover: null });
+  }, [seat]);
+
+  useEffect(() => {
+    if (view && lastTurn.current !== undefined && lastTurn.current !== view.turn) {
+      setAutomatic(null);
+      if (useGame.getState().diplomacyTakeover !== null) useGame.getState().set({ diplomacyTakeover: null });
+    }
+    lastTurn.current = view?.turn;
+  }, [view?.turn]);
+
+  // A manual diplomacy takeover supersedes any automatic offer cleanly instead of leaving a stale offer behind it.
+  useEffect(() => {
+    if (request && automatic !== null) setAutomatic(null);
+  }, [request, automatic]);
+
+  const offers = useMemo(() => {
+    if (!view || view.finished) return [];
+    const pending = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors });
+    return incomingOffers(view).filter((p) => (p.kind ?? 'Peace') === 'Peace' && pending.some((d) => d.kind === 'diplomacy' && d.id === p.id));
+  }, [view, orders, errors, humans, seat]);
+
+  useEffect(() => {
+    if (automatic !== null && !offers.some((p) => p.id === automatic)) setAutomatic(null);
+    if (request?.mode === 'offer' && !offers.some((p) => p.id === request.id)) {
+      useGame.getState().set({ diplomacyTakeover: null });
+    }
+  }, [automatic, request, offers]);
+
+  useEffect(() => {
+    if (!view || view.finished || request || automatic !== null || storyHolds || warPrompt || diplomacyOpen || externalDialogOpen) return;
+    const next = offers.find((p) => !seen.current.has(`${seat}:${p.id}`));
+    if (next) {
+      seen.current.add(`${seat}:${next.id}`);
+      setAutomatic(next.id);
+    }
+  }, [view, request, automatic, storyHolds, seat, offers, warPrompt, diplomacyOpen, externalDialogOpen]);
+
+  const closeManual = useCallback(() => {
+    useGame.getState().set({ diplomacyTakeover: null });
+  }, []);
+  const closeAutomatic = useCallback(() => {
+    setAutomatic(null);
+  }, []);
+
+  const screen: PeaceTalksScreen = (() => {
+    if (!view || view.finished) return { kind: 'idle' };
+    if (request?.mode === 'deal') {
+      return { kind: 'deal', team: request.team, initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialResources: request.resources };
+    }
+    if (request?.mode === 'war') return { kind: 'war', team: request.team };
+    if (request?.mode === 'offer') {
+      const proposal = offers.find((p) => p.id === request.id);
+      return proposal ? { kind: 'offer', proposal, source: 'manual' } : { kind: 'idle' };
+    }
+    if (automatic !== null) {
+      const proposal = offers.find((p) => p.id === automatic);
+      return proposal ? { kind: 'offer', proposal, source: 'automatic' } : { kind: 'idle' };
+    }
+    return { kind: 'idle' };
+  })();
+
+  if (!view || screen.kind === 'idle') return null;
+  if (screen.kind === 'deal') {
+    return <DealTable key={`${seat}:${screen.team}:${screen.initialKind ?? ''}:${screen.initialGold ?? 0}:${screen.initialGpt ?? 0}:${JSON.stringify(screen.initialResources ?? [])}`} view={view} team={screen.team} initialKind={screen.initialKind} initialGold={screen.initialGold} initialGpt={screen.initialGpt} initialResources={screen.initialResources} close={closeManual} />;
+  }
+  if (screen.kind === 'war') {
+    return <WarPlate view={view} team={screen.team} onClose={closeManual} onConfirm={() => {
+      const action = warAction(view, screen.team);
+      if (!action || action.blocked_reason) return;
+      useGame.getState().editOrders((current) => queueDiplomacy(current, action.order, view));
+      closeManual();
+    }} />;
+  }
+  return <OfferPlate view={view} proposal={screen.proposal} close={screen.source === 'manual' ? closeManual : closeAutomatic} />;
 }

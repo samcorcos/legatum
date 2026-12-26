@@ -2,7 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Cinematic } from './Cinematic';
+import { Cinematic, FILM_LOAD_TIMEOUT_MS } from './Cinematic';
+import * as sound from '../feel/sound';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -107,4 +108,65 @@ it('consumes repeated Enter on Skip before native button activation', () => {
   act(() => skip.dispatchEvent(repeated));
   expect(repeated.defaultPrevented).toBe(true);
   expect(done).not.toHaveBeenCalled();
+});
+
+it('releases setFilmPlaying(false) on finish() without double-decrementing on unmount, and stops trapping keys once finished', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const spy = vi.spyOn(sound, 'setFilmPlaying');
+  const { done, skip } = show();
+  expect(spy).toHaveBeenCalledWith(true);
+  spy.mockClear();
+
+  // Finishing releases music ducking immediately even while the component stays mounted.
+  act(() => skip.click());
+  expect(done).toHaveBeenCalledTimes(1);
+  expect(spy).toHaveBeenCalledTimes(1);
+  expect(spy).toHaveBeenCalledWith(false);
+
+  // Subsequent keys are not trapped by the finished film.
+  const under = vi.fn();
+  window.addEventListener('keydown', under);
+  act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(under).toHaveBeenCalledTimes(1);
+  window.removeEventListener('keydown', under);
+
+  // Unmounting does not call setFilmPlaying(false) a second time.
+  spy.mockClear();
+  act(() => root.render(null));
+  expect(spy).not.toHaveBeenCalled();
+});
+
+it('falls through and releases music ducking when media stalls on load or mid-playback', () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => new Promise(() => {}));
+    const spy = vi.spyOn(sound, 'setFilmPlaying');
+    const { done } = show();
+    expect(spy).toHaveBeenCalledWith(true);
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 1));
+    expect(done).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(false);
+
+    // Media that begins playing cancels the load timeout, but an unrecovered stall still times out.
+    const nextDone = vi.fn();
+    act(() => root.render(<Cinematic src="mid-stall.mp4" title="Mid stall" done={nextDone} />));
+    const video = host.querySelector('video')!;
+    act(() => video.dispatchEvent(new Event('playing')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS * 2));
+    expect(nextDone).not.toHaveBeenCalled();
+
+    act(() => video.dispatchEvent(new Event('stalled')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 100));
+    act(() => video.dispatchEvent(new Event('timeupdate')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS));
+    expect(nextDone).not.toHaveBeenCalled();
+
+    act(() => video.dispatchEvent(new Event('stalled')));
+    act(() => vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS));
+    expect(nextDone).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -25,6 +25,8 @@ import './hold.css';
 /** Keys wait this long after the screen appears, so a Return (ending the turn) or an Esc (skipping the fights) already on its way can't close it. */
 const ALARM_ARM_MS = 600;
 
+export type AlarmPhase = 'idle' | 'arming' | 'armed';
+
 /**
  * Civ 6's leader screen for the moments a player must never miss (playtest 6): a war declared on
  * your team, and lighter versions for a treaty broken against you, a lost city and an ally's war.
@@ -39,11 +41,12 @@ export function AlarmScreen() {
   const touch = useCoarsePointer();
   const primary = useRef<HTMLButtonElement>(null);
   const focusBefore = useRef<HTMLElement | null>(null);
-  const [armed, setArmedState] = useState(false);
-  // The key handler reads the ref: it is re-added only after a render's effects run, so a Return pressed between
-  // the render that shows the screen armed and that effect would otherwise meet the old, disarmed handler and be lost.
-  const armedNow = useRef(false);
-  const setArmed = (on: boolean) => { armedNow.current = on; setArmedState(on); };
+  const [phase, setPhaseState] = useState<AlarmPhase>('idle');
+  // The key handler reads the ref synchronously so a Return pressed between the timer firing
+  // and React committing never meets a stale disarmed handler.
+  const phaseRef = useRef<AlarmPhase>('idle');
+  const setPhase = (next: AlarmPhase) => { phaseRef.current = next; setPhaseState(next); };
+  const armed = phase === 'armed';
   const [actionOpen, setActionOpen] = useState(false);
   const title = useId();
   // A turn may resolve while a player is still using a dialog or another decision screen.
@@ -59,30 +62,65 @@ export function AlarmScreen() {
   // Re-arm only when the set of alarms really changes, not when the view object is replaced.
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
 
-  const close = (to?: Hex | null) => closeAlarm(pending.length, to);
+  // Stepping a pending alarm advances only `alarmStep`/`alarmSeen`, preserving any queued `holdReopen`.
+  const close = (to?: Hex | null) => {
+    if (pending.length) {
+      const game = useGame.getState();
+      const seat = game.seat;
+      const step = (game.alarmStep[seat] ?? 0) + 1;
+      const total = game.report?.alarms?.[seat]?.length ?? 0;
+      const alarmSeen = step >= total && !game.alarmSeen.includes(seat) ? [...game.alarmSeen, seat] : game.alarmSeen;
+      game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen });
+      if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
+    } else {
+      closeAlarm(0, to);
+    }
+  };
   // One Escape always returns the player to the turn, even if several stories queued up.
   const dismissAll = () => dismissAllAlarms(pending.length);
-  const seeRace = () => { close(); useGame.getState().set({ vpExpanded: true }); };
+  // Jumping from an upcoming ("Coming next") alarm dismisses the pending queue so the target hex or race isn't immediately covered by the next alarm.
+  const dismissPendingAndJump = (to?: Hex | null) => {
+    if (pending.length) {
+      const game = useGame.getState();
+      const seat = game.seat;
+      const total = game.report?.alarms?.[seat]?.length ?? 0;
+      const alarmSeen = game.alarmSeen.includes(seat) ? game.alarmSeen : [...game.alarmSeen, seat];
+      game.set({ alarmStep: { ...game.alarmStep, [seat]: total }, alarmSeen });
+      if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
+    } else {
+      closeAlarm(0, to);
+    }
+  };
+  const seeRace = () => { dismissPendingAndJump(); useGame.getState().set({ vpExpanded: true }); };
   const primaryAction = useAlarmPrimary(view, alarms, pending.length);
   const canDeclare = !!primaryAction?.hostile;
-  const toArms = () => primaryAction?.act();
+  const toArms = () => {
+    if (!primaryAction) return;
+    const savedReopen = pending.length > 0 ? useGame.getState().holdReopen : null;
+    primaryAction.act();
+    if (savedReopen && useGame.getState().holdReopen === null) {
+      useGame.getState().set({ holdReopen: savedReopen });
+    }
+  };
+  const actionsRef = useRef({ dismissAll, toArms });
+  actionsRef.current = { dismissAll, toArms };
 
   useEffect(() => {
     // Disarmed while nothing is up, so a card shown again starts disarmed rather than inheriting `armed`.
     if (!up) {
-      setArmed(false);
-      requestAnimationFrame(() => {
+      setPhase('idle');
+      const raf = requestAnimationFrame(() => {
         const active = document.activeElement;
         if (focusBefore.current?.isConnected && (active === document.body || !active?.isConnected)) focusBefore.current.focus({ preventScroll: true });
         focusBefore.current = null;
       });
-      return;
+      return () => cancelAnimationFrame(raf);
     }
     if (!focusBefore.current) focusBefore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeTips();
-    setArmed(false);
+    setPhase('arming');
     primary.current?.focus({ preventScroll: true });
-    const timer = setTimeout(() => setArmed(true), ALARM_ARM_MS);
+    const timer = setTimeout(() => setPhase('armed'), ALARM_ARM_MS);
     return () => clearTimeout(timer);
   }, [up, alarmKey]);
 
@@ -92,19 +130,19 @@ export function AlarmScreen() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       const onControl = e.key === 'Enter' && (e.target as HTMLElement | null)?.closest?.('button, a[href]');
-      const armed = armedNow.current;
-      if (onControl && armed) return; // A focused control takes its own Return.
+      const isArmed = phaseRef.current === 'armed';
+      if (onControl && isArmed) return; // A focused control takes its own Return.
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat || e.isComposing) return;
       // Escape waits too: the fight strip before it offers Skip Esc, so a second Esc must not close it unseen.
-      if (!armed) return;
-      if (e.key === 'Escape') { dismissAll(); return; }
-      if (e.key === 'Enter') toArms();
+      if (!isArmed) return;
+      if (e.key === 'Escape') { actionsRef.current.dismissAll(); return; }
+      if (e.key === 'Enter') actionsRef.current.toArms();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  });
+  }, [up]);
 
   const top = alarms[0];
   if (!up || !view || !top) return null;
@@ -181,7 +219,7 @@ export function AlarmScreen() {
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
             <AlarmToneMark tone={a.line.tone} />{a.line.text}
             {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
-              : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => close(a.city?.pos ?? a.line.at)}>Show on map</button>}
+              : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => dismissPendingAndJump(a.city?.pos ?? a.line.at)}>Show on map</button>}
           </li>)}</ul>
         </section>}
       </div>

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
-import { useGame } from '../store';
+import { currentCampaign, useGame } from '../store';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
 import { MedallionRow, PortraitFrame } from '../ui/premium';
@@ -13,7 +13,7 @@ import './eraTakeover.css';
 import './peopleIntro.css';
 import { Cinematic } from './Cinematic';
 import { momentFilm, finishMomentFilm } from './momentFilms';
-import { FILM_SETTLE_MS } from './EraUpTakeover';
+import { useFilmSettle } from './useFilmSettle';
 
 /**
  * The opening of a new game (user, 2026-11-25): before the first turn, a full-screen plate introduces the people
@@ -33,24 +33,31 @@ export function PeopleIntro() {
   const animationsOn = useCombatFx((s) => s.enabled);
   const primary = useRef<HTMLButtonElement>(null);
   const up = intro && !!view && view.turn === 1;
-  const begin = () => { feel.select(); useGame.setState((s) => ({ introSeats: s.introSeats.filter((x) => x !== seat) })); };
+  const campaign = currentCampaign();
+  const begin = useCallback(() => {
+    feel.select();
+    useGame.setState((s) => ({ introSeats: s.introSeats.filter((x) => x !== seat) }));
+  }, [seat]);
+  const beginRef = useRef(begin);
+  beginRef.current = begin;
 
-  const [filmDone, setFilmDone] = useState(false);
-  const filmEnded = useRef(0);
-  const film = up && !motionOff && animationsOn && !filmDone ? momentFilm('opening') : null;
-  const endFilm = useCallback(() => {
-    finishMomentFilm('opening'); filmEnded.current = performance.now(); setFilmDone(true);
-  }, []);
+  const url = up && !motionOff && animationsOn ? momentFilm('opening', campaign) : null;
+  const { playing, settling, playingUrl, phaseRef, finish } = useFilmSettle({
+    active: up,
+    url,
+    resetKey: `${campaign}:${seat}`,
+    onFinish: () => finishMomentFilm('opening', campaign),
+  });
 
   // Begin holds focus when the plate opens, and again when How to Play closes over it: its Return chip stays true.
   const guideOpen = useGuide((s) => s.open);
   useEffect(() => {
-    if (!up || guideOpen || film) return;
+    if (!up || guideOpen || playing) return;
     primary.current?.focus({ preventScroll: true });
     // A closing dialog hands focus back to the control that opened it (the rules link) a moment later; take it again.
     const id = setTimeout(() => primary.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(id);
-  }, [up, guideOpen, film]);
+  }, [up, guideOpen, playing]);
   // The store clears introductions on load/exit. Effect cleanup also runs during
   // StrictMode's mount replay, so unmount must not erase a new game's introduction.
   useEffect(() => {
@@ -60,26 +67,28 @@ export function PeopleIntro() {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       // How to Play (or any dialog) opened over the plate owns its own keys: Esc closes it, not the introduction.
       if (document.querySelector('dialog[open]')) return;
-      if (film) return;
-      if (filmEnded.current && performance.now() - filmEnded.current < FILM_SETTLE_MS) {
-        e.preventDefault(); e.stopImmediatePropagation(); return;
+      if (phaseRef.current === 'playing') return;
+      if (phaseRef.current === 'settling') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
       }
       // Return on the plate's own link follows the link; it does not begin the game.
       if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.closest('.pi-rules')) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat || e.isComposing) return;
-      begin();
+      beginRef.current();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  });
+  }, [up, phaseRef]);
 
   if (!up || !view) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!faction) return null;
-  if (film) return <div className="era-takeover people-intro filming" role="dialog" aria-modal="true" aria-label="A new beginning" data-game-overlay>
-    <Cinematic src={film} title="A new beginning" done={endFilm} testId="opening-cinematic" />
+  if (playing && playingUrl) return <div className="era-takeover people-intro filming" role="dialog" aria-modal="true" aria-label="A new beginning" data-game-overlay>
+    <Cinematic src={playingUrl} title="A new beginning" done={finish} testId="opening-cinematic" />
   </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
@@ -88,7 +97,7 @@ export function PeopleIntro() {
   const art = eraArt(0);
   const reduced = motionOff || !animationsOn;
   return <div className={`era-takeover people-intro ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true" aria-label={`You lead ${info.name}`}
-    data-game-overlay data-testid="people-intro" data-people={faction}>
+    data-game-overlay data-testid="people-intro" data-people={faction} data-settling={settling || undefined}>
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>

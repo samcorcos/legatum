@@ -2,18 +2,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RaidFilm, markRaidFilmSeen, raidFilmWanted } from './RaidFilm';
-import { filmUrl } from './filmManifest';
+import * as filmManifest from './filmManifest';
+import { CelebrationProvider, MomentLane } from './MomentLane';
+import { FILM_SETTLE_MS } from './momentActions';
 import { useGame } from '../store';
 import type { Moment } from './moments';
 
 const moment = { id: '9:0:raid', eventIndex: 0, owner: 1, faction: 'Rome', partner: false, tier: 'major', at: null, title: 'Barbarians raid your city',
   effect: '', lore: '', details: [], deltas: [], raid: true } as Moment;
 
-afterEach(() => { cleanup(); localStorage.clear(); useGame.setState({ anim: null }); vi.useRealTimers(); });
+afterEach(() => { cleanup(); localStorage.clear(); useGame.setState(useGame.getInitialState(), true); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('the barbarian raid film', () => {
   it('has a pinned film', () => {
-    expect(filmUrl('barbarian-raid')).toMatch(/^https:\/\/cinematics\.playlegatum\.com\/barbarian-raid\/[0-9a-f]{64}\.mp4$/);
+    expect(filmManifest.filmUrl('barbarian-raid')).toMatch(/^https:\/\/cinematics\.playlegatum\.com\/barbarian-raid\/[0-9a-f]{64}\.mp4$/);
   });
 
   it('is wanted once per game and seat', () => {
@@ -55,5 +57,65 @@ describe('the barbarian raid film', () => {
     render(<RaidFilm moment={moment} campaign="game-d" dismiss={dismiss} />);
     fireEvent.error(screen.getByTestId('raid-film').querySelector('video')!);
     expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses immediately instead of stalling when the raid film asset is missing', () => {
+    vi.spyOn(filmManifest, 'filmUrl').mockReturnValue(null);
+    const dismiss = vi.fn();
+    render(<RaidFilm moment={moment} campaign="game-missing" dismiss={dismiss} />);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('raid-film')).toBeNull();
+  });
+
+  it('does not get skipped by MomentLane keydown while waiting for combat, and guards the city card behind it after Skip', () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const cityCard: Moment = {
+      id: '9:0:city', eventIndex: 0, owner: 0, faction: 'Rome', partner: false, tier: 'major',
+      at: { q: 1, r: 1 }, title: 'Roma', kicker: 'Looted by Barbarians', effect: 'Lost 20 Gold',
+      lore: '', details: [], deltas: [], loss: true, emblem: 'captured',
+    };
+    const raidMoment: Moment = { ...moment, owner: 0 };
+    const plan = { total: 1000 } as never;
+    const view = { me: 0, finished: false, research: { known: [], available: [], queue: [] }, cities: [], units: [], tiles: [], players: [{ id: 0, faction: 'Rome', team: 0, alive: true, cities: 1, vp: 0 }] } as never;
+    useGame.setState({
+      seat: 0,
+      views: [view],
+      orders: [[]],
+      report: { turn: 9, hash: 'r', lines: [[]], events: [[]], moments: [[raidMoment, cityCard]], alarms: [[]] } as never,
+      anim: { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null },
+    });
+    render(<CelebrationProvider><MomentLane /></CelebrationProvider>);
+    expect(screen.getByTestId('raid-film-waiting').getAttribute('data-raid-phase')).toBe('waiting-combat');
+
+    // Escape and Enter while waiting-combat must NOT silently dismiss the RaidFilm moment.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(screen.getByTestId('raid-film-waiting')).toBeTruthy();
+
+    // Combat ends -> film begins playing.
+    act(() => { vi.advanceTimersByTime(1050); });
+    expect(screen.getByTestId('raid-film')).toBeTruthy();
+
+    // First Escape skips the raid film and reveals the raided city card with post-film settle active.
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    expect(screen.queryByTestId('raid-film')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Roma' })).toBeTruthy();
+    expect(screen.getByTestId('moment-lane').getAttribute('data-settling')).toBe('true');
+
+    // Rapid second Escape / Enter during settle window does not dismiss the raided city card.
+    const secondEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => { window.dispatchEvent(secondEsc); });
+    expect(secondEsc.defaultPrevented).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Roma' })).toBeTruthy();
+
+    // Once FILM_SETTLE_MS elapses, Escape dismisses the city card normally.
+    act(() => { vi.advanceTimersByTime(FILM_SETTLE_MS); });
+    expect(screen.getByTestId('moment-lane').hasAttribute('data-settling')).toBe(false);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    expect(screen.queryByRole('heading', { name: 'Roma' })).toBeNull();
   });
 });

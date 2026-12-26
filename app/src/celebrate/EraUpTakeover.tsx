@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { feel, useCombatFx } from '../feel';
+import { currentCampaign } from '../store';
 import { Icon } from '../ui/bits';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { cityStem, cityUrl } from '../map/cityArt';
 import type { Moment } from './moments';
 import type { EraBring } from './eraUp';
 import { itemArtUrl } from '../unlockArt';
-
-/** A new piece's painted miniature (null while unpainted: the row keeps its icon). */
-const bringArt = (b: EraBring) => itemArtUrl(b.item, b.faction, 128);
 import { eraArt } from './eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from './eraCinematic';
 import { Cinematic } from './Cinematic';
 import { activateEraUp, FILM_SETTLE_MS } from './momentActions';
+import { useFilmSettle } from './useFilmSettle';
 import './eraTakeover.css';
+
+/** A new piece's painted miniature (null while unpainted: the row keeps its icon). */
+const bringArt = (b: EraBring) => itemArtUrl(b.item, b.faction, 128);
 
 /** How many unlock tiles fit the "new this era" column before it says "+N more". */
 const BRING_SHOWN = 8;
@@ -38,32 +40,15 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const animationsOn = useCombatFx((s) => s.enabled);
   const reduced = motionOff || !animationsOn;
   const art = eraArt(card.era);
-  const [fresh] = useState(() => !eraFilmPlayed(card.era));
-  const film = reduced || !fresh ? null : eraCinematic(card.era);
-  const [filmDone, setFilmDone] = useState(false);
-  // The key that ends a film never closes the card too: Esc and Return are held back for a moment after it ends, until
-  // the card's title is in (a quick double press would otherwise lose the card in the dark). The listener is in place
-  // from mount, so it runs before MomentLane's and catches a press that lands before React re-renders.
-  const filmEnded = useRef(0);
-  const [settling, setSettling] = useState(false);
-  const endFilm = useCallback(() => { filmEnded.current = performance.now(); setSettling(true); setFilmDone(true); }, []);
-  const playing = !!film && !filmDone;
-  const startFilm = useCallback(() => markEraFilmPlayed(card.era), [card.era]);
-  useEffect(() => {
-    if (!film) return;
-    const swallow = (e: KeyboardEvent) => {
-      if ((e.key === 'Escape' || e.key === 'Enter') && filmEnded.current && performance.now() - filmEnded.current < FILM_SETTLE_MS) {
-        e.preventDefault(); e.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener('keydown', swallow, true);
-    return () => window.removeEventListener('keydown', swallow, true);
-  }, [film]);
-  useEffect(() => {
-    if (!settling) return;
-    const t = setTimeout(() => setSettling(false), FILM_SETTLE_MS);
-    return () => clearTimeout(t);
-  }, [settling]);
+  const campaign = currentCampaign();
+  const url = reduced ? null : eraCinematic(card.era);
+  const markPlayed = useCallback(() => markEraFilmPlayed(card.era, campaign), [card.era, campaign]);
+  const { playing, settling, playingUrl, finish } = useFilmSettle({
+    url,
+    resetKey: `${campaign}:${moment.id}`,
+    alreadyPlayed: eraFilmPlayed(card.era, campaign),
+    onFinish: markPlayed,
+  });
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!playing) primary.current?.focus({ preventScroll: true }); }, [moment.id, playing]);
   const shown = card.brings.slice(0, BRING_SHOWN);
@@ -75,7 +60,7 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const toUrl = urlOf(to.era), fromUrl = from ? urlOf(from.era) : null;
   return <div key={moment.id} className={`era-takeover ${reduced ? 'reduced' : ''} ${playing ? 'filming' : ''}`} data-settling={settling || undefined} role="dialog" aria-modal="true" aria-label={`The ${card.eraName} era begins`}
     data-testid="era-takeover" data-era={card.era} data-primary={card.primary} data-tier={moment.tier}>
-    {playing && <Cinematic src={film!} started={startFilm} testId="era-cinematic" title={`The ${card.eraName} Era`} done={endFilm} />}
+    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" title={`The ${card.eraName} Era`} done={finish} />}
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>
