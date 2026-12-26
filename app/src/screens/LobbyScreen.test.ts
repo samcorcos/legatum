@@ -448,13 +448,25 @@ it('a seat\'s faction picker: clicking a faction in the gallery sets the seat an
   expect(container.querySelector('button[aria-label^="Seat 1 faction:"]')!.getAttribute('aria-label')).toContain('Mongols');
 });
 
-it('recovers into a fresh lobby when a bad staging snapshot (empty seats) arrives during restore', async () => {
-  const badRoom: StagingState = {
-    room_id: 'corrupt-room',
-    seed: '42',
-    config: { width: 48, height: 32, turn_limit: null, seats: [] },
-    occupants: [],
-  };
+it.each([
+  { label: 'empty seats', state: { room_id: 'corrupt-room', seed: '42', config: { width: 48, height: 32, turn_limit: null, seats: [] }, occupants: [] } },
+  { label: 'seats: null', state: { room_id: 'corrupt-room', seed: '42', config: { width: 48, height: 32, turn_limit: null, seats: null }, occupants: [] } },
+  {
+    label: 'missing occupants array',
+    state: {
+      room_id: 'corrupt-room',
+      seed: '42',
+      config: {
+        width: 48, height: 32, turn_limit: null,
+        seats: [
+          { kind: 'host', name: 'Host', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+          { kind: 'open', name: 'Guest', faction: 'Random', team: 1, difficulty: 'Normal' },
+        ],
+      },
+    },
+  },
+])('recovers cleanly into a fresh lobby without throwing when a malformed staging snapshot ($label) arrives during restore', async ({ state }) => {
+  const badRoom = state as unknown as StagingState;
   const net = useGame.getState().net!;
   useGame.setState({ net: { ...net, status: { ...net.status, staging: badRoom } } });
   rememberSeat({ seat: 0, name: 'Host', roomId: 'corrupt-room', gameId: null, token: 'host-secret', room: '' });
@@ -480,38 +492,77 @@ it('recovers into a fresh lobby when a bad staging snapshot (empty seats) arrive
   expect(posted).toHaveLength(1);
 });
 
-it('recovers into a fresh lobby when a different room_id or seat_expired arrives while status.staging is still set', async () => {
+it('protects a valid live room B with a ready guest on restore mismatch (no automatic POST or DELETE)', async () => {
+  const liveRoomB: StagingState = {
+    room_id: 'room-b',
+    seed: '999',
+    config: {
+      width: 48, height: 32, turn_limit: null,
+      seats: [
+        { kind: 'host', name: 'Host B', faction: 'Byzantium', team: 0, difficulty: 'Normal' },
+        { kind: 'open', name: 'Guest default', faction: 'Random', team: 1, difficulty: 'Normal' },
+      ],
+    },
+    occupants: [
+      { name: 'Host B', faction: 'Byzantium', connected: true, ready: false, is_host: true },
+      { name: 'Alice', faction: 'India', connected: true, ready: true, is_host: false },
+    ],
+  };
+  const net = useGame.getState().net!;
+  useGame.setState({ net: { ...net, status: { ...net.status, staging: liveRoomB } } });
+  rememberSeat({ seat: 0, name: 'Host A', roomId: 'room-a', gameId: null, token: 'stale-secret', room: '' });
+  const fetch = vi.fn(async () => ({ ok: true, text: async () => '{}' }));
+  vi.stubGlobal('fetch', fetch);
+  await act(async () => root.render(createElement(HostFlow)));
+  expect(container.textContent).toContain('Restoring the game room…');
+  await act(async () => {
+    sockets[0].open();
+    sockets[0].push({ type: 'staging', state: liveRoomB });
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(rememberedSeat()).toBeNull();
+  expect(useGame.getState().screen).toBe('title');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('recovers into a fresh lobby when seat_expired arrives during restore while status.staging is still set', async () => {
   const staleStatusRoom: StagingState = {
     room_id: 'old-room',
-    config: { width: 48, height: 32, turn_limit: null, seats: [] },
-    occupants: [],
-  };
-  const differentRoom: StagingState = {
-    room_id: 'other-room',
     config: { width: 48, height: 32, turn_limit: null, seats: [] },
     occupants: [],
   };
   const net = useGame.getState().net!;
   useGame.setState({ net: { ...net, status: { ...net.status, staging: staleStatusRoom } } });
   rememberSeat({ seat: 0, name: 'Host', roomId: 'old-room', gameId: null, token: 'host-secret', room: '' });
+  const posted: StagingConfig[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === 'POST') posted.push(JSON.parse(init.body as string));
+    return { ok: true, text: async () => '{}' };
+  }));
   await act(async () => root.render(createElement(HostFlow)));
   expect(container.textContent).toContain('Restoring the game room…');
   await act(async () => {
     sockets[0].open();
-    sockets[0].push({ type: 'staging', state: differentRoom });
+    sockets[0].push({ type: 'error', code: 'seat_expired', message: 'That reservation has expired. Take an open seat to join again.' });
   });
   expect(rememberedSeat()).toBeNull();
   expect(container.textContent).not.toContain('Restoring the game room…');
   expect(container.querySelector('[aria-label="Map seed"]')).not.toBeNull();
+  expect(useGame.getState().error).toBeNull();
+  await act(async () => {
+    sockets.at(-1)!.open();
+    await vi.advanceTimersByTimeAsync(250);
+  });
+  expect(posted).toHaveLength(1);
 });
 
-it('forgets a stale host room credential on Back when close fails while restoring or server reports missing room', async () => {
+it('forgets a stale host room credential on Back when close fails while restoring', async () => {
   const net = useGame.getState().net!;
   useGame.setState({ net: { ...net, status: { ...net.status, staging: {
     room_id: 'stale-room', config: { width: 48, height: 32, turn_limit: null, seats: [] }, occupants: [],
   } } } });
   rememberSeat({ seat: 0, name: 'Host', roomId: 'stale-room', gameId: null, token: 'stale-secret', room: '' });
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404, text: async () => 'No game room is open.' })));
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, text: async () => 'Offline' })));
   await act(async () => root.render(createElement(HostFlow)));
   expect(container.textContent).toContain('Restoring the game room…');
   await act(async () => {
@@ -520,4 +571,42 @@ it('forgets a stale host room credential on Back when close fails while restorin
   });
   expect(useGame.getState().screen).toBe('title');
   expect(rememberedSeat()).toBeNull();
+});
+
+it.each([
+  { label: '404 Gone forgets the stale credential', status: 404, body: 'Gone', forgets: true },
+  { label: '503 Offline keeps the live credential', status: 503, body: 'Offline', forgets: false },
+])('on Back from an established live room, DELETE $label', async ({ status, body, forgets }) => {
+  let serverRoom!: StagingState;
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const { seed, ...config } = JSON.parse(init.body as string) as StagingConfig;
+      serverRoom = {
+        room_id: 'live-room',
+        seed,
+        config,
+        occupants: [{ name: 'Player 1', faction: 'India', connected: true, ready: false, is_host: true }],
+      };
+      return { ok: true, status: 200, text: async () => '{}' };
+    }
+    if (init.method === 'DELETE') {
+      return { ok: false, status, text: async () => body };
+    }
+    return { ok: true, status: 200, text: async () => '{}' };
+  }));
+  await act(async () => root.render(createElement(HostFlow)));
+  await act(async () => {
+    sockets[0].open();
+    await vi.advanceTimersByTimeAsync(250);
+    sockets[0].push({ type: 'staging_taken', room_id: 'live-room', seat: 0, token: 'host-secret' });
+    sockets[0].push({ type: 'staging', state: serverRoom });
+  });
+  expect(rememberedSeat()?.roomId).toBe('live-room');
+  await act(async () => {
+    button('← Back').click();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(useGame.getState().screen).toBe('title');
+  if (forgets) expect(rememberedSeat()).toBeNull();
+  else expect(rememberedSeat()?.roomId).toBe('live-room');
 });

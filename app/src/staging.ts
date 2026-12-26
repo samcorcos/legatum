@@ -181,12 +181,18 @@ async function call(method: string, path: string, body?: unknown) {
   const text = await res.text();
   if (!res.ok) {
     let msg = text;
+    let code: string | undefined;
     try {
-      msg = JSON.parse(text).message ?? JSON.parse(text).error ?? text;
+      const parsed = JSON.parse(text) as { message?: string; error?: string; code?: string };
+      msg = parsed.message ?? parsed.error ?? text;
+      if (typeof parsed.code === 'string') code = parsed.code;
     } catch {
       // plain text
     }
-    throw new Error(msg || `The server refused (${res.status})`);
+    const err = new Error(msg || `The server refused (${res.status})`) as Error & { status?: number; code?: string };
+    err.status = res.status;
+    if (code) err.code = code;
+    throw err;
   }
   return JSON.parse(text) as ServerStatus;
 }

@@ -3,6 +3,7 @@
 // relay, what blocks Start, Back (closing an open room first), and Start (asking before a saved game is replaced).
 // No JSX: each side draws it in its own way.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FACTIONS } from './data';
 import { useGame } from './store';
 import { listAutosaves } from './platform/autosaveStore';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
@@ -12,6 +13,53 @@ import { randomSeed } from './screens/lobby/randomSeed';
 
 export { randomSeed };
 import { rememberPlayerName, savedPlayerName } from './platform/online';
+
+const VALID_SEAT_KINDS = new Set(['host', 'open', 'ai', 'closed']);
+const VALID_DIFFICULTIES = new Set(['Easy', 'Normal', 'Hard']);
+const VALID_FACTIONS = new Set<string>(['Random', ...FACTIONS]);
+
+function isValidSeat(s: unknown): boolean {
+  if (!s || typeof s !== 'object') return false;
+  const seat = s as Record<string, unknown>;
+  return (
+    typeof seat.kind === 'string' && VALID_SEAT_KINDS.has(seat.kind) &&
+    typeof seat.name === 'string' &&
+    typeof seat.faction === 'string' && VALID_FACTIONS.has(seat.faction) &&
+    typeof seat.team === 'number' && Number.isFinite(seat.team) &&
+    typeof seat.difficulty === 'string' && VALID_DIFFICULTIES.has(seat.difficulty) &&
+    (seat.search === undefined || typeof seat.search === 'boolean')
+  );
+}
+
+function isValidOccupant(o: unknown): boolean {
+  if (o === null || o === undefined) return true;
+  if (typeof o !== 'object') return false;
+  const occ = o as Record<string, unknown>;
+  return (
+    typeof occ.name === 'string' &&
+    typeof occ.faction === 'string' && VALID_FACTIONS.has(occ.faction) &&
+    typeof occ.connected === 'boolean' &&
+    typeof occ.ready === 'boolean' &&
+    typeof occ.is_host === 'boolean'
+  );
+}
+
+/** Validate staging snapshot arrays and seat fields before exposing it to readiness checks or consumers. */
+export function isValidStagingSnapshot(st: unknown): st is StagingState {
+  if (!st || typeof st !== 'object') return false;
+  const snap = st as Record<string, unknown>;
+  if (typeof snap.room_id !== 'string' || !snap.room_id) return false;
+  if (snap.seed !== undefined && typeof snap.seed !== 'string') return false;
+  if (!snap.config || typeof snap.config !== 'object') return false;
+  const cfg = snap.config as Record<string, unknown>;
+  if (typeof cfg.width !== 'number' || !Number.isFinite(cfg.width) || cfg.width <= 0) return false;
+  if (typeof cfg.height !== 'number' || !Number.isFinite(cfg.height) || cfg.height <= 0) return false;
+  if (cfg.turn_timer_seconds !== undefined && (typeof cfg.turn_timer_seconds !== 'number' || !Number.isFinite(cfg.turn_timer_seconds))) return false;
+  if (!Array.isArray(cfg.seats) || cfg.seats.length < 2 || (cfg.seats[0] as Record<string, unknown> | undefined)?.kind !== 'host') return false;
+  if (!cfg.seats.every(isValidSeat)) return false;
+  if (!Array.isArray(snap.occupants) || !snap.occupants.every(isValidOccupant)) return false;
+  return true;
+}
 
 function forgetHostRoom(roomId: string | undefined) {
   const saved = rememberedSeat();
@@ -27,12 +75,13 @@ function hostNamed(lobby: Lobby, mode: LobbyMode): Lobby {
 /** The saved game a new game would replace: asked about before Start goes ahead. */
 export interface Replacing { label: string; turn: number }
 
-/** Internal host-room draft lifecycle: restoring, active editing, starting, or closing. */
+/** Internal host-room draft lifecycle: restoring, active editing, starting, closing, or exiting. */
 export type LobbyDraftState =
   | { kind: 'restoring'; roomId: string }
   | { kind: 'editing'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
   | { kind: 'starting'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
-  | { kind: 'closing'; lobby: Lobby | null; roomId: string | undefined };
+  | { kind: 'closing'; lobby: Lobby | null; roomId: string | undefined }
+  | { kind: 'exiting' };
 
 /** Observable host-room phase derived from draft + live staging sync state. */
 export type HostRoomPhase =
@@ -47,11 +96,12 @@ export type HostRoomPhase =
 export type RestoreResolution =
   | { kind: 'wait' }
   | { kind: 'restored'; lobby: Lobby }
-  | { kind: 'reset'; reason: 'missing' | 'room-mismatch' | 'credential-lost' | 'invalid-snapshot' };
+  | { kind: 'exit'; reason: 'room-mismatch' | 'credential-lost' }
+  | { kind: 'reset'; reason: 'missing' | 'credential-lost' | 'invalid-snapshot' };
 
 /**
  * Pure decision for host-room restoration so malformed, mismatched, or expired snapshots
- * never trap the UI on "Restoring the game room…".
+ * never trap the UI on "Restoring the game room…" and never overwrite another live room.
  */
 export function resolveRestoreSnapshot(input: {
   restoringRoomId: string;
@@ -63,13 +113,13 @@ export function resolveRestoreSnapshot(input: {
   const { restoringRoomId, rawStaging, stagingSeat, status, remembered } = input;
   // A missed game handoff just succeeded via staging_started: let remote join proceed untouched.
   if (remembered?.gameId) return { kind: 'wait' };
-  // A live snapshot for another room confirms the saved room no longer exists.
+  // A live snapshot for another room means a different room is active on the server: exit safely
+  // without starting a fresh draft whose settings POST would overwrite that live room.
   if (rawStaging && rawStaging.room_id !== restoringRoomId) {
-    return { kind: 'reset', reason: 'room-mismatch' };
+    return { kind: 'exit', reason: 'room-mismatch' };
   }
   if (stagingSeat === 0 && rawStaging?.room_id === restoringRoomId && rawStaging.seed !== undefined) {
-    const seats = rawStaging.config?.seats;
-    if (!Array.isArray(seats) || seats.length < 2 || seats[0]?.kind !== 'host') {
+    if (!isValidStagingSnapshot(rawStaging)) {
       return { kind: 'reset', reason: 'invalid-snapshot' };
     }
     try {
@@ -80,8 +130,11 @@ export function resolveRestoreSnapshot(input: {
   }
   // If StagingClient already cleared/replaced our room credential (e.g. seat_lost, seat_expired, no_room, staging_closed),
   // stop waiting even if the older HTTP status snapshot still had a staging object.
+  // If a live room snapshot is still present on the socket, exit safely instead of overwriting it.
   if (remembered?.roomId !== restoringRoomId) {
-    return { kind: 'reset', reason: 'credential-lost' };
+    return rawStaging
+      ? { kind: 'exit', reason: 'credential-lost' }
+      : { kind: 'reset', reason: 'credential-lost' };
   }
   if (!rawStaging && status && !status.staging && !status.has_game) {
     return { kind: 'reset', reason: 'missing' };
@@ -96,6 +149,14 @@ export function resolveRestoreSnapshot(input: {
  */
 export function shouldForgetHostRoomOnCloseError(error: unknown, hadLiveRoom: boolean): boolean {
   if (!hadLiveRoom) return true;
+  const status = typeof error === 'object' && error !== null && 'status' in error
+    ? (error as { status?: unknown }).status
+    : undefined;
+  if (status === 404 || status === 410) return true;
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code?: unknown }).code
+    : undefined;
+  if (code === 'no_room') return true;
   const msg = error instanceof Error ? error.message : String(error ?? '');
   return /\b404\b|no[_ ]room|no game room|not found|already closed/i.test(msg);
 }
@@ -121,8 +182,8 @@ export function useLobbyFlow() {
       : { kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true };
   });
   const restoringRoomId = draft.kind === 'restoring' ? draft.roomId : draft.kind === 'editing' || draft.kind === 'starting' ? draft.restoredRoomId : undefined;
-  const room = mode === 'host' && (draft.kind === 'restoring' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
-  const lobby = draft.kind === 'restoring' ? null : draft.lobby;
+  const room = mode === 'host' && draft.kind !== 'exiting' && (draft.kind === 'restoring' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
+  const lobby = draft.kind === 'restoring' || draft.kind === 'exiting' ? null : draft.lobby;
   const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings : false;
 
   const setLobby = (next: Lobby) => {
@@ -152,6 +213,14 @@ export function useLobbyFlow() {
       // Wait for the host-only snapshot. Posting public settings or new defaults would
       // replace the seed; copying guests' choices into config would reset their Ready flags.
       setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false, restoredRoomId: draft.roomId });
+    } else if (resolution.kind === 'exit') {
+      // Protect any active live room: drop the stale credential and return to title without
+      // writing settings or deleting the server's room.
+      forgetHostRoom(draft.roomId);
+      setDraft({ kind: 'exiting' });
+      useGame.getState().exitStaging();
+      set({ error: null });
+      goto('title');
     } else if (resolution.kind === 'reset') {
       forgetHostRoom(draft.roomId);
       // Discard the client's in-memory credential too, before claiming a new host seat.
@@ -160,11 +229,11 @@ export function useLobbyFlow() {
       setDraft({ kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true });
       set({ error: null });
     }
-  }, [draft, mode, rawStaging, stagingSeat, status, error, set]);
+  }, [draft, mode, rawStaging, stagingSeat, status, error, set, goto]);
 
   const back = async () => {
     // Read the live state so repeated clicks cannot queue another room deletion.
-    if (draft.kind === 'closing' || useGame.getState().busy) return;
+    if (draft.kind === 'closing' || draft.kind === 'exiting' || useGame.getState().busy) return;
     if (room) {
       const liveStaging = useGame.getState().staging;
       const closingRoomId = liveStaging?.room_id ?? restoringRoomId ?? rememberedSeat()?.roomId;
@@ -200,7 +269,7 @@ export function useLobbyFlow() {
   const blockers = lobby ? problems(lobby) : [];
   if (phase.kind === 'opening') blockers.push('Opening the game room…');
   else if (phase.kind === 'syncing') blockers.push('Saving the latest settings…');
-  else if (room && staging && !everyoneReady(staging)) blockers.push('Waiting for every online seat to be taken and Ready.');
+  else if (phase.kind === 'ready' && staging && !everyoneReady(staging)) blockers.push('Waiting for every online seat to be taken and Ready.');
 
   const begin = (l: Lobby) => startGame(buildSetup(l), { liveFeedback: l.liveFeedback === true });
   const start = () => {
@@ -264,7 +333,8 @@ function useStagingHost(room: boolean, lobby: Lobby | null, writeSettings: boole
     else {
       // A reload can land after the settings POST but before the host's seat update.
       // Reconcile only our reservation; reposting config would reset guests' readiness.
-      const host = useGame.getState().staging?.occupants[0];
+      const live = useGame.getState().staging;
+      const host = isValidStagingSnapshot(live) ? live.occupants[0] : undefined;
       const me = config.seats[0];
       if (host && me && (host.name !== (me.name.trim() || 'Player') || host.faction !== me.faction)) {
         useGame.getState().updateStagingSeat({ name: me.name, faction: me.faction });
@@ -272,9 +342,10 @@ function useStagingHost(room: boolean, lobby: Lobby | null, writeSettings: boole
       setAcknowledged(config);
     }
   }, [room, config, writeSettings]);
+  const validStaging = room && mySeat === 0 && isValidStagingSnapshot(staging) ? staging : null;
   return {
-    staging: room && mySeat === 0 ? staging : null,
-    synced: !!config && settingsAcknowledged(config, acknowledged, staging),
+    staging: validStaging,
+    synced: !!config && !!validStaging && settingsAcknowledged(config, acknowledged, validStaging),
     stop: () => writer.current?.stop() ?? Promise.resolve(),
   };
 }

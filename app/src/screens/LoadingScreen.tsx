@@ -6,7 +6,7 @@ import { Star, Wordmark } from '../brand/ornaments';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 const TIPS = [
-  'Eleven peoples from across history meet on one map.',
+  'Up to eight empires can play on one map.',
   'The victory race is public: every empire’s points are on the board, every turn.',
   'Reaching the VP target is only the start: hold it for 10 turns to win, and every rival will see the countdown.',
   'Swiss wealth buys buildings and troops cheaply, but the reserve can be lost.',
