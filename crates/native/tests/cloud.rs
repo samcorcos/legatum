@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_PHONE: AtomicU64 = AtomicU64::new(0);
 
 const TOKEN: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
@@ -115,8 +118,9 @@ struct Phone {
 
 impl Phone {
     fn new(name: &str) -> Phone {
+        let id = NEXT_PHONE.fetch_add(1, Ordering::Relaxed);
         let root =
-            std::env::temp_dir().join(format!("legatum-cloud-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("legatum-cloud-{name}-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let cloud = Cloud::new(&root.join("Autosaves"), &root.join("Cloud"));
         Phone { root, cloud }
@@ -1812,6 +1816,7 @@ fn continue_never_drops_orders_without_a_word() {
     one.list(&server);
     let page = one.page();
     assert_eq!(page["offer"]["turn"], 2);
+    assert_eq!(page["held_offer"], Value::Null);
     assert_eq!(page["games"][0]["forecast"], Value::Null);
 
     let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
@@ -1822,6 +1827,10 @@ fn continue_never_drops_orders_without_a_word() {
     let page = one.page();
     assert_eq!(page["offer"], Value::Null);
     assert_eq!(
+        page["held_offer"],
+        "Turn 2 is synced. Open it in Settings, under Account."
+    );
+    assert_eq!(
         page["games"][0]["forecast"],
         "Opening turn 2 loses the orders you gave here in turn 1."
     );
@@ -1831,11 +1840,63 @@ fn continue_never_drops_orders_without_a_word() {
     let mut other = game();
     two.keep(&mut other, 8_000, &mut server);
     one.list(&server);
-    assert_eq!(one.page()["offer"], Value::Null);
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["held_offer"],
+        "Turn 2 is synced. Open it in Settings, under Account."
+    );
 
     // The orders taken back (or the turn ended): there is nothing to lose.
     let mut fresh = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
     one.opened(&campaign, true);
     one.keep(&mut fresh, 6_000, &mut server);
-    assert_eq!(one.page()["offer"]["campaign"], other.campaign());
+    let page = one.page();
+    assert_eq!(page["offer"]["campaign"], other.campaign());
+    assert_eq!(page["held_offer"], Value::Null);
+}
+
+/// Opening a synced game at the same turn warns about lost orders only when this phone actually holds orders or
+/// unsent progress.
+#[test]
+fn same_turn_synced_open_warns_only_with_orders_or_unsent_progress() {
+    let mut server = Server::default();
+    let mut phone = Phone::new("same-turn");
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    phone.list(&server);
+
+    // Same turn, synced, no orders given: no forecast warning.
+    assert_eq!(phone.page()["games"][0]["forecast"], Value::Null);
+
+    // Give an order on this phone without ending the turn: warn that those orders are lost.
+    let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    s.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    s.autosave(&phone.saves(), 2_000).unwrap();
+    assert_eq!(
+        phone.page()["games"][0]["forecast"],
+        "Turn 1 opens as it was synced. Orders you gave on this phone are lost."
+    );
+    // No newer synced turn exists, so the title does not show a held_offer notice.
+    assert_eq!(phone.page()["held_offer"], Value::Null);
+
+    // Clear the order and play an unsent divergent turn 2 against another device's synced turn 2.
+    let campaign = s.campaign().to_string();
+    let mut two = Phone::new("same-turn-2");
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    end_turn(&mut t);
+    two.keep(&mut t, 3_000, &mut server);
+    end_turn(&mut s);
+    phone.keep(&mut s, 4_000, &mut server);
+    phone.list(&server);
+    assert_eq!(
+        phone.page()["games"][0]["forecast"],
+        "Turn 2 on this phone is not synced. Opening the synced copy replaces it."
+    );
 }

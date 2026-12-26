@@ -21,6 +21,8 @@ struct AccountState: Decodable, Equatable {
     /// Games only this phone has, each with its Sync.
     let local: [LocalGame]
     let offer: Offer?
+    /// A newer synced turn held back from Continue because this phone's newest game has orders not ended yet.
+    let held_offer: String?
     /// What to say before another game is opened, when this phone's newest one could not be opened again here.
     let strands: String?
 
@@ -83,13 +85,13 @@ final class NativeAccount: ObservableObject {
         case opening(String)
     }
 
-    @Published private(set) var state: AccountState?
+    @Published var state: AccountState?
     @Published private(set) var step = Step.email
     @Published var email = ""
     @Published var code = ""
-    @Published private(set) var work: Work?
+    @Published var work: Work?
     /// The wait can still be ended with nothing done (`cancel`).
-    @Published private(set) var cancellable = false
+    @Published var cancellable = false
     /// A newer code was sent from the code step.
     @Published private(set) var sentAgain = false
     @Published private(set) var refreshing = false

@@ -8,28 +8,52 @@ import UIKit
 let accountTourPages: [TourPage] = [
     TourPage("account-email", save: nil, open: { $0.openAccount() },
              shown: { $0.account.step == .email && !$0.keychainHasSignIn && Keyboard.up }),
-    TourPage("account-code", save: nil, open: { await $0.sendCode() }, shown: { $0.account.step == .code && Keyboard.up }),
+    TourPage("account-code", save: nil, open: { await $0.sendCode() },
+             shown: { $0.account.step == .code && Keyboard.up }),
+    TourPage("account-new-code", save: nil, open: { await $0.sendNewCode() },
+             shown: { $0.account.step == .code && $0.account.sentAgain && $0.account.work == nil && Keyboard.up }),
+    TourPage("account-waiting", save: nil, open: { await $0.holdSignInWait() },
+             shown: { $0.account.step == .code && $0.account.work == .signingIn && $0.account.cancellable && Keyboard.up }),
     TourPage("account-wrong-code", save: nil,
              open: { await $0.sendCode(); $0.account.code = "000000"; $0.account.signIn() },
              shown: { $0.account.work == nil && $0.account.step == .code && $0.account.problem != nil && Keyboard.up }),
     TourPage("account-cancelled", save: nil, open: { await $0.cancelLate() },
              shown: { $0.account.state != nil && !$0.account.signedIn && $0.account.work == nil && $0.account.step == .code
                  && !$0.keychainHasSignIn && lateCancelTested && Keyboard.up }),
+    TourPage("account-sync",
+             open: { await $0.signIn(); await $0.wait { $0.account.state?.local.isEmpty == false && $0.account.state?.listed == true } },
+             shown: { $0.keychainHasSignIn && $0.account.state?.local.isEmpty == false && $0.account.state?.status == "1 game not synced" }),
     TourPage("account", open: { await $0.signIn(); await $0.syncThisGame(); await $0.playTurns(1) },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
+    TourPage("account-settings", save: nil, keeps: true, open: { await $0.openSignedInSettings() },
+             shown: { $0.sidePage == .settings && $0.account.signedIn && $0.account.state?.settings == "Your games are kept across devices" }),
     TourPage("account-relaunched", save: nil, keeps: true, open: { await $0.reopenAccount() },
              shown: { $0.account.signedIn && $0.account.state?.games.first?.turn == 21 }),
+    TourPage("account-offer", save: nil, keeps: true, open: { await $0.playOnAnotherPhone(); $0.account.refresh() },
+             shown: { $0.screen == .title && $0.account.state?.offer?.turn == 21 }),
+    TourPage("account-offer-waiting", save: nil, keeps: true, open: { await $0.holdOfferWait() },
+             shown: { $0.screen == .title && $0.account.state?.offer != nil && $0.account.cancellable }),
+    TourPage("account-title-orders", save: nil, keeps: true, open: { await $0.giveOrdersWithNewerSyncedTurn() },
+             shown: { $0.screen == .title && $0.account.state?.offer == nil
+                 && $0.account.state?.held_offer == "Turn 22 is synced. Open it in Settings, under Account." }),
     TourPage("account-chosen", save: nil, keeps: true,
              open: { await $0.reopenAccount(); $0.account.chosen = $0.account.state?.games.first?.campaign },
              shown: { $0.account.chosen != nil && $0.account.state?.games.first?.forecast != nil }),
-    TourPage("account-offer", save: nil, keeps: true, open: { await $0.playOnAnotherPhone(); $0.account.refresh() },
-             shown: { $0.screen == .title && $0.account.state?.offer?.turn == 21 }),
+    TourPage("account-blocked", save: nil, keeps: true, open: { await $0.openBlockedAccount() },
+             shown: { $0.account.chosen != nil && $0.account.state?.listed == true }),
     TourPage("account-refused", save: nil, keeps: true,
              open: { game in game.continueGame(); await game.wait { game.screen == .game }; await game.playTurns(1); game.openAccount() },
              shown: { $0.account.state?.games.first?.detail.hasPrefix("Turn 22 here is not synced.") == true && !$0.account.refreshing }),
+    TourPage("account-remove", save: nil, keeps: true,
+             open: { await $0.reopenAccount(); $0.account.armed = $0.account.state?.games.first?.campaign },
+             shown: { $0.account.armed != nil && $0.account.state?.games.first?.removal != nil && !$0.account.refreshing }),
     TourPage("account-delete", save: nil, keeps: true,
              open: { await $0.reopenAccount(); $0.account.armed = NativeAccount.deleteKey },
              shown: { $0.account.armed == NativeAccount.deleteKey }),
+    TourPage("account-offline", save: nil, keeps: true, open: { await $0.showAccountStatus("Offline", keepGames: true) },
+             shown: { $0.account.state?.status == "Offline" && $0.account.state?.listed == false }),
+    TourPage("account-unrefreshed", save: nil, keeps: true, open: { await $0.showAccountStatus("Could not refresh", keepGames: false) },
+             shown: { $0.account.state?.status == "Could not refresh" && $0.account.state?.listed == false }),
     TourPage("account-signed-out", save: nil, keeps: true,
              open: { game in await game.wait { game.account.signedIn }; game.openAccount(); game.account.signOut() },
              shown: { !$0.account.signedIn && $0.account.state != nil && !$0.keychainHasSignIn && Keyboard.up }),
@@ -54,19 +78,46 @@ private extension NativeGame {
     var account: NativeAccount { NativeAccount.shared }
 
     /// After a relaunch: when the page shows the account, and when the list behind it has loaded.
-    func reopenAccount() async {
-        openAccount()
+    func reopenAccount(onlineHost: Bool? = nil) async {
+        openAccount(onlineHost: onlineHost)
         await wait { self.account.signedIn }
         ScreenTourScene.log("Account shown: \(account.signedIn)")
-        await wait { self.account.state?.listed == true }
-        ScreenTourScene.log("List loaded: \(account.state?.listed == true)")
-        // The page forgets what was tapped on it as it appears, so nothing is tapped before that.
+        // The page forgets what was tapped on it and starts a refresh as it appears.
         try? await Task.sleep(nanoseconds: 1_000_000_000)
+        await wait { self.account.state?.listed == true && !self.account.refreshing }
+        ScreenTourScene.log("List loaded: \(account.state?.listed == true)")
     }
 
-    func openAccount() {
+    func openAccount(onlineHost: Bool? = nil) {
         Keyboard.watch()
-        ScreenTourScene.show(AccountPage(game: self, leaveLabel: "Back to the map", onLeave: {}, onBack: {}))
+        ScreenTourScene.show(AccountPage(game: self, leaveLabel: "Back to the map", onlineHost: onlineHost,
+                                         onLeave: {}, onBack: {}))
+    }
+
+    func openSignedInSettings() async {
+        openSettings()
+        await wait { self.account.signedIn && self.account.state?.listed == true && !self.account.refreshing }
+    }
+
+    func openBlockedAccount() async {
+        await reopenAccount(onlineHost: false)
+        account.chosen = account.state?.games.first?.campaign
+    }
+
+    func showAccountStatus(_ status: String, keepGames: Bool) async {
+        await reopenAccount()
+        guard let current = account.state else { return }
+        account.state = AccountState(
+            email: current.email,
+            status: status,
+            settings: status,
+            listed: false,
+            games: keepGames ? current.games : [],
+            local: keepGames ? current.local : [],
+            offer: nil,
+            held_offer: nil,
+            strands: nil
+        )
     }
 
     func sendCode() async {
@@ -75,6 +126,44 @@ private extension NativeGame {
         account.sendCode()
         await wait { self.account.work == nil }
         ScreenTourScene.log("Code asked for: \(account.problem ?? "sent")")
+    }
+
+    func sendNewCode() async {
+        await sendCode()
+        account.sendCode()
+        await wait { self.account.work == nil && self.account.sentAgain }
+    }
+
+    func holdSignInWait() async {
+        await sendCode()
+        await wait { Keyboard.up }
+        account.code = "123456"
+        account.work = .signingIn
+        account.cancellable = true
+    }
+
+    func holdOfferWait() async {
+        await wait { self.account.state?.offer != nil && !self.account.refreshing }
+        if let campaign = account.state?.offer?.campaign {
+            account.work = .opening(campaign)
+            account.cancellable = true
+        }
+    }
+
+    func giveOrdersWithNewerSyncedTurn() async {
+        await playOnAnotherPhone(advanceTurn: true)
+        continueGame()
+        await wait { self.screen == .game && self.snapshot != nil }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await wait { !self.isSettling }
+        if let unit = snapshot?.unitsNeedingOrders.first {
+            send(["m": "skip", "unit": Int(unit), "on": true])
+            await wait { !self.busy && !(self.snapshot?.orders.isEmpty ?? true) }
+        }
+        backToTitle()
+        await wait { self.screen == .title && !self.refreshing && !self.account.refreshing }
+        account.refresh()
+        await wait { !self.account.refreshing }
     }
 
     /// Ask the test server something the app does not.
@@ -109,8 +198,8 @@ private extension NativeGame {
     }
 
     /// Another phone, signed in to the same account, keeps this phone's newest synced game a moment later.
-    func playOnAnotherPhone() async {
-        await wait { self.account.state?.listed == true }
+    func playOnAnotherPhone(advanceTurn: Bool = false) async {
+        await wait { self.account.state?.listed == true && !self.account.refreshing }
         guard let game = account.state?.games.first else { return }
         let session = await ask("POST", "v1/auth/verify-code", ["email": "screens@example.com", "code": await newCode()])
         let token = session["token"] as? String
@@ -119,6 +208,7 @@ private extension NativeGame {
               let base = row["revision"] as? Int else { return ScreenTourScene.log("The other phone does not see the game") }
         let headers = ["X-Save-Base-Revision": String(base), "X-Save-Faction": row["faction"] as? String ?? ""]
         var save = await ask("GET", "v1/saves/\(game.campaign)", token: token)
+        if advanceTurn { save["turn"] = game.turn + 1 }
         let time = ISO8601DateFormatter()
         time.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         save["savedAt"] = time.string(from: Date())
