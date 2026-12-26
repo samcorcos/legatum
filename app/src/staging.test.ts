@@ -449,6 +449,103 @@ describe('staging credential persistence', () => {
     expect(rememberedSeat()).toMatchObject({ seat: 0, roomId: 'r1', token: 'host-token' });
     client.disconnect();
   });
+
+  it('refuses leave() before staging_taken so leaving cannot deadlock', () => {
+    const leavingEvents: boolean[] = [];
+    const socket = new FakeSocket('ws://h/ws');
+    const client = new StagingClient({ leaving: (v) => leavingEvents.push(v) }, socket.url, () => socket);
+    client.connect();
+    socket.open();
+    client.take(1, 'Alice');
+    expect(client.seatPhase).toBe('claiming');
+    expect(client.leave()).toBe(false);
+    expect(client.seatPhase).toBe('claiming');
+    expect(leavingEvents).not.toContain(true);
+    expect(socket.types()).not.toContain('staging_leave');
+    // Once confirmed, leave() works normally.
+    socket.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'secret' });
+    expect(client.seatPhase).toBe('seated');
+    expect(client.leave()).toBe(true);
+    expect(client.seatPhase).toBe('leaving');
+    expect(leavingEvents.at(-1)).toBe(true);
+    socket.push({ type: 'staging_left', room_id: 'r1' });
+    expect(client.seatPhase).toBe('watching');
+    client.disconnect();
+  });
+
+  it('clears pendingUpdate on forget() and disconnect()', () => {
+    const sockets: FakeSocket[] = [];
+    const client = new StagingClient({}, 'ws://h/ws', (url) => {
+      const s = new FakeSocket(url);
+      sockets.push(s);
+      return s;
+    });
+    // disconnect() clears pendingUpdate before open.
+    client.connect();
+    client.take(1, 'Alice');
+    client.update({ faction: 'Byzantium' });
+    client.disconnect();
+    client.connect();
+    sockets[1].open();
+    expect(sockets[1].types()).not.toContain('staging_update');
+
+    // forget() (e.g. staging_closed while disconnected) clears pendingUpdate.
+    sockets[1].push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'secret' });
+    sockets[1].drop();
+    client.update({ faction: 'India' });
+    sockets[1].open(); // retired, ignored
+    client.connect();
+    sockets[2].open();
+    // Reconnect after drop sent pendingUpdate; now queue another while connecting and forget before open.
+    client.disconnect();
+    client.connect();
+    client.take(1, 'Alice');
+    client.update({ faction: 'Mongols' });
+    sockets[3].push({ type: 'staging_seat_lost', message: 'lost' });
+    sockets[3].open();
+    expect(sockets[3].types()).toEqual(['staging_watch']);
+    client.disconnect();
+  });
+
+  it.each(['join_code_needed', 'wrong_join_code', 'join_code_busy', 'too_many_codes'] as const)(
+    'cleans up roomId, seat phase, and stored room credential on %s',
+    (code) => {
+      rememberSeat({ seat: 1, name: 'Alice', gameId: null, roomId: 'r1', token: 'old-token', room: 'http://h' });
+      const socket = new FakeSocket('ws://h/ws');
+      const client = new StagingClient({}, socket.url, () => socket);
+      client.connect();
+      socket.open();
+      socket.push({ type: 'error', code, message: 'code error' });
+      expect(client.seat).toBeNull();
+      expect(client.seatPhase).toBe('watching');
+      expect(rememberedSeat()).toBeNull();
+      client.disconnect();
+    },
+  );
+
+  it('clears reconnect and ping timers cleanly on disconnect()', () => {
+    vi.useFakeTimers();
+    try {
+      const sockets: FakeSocket[] = [];
+      const client = new StagingClient({}, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      });
+      client.connect();
+      expect(client.socketPhase).toBe('connecting');
+      sockets[0].open();
+      expect(client.socketPhase).toBe('open');
+      sockets[0].drop();
+      expect(client.socketPhase).toBe('reconnecting');
+      client.disconnect();
+      expect(client.socketPhase).toBe('stopped');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 it('waits for the timer setting to be acknowledged and hydrates it for guests', () => {

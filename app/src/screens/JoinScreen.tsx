@@ -9,6 +9,11 @@ import { HexBackdrop } from './HexBackdrop';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import { JoinCodeField } from '../ui/JoinCodeField';
 
+/** Explicit UI phase for the Join screen. */
+export type JoinUiPhase =
+  | { kind: 'loading' }
+  | { kind: 'ready' };
+
 /** An online game: pick which human seat this browser plays. */
 export function JoinScreen() {
   const net = useGame((s) => s.net);
@@ -24,7 +29,28 @@ export function JoinScreen() {
     const t = setInterval(() => refresh(), 2500);
     return () => clearInterval(t);
   }, [refresh]);
-  if (!net) return null;
+  const phase: JoinUiPhase = net ? { kind: 'ready' } : { kind: 'loading' };
+  if (phase.kind === 'loading' || !net) {
+    return (
+      <div className="setup-screen">
+        <HexBackdrop />
+        <div className="setup-inner join">
+          <div className="setup-top">
+            <button className="btn quiet" onClick={exitToTitle}>
+              ← Back
+            </button>
+            <h2>Choose your seat</h2>
+            <div />
+          </div>
+          {error && <div className="toast bad inline" role="alert">{error}</div>}
+          <div className="waiting-host staging-wait">
+            <div className="spinner" />
+            Connecting to the game…
+          </div>
+        </div>
+      </div>
+    );
+  }
   // This tab's seat, or else the seat this device held before a restart or a closed tab.
   const saved = rememberedSeatFor(serverBase());
   const kept = saved ? null : keptSeat(serverBase());

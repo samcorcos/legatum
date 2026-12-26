@@ -218,3 +218,14 @@ it('shows a guest the seats it can take first, and the rest as shut, with the ho
   expect(cards()[0]).toBe('P2 Open');
   expect(cards().slice(1).every((c) => c.endsWith('shut, disabled'))).toBe(true);
 });
+
+it('renders a loading view with Back and error alert instead of a blank screen when net is null', () => {
+  act(() => useGame.setState({ screen: 'join', net: null, error: 'Could not reach the game.' }));
+  expect(host.querySelector('h2')?.textContent).toBe('Choose your seat');
+  expect(host.querySelector('.waiting-host')?.textContent).toContain('Connecting to the game');
+  expect(host.querySelector('.toast[role="alert"]')?.textContent).toBe('Could not reach the game.');
+  const back = host.querySelector<HTMLButtonElement>('.setup-top button')!;
+  expect(back.textContent).toContain('Back');
+  act(() => back.click());
+  expect(useGame.getState().screen).toBe('title');
+});

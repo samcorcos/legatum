@@ -354,6 +354,20 @@ export function socketRoom(url: string, factory: SocketFactory): string {
 const OPEN = 1;
 /** How long "What would it take?" waits for the host before giving up. */
 const DEAL_QUOTE_TIMEOUT_MS = 8000;
+/** How long we wait for the follow-up `view` after a `turn` message before reconnecting to resync. */
+export const TURN_VIEW_TIMEOUT_MS = 10_000;
+
+/** Explicit protocol/handshake phase for RemoteClient. */
+export type RemotePhase =
+  | { kind: 'closed' }
+  | { kind: 'claiming'; socket: SocketLike; attempts: number }
+  | { kind: 'joining'; socket: SocketLike; attempts: number }
+  | { kind: 'awaiting-view'; socket: SocketLike; welcomeOrders: Order[]; reconnecting: boolean; resync: boolean }
+  | { kind: 'open'; socket: SocketLike }
+  | { kind: 'turn-pending-view'; socket: SocketLike; pendingTurn: TurnResult; timer: ReturnType<typeof setTimeout> }
+  | { kind: 'reconnecting'; attempts: number; timer: ReturnType<typeof setTimeout> }
+  | { kind: 'rate-limited'; attempts: number; timer: ReturnType<typeof setTimeout> }
+  | { kind: 'taken' };
 
 /**
  * GameClient over the online game protocol. Views are cached from `view` messages; validation and
@@ -371,18 +385,15 @@ export class RemoteClient implements GameClient {
   seatsStatus: SeatStatus[] = [];
   lastTurn: TurnResult | null = null;
 
-  private socket: SocketLike | null = null;
+  private _phase: RemotePhase = { kind: 'closed' };
   private cachedView: PlayerView | null = null;
   private viewGameId: string | null = null;
-  private awaitingView = true;
   private errors: OrderError[] = [];
   private orders: Order[] = [];
   private sentOrders: string | null = null;
   // WebSocket replies preserve request order. Retain the submitted snapshot so presentation
   // feedback cannot celebrate a newer Buy on an older validation reply.
   private validatingOrders: Order[][] = [];
-  private pendingTurn: TurnResult | null = null;
-  private welcomeOrders: Order[] | null = null;
   private unsentOrders: Order[] | null = null;
   private forecasts = new Map<string, BattleForecast | null>();
   private forecastReq = new Map<number, string>();
@@ -394,13 +405,10 @@ export class RemoteClient implements GameClient {
   private razeLosses = new Map<string, number[]>();
   private razeReq = new Map<number, string>();
   private nextReq = 1;
-  private attempts = 0;
-  private stopped = false;
   /** Only an explicit `seat_taken` error identifies a displaced socket. */
   private takeoverSocket: SocketLike | null = null;
   /** The one pause-and-retry after the relay closed this socket for sending too fast has been used. */
   private rateRetried = false;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private listeners: Partial<RemoteEvents> = {};
   private readonly room: string;
@@ -440,13 +448,17 @@ export class RemoteClient implements GameClient {
     if (saved?.seat === seat && !saved.roomId) this.token = saved.token ?? null;
   }
 
+  /** Current protocol/handshake phase. */
+  get phase(): RemotePhase['kind'] {
+    return this._phase.kind;
+  }
+
   on(l: Partial<RemoteEvents>) {
     this.listeners = { ...this.listeners, ...l };
   }
 
   connect() {
-    this.stopped = false;
-    this.open(!this.token);
+    this.restart(!this.token);
   }
 
   /** After a takeover: join again (this takes the seat back from the other window). */
@@ -459,15 +471,45 @@ export class RemoteClient implements GameClient {
     this.restart(true);
   }
 
-  private restart(takeSeat: boolean) {
-    if (this.reconnectTimer) this.timers.clear(this.reconnectTimer);
-    const old = this.socket;
-    this.socket = null; // its onclose is then ignored
+  private activeSocket(): SocketLike | null {
+    switch (this._phase.kind) {
+      case 'claiming':
+      case 'joining':
+      case 'awaiting-view':
+      case 'open':
+      case 'turn-pending-view':
+        return this._phase.socket;
+      default:
+        return null;
+    }
+  }
+
+  private clearPhaseTimer(p: RemotePhase) {
+    if (p.kind === 'reconnecting' || p.kind === 'rate-limited' || p.kind === 'turn-pending-view') {
+      this.timers.clear(p.timer);
+    }
+  }
+
+  private stopPing() {
+    if (this.pingTimer !== null) {
+      this.timers.stop(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+
+  private detachAll() {
+    this.stopPing();
+    const old = this.activeSocket();
+    this.clearPhaseTimer(this._phase);
+    this._phase = { kind: 'closed' }; // its onclose is then ignored
     old?.close();
+  }
+
+  private restart(takeSeat: boolean) {
+    this.detachAll();
     this.takeoverSocket = null;
-    this.attempts = 0;
-    this.stopped = false;
-    this.open(takeSeat);
+    this.rateRetried = false;
+    this.open(takeSeat, 0);
   }
 
   /** One-shot host action; never replay a release after a reconnect. */
@@ -497,11 +539,8 @@ export class RemoteClient implements GameClient {
 
   /** Stop reconnecting; an explicit leave retains the credential for a manual rejoin. */
   disconnect(leave = true) {
-    this.stopped = true;
-    if (this.reconnectTimer) this.timers.clear(this.reconnectTimer);
-    if (this.pingTimer) this.timers.stop(this.pingTimer);
-    this.socket?.close();
-    this.socket = null;
+    this.detachAll();
+    this.takeoverSocket = null;
     this.setState('closed');
     if (leave) {
       const saved = rememberedSeat();
@@ -516,64 +555,76 @@ export class RemoteClient implements GameClient {
     this.listeners.connection?.(s);
   }
 
-  private open(takeSeat = false) {
-    this.awaitingView = true;
-    this.welcomeOrders = null;
+  private open(takeSeat = false, attempts = 0) {
+    this.clearPhaseTimer(this._phase);
     this.sentOrders = null;
-    this.pendingTurn = null;
-    this.setState(this.attempts === 0 ? 'connecting' : 'reconnecting');
+    this.setState(attempts === 0 ? 'connecting' : 'reconnecting');
     let sock: SocketLike;
     try {
       sock = this.factory(this.url);
     } catch (e) {
+      this._phase = { kind: 'closed' };
       this.listeners.error?.(String(e));
-      this.scheduleReconnect();
+      this.scheduleReconnect(attempts);
       return;
     }
-    this.socket = sock;
+    this._phase = takeSeat
+      ? { kind: 'claiming', socket: sock, attempts }
+      : { kind: 'joining', socket: sock, attempts };
     sock.onopen = () => {
-      if (this.socket !== sock || this.stopped) return;
-      if (takeSeat) this.send({ type: 'game_take', seat: this.seat, ...(joinCodeToSend() ? { code: joinCodeToSend() } : {}) });
-      else if (this.token) this.send({ type: 'join', seat: this.seat, name: this.name, token: this.token });
-      else this.listeners.error?.('The seat claim was interrupted. Join again to retry.');
+      if (this.activeSocket() !== sock) return;
+      if (this._phase.kind === 'claiming') {
+        this.send({ type: 'game_take', seat: this.seat, ...(joinCodeToSend() ? { code: joinCodeToSend() } : {}) });
+      } else if (this._phase.kind === 'joining') {
+        if (this.token) {
+          this.send({ type: 'join', seat: this.seat, name: this.name, token: this.token });
+        } else {
+          // Close cleanly instead of leaving a zombie connecting/reconnecting socket.
+          this.stopPing();
+          this._phase = { kind: 'closed' };
+          sock.close();
+          this.listeners.error?.('The seat claim was interrupted. Join again to retry.');
+          if (this._phase.kind === 'closed') this.setState('closed');
+        }
+      }
     };
     sock.onmessage = (ev) => this.receive(String(ev.data), sock);
     sock.onerror = () => {
       // onclose follows; reconnect happens there.
     };
     sock.onclose = (ev) => {
-      if (this.socket !== sock) return;
-      this.socket = null;
-      if (this.pingTimer) this.timers.stop(this.pingTimer);
-      this.pingTimer = null;
+      if (this.activeSocket() !== sock) return;
+      const prev = this._phase;
+      const currentAttempts = prev.kind === 'claiming' || prev.kind === 'joining' ? prev.attempts : 0;
+      this.clearPhaseTimer(prev);
+      this.stopPing();
+      this._phase = { kind: 'closed' };
       if (this.takeoverSocket === sock) {
+        this.takeoverSocket = null;
         // Reconnecting after an explicit takeover would steal the seat back and cause ping-pong.
-        this.stopped = true;
+        this._phase = { kind: 'taken' };
         this.setState('taken');
         return;
       }
-      if (this.stopped) return;
       const { code, reason } = ev as { code?: number; reason?: string };
       if (code === CLOSE_TOO_MANY_FROM_ADDRESS && /too many connections/i.test(reason ?? '')) {
         // Retrying cannot help until one of this connection's other windows leaves.
-        this.stopped = true;
         this.listeners.error?.(MSG_TOO_MANY_WINDOWS, 'too_many_connections');
-        this.setState('closed');
+        if (this._phase.kind === 'closed') this.setState('closed');
         return;
       }
       if (code === CLOSE_TOO_FAST) {
         if (this.rateRetried) {
-          this.stopped = true;
           this.listeners.error?.(MSG_STILL_TOO_FAST, 'too_fast');
-          this.setState('closed');
+          if (this._phase.kind === 'closed') this.setState('closed');
           return;
         }
         this.rateRetried = true;
         this.listeners.error?.(MSG_TOO_FAST, 'too_fast');
-        this.scheduleReconnect(TOO_FAST_PAUSE_MS);
+        if (this._phase.kind === 'closed') this.scheduleReconnect(currentAttempts, TOO_FAST_PAUSE_MS, 'rate-limited');
         return;
       }
-      this.scheduleReconnect();
+      this.scheduleReconnect(currentAttempts);
     };
   }
 
@@ -582,23 +633,26 @@ export class RemoteClient implements GameClient {
     return Math.min(8000, 500 * 2 ** Math.max(0, attempt - 1));
   }
 
-  private scheduleReconnect(delayMs?: number) {
-    this.attempts++;
+  private scheduleReconnect(prevAttempts: number, delayMs?: number, kind: 'reconnecting' | 'rate-limited' = 'reconnecting') {
+    const attempts = prevAttempts + 1;
+    const timer = this.timers.set(() => {
+      if (this._phase.kind !== kind || this._phase.timer !== timer) return;
+      this._phase = { kind: 'closed' };
+      this.open(false, attempts);
+    }, delayMs ?? this.backoffMs(attempts));
+    this._phase = { kind, attempts, timer };
     this.setState('reconnecting');
-    this.reconnectTimer = this.timers.set(() => {
-      this.reconnectTimer = null;
-      if (!this.stopped) this.open();
-    }, delayMs ?? this.backoffMs(this.attempts));
   }
 
   private send(msg: ClientMsg): boolean {
-    if (!this.socket || this.socket.readyState !== OPEN) return false;
-    this.socket.send(JSON.stringify(msg));
+    const sock = this.activeSocket();
+    if (!sock || sock.readyState !== OPEN) return false;
+    sock.send(JSON.stringify(msg));
     return true;
   }
 
   private receive(raw: string, sock: SocketLike) {
-    if (sock !== this.socket) return;
+    if (sock !== this.activeSocket()) return;
     let msg: ServerMsg;
     try {
       msg = JSON.parse(raw) as ServerMsg;
@@ -611,9 +665,12 @@ export class RemoteClient implements GameClient {
         this.token = msg.token;
         this.gameId = msg.game_id;
         rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: msg.token, room: this.room });
+        if (this._phase.kind === 'claiming') {
+          this._phase = { kind: 'joining', socket: sock, attempts: this._phase.attempts };
+        }
         this.send({ type: 'join', seat: this.seat, name: this.name, token: msg.token });
         break;
-      case 'welcome':
+      case 'welcome': {
         this.validatingOrders = [];
         this.seat = msg.seat;
         this.gameId = msg.game_id;
@@ -624,20 +681,29 @@ export class RemoteClient implements GameClient {
         this.hostCombinedForecast = msg.combined_forecast === true;
         this.hostRazeAircraft = msg.raze_aircraft === true;
         this.observerUnlocked = false;
-        this.attempts = 0;
+        const prev = this._phase;
+        this.clearPhaseTimer(prev);
+        const resync = prev.kind === 'claiming' || prev.kind === 'joining' || (prev.kind === 'awaiting-view' && prev.resync);
+        const reconnecting = prev.kind === 'claiming' || prev.kind === 'joining'
+          ? prev.attempts > 0
+          : prev.kind === 'awaiting-view'
+            ? prev.reconnecting
+            : false;
         // Restore the server snapshot with the following view, before enabling Ready.
-        this.welcomeOrders = decodeOrders(msg.orders);
-        this.pendingTurn = null;
+        this._phase = { kind: 'awaiting-view', socket: sock, welcomeOrders: decodeOrders(msg.orders), reconnecting, resync };
         rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: this.token ?? undefined, room: this.room });
-        if (this.pingTimer) this.timers.stop(this.pingTimer);
+        this.stopPing();
         this.pingTimer = this.timers.every(() => this.send({ type: 'ping' }), 20000);
         break;
+      }
       case 'view': {
         this.rateRetried = false;
-        if (this.awaitingView && this.welcomeOrders === null) break;
-        const turn = this.pendingTurn;
-        this.pendingTurn = null;
-        const resync = this.awaitingView;
+        if (this._phase.kind === 'claiming' || this._phase.kind === 'joining') break;
+        const prev = this._phase;
+        const turn = prev.kind === 'turn-pending-view' ? prev.pendingTurn : null;
+        if (prev.kind === 'turn-pending-view') this.timers.clear(prev.timer);
+        const resync = prev.kind === 'awaiting-view' && prev.resync;
+        const welcomeOrders = prev.kind === 'awaiting-view' ? prev.welcomeOrders : null;
         const resetOrders = !this.cachedView || this.viewGameId !== this.gameId || this.cachedView.turn !== msg.view.turn;
         this.cachedView = msg.view;
         this.viewGameId = this.gameId;
@@ -651,12 +717,12 @@ export class RemoteClient implements GameClient {
         this.combinedReq.clear();
         this.razeLosses.clear();
         this.razeReq.clear();
+        if (resetOrders) this.combinedQueueRev = 0;
         if (resync) {
           // Only deliberate unsent edits for this same game/turn can replace the snapshot.
           // A reload has no such draft; previously sent orders are never blindly replayed.
-          this.orders = !resetOrders && this.unsentOrders !== null ? this.unsentOrders : this.welcomeOrders!;
-          this.sentOrders = JSON.stringify(this.welcomeOrders);
-          this.welcomeOrders = null;
+          this.orders = !resetOrders && this.unsentOrders !== null ? this.unsentOrders : welcomeOrders!;
+          this.sentOrders = JSON.stringify(welcomeOrders);
           if (resetOrders) this.unsentOrders = null;
         } else if (resetOrders) {
           this.orders = [];
@@ -667,20 +733,34 @@ export class RemoteClient implements GameClient {
         }
         if (resync || resetOrders) this.errors = [];
         if (resetOrders && !turn) this.lastTurn = null;
+        if (!resync) this._phase = { kind: 'open', socket: sock };
         this.listeners.view?.(msg.view, turn, resetOrders, meta);
-        this.awaitingView = false;
-        if (resync) {
+        if (resync && this.activeSocket() === sock) {
+          this._phase = { kind: 'open', socket: sock };
           // The UI now shows exactly the pending list that Ready will use.
           this.setState('open');
           this.pushOrders();
         }
         break;
       }
-      case 'turn':
+      case 'turn': {
+        if (this._phase.kind !== 'open' && this._phase.kind !== 'turn-pending-view') break;
+        this.clearPhaseTimer(this._phase);
         // The wire carries the new planning turn; TurnResult names the turn just resolved.
-        this.lastTurn = { turn: msg.turn - 1, events: msg.events, hash: msg.hash, finished: msg.finished, winner: msg.winner };
-        this.pendingTurn = this.lastTurn;
+        const pendingTurn: TurnResult = { turn: msg.turn - 1, events: msg.events, hash: msg.hash, finished: msg.finished, winner: msg.winner };
+        this.lastTurn = pendingTurn;
+        const timer = this.timers.set(() => {
+          if (this._phase.kind !== 'turn-pending-view' || this._phase.socket !== sock || this._phase.timer !== timer) return;
+          // Guard against a dropped/missing view after turn permanently deadlocking orders & Ready:
+          // close the stalled socket and resync via reconnect.
+          this.stopPing();
+          this._phase = { kind: 'closed' };
+          sock.close();
+          this.scheduleReconnect(0);
+        }, TURN_VIEW_TIMEOUT_MS);
+        this._phase = { kind: 'turn-pending-view', socket: sock, pendingTurn, timer };
         break;
+      }
       case 'seats':
         this.seatsStatus = msg.seats;
         this.listeners.seats?.(msg.seats, msg.turn_seconds_left);
@@ -741,10 +821,9 @@ export class RemoteClient implements GameClient {
         const seatLost = msg.code === 'removed' || (msg.code === 'invalid_seat_credential' && this.room !== '');
         if (seatLost || (msg.code && GIVE_UP_CODES.has(msg.code))) {
           // A join code the host refused, or a lost seat: waiting cannot fix it.
-          this.stopped = true;
-          this.socket = null;
-          if (this.pingTimer) this.timers.stop(this.pingTimer);
-          this.pingTimer = null;
+          this.stopPing();
+          this.clearPhaseTimer(this._phase);
+          this._phase = { kind: 'closed' };
           if (seatLost) {
             forgetKeptSeat(this.room, this.token);
             this.token = null;
@@ -780,7 +859,7 @@ export class RemoteClient implements GameClient {
   }
 
   private pushOrders() {
-    if (this.awaitingView || this.pendingTurn || this.state !== 'open' || !this.cachedView || !this.gameId) return;
+    if (this._phase.kind !== 'open' || !this.cachedView || !this.gameId) return;
     const json = JSON.stringify(this.orders);
     if (json === this.sentOrders) {
       this.unsentOrders = null;
@@ -794,7 +873,7 @@ export class RemoteClient implements GameClient {
   }
 
   setReady(ready: boolean): boolean {
-    if (this.awaitingView || this.pendingTurn || this.state !== 'open' || !this.cachedView || !this.gameId) return false;
+    if (this._phase.kind !== 'open' || !this.cachedView || !this.gameId) return false;
     this.pushOrders();
     return this.send({ type: 'ready', game_id: this.gameId, turn: this.cachedView.turn, ready });
   }

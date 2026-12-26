@@ -62,6 +62,15 @@ export interface TunnelSocket {
 
 export type TunnelState = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
+/** Explicit relay tunnel lifecycle phase for BrowserHost. */
+export type TunnelPhase =
+  | { kind: 'idle' }
+  | { kind: 'announcing' }
+  | { kind: 'connecting'; ws: TunnelSocket; reconnecting: boolean; backoff: number }
+  | { kind: 'open'; ws: TunnelSocket; pingTimer: unknown }
+  | { kind: 'reconnecting'; timer: unknown; backoff: number; neverOpened: boolean }
+  | { kind: 'closed' };
+
 export interface HostOptions {
   relay: string;
   announce: RoomAnnounce;
@@ -199,12 +208,8 @@ export class BrowserHost {
   private readonly timers: Timers;
   private readonly now: () => number;
   private key: RoomKey | null;
-  private ws: TunnelSocket | null = null;
-  private backoff = MIN_BACKOFF_MS;
-  private reconnectTimer: unknown = null;
-  private pingTimer: unknown = null;
+  private _phase: TunnelPhase = { kind: 'idle' };
   private tickTimer: unknown = null;
-  private stopped = false;
   private pushed = { status: '', summary: '' };
   /** relay conn -> engine conn, and back; chunk ids per relay conn. */
   private guests = new Map<number, number>();
@@ -225,11 +230,30 @@ export class BrowserHost {
     return this.key;
   }
 
+  get tunnelPhase(): TunnelPhase['kind'] {
+    return this._phase.kind;
+  }
+
+  private get stopped(): boolean {
+    return this._phase.kind === 'closed';
+  }
+
+  private activeWs(): TunnelSocket | null {
+    return this._phase.kind === 'open' || this._phase.kind === 'connecting' ? this._phase.ws : null;
+  }
+
   /** Announces the room (unless reconnecting to one) and opens the tunnel. Rejects only if the announcement fails. */
   async start(): Promise<RoomKey> {
-    if (!this.key) this.key = await this.announce();
-    this.tickTimer = this.timers.every(() => this.tick(), TICK_MS);
-    this.connect();
+    if (this.stopped) throw new Error('Host has stopped');
+    if (!this.key) {
+      this._phase = { kind: 'announcing' };
+      const key = await this.announce();
+      this.key = key;
+      // Guard against stop() racing announce(): never leak tickTimer or open a tunnel once stopped.
+      if (this.stopped) return key;
+    }
+    if (!this.tickTimer) this.tickTimer = this.timers.every(() => this.tick(), TICK_MS);
+    this.connect(false, MIN_BACKOFF_MS);
     return this.key;
   }
 
@@ -245,11 +269,15 @@ export class BrowserHost {
   /** Closes the room for good: `bye`, then the tunnel and every in-tab socket. */
   stop() {
     if (this.stopped) return;
-    this.stopped = true;
-    for (const t of [this.reconnectTimer]) if (t) this.timers.clear(t);
-    for (const t of [this.pingTimer, this.tickTimer]) if (t) this.timers.stop(t);
-    const ws = this.ws;
-    this.ws = null;
+    const prev = this._phase;
+    this._phase = { kind: 'closed' };
+    if (prev.kind === 'reconnecting') this.timers.clear(prev.timer);
+    if (prev.kind === 'open') this.timers.stop(prev.pingTimer);
+    if (this.tickTimer) {
+      this.timers.stop(this.tickTimer);
+      this.tickTimer = null;
+    }
+    const ws = prev.kind === 'open' || prev.kind === 'connecting' ? prev.ws : null;
     if (ws && ws.readyState === OPEN) {
       try {
         ws.send(encodeFrame(0, KIND_BYE));
@@ -379,7 +407,8 @@ export class BrowserHost {
   }
 
   private push(force = false) {
-    if (!this.ws || this.ws.readyState !== OPEN) return;
+    const ws = this.activeWs();
+    if (!ws || ws.readyState !== OPEN) return;
     const status = this.engine.status(false);
     const summary = this.engine.summary();
     if (force || status !== this.pushed.status) {
@@ -422,36 +451,32 @@ export class BrowserHost {
     return key;
   }
 
-  private connect() {
+  private connect(reconnecting: boolean, backoff: number) {
     if (this.stopped || !this.key) return;
     const key = this.key;
     const url = `${wsBase(this.relay)}/rooms/${encodeURIComponent(key.room)}/host?key=${encodeURIComponent(key.host_key)}`;
-    this.options.onTunnel?.(this.backoff === MIN_BACKOFF_MS && !this.reconnectTimer ? 'connecting' : 'reconnecting', key);
-    this.reconnectTimer = null;
+    this.options.onTunnel?.(reconnecting ? 'reconnecting' : 'connecting', key);
     let ws: TunnelSocket;
     try {
       ws = (this.options.socket ?? ((u: string) => new WebSocket(u) as unknown as TunnelSocket))(url);
     } catch {
-      this.scheduleReconnect(false);
+      this.scheduleReconnect(false, backoff);
       return;
     }
     ws.binaryType = 'arraybuffer';
-    this.ws = ws;
-    let opened = false;
+    this._phase = { kind: 'connecting', ws, reconnecting, backoff };
     ws.onopen = () => {
-      if (this.ws !== ws) return;
-      opened = true;
-      this.backoff = MIN_BACKOFF_MS;
+      if (this._phase.kind !== 'connecting' || this._phase.ws !== ws) return;
       this.pushed = { status: '', summary: '' };
-      this.push(true);
-      if (this.pingTimer) this.timers.stop(this.pingTimer);
-      this.pingTimer = this.timers.every(() => {
-        if (this.ws === ws && ws.readyState === OPEN) ws.send(encodeFrame(0, KIND_PING));
+      const pingTimer = this.timers.every(() => {
+        if (this._phase.kind === 'open' && this._phase.ws === ws && ws.readyState === OPEN) ws.send(encodeFrame(0, KIND_PING));
       }, PING_MS);
+      this._phase = { kind: 'open', ws, pingTimer };
+      this.push(true);
       this.options.onTunnel?.('open', key);
     };
     ws.onmessage = (ev) => {
-      if (this.ws !== ws || this.stopped) return;
+      if (this.activeWs() !== ws || this.stopped) return;
       if (!(ev.data instanceof ArrayBuffer) && !(ev.data instanceof Uint8Array)) return;
       const frame = decodeFrame(ev.data);
       if (frame) this.route(frame.conn, frame.kind, frame);
@@ -460,36 +485,41 @@ export class BrowserHost {
       // onclose follows
     };
     ws.onclose = () => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      if (this.pingTimer) this.timers.stop(this.pingTimer);
-      this.pingTimer = null;
+      if (this.activeWs() !== ws) return;
+      const prev = this._phase;
+      const neverOpened = prev.kind === 'connecting';
+      const nextBackoff = prev.kind === 'connecting' ? prev.backoff : MIN_BACKOFF_MS;
+      if (prev.kind === 'open') this.timers.stop(prev.pingTimer);
+      this._phase = { kind: 'idle' };
       // The relay closes every guest with the tunnel; they reconnect by themselves.
       for (const guest of [...this.guests.keys()]) this.dropGuest(guest);
-      if (!this.stopped) this.scheduleReconnect(!opened);
+      if (!this.stopped) this.scheduleReconnect(neverOpened, nextBackoff);
     };
   }
 
-  private scheduleReconnect(neverOpened: boolean) {
+  private scheduleReconnect(neverOpened: boolean, backoff: number) {
     if (this.stopped || !this.key) return;
-    const delay = this.backoff;
-    this.backoff = Math.min(this.backoff * 2, MAX_BACKOFF_MS);
-    this.options.onTunnel?.('reconnecting', this.key);
-    this.reconnectTimer = this.timers.set(() => {
+    const delay = backoff;
+    const nextBackoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+    const timer = this.timers.set(() => {
+      if (this._phase.kind !== 'reconnecting' || this._phase.timer !== timer) return;
       void (async () => {
         // A browser cannot see why an upgrade failed: ask the room. 404 = the relay forgot it, so open a new one.
         if (neverOpened && (await this.roomGone())) {
+          if (this.stopped) return;
           try {
             this.key = await this.announce();
           } catch (e) {
             if (e instanceof RelayRefusal && !this.stopped) this.options.onRefused?.(e);
-            if (!this.stopped) this.scheduleReconnect(true);
+            if (!this.stopped) this.scheduleReconnect(true, nextBackoff);
             return;
           }
         }
-        this.connect();
+        if (!this.stopped) this.connect(true, nextBackoff);
       })();
     }, delay);
+    this._phase = { kind: 'reconnecting', timer, backoff: nextBackoff, neverOpened };
+    this.options.onTunnel?.('reconnecting', this.key);
   }
 
   private async roomGone(): Promise<boolean> {
@@ -556,7 +586,8 @@ export class BrowserHost {
   }
 
   private sendFrame(conn: number, kind: number, payload: string | Uint8Array = '') {
-    if (this.ws && this.ws.readyState === OPEN) this.ws.send(encodeFrame(conn, kind, payload));
+    const ws = this.activeWs();
+    if (ws && ws.readyState === OPEN) ws.send(encodeFrame(conn, kind, payload));
   }
 }
 
@@ -571,14 +602,17 @@ export class LoopbackSocket implements SocketLike {
   onclose: SocketLike['onclose'] = null;
   onerror: SocketLike['onerror'] = null;
   private conn: number | null = null;
+  private closed = false;
+  private closeEmitted = false;
 
   constructor(private readonly host: BrowserHost) {
     queueMicrotask(() => {
-      if (this.readyState !== 0) return;
+      if (this.closed || this.readyState !== 0) return;
       this.conn = host.openLocal(this);
       if (this.conn === null) {
+        this.closed = true;
         this.readyState = 3;
-        this.onclose?.({ code: 1013 });
+        this.emitCloseNow(1013);
         return;
       }
       this.readyState = OPEN;
@@ -587,31 +621,51 @@ export class LoopbackSocket implements SocketLike {
   }
 
   send(data: string) {
-    if (this.readyState !== OPEN || this.conn === null) throw new Error('The connection is not open');
+    if (this.closed || this.readyState !== OPEN || this.conn === null) throw new Error('The connection is not open');
     this.host.receiveLocal(this.conn, data);
   }
 
   close() {
-    if (this.readyState >= 2) return;
+    if (this.closed) return;
+    this.closed = true;
     const conn = this.conn;
+    this.conn = null;
     this.readyState = 3;
     if (conn !== null) this.host.closeLocal(conn);
-    queueMicrotask(() => this.onclose?.({ code: 1000 }));
+    queueMicrotask(() => this.emitCloseNow(1000));
   }
 
   /** @internal The host wrote to this connection, and may have ended it. */
   deliver(texts: string[], close: boolean) {
-    if (close) this.readyState = 3;
+    if (this.closed) return;
+    if (close) {
+      this.readyState = 3;
+      this.conn = null;
+    }
     queueMicrotask(() => {
-      for (const data of texts) this.onmessage?.({ data });
-      if (close) this.onclose?.({ code: 1000 });
+      for (const data of texts) {
+        if (this.closed) return;
+        this.onmessage?.({ data });
+      }
+      if (close && !this.closed) {
+        this.closed = true;
+        this.emitCloseNow(1000);
+      }
     });
   }
 
   /** @internal The host closed for good. */
   remoteClose() {
-    if (this.readyState >= 2) return;
+    if (this.closed) return;
+    this.closed = true;
+    this.conn = null;
     this.readyState = 3;
-    queueMicrotask(() => this.onclose?.({ code: 1001 }));
+    queueMicrotask(() => this.emitCloseNow(1001));
+  }
+
+  private emitCloseNow(code: number) {
+    if (this.closeEmitted) return;
+    this.closeEmitted = true;
+    this.onclose?.({ code });
   }
 }

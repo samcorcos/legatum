@@ -11,6 +11,13 @@ import { LobbyFrame, Victory } from './LobbyScreen';
 import { SeatsTable } from './lobby/SeatsTable';
 import { Settings } from './lobby/Settings';
 
+/** Explicit UI phase for the guest staging screen. */
+export type StagingUiPhase =
+  | { kind: 'waiting-room' }
+  | { kind: 'unseated' }
+  | { kind: 'seated'; seat: number; ready: boolean; allReady: boolean }
+  | { kind: 'leaving'; seat: number; ready: boolean; allReady: boolean };
+
 export function StagingScreen() {
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
@@ -28,6 +35,7 @@ export function StagingScreen() {
 
   useEffect(() => {
     useGame.getState().enterStaging();
+    return () => useGame.getState().exitStaging();
   }, []);
 
   const back = () => {
@@ -35,7 +43,14 @@ export function StagingScreen() {
     g().goto('title');
   };
 
-  if (!staging) {
+  const me = staging && mySeat !== null ? staging.occupants[mySeat] ?? null : null;
+  const phase: StagingUiPhase = !staging
+    ? { kind: 'waiting-room' }
+    : mySeat !== null && me
+      ? { kind: leaving ? 'leaving' : 'seated', seat: mySeat, ready: me.ready, allReady: everyoneReady(staging) }
+      : { kind: 'unseated' };
+
+  if (phase.kind === 'waiting-room' || !staging) {
     return (
       <LobbyFrame title="Game room" onBack={back} error={error}>
         <div className="waiting-host staging-wait">
@@ -47,15 +62,15 @@ export function StagingScreen() {
   }
 
   const lobby = lobbyFromStaging(staging);
-  const me = mySeat !== null ? staging.occupants[mySeat] : null;
-  const allReady = everyoneReady(staging);
+  const seatedSeat = phase.kind === 'seated' || phase.kind === 'leaving' ? phase.seat : null;
   const host = staging.occupants[0]?.name;
+  const actionBlocked = !connected || leaving;
   const leaveReason = !connected ? connectionFirst('leave')
     : leaving ? 'Leaving your seat…' : null;
 
   const renderOpen = (seat: number) => {
     const o = staging.occupants[seat];
-    if (seat === mySeat) {
+    if (seat === seatedSeat) {
       return (
         <span className="my-seat">
           <input
@@ -81,7 +96,11 @@ export function StagingScreen() {
       );
     }
     return (
-      <button className="btn primary take-seat" disabled={mySeat !== null || (locked && !codeText)} onClick={() => g().takeStagingSeat(seat, name.trim() || 'Player')}>
+      <button
+        className="btn primary take-seat"
+        disabled={seatedSeat !== null || actionBlocked || (locked && !codeText)}
+        onClick={() => g().takeStagingSeat(seat, name.trim() || 'Player')}
+      >
         Take seat
       </button>
     );
@@ -92,24 +111,28 @@ export function StagingScreen() {
     <>
       <div className="lobby-dock-status" role="status">
         <div className="lobby-dock-note">
-          {mySeat === null
+          {phase.kind === 'unseated'
             ? 'Take an open seat to play.'
-            : allReady
+            : phase.allReady
               ? 'Everyone is Ready. Waiting for the host to start…'
-              : me?.ready
+              : phase.ready
                 ? 'Waiting for the other players to be Ready.'
                 : 'Choose your faction in your row, then press Ready.'}
         </div>
         {leaveReason && <div id="leave-seat-reason">{leaveReason}</div>}
       </div>
-      {mySeat !== null && me && (
+      {(phase.kind === 'seated' || phase.kind === 'leaving') && (
         <>
           <button className="btn quiet" disabled={!!leaveReason} aria-describedby={leaveReason ? 'leave-seat-reason' : undefined} onClick={() => g().leaveStagingSeat()}>
             Leave seat
           </button>
-          <button className={`btn big lobby-go ${me.ready ? '' : 'primary needs-ready'}`} onClick={() => g().setStagingReady(!me.ready)}>
-            {me.ready ? <><Icon name="ui-check" size={14} className="ui-mark" /> Ready</> : 'Ready'}
-            <span className="btn-sub">{me.ready ? 'Click to change your mind' : 'Lock in your seat and faction'}</span>
+          <button
+            className={`btn big lobby-go ${phase.ready ? '' : 'primary needs-ready'}`}
+            disabled={actionBlocked}
+            onClick={() => g().setStagingReady(!phase.ready)}
+          >
+            {phase.ready ? <><Icon name="ui-check" size={14} className="ui-mark" /> Ready</> : 'Ready'}
+            <span className="btn-sub">{phase.ready ? 'Click to change your mind' : 'Lock in your seat and faction'}</span>
           </button>
         </>
       )}
@@ -118,11 +141,11 @@ export function StagingScreen() {
 
   return (
     <LobbyFrame title="Game room" subtitle={`${host ? `Hosted by ${host}` : 'You joined this game'}. The host sets the map and starts the game.`} onBack={back} error={error} dock={dock}>
-      {locked && mySeat === null && <JoinCodeField />}
+      {locked && phase.kind === 'unseated' && <JoinCodeField />}
       <div className="lobby-body">
         <SeatsTable
           lobby={lobby}
-          room={{ state: staging, guest: true, mySeat, renderOpen, onMyFaction: (faction) => g().updateStagingSeat({ faction }) }}
+          room={{ state: staging, guest: true, mySeat: seatedSeat, renderOpen, onMyFaction: (faction) => g().updateStagingSeat({ faction }) }}
         />
         <aside className="lobby-side">
           <Settings lobby={lobby} />
