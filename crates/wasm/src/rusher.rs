@@ -42,7 +42,10 @@ pub struct Rusher {
 /// Overwrite the rusher's orders for this planning turn.
 pub fn apply(orders: &mut OrderMap, state: &GameState, rusher: &Rusher) {
     let me = rusher.player;
-    if !state.player(me).alive || state.player(me).is_human {
+    if (me.0 as usize) >= state.players.len()
+        || !state.player(me).alive
+        || state.player(me).is_human
+    {
         return;
     }
     let mut mine = orders.remove(&me).unwrap_or_default();
@@ -51,6 +54,7 @@ pub fn apply(orders: &mut OrderMap, state: &GameState, rusher: &Rusher) {
     let enemies: BTreeSet<_> = rusher
         .wars
         .iter()
+        .filter(|w| (w.against.0 as usize) < state.players.len())
         .map(|w| state.team_of(w.against))
         .collect();
     mine.retain(|o| !matches!(o, Order::ProposeTreaty { to, kind: TreatyKind::Peace, ..  } if enemies.contains(to)));
@@ -72,7 +76,11 @@ pub fn apply(orders: &mut OrderMap, state: &GameState, rusher: &Rusher) {
     // Declare the scripted wars.
     let view = player_view(state, me);
     for w in &rusher.wars {
-        if state.turn < w.turn || !state.player(w.against).alive || state.at_war(me, w.against) {
+        if (w.against.0 as usize) >= state.players.len()
+            || state.turn < w.turn
+            || !state.player(w.against).alive
+            || state.at_war(me, w.against)
+        {
             continue;
         }
         let target = state.team_of(w.against);

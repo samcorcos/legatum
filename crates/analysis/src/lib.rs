@@ -4,7 +4,7 @@ mod report;
 pub mod scenario;
 
 pub use detector::Config;
-use legatum_core::{GameState, new_game, resolve_turn};
+use legatum_core::{GameState, resolve_turn, try_new_game, validation::check_setup};
 use legatum_wasm::{history::Recording, tape::Tape};
 pub use report::{Aggregate, Behavior, Incident, Report, write_report};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -16,7 +16,10 @@ pub fn analyze_recording(recording: &Recording, config: Config) -> Result<Report
     recording.compatible()?;
     let state = match &recording.initial_state {
         Some(json) => legatum_wasm::json::parse_state(json)?,
-        None => new_game(&recording.tape.setup),
+        None => {
+            check_setup(&recording.tape.setup)?;
+            try_new_game(&recording.tape.setup)?
+        }
     };
     let mut report = analyze(&recording.tape, state, &recording.metadata.game_id, config)?;
     report
@@ -29,7 +32,8 @@ pub fn analyze_recording(recording: &Recording, config: Config) -> Result<Report
 /// For freshly generated batch tapes only. Historical files must use the archive entrypoint,
 /// which additionally checks the rules fingerprint and supports legacy-save anchors.
 pub fn analyze_tape(tape: &Tape, game_id: &str, config: Config) -> Result<Report, String> {
-    analyze(tape, new_game(&tape.setup), game_id, config)
+    check_setup(&tape.setup)?;
+    analyze(tape, try_new_game(&tape.setup)?, game_id, config)
 }
 
 fn analyze(

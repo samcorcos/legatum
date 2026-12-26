@@ -398,6 +398,9 @@ impl TurnTimer {
     }
 
     fn tick(&mut self, now: f64, active: bool) -> TimerTick {
+        if !now.is_finite() {
+            return TimerTick::Unchanged;
+        }
         match *self {
             Self::Unlimited => TimerTick::Unchanged,
             Self::Paused { seconds } => {
@@ -405,7 +408,12 @@ impl TurnTimer {
                     return TimerTick::Unchanged;
                 }
                 let deadline_ms = now + f64::from(seconds) * 1000.0;
-                let left = ((deadline_ms - now).max(0.0) / 1000.0).ceil() as u32;
+                if !deadline_ms.is_finite() {
+                    return TimerTick::Unchanged;
+                }
+                let left = ((deadline_ms - now).max(0.0) / 1000.0)
+                    .ceil()
+                    .min(f64::from(seconds)) as u32;
                 *self = Self::Countdown {
                     seconds,
                     deadline_ms,
@@ -426,7 +434,9 @@ impl TurnTimer {
                     *self = Self::Paused { seconds };
                     return TimerTick::Changed;
                 }
-                let next_left = ((deadline_ms - now).max(0.0) / 1000.0).ceil() as u32;
+                let next_left = ((deadline_ms - now).max(0.0) / 1000.0)
+                    .ceil()
+                    .min(f64::from(seconds)) as u32;
                 *self = Self::Countdown {
                     seconds,
                     deadline_ms,
@@ -1225,11 +1235,11 @@ impl Host {
                 s.name = cleaned.clone();
                 if !game.session.state.finished
                     && let Some(history) = &mut game.session.history
+                    && let Some(seat_meta) = history.metadata.seats.get_mut(s.player.0 as usize)
                 {
                     // Display names are metadata; changing them must not change replay hashes.
-                    let stored = &mut history.metadata.seats[s.player.0 as usize].name;
-                    if *stored != cleaned {
-                        *stored = cleaned;
+                    if seat_meta.name != cleaned {
+                        seat_meta.name = cleaned;
                         renamed = true;
                     }
                 }

@@ -661,22 +661,9 @@ impl Planner<'_> {
                         ProductionItem::Unit { unit: wanted },
                     );
                 }
-                if self
-                    .active_defend_operation()
-                    .is_some_and(|(id, _, _)| id == *city)
-                {
-                    self.defend_spent_this_turn =
-                        (self.defend_spent_this_turn - old_cost + cost).max(0);
-                }
                 *unit = wanted;
                 gold = available - cost;
             } else {
-                if self
-                    .active_defend_operation()
-                    .is_some_and(|(id, _, _)| id == *city)
-                {
-                    self.defend_spent_this_turn = (self.defend_spent_this_turn - old_cost).max(0);
-                }
                 removed.insert(index);
                 gold = available;
             }
@@ -6658,9 +6645,9 @@ impl Planner<'_> {
                     self.gold_left -= cost;
                     if self
                         .active_defend_operation()
-                        .is_some_and(|(id, _, _)| id == c.id)
+                        .is_some_and(|(cid, _, _)| cid == c.id)
                     {
-                        self.defend_spent_this_turn += cost;
+                        self.defend_buy_cities.insert(c.id);
                     }
                     return true;
                 }
@@ -6722,9 +6709,9 @@ impl Planner<'_> {
                     self.gold_left -= cost;
                     if self
                         .active_defend_operation()
-                        .is_some_and(|(id, _, _)| id == c.id)
+                        .is_some_and(|(cid, _, _)| cid == c.id)
                     {
-                        self.defend_spent_this_turn += cost;
+                        self.defend_buy_cities.insert(c.id);
                     }
                     return true;
                 }

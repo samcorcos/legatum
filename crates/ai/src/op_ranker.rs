@@ -917,10 +917,10 @@ pub fn enumerate_candidates(view: &PlayerView, cfg: EnumConfig) -> Vec<Candidate
         }
     }
 
-    // 2. Feasible Defend(threatened_city) candidates: own cities with visible at-war foes that
-    //    pass the shared Defend review viability predicate (so neither `op_opportunity_bench` nor
-    //    runtime `op_ranker` enumerates unviable cities that would immediately abort and burn
-    //    cooldown).
+    // 2. Feasible Defend(threatened_city) candidates: own cities passing the cheap `PlayerView`
+    //    `defend_has_viable_foes_view` filter (so `op_opportunity_bench` skips empty cities),
+    //    while runtime `start_ranked_operation` additionally applies `Planner::defend_survives_review`
+    //    to veto unreachable/pivot-ineligible cities without committing or burning cooldown.
     let mut defend_ranked: Vec<(i32, CityId)> = Vec::new();
     for city in &own_cities {
         if !crate::defend_op::defend_has_viable_foes_view(
@@ -2625,20 +2625,35 @@ mod tests {
         // Case (b): Nearby at-war enemy city (within <= 10 hexes) with zero visible foes ->
         // must NOT commit Defend and must leave NO ended operation or burned cooldown.
         let mut near_city_state = state.clone();
-        if let Some(ec) = near_city_state
-            .cities
-            .values_mut()
-            .find(|c| c.owner == enemy)
-        {
-            // Place enemy city 6 tiles from cap_pos on an unoccupied tile if needed.
-            if let Some(spot) = cap_pos
+        let moved_ec_pos = {
+            let ec_id = near_city_state
+                .cities
+                .values()
+                .find(|c| c.owner == enemy)
+                .expect("enemy city exists")
+                .id;
+            let spot = cap_pos
                 .within_iter(6)
-                .find(|h| h.distance(cap_pos) == 6 && near_city_state.map.get(*h).is_some())
-            {
-                ec.pos = spot;
+                .find(|h| {
+                    h.distance(cap_pos) == 6
+                        && near_city_state.map.get(*h).is_some()
+                        && !near_city_state.cities.values().any(|c| c.pos == *h)
+                })
+                .expect("valid tile at distance 6 from capital");
+            near_city_state.cities.get_mut(&ec_id).expect("ec").pos = spot;
+            if let Some(idx) = near_city_state.map.index(spot) {
+                near_city_state.player_mut(pid).explored.set(idx);
             }
-        }
+            spot
+        };
         let near_view = player_view(&near_city_state, pid);
+        assert!(
+            near_view
+                .cities
+                .iter()
+                .any(|c| c.owner == enemy && c.pos == moved_ec_pos),
+            "moved nearby enemy city must be present in near_view"
+        );
         assert!(
             !enumerate_candidates(&near_view, EnumConfig::default())
                 .iter()
@@ -2657,47 +2672,68 @@ mod tests {
             "nearby enemy city with no foes must leave no ended operation or burned cooldown"
         );
 
-        // Case (c): Even if an enemy unit is within 7 tiles on an unreachable island (passes the
-        // cheap PlayerView filter, fails Planner::defend_survives_review reachability),
-        // start_ranked_operation vetoes it cleanly without committing or burning cooldown.
+        // Case (c): Even if an enemy unit is visible within 7 tiles on an unreachable island
+        // (passes the cheap PlayerView `defend_has_viable_foes_view` filter, fails
+        // `Planner::defend_survives_review` reachability), `start_ranked_operation` vetoes it
+        // cleanly (`defend_not_viable`) without committing or burning cooldown.
         let mut island_state = state;
-        let island_spot = cap_pos.within_iter(6).find(|h| {
-            h.distance(cap_pos) >= 3
-                && island_state
-                    .map
-                    .get(*h)
-                    .is_some_and(|t| t.terrain.is_land())
-                && !island_state.cities.values().any(|c| c.pos == *h)
-                && !island_state.units.values().any(|u| u.pos == *h)
-        });
-        if let Some(spot) = island_spot {
-            for nb in spot.neighbors() {
-                if nb != cap_pos
-                    && !island_state.cities.values().any(|c| c.pos == nb)
-                    && !island_state.units.values().any(|u| u.pos == nb)
-                    && let Some(t) = island_state.map.get_mut(nb)
-                {
-                    t.terrain = Terrain::Ocean;
-                }
+        let spot = cap_pos
+            .within_iter(2)
+            .find(|h| {
+                h.distance(cap_pos) == 2
+                    && island_state.map.get(*h).is_some()
+                    && !island_state.cities.values().any(|c| c.pos == *h)
+                    && !island_state.units.values().any(|u| u.pos == *h)
+                    && h.neighbors().iter().all(|nb| {
+                        *nb != cap_pos
+                            && !island_state.cities.values().any(|c| c.pos == *nb)
+                            && !island_state.units.values().any(|u| u.pos == *nb)
+                    })
+            })
+            .expect("distance-2 tile free of cities/units for unreachable island test");
+        island_state.map.get_mut(spot).expect("spot").terrain = Terrain::Plains;
+        for nb in spot.neighbors() {
+            if let Some(t) = island_state.map.get_mut(nb) {
+                t.terrain = Terrain::Ocean;
             }
-            spawn_unit(&mut island_state, enemy, UnitKind::Spearman, spot);
-            legatum_core::visibility::update_explored(&mut island_state);
-            let island_view = player_view(&island_state, pid);
-            let mut brain_isl = ScriptedBrain::with_difficulty(
-                island_state.player(pid).faction,
-                42,
-                pid,
-                AiDifficulty::Hard,
-            )
-            .with_op_ranker(weights, 0);
-            let _ = brain_isl.orders(&island_view);
-            assert_eq!(
-                brain_isl
-                    .opponent_memory()
-                    .and_then(|m| m.campaigns.operation),
-                None,
-                "unreachable foe must be vetoed at selection without burning cooldown"
-            );
         }
+        spawn_unit(&mut island_state, enemy, UnitKind::Spearman, spot);
+        legatum_core::visibility::update_explored(&mut island_state);
+        let island_view = player_view(&island_state, pid);
+        assert!(
+            island_view
+                .units
+                .iter()
+                .any(|u| u.owner == enemy && u.pos == spot),
+            "island foe must be visible in island_view"
+        );
+        assert!(
+            enumerate_candidates(&island_view, EnumConfig::default())
+                .iter()
+                .any(|c| matches!(c.spec, CandidateSpec::Defend { city } if city == cap_id)),
+            "visible island foe within radius 7 must pass cheap enumerate_candidates filter"
+        );
+        let mut brain_isl = ScriptedBrain::with_difficulty(
+            island_state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Hard,
+        )
+        .with_op_ranker(weights, 0);
+        let (_, trace_isl) = brain_isl.order_diagnosis(&island_view);
+        assert_eq!(
+            brain_isl
+                .opponent_memory()
+                .and_then(|m| m.campaigns.operation),
+            None,
+            "unreachable foe must be vetoed at selection without burning cooldown"
+        );
+        let vetoed_def = trace_isl
+            .decisions
+            .iter()
+            .find(|d| d.domain == "op_ranker" && d.option.starts_with("Defend"))
+            .expect("vetoed Defend trace row must be recorded");
+        assert_eq!(vetoed_def.outcome, "refused");
+        assert_eq!(vetoed_def.gate.as_deref(), Some("defend_not_viable"));
     }
 }

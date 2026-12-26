@@ -391,10 +391,23 @@ impl Planner<'_> {
     /// A running bought strike keeps the treasury for its own purchases; a running `Defend`
     /// keeps a bounded emergency defender reserve (`gold_reserve`).
     pub(crate) fn operation_reserve(&self) -> i32 {
+        self.operation_reserve_for_orders(&self.orders, self.gold_left.max(0))
+    }
+
+    /// Outstanding operation reserve derived from surviving `orders` (used after `finish_logged`
+    /// takes `p.orders` so any `enforce_purchase_generation` or `enforce_gold_floor` mutations
+    /// are reflected accurately).
+    pub(crate) fn operation_reserve_for(&self, orders: &[Order]) -> i32 {
+        let remaining_gold =
+            (self.view().economy.gold - crate::air::planned_gold_spent(self.view(), orders)).max(0);
+        self.operation_reserve_for_orders(orders, remaining_gold)
+    }
+
+    fn operation_reserve_for_orders(&self, orders: &[Order], remaining_gold: i32) -> i32 {
         match self.operation().map(|op| &op.kind) {
             Some(OperationKind::Strike { buy: true, .. }) => self.view().economy.gold.max(0),
             Some(OperationKind::Defend { city, reserve }) => {
-                self.defend_city_reserve(*city, *reserve)
+                self.defend_city_reserve_for(*city, *reserve, orders, remaining_gold)
             }
             _ => 0,
         }

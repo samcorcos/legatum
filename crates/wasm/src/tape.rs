@@ -47,7 +47,8 @@ impl Tape {
         new_game(&self.setup)
     }
 
-    fn try_initial_state(&self) -> Result<GameState, String> {
+    pub(crate) fn try_initial_state(&self) -> Result<GameState, String> {
+        legatum_core::validation::check_setup(&self.setup)?;
         try_new_game(&self.setup)
     }
 
@@ -62,6 +63,7 @@ impl Tape {
     }
 
     pub fn from_json(s: &str) -> Result<Tape, String> {
+        json::check_json_size(s)?;
         // Check the envelope before decoding orders: historical v2 orders may
         // use an older schema (for example BuyItem without an explicit item).
         let mut value: Value = serde_json::from_str(s).map_err(|e| format!("invalid tape: {e}"))?;

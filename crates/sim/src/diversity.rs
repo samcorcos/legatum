@@ -350,17 +350,20 @@ pub struct DiversitySummary {
 
 impl DiversitySummary {
     pub fn new(archetypes: Vec<Archetype>) -> Self {
+        let mut unique = Vec::with_capacity(archetypes.len());
+        for a in archetypes {
+            if !unique.contains(&a) {
+                unique.push(a);
+            }
+        }
         Self {
-            by_archetype: archetypes
-                .iter()
-                .map(|a| (*a, Frequency::default()))
-                .collect(),
-            matchups: archetypes
+            by_archetype: unique.iter().map(|a| (*a, Frequency::default())).collect(),
+            matchups: unique
                 .iter()
                 .map(|a| {
                     (
                         *a,
-                        archetypes
+                        unique
                             .iter()
                             .filter(|b| *b != a)
                             .map(|b| (*b, Matchup::default()))
@@ -368,7 +371,7 @@ impl DiversitySummary {
                     )
                 })
                 .collect(),
-            archetypes,
+            archetypes: unique,
             ..Default::default()
         }
     }
@@ -392,7 +395,7 @@ impl DiversitySummary {
             self.seats += 1;
             self.winners += u64::from(p.won);
             for f in [
-                self.by_archetype.get_mut(&a).unwrap(),
+                self.by_archetype.entry(a).or_default(),
                 self.by_faction
                     .entry(p.faction)
                     .or_default()
@@ -443,7 +446,7 @@ impl DiversitySummary {
             &self
                 .archetypes
                 .iter()
-                .map(|a| self.by_archetype[a].wins)
+                .map(|a| self.by_archetype.get(a).map_or(0, |f| f.wins))
                 .collect::<Vec<_>>(),
         );
     }
@@ -456,7 +459,7 @@ fn ratio(n: u64, d: u64) -> Option<f64> {
 /// Fixed supported vocabulary (including zero-win categories), not just observed winners.
 /// No winning seats => unavailable; one possible category => zero diversity.
 pub fn normalized_entropy(counts: &[u64]) -> Option<f64> {
-    let total: u64 = counts.iter().sum();
+    let total: u128 = counts.iter().map(|&n| u128::from(n)).sum();
     if total == 0 {
         return None;
     }
@@ -533,9 +536,10 @@ pub fn check_diversity(s: &DiversitySummary, config: GuardrailConfig) -> Guardra
         r.reasons.push("invalid guardrail configuration".into());
         return r;
     }
+    let default_freq = Frequency::default();
     let active = &s.archetypes;
     for &a in active {
-        let f = &s.by_archetype[&a];
+        let f = s.by_archetype.get(&a).unwrap_or(&default_freq);
         if f.seats == 0 {
             r.unobserved.push(a);
         } else if f.wins == 0 {
@@ -599,8 +603,10 @@ pub fn render_markdown(s: &DiversitySummary, check: &Guardrail, label: &str) -> 
         s.archetypes.len()
     );
     o += "Thresholds, biases and denominators: [strategy-diversity.md](../strategy-diversity.md).\n\n| Archetype | Players | Wins | Win rate | All-player frequency | Winner frequency |\n| --- | ---: | ---: | ---: | ---: | ---: |\n";
+    let default_freq = Frequency::default();
+    let default_matchup = Matchup::default();
     for a in &s.archetypes {
-        let f = &s.by_archetype[a];
+        let f = s.by_archetype.get(a).unwrap_or(&default_freq);
         o += &format!(
             "| {} | {} | {} | {} | {} | {} |\n",
             a.name(),
@@ -626,7 +632,11 @@ pub fn render_markdown(s: &DiversitySummary, check: &Guardrail, label: &str) -> 
             if a == b {
                 o += " — |";
             } else {
-                let m = &s.matchups[a][b];
+                let m = s
+                    .matchups
+                    .get(a)
+                    .and_then(|row| row.get(b))
+                    .unwrap_or(&default_matchup);
                 o += &format!(
                     " {} / {} ({}) |",
                     percent(m.ahead_rate),

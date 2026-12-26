@@ -94,14 +94,13 @@ kind of position.
 
 ## Held-out split
 
-Fixed on 2026-11-09 in `split.json` (29 train, 15 held out; `celts-parked-at-st-gallen` added to train 2026-11-10, now 30 train) by `tools/sim/scenario_gate_split.py`:
+Fixed on 2026-11-09 in `split.json` (29 train, 15 held out; `celts-parked-at-st-gallen` added to train 2026-11-10, now 30 train) by the former scenario_gate_split.py script (retired 2026-12-25 in #3161 along with the scenario-gate and card-loop runners):
 cards are grouped by kind (Lab, war) and by whose position the seat holds (his empire or a rival of
-his), ordered by the SHA-256 of their id, and every third is held out. Tune, search and read
-per-card results only on `--set train`; accept on `--set held_out` (the wrapper's default). A card
-keeps its set for life; `scenario_gate_split.py --add` assigns a new card by the same rule and
-never moves an old one, and `--check` lists cards the split misses. Deleting a card (the Lab's
-"scenarios are disposable" rule) shrinks the held-out set, so prefer cutting new cards to deleting
-held-out ones while the gate is in use.
+his), ordered by the SHA-256 of their id, and every third is held out. The split policy remains
+intact as historical reference: tune, search and read per-card results only on `train`; accept on
+`held_out`. A card keeps its set for life; new cards assigned under the same SHA-256 rule never
+move existing cards. Deleting a card (the Lab's "scenarios are disposable" rule) shrinks the
+held-out set, so prefer cutting new cards to deleting held-out ones when comparing across runs.
 
 ## The imitation seat (opponent column)
 
