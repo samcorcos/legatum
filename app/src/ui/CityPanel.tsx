@@ -799,7 +799,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
     const repair = !!preview?.repair;
     const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
-    const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(nileYields(owner?.faction, o.wonder.lost))} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
+    // What the tile makes for this people (Egypt: Food, never Production).
+    const wonderLost = o.wonder ? nileYields(owner?.faction, o.wonder.lost) : null;
+    const effect = site && wonderLost && !unplaced ? `Replaces ${yieldsText(wonderLost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
       terrainChange ? `This tile: ${terrainChange}` : gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(preview.upgrade && upgradeGain && YIELD_KEYS.some((k) => upgradeGain[k]) ? [`Later: ${preview.upgrade.name} with ${TECH_NAME[preview.upgrade.tech]}, ${yieldsText(upgradeGain)}`] : []),
     ].filter(Boolean).join(' · ') : null;
@@ -827,7 +829,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         title={imp || site ? detail : undefined}
         disabled={view.finished || spent} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
-        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(o.wonder.lost)} /></span>}</>}</> : name} {positions.length > 1
+        <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(wonderLost)} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
         {o.item.kind === 'Unit' && classWord(o.item.unit)
@@ -1149,11 +1151,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
             {buildChanged
               ? !producing ? '—' : producing.kind === 'Project' ? projectRate(producing, yields) : option
-                ? <>{option.production_stored}/{option.cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : buildTurns ? `${buildTurns} turn${buildTurns === 1 ? '' : 's'}` : '—'}</>
+                ? <>{option.production_stored}/{option.cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · <span className="cp-now-left">{wallsBlocked ? 'Blocked' : buildTurns ? `${buildTurns} turn${buildTurns === 1 ? '' : 's'}` : '—'}</span></>
                 : '—'
               : d.producing?.kind === 'Project' ? projectRate(d.producing, yields)
               : d.producing
-                ? <>{d.production_stored}/{d.production_cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</>
+                ? <>{d.production_stored}/{d.production_cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · <span className="cp-now-left">{wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</span></>
                 : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} ${costYield(faction ?? 'India')} stored for the next build` : 'Stopped · choose a new build')
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} kept` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}

@@ -4290,6 +4290,7 @@ dialog.gameover::backdrop {
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
 /* Egypt's longer lines, "12/50 so far · waits for the tomb" and "+12 from Food/turn · 130 turns", may wrap rather than clip. */
 .cp-now-turns.wrap { flex-shrink: 1; white-space: normal; min-width: 0; }
+.cp-now-left { white-space: nowrap; }
 .cp-now-blocked { margin-top: 4px; color: var(--bad); font: 600 12px/1.35 var(--sans); }
 .cp-now-blocked .ui-mark { margin-right: 4px; vertical-align: -1px; }
 .city-panel .cp-now-line .cp-now-name { font-size: 16px; }
