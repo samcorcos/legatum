@@ -2884,4 +2884,299 @@ describe('platform/accounts', () => {
       setItemSpy.mockRestore();
     }
   });
+
+  it('syncAfterSignIn refuses reused local slots that do not match live pendingSync while still uploading intentional later unsent progress', async () => {
+    const origIdb = globalThis.indexedDB;
+    try {
+      const pendingRewindEntry = {
+        accountId: 'acc-A',
+        turn: 12,
+        savedAt: '2026-12-13T12:12:00.000Z',
+        rewind: true,
+        baseRevision: 1,
+        uncertainTurn: 11,
+        uncertainSavedAt: '2026-12-13T12:11:00.000Z',
+        uncertainRewind: false,
+        uncertainBaseRevision: 1,
+      };
+
+      // Case 1 & 2: Visible reused turn-11 slot with (a) empty GET list and (b) cloud turn 20 rev 1 with earlier savedAt.
+      for (const cloudSaves of [
+        [],
+        [{
+          campaignId: 'camp-reuse-signin',
+          revision: 1,
+          turn: 20,
+          savedAt: '2026-12-13T12:10:00.000Z',
+          label: 'A',
+          rulesVersion: 148,
+          sizeBytes: 24,
+          updatedAt: 1,
+        }],
+      ]) {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        resetAutosaveStoreForTests();
+        globalThis.localStorage.clear();
+        globalThis.localStorage.setItem(
+          'legatum.account.v1',
+          JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+        );
+        resetAccountStateForTest();
+        setCampaignOwner('camp-reuse-signin', 'acc-A');
+        await writeAutosave({
+          campaign: 'camp-reuse-signin',
+          turn: 11,
+          savedAt: '2026-12-13T12:11:55.000Z',
+          label: 'A',
+          faction: 'Rome',
+          text: '{"turn":11,"reused":true}',
+        });
+        globalThis.localStorage.setItem(
+          'legatum.pendingSync.v1',
+          JSON.stringify({ 'camp-reuse-signin': pendingRewindEntry }),
+        );
+
+        const puts: string[] = [];
+        globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (init?.method === 'PUT') {
+            puts.push(String(input));
+            return Response.json({
+              save: {
+                campaignId: 'camp-reuse-signin',
+                revision: 2,
+                turn: 11,
+                savedAt: '2026-12-13T12:11:55.000Z',
+                label: 'A',
+                rulesVersion: 148,
+                sizeBytes: 24,
+                updatedAt: 2,
+              },
+            });
+          }
+          return Response.json({ saves: cloudSaves });
+        }) as unknown as typeof fetch;
+
+        await syncAfterSignIn();
+        expect(puts).toEqual([]);
+        const persisted = JSON.parse(globalThis.localStorage.getItem('legatum.pendingSync.v1') ?? '{}') as Record<string, unknown>;
+        expect(persisted['camp-reuse-signin']).toEqual(pendingRewindEntry);
+        expect(getAccountSnapshot().syncState).toBe('offline');
+      }
+
+      // Case 3: Intentional later unsent progress (turn 13 > pending turn 12 rewind) still uploads with rewind & baseRevision.
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      resetAutosaveStoreForTests();
+      globalThis.localStorage.clear();
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-later-signin', 'acc-A');
+      await writeAutosave({
+        campaign: 'camp-later-signin',
+        turn: 13,
+        savedAt: '2026-12-13T12:13:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":13,"afterRewind":true}',
+      });
+      globalThis.localStorage.setItem(
+        'legatum.pendingSync.v1',
+        JSON.stringify({
+          'camp-later-signin': {
+            accountId: 'acc-A',
+            turn: 12,
+            savedAt: '2026-12-13T12:12:00.000Z',
+            rewind: true,
+            baseRevision: 1,
+          },
+        }),
+      );
+
+      let serverSave = {
+        campaignId: 'camp-later-signin',
+        revision: 1,
+        turn: 20,
+        savedAt: '2026-12-13T12:10:00.000Z',
+        label: 'A',
+        rulesVersion: 148,
+        sizeBytes: 24,
+        updatedAt: 1,
+      };
+      const putHeaders: Array<{ rewind: string | null; base: string | null }> = [];
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/v1/saves/camp-later-signin') && init?.method === 'PUT') {
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          putHeaders.push({
+            rewind: h['X-Save-Rewind'] ?? null,
+            base: h['X-Save-Base-Revision'] ?? null,
+          });
+          serverSave = {
+            campaignId: 'camp-later-signin',
+            revision: 2,
+            turn: 13,
+            savedAt: '2026-12-13T12:13:00.000Z',
+            label: 'A',
+            rulesVersion: 148,
+            sizeBytes: 30,
+            updatedAt: 2,
+          };
+          return Response.json({ save: serverSave });
+        }
+        return Response.json({ saves: [serverSave] });
+      }) as unknown as typeof fetch;
+
+      await syncAfterSignIn();
+      expect(putHeaders).toEqual([{ rewind: '1', base: '1' }]);
+      expect(globalThis.localStorage.getItem('legatum.pendingSync.v1')).toBeNull();
+      expect(getAccountSnapshot()).toMatchObject({ syncState: 'synced', pendingCount: 0 });
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
+  });
+
+  it('does not clear a newer cross-tab rewind marker when an older rewind upload is acknowledged', async () => {
+    const origIdb = globalThis.indexedDB;
+    try {
+      // Sub-case 1: Direct turn-12 rewind PUT is in flight while another tab records a turn-10 rewind in pendingSync.
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-cross-tab', 'acc-A');
+
+      let resolvePut!: (r: Response) => void;
+      let putStarted = false;
+      globalThis.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          putStarted = true;
+          return new Promise<Response>((r) => { resolvePut = r; });
+        }
+        return Promise.resolve(Response.json({ saves: [] }));
+      }) as unknown as typeof fetch;
+
+      const uploadPromise = uploadCloudSave(
+        {
+          campaign: 'camp-cross-tab',
+          turn: 12,
+          savedAt: '2026-12-13T12:12:00.000Z',
+          label: 'A',
+          faction: 'Rome',
+          text: '{"turn":12}',
+        },
+        { rewind: true },
+      );
+      await vi.waitFor(() => expect(putStarted).toBe(true));
+
+      // Another tab records a newer turn-10 rewind for the same account & campaign while offline.
+      const otherTabMarker = {
+        accountId: 'acc-A',
+        turn: 10,
+        savedAt: '2026-12-13T12:10:00.000Z',
+        rewind: true,
+        baseRevision: 1,
+      };
+      globalThis.localStorage.setItem(
+        'legatum.pendingSync.v1',
+        JSON.stringify({ 'camp-cross-tab': otherTabMarker }),
+      );
+
+      // Acknowledge the older turn-12 rewind PUT.
+      resolvePut(Response.json({
+        save: {
+          campaignId: 'camp-cross-tab',
+          revision: 2,
+          turn: 12,
+          savedAt: '2026-12-13T12:12:00.000Z',
+          label: 'A',
+          rulesVersion: 148,
+          sizeBytes: 12,
+          updatedAt: 2,
+        },
+      }));
+      expect(await uploadPromise).toBe(true);
+
+      const persisted = JSON.parse(globalThis.localStorage.getItem('legatum.pendingSync.v1') ?? '{}') as Record<string, unknown>;
+      expect(persisted['camp-cross-tab']).toEqual(otherTabMarker);
+      expect(getAccountSnapshot().syncState).toBe('offline');
+
+      // Sub-case 2: Restored later turn-13 upload (selected to supersede persisted turn-12 rewind) also must not
+      // clear a turn-10 rewind written by another tab while the turn-13 PUT is in flight.
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      resetAutosaveStoreForTests();
+      globalThis.localStorage.clear();
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-cross-tab-restore', 'acc-A');
+      await writeAutosave({
+        campaign: 'camp-cross-tab-restore',
+        turn: 13,
+        savedAt: '2026-12-13T12:13:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":13}',
+      });
+      globalThis.localStorage.setItem(
+        'legatum.pendingSync.v1',
+        JSON.stringify({
+          'camp-cross-tab-restore': {
+            accountId: 'acc-A',
+            turn: 12,
+            savedAt: '2026-12-13T12:12:00.000Z',
+            rewind: true,
+            baseRevision: 1,
+          },
+        }),
+      );
+
+      let resolveRestoredPut!: (r: Response) => void;
+      let restoredPutStarted = false;
+      const serverTurn13 = {
+        campaignId: 'camp-cross-tab-restore',
+        revision: 2,
+        turn: 13,
+        savedAt: '2026-12-13T12:13:00.000Z',
+        label: 'A',
+        rulesVersion: 148,
+        sizeBytes: 12,
+        updatedAt: 2,
+      };
+      globalThis.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          restoredPutStarted = true;
+          return new Promise<Response>((r) => { resolveRestoredPut = r; });
+        }
+        return Promise.resolve(Response.json({ saves: [serverTurn13] }));
+      }) as unknown as typeof fetch;
+
+      const refreshing = refreshCloudSaves();
+      await vi.waitFor(() => expect(restoredPutStarted).toBe(true));
+
+      const otherTabRestoreMarker = {
+        accountId: 'acc-A',
+        turn: 10,
+        savedAt: '2026-12-13T12:10:00.000Z',
+        rewind: true,
+        baseRevision: 1,
+      };
+      globalThis.localStorage.setItem(
+        'legatum.pendingSync.v1',
+        JSON.stringify({ 'camp-cross-tab-restore': otherTabRestoreMarker }),
+      );
+
+      resolveRestoredPut(Response.json({ save: serverTurn13 }));
+      await refreshing;
+
+      const persistedAfterRestore = JSON.parse(globalThis.localStorage.getItem('legatum.pendingSync.v1') ?? '{}') as Record<string, unknown>;
+      expect(persistedAfterRestore['camp-cross-tab-restore']).toEqual(otherTabRestoreMarker);
+      expect(getAccountSnapshot().syncState).toBe('offline');
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
+  });
 });
