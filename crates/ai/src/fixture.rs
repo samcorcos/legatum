@@ -672,6 +672,7 @@ impl ViewBuilder {
             province_of: None,
             province_manual_override: false,
             annex_remaining_production: None,
+            province_scheduled_programmes: Vec::new(),
 
             idle_yields: None,
             growth_breakdown: Default::default(),

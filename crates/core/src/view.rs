@@ -998,6 +998,10 @@ pub struct CityDetail {
     /// Provinces (#3333): remaining paid Production to match the nearest Seat's Pattern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annex_remaining_production: Option<i32>,
+    /// Provinces (#3333): standing programmes under which core's scheduler will pick a legal paid
+    /// build on this idle member city (`provinces::scheduled_programmes_for_city`). Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub province_scheduled_programmes: Vec<crate::provinces::ProvinceProgramme>,
 }
 
 /// A tile a city can buy, with its ring and price.
@@ -3190,6 +3194,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         province_of: crate::provinces::governing_seat(state, c),
         province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
         annex_remaining_production: None,
+        province_scheduled_programmes: Vec::new(),
     }
 }
 
@@ -4914,6 +4919,7 @@ fn city_detail(
         province_of: crate::provinces::governing_seat(state, c),
         province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
         annex_remaining_production: crate::provinces::annex_remaining_production(state, c),
+        province_scheduled_programmes: crate::provinces::scheduled_programmes_for_city(state, c),
         yields,
     }
 }

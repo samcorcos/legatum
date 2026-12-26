@@ -599,6 +599,7 @@ export interface CityDetail {
   province_of?: CityId | null;
   province_manual_override?: boolean;
   annex_remaining_production?: number | null;
+  province_scheduled_programmes?: ProvinceProgramme[];
 }
 
 /** The tile a city's next growth claims, with what it adds. */

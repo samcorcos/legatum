@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { SupplyView } from '../types';
 import { heldEntries, levyUntil, usedEntries } from '../resources';
-import { SupplyIcon, SupplyTip, depositRows, spareText, supplyFraction, supplySummary, takenText } from './SupplyChips';
+import { SupplyIcon, SupplyTip, depositRows, spareText, supplyChip, supplyFraction, supplySummary, takenText } from './SupplyChips';
 
 const iron = (over: Partial<SupplyView> = {}): SupplyView => ({
   resource: 'Iron', revealed: true, revealed_by: 'IronWorking',
@@ -406,16 +406,53 @@ it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
 });
 
-it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked tile', () => {
-  const view = {
-    cities: [{ id: 2, owner: 0, name: 'Outpost', pos: { q: 5, r: 5 } }],
-  } as unknown as Pick<PlayerView, 'cities'>;
+it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked tile, both with and without demand', () => {
+  const outpostPos = { q: 5, r: 5 };
+  const baseView = {
+    me: 0,
+    team: 0,
+    width: 12,
+    height: 12,
+    players: [{ id: 0, team: 0, faction: 'Switzerland' }],
+    tiles: [],
+    cities: [{ id: 2, owner: 0, name: 'Lausanne', pos: outpostPos, detail: { options: [] } }],
+    units: [],
+    aircraft: [],
+    research: { era: 2, known: ['IronWorking'] },
+  } as unknown as PlayerView;
   const s = iron({
-    deposits: [{ hex: { q: 5, r: 5 }, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 }],
-    supplied: { total: 0, parts: [['Iron near Outpost (outpost needs garrison)', 0]] },
+    deposits: [{ hex: outpostPos, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 }],
+    supplied: { total: 0, parts: [['Iron near Lausanne (outpost needs garrison)', 0]] },
+    used: { total: 0, parts: [] },
+    idle: [],
+    held: [],
     spare: 0,
   });
-  const rows = depositRows(s, view);
-  expect(rows.parts).toEqual([['Iron with a Mine, Outpost (outpost needs a garrison)', 0]]);
+  const rows = depositRows(s, baseView);
+  expect(rows.parts).toEqual([['Iron with a Mine, Lausanne (outpost needs a garrison)', 0]]);
   expect(rows.parts[0][0]).not.toContain('enemy');
+
+  // Without demand: hover summary and spare advice name garrisoning Lausanne (never "no deposit inside your borders yet").
+  expect(supplySummary(s, null, baseView)).toBe('Iron: garrison Lausanne with one of your military units to use its Iron');
+  expect(spareText(s, 2, 'Switzerland', null, baseView)).toBe('Garrison Lausanne with one of your military units to use its Iron.');
+  const idleTipHtml = renderToStaticMarkup(<SupplyTip s={s} view={baseView} era={2} />);
+  expect(idleTipHtml).toContain('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(idleTipHtml).not.toContain('no deposit inside your borders yet');
+
+  // With demand (missing resource): chip summary and expanded tip tell the player to garrison Lausanne,
+  // never contradicting with "You have seen no Iron deposit yet. Explore for one."
+  const shortSupply: SupplyView = {
+    ...s,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  };
+  const chip = supplyChip(baseView, shortSupply);
+  expect(chip.missing).toBe(true);
+  expect(chip.summary).toContain('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(chip.summary).not.toContain('You have seen no Iron deposit yet');
+  const tipHtml = renderToStaticMarkup(chip.tip);
+  expect(tipHtml).toContain('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(tipHtml).toContain('outpost needs a garrison');
+  expect(tipHtml).not.toContain('You have seen no Iron deposit yet');
 });

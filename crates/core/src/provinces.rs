@@ -259,18 +259,23 @@ pub fn seat_within_range(
         .map(|c| c.id)
 }
 
-/// The provincial Seat governing `city`, if `city` is an `Annexed` non-seat member within range.
+/// The provincial Seat governing `city`, if `city` is an `Annexed`, non-razing non-seat member
+/// within range.
 pub fn governing_seat(state: &GameState, city: &City) -> Option<CityId> {
-    if !enabled(state) || city.province_seat || city.disposition != CityDisposition::Annexed {
+    if !enabled(state)
+        || city.province_seat
+        || city.disposition != CityDisposition::Annexed
+        || city.razing
+    {
         return None;
     }
     seat_within_range(state, city.owner, city.pos, Some(city.id))
 }
 
-/// Nearest own Seat covering `city` for Pattern catch-up forecasts (works for `Pending`,
+/// Nearest own Seat covering `city` for Pattern catch-up forecasts (works for non-razing `Pending`,
 /// `Occupied`, and `Annexed` non-seat cities).
 pub fn nearest_seat_for_forecast(state: &GameState, city: &City) -> Option<CityId> {
-    if !enabled(state) || city.province_seat {
+    if !enabled(state) || city.province_seat || city.razing {
         return None;
     }
     seat_within_range(state, city.owner, city.pos, Some(city.id))
@@ -705,6 +710,22 @@ fn best_improvement(
 /// Option B2 build chooser for an `Annexed` non-seat member city governed by a provincial Seat.
 /// Always picks a legal, **paid** local Production item (never spends Gold, never free!).
 pub fn choose_city_build(state: &GameState, city: &City) -> Option<ProductionItem> {
+    let seat_id = governing_seat(state, city)?;
+    let seat = state.cities.get(&seat_id)?;
+    let programme = seat
+        .province_programme
+        .unwrap_or(ProvinceProgramme::Develop);
+    choose_city_build_for_programme(state, city, programme)
+}
+
+/// Like [`choose_city_build`], evaluating a specific standing `programme` for `city`.
+/// Shared with `view.rs` (`scheduled_programmes_for_city`) so AI callers read the exact same
+/// core eligibility checks (including enemy-occupied tiles and faction rules) with zero duplication.
+pub fn choose_city_build_for_programme(
+    state: &GameState,
+    city: &City,
+    programme: ProvinceProgramme,
+) -> Option<ProductionItem> {
     if !enabled(state)
         || city.disposition != CityDisposition::Annexed
         || city.province_manual_override
@@ -726,9 +747,6 @@ pub fn choose_city_build(state: &GameState, city: &City) -> Option<ProductionIte
             return None;
         }
     }
-    let programme = seat
-        .province_programme
-        .unwrap_or(ProvinceProgramme::Develop);
     match programme {
         ProvinceProgramme::Develop => best_improvement(state, city, ImprovementMode::PillagedOnly)
             .or_else(|| next_pattern_building(state, seat, city))
@@ -874,13 +892,37 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
     }
 }
 
-/// Remaining paid Production `member` needs to complete every unbuilt tier of `seat.province_pattern`
-/// that is available to `member`'s faction (subtracting banked or active progress toward each tier).
-pub fn member_remaining_pattern_production(state: &GameState, seat: &City, member: &City) -> i32 {
+/// Standing programmes under which core's provincial scheduler will select a legal paid build
+/// for `city` when `city` is currently idle (`producing.is_none()`, empty queue, not manually
+/// overridden, no `wonder_lost`). Fog-safe: reads only `city`, its own Seat, and `city`'s own
+/// visible worked territory.
+pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<ProvinceProgramme> {
+    if !enabled(state)
+        || city.producing.is_some()
+        || !city.production_queue.is_empty()
+        || city.province_manual_override
+        || city.wonder_lost.is_some()
+        || governing_seat(state, city).is_none()
+    {
+        return Vec::new();
+    }
+    [
+        ProvinceProgramme::Develop,
+        ProvinceProgramme::Industrialize,
+        ProvinceProgramme::Fortify,
+    ]
+    .into_iter()
+    .filter(|&prog| choose_city_build_for_programme(state, city, prog).is_some())
+    .collect()
+}
+
+/// Ordered missing Pattern building steps for `member` against `seat.province_pattern`, matching
+/// `next_pattern_building`'s order (active Pattern build first, then cheapest tiers).
+fn missing_pattern_steps(state: &GameState, seat: &City, member: &City) -> Vec<(i32, i32, bool)> {
     let owner = state.player(member.owner);
     let era = state.era_of(member.owner);
-    let mut total: i32 = 0;
-    for &target in &seat.province_pattern {
+    let mut steps: Vec<(bool, i32, usize, BuildingKind, i32, bool)> = Vec::new();
+    for (idx, &target) in seat.province_pattern.iter().enumerate() {
         if data::has_building(&member.buildings, target) {
             continue;
         }
@@ -897,19 +939,103 @@ pub fn member_remaining_pattern_production(state: &GameState, seat: &City, membe
                 continue;
             }
             let cost = economy::city_production_cost(state, member, item);
-            let done = if member.producing == Some(item) {
+            let is_current = member.producing == Some(item);
+            let done = if is_current {
                 member.production_stored.max(0)
             } else {
                 member.banked(item).max(0)
             };
-            total = total.saturating_add((cost - done).max(0));
+            let egypt = cities::egypt_building(state, member, item);
+            steps.push((!is_current, cost, idx, step, done, egypt));
+        }
+    }
+    steps.sort_by_key(|&(not_cur, cost, idx, step, _, _)| (not_cur, cost, idx, step));
+    steps
+        .into_iter()
+        .map(|(_, cost, _, _, done, egypt)| (cost, done, egypt))
+        .collect()
+}
+
+/// Remaining paid Production `member` still needs to earn to complete every unbuilt tier of
+/// `seat.province_pattern` available to `member`'s faction, crediting usable unassigned/overflow
+/// `production_stored` once across the Pattern (respecting `City::switch_production_for` and
+/// Egypt's no-overflow rule).
+pub fn member_remaining_pattern_production(state: &GameState, seat: &City, member: &City) -> i32 {
+    let steps = missing_pattern_steps(state, seat, member);
+    let mut carry = if !member.holds_progress() {
+        member.production_stored.max(0)
+    } else {
+        0
+    };
+    let mut total: i32 = 0;
+    for (cost, done, egypt) in steps {
+        let starting = if egypt {
+            done
+        } else {
+            let s = done.saturating_add(carry);
+            carry = 0;
+            s
+        };
+        if starting >= cost {
+            if !egypt {
+                carry = starting - cost;
+            }
+        } else {
+            total = total.saturating_add(cost - starting);
         }
     }
     total
 }
 
+/// Exact turns `member` needs at steady `rate` Production/turn to finish all missing Pattern
+/// steps, crediting usable unassigned/overflow Production once and respecting both Egypt's
+/// no-overflow rule and the one-completion-per-turn limit (`rules::cities::produce`).
+fn member_pattern_eta_turns(
+    state: &GameState,
+    seat: &City,
+    member: &City,
+    rate: i32,
+) -> Option<u32> {
+    let steps = missing_pattern_steps(state, seat, member);
+    if steps.is_empty() {
+        return Some(0);
+    }
+    if rate <= 0 {
+        return None;
+    }
+    let mut carry = if !member.holds_progress() {
+        member.production_stored.max(0)
+    } else {
+        0
+    };
+    let mut total_turns: u32 = 0;
+    for (cost, done, egypt) in steps {
+        let starting = if egypt {
+            done
+        } else {
+            let s = done.saturating_add(carry);
+            carry = 0;
+            s
+        };
+        let needed = (cost - starting).max(0);
+        // One completion per turn maximum: even when starting >= cost, finishing takes 1 turn.
+        let turns = if needed == 0 {
+            1u32
+        } else {
+            ((needed + rate - 1) / rate).max(1) as u32
+        };
+        total_turns = total_turns.saturating_add(turns);
+        if !egypt {
+            let end_stored = i64::from(starting) + i64::from(turns) * i64::from(rate);
+            carry = (end_stored - i64::from(cost))
+                .clamp(0, i64::from(crate::validation::MAX_STORED)) as i32;
+        }
+    }
+    Some(total_turns)
+}
+
 /// Remaining Pattern catch-up Production for `city` against its nearest own Seat (or `None` when
-/// `provinces` is disabled, `city` is a Seat, or no own Seat covers `city`).
+/// `provinces` is disabled, `city` is a Seat, `city` is razing, or no own Seat covers `city`).
 pub fn annex_remaining_production(state: &GameState, city: &City) -> Option<i32> {
     let seat_id = nearest_seat_for_forecast(state, city)?;
     let seat = state.cities.get(&seat_id)?;
@@ -918,6 +1044,7 @@ pub fn annex_remaining_production(state: &GameState, city: &City) -> Option<i32>
 
 fn effective_build_rate(state: &GameState, city: &City) -> i32 {
     if city.resistance > 0
+        || city.razing
         || is_unannexed_outpost(state, city)
         || occupation::city_freeze(state, city).is_some()
         || state.player(city.owner).tomb_work
@@ -964,7 +1091,8 @@ pub fn views(state: &GameState, player: PlayerId) -> Vec<ProvinceView> {
             let mut members = members_by_seat.remove(&seat_id).unwrap_or_default();
             members.sort();
             let mut remaining_pattern_production: i32 = 0;
-            let mut scheduled_remaining: i32 = 0;
+            let mut any_missing = false;
+            let mut any_scheduled_missing = false;
             let mut max_turns: Option<u32> = Some(0);
             let mut manual_overrides = Vec::new();
             for &mid in &members {
@@ -972,24 +1100,26 @@ pub fn views(state: &GameState, player: PlayerId) -> Vec<ProvinceView> {
                 if member.province_manual_override {
                     manual_overrides.push(mid);
                 }
+                let has_missing = !missing_pattern_steps(state, seat, member).is_empty();
                 let rem = member_remaining_pattern_production(state, seat, member);
                 remaining_pattern_production = remaining_pattern_production.saturating_add(rem);
-                if rem > 0 && !member.province_manual_override {
-                    scheduled_remaining = scheduled_remaining.saturating_add(rem);
-                    let rate = effective_build_rate(state, member);
-                    if rate > 0 {
-                        let t = ((rem + rate - 1) / rate) as u32;
-                        max_turns = max_turns.map(|cur| cur.max(t));
-                    } else {
-                        max_turns = None;
+                if has_missing {
+                    any_missing = true;
+                    if !member.province_manual_override && !member.razing {
+                        any_scheduled_missing = true;
+                        let rate = effective_build_rate(state, member);
+                        match member_pattern_eta_turns(state, seat, member, rate) {
+                            Some(t) => max_turns = max_turns.map(|cur| cur.max(t)),
+                            None => max_turns = None,
+                        }
                     }
                 }
             }
-            let estimated_turns = if remaining_pattern_production == 0 {
+            let estimated_turns = if !any_missing {
                 Some(0)
-            } else if scheduled_remaining == 0 {
-                // Outstanding Pattern work sits exclusively in manually overridden members, so
-                // provincial coordination has no automatic schedule to finish it.
+            } else if !any_scheduled_missing {
+                // Outstanding Pattern work sits exclusively in manually overridden or razing
+                // members, so provincial coordination has no automatic schedule to finish it.
                 None
             } else {
                 max_turns

@@ -6,7 +6,7 @@ use crate::scripted::Planner;
 use legatum_core::view::CityView;
 use legatum_core::{
     BuildingKind, CityDisposition, CityDispositionChoice, Order, ProductionItem, ProvinceProgramme,
-    TechId, data, provinces, resources,
+    TechId, data, resources,
 };
 
 impl Planner<'_> {
@@ -131,11 +131,10 @@ impl Planner<'_> {
         }
     }
 
-    /// Whether core's provincial scheduler (`provinces::choose_city_build`) will actually select a
-    /// legal paid build for `city` this turn, given the Seat's active (or just-ordered) programme,
-    /// its Pattern, and `city.detail.options`. Prevents `plan_cities` from suppressing a valid
-    /// build when `Develop` has an empty Pattern and no improvement candidates (which would leave
-    /// the city idle).
+    /// Whether core's provincial scheduler (`provinces::choose_city_build_for_programme`) will
+    /// select a legal paid build for `city` this turn, given the Seat's active (or just-ordered)
+    /// programme. Reads core's authoritative fog-safe `CityDetail::province_scheduled_programmes`
+    /// preview directly instead of re-approximating scheduler eligibility.
     pub(crate) fn province_will_schedule_city(&self, city: &CityView) -> bool {
         let v = self.view();
         if !v.rule_experiments.provinces {
@@ -147,18 +146,6 @@ impl Planner<'_> {
         let Some(seat_id) = d.province_of else {
             return false;
         };
-        if d.province_manual_override
-            || d.producing.is_some()
-            || !d.production_queue.is_empty()
-            || d.resistance > 0
-            || city.razing
-            || city.occupation_lock.is_some()
-            || d.disposition != CityDisposition::Annexed
-            || d.wonder_lost.is_some()
-            || v.actions.tomb.as_ref().is_some_and(|t| t.working)
-        {
-            return false;
-        }
         let Some(prov) = v.provinces.iter().find(|p| p.seat == seat_id) else {
             return false;
         };
@@ -173,71 +160,7 @@ impl Planner<'_> {
                 _ => None,
             })
             .unwrap_or(prov.programme);
-
-        let has_option = |pred: &dyn Fn(&legatum_core::view::ProductionOption) -> bool| {
-            d.options
-                .iter()
-                .any(|o| o.resource_blocker.is_none() && pred(o))
-        };
-        let has_pattern_step = prov.pattern.iter().any(|&target| {
-            !data::has_building(&d.buildings, target)
-                && provinces::building_chain(target)
-                    .into_iter()
-                    .find(|&step| !data::has_building(&d.buildings, step))
-                    .is_some_and(|step| {
-                        has_option(&|o| o.item == ProductionItem::Building { building: step })
-                    })
-        });
-        let has_any_improvement = has_option(&|o| {
-            matches!(o.item, ProductionItem::Improvement { .. })
-                && o.improvement.as_ref().is_some_and(|imp| {
-                    imp.repair
-                        || imp.gain.food > 0
-                        || imp.gain.production > 0
-                        || imp.gain.gold > 0
-                        || imp.gain.science > 0
-                        || imp.resource.is_some_and(resources::is_strategic)
-                })
-        });
-        let has_repair_or_deposit = has_option(&|o| {
-            matches!(o.item, ProductionItem::Improvement { .. })
-                && o.improvement.as_ref().is_some_and(|imp| {
-                    imp.repair || imp.resource.is_some_and(resources::is_strategic)
-                })
-        });
-
-        match programme {
-            ProvinceProgramme::Develop => has_pattern_step || has_any_improvement,
-            ProvinceProgramme::Industrialize => {
-                has_repair_or_deposit
-                    || has_option(&|o| {
-                        matches!(
-                            o.item,
-                            ProductionItem::Building {
-                                building: BuildingKind::Workshop
-                                    | BuildingKind::Forge
-                                    | BuildingKind::Factory
-                                    | BuildingKind::Roadworks
-                            }
-                        )
-                    })
-                    || has_pattern_step
-                    || has_any_improvement
-            }
-            ProvinceProgramme::Fortify => {
-                has_option(&|o| match o.item {
-                    ProductionItem::Building {
-                        building: BuildingKind::Walls | BuildingKind::UpgradeWalls,
-                    } => !d.walls_blocked,
-                    ProductionItem::Building {
-                        building: BuildingKind::AirDefence,
-                    } => true,
-                    _ => false,
-                }) || has_repair_or_deposit
-                    || has_pattern_step
-                    || has_any_improvement
-            }
-        }
+        d.province_scheduled_programmes.contains(&programme)
     }
 }
 
@@ -696,6 +619,105 @@ mod tests {
             )),
             "Egypt must not switch to Industrialize for unavailable Workshop/Forge/Factory, got {:?}",
             p.orders
+        );
+    }
+
+    #[test]
+    fn enemy_scout_on_wheat_does_not_leave_develop_member_idle() {
+        let mut setup = GameSetup::all_ai(19);
+        setup.width = 28;
+        setup.height = 20;
+        setup.barbarians = false;
+        setup.rule_experiments.provinces = true;
+        setup.rule_experiments.start_met = true;
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Switzerland;
+        setup.players[1].faction = Faction::Germany;
+        let mut s = legatum_core::game::blank_game(
+            &setup,
+            legatum_core::state::Map::new(28, 20, legatum_core::Terrain::Desert),
+        );
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        for tech in [TechId::Engineering, TechId::Feudalism] {
+            s.player_mut(p0).techs.insert(tech);
+        }
+        // Put p0 and p1 at War.
+        let pair = legatum_core::diplomacy::pair(s.team_of(p0), s.team_of(p1));
+        if let Some(d) = &mut s.diplomacy
+            && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
+        {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let seat_pos = legatum_core::Hex::from_offset(6, 8);
+        let member_pos = legatum_core::Hex::from_offset(10, 8);
+        let enemy_cap_pos = legatum_core::Hex::from_offset(24, 16);
+        let wheat_hex = legatum_core::Hex::from_offset(13, 8); // 3 tiles away from member
+        let add_bare =
+            |s: &mut legatum_core::GameState, owner: PlayerId, at: legatum_core::Hex, pop: i32| {
+                let settler = legatum_core::game::spawn_unit(s, owner, UnitKind::Settler, at);
+                let mut ev = Vec::new();
+                legatum_core::rules::cities::found_city(s, settler, &mut ev).unwrap();
+                let id = s.city_at(at).unwrap().id;
+                s.cities.get_mut(&id).unwrap().population = pop;
+                id
+            };
+        let seat = add_bare(&mut s, p0, seat_pos, 3);
+        let member = add_bare(&mut s, p0, member_pos, 1);
+        let _enemy_cap = add_bare(&mut s, p1, enemy_cap_pos, 3);
+
+        // Seat has Roadworks + empty Develop Pattern; member's ONLY unimproved tile is Wheat 3
+        // tiles away, held by an enemy Scout, with a friendly Spearman garrisoning member.
+        let sc = s.cities.get_mut(&seat).unwrap();
+        sc.buildings.insert(BuildingKind::Roadworks);
+        sc.province_seat = true;
+        sc.province_programme = Some(ProvinceProgramme::Develop);
+        sc.province_pattern.clear();
+        {
+            let t = s.map.get_mut(wheat_hex).unwrap();
+            t.terrain = legatum_core::Terrain::Grassland;
+            t.resource = Some(Resource::Wheat);
+            t.owner = Some(p0);
+            t.city = Some(member);
+        }
+        let _garrison = legatum_core::game::spawn_unit(&mut s, p0, UnitKind::Spearman, member_pos);
+        let _enemy_scout = legatum_core::game::spawn_unit(&mut s, p1, UnitKind::Scout, wheat_hex);
+
+        // Core's view still lists the Farm option (with +2 Food and no resource blocker),
+        // yet core's shared eligibility preview excludes Develop because the enemy Scout blocks it!
+        let view = player_view(&s, p0);
+        let mv = view.cities.iter().find(|c| c.id == member).unwrap();
+        let md = mv.detail.as_ref().unwrap();
+        assert!(
+            md.options.iter().any(|o| matches!(
+                o.item,
+                ProductionItem::Improvement { tile, .. } if tile == wheat_hex
+            ) && o.resource_blocker.is_none()),
+            "view should list the Wheat Farm option"
+        );
+        assert!(
+            !md.province_scheduled_programmes
+                .contains(&ProvinceProgramme::Develop),
+            "core eligibility must report Develop cannot schedule on enemy-held Wheat"
+        );
+        assert_eq!(
+            legatum_core::provinces::choose_city_build(&s, &s.cities[&member]),
+            None
+        );
+
+        // Hard AI reads core's eligibility directly and therefore issues a real build for member
+        // instead of discarding its plan and leaving the city idle!
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Switzerland, 7, p0, AiDifficulty::Hard);
+        let orders = brain.plan(&view);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
+                    if *city == member
+            )),
+            "Hard AI must issue a city build when enemy Scout blocks the only Wheat tile, got {:?}",
+            orders
         );
     }
 }

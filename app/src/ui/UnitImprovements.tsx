@@ -208,7 +208,9 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - reservedNeed : 0;
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
-    { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
+    inUnannexedOutpost
+      ? { label: 'outside an occupied outpost', met: false }
+      : { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
     ...(!noGold && cost !== null ? [{ label: `${thousands(cost)} Gold`, met: affordable }] : []),
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];

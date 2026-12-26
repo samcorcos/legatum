@@ -1560,3 +1560,161 @@ fn explicit_empty_queue_honored_and_manual_override_eta_separated() {
     );
     assert_eq!(pv.manual_overrides, vec![member]);
 }
+
+#[test]
+fn province_eta_credits_unassigned_production_once_and_excludes_razing_members() {
+    let mut s = test_state(true);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.insert(TechId::Feudalism);
+    s.player_mut(p0).techs.insert(TechId::Engineering);
+    s.player_mut(p0).techs.insert(TechId::Currency);
+    let seat = add_city(&mut s, p0, Hex::from_offset(8, 8), 3);
+    let member = add_city(&mut s, p0, Hex::from_offset(12, 8), 2);
+    s.cities
+        .get_mut(&seat)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Roadworks);
+    s.cities
+        .get_mut(&seat)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Granary);
+
+    let (mut s, _) = resolve_turn(
+        &s,
+        &orders_for(
+            p0,
+            vec![Order::SetProvinceSeat {
+                city: seat,
+                active: true,
+            }],
+        ),
+    );
+
+    // 1. Give member 49 unassigned Production + explicit empty queue: next turn it banks to >=50
+    //    (50-Prod Granary), so province forecast must say 0 remaining & 1 turn (NOT 50 / 17t)!
+    {
+        let m = s.cities.get_mut(&member).unwrap();
+        m.producing = None;
+        m.production_banked.clear();
+        m.production_stored = 49;
+    }
+    let v_before = player_view(&s, p0);
+    let pv_before = v_before.provinces.iter().find(|p| p.seat == seat).unwrap();
+    assert_eq!(pv_before.remaining_pattern_production, 1);
+    assert_eq!(pv_before.estimated_turns, Some(1));
+
+    let (s_idle, _) = resolve_turn(
+        &s,
+        &orders_for(
+            p0,
+            vec![Order::SetProductionQueue {
+                city: member,
+                queue: Vec::new(),
+            }],
+        ),
+    );
+    assert_eq!(s_idle.cities[&member].producing, None);
+    assert!(s_idle.cities[&member].production_stored >= 50);
+    let v_idle = player_view(&s_idle, p0);
+    let pv_idle = v_idle.provinces.iter().find(|p| p.seat == seat).unwrap();
+    assert_eq!(pv_idle.remaining_pattern_production, 0);
+    assert_eq!(
+        pv_idle.estimated_turns,
+        Some(1),
+        "stored >= cost still needs 1 turn to complete, never 17 turns"
+    );
+
+    // On the next turn with no manual order, Granary actually completes in 1 turn!
+    let (s_done, _) = resolve_turn(&s_idle, &BTreeMap::new());
+    assert!(
+        s_done.cities[&member]
+            .buildings
+            .has_building(BuildingKind::Granary),
+        "Granary must finish in 1 turn matching the forecast"
+    );
+
+    // 2. Unassigned Production is credited ONCE across multiple missing Pattern buildings and
+    //    respects 1-completion-per-turn!
+    let mut s_two = s.clone();
+    s_two
+        .cities
+        .get_mut(&seat)
+        .unwrap()
+        .province_pattern
+        .push(BuildingKind::Market);
+    {
+        let m = s_two.cities.get_mut(&member).unwrap();
+        m.producing = None;
+        m.production_banked.clear();
+        m.production_stored = 49;
+    }
+    let granary_cost = economy::city_production_cost(
+        &s_two,
+        &s_two.cities[&member],
+        ProductionItem::Building {
+            building: BuildingKind::Granary,
+        },
+    );
+    let market_cost = economy::city_production_cost(
+        &s_two,
+        &s_two.cities[&member],
+        ProductionItem::Building {
+            building: BuildingKind::Market,
+        },
+    );
+    let v_two = player_view(&s_two, p0);
+    let pv_two = v_two.provinces.iter().find(|p| p.seat == seat).unwrap();
+    assert_eq!(
+        pv_two.remaining_pattern_production,
+        (granary_cost + market_cost - 49).max(0),
+        "unassigned 49 Production must be credited once across Granary + Market"
+    );
+    // With huge overflow (200 stored > Granary + Market), 1-completion-per-turn requires 2 turns!
+    s_two.cities.get_mut(&member).unwrap().production_stored = 200;
+    let v_big = player_view(&s_two, p0);
+    let pv_big = v_big.provinces.iter().find(|p| p.seat == seat).unwrap();
+    assert_eq!(pv_big.remaining_pattern_production, 0);
+    assert_eq!(
+        pv_big.estimated_turns,
+        Some(2),
+        "two missing buildings must take at least 2 turns under 1-completion-per-turn"
+    );
+
+    // 3. Razing a captured Occupied town (pop 3 -> pop 2 after tick) excludes it from provincial
+    //    membership and ETA (never emits a 17-turn forecast while choose_city_build is None)!
+    let mut s_raze = s_done;
+    let raze_town = add_city(&mut s_raze, p1, Hex::from_offset(10, 10), 6);
+    let mut ev = Vec::new();
+    battle::capture_city(&mut s_raze, raze_town, p0, &mut ev);
+    s_raze.cities.get_mut(&raze_town).unwrap().resistance = 0;
+    s_raze.cities.get_mut(&raze_town).unwrap().occupied_from = None;
+    s_raze.cities.get_mut(&raze_town).unwrap().disposition = CityDisposition::Occupied;
+    let (s_razing, _) = resolve_turn(
+        &s_raze,
+        &orders_for(
+            p0,
+            vec![Order::SetCityDisposition {
+                city: raze_town,
+                disposition: CityDispositionChoice::Raze,
+            }],
+        ),
+    );
+    assert!(s_razing.cities[&raze_town].razing);
+    assert_eq!(s_razing.cities[&raze_town].population, 2);
+    assert_eq!(
+        provinces::choose_city_build(&s_razing, &s_razing.cities[&raze_town]),
+        None
+    );
+    assert_eq!(
+        provinces::governing_seat(&s_razing, &s_razing.cities[&raze_town]),
+        None
+    );
+    let v_raze = player_view(&s_razing, p0);
+    let pv_raze = v_raze.provinces.iter().find(|p| p.seat == seat).unwrap();
+    assert!(!pv_raze.members.contains(&raze_town));
+    assert_eq!(pv_raze.remaining_pattern_production, 0);
+    assert_eq!(pv_raze.estimated_turns, Some(0));
+}

@@ -1313,5 +1313,37 @@ describe('turn-scoped advisor state & new-game resets', () => {
     );
     expect(s?.id).not.toBe(`city:${city.id}`);
   });
+
+  it('never suggests Automate on Pending or Occupied cities, and preserves the Automate lesson after Annex', async () => {
+    const { discoverySuggestion } = await import('./advisorDiscovery');
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+    const view = client.view(0);
+    view.turn = 100;
+    view.research.era = 4;
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    city.population = 6;
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.options = [];
+    const ctx = {
+      view,
+      orders: [],
+      errors: [],
+      selection: { kind: 'city', id: city.id },
+      humans: 1,
+      touch: false,
+      plan: [] as Order[],
+    };
+    const seen = ['welcome', 'report', 'howToWin'];
+    for (const disposition of ['Pending', 'Occupied'] as const) {
+      city.detail!.disposition = disposition;
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('cityAutomation');
+      expect(advisorSuggestion(ctx, seen, [])?.id).not.toBe('cityAutomation');
+    }
+    city.detail!.disposition = 'Annexed';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
+  });
 });
 
