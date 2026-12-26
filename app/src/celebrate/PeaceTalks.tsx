@@ -12,8 +12,9 @@ import { ToneIcon } from '../ui/bits';
 import { EmpireCrest } from '../ui/vpParts';
 import { closeTips } from '../ui/Tip';
 import { peaceScope } from '../peaceScope';
+import { usePeaceOffer, type PeaceTalksScreen } from '../usePeaceOffer';
 import { useCelebration } from './MomentLane';
-import { usePeaceOffer } from '../usePeaceOffer';
+import { useMeetingMusic } from './meetingMusic';
 import { eraArt } from './eraArt';
 import { PEACE_OFFER, WAR_REPLY } from './greetings';
 import './peaceTalks.css';
@@ -59,11 +60,7 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    if (!lead) return;
-    useGame.setState({ meetingPeople: lead.faction });
-    return () => useGame.setState({ meetingPeople: null });
-  }, [lead?.faction]);
+  useMeetingMusic(lead?.faction);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -209,21 +206,28 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   </Plate>;
 }
 
-/** The turn story owns the screen first; each pending Peace offer then opens once for this seat (`usePeaceOffer`).
+/** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers (shared with phone via `usePeaceOffer.ts`). */
+export type { PeaceTalksScreen };
+
+/** The turn story owns the screen first; each pending Peace offer then opens once for this seat via shared `usePeaceOffer`.
  * The phone shell has its own plates (mobile/pages/race/), so this mounts only on the desktop layouts. */
 export function PeaceTalks() {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
-  const request = useGame((s) => s.diplomacyTakeover);
   const story = useCelebration();
-  const { offer, close } = usePeaceOffer(story.holding || !!story.active);
-  if (!view || view.finished) return null;
-  if (request?.mode === 'deal') return <DealTable key={`${seat}:${request.team}:${request.kind ?? ''}:${request.gold ?? 0}:${request.gpt ?? 0}:${JSON.stringify(request.resources ?? [])}`} view={view} team={request.team} initialKind={request.kind} initialGold={request.gold} initialGpt={request.gpt} initialResources={request.resources} close={close} />;
-  if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
-    const action = warAction(view, request.team);
-    if (!action || action.blocked_reason) return;
-    useGame.getState().editOrders((current) => queueDiplomacy(current, action.order, view));
-    close();
-  }} />;
-  return offer ? <OfferPlate view={view} proposal={offer} close={close} /> : null;
+  const { screen, closeManual, closeAutomatic } = usePeaceOffer(story.holding || !!story.active);
+
+  if (!view || screen.kind === 'idle') return null;
+  if (screen.kind === 'deal') {
+    return <DealTable key={`${seat}:${screen.team}:${screen.initialKind ?? ''}:${screen.initialGold ?? 0}:${screen.initialGpt ?? 0}:${JSON.stringify(screen.initialResources ?? [])}`} view={view} team={screen.team} initialKind={screen.initialKind} initialGold={screen.initialGold} initialGpt={screen.initialGpt} initialResources={screen.initialResources} close={closeManual} />;
+  }
+  if (screen.kind === 'war') {
+    return <WarPlate view={view} team={screen.team} onClose={closeManual} onConfirm={() => {
+      const action = warAction(view, screen.team);
+      if (!action || action.blocked_reason) return;
+      useGame.getState().editOrders((current) => queueDiplomacy(current, action.order, view));
+      closeManual();
+    }} />;
+  }
+  return <OfferPlate view={view} proposal={screen.proposal} close={screen.source === 'manual' ? closeManual : closeAutomatic} />;
 }
