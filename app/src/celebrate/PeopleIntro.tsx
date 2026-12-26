@@ -43,10 +43,11 @@ export function PeopleIntro() {
   beginRef.current = begin;
 
   const url = up && !motionOff && animationsOn ? momentFilm('opening', filmScope) : null;
+  const filmKey = `${filmScope}:${seat}`;
   const { playing, settling, playingUrl, phaseRef, finish } = useFilmSettle({
     active: up,
     url,
-    resetKey: `${filmScope}:${seat}`,
+    resetKey: filmKey,
     onFinish: () => finishMomentFilm('opening', filmScope),
   });
 
@@ -89,7 +90,7 @@ export function PeopleIntro() {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!faction) return null;
   if (playing && playingUrl) return <div className="era-takeover people-intro filming" role="dialog" aria-modal="true" aria-label="A new beginning" data-game-overlay>
-    <Cinematic src={playingUrl} title="A new beginning" done={finish} testId="opening-cinematic" />
+    <Cinematic key={filmKey} src={playingUrl} title="A new beginning" done={finish} testId="opening-cinematic" />
   </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];

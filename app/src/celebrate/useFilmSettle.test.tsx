@@ -300,6 +300,107 @@ describe('campaign-scoped film caches', () => {
       localStorage.clear();
     }
   });
+
+  it('switching online games mid-playback before Skip mounts a fresh desktop video and ignores g1 ended/timeout for victory, defeat, and opening', async () => {
+    vi.useRealTimers();
+    const { FixtureClient } = await import('../test/fixtureEngine');
+    const { FakeSocket } = await import('../test/fakeSocket');
+    const { coopVsAiSetup } = await import('../gameSetup');
+    const { GameOver } = await import('../ui/GameOver');
+    const { PeopleIntro } = await import('./PeopleIntro');
+    const { FILM_LOAD_TIMEOUT_MS } = await import('./Cinematic');
+    const { useCombatFx } = await import('../feel');
+    const { currentFilmScope } = await import('./filmScope');
+
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
+    useCombatFx.getState().update({ enabled: true });
+
+    const sockets: InstanceType<typeof FakeSocket>[] = [];
+    vi.stubGlobal('WebSocket', class {
+      constructor(url: string) {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      }
+    });
+
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]));
+    const openingView = client.view(0);
+    Object.assign(client.debugState(), { finished: true, winner: 0 });
+    const victoryView = client.view(0);
+    Object.assign(client.debugState(), { finished: true, winner: 1 });
+    const defeatView = client.view(0);
+
+    vi.useFakeTimers();
+    try {
+      const cases = [
+        { kind: 'victory' as const, testId: 'victory-cinematic', view: victoryView, render: () => <GameOver /> },
+        { kind: 'defeat' as const, testId: 'defeat-cinematic', view: defeatView, render: () => <GameOver /> },
+        { kind: 'opening' as const, testId: 'opening-cinematic', view: openingView, render: () => <PeopleIntro /> },
+      ];
+
+      for (const { kind, testId, view, render } of cases) {
+        resetMomentFilms();
+        play.mockClear();
+
+        act(() => {
+          useGame.getState().joinSeat(0, 'Ada');
+          const s = sockets.at(-1)!;
+          s.open();
+          s.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+          s.push({ type: 'view', view });
+          root.render(render());
+        });
+
+        expect(currentFilmScope()).toBe('remote:g1');
+        expect(host.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
+        const video1 = host.querySelector('video')!;
+        expect(video1).not.toBeNull();
+        expect(play).toHaveBeenCalledTimes(1);
+
+        // Leave g1's film playing near its load-timeout deadline, then switch directly to g2 without skipping g1.
+        act(() => { vi.advanceTimersByTime(FILM_LOAD_TIMEOUT_MS - 1000); });
+        expect(host.querySelector('video')).toBe(video1);
+
+        act(() => {
+          const s = sockets.at(-1)!;
+          s.push({ type: 'welcome', seat: 0, game_id: 'g2', orders: [] });
+          s.push({ type: 'view', view });
+        });
+
+        expect(currentFilmScope()).toBe('remote:g2');
+        const video2 = host.querySelector('video')!;
+        expect(video2).not.toBeNull();
+        expect(video2).not.toBe(video1);
+        expect(video1.isConnected).toBe(false);
+        expect(play).toHaveBeenCalledTimes(2);
+
+        // Neither g1's old video `ended` event nor g1's old load deadline can finish or mark g2 played.
+        act(() => {
+          video1.dispatchEvent(new Event('ended'));
+          vi.advanceTimersByTime(2000);
+        });
+        expect(host.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
+        expect(host.querySelector('video')).toBe(video2);
+        expect(momentFilm(kind, 'remote:g2')).not.toBeNull();
+        expect(momentFilm(kind, 'remote:g1')).not.toBeNull();
+
+        // Only g2's own completion finishes the film and marks g2 played.
+        act(() => { video2.dispatchEvent(new Event('ended')); });
+        expect(host.querySelector(`[data-testid="${testId}"]`)).toBeNull();
+        expect(momentFilm(kind, 'remote:g2')).toBeNull();
+        expect(momentFilm(kind, 'remote:g1')).not.toBeNull();
+
+        act(() => { useGame.getState().leaveOnline(); root.render(null); });
+      }
+    } finally {
+      act(() => useGame.getState().leaveOnline());
+    }
+  });
 });
 
 describe('meetingMusic ownership stack', () => {
