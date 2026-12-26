@@ -9,7 +9,10 @@ import { expect, test } from './fixtures';
 
 type GameWindow = Window & {
   legatum: typeof useGame;
-  legatumMap?: { terrain?: { stale: number; missing: number } | null };
+  legatumMap?: {
+    terrain?: { stale: number; missing: number } | null;
+    toScreen(hex: { q: number; r: number }): { x: number; y: number };
+  };
 };
 
 const SHOTS = process.env.SHOTS_2805;
@@ -116,6 +119,29 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
     if (SHOTS) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/after-declare-city-${width}x${height}.png` });
+    }
+
+    // Hover Bern's tile: TileCard shows Switzerland, Alpine Redoubt, and "War declared" (not "Peace").
+    const tileCard = page.locator('.tilecard');
+    await expect.poll(async () => {
+      const at = await page.evaluate(() => {
+        const w = window as unknown as GameWindow;
+        const s = w.legatum.getState();
+        const city = s.views![s.seat].cities.find((c) => c.name === 'Bern')!;
+        return w.legatumMap!.toScreen(city.pos);
+      });
+      await page.mouse.move(at.x + 3, at.y + 3);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      return tileCard.isVisible();
+    }, { intervals: [300, 600, 1000] }).toBe(true);
+    await expect(tileCard).toContainText('Switzerland');
+    await expect(tileCard).toContainText('Alpine Redoubt');
+    await expect(tileCard).toContainText('War declared');
+    await expect(tileCard).not.toContainText('Peace');
+
+    if (SHOTS) {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${SHOTS}/after-declare-tilecard-${width}x${height}.png` });
     }
   });
 }

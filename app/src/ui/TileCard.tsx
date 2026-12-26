@@ -3,7 +3,7 @@ import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, d
 import { improvementKindFor, isDormant } from '../improvements';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
-import { empireIfMet, empireOfPlayer, placeName, unmetPlayer, withDeclaredWars } from '../empires';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, placeName, unmetPlayer, withDeclaredWars } from '../empires';
 import { upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
@@ -53,6 +53,14 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
   const contactView = watching ? view : withDeclaredWars(view, orders, errors);
+  const declaredTeams = watching ? [] : declaredWarTeams(orders, errors);
+  /** Relation badge for a tile or unit owner: a valid queued War displays "War declared" while keeping engine treaty timing untouched. */
+  const relationBadgeOf = (ownerId: number, team: number | undefined): { kind: 'War' | 'Peace' | 'Alliance'; text?: string } | null => {
+    const kind = relationKindOf(view, ownerId);
+    if (!kind) return null;
+    if (kind !== 'War' && team !== undefined && declaredTeams.includes(team)) return { kind: 'War', text: 'War declared' };
+    return { kind };
+  };
   const reader = watching ? unseated(view) : contactView;
   const t = view.tiles[tileIndex(hex, view.width, view.height)];
   if (!t?.terrain) {
@@ -118,7 +126,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.
   const ownerName = owner ? empireIfMet(contactView, owner.id) : 'another empire';
   // War, Peace or Alliance with the tile's owner, as the diplomacy rows show it (your own team shows none).
-  const ownerRelation = owner && owner.id !== view.me && !unmetOwner ? relationKindOf(view, owner.id) : null;
+  const ownerRelation = owner && owner.id !== view.me && !unmetOwner ? relationBadgeOf(owner.id, owner.team) : null;
   const resourceStatus = !resource || !kind ? null
     : hasResourceWorks && t.improvement?.pillaged
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
@@ -207,7 +215,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         <div className="tilecard-row">
           {unmetOwner ? 'Unknown empire' : <><span className="swatch" style={{ background: playerColor(owner.id) }} />
           <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === reader.me ? 'Your territory' : ownerName}</>}
-          {ownerRelation && <> <RelationBadge kind={ownerRelation} quiet /></>}
+          {ownerRelation && <> <RelationBadge kind={ownerRelation.kind} text={ownerRelation.text} quiet /></>}
         </div>
       )}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
@@ -275,10 +283,10 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
             const unit = itemName({ kind: 'Unit', unit: u.kind }, player?.faction);
             const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === reader.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);
             // The unit's own badge only when its empire differs from the tile owner's (that row has it already).
-            const relation = player && u.owner !== view.me ? relationKindOf(view, u.owner) : null;
+            const relation = player && u.owner !== view.me ? relationBadgeOf(u.owner, player.team) : null;
             return <>{(player || isBarbarian(u.owner)) && <span className="swatch" style={{ background: playerColor(u.owner) }} />}
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : isBarbarian(u.owner) && <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
-              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && player?.team !== owner?.team && <> · <RelationBadge kind={relation} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}</>;
+              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && player?.team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}</>;
           })()}
           {occupationTileLine(contactView, u) && <div data-testid="tile-lock"><Icon name="mark-lock" size={12} className="ui-mark" /> {occupationTileLine(contactView, u)}</div>}
           {u.fortify > 0 && ` · resting defence +${u.fortify}`}

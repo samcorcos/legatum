@@ -84,7 +84,7 @@ export function unmetSeats(view: Pick<PlayerView, 'team' | 'diplomacy' | 'player
 
 /** Teams you have queued a valid War declaration on this turn: once declared, every screen names them (#2805). */
 export function declaredWarTeams(orders?: readonly Order[], errors?: readonly { index: number }[]): TeamId[] {
-  if (!orders?.length) return [];
+  if (!orders?.length || errors?.some((e) => e.index < 0)) return [];
   const out: TeamId[] = [];
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
+import { declaredWarTeams } from './empires';
 import { useGame } from './store';
-import type { Order, PlayerView } from './types';
+import type { Order, PlayerView, TeamId } from './types';
 
 /** How long the confirmation stays over the map (G17): a few seconds, or until the next action. */
 export const NOTICE_MS = 6000;
@@ -9,16 +10,26 @@ type Feedback = Parameters<ReturnType<typeof useGame.getState>['editOrders']>[1]
 
 /**
  * G17: queue a decision's orders and confirm it over the map, with Undo. `reopenTeam` reopens the
- * diplomacy inbox at that empire on Undo, so the restored offer can be answered again. Returns
- * false when the edit changed nothing (the answer was already queued).
+ * diplomacy inbox at that empire on Undo, so the restored offer can be answered again. `declaredWarTeam`
+ * gates and tracks a War declaration notice so a rejected declaration never confirms or names a stranger (#2805).
+ * Returns false when the edit changed nothing or its declaration failed validation.
  */
-export function answerDecision(text: string, edit: (orders: Order[], view: PlayerView) => Order[], reopenTeam?: number, feedback?: Feedback): boolean {
+export function answerDecision(
+  text: string | (() => string),
+  edit: (orders: Order[], view: PlayerView) => Order[],
+  reopenTeam?: number,
+  feedback?: Feedback,
+  declaredWarTeam?: TeamId,
+): boolean {
   const s = useGame.getState();
   const before = s.orders[s.seat];
   s.editOrders(edit, feedback);
-  const after = useGame.getState().orders[s.seat];
+  const next = useGame.getState();
+  const after = next.orders[s.seat];
   if (after === before) return false;
-  useGame.getState().set({ notice: { id: ++seq, text, seat: s.seat, before, after, reopenTeam } });
+  if (declaredWarTeam !== undefined && !declaredWarTeams(after, next.errors[s.seat]).includes(declaredWarTeam)) return false;
+  const message = typeof text === 'function' ? text() : text;
+  next.set({ notice: { id: ++seq, text: message, seat: s.seat, before, after, reopenTeam, ...(declaredWarTeam !== undefined ? { declaredWarTeam } : {}) } });
   return true;
 }
 

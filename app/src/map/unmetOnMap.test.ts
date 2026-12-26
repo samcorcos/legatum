@@ -134,5 +134,12 @@ describe('an empire not met yet on the map', () => {
     show(undone);
     expect(mapPlayerColor(1)).toBe(GREY);
     expect([...unmetSeats(undone)]).toEqual([1]);
+
+    // A whole-plan validation error (index -1) grants zero contact and keeps seat colours grey.
+    const wholePlanFailed = withDeclaredWars(base, [{ type: 'DeclareWar', against: 1 }], [{ index: -1 }]);
+    expect(wholePlanFailed).toBe(base);
+    show(wholePlanFailed);
+    expect(mapPlayerColor(1)).toBe(GREY);
+    expect([...unmetSeats(wholePlanFailed)]).toEqual([1]);
   });
 });
