@@ -397,6 +397,13 @@ fn a_member_that_switched_campaigns_and_died_counts_only_for_its_new_one() {
     );
 }
 
+/// A test game with opt-in `RuleExperiments::mobilization` enabled.
+fn mob_world(seats: &[u8]) -> crate::state::GameState {
+    let mut s = world(seats);
+    s.setup.rule_experiments.mobilization = true;
+    s
+}
+
 /// Grant `player` Mass Mobilisation plus Oil reveal (`Combustion`) and optional improved Oil tiles
 /// inside `home`'s territory so World War / Modern units have strategic supply.
 fn grant_mobilisation(
@@ -426,8 +433,66 @@ fn maintain_order(city: CityId, maintain: bool, suppliers: Vec<CityId>) -> Order
 }
 
 #[test]
-fn maintain_refused_before_mass_mobilisation_and_legal_once_researched() {
+fn maintain_refused_in_default_standard_and_blitz_games() {
+    // 1. Default Standard game (mobilization == false): refused even with Mass Mobilisation.
     let mut s = world(&[0, 1]);
+    assert!(!s.setup.rule_experiments.mobilization);
+    let home = city(&mut s, 0, hex(2, 4), 3);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[(home, hex(2, 3))]);
+    let u = unit(&mut s, 0, UnitKind::Infantry, hex(6, 4));
+    let (s, _) = resolve_units(&s, &orders(0, vec![join(u, target)]));
+
+    for maintain in [true, false] {
+        let errs = validate_orders(&s, PlayerId(0), &[maintain_order(target, maintain, vec![])]);
+        assert_eq!(errs.len(), 1, "maintain={maintain}: {errs:?}");
+        assert_eq!(errs[0].message, campaigns::MOBILIZATION_DISABLED_REASON);
+    }
+    let v = crate::player_view(&s, PlayerId(0));
+    assert_eq!(v.campaigns.len(), 1);
+    assert!(!v.campaigns[0].maintain);
+    assert!(!v.campaigns[0].can_maintain);
+    assert_eq!(v.campaigns[0].maintain_blocker, None);
+    let view_json = serde_json::to_string(&v.campaigns[0]).unwrap();
+    assert!(!view_json.contains("maintain"), "{view_json}");
+    assert!(!view_json.contains("explicit_suppliers"), "{view_json}");
+    assert!(!view_json.contains("suppliers_paused"), "{view_json}");
+
+    // 2. Blitz game: mobilization stays off and SetCampaignMaintain is refused.
+    let mut setup = crate::GameSetup::all_ai(7);
+    setup.blitz = true;
+    let mut blitz_state = crate::try_new_game(&setup).unwrap();
+    assert!(!blitz_state.setup.rule_experiments.mobilization);
+    let p0_city = blitz_state.capital_of(PlayerId(0)).unwrap().id;
+    let p1_city = blitz_state.capital_of(PlayerId(1)).unwrap().id;
+    let p1_pos = blitz_state.cities[&p1_city].pos;
+    let n = blitz_state.map.tiles.len();
+    for i in 0..n {
+        blitz_state.players[0].explored.set(i);
+    }
+    blitz_state
+        .player_mut(PlayerId(0))
+        .techs
+        .insert(TechId::MassMobilisation);
+    let _ = p0_city;
+    let _ = p1_pos;
+    let errs = validate_orders(
+        &blitz_state,
+        PlayerId(0),
+        &[maintain_order(p1_city, true, vec![])],
+    );
+    assert_eq!(errs.len(), 1);
+    assert_eq!(errs[0].message, campaigns::MOBILIZATION_DISABLED_REASON);
+
+    // 3. CLI experiment flag parses cleanly.
+    let mut exp = crate::experiments::RuleExperiments::default();
+    exp.apply("mobilization").unwrap();
+    assert!(exp.mobilization);
+}
+
+#[test]
+fn maintain_refused_before_mass_mobilisation_and_legal_once_researched() {
+    let mut s = mob_world(&[0, 1]);
     let home = city(&mut s, 0, hex(2, 4), 3);
     let target = city(&mut s, 1, hex(10, 4), 3);
     let u = unit(&mut s, 0, UnitKind::Infantry, hex(6, 4));
@@ -501,7 +566,7 @@ fn maintain_refused_before_mass_mobilisation_and_legal_once_researched() {
 
 #[test]
 fn enabling_maintain_snapshots_force_upgrades_replacements_and_picks_nearest_eligible_city() {
-    let mut s = world(&[0, 1]);
+    let mut s = mob_world(&[0, 1]);
     let far = city(&mut s, 0, hex(1, 4), 4);
     let near = city(&mut s, 0, hex(5, 4), 3);
     let target = city(&mut s, 1, hex(10, 4), 3);
@@ -583,7 +648,7 @@ fn enabling_maintain_snapshots_force_upgrades_replacements_and_picks_nearest_eli
 
 #[test]
 fn completed_replacement_auto_enrolls_and_emits_team_visible_event() {
-    let mut s = world(&[0, 0, 1]);
+    let mut s = mob_world(&[0, 0, 1]);
     let home = city(&mut s, 0, hex(3, 4), 4);
     let _ally_city = city(&mut s, 1, hex(1, 8), 2);
     let target = city(&mut s, 2, hex(10, 4), 3);
@@ -703,7 +768,7 @@ fn completed_replacement_auto_enrolls_and_emits_team_visible_event() {
 
 #[test]
 fn manual_production_immediately_overrides_campaign_reinforcement() {
-    let mut s = world(&[0, 1]);
+    let mut s = mob_world(&[0, 1]);
     let home = city(&mut s, 0, hex(3, 4), 4);
     let target = city(&mut s, 1, hex(10, 4), 3);
     grant_mobilisation(&mut s, PlayerId(0), &[(home, hex(3, 3))]);
@@ -779,7 +844,7 @@ fn manual_production_immediately_overrides_campaign_reinforcement() {
 
 #[test]
 fn ending_campaign_clears_reinforcement_tags_and_keeps_banked_production() {
-    let mut s = world(&[0, 1]);
+    let mut s = mob_world(&[0, 1]);
     let home = city(&mut s, 0, hex(3, 4), 4);
     let target = city(&mut s, 1, hex(10, 4), 3);
     grant_mobilisation(&mut s, PlayerId(0), &[(home, hex(3, 3))]);
@@ -860,7 +925,7 @@ fn ending_campaign_clears_reinforcement_tags_and_keeps_banked_production() {
 fn maintain_respects_strategic_supply_russia_pop_gate_and_occupation_freeze() {
     // 1. Strategic supply (Oil): with 0 Oil, no Infantry replacement starts; with 1 spare Oil
     //    and 2 missing Infantry across 2 idle cities, only the nearest city starts building.
-    let mut s = world(&[0, 1]);
+    let mut s = mob_world(&[0, 1]);
     let near = city(&mut s, 0, hex(5, 4), 4);
     let far = city(&mut s, 0, hex(1, 4), 4);
     let target = city(&mut s, 1, hex(10, 4), 3);
@@ -911,7 +976,7 @@ fn maintain_respects_strategic_supply_russia_pop_gate_and_occupation_freeze() {
     );
 
     // 2. Russia Mass Conscription pop >= 2 gate: pop-1 near city skipped; pop-3 far city builds.
-    let mut sr = world(&[0, 1]);
+    let mut sr = mob_world(&[0, 1]);
     sr.players[0].faction = Faction::Russia;
     let r_near = city(&mut sr, 0, hex(5, 4), 1);
     let r_far = city(&mut sr, 0, hex(1, 4), 3);
@@ -945,7 +1010,7 @@ fn maintain_respects_strategic_supply_russia_pop_gate_and_occupation_freeze() {
     assert_eq!(sr.cities[&r_far].campaign_reinforcement, Some(r_target));
 
     // 3. Occupation freeze: frozen near city skipped; unfrozen far city builds.
-    let mut so = world(&[0, 1]);
+    let mut so = mob_world(&[0, 1]);
     let o_near = city(&mut so, 0, hex(5, 4), 4);
     let o_far = city(&mut so, 0, hex(1, 4), 4);
     let o_target = city(&mut so, 1, hex(10, 4), 3);
@@ -981,7 +1046,7 @@ fn maintain_respects_strategic_supply_russia_pop_gate_and_occupation_freeze() {
 
 #[test]
 fn standard_campaigns_with_maintain_false_are_unchanged_and_private() {
-    let mut s = world(&[0, 1]);
+    let mut s = mob_world(&[0, 1]);
     let home = city(&mut s, 0, hex(3, 4), 4);
     let target = city(&mut s, 1, hex(10, 4), 3);
     grant_mobilisation(&mut s, PlayerId(0), &[(home, hex(3, 3))]);
@@ -1006,4 +1071,297 @@ fn standard_campaigns_with_maintain_false_are_unchanged_and_private() {
     // Rival view never sees player 0's campaigns.
     let rival_view = crate::player_view(&s, PlayerId(1));
     assert!(rival_view.campaigns.is_empty());
+}
+
+#[test]
+fn call_off_and_last_member_death_cancel_finishing_replacement_before_production() {
+    let mut s = mob_world(&[0, 1]);
+    let home = city(&mut s, 0, hex(3, 4), 4);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[(home, hex(3, 3))]);
+    let u1 = unit(&mut s, 0, UnitKind::Infantry, hex(9, 4));
+    let u2 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 5));
+    let (mut base, _) = resolve_units(
+        &s,
+        &orders(
+            0,
+            vec![
+                join(u1, target),
+                join(u2, target),
+                maintain_order(target, true, vec![]),
+            ],
+        ),
+    );
+    base.units.remove(&u2);
+    campaigns::end_of_turn(&mut base, &mut Vec::new());
+    let inf = ProductionItem::Unit {
+        unit: UnitKind::Infantry,
+    };
+    assert_eq!(base.cities[&home].campaign_reinforcement, Some(target));
+    let cost = crate::economy::city_production_cost(&base, &base.cities[&home], inf);
+    base.cities.get_mut(&home).unwrap().production_stored = cost - 1;
+
+    // 1. Call off (`SetCampaign { city: None }` on the last living member) on the completion turn:
+    //    tagged replacement is cancelled and banked before production, never resurrects campaign.
+    let (after_call_off, events_call_off) = crate::resolve_turn(
+        &base,
+        &orders(
+            0,
+            vec![Order::SetCampaign {
+                unit: u1,
+                city: None,
+            }],
+        ),
+    );
+    assert!(
+        !events_call_off
+            .iter()
+            .any(|e| matches!(e, Event::CampaignReinforcement { .. })),
+        "called-off campaign must not enroll replacement: {events_call_off:?}"
+    );
+    assert!(
+        !events_call_off.iter().any(|e| matches!(
+            e,
+            Event::ProductionCompleted { item, .. } if *item == inf
+        )),
+        "cancelled replacement must not complete: {events_call_off:?}"
+    );
+    assert!(after_call_off.player(PlayerId(0)).campaigns.is_empty());
+    assert_eq!(after_call_off.cities[&home].campaign_reinforcement, None);
+    assert_eq!(after_call_off.cities[&home].producing, None);
+    assert_eq!(after_call_off.cities[&home].banked(inf), cost - 1);
+
+    // 2. Last-member combat death on the completion turn: tagged replacement is cancelled and
+    //    banked before production, campaign ends Defeated instead of being resurrected.
+    let mut combat_base = base.clone();
+    // Place a healthy full-strength defender on `target` and drop `u1` to 1 HP so attacking dies.
+    unit(&mut combat_base, 1, UnitKind::HunterKiller, hex(10, 4));
+    combat_base.units.get_mut(&u1).unwrap().hp = 1;
+    let (after_death, events_death) = crate::resolve_turn(
+        &combat_base,
+        &orders(
+            0,
+            vec![Order::MoveUnit {
+                unit: u1,
+                to: hex(10, 4),
+            }],
+        ),
+    );
+    assert!(!after_death.units.contains_key(&u1), "u1 should have died");
+    assert!(
+        !events_death
+            .iter()
+            .any(|e| matches!(e, Event::CampaignReinforcement { .. })),
+        "wiped-out campaign must not enroll replacement: {events_death:?}"
+    );
+    assert!(
+        !events_death.iter().any(|e| matches!(
+            e,
+            Event::ProductionCompleted { item, .. } if *item == inf
+        )),
+        "wiped-out campaign replacement must not complete: {events_death:?}"
+    );
+    assert!(events_death.iter().any(|e| matches!(
+        e,
+        Event::CampaignEnded {
+            reason: CampaignEnd::Defeated,
+            ..
+        }
+    )));
+    assert!(after_death.player(PlayerId(0)).campaigns.is_empty());
+    assert_eq!(after_death.cities[&home].campaign_reinforcement, None);
+    assert_eq!(after_death.cities[&home].producing, None);
+    assert_eq!(after_death.cities[&home].banked(inf), cost - 1);
+}
+
+#[test]
+fn validation_projects_maintain_disable_and_supplier_change_for_same_turn_supply() {
+    let mut s = mob_world(&[0, 1]);
+    let near = city(&mut s, 0, hex(5, 4), 4);
+    let far = city(&mut s, 0, hex(1, 4), 4);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[]);
+    // 1 unimproved Oil deposit = 2 Oil total: 1 used by living u1, 1 reserved by `near`'s
+    // replacement Infantry (0 spare Oil until `near`'s tagged build is cancelled!).
+    let oil_tile = s.map.get_mut(hex(5, 3)).unwrap();
+    oil_tile.owner = Some(PlayerId(0));
+    oil_tile.city = Some(near);
+    oil_tile.resource = Some(crate::resources::Resource::Oil);
+    oil_tile.improved = false;
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+
+    let u1 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 4));
+    let u2 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 5));
+    let (mut base, _) = resolve_units(
+        &s,
+        &orders(
+            0,
+            vec![
+                join(u1, target),
+                join(u2, target),
+                maintain_order(target, true, vec![]),
+            ],
+        ),
+    );
+    base.units.remove(&u2);
+    campaigns::end_of_turn(&mut base, &mut Vec::new());
+    let inf = ProductionItem::Unit {
+        unit: UnitKind::Infantry,
+    };
+    assert_eq!(base.cities[&near].producing, Some(inf));
+    assert_eq!(base.cities[&near].campaign_reinforcement, Some(target));
+    // Sanity check: without releasing `near`'s reservation, starting Infantry in `far` is blocked.
+    assert!(
+        !validate_orders(
+            &base,
+            PlayerId(0),
+            &[Order::SetProduction {
+                city: far,
+                item: inf,
+            }]
+        )
+        .is_empty()
+    );
+
+    // 1. Disabling Maintain releases `near`'s Oil: validation and resolve_turn both accept.
+    let disable_orders = vec![
+        maintain_order(target, false, vec![]),
+        Order::SetProduction {
+            city: far,
+            item: inf,
+        },
+    ];
+    assert!(
+        validate_orders(&base, PlayerId(0), &disable_orders).is_empty(),
+        "validation must project Maintain disable supply release"
+    );
+    let (after_disable, events_disable) = crate::resolve_turn(&base, &orders(0, disable_orders));
+    assert!(
+        !events_disable
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { .. })),
+        "{events_disable:?}"
+    );
+    assert_eq!(after_disable.cities[&near].producing, None);
+    assert_eq!(after_disable.cities[&near].campaign_reinforcement, None);
+    assert_eq!(after_disable.cities[&far].producing, Some(inf));
+    assert_eq!(after_disable.cities[&far].campaign_reinforcement, None);
+
+    // 2. Changing suppliers to `[far]` cancels `near`'s tagged build and releases its Oil:
+    //    validation and resolve_turn both accept `far` starting manual Infantry.
+    let swap_orders = vec![
+        maintain_order(target, true, vec![far]),
+        Order::SetProduction {
+            city: far,
+            item: inf,
+        },
+    ];
+    assert!(
+        validate_orders(&base, PlayerId(0), &swap_orders).is_empty(),
+        "validation must project supplier-change supply release"
+    );
+    let (after_swap, events_swap) = crate::resolve_turn(&base, &orders(0, swap_orders));
+    assert!(
+        !events_swap
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { .. })),
+        "{events_swap:?}"
+    );
+    assert_eq!(after_swap.cities[&near].producing, None);
+    assert_eq!(after_swap.cities[&near].campaign_reinforcement, None);
+    assert_eq!(after_swap.cities[&far].producing, Some(inf));
+    assert_eq!(after_swap.cities[&far].campaign_reinforcement, None);
+}
+
+#[test]
+fn explicit_empty_production_queue_keeps_city_idle_for_the_turn() {
+    let mut s = mob_world(&[0, 1]);
+    let home = city(&mut s, 0, hex(3, 4), 4);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[(home, hex(3, 3))]);
+    let u1 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 4));
+    let u2 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 5));
+    let (mut base, _) = resolve_units(
+        &s,
+        &orders(
+            0,
+            vec![
+                join(u1, target),
+                join(u2, target),
+                maintain_order(target, true, vec![]),
+            ],
+        ),
+    );
+    base.units.remove(&u2);
+    campaigns::end_of_turn(&mut base, &mut Vec::new());
+    assert_eq!(base.cities[&home].campaign_reinforcement, Some(target));
+
+    let (after, events) = crate::resolve_turn(
+        &base,
+        &orders(
+            0,
+            vec![Order::SetProductionQueue {
+                city: home,
+                queue: vec![],
+            }],
+        ),
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { .. })),
+        "{events:?}"
+    );
+    assert_eq!(
+        after.cities[&home].campaign_reinforcement, None,
+        "explicit empty queue must not be immediately reassigned on the same turn"
+    );
+    assert_eq!(after.cities[&home].producing, None);
+}
+
+#[test]
+fn losing_sole_explicit_supplier_pauses_supply_and_never_silently_expands() {
+    let mut s = mob_world(&[0, 1]);
+    let supplier = city(&mut s, 0, hex(5, 4), 4);
+    let backup = city(&mut s, 0, hex(1, 4), 4);
+    let target = city(&mut s, 1, hex(10, 4), 3);
+    grant_mobilisation(&mut s, PlayerId(0), &[(backup, hex(1, 3))]);
+    let u1 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 4));
+    let u2 = unit(&mut s, 0, UnitKind::Infantry, hex(8, 5));
+    let (mut s, _) = resolve_units(
+        &s,
+        &orders(
+            0,
+            vec![
+                join(u1, target),
+                join(u2, target),
+                maintain_order(target, true, vec![supplier]),
+            ],
+        ),
+    );
+    let v_ok = crate::player_view(&s, PlayerId(0));
+    assert!(v_ok.campaigns[0].explicit_suppliers);
+    assert!(!v_ok.campaigns[0].suppliers_paused);
+    assert_eq!(v_ok.campaigns[0].reinforcing_cities, vec![supplier]);
+
+    // Sole explicit supplier is captured, and a campaign unit dies while `backup` is idle.
+    s.cities.get_mut(&supplier).unwrap().owner = PlayerId(1);
+    s.units.remove(&u2);
+    campaigns::end_of_turn(&mut s, &mut Vec::new());
+
+    // Must NOT silently expand replacement queuing to `backup`.
+    assert_eq!(s.cities[&backup].producing, None);
+    assert_eq!(s.cities[&backup].campaign_reinforcement, None);
+
+    // Owner view unambiguously distinguishes paused explicit suppliers from automatic mode.
+    let v_paused = crate::player_view(&s, PlayerId(0));
+    assert_eq!(v_paused.campaigns.len(), 1);
+    assert!(v_paused.campaigns[0].maintain);
+    assert!(v_paused.campaigns[0].explicit_suppliers);
+    assert!(v_paused.campaigns[0].suppliers_paused);
+    assert!(v_paused.campaigns[0].reinforcing_cities.is_empty());
+    assert_eq!(
+        v_paused.campaigns[0].missing_units,
+        vec![(UnitKind::Infantry, 1)]
+    );
 }

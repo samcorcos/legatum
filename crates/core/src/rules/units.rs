@@ -1275,6 +1275,7 @@ pub fn apply_unit_orders(
                 }
             }
         }
+        crate::campaigns::cancel_empty_campaign_reinforcements(state);
     }
     let mut terrain_regions: Option<path::TerrainRegions> = None;
     for (&player, os) in orders {

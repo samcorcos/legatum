@@ -906,13 +906,36 @@ pub(crate) fn apply_city_orders_with_evacuations(
     state: &mut GameState,
     player: PlayerId,
     orders: &[Order],
+    evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
+    events: &mut Vec<Event>,
+) {
+    apply_city_orders_with_manual(
+        state,
+        player,
+        orders,
+        evacuated,
+        &mut BTreeSet::new(),
+        events,
+    );
+}
+
+pub(crate) fn apply_city_orders_with_manual(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
     _evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
+    manual_production: &mut BTreeSet<CityId>,
     events: &mut Vec<Event>,
 ) {
     let mut bought = BTreeSet::new();
     for order in orders {
         match check_order(state, player, order, &bought) {
             Ok(()) => {
+                if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
+                    order
+                {
+                    manual_production.insert(*city);
+                }
                 apply_order(state, player, order, &mut bought, events);
             }
             Err(reason) => events.push(Event::OrderFailed { player, reason }),

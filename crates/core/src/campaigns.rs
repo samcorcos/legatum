@@ -27,6 +27,8 @@ pub const PREPARED_PERCENT: i32 = 25;
 pub const PREPARED_TURNS: u8 = 2;
 /// The breakdown line of the Prepared assault bonus (states the percentage).
 pub const PREPARED_LABEL: &str = "Prepared assault (+25%)";
+/// Refusal when `Order::SetCampaignMaintain` is submitted in a game without opt-in mobilization.
+pub const MOBILIZATION_DISABLED_REASON: &str = "Campaign mobilization is not enabled in this game";
 
 /// One campaign: the player's record of a target city and the units sent against it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,9 +58,14 @@ pub struct Campaign {
     /// explicitly adds more units while `maintain` is on).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub target_composition: BTreeMap<UnitKind, u8>,
-    /// Optional explicit supplier cities; empty means any eligible friendly city near the front.
+    /// Optional explicit supplier cities; empty means any eligible friendly city near the front
+    /// unless `explicit_suppliers` is true (all listed suppliers were lost).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub reinforcing_cities: BTreeSet<CityId>,
+    /// True when the player explicitly restricted replacement supply to specific cities (even if
+    /// all listed cities were later lost); false means automatic near-front supplier selection.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit_suppliers: bool,
 }
 
 fn is_zero(v: &u8) -> bool {
@@ -156,6 +163,7 @@ pub fn apply(state: &mut GameState, player: PlayerId, unit: UnitId, city: Option
                 maintain: false,
                 target_composition: BTreeMap::new(),
                 reinforcing_cities: BTreeSet::new(),
+                explicit_suppliers: false,
             });
         record.joined.insert(unit);
         // Explicitly reinforcing a maintained campaign raises its target composition.
@@ -169,6 +177,9 @@ pub fn apply(state: &mut GameState, player: PlayerId, unit: UnitId, city: Option
 /// Why `player` cannot currently enable `maintain` on the campaign targeting `city`, or `None`
 /// when legal. Never names any city so refusals cannot probe the fog.
 pub fn maintain_blocker(state: &GameState, player: PlayerId, city: CityId) -> Option<String> {
+    if !state.setup.rule_experiments.mobilization {
+        return Some(MOBILIZATION_DISABLED_REASON.into());
+    }
     if !state
         .player(player)
         .techs
@@ -197,6 +208,9 @@ pub fn check_maintain(
     maintain: bool,
     suppliers: &[CityId],
 ) -> Result<(), String> {
+    if !state.setup.rule_experiments.mobilization {
+        return Err(MOBILIZATION_DISABLED_REASON.into());
+    }
     if maintain {
         if let Some(reason) = maintain_blocker(state, player, city) {
             return Err(reason);
@@ -227,6 +241,32 @@ pub fn clear_reinforcements(state: &mut GameState, player: PlayerId, target: Cit
     }
 }
 
+/// Cancel tagged replacement builds (banking their Production) for any campaign that now has no
+/// living members or whose target city is gone / no longer at War. Called right after membership
+/// orders and again immediately before city production so a finishing replacement can never
+/// resurrect a called-off or wiped-out campaign.
+pub(crate) fn cancel_empty_campaign_reinforcements(state: &mut GameState) {
+    let mut to_clear: Vec<(PlayerId, CityId)> = Vec::new();
+    for p in state.players.iter().filter(|p| !p.campaigns.is_empty()) {
+        for &target in p.campaigns.keys() {
+            let has_member = state
+                .units
+                .values()
+                .any(|u| u.owner == p.id && u.campaign == Some(target));
+            let hostile_target = state
+                .cities
+                .get(&target)
+                .is_some_and(|t| state.at_war(p.id, t.owner));
+            if !has_member || !hostile_target {
+                to_clear.push((p.id, target));
+            }
+        }
+    }
+    for (player, target) in to_clear {
+        clear_reinforcements(state, player, target);
+    }
+}
+
 /// Apply one validated `Order::SetCampaignMaintain` order.
 pub fn apply_maintain(
     state: &mut GameState,
@@ -235,6 +275,9 @@ pub fn apply_maintain(
     maintain: bool,
     suppliers: &[CityId],
 ) {
+    if !state.setup.rule_experiments.mobilization {
+        return;
+    }
     if maintain {
         let mut snapshot: BTreeMap<UnitKind, u8> = BTreeMap::new();
         for u in state
@@ -253,6 +296,7 @@ pub fn apply_maintain(
         }
         record.maintain = true;
         let allowed: BTreeSet<CityId> = suppliers.iter().copied().collect();
+        record.explicit_suppliers = !allowed.is_empty();
         record.reinforcing_cities = allowed.clone();
         if !allowed.is_empty() {
             let drop_cids: Vec<CityId> = state
@@ -271,6 +315,7 @@ pub fn apply_maintain(
             record.maintain = false;
             record.target_composition.clear();
             record.reinforcing_cities.clear();
+            record.explicit_suppliers = false;
         }
         clear_reinforcements(state, player, city);
     }
@@ -324,6 +369,9 @@ fn class_deficits(
     player: PlayerId,
     target_city: CityId,
 ) -> Vec<(UnitClass, UnitKind, UnitKind, u8)> {
+    if !state.setup.rule_experiments.mobilization {
+        return Vec::new();
+    }
     let Some(record) = state
         .player(player)
         .campaigns
@@ -406,7 +454,8 @@ fn class_priority(class: UnitClass) -> u8 {
 }
 
 /// Automatically enroll a newly completed campaign-replacement unit into its campaign and emit
-/// `Event::CampaignReinforcement` if the campaign is still active.
+/// `Event::CampaignReinforcement` if the campaign is still active with at least one other living
+/// member.
 pub(crate) fn enroll_reinforcement(
     state: &mut GameState,
     from_city: CityId,
@@ -414,6 +463,9 @@ pub(crate) fn enroll_reinforcement(
     kind: UnitKind,
     events: &mut Vec<Event>,
 ) {
+    if !state.setup.rule_experiments.mobilization {
+        return;
+    }
     let Some((owner, Some(target))) = state
         .cities
         .get(&from_city)
@@ -424,7 +476,12 @@ pub(crate) fn enroll_reinforcement(
     if !can_join(kind) {
         return;
     }
-    let still_active = state.player(owner).campaigns.contains_key(&target)
+    let has_other_member = state
+        .units
+        .values()
+        .any(|u| u.owner == owner && u.campaign == Some(target) && u.id != unit);
+    let still_active = has_other_member
+        && state.player(owner).campaigns.contains_key(&target)
         && state
             .cities
             .get(&target)
@@ -449,19 +506,23 @@ pub(crate) fn enroll_reinforcement(
 }
 
 /// Queue automatic replacements in eligible friendly cities for every active maintained campaign
-/// with a non-empty deficit, and prune stale `campaign_reinforcement` tags.
-pub(crate) fn queue_replacements(state: &mut GameState) {
+/// with a non-empty deficit, and prune stale `campaign_reinforcement` tags. `skip_cities` holds
+/// cities that received an accepted manual `SetProduction` or `SetProductionQueue` order this
+/// turn so an explicit idle/cancel choice is respected for the turn.
+pub(crate) fn queue_replacements(state: &mut GameState, skip_cities: &BTreeSet<CityId>) {
+    let enabled = state.setup.rule_experiments.mobilization;
     // First clear any stale or orphaned reinforcement tags.
     let stale: Vec<(CityId, bool)> = state
         .cities
         .values()
         .filter_map(|c| {
             let target = c.campaign_reinforcement?;
-            let live = state
-                .player(c.owner)
-                .campaigns
-                .get(&target)
-                .is_some_and(|r| r.maintain);
+            let live = enabled
+                && state
+                    .player(c.owner)
+                    .campaigns
+                    .get(&target)
+                    .is_some_and(|r| r.maintain);
             if !live {
                 Some((c.id, true))
             } else if c.producing.is_none() {
@@ -477,6 +538,9 @@ pub(crate) fn queue_replacements(state: &mut GameState) {
         if stop_build {
             c.switch_production(None);
         }
+    }
+    if !enabled {
+        return;
     }
 
     let players: Vec<PlayerId> = state
@@ -497,6 +561,25 @@ pub(crate) fn queue_replacements(state: &mut GameState) {
             let Some(target_pos) = state.cities.get(&target_city).map(|c| c.pos) else {
                 continue;
             };
+            // Prune suppliers no longer owned by `player`; `explicit_suppliers` keeps explicit
+            // mode active even when all listed suppliers have been lost (pausing supply instead
+            // of silently expanding to other cities).
+            let owned_suppliers: BTreeSet<CityId> = state.player(player).campaigns[&target_city]
+                .reinforcing_cities
+                .iter()
+                .copied()
+                .filter(|cid| state.cities.get(cid).is_some_and(|c| c.owner == player))
+                .collect();
+            let explicit_suppliers = {
+                let rec = state
+                    .player_mut(player)
+                    .campaigns
+                    .get_mut(&target_city)
+                    .expect("campaign exists");
+                rec.reinforcing_cities = owned_suppliers.clone();
+                rec.explicit_suppliers
+            };
+
             // Upgrade in-progress campaign replacements smoothly when a newer form unlocks
             // (preserving accumulated Production via `City::switch_production`).
             let active_builds: Vec<(CityId, UnitKind)> = state
@@ -526,6 +609,9 @@ pub(crate) fn queue_replacements(state: &mut GameState) {
                 }
             }
 
+            if explicit_suppliers && owned_suppliers.is_empty() {
+                continue;
+            }
             let mut deficits = class_deficits(state, player, target_city);
             if deficits.is_empty() {
                 continue;
@@ -541,19 +627,17 @@ pub(crate) fn queue_replacements(state: &mut GameState) {
             });
             let mut needs_melee = !(has_melee_living || has_melee_building);
 
-            let suppliers = state.player(player).campaigns[&target_city]
-                .reinforcing_cities
-                .clone();
             let mut eligible: Vec<(i32, std::cmp::Reverse<i32>, CityId)> = state
                 .cities_of(player)
                 .filter(|c| {
                     c.resistance == 0
                         && !c.razing
+                        && !skip_cities.contains(&c.id)
                         && crate::rules::occupation::city_freeze(state, c).is_none()
                         && c.producing.is_none()
                         && c.production_queue.is_empty()
                         && c.wonder_lost.is_none()
-                        && (suppliers.is_empty() || suppliers.contains(&c.id))
+                        && (!explicit_suppliers || owned_suppliers.contains(&c.id))
                 })
                 .map(|c| {
                     let prod = crate::economy::city_yields(state, c).total.production;
@@ -608,6 +692,16 @@ fn defence(state: &GameState, city: CityId) -> i32 {
 /// End of turn: end campaigns whose city fell, was lost or is at peace (or whose army is gone),
 /// count stalls and the Prepared assault, and mark each member's bonus for the next turn.
 pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
+    end_of_turn_with_manual(state, &BTreeSet::new(), events);
+}
+
+/// [`end_of_turn`], excluding `skip_cities` (cities given an accepted manual `SetProduction` or
+/// `SetProductionQueue` order this turn) from automatic replacement queuing on this turn.
+pub(crate) fn end_of_turn_with_manual(
+    state: &mut GameState,
+    skip_cities: &BTreeSet<CityId>,
+    events: &mut Vec<Event>,
+) {
     let attackers: BTreeSet<UnitId> = events
         .iter()
         .filter_map(|e| match e {
@@ -738,7 +832,7 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
             }
         }
     }
-    queue_replacements(state);
+    queue_replacements(state, skip_cities);
 }
 
 /// Strength a prepared campaign member gains on an attack (`PREPARED_PERCENT` of its base
@@ -801,27 +895,68 @@ pub struct CampaignView {
     /// builds).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_units: Vec<(UnitKind, u8)>,
-    /// Explicit owned supplier cities configured for replacements (empty = automatic near-front).
+    /// Explicit owned supplier cities configured for replacements (empty = automatic near-front
+    /// unless `explicit_suppliers` / `suppliers_paused` is true).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reinforcing_cities: Vec<CityId>,
+    /// True when the player explicitly restricted replacement supply to named cities (as opposed
+    /// to automatic near-front selection).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit_suppliers: bool,
+    /// True when explicit suppliers were configured and none of them remain owned by the player
+    /// (captured, sold, or razed): replacement queuing is paused rather than silently expanding
+    /// to other cities.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppliers_paused: bool,
 }
 
 pub fn views(state: &GameState, player: PlayerId) -> Vec<CampaignView> {
     let p = state.player(player);
+    let enabled = state.setup.rule_experiments.mobilization;
     p.campaigns
         .iter()
         .map(|(city, c)| {
+            let lost = c
+                .joined
+                .iter()
+                .filter(|id| !state.units.contains_key(id))
+                .count() as u32;
+            if !enabled {
+                return CampaignView {
+                    city: *city,
+                    started: c.started,
+                    lost,
+                    gathered: c.gathered,
+                    prepared_left: c.prepared_left(),
+                    maintain: false,
+                    can_maintain: false,
+                    maintain_blocker: None,
+                    target_composition: Vec::new(),
+                    missing_units: Vec::new(),
+                    reinforcing_cities: Vec::new(),
+                    explicit_suppliers: false,
+                    suppliers_paused: false,
+                };
+            }
             let blocker = maintain_blocker(state, player, *city);
             let can_maintain = blocker.is_none();
             let maintain_blocker = if c.maintain { None } else { blocker };
+            let owned_suppliers: Vec<CityId> = c
+                .reinforcing_cities
+                .iter()
+                .copied()
+                .filter(|cid| {
+                    state
+                        .cities
+                        .get(cid)
+                        .is_some_and(|city| city.owner == player)
+                })
+                .collect();
+            let suppliers_paused = c.maintain && c.explicit_suppliers && owned_suppliers.is_empty();
             CampaignView {
                 city: *city,
                 started: c.started,
-                lost: c
-                    .joined
-                    .iter()
-                    .filter(|id| !state.units.contains_key(id))
-                    .count() as u32,
+                lost,
                 gathered: c.gathered,
                 prepared_left: c.prepared_left(),
                 maintain: c.maintain,
@@ -829,17 +964,9 @@ pub fn views(state: &GameState, player: PlayerId) -> Vec<CampaignView> {
                 maintain_blocker,
                 target_composition: c.target_composition.iter().map(|(&k, &n)| (k, n)).collect(),
                 missing_units: deficit(state, player, *city).into_iter().collect(),
-                reinforcing_cities: c
-                    .reinforcing_cities
-                    .iter()
-                    .copied()
-                    .filter(|cid| {
-                        state
-                            .cities
-                            .get(cid)
-                            .is_some_and(|city| city.owner == player)
-                    })
-                    .collect(),
+                reinforcing_cities: owned_suppliers,
+                explicit_suppliers: c.explicit_suppliers,
+                suppliers_paused,
             }
         })
         .collect()
