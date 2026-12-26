@@ -63,6 +63,41 @@ pub(crate) fn trace_settler<R>(
     (r, notes)
 }
 
+/// Returns the `step`-th hex (`0 <= step <= total`) on a deterministic shortest hex line
+/// from `from` to `to` using exact integer cube rounding (no floating point).
+fn hex_line_step(from: Hex, to: Hex, step: i32, total: i32) -> Hex {
+    if total <= 0 || step <= 0 {
+        return from;
+    }
+    if step >= total {
+        return to;
+    }
+    let round = |num: i32| {
+        if num >= 0 {
+            (2 * num + total) / (2 * total)
+        } else {
+            (2 * num - total) / (2 * total)
+        }
+    };
+    let qn = from.q * total + (to.q - from.q) * step;
+    let rn = from.r * total + (to.r - from.r) * step;
+    let sn = from.s() * total + (to.s() - from.s()) * step;
+    let mut rq = round(qn);
+    let mut rr = round(rn);
+    let rs = round(sn);
+    if rq + rr + rs != 0 {
+        let dq = (rq * total - qn).abs();
+        let dr = (rr * total - rn).abs();
+        let ds = (rs * total - sn).abs();
+        if dq >= dr && dq >= ds {
+            rq = -rr - rs;
+        } else if dr >= ds {
+            rr = -rq - rs;
+        }
+    }
+    Hex::new(rq, rr)
+}
+
 /// Gene `border_explained`: `settlement::border_city_risks`, except that a visible foreign
 /// tile within a known city's work radius of a city of the same owner is explained by that city
 /// and implies no unseen one (as `remembered_border_risks` treats remembered borders). Visible
@@ -361,13 +396,23 @@ impl Planner<'_> {
             .movement_path(v.me, UnitKind::Settler, from, to)
             .unwrap_or_default();
         route.push(from);
-        if !route.iter().any(|step| {
-            step.within_iter(2)
-                .any(|near| v.tile(near).is_some_and(|t| !t.visible))
-        }) {
+        let fog_steps: Vec<Hex> = route
+            .iter()
+            .copied()
+            .filter(|step| {
+                step.within_iter(2)
+                    .any(|near| v.tile(near).is_some_and(|t| !t.visible))
+            })
+            .collect();
+        if fog_steps.is_empty() {
             return 0;
         }
-        let near_route = |h: Hex| route.iter().any(|step| step.distance(h) <= SNIPE_FOG_RANGE);
+        let near_route = |h: Hex| {
+            fog_steps
+                .iter()
+                .any(|step| step.distance(h) <= SNIPE_FOG_RANGE)
+        };
+        let at_war_established = self.at_war() && self.ctx.own_cities.len() >= 4;
         v.players
             .iter()
             .filter(|p| {
@@ -376,7 +421,17 @@ impl Planner<'_> {
                     && !v.allied(v.me, p.id)
                     && !v.at_war(v.me, p.id)
                     && crate::opportunity::legal_declaration(v, p.team)
-                    && self.recent_surprise_war(p.id)
+                    && if at_war_established {
+                        // Once established (4+ cities) and fighting an active war, our army
+                        // is tied up on the front; do not paralyze rear-territory Settlers
+                        // over fog near a peaceful 3rd party's unrelated war unless it has
+                        // actually sniped one of our Settlers. Small early empires (< 4
+                        // cities) keep the full early-game snipe-fog guard.
+                        self.opponents
+                            .is_some_and(|o| o.threats.settler_snipers.contains(&p.id))
+                    } else {
+                        self.recent_surprise_war(p.id)
+                    }
             })
             .filter(|p| {
                 let mut known = v
@@ -397,8 +452,35 @@ impl Planner<'_> {
     /// able to declare a surprise war 50, a remembered threat or a camp near the route 50.
     pub(crate) fn settler_trip_risk(&self, from: Hex, to: Hex) -> i32 {
         let v = self.view();
-        let near = |pos: Hex, reach: i32| {
-            pos.distance(from) + pos.distance(to) <= from.distance(to) + 2 * reach
+        let total = from.distance(to);
+        let near_ellipse =
+            |pos: Hex, reach: i32| pos.distance(from) + pos.distance(to) <= total + 2 * reach;
+        // For at-war major-civ armies, check each travel step `1..=total` along the straight
+        // hex line (excluding `from`, which the Settler leaves on turn 1). A loose ellipse
+        // around `from` makes any single enemy within `reach` (4 for infantry, 6 for cavalry)
+        // behind a city poison 100% of sites on the map — even safe rear sites walking away
+        // from the front — freezing wartime Settlers indefinitely. On `to`, allow one extra
+        // enemy movement phase because `FoundCity` resolves after movement.
+        let near_war_route = |pos: Hex, speed: i32, range_bonus: i32, reach: i32| {
+            if total == 0 {
+                return pos.distance(from) <= reach;
+            }
+            if !near_ellipse(pos, reach) {
+                return false;
+            }
+            for step in 1..=total {
+                let h = hex_line_step(from, to, step, total);
+                let d = pos.distance(h);
+                if d > reach {
+                    continue;
+                }
+                let turns = (step + 1) / 2;
+                let enemy_turns = if step == total { turns + 1 } else { turns };
+                if d <= enemy_turns * speed + 1 + range_bonus {
+                    return true;
+                }
+            }
+            false
         };
         let mut risk = 0;
         for u in v
@@ -406,10 +488,11 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && !v.same_team(v.me, u.owner))
         {
+            let war_enemy = !u.owner.is_barbarian() && v.at_war(v.me, u.owner);
             let hostile = if u.owner.is_barbarian() {
                 !v.barbarians_spare_me()
             } else {
-                v.at_war(v.me, u.owner)
+                war_enemy
             };
             let weight = if hostile {
                 100
@@ -418,18 +501,30 @@ impl Planner<'_> {
             } else {
                 0
             };
+            let speed = u.max_moves.max(1);
             let reach = if hostile {
                 u.max_moves.max(u.range) + 2
             } else {
-                u.max_moves.max(1) + 1
+                speed + 1
             };
-            if weight > 0 && near(u.pos, reach) {
+            let hit = if war_enemy {
+                near_war_route(u.pos, speed, (u.range - speed).max(0), reach)
+            } else {
+                near_ellipse(u.pos, reach)
+            };
+            if weight > 0 && hit {
                 risk += weight;
             }
         }
         for o in &self.ctx.remembered_threats {
-            let moves = legatum_core::data::unit_stats(o.kind).moves;
-            if near(o.pos, moves.max(1) + 1) {
+            let moves = legatum_core::data::unit_stats(o.kind).moves.max(1);
+            let war_enemy = !o.owner.is_barbarian() && v.at_war(v.me, o.owner);
+            let hit = if war_enemy {
+                near_war_route(o.pos, moves, 0, moves + 1)
+            } else {
+                near_ellipse(o.pos, moves + 1)
+            };
+            if hit {
                 risk += 50;
             }
         }
@@ -438,7 +533,7 @@ impl Planner<'_> {
             .iter()
             .filter(|_| !v.barbarians_spare_me())
         {
-            if near(camp.pos, 3) {
+            if near_ellipse(camp.pos, 3) {
                 risk += 50;
             }
         }
@@ -3081,15 +3176,22 @@ mod fallback_risk_tests {
 
     #[test]
     fn a_far_fallback_no_safer_than_the_near_site_loses_to_it() {
-        // At war: an enemy Spearman four rows south of the Settler (out of reach this turn)
-        // puts every site's trip at risk, near and far alike; the far sites (beyond the
+        // At war along a coastal corridor: an enemy Spearman south of the chokepoint
+        // threatens every eastern route, near and far alike; the far sites (beyond the
         // preferred distance) are the fallback the search never charged for it.
         let city = off(3, 8);
-        let view = ViewBuilder::new(30, 18)
+        let mut b = ViewBuilder::new(30, 18)
             .city(1, ME, city, 3)
             .unit(1, ME, UnitKind::Settler, off(5, 8))
-            .unit(2, ENEMY, UnitKind::Spearman, off(5, 12))
-            .build();
+            .unit(2, ENEMY, UnitKind::Spearman, off(7, 11));
+        for row in 0..18 {
+            for col in 0..30 {
+                if !(8..=11).contains(&row) || col < 3 {
+                    b = b.terrain(off(col, row), legatum_core::Terrain::Coast);
+                }
+            }
+        }
+        let view = b.build();
         let notes = |gene: i32| {
             let mut p = crate::fixture::planner(&view, 7);
             p.difficulty = legatum_core::AiDifficulty::Hard;
@@ -3106,6 +3208,223 @@ mod fallback_risk_tests {
         assert!(
             on_notes.iter().any(|n| n.starts_with("fallback ")),
             "{on_notes:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wartime_settler_paralysis_tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
+    use legatum_core::diplomacy::{Relation, RelationState};
+    use legatum_core::{AiDifficulty, PlayerId, TeamId};
+
+    fn hard(v: &legatum_core::PlayerView) -> Planner<'_> {
+        let mut p = planner(v, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p
+    }
+
+    #[test]
+    fn wartime_enemy_behind_city_does_not_poison_safe_rear_site() {
+        // Reproduces extra_09 T78 / game_11 T70 / game_07 T97: at-war Spearmen 4 hexes north
+        // of our city cannot intercept a Settler walking south into safe rear territory,
+        // while a site north toward the Spearmen remains high-risk.
+        let city = off(15, 10);
+        let rear_site = off(15, 14);
+        let front_site = off(15, 6);
+        let view = ViewBuilder::new(30, 20)
+            .city(1, ME, city, 3)
+            .unit(1, ME, UnitKind::Settler, city)
+            .unit(2, ENEMY, UnitKind::Spearman, off(15, 6))
+            .unit(3, ENEMY, UnitKind::Spearman, off(14, 6))
+            .build();
+        let p = hard(&view);
+        assert_eq!(
+            p.settler_trip_risk(city, rear_site),
+            0,
+            "Spearmen 4 hexes behind the city must not poison a route walking strictly away"
+        );
+        assert!(
+            p.settler_trip_risk(city, front_site) >= p.decisions.settler_risk_avoid,
+            "walking toward the enemy army must still be flagged as high-risk"
+        );
+        let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        let chosen = p
+            .choose_site(s)
+            .expect("safe rear sites remain selectable during war");
+        assert!(
+            chosen.distance(off(15, 6)) > city.distance(off(15, 6)),
+            "chosen site {chosen:?} should lie away from the northern front"
+        );
+    }
+
+    #[test]
+    fn wartime_enemy_able_to_catch_on_founding_turn_still_flags_risk() {
+        // Safety control: a Spearman 4 hexes ahead of a 1-turn destination can reach `to` on
+        // the founding turn (movement resolves before FoundCity), so trip risk stays >= 100.
+        let from = Hex::new(4, 6);
+        let to = Hex::new(6, 6);
+        let view = ViewBuilder::new(24, 14)
+            .city(1, ME, Hex::new(2, 6), 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unit(2, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
+            .build();
+        let p = hard(&view);
+        assert!(
+            p.settler_trip_risk(from, to) >= p.decisions.settler_risk_avoid,
+            "enemy able to reach the destination before FoundCity must still trigger risk"
+        );
+    }
+
+    #[test]
+    fn wartime_snipe_fog_risk_ignores_unrelated_third_party_wars_unless_known_sniper() {
+        // Reproduces extra_09 T67-T79: we are at war with ENEMY (Team 2), while a peaceful
+        // 3rd party (Player 3 / Team 3) declared war on another civ recently and has no
+        // visible cities/units. That unrelated war must not freeze our wartime Settlers,
+        // whereas a confirmed sniper of our own Settlers still triggers fog protection.
+        let from = off(6, 8);
+        let to = off(10, 8);
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, from, 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .unexplored_from_col(11)
+            .build();
+        view.turn = 70;
+        view.diplomacy.legacy = false;
+        let third_party = PlayerId(3);
+        let third_team = view.team_of(third_party);
+        let enemy_team = view.team_of(ENEMY);
+        view.diplomacy.relations.push(Relation {
+            a: view.team,
+            b: enemy_team,
+            state: RelationState::War,
+            effective_turn: 62,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(1),
+            declarers: vec![enemy_team],
+        });
+        view.diplomacy.relations.push(Relation {
+            a: view.team,
+            b: third_team,
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        view.diplomacy.relations.push(Relation {
+            a: third_team,
+            b: TeamId(4),
+            state: RelationState::War,
+            effective_turn: 66,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(2),
+            declarers: vec![third_team],
+        });
+        view.diplomacy
+            .actions
+            .push(legatum_core::diplomacy::DiplomaticAction {
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+                order: Order::DeclareWar {
+                    against: third_team,
+                    breach: false,
+                },
+                effective_turn: view.turn,
+                cost: 0,
+                blocked_reason: None,
+                upkeep: 0,
+                betrayal: false,
+            });
+        // Small early empires (< 4 cities) keep full fog protection even at war.
+        let p_early = hard(&view);
+        assert!(
+            p_early.snipe_fog_risk(from, to) >= p_early.decisions.settler_risk_escort,
+            "small early empires (< 4 cities) keep fog protection during early rushes"
+        );
+
+        // Once established (4+ cities) and at war with ENEMY, third_party's unrelated war
+        // does not trigger fog paralysis.
+        let mut established = ViewBuilder { view: view.clone() }
+            .city(2, ME, off(2, 4), 3)
+            .city(3, ME, off(2, 12), 3)
+            .city(4, ME, off(6, 14), 3)
+            .build();
+        established.turn = 70;
+        let p = hard(&established);
+        assert_eq!(p.snipe_fog_risk(from, to), 0);
+
+        // Once third_party is a confirmed sniper of our own Settlers, fog protection stays on.
+        let mut assessments = crate::opponents::OpponentAssessments::default();
+        assessments.threats.settler_snipers.insert(third_party);
+        let mut p_sniper = hard(&established);
+        p_sniper.opponents = Some(&assessments);
+        assert!(p_sniper.snipe_fog_risk(from, to) >= p_sniper.decisions.settler_risk_escort);
+
+        // At peace (no active war), the recent surprise war still triggers fog protection.
+        let mut peace_view = established.clone();
+        peace_view.diplomacy.relations[0].state = RelationState::Peace;
+        let p_peace = hard(&peace_view);
+        assert!(p_peace.snipe_fog_risk(from, to) >= p_peace.decisions.settler_risk_escort);
+    }
+
+    #[test]
+    fn snipe_fog_risk_checks_distance_to_foggy_steps_not_visible_capital() {
+        // Sniper is 11 hexes east of visible capital `from`, while the only fog lies west of
+        // `to` (15+ hexes from the sniper): must not trigger `SNIPE_FOG_RANGE` (12).
+        let from = off(14, 8);
+        let to = off(9, 8);
+        let mut view = ViewBuilder::new(30, 16)
+            .city(1, ME, from, 3)
+            .city(2, ENEMY, off(25, 8), 3)
+            .unit(1, ME, UnitKind::Settler, from)
+            .build();
+        view.turn = 25;
+        view.diplomacy.legacy = false;
+        let enemy_team = view.team_of(ENEMY);
+        view.diplomacy.relations.push(Relation {
+            a: view.team,
+            b: enemy_team,
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        view.diplomacy.relations.push(Relation {
+            a: enemy_team,
+            b: TeamId(4),
+            state: RelationState::War,
+            effective_turn: 20,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(1),
+            declarers: vec![enemy_team],
+        });
+        // Fog only west of column 8 (adjacent to `to`, 16+ hexes from ENEMY city at col 25).
+        for (i, t) in view.tiles.iter_mut().enumerate() {
+            if (i as i32) % view.width <= 7 {
+                t.visible = false;
+            }
+        }
+        assert_eq!(from.distance(off(25, 8)), 11);
+        assert!(to.distance(off(25, 8)) > SNIPE_FOG_RANGE);
+        let p = hard(&view);
+        assert_eq!(
+            p.snipe_fog_risk(from, to),
+            0,
+            "sniper 16 hexes from the foggy end of the route must not trigger SNIPE_FOG_RANGE"
         );
     }
 }
