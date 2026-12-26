@@ -84,15 +84,17 @@ pub fn make_tuned_brain(
     player: PlayerId,
     params: &legatum_ai::AiParams,
 ) -> Box<dyn Brain> {
-    let setup = &state.setup.players[player.0 as usize];
+    let setup = state.setup.players.get(player.0 as usize);
+    let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
+    let search = setup.is_some_and(|p| p.search);
     let base = ScriptedBrain::with_params(
         state.player(player).faction,
         brain_seed(state.setup.seed, player),
         player,
-        setup.difficulty,
+        difficulty,
         params,
     );
-    if setup.difficulty == AiDifficulty::Hard && !setup.search {
+    if difficulty == AiDifficulty::Hard && !search {
         shipped_hard(base)
     } else {
         Box::new(base)
@@ -339,6 +341,9 @@ impl Session {
     /// view. The brain is kept between turns so its memory lasts the whole absence.
     pub fn stand_in_orders(&mut self, player: PlayerId) -> Vec<Order> {
         let state = &self.state;
+        if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
+            return Vec::new();
+        }
         let brain = self.stand_ins.entry(player).or_insert_with(|| {
             legatum_ai::ScriptedBrain::with_difficulty(
                 state.player(player).faction,

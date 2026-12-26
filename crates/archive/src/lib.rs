@@ -10,6 +10,7 @@ use std::{
 };
 
 const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_INDEX_LINE_BYTES: u64 = 1024 * 1024;
 
 /// The per-user data folder for files the app and server write when no flag says otherwise:
 /// `~/Library/Application Support/Legatum` on macOS, `%APPDATA%\Legatum` on Windows, and
@@ -64,6 +65,15 @@ pub fn outside_repo(path: &Path) -> Result<PathBuf, String> {
     let mut existing = absolute.as_path();
     let mut suffix = Vec::new();
     while !existing.exists() {
+        if existing
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(format!(
+                "archive path traverses a dangling symlink: {}",
+                existing.display()
+            ));
+        }
         suffix.push(
             existing
                 .file_name()
@@ -232,8 +242,12 @@ impl Archive {
     pub fn relative_path(recording: &Recording) -> Result<PathBuf, String> {
         recording.validate()?;
         let at = &recording.metadata.created_at;
-        // RFC3339 was parsed in validate; restrict the path to ordinary four-digit years.
-        if at.len() < 7 || !at.as_bytes()[..4].iter().all(u8::is_ascii_digit) {
+        // RFC3339 was parsed in validate; restrict the path to ordinary four-digit years and two-digit months.
+        if at.len() < 7
+            || !at.as_bytes()[..4].iter().all(u8::is_ascii_digit)
+            || at.as_bytes()[4] != b'-'
+            || !at.as_bytes()[5..7].iter().all(u8::is_ascii_digit)
+        {
             return Err("invalid archive year".into());
         }
         let mut path = PathBuf::new();
@@ -338,10 +352,15 @@ impl Index {
         loop {
             let mut line = Vec::new();
             let count = reader
+                .by_ref()
+                .take(MAX_INDEX_LINE_BYTES + 1)
                 .read_until(b'\n', &mut line)
                 .map_err(|e| e.to_string())?;
             if count == 0 {
                 break;
+            }
+            if count as u64 > MAX_INDEX_LINE_BYTES {
+                return Err("invalid index line: exceeds 1 MiB limit".into());
             }
             // A crash during append can leave a partial last line. The immutable archive is
             // the source of truth; a retry or archive-stats --repair-index restores it.
@@ -375,5 +394,8 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     fs::rename(tmp, path)?;
-    File::open(path.parent().unwrap())?.sync_all()
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("archive parent missing"))?;
+    File::open(parent)?.sync_all()
 }

@@ -156,11 +156,25 @@ enum CombatProjection {
     },
 }
 
+fn check_i32_range(name: &str, value: i32, lo: i32, hi: i32) -> Result<(), String> {
+    if (lo..=hi).contains(&value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "combat projection {name} out of range ({lo}..={hi}): {value}"
+        ))
+    }
+}
+
 fn combat_projection_json(query_json: &str) -> Result<String, String> {
     use legatum_core::{combat, data, forecast};
+    json::check_json_size(query_json)?;
     let query: CombatProjection = serde_json::from_str(query_json).map_err(|e| e.to_string())?;
     let result = match query {
         CombatProjection::Damage { own, other, roll } => {
+            check_i32_range("own", own, -100_000, 100_000)?;
+            check_i32_range("other", other, -100_000, 100_000)?;
+            check_i32_range("roll", roll, 0, 10_000)?;
             serde_json::json!(combat::damage(own, other, roll))
         }
         CombatProjection::UnitAttack {
@@ -168,7 +182,10 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             hp,
             level,
-        } => serde_json::json!(combat::unit_attack_strength_for(faction, kind, hp, level)),
+        } => {
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            serde_json::json!(combat::unit_attack_strength_for(faction, kind, hp, level))
+        }
         CombatProjection::UnitDefense {
             faction,
             kind,
@@ -176,15 +193,22 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             level,
             terrain,
             fortify,
-        } => serde_json::json!(combat::unit_defense_strength_for(
-            faction, kind, hp, terrain, fortify, level
-        )),
+        } => {
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            check_i32_range("fortify", fortify, -10_000, 10_000)?;
+            serde_json::json!(combat::unit_defense_strength_for(
+                faction, kind, hp, terrain, fortify, level
+            ))
+        }
         CombatProjection::UnitRanged {
             faction,
             kind,
             hp,
             level,
-        } => serde_json::json!(combat::unit_ranged_strength_for(faction, kind, hp, level)),
+        } => {
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            serde_json::json!(combat::unit_ranged_strength_for(faction, kind, hp, level))
+        }
         CombatProjection::CityCanFire { walls, hp } => {
             serde_json::json!(combat::city_can_fire(walls, hp))
         }
@@ -208,9 +232,18 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             covered,
             hp,
             era,
-        } => serde_json::json!(combat::city_defense_covered(
-            faction, population, tier, covered, hp, era
-        )),
+        } => {
+            check_i32_range("population", population, 0, 10_000)?;
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            if era > 20 {
+                return Err(format!(
+                    "combat projection era out of range (0..=20): {era}"
+                ));
+            }
+            serde_json::json!(combat::city_defense_covered(
+                faction, population, tier, covered, hp, era
+            ))
+        }
         CombatProjection::ExactOdds {
             atk,
             def,
@@ -218,14 +251,21 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             def_hp,
             ranged,
             city_percent,
-        } => serde_json::json!(forecast::primitive_odds(
-            atk,
-            def,
-            atk_hp,
-            def_hp,
-            !ranged,
-            city_percent
-        )),
+        } => {
+            check_i32_range("atk", atk, -100_000, 100_000)?;
+            check_i32_range("def", def, -100_000, 100_000)?;
+            check_i32_range("atk_hp", atk_hp, -10_000, 10_000)?;
+            check_i32_range("def_hp", def_hp, -10_000, 10_000)?;
+            check_i32_range("city_percent", city_percent, 0, 10_000)?;
+            serde_json::json!(forecast::primitive_odds(
+                atk,
+                def,
+                atk_hp,
+                def_hp,
+                !ranged,
+                city_percent
+            ))
+        }
         CombatProjection::UnitStats { faction, kind } => {
             let s = data::unit_stats_for(faction, kind);
             serde_json::json!({"cost": s.cost, "moves": s.moves, "strength": s.strength,
@@ -260,6 +300,7 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             serde_json::json!({"label": label, "bonus": bonus})
         }
         CombatProjection::ClassBonusStrength { base } => {
+            check_i32_range("base", base, -100_000, 100_000)?;
             serde_json::json!(combat::class_bonus_strength(base))
         }
         CombatProjection::MountedCityPenalty {
@@ -293,22 +334,60 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             forecast,
             faction,
             kind,
-        } => serde_json::json!(forecast::city_fire_outcome(
-            &forecast,
-            faction.unwrap_or(Faction::India),
-            kind
-        )),
+        } => {
+            check_i32_range("attacker_hp", forecast.attacker_hp, -10_000, 10_000)?;
+            check_i32_range("defender_hp", forecast.defender_hp, -10_000, 10_000)?;
+            check_i32_range(
+                "attacker_strength",
+                forecast.attacker_strength.total,
+                -100_000,
+                100_000,
+            )?;
+            check_i32_range(
+                "defender_strength",
+                forecast.defender_strength.total,
+                -100_000,
+                100_000,
+            )?;
+            if let Some(pct) = forecast.city_hp_percent {
+                check_i32_range("city_hp_percent", pct, 0, 10_000)?;
+            }
+            if let Some(w) = &forecast.walls {
+                check_i32_range("walls.hp", w.hp, 0, 100_000)?;
+                check_i32_range("walls.percent", w.percent, 0, 10_000)?;
+            }
+            if let Some(cs) = &forecast.city_strike {
+                check_i32_range("city_strength", cs.city_strength.total, -100_000, 100_000)?;
+                check_i32_range(
+                    "attacker_defense",
+                    cs.attacker_defense.total,
+                    -100_000,
+                    100_000,
+                )?;
+            }
+            serde_json::json!(forecast::city_fire_outcome(
+                &forecast,
+                faction.unwrap_or(Faction::India),
+                kind
+            ))
+        }
         CombatProjection::SplitCounterattackLoss {
             defender,
             attacker,
             attacker_hp,
             attackers,
-        } => serde_json::json!(forecast::split_counterattack_loss(
-            defender,
-            attacker,
-            attacker_hp,
-            attackers
-        )),
+        } => {
+            check_i32_range("defender", defender, -100_000, 100_000)?;
+            check_i32_range("attacker", attacker, -100_000, 100_000)?;
+            check_i32_range("attacker_hp", attacker_hp, -10_000, 10_000)?;
+            check_i32_range("attackers", attackers, -10_000, 10_000)?;
+            serde_json::json!(forecast::split_counterattack_loss(
+                defender,
+                attacker,
+                attacker_hp,
+                attackers
+            ))
+        }
     };
     to_json(&result)
 }
@@ -369,6 +448,35 @@ fn js<T>(r: Result<T, String>) -> Result<T, BindErr> {
 
 fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
     serde_json::to_string(v).map_err(|e| format!("serialize: {e}"))
+}
+
+/// Parse and structurally validate an untrusted `PlayerView` JSON before passing it into
+/// core/AI helpers so mismatched dimensions, empty tiles, or unknown player IDs return `Err`
+/// rather than panicking (which would abort WASM).
+fn parse_view(view_json: &str) -> Result<PlayerView, String> {
+    json::check_json_size(view_json)?;
+    let view: PlayerView =
+        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    if !(1..=128).contains(&view.width)
+        || !(1..=128).contains(&view.height)
+        || view.tiles.len() != (view.width as usize) * (view.height as usize)
+        || view.players.is_empty()
+        || view.players.len() > 8
+    {
+        return Err("invalid view dimensions or players".into());
+    }
+    let known = |id: PlayerId| id.is_barbarian() || view.players.iter().any(|p| p.id == id);
+    if !view.players.iter().any(|p| p.id == view.me)
+        || view.units.iter().any(|u| !known(u.owner))
+        || view.cities.iter().any(|c| !known(c.owner))
+        || view
+            .tiles
+            .iter()
+            .any(|t| t.owner.is_some_and(|o| !known(o)))
+    {
+        return Err("view references unknown player".into());
+    }
+    Ok(view)
 }
 
 fn parse_faction(s: &str) -> Result<Faction, String> {
@@ -564,6 +672,7 @@ impl Game {
 
     pub fn validate_json(&self, player: u8, orders_json: &str) -> Result<String, String> {
         let p = self.check_player(player)?;
+        json::check_json_size(orders_json)?;
         let orders: Vec<Order> =
             serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
         to_json(&validate_orders(&self.session.state, p, &orders))
@@ -775,6 +884,7 @@ impl Game {
         orders_json: &str,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
+        json::check_json_size(orders_json)?;
         let orders: Vec<Order> =
             serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
         let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
@@ -792,6 +902,7 @@ impl Game {
         if self.session.state.finished {
             return Err("the game is finished".into());
         }
+        json::check_json_size(human_orders_json)?;
         let human: OrderMap = if human_orders_json.trim().is_empty() {
             OrderMap::new()
         } else {
@@ -1370,8 +1481,7 @@ impl Game {
         reserved_json: &str,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             settlement_sites_for_view(&view, unit, reserved_json)
         }))
     }
@@ -1395,8 +1505,7 @@ impl Game {
         reserved_json: &str,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             let reserved: Vec<Hex> =
                 serde_json::from_str(reserved_json).map_err(|e| e.to_string())?;
             let sites = view
@@ -1418,8 +1527,7 @@ impl Game {
         reserved_json: &str,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             settlement_site_for_view(&view, unit, q, r, reserved_json)
         }))
     }
@@ -1442,8 +1550,7 @@ impl Game {
     /// as the map's Settle tint, from the view's explored map and anonymous city-gap mask.
     pub fn site_blocker(view_json: &str, q: i32, r: i32) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             site_blocker_for_view(&view, q, r)
         }))
     }
@@ -1456,8 +1563,7 @@ impl Game {
     /// `site_blocker` for every tile, in tile-index order: one view parse answers every hover on that view.
     pub fn site_blockers(view_json: &str) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             site_blockers_for_view(&view)
         }))
     }
@@ -1470,8 +1576,7 @@ impl Game {
     /// Threat tint from the fogged view, using the same reach calculation as settlement advice.
     pub fn known_threats(view_json: &str) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             to_json(&legatum_core::settlement::known_threats(&view))
         }))
     }
@@ -1485,8 +1590,7 @@ impl Game {
         r: i32,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             units_can_reach_for_view(&view, units_json, q, r)
         }))
     }
@@ -1507,8 +1611,7 @@ impl Game {
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
     pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             city_fire_on_unit_for_view(&view, unit)
         }))
     }
@@ -3368,7 +3471,7 @@ mod bicycle_two_tests {
 /// Stateless planning for local and online clients. The only input is the seat's fogged view.
 #[wasm_bindgen]
 pub fn explore_step(view_json: &str, unit: u32) -> Result<String, BindErr> {
-    js(explore_step_json(view_json, unit))
+    js(guard(|| explore_step_json(view_json, unit)))
 }
 
 /// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
@@ -3401,8 +3504,7 @@ pub fn campaign_orders_json(
     city: u32,
     members_json: &str,
 ) -> Result<String, String> {
-    let view: PlayerView =
-        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let view = parse_view(view_json)?;
     let members: Vec<legatum_core::UnitId> =
         serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
     let city = legatum_core::CityId(city);
@@ -3457,8 +3559,7 @@ pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai:
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
-    let mut view: PlayerView =
-        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let mut view = parse_view(view_json)?;
     let me = view.me;
     let seat = view
         .players
@@ -3512,12 +3613,11 @@ pub fn visible_events_json(
     after_json: &str,
 ) -> Result<String, BindErr> {
     js(guard(|| {
+        json::check_json_size(events_json)?;
         let events: Vec<legatum_core::Event> =
             serde_json::from_str(events_json).map_err(|e| e.to_string())?;
-        let before: legatum_core::PlayerView =
-            serde_json::from_str(before_json).map_err(|e| e.to_string())?;
-        let after: legatum_core::PlayerView =
-            serde_json::from_str(after_json).map_err(|e| e.to_string())?;
+        let before = parse_view(before_json)?;
+        let after = parse_view(after_json)?;
         to_json(&legatum_core::event_visibility::visible_events(
             &events, &before, &after,
         ))
@@ -3525,7 +3625,7 @@ pub fn visible_events_json(
 }
 
 pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
-    let view = serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let view = parse_view(view_json)?;
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
 }
 
@@ -3538,8 +3638,7 @@ struct CityAutomationPlan {
 }
 
 pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result<String, String> {
-    let view: legatum_core::PlayerView =
-        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let view = parse_view(view_json)?;
     let orders: Vec<Order> =
         serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
     let mut result = CityAutomationPlan {

@@ -79,10 +79,11 @@ impl Sender {
             .collect();
         let bytes: usize = texts.iter().map(String::len).sum();
         let mut inner = self.0.borrow_mut();
-        if inner.reliable.len() >= QUEUE_CAPACITY || inner.bytes + bytes > QUEUE_BYTES {
+        if inner.reliable.len() >= QUEUE_CAPACITY || inner.bytes.saturating_add(bytes) > QUEUE_BYTES
+        {
             return Err(());
         }
-        inner.bytes += bytes;
+        inner.bytes = inner.bytes.saturating_add(bytes);
         inner.reliable.push_back(texts);
         Ok(())
     }
