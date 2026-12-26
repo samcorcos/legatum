@@ -1634,6 +1634,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.occupied_from = occupied_from;
     c.owner = captor;
     c.razing = false;
+    c.campaign_reinforcement = None;
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;

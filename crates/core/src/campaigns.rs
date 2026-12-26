@@ -5,14 +5,16 @@
 //! its city falls, is lost or is at peace, says when one stalls, and grants the Prepared assault
 //! bonus to an army that gathered before it struck.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::events::{CampaignEnd, Event};
 use crate::hex::Hex;
-use crate::state::GameState;
-use crate::types::{Breakdown, CityId, Faction, PlayerId, UnitId, UnitKind};
+use crate::state::{City, GameState};
+use crate::types::{
+    Breakdown, CityId, Faction, PlayerId, ProductionItem, TechId, UnitClass, UnitId, UnitKind,
+};
 use crate::{data, experiments::FactionRuleSet};
 
 /// A member counts as in place within this many tiles of the target city.
@@ -47,6 +49,16 @@ pub struct Campaign {
     /// City HP plus Walls HP at the end of the last turn.
     #[serde(default)]
     pub defence: i32,
+    /// Automatic replacement feeding (`Order::SetCampaignMaintain`, #3333).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maintain: bool,
+    /// Snapshot of living land military units when `maintain` was enabled (raised when the player
+    /// explicitly adds more units while `maintain` is on).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub target_composition: BTreeMap<UnitKind, u8>,
+    /// Optional explicit supplier cities; empty means any eligible friendly city near the front.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub reinforcing_cities: BTreeSet<CityId>,
 }
 
 fn is_zero(v: &u8) -> bool {
@@ -114,9 +126,11 @@ pub fn apply(state: &mut GameState, player: PlayerId, unit: UnitId, city: Option
     let Some(u) = state.units.get_mut(&unit) else {
         return;
     };
+    let kind = u.kind;
+    let was_in_target = u.campaign == city;
     // A unit's Prepared assault belongs to its campaign: joining another (or leaving) drops it.
     let left = u.campaign.filter(|old| Some(*old) != city);
-    if u.campaign != city {
+    if !was_in_target {
         u.prepared = false;
     }
     u.campaign = city;
@@ -139,8 +153,451 @@ pub fn apply(state: &mut GameState, player: PlayerId, unit: UnitId, city: Option
                 assault_turns: 0,
                 stalled_turns: 0,
                 defence: i32::MAX,
+                maintain: false,
+                target_composition: BTreeMap::new(),
+                reinforcing_cities: BTreeSet::new(),
             });
         record.joined.insert(unit);
+        // Explicitly reinforcing a maintained campaign raises its target composition.
+        if !was_in_target && record.maintain {
+            let count = record.target_composition.entry(kind).or_insert(0);
+            *count = count.saturating_add(1);
+        }
+    }
+}
+
+/// Why `player` cannot currently enable `maintain` on the campaign targeting `city`, or `None`
+/// when legal. Never names any city so refusals cannot probe the fog.
+pub fn maintain_blocker(state: &GameState, player: PlayerId, city: CityId) -> Option<String> {
+    if !state
+        .player(player)
+        .techs
+        .contains(&TechId::MassMobilisation)
+    {
+        return Some("Requires Mass Mobilisation".into());
+    }
+    if !state.player(player).campaigns.contains_key(&city) {
+        return Some("no active campaign against that city".into());
+    }
+    if !state
+        .units
+        .values()
+        .any(|u| u.owner == player && u.campaign == Some(city))
+    {
+        return Some("campaign has no living members".into());
+    }
+    None
+}
+
+/// Validate one `Order::SetCampaignMaintain` order.
+pub fn check_maintain(
+    state: &GameState,
+    player: PlayerId,
+    city: CityId,
+    maintain: bool,
+    suppliers: &[CityId],
+) -> Result<(), String> {
+    if maintain {
+        if let Some(reason) = maintain_blocker(state, player, city) {
+            return Err(reason);
+        }
+    } else if !state.player(player).campaigns.contains_key(&city) {
+        return Err("no active campaign against that city".into());
+    }
+    for &sup in suppliers {
+        if !state.cities.get(&sup).is_some_and(|c| c.owner == player) {
+            return Err("supplier must be one of your cities".into());
+        }
+    }
+    Ok(())
+}
+
+/// Clear `campaign_reinforcement` tags on all cities of `player` reinforcing `target`, stopping
+/// those automatic builds and banking their accumulated Production as usual.
+pub fn clear_reinforcements(state: &mut GameState, player: PlayerId, target: CityId) {
+    let cids: Vec<CityId> = state
+        .cities_of(player)
+        .filter(|c| c.campaign_reinforcement == Some(target))
+        .map(|c| c.id)
+        .collect();
+    for cid in cids {
+        let c = state.cities.get_mut(&cid).expect("city exists");
+        c.campaign_reinforcement = None;
+        c.switch_production(None);
+    }
+}
+
+/// Apply one validated `Order::SetCampaignMaintain` order.
+pub fn apply_maintain(
+    state: &mut GameState,
+    player: PlayerId,
+    city: CityId,
+    maintain: bool,
+    suppliers: &[CityId],
+) {
+    if maintain {
+        let mut snapshot: BTreeMap<UnitKind, u8> = BTreeMap::new();
+        for u in state
+            .units
+            .values()
+            .filter(|u| u.owner == player && u.campaign == Some(city))
+        {
+            let count = snapshot.entry(u.kind).or_insert(0);
+            *count = count.saturating_add(1);
+        }
+        let Some(record) = state.player_mut(player).campaigns.get_mut(&city) else {
+            return;
+        };
+        if !record.maintain {
+            record.target_composition = snapshot;
+        }
+        record.maintain = true;
+        let allowed: BTreeSet<CityId> = suppliers.iter().copied().collect();
+        record.reinforcing_cities = allowed.clone();
+        if !allowed.is_empty() {
+            let drop_cids: Vec<CityId> = state
+                .cities_of(player)
+                .filter(|c| c.campaign_reinforcement == Some(city) && !allowed.contains(&c.id))
+                .map(|c| c.id)
+                .collect();
+            for cid in drop_cids {
+                let c = state.cities.get_mut(&cid).expect("city exists");
+                c.campaign_reinforcement = None;
+                c.switch_production(None);
+            }
+        }
+    } else {
+        if let Some(record) = state.player_mut(player).campaigns.get_mut(&city) {
+            record.maintain = false;
+            record.target_composition.clear();
+            record.reinforcing_cities.clear();
+        }
+        clear_reinforcements(state, player, city);
+    }
+}
+
+/// Newest form along `kind`'s linear upgrade chain that `player` has unlocked (tech and faction
+/// rules satisfied). Never downgrades below `kind`.
+pub fn latest_form_for(state: &GameState, player: PlayerId, kind: UnitKind) -> UnitKind {
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let p = state.player(player);
+    let faction = p.faction;
+    let era = state.era_of(player);
+    let mut best = kind;
+    let mut cur = kind;
+    while let Some(next) = data::unit_stats(cur).upgrades_to {
+        let item = ProductionItem::Unit { unit: next };
+        let ok_faction = data::available_to_player_rules(off, faction, era, item);
+        let ok_tech = data::item_requires_for_rules(state.setup.rule_experiments, item)
+            .is_none_or(|t| p.techs.contains(&t));
+        if ok_faction && ok_tech {
+            best = next;
+        }
+        cur = next;
+    }
+    best
+}
+
+/// Newest form along `floor_kind`'s upgrade chain (never below `floor_kind`) that `city` can
+/// legally start building right now (`economy::production_blocker` + `resources::start_blocker`).
+fn best_buildable_form(state: &GameState, city: &City, floor_kind: UnitKind) -> Option<UnitKind> {
+    let mut chain = vec![floor_kind];
+    let mut cur = floor_kind;
+    while let Some(next) = data::unit_stats(cur).upgrades_to {
+        chain.push(next);
+        cur = next;
+    }
+    for candidate in chain.into_iter().rev() {
+        let item = ProductionItem::Unit { unit: candidate };
+        if crate::economy::production_blocker(state, city, item, true).is_none()
+            && crate::resources::start_blocker(state, city, item).is_none()
+        {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Per-class deficit entry: `(class, effective_kind, floor_kind, missing_count)`.
+fn class_deficits(
+    state: &GameState,
+    player: PlayerId,
+    target_city: CityId,
+) -> Vec<(UnitClass, UnitKind, UnitKind, u8)> {
+    let Some(record) = state
+        .player(player)
+        .campaigns
+        .get(&target_city)
+        .filter(|r| r.maintain)
+    else {
+        return Vec::new();
+    };
+    let mut wanted_by_class: BTreeMap<UnitClass, (u8, UnitKind, UnitKind)> = BTreeMap::new();
+    for (&kind, &wanted) in &record.target_composition {
+        if wanted == 0 {
+            continue;
+        }
+        let Some(class) = data::unit_class(kind) else {
+            continue;
+        };
+        let effective = latest_form_for(state, player, kind);
+        wanted_by_class
+            .entry(class)
+            .and_modify(|(total, best_eff, best_floor)| {
+                *total = total.saturating_add(wanted);
+                if data::unit_era_tier(effective) > data::unit_era_tier(*best_eff) {
+                    *best_eff = effective;
+                }
+                if data::unit_era_tier(kind) > data::unit_era_tier(*best_floor) {
+                    *best_floor = kind;
+                }
+            })
+            .or_insert((wanted, effective, kind));
+    }
+    let mut covered: BTreeMap<UnitClass, u8> = BTreeMap::new();
+    for u in state
+        .units
+        .values()
+        .filter(|u| u.owner == player && u.campaign == Some(target_city))
+    {
+        if let Some(class) = data::unit_class(u.kind) {
+            let c = covered.entry(class).or_insert(0);
+            *c = c.saturating_add(1);
+        }
+    }
+    for city in state.cities_of(player) {
+        if city.campaign_reinforcement == Some(target_city)
+            && let Some(ProductionItem::Unit { unit }) = city.producing
+            && let Some(class) = data::unit_class(unit)
+        {
+            let c = covered.entry(class).or_insert(0);
+            *c = c.saturating_add(1);
+        }
+    }
+    wanted_by_class
+        .into_iter()
+        .filter_map(|(class, (wanted, effective, floor))| {
+            let have = covered.get(&class).copied().unwrap_or(0);
+            let missing = wanted.saturating_sub(have);
+            (missing > 0).then_some((class, effective, floor, missing))
+        })
+        .collect()
+}
+
+/// Missing replacements for a maintained campaign targeting `target_city`: target composition
+/// minus living campaign members of each upgrade line and units currently being built as
+/// replacements for this campaign, expressed in each line's newest unlocked unit kind.
+pub fn deficit(state: &GameState, player: PlayerId, target_city: CityId) -> BTreeMap<UnitKind, u8> {
+    let mut out: BTreeMap<UnitKind, u8> = BTreeMap::new();
+    for (_, effective, _, missing) in class_deficits(state, player, target_city) {
+        let entry = out.entry(effective).or_insert(0);
+        *entry = entry.saturating_add(missing);
+    }
+    out
+}
+
+fn class_priority(class: UnitClass) -> u8 {
+    match class {
+        UnitClass::Melee => 0,
+        UnitClass::Mounted => 1,
+        UnitClass::Ranged => 2,
+        UnitClass::Air => 3,
+    }
+}
+
+/// Automatically enroll a newly completed campaign-replacement unit into its campaign and emit
+/// `Event::CampaignReinforcement` if the campaign is still active.
+pub(crate) fn enroll_reinforcement(
+    state: &mut GameState,
+    from_city: CityId,
+    unit: UnitId,
+    kind: UnitKind,
+    events: &mut Vec<Event>,
+) {
+    let Some((owner, Some(target))) = state
+        .cities
+        .get(&from_city)
+        .map(|c| (c.owner, c.campaign_reinforcement))
+    else {
+        return;
+    };
+    if !can_join(kind) {
+        return;
+    }
+    let still_active = state.player(owner).campaigns.contains_key(&target)
+        && state
+            .cities
+            .get(&target)
+            .is_some_and(|t| state.at_war(owner, t.owner));
+    if !still_active {
+        return;
+    }
+    if let Some(u) = state.units.get_mut(&unit) {
+        u.campaign = Some(target);
+        u.prepared = false;
+    }
+    if let Some(record) = state.player_mut(owner).campaigns.get_mut(&target) {
+        record.joined.insert(unit);
+    }
+    events.push(Event::CampaignReinforcement {
+        player: owner,
+        target,
+        unit,
+        kind,
+        from_city,
+    });
+}
+
+/// Queue automatic replacements in eligible friendly cities for every active maintained campaign
+/// with a non-empty deficit, and prune stale `campaign_reinforcement` tags.
+pub(crate) fn queue_replacements(state: &mut GameState) {
+    // First clear any stale or orphaned reinforcement tags.
+    let stale: Vec<(CityId, bool)> = state
+        .cities
+        .values()
+        .filter_map(|c| {
+            let target = c.campaign_reinforcement?;
+            let live = state
+                .player(c.owner)
+                .campaigns
+                .get(&target)
+                .is_some_and(|r| r.maintain);
+            if !live {
+                Some((c.id, true))
+            } else if c.producing.is_none() {
+                Some((c.id, false))
+            } else {
+                None
+            }
+        })
+        .collect();
+    for (cid, stop_build) in stale {
+        let c = state.cities.get_mut(&cid).expect("city exists");
+        c.campaign_reinforcement = None;
+        if stop_build {
+            c.switch_production(None);
+        }
+    }
+
+    let players: Vec<PlayerId> = state
+        .players
+        .iter()
+        .filter(|p| p.alive && p.campaigns.values().any(|c| c.maintain))
+        .map(|p| p.id)
+        .collect();
+    for player in players {
+        let targets: Vec<CityId> = state
+            .player(player)
+            .campaigns
+            .iter()
+            .filter(|(_, c)| c.maintain)
+            .map(|(&city, _)| city)
+            .collect();
+        for target_city in targets {
+            let Some(target_pos) = state.cities.get(&target_city).map(|c| c.pos) else {
+                continue;
+            };
+            // Upgrade in-progress campaign replacements smoothly when a newer form unlocks
+            // (preserving accumulated Production via `City::switch_production`).
+            let active_builds: Vec<(CityId, UnitKind)> = state
+                .cities_of(player)
+                .filter_map(|c| {
+                    if c.campaign_reinforcement != Some(target_city)
+                        || c.resistance > 0
+                        || crate::rules::occupation::city_freeze(state, c).is_some()
+                    {
+                        return None;
+                    }
+                    match c.producing {
+                        Some(ProductionItem::Unit { unit }) => Some((c.id, unit)),
+                        _ => None,
+                    }
+                })
+                .collect();
+            for (cid, old) in active_builds {
+                if let Some(newer) = best_buildable_form(state, &state.cities[&cid], old)
+                    && data::is_newer_form(old, newer)
+                {
+                    state
+                        .cities
+                        .get_mut(&cid)
+                        .expect("city exists")
+                        .switch_production(Some(ProductionItem::Unit { unit: newer }));
+                }
+            }
+
+            let mut deficits = class_deficits(state, player, target_city);
+            if deficits.is_empty() {
+                continue;
+            }
+            let has_melee_living = state.units.values().any(|u| {
+                u.owner == player
+                    && u.campaign == Some(target_city)
+                    && data::attacks_in_melee(u.kind)
+            });
+            let has_melee_building = state.cities_of(player).any(|c| {
+                c.campaign_reinforcement == Some(target_city)
+                    && matches!(c.producing, Some(ProductionItem::Unit { unit }) if data::attacks_in_melee(unit))
+            });
+            let mut needs_melee = !(has_melee_living || has_melee_building);
+
+            let suppliers = state.player(player).campaigns[&target_city]
+                .reinforcing_cities
+                .clone();
+            let mut eligible: Vec<(i32, std::cmp::Reverse<i32>, CityId)> = state
+                .cities_of(player)
+                .filter(|c| {
+                    c.resistance == 0
+                        && !c.razing
+                        && crate::rules::occupation::city_freeze(state, c).is_none()
+                        && c.producing.is_none()
+                        && c.production_queue.is_empty()
+                        && c.wonder_lost.is_none()
+                        && (suppliers.is_empty() || suppliers.contains(&c.id))
+                })
+                .map(|c| {
+                    let prod = crate::economy::city_yields(state, c).total.production;
+                    (c.pos.distance(target_pos), std::cmp::Reverse(prod), c.id)
+                })
+                .collect();
+            eligible.sort();
+
+            for (_, _, cid) in eligible {
+                deficits.sort_by_key(|(class, effective, _, missing)| {
+                    (
+                        !(needs_melee && matches!(class, UnitClass::Melee | UnitClass::Mounted)),
+                        std::cmp::Reverse(*missing),
+                        class_priority(*class),
+                        *effective,
+                    )
+                });
+                let picked =
+                    deficits
+                        .iter()
+                        .enumerate()
+                        .find_map(|(idx, &(_, _, floor, missing))| {
+                            (missing > 0)
+                                .then(|| {
+                                    best_buildable_form(state, &state.cities[&cid], floor)
+                                        .map(|kind| (idx, kind))
+                                })
+                                .flatten()
+                        });
+                if let Some((idx, build_kind)) = picked {
+                    let item = ProductionItem::Unit { unit: build_kind };
+                    let c = state.cities.get_mut(&cid).expect("eligible city");
+                    c.switch_production(Some(item));
+                    c.campaign_reinforcement = Some(target_city);
+                    deficits[idx].3 -= 1;
+                    if data::attacks_in_melee(build_kind) {
+                        needs_melee = false;
+                    }
+                    if deficits.iter().all(|(_, _, _, m)| *m == 0) {
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -214,6 +671,7 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
                     u.prepared = false;
                 }
                 state.player_mut(player).campaigns.remove(&city);
+                clear_reinforcements(state, player, city);
                 if reason != CampaignEnd::CalledOff {
                     events.push(Event::CampaignEnded {
                         owner: player,
@@ -280,6 +738,7 @@ pub fn end_of_turn(state: &mut GameState, events: &mut Vec<Event>) {
             }
         }
     }
+    queue_replacements(state);
 }
 
 /// Strength a prepared campaign member gains on an attack (`PREPARED_PERCENT` of its base
@@ -326,22 +785,62 @@ pub struct CampaignView {
     pub gathered: bool,
     /// Turns of Prepared assault still to come.
     pub prepared_left: u8,
+    /// Whether automatic replacement feeding is enabled (`Order::SetCampaignMaintain`, #3333).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maintain: bool,
+    /// Whether the player can currently enable Maintain on this campaign.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_maintain: bool,
+    /// Why Maintain cannot be enabled now; `None` when `can_maintain` is true or already active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maintain_blocker: Option<String>,
+    /// Target force composition snapshotted when Maintain is enabled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_composition: Vec<(UnitKind, u8)>,
+    /// Units still missing from `target_composition` (after living members and active replacement
+    /// builds).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_units: Vec<(UnitKind, u8)>,
+    /// Explicit owned supplier cities configured for replacements (empty = automatic near-front).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reinforcing_cities: Vec<CityId>,
 }
 
 pub fn views(state: &GameState, player: PlayerId) -> Vec<CampaignView> {
     let p = state.player(player);
     p.campaigns
         .iter()
-        .map(|(city, c)| CampaignView {
-            city: *city,
-            started: c.started,
-            lost: c
-                .joined
-                .iter()
-                .filter(|id| !state.units.contains_key(id))
-                .count() as u32,
-            gathered: c.gathered,
-            prepared_left: c.prepared_left(),
+        .map(|(city, c)| {
+            let blocker = maintain_blocker(state, player, *city);
+            let can_maintain = blocker.is_none();
+            let maintain_blocker = if c.maintain { None } else { blocker };
+            CampaignView {
+                city: *city,
+                started: c.started,
+                lost: c
+                    .joined
+                    .iter()
+                    .filter(|id| !state.units.contains_key(id))
+                    .count() as u32,
+                gathered: c.gathered,
+                prepared_left: c.prepared_left(),
+                maintain: c.maintain,
+                can_maintain,
+                maintain_blocker,
+                target_composition: c.target_composition.iter().map(|(&k, &n)| (k, n)).collect(),
+                missing_units: deficit(state, player, *city).into_iter().collect(),
+                reinforcing_cities: c
+                    .reinforcing_cities
+                    .iter()
+                    .copied()
+                    .filter(|cid| {
+                        state
+                            .cities
+                            .get(cid)
+                            .is_some_and(|city| city.owner == player)
+                    })
+                    .collect(),
+            }
         })
         .collect()
 }

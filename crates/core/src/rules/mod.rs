@@ -157,7 +157,13 @@ pub(crate) fn project_unit_orders_before_cities(
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
-    // Campaign membership is a free action: at most one per unit, checked on its own.
+    // Campaign membership and Maintain toggles are free actions: at most one SetCampaign per
+    // unit and one SetCampaignMaintain per target city. Project valid SetCampaign orders when
+    // validating same-turn SetCampaignMaintain orders.
+    let has_maintain = orders
+        .iter()
+        .any(|o| matches!(o, Order::SetCampaignMaintain { .. }));
+    let mut campaign_state: Option<GameState> = None;
     let mut joined = BTreeSet::new();
     for (index, order) in orders.iter().enumerate() {
         let Order::SetCampaign { unit, city } = order else {
@@ -170,6 +176,36 @@ pub(crate) fn project_unit_orders_before_cities(
                 index,
                 message: format!("Unit {} already has a campaign order this turn", unit.0),
             });
+        } else if has_maintain {
+            let proj = campaign_state.get_or_insert_with(|| unit_state.clone());
+            crate::campaigns::apply(proj, player, *unit, *city);
+        }
+    }
+    if has_maintain {
+        let check_state = campaign_state.as_ref().unwrap_or(unit_state);
+        let mut maintained = BTreeSet::new();
+        for (index, order) in orders.iter().enumerate() {
+            let Order::SetCampaignMaintain {
+                city,
+                maintain,
+                suppliers,
+            } = order
+            else {
+                continue;
+            };
+            if let Err(message) =
+                crate::campaigns::check_maintain(check_state, player, *city, *maintain, suppliers)
+            {
+                errors.push(OrderError { index, message });
+            } else if !maintained.insert(*city) {
+                errors.push(OrderError {
+                    index,
+                    message: format!(
+                        "Campaign for city {} already has a maintain order this turn",
+                        city.0
+                    ),
+                });
+            }
         }
     }
     // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
@@ -1036,6 +1072,7 @@ pub(crate) mod test_support {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
         }
     }
 

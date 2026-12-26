@@ -235,6 +235,7 @@ fn build_arena(spec: &ArenaSpec, seed: u64) -> (GameState, CityId) {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
         },
     );
     for h in centre.within(1) {

@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 170 (2026-12-26).** Act III National Mobilization — Campaign `"Maintain this force"` replacement feeding (#3333; `turn-and-orders.md`): `Order::SetCampaignMaintain { city, maintain, suppliers }` (free action, gated on `TechId::MassMobilisation`) snapshots a campaign's living force composition (`Campaign::maintain`, `target_composition`, `reinforcing_cities`), automatically queues replacements in nearest eligible idle friendly cities (`City::campaign_reinforcement`, respecting strategic supply, Russia pop >= 2, and `occupation::city_freeze`; overridden immediately by manual `SetProduction`/`SetProductionQueue`), and auto-enrolls completed replacements with team-visible `Event::CampaignReinforcement`. `CampaignView` gains `maintain`, `can_maintain`, `maintain_blocker`, `target_composition`, `missing_units`, and `reinforcing_cities`; `CityDetail` gains `campaign_reinforcement`. All new save fields default empty/false/none and are omitted when off.
+
 **Rules 169 (2026-12-25).** A city that takes an unclaimed Yam Relay Station's tile when it is founded, or with its Code of Laws claim, holds the Station (`landmarks::attach_city`, #3231; `factions.md` "The Open Road"). Save shape is unchanged.
 
 **Rules 168 (2026-12-25).** Mounted Tier 3 *Pursuit* rose from `+15%` to `+25%` attack against wounded units (`rules/promotion.rs::attack_perk_bonuses,perk_summary`, `combat.md`, #3242), so it is no longer strictly dominated by *Outflank* (`+15%` attack). Save shape is unchanged.

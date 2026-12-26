@@ -348,6 +348,15 @@ pub enum Event {
         city: CityId,
         city_name: String,
     },
+    /// A replacement unit built for a maintained campaign completed and auto-enrolled
+    /// (`campaigns`, #3333). Team-visible only.
+    CampaignReinforcement {
+        player: PlayerId,
+        target: CityId,
+        unit: UnitId,
+        kind: UnitKind,
+        from_city: CityId,
+    },
     AutomationStopped {
         unit: UnitId,
         owner: PlayerId,
