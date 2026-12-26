@@ -96,3 +96,85 @@ fn a_selected_founder_brings_the_settle_lens_until_another_unit_is_taken_up() {
     );
     assert_eq!(s["lens"]["lens"], "settle");
 }
+
+const SIEGE: &str =
+    include_str!("../../wasm/tests/fixtures/saves/siege-constantinople.current.legatum");
+const LISTS_LONG: &str = include_str!("../../wasm/tests/fixtures/saves/lists-long.current.legatum");
+const ALLIANCE_LOOP: &str =
+    include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+const LOOK_CARDS: &str = include_str!("../../wasm/tests/fixtures/saves/look-cards.current.legatum");
+
+#[test]
+fn settle_lens_stays_on_for_campaign_offer_promotion_forecast_and_look_surfaces() {
+    // Campaign member card (siege-constantinople: units 25, 32 against Constantinople, city 5).
+    let mut siege = load(SIEGE);
+    call(&mut siege, json!({ "m": "set_lens", "lens": "settle" }));
+    call(
+        &mut siege,
+        json!({ "m": "set_campaign", "units": [25, 32], "city": 5 }),
+    );
+    let s = call(&mut siege, json!({ "m": "select_unit", "unit": 25 }));
+    assert_eq!(s["lens"]["lens"], "settle");
+    assert_eq!(s["campaign"]["member"], true);
+    assert!(!siege.marks().settle.is_empty());
+
+    // Forecast strip (siege-constantinople: unit 16 tapping (15, 17)).
+    let mut forecast = load(SIEGE);
+    call(&mut forecast, json!({ "m": "set_lens", "lens": "settle" }));
+    call(&mut forecast, json!({ "m": "select_unit", "unit": 16 }));
+    let s = call(
+        &mut forecast,
+        json!({ "m": "tap", "hex": { "q": 15, "r": 17 } }),
+    );
+    assert_eq!(s["lens"]["lens"], "settle");
+    assert!(s["preview"]["forecast"]["them"].is_object());
+    assert!(!forecast.marks().settle.is_empty());
+
+    // Campaign offer (lists-long, turn 140: send 3 combat units toward hostile Essen (13, 16)).
+    let mut offer = load(LISTS_LONG);
+    call(&mut offer, json!({ "m": "set_lens", "lens": "settle" }));
+    for unit in [153, 155, 157] {
+        call(&mut offer, json!({ "m": "select_unit", "unit": unit }));
+        let p = call(
+            &mut offer,
+            json!({ "m": "tap", "hex": { "q": 13, "r": 16 } }),
+        );
+        assert!(p["preview"].is_object(), "unit {unit}: {}", p["notice"]);
+        call(
+            &mut offer,
+            json!({ "m": "confirm", "unit": unit, "target": { "q": 13, "r": 16 }, "ranged": false }),
+        );
+    }
+    let s = call(&mut offer, json!({ "m": "snapshot" }));
+    assert_eq!(s["lens"]["lens"], "settle");
+    assert!(s["campaign_offer"].is_object(), "no offer: {}", s["notice"]);
+    assert!(!offer.marks().settle.is_empty());
+
+    // Promotion chooser (p892-alliance-loop-t20: first promotion decision).
+    let mut promo = load(ALLIANCE_LOOP);
+    call(&mut promo, json!({ "m": "set_lens", "lens": "settle" }));
+    let s = call(&mut promo, json!({ "m": "snapshot" }));
+    let promo_unit = s["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["kind"] == "promotion")
+        .expect("a promotion waiting in alliance-loop")["id"]
+        .as_u64()
+        .unwrap();
+    let s = call(
+        &mut promo,
+        json!({ "m": "select_unit", "unit": promo_unit }),
+    );
+    assert_eq!(s["lens"]["lens"], "settle");
+    assert_eq!(s["selected"]["promotion"]["open"], true);
+    assert!(!promo.marks().settle.is_empty());
+
+    // Look card (look-cards: long-press tile (5, 5)).
+    let mut look = load(LOOK_CARDS);
+    call(&mut look, json!({ "m": "set_lens", "lens": "settle" }));
+    let s = call(&mut look, json!({ "m": "look", "hex": { "q": 5, "r": 5 } }));
+    assert_eq!(s["lens"]["lens"], "settle");
+    assert!(s["look"]["tile"].is_object());
+    assert!(!look.marks().settle.is_empty());
+}
