@@ -554,7 +554,11 @@ impl Planner<'_> {
     /// The city has no body and falls this resolution turn without one. Only a
     /// recruit that keeps it standing through the forecast qualifies for the
     /// cheapest-body exception.
-    fn purchase_rescue(&self, city: &CityView, available: i32) -> Option<(UnitKind, i32)> {
+    pub(crate) fn purchase_rescue(
+        &self,
+        city: &CityView,
+        available: i32,
+    ) -> Option<(UnitKind, i32)> {
         let before = self.defense_risk(city, None);
         if self
             .ctx
@@ -1252,6 +1256,9 @@ impl Planner<'_> {
             self.buy_ready_defenders();
             self.tag_buys("ready_defenders");
         }
+        // Committed `OperationKind::Defend`: set urgent Walls or fast defender production first.
+        self.pass("defend_production");
+        self.defend_city_production();
         // Gene `door_defense`: close each visible front's gap before optional refits.
         self.pass("door");
         self.plan_door_defense();

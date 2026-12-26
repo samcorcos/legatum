@@ -363,7 +363,7 @@ impl Planner<'_> {
     /// selected as the forecasting side. This changes no information in the view: the only
     /// units present are still the ones Hard can see. A distant reserve is placed at its last
     /// step before the city so the engine's adjacent-support forecast can price its arrival.
-    fn supported_forecast(
+    pub(crate) fn supported_forecast(
         &self,
         city: &CityView,
         attackers: &[&UnitView],
@@ -406,7 +406,7 @@ impl Planner<'_> {
         )
     }
 
-    fn supported_score(f: &legatum_core::CityAssaultForecast) -> i64 {
+    pub(crate) fn supported_score(f: &legatum_core::CityAssaultForecast) -> i64 {
         i64::from(100 - f.capture_chance) * 100
             + i64::from(f.city_hp_after) * 2
             + i64::from(f.garrison.as_ref().map_or(0, |g| g.hp_after))

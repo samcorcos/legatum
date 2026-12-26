@@ -48,6 +48,15 @@ pub enum OperationKind {
         target: CityId,
         buy: bool,
     },
+    /// Defend a threatened own city against a committed rush (`defend_op.rs`): drafts nearby
+    /// defenders, prioritizes urgent Walls / defender production and bounded emergency Gold buys,
+    /// rallies the garrison & ring, and focus-fires melee capturers and wall-breaking siege units.
+    Defend {
+        city: CityId,
+        /// Bounded emergency Gold reserve (0 = default bounded cost of one current defender).
+        #[serde(default)]
+        reserve: i32,
+    },
     /// Hold this plan over the plan layer and faction rules (Economy, Peace, ...). No roster.
     Pin { plan: PlanKind },
 }
@@ -125,6 +134,10 @@ pub struct Operation {
     pub blocked_turns: u32,
     /// War with the target's team was seen after the strike began.
     pub at_war_seen: bool,
+    /// Auto-started by live Hard defense (`defend_op.rs::start_defend_operation`), so it releases
+    /// cleanly as soon as the rush clears.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
     pub outcome: OperationOutcome,
     pub log: OperationLog,
 }
@@ -141,7 +154,7 @@ impl Operation {
         Self {
             phase: match kind {
                 OperationKind::Strike { .. } => Phase::Assemble,
-                OperationKind::Pin { .. } => Phase::Hold,
+                OperationKind::Defend { .. } | OperationKind::Pin { .. } => Phase::Hold,
             },
             kind,
             start_turn,
@@ -152,6 +165,7 @@ impl Operation {
             assemble_by: start_turn.saturating_add(10),
             blocked_turns: 0,
             at_war_seen: false,
+            auto: false,
             outcome: OperationOutcome::Running,
             log: OperationLog::default(),
         }
@@ -166,6 +180,7 @@ impl Operation {
                 against: *against,
                 target: *target,
             },
+            OperationKind::Defend { city, .. } => PlanKind::Hold { city: *city },
             OperationKind::Pin { plan } => plan.clone(),
         }
     }
@@ -176,12 +191,23 @@ impl Operation {
 }
 
 impl Planner<'_> {
-    /// The running operation, when gene `operations` honours it.
+    /// The running operation, when gene `operations` (or Hard's live coalition / defend hooks)
+    /// honours it.
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
-            // Gene `runaway_coalition` bits 2 and 16 commit second-front strikes (`runaway.rs`).
-            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 18 != 0)
-                && op.running()
+            let honoured = match op.kind {
+                OperationKind::Defend { .. } => {
+                    self.decisions.operations > 0
+                        || (self.hard_defense()
+                            && self.decisions.door_defense > 0
+                            && self.decisions.defend_operation > 0)
+                }
+                OperationKind::Strike { .. } | OperationKind::Pin { .. } => {
+                    // Gene `runaway_coalition` bits 2 and 16 commit second-front strikes (`runaway.rs`).
+                    self.decisions.operations > 0 || self.decisions.runaway_coalition & 18 != 0
+                }
+            };
+            honoured && op.running()
         })
     }
 
@@ -201,10 +227,14 @@ impl Planner<'_> {
             .is_some_and(|(against, _)| against == team)
     }
 
-    /// A running bought strike keeps the treasury for its own purchases (`gold_reserve`).
+    /// A running bought strike keeps the treasury for its own purchases; a running `Defend`
+    /// keeps a bounded emergency defender reserve (`gold_reserve`).
     pub(crate) fn operation_reserve(&self) -> i32 {
         match self.operation().map(|op| &op.kind) {
             Some(OperationKind::Strike { buy: true, .. }) => self.view().economy.gold.max(0),
+            Some(OperationKind::Defend { city, reserve }) => {
+                self.defend_city_reserve(*city, *reserve)
+            }
             _ => 0,
         }
     }
@@ -257,6 +287,8 @@ impl Planner<'_> {
             if v.teams_at_war(v.team, against) && op.phase != Phase::Assemble {
                 self.campaign_withdraw.retain(|id| !op.roster.contains(id));
             }
+        } else if let OperationKind::Defend { city, .. } = op.kind {
+            self.defend_city_review(city, op.auto);
         }
     }
 
@@ -309,7 +341,7 @@ impl Planner<'_> {
         let took = routed
             && match op.kind {
                 OperationKind::Strike { .. } => !op.roster.is_empty(),
-                OperationKind::Pin { .. } => true,
+                OperationKind::Defend { .. } | OperationKind::Pin { .. } => true,
             };
         if let Some(op) = self.campaigns.operation.as_mut() {
             op.log.took = took;
@@ -325,6 +357,10 @@ impl Planner<'_> {
         let Some(op) = self.operation().cloned() else {
             return;
         };
+        if let OperationKind::Defend { city, .. } = op.kind {
+            self.defend_city_update_roster(city, op.radius, op.auto);
+            return;
+        }
         let OperationKind::Strike { target, .. } = op.kind else {
             return;
         };
@@ -420,6 +456,10 @@ impl Planner<'_> {
         let Some(op) = self.operation().cloned() else {
             return;
         };
+        if let OperationKind::Defend { city, .. } = op.kind {
+            self.defend_city_buys(city);
+            return;
+        }
         let OperationKind::Strike {
             target, buy: true, ..
         } = op.kind
@@ -488,6 +528,10 @@ impl Planner<'_> {
         let Some(op) = self.operation().cloned() else {
             return;
         };
+        if let OperationKind::Defend { city, .. } = op.kind {
+            self.defend_city_execute(city);
+            return;
+        }
         let OperationKind::Strike {
             against, target, ..
         } = op.kind
