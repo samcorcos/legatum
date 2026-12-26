@@ -208,7 +208,9 @@ impl Report {
                 turn.incidents.len()
             );
             for id in turn.incidents.iter().take(2) {
-                let i = by_id[id.as_str()];
+                let Some(i) = by_id.get(id.as_str()) else {
+                    continue;
+                };
                 let nearby = i
                     .context
                     .nearby_visible_units
@@ -250,7 +252,7 @@ impl Report {
                     );
                 }
             }
-            if out.len() + line.len() + 160 > budget {
+            if out.len().saturating_add(line.len()).saturating_add(160) > budget {
                 omitted_turns += 1;
             } else {
                 out.push_str(&line);
@@ -276,10 +278,12 @@ pub struct Aggregate {
 }
 impl Aggregate {
     pub fn add(&mut self, report: &Report) {
-        self.games += 1;
+        self.games = self.games.saturating_add(1);
         for seat in report.seats.iter().filter(|s| !s.human) {
-            *self.seats_by_faction.entry(seat.faction).or_default() += 1;
-            *self.wins_by_faction.entry(seat.faction).or_default() += u64::from(seat.won);
+            let seats = self.seats_by_faction.entry(seat.faction).or_default();
+            *seats = seats.saturating_add(1);
+            let wins = self.wins_by_faction.entry(seat.faction).or_default();
+            *wins = wins.saturating_add(u64::from(seat.won));
         }
         let mut counts: BTreeMap<_, Counts> = self
             .rates
@@ -295,8 +299,8 @@ impl Aggregate {
             let c = counts
                 .entry((r.faction, r.behavior, r.attacker_faction))
                 .or_default();
-            c.opportunities += r.counts.opportunities;
-            c.incidents += r.counts.incidents;
+            c.opportunities = c.opportunities.saturating_add(r.counts.opportunities);
+            c.incidents = c.incidents.saturating_add(r.counts.incidents);
         }
         self.rates = rates(counts);
     }

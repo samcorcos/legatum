@@ -113,7 +113,7 @@ impl Frame<'_> {
             let approach: i32 = path[..path.len().saturating_sub(1)]
                 .iter()
                 .filter_map(|h| self.view.tile(*h)?.move_cost())
-                .sum();
+                .fold(0i32, i32::saturating_add);
             approach < stats.moves
                 && forecast_attack_mode(self.view, unit.id, e.pos, AttackMode::Melee).is_some_and(
                     |f| {
@@ -170,10 +170,13 @@ impl Frame<'_> {
                 let matches_city = city
                     .and_then(|id| self.before.cities.get(&id))
                     .is_some_and(|c| c.pos == *at);
-                ((matches_unit || matches_city)
+                let valid_attacker = attacker_owner.is_barbarian()
+                    || (attacker_owner.0 as usize) < self.before.players.len();
+                (valid_attacker
+                    && (matches_unit || matches_city)
                     && (!ranged_only || *ranged)
                     && hostile(self.before, self.view.me, *attacker_owner))
-                .then_some(self.before.player(*attacker_owner).faction)
+                .then(|| self.before.player(*attacker_owner).faction)
             })
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -301,7 +304,7 @@ impl Detector {
             .streaks
             .get(&key)
             .filter(|(last, _)| last.checked_add(1) == Some(turn))
-            .map_or(1, |(_, n)| n + 1);
+            .map_or(1, |(_, n)| n.saturating_add(1));
         self.streaks.insert(key, (turn, count));
         count
     }
@@ -324,8 +327,8 @@ impl Detector {
                 .counts
                 .entry((faction, behavior, attacker))
                 .or_default();
-            c.opportunities += 1;
-            c.incidents += u64::from(flagged);
+            c.opportunities = c.opportunities.saturating_add(1);
+            c.incidents = c.incidents.saturating_add(u64::from(flagged));
         }
         if !flagged {
             return;
@@ -385,7 +388,9 @@ impl Detector {
                 .map(|p| report::PlayerTurn {
                     player: p.id.0,
                     cities: after.cities_of(p.id).count(),
-                    population: after.cities_of(p.id).map(|c| c.population).sum(),
+                    population: after
+                        .cities_of(p.id)
+                        .fold(0i32, |acc, c| acc.saturating_add(c.population)),
                     techs: p.techs.len(),
                     vp: legatum_core::scoring::vp_total(after, p.id),
                     gold: p.gold,
@@ -516,8 +521,8 @@ impl Detector {
                     }
                     *tally = (
                         f.before.turn,
-                        tally.1 + u32::from(moved),
-                        tally.2 + u32::from(parked),
+                        tally.1.saturating_add(u32::from(moved)),
+                        tally.2.saturating_add(u32::from(parked)),
                     );
                     let (_, moved_turns, parked_turns) = *tally;
                     let in_other_city =
@@ -613,7 +618,12 @@ impl Detector {
                 faction: p.faction,
                 human: p.is_human,
                 won: state.finished && state.winner == Some(p.team),
-                difficulty: state.setup.players[p.id.0 as usize].difficulty,
+                difficulty: state
+                    .setup
+                    .players
+                    .get(p.id.0 as usize)
+                    .map(|s| s.difficulty)
+                    .unwrap_or_default(),
             })
             .collect();
         self.report.rates = report::rates(self.counts);
@@ -677,5 +687,57 @@ fn key_events(events: &[Event]) -> String {
             .map(|(k, n)| format!("{n} {k}"))
             .collect::<Vec<_>>()
             .join(", ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::{
+        GameSetup, Terrain,
+        game::{blank_game, spawn_unit},
+        rules::cities::found_city,
+        state::Map,
+    };
+
+    #[test]
+    fn detector_observe_saturates_extreme_city_population_sum_without_overflow() {
+        let mut setup = GameSetup::all_ai(7101);
+        setup.players.truncate(2);
+        setup.width = 20;
+        setup.height = 14;
+        let mut before = blank_game(
+            &setup,
+            Map::new(setup.width, setup.height, Terrain::Grassland),
+        );
+        let mut p0_cities = Vec::new();
+        for (owner, col, row) in [
+            (PlayerId(0), 3, 3),
+            (PlayerId(0), 12, 3),
+            (PlayerId(1), 16, 10),
+        ] {
+            let settler = spawn_unit(
+                &mut before,
+                owner,
+                UnitKind::Settler,
+                Hex::from_offset(col, row),
+            );
+            let cid = found_city(&mut before, settler, &mut vec![]).unwrap();
+            if owner == PlayerId(0) {
+                p0_cities.push(cid);
+            }
+        }
+        legatum_core::visibility::update_explored(&mut before);
+
+        let mut after = before.clone();
+        for cid in p0_cities {
+            after.cities.get_mut(&cid).unwrap().population = i32::MAX - 10;
+        }
+
+        let mut detector = Detector::new("extreme-pop", &before, Config::default());
+        detector.observe(&before, &OrderMap::new(), &after, &[]);
+        let report = detector.finish(&after);
+        assert_eq!(report.turns.len(), 1);
+        assert_eq!(report.turns[0].players[0].population, i32::MAX);
     }
 }

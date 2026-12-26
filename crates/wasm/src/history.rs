@@ -451,8 +451,13 @@ impl Recording {
 
     pub fn record_turn_time(&mut self, time: TurnPlayTime) -> Result<(), String> {
         OffsetDateTime::parse(&time.ended_at, &Rfc3339).map_err(|_| "invalid turn ended_at")?;
+        let end_turn = self
+            .metadata
+            .first_turn
+            .checked_add(self.metadata.turn_count)
+            .ok_or("invalid turn play time")?;
         if time.turn < self.metadata.first_turn
-            || time.turn >= self.metadata.first_turn + self.metadata.turn_count
+            || time.turn >= end_turn
             || time.active_seconds > 86_400
             || !(1..=LAST_ERA_1_BASED).contains(&time.era)
             || time.session_id.is_empty()
@@ -470,10 +475,12 @@ impl Recording {
     }
 
     pub fn record_frame_time(&mut self, time: TurnFrameTime) -> Result<(), String> {
-        if time.turn < self.metadata.first_turn
-            || time.turn >= self.metadata.first_turn + self.metadata.turn_count
-            || !time.valid()
-        {
+        let end_turn = self
+            .metadata
+            .first_turn
+            .checked_add(self.metadata.turn_count)
+            .ok_or("invalid turn frame time")?;
+        if time.turn < self.metadata.first_turn || time.turn >= end_turn || !time.valid() {
             return Err("invalid turn frame time".into());
         }
         if let Some(existing) = self.frame_times.iter_mut().find(|t| t.turn == time.turn) {
@@ -501,7 +508,12 @@ impl Recording {
                     .map_or_else(|| p.name.clone(), |seat| seat.name.clone()),
                 faction: p.faction,
                 team: p.team.0,
-                difficulty: state.setup.players[p.id.0 as usize].difficulty,
+                difficulty: state
+                    .setup
+                    .players
+                    .get(p.id.0 as usize)
+                    .map(|s| s.difficulty)
+                    .unwrap_or_default(),
                 human: p.is_human,
                 final_vp: scoring::vp_total(state, p.id),
             })
@@ -684,7 +696,7 @@ impl Recording {
         self.compatible()?;
         let mut state = match &self.initial_state {
             Some(s) => json::parse_state(s)?,
-            None => self.tape.initial_state(),
+            None => self.tape.try_initial_state()?,
         };
         if state.hash() != self.tape.initial_hash {
             return Err("first divergent turn: 0 (initial state)".into());
@@ -759,7 +771,7 @@ impl Recording {
                 }
                 state
             }
-            None => out.tape.initial_state(),
+            None => out.tape.try_initial_state()?,
         };
         if typed.is_empty() {
             return Ok(out);
@@ -826,7 +838,9 @@ pub fn snapshot(turn: u32, state: &GameState) -> TurnTelemetry {
                 player: p.id.0,
                 vp: scoring::vp_total(state, p.id),
                 cities: state.cities_of(p.id).count() as u32,
-                population: state.cities_of(p.id).map(|c| c.population).sum(),
+                population: state
+                    .cities_of(p.id)
+                    .fold(0i32, |acc, c| acc.saturating_add(c.population)),
                 science: p.science_history.last().copied().unwrap_or(0),
                 science_stored: p.science_stored,
                 gold: p.gold,

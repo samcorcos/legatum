@@ -43,10 +43,21 @@ fn shipped_hard(base: ScriptedBrain) -> Box<dyn Brain> {
     ))
 }
 
+fn player_faction(state: &GameState, player: PlayerId) -> legatum_core::Faction {
+    if player.is_barbarian() {
+        state.player(player).faction
+    } else {
+        state
+            .players
+            .get(player.0 as usize)
+            .map_or_else(|| state.player(PlayerId::BARBARIAN).faction, |p| p.faction)
+    }
+}
+
 /// Scripted seats play the scripted brain at their difficulty; Hard adds the search.
 pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<dyn Brain> {
     let seed = brain_seed(state.setup.seed, player);
-    let faction = state.player(player).faction;
+    let faction = player_faction(state, player);
     match kind {
         BrainKind::Scripted => {
             let setup = state.setup.players.get(player.0 as usize);
@@ -84,15 +95,17 @@ pub fn make_tuned_brain(
     player: PlayerId,
     params: &legatum_ai::AiParams,
 ) -> Box<dyn Brain> {
-    let setup = &state.setup.players[player.0 as usize];
+    let setup = state.setup.players.get(player.0 as usize);
+    let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
+    let search = setup.is_some_and(|p| p.search);
     let base = ScriptedBrain::with_params(
-        state.player(player).faction,
+        player_faction(state, player),
         brain_seed(state.setup.seed, player),
         player,
-        setup.difficulty,
+        difficulty,
         params,
     );
-    if setup.difficulty == AiDifficulty::Hard && !setup.search {
+    if difficulty == AiDifficulty::Hard && !search {
         shipped_hard(base)
     } else {
         Box::new(base)
@@ -339,6 +352,9 @@ impl Session {
     /// view. The brain is kept between turns so its memory lasts the whole absence.
     pub fn stand_in_orders(&mut self, player: PlayerId) -> Vec<Order> {
         let state = &self.state;
+        if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
+            return Vec::new();
+        }
         let brain = self.stand_ins.entry(player).or_insert_with(|| {
             legatum_ai::ScriptedBrain::with_difficulty(
                 state.player(player).faction,
