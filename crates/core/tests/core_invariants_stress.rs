@@ -67,6 +67,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::PromoteUnit { .. } => "PromoteUnit",
         Order::RenameUnit { .. } => "RenameUnit",
         Order::SetCampaign { .. } => "SetCampaign",
+        Order::SetCampaignMaintain { .. } => "SetCampaignMaintain",
         Order::Pillage { .. } => "Pillage",
         Order::AirStrike { .. } => "AirStrike",
         Order::Rebase { .. } => "Rebase",

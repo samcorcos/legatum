@@ -810,6 +810,19 @@ impl ClientSession {
                 },
                 false,
             ),
+            Order::SetCampaignMaintain {
+                city: target,
+                maintain,
+                ..
+            } => city(
+                *target,
+                if *maintain {
+                    "Maintains campaign force"
+                } else {
+                    "Stops maintaining campaign force"
+                }
+                .into(),
+            ),
             Order::Raze { city: id, razing } => city(
                 *id,
                 if *razing {

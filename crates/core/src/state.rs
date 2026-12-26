@@ -732,6 +732,11 @@ pub struct City {
     /// Cleared on any ownership transfer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub razing: bool,
+    /// Campaign target city (`campaigns::Campaign`) this city's current build is automatically
+    /// reinforcing (#3333). Cleared by manual `SetProduction`/`SetProductionQueue`, city
+    /// ownership transfer, or when the campaign ends. Omitted when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign_reinforcement: Option<CityId>,
 }
 
 impl City {

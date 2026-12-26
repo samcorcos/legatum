@@ -687,6 +687,7 @@ impl ViewBuilder {
             build_automation: None,
             last_auto_pick: None,
             auto_queued: None,
+            campaign_reinforcement: None,
             production_stored: 0,
             production_cost: None,
             turns_to_complete: None,
@@ -984,6 +985,11 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             }
             Order::SetCampaign { unit, .. } => {
                 own_unit(*unit);
+            }
+            Order::SetCampaignMaintain { suppliers, .. } => {
+                for sup in suppliers {
+                    own_city(*sup);
+                }
             }
             Order::RenameUnit { unit, .. } => {
                 let u = own_unit(*unit);

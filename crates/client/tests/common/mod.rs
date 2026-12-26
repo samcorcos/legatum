@@ -122,6 +122,7 @@ pub fn spawn_city(s: &mut GameState, owner: u8, name: &str, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
         },
     );
     for h in at.within(1) {

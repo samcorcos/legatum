@@ -328,6 +328,7 @@ pub(crate) fn determinize_with(
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
+                    campaign_reinforcement: None,
                 },
             );
         }
@@ -936,6 +937,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         founded_turn: 1,
         resistance: 0,
         razing: c.razing,
+        campaign_reinforcement: c.detail.as_ref().and_then(|d| d.campaign_reinforcement),
     };
     if let Some(d) = &c.detail {
         city.food_stored = d.food_stored;
