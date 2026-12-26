@@ -1378,3 +1378,20 @@ fn an_attack_on_a_strangers_unit_never_names_its_people() {
     view.diplomacy.met = vec![TeamId(0)];
     assert!(said(&view).contains("the enemy Phalangite "));
 }
+
+/// Egypt pays in Food, and the Inca, who get no Gold, are told it is lost (the web's `wonderLostRefund`).
+#[test]
+fn a_lost_wonder_race_names_what_was_paid_and_what_came_back() {
+    let said = |production, gold, faction| {
+        crate::report::wonder_lost_refund(production, gold, "Bern", Some(faction))
+    };
+    assert_eq!(
+        said(2480, 1240, Faction::Egypt).as_deref(),
+        Some("You got 1,240 Gold back, half the 2,480 Food Bern had put into it.")
+    );
+    assert_eq!(
+        said(30, 0, Faction::Inca).as_deref(),
+        Some("The 30 Production Bern had put into it is lost.")
+    );
+    assert_eq!(said(0, 0, Faction::Switzerland), None);
+}

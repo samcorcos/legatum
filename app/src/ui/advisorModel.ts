@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -196,7 +196,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (opt?.improvement?.repair) return `Repair the pillaged ${impName} at half cost to restore its tile bonus.`;
       return `${impName} adds its tile bonus in ${city.name}.`;
     }
-    return `${city.name} can put its Production to work.`;
+    return `${city.name} can put its ${costYield(factionOf(view))} to work.`;
   }
   if (order.type === 'SetResearch' || order.type === 'SetResearchQueue') {
     return researchWhy(order, view);

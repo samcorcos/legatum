@@ -238,6 +238,17 @@ it('labels the Walls bar with the owner\'s own name in the stat row (#2176)', as
   expect(container.querySelector('[data-testid="city-walls-label"]')?.textContent).toBe('Alpine Redoubt');
 });
 
+it("Egypt's upgrade line is priced in Food, and kept progress on a wonder it can't be quoted is a plain number", async () => {
+  const { city, view } = await renderCity('Egypt');
+  city.detail!.unavailable!.push({ item: { kind: 'Building', building: 'Mill' }, cost: 180, reason: 'Requires Granary', prerequisite_building: 'Granary', production_banked: 0 });
+  const canal = { kind: 'Wonder', building: 'GrandCanal', tile: neighbors(city.pos)[1] } as const;
+  city.detail!.production_banked = [{ item: canal, progress: 200 }];
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  const line = [...container.querySelectorAll('.upgrade-line')].find((x) => x.textContent!.includes('Mill'))!;
+  expect([...line.querySelectorAll('[aria-label="Food"], [aria-label="Production"]')].map((x) => x.getAttribute('aria-label'))).toEqual(['Food']);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toMatch(/\)\u00a0200$/);
+});
+
 it('queues a nested building upgrade after its prerequisite', async () => {
   const { city, view } = await renderCity('Switzerland');
   const granary = { kind: 'Building', building: 'Granary' } as const;

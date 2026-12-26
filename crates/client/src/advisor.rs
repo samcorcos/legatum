@@ -614,7 +614,11 @@ pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&Producti
                 improvement_effect(city, item, &name)
             }
         }
-        _ => format!("{} can put its Production to work.", city.name),
+        _ => format!(
+            "{} can put its {} to work.",
+            city.name,
+            crate::city::cost_yield(Some(f))
+        ),
     }
 }
 

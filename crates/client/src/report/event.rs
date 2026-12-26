@@ -1289,12 +1289,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             } else {
                 format!("{first}, so it was taken out of {name}'s queue.")
             };
-            if *production > 0 {
-                text += &format!(
-                    " You got {} Gold back, half the {} Production {name} had put into it.",
-                    thousands(*gold),
-                    thousands(*production)
-                );
+            if let Some(refund) =
+                super::wonder_lost_refund(*production, *gold, &name, ctx.faction(*owner))
+            {
+                text += &format!(" {refund}");
             }
             line(Cities, text)
                 .at(ctx.city_pos(*city))

@@ -1712,7 +1712,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
-      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true), {
+      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true, ctx.playerFaction?.(e.owner)), {
         players: [e.owner], at: ctx.cityPos(e.city), weight: 2, tone: mine(e.owner) ? 'bad' : 'good',
       });
     case 'TechResearched':

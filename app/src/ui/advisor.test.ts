@@ -539,6 +539,9 @@ describe('one decision at a time', () => {
     view.units.push({ ...ownMilitary, id: ownMilitary.id + 1000 });
     view.cities.push({ ...city, id: city.id + 1000 });
     expect(advisorWhy(military, view, city)).toBe('You have 2 military units for 2 cities.');
+    const wonder: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', building: 'GrandCanal', tile: city.pos } };
+    expect(advisorWhy(wonder, view, city)).toBe(`${city.name} can put its Production to work.`);
+    expect(advisorWhy(wonder, { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Egypt' as const } : p)) }, city)).toBe(`${city.name} can put its Food to work.`);
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
