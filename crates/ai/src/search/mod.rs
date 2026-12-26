@@ -183,7 +183,11 @@ pub struct SearchConfig {
     /// 2-turn horizon, 2 theaters, 7 units/theater, bit-identical to `experimental_full()`;
     /// 1 = 3-turn horizon, 3 theaters, 10 units/theater, coordinated all-in siege & spillover
     /// focus-fire restarts, richer move portfolios, and 3-policy foe modeling;
-    /// 2 = 4-turn horizon, 3 theaters, 12 units/theater, 600-sample budget).
+    /// 2 = 4-turn horizon, 3 theaters, 12 units/theater, 600-sample budget;
+    /// 3 = LiveTactical v2: 4-turn horizon, 3 theaters, 14 units/theater, 960-sample budget,
+    /// 4-policy adversarial foe modeling incl. city-rush/anti-siege, risk-aware minimax scoring,
+    /// spillover v2 continuation, city-supporter & siege-killer/combined-siege restarts,
+    /// top-2 basin beam descent, and bounded pair-swap coordination polish).
     #[serde(default)]
     pub joint_tactics_depth: u8,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
@@ -316,7 +320,7 @@ impl SearchConfig {
                 "y" => c.collapse = true,
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
-                "jtd" => c.joint_tactics_depth = num()?.min(2) as u8,
+                "jtd" => c.joint_tactics_depth = num()?.min(3) as u8,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
                 "rc" => {
