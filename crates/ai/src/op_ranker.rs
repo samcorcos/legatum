@@ -2465,4 +2465,83 @@ mod tests {
             .expect("Defend candidate with small radius");
         assert_eq!(small.radius, 4);
     }
+
+    #[test]
+    fn ranker_defend_releases_when_threat_clears() {
+        let mut state = advance_game(9001, 6, 15);
+        let pid = PlayerId(0);
+        let enemy = state
+            .players
+            .iter()
+            .find(|p| p.alive && !state.same_team(pid, p.id))
+            .map(|p| p.id)
+            .expect("alive enemy");
+        let own_team = state.team_of(pid);
+        let enemy_team = state.team_of(enemy);
+        for rel in &mut state.diplomacy.as_mut().expect("diplomacy").relations {
+            if rel.between(own_team, enemy_team) {
+                rel.state = legatum_core::diplomacy::RelationState::War;
+            }
+        }
+        let cap_id = state.cities_of(pid).next().expect("own city").id;
+        let cap_pos = state.cities.get(&cap_id).expect("cap").pos;
+        let mut spawned_ids = Vec::new();
+        for h in cap_pos.neighbors() {
+            if state
+                .map
+                .get(h)
+                .is_some_and(|t| t.terrain.is_land() && !matches!(t.terrain, Terrain::Mountains))
+                && !state.units.values().any(|u| u.pos == h)
+                && !state.cities.values().any(|c| c.pos == h)
+            {
+                spawned_ids.push(spawn_unit(&mut state, enemy, UnitKind::Spearman, h));
+                if spawned_ids.len() >= 2 {
+                    break;
+                }
+            }
+        }
+        assert!(!spawned_ids.is_empty(), "expected adjacent enemy unit");
+
+        let mut weights = OpRankerWeights::ZERO;
+        weights.defend = OpFamilyWeights::new(250, [0; NUM_FEATURES]);
+        let mut brain =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights, 0);
+
+        // Turn T: threat present -> ranker commits real OperationKind::Defend.
+        let threatened_view = player_view(&state, pid);
+        let _ = brain.orders(&threatened_view);
+        let started_op = brain
+            .opponent_memory()
+            .and_then(|m| m.campaigns.operation)
+            .expect("ranker should start Defend while threatened");
+        assert!(matches!(
+            started_op.kind,
+            OperationKind::Defend { city, .. } if city == cap_id
+        ));
+        assert!(started_op.running());
+        assert!(started_op.is_dynamic_defend());
+
+        // Turn T+1: threat eliminated -> ranker Defend must release immediately (`PlanEnded`),
+        // not stay locked for 24 turns with zero enemies around.
+        state.turn += 1;
+        let war_enemies: std::collections::BTreeSet<PlayerId> = state
+            .players
+            .iter()
+            .filter(|p| state.at_war(pid, p.id))
+            .map(|p| p.id)
+            .collect();
+        state.units.retain(|_, u| !war_enemies.contains(&u.owner));
+        let cleared_view = player_view(&state, pid);
+        let _ = brain.orders(&cleared_view);
+        let ended_op = brain
+            .opponent_memory()
+            .and_then(|m| m.campaigns.operation)
+            .expect("ended Defend record preserved");
+        assert_eq!(
+            ended_op.outcome,
+            crate::operation::OperationOutcome::PlanEnded,
+            "ranker Defend must release once threat clears: {ended_op:?}"
+        );
+    }
 }

@@ -1556,7 +1556,10 @@ impl ScriptedBrain {
     /// Effective merged allocation for `view.turn`, combining any explicit `self.allocation`
     /// with the per-turn merged `gold_floor` and active operation roster cached by
     /// `plan_staged_with_allocation`.
-    fn effective_turn_allocation(&self, view: &PlayerView) -> crate::OperationAllocation {
+    pub(crate) fn effective_turn_allocation(
+        &self,
+        view: &PlayerView,
+    ) -> crate::OperationAllocation {
         match &self.last_turn_allocation {
             Some((turn, cached)) if *turn == view.turn => {
                 let mut merged = self.allocation.with_min_gold_floor(cached.gold_floor);
@@ -2219,9 +2222,12 @@ pub(crate) struct Planner<'a> {
     pub allocation: crate::OperationAllocation,
     /// Roster units released by `execute_operation` to home-city defense this turn.
     pub(crate) operation_released_units: BTreeSet<UnitId>,
-    /// True once `defend_city_buys` made an emergency Gold purchase this turn so
-    /// `defend_city_reserve` does not double-lock remaining treasury Gold.
-    pub(crate) defend_bought_this_turn: bool,
+    /// Pre-computed initial `Defend` emergency Gold reserve locked once before `operation_buys`,
+    /// so `defend_city_reserve` stays monotone and never flips upward after `Defend` upgrades.
+    pub(crate) defend_reserve_initial: Option<i32>,
+    /// Total Gold spent by `OperationKind::Defend` itself this turn (both purchases and upgrades),
+    /// subtracted from `defend_reserve_initial` so `Defend` never breaches its own `gold_floor`.
+    pub(crate) defend_spent_this_turn: i32,
     pub(crate) plan_refusal: Option<crate::campaign::CampaignRefusal>,
     pub campaign_withdraw: Vec<UnitId>,
     /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
@@ -2427,7 +2433,8 @@ impl<'a> Planner<'a> {
             campaigns: Default::default(),
             allocation: Default::default(),
             operation_released_units: BTreeSet::new(),
-            defend_bought_this_turn: false,
+            defend_reserve_initial: None,
+            defend_spent_this_turn: 0,
             plan_refusal: None,
             campaign_withdraw: Vec::new(),
             plan_routing: false,
@@ -2726,8 +2733,9 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
-    /// Gold the AI keeps in hand before buying or upgrading.
-    pub fn gold_reserve(&self) -> i32 {
+    /// Gold reserve held by economy/faction/allocation passes excluding the active operation's
+    /// own reserve (`operation_reserve()`).
+    pub(crate) fn gold_reserve_without_operation(&self) -> i32 {
         if self.no_gold() {
             return 0;
         }
@@ -2738,8 +2746,15 @@ impl<'a> Planner<'a> {
             .max(self.age_card_savings)
             .max(self.allocation.gold_floor)
             + self.modernization_savings
-            + self.operation_reserve()
             + self.air_guard_upgrade_gold()
+    }
+
+    /// Gold the AI keeps in hand before buying or upgrading.
+    pub fn gold_reserve(&self) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
+        self.gold_reserve_without_operation() + self.operation_reserve()
     }
 
     /// Whether enemy aircraft are known to threaten us this turn (`air::front`).

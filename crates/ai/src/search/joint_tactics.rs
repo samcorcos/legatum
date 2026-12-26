@@ -2547,14 +2547,39 @@ pub(crate) fn choose(
         .filter(|u| u.owner == view.me && pinned_positions.contains(&u.pos))
         .map(|u| u.id)
         .collect();
-    let mut fixed_units: BTreeSet<UnitId> = allocation.protected_units.clone();
+    // Explicit caller `brain.allocation.protected_units` and active Strike / explicit-gene
+    // (`decisions.operations > 0`) operation rosters stay fixed in `joint_tactics`. Live
+    // `OperationKind::Defend` roster units (when not explicitly frozen in `brain.allocation`)
+    // remain editable in defensive/field theaters so local tactical combat search (jtd=1/2/3)
+    // can optimize their fighting, while staying fixed against `TheaterKind::Attack` and
+    // shielded by `OperationAllocation::protected_units` from macro/civilian/upgrade/retirement.
+    let live_defend_roster: BTreeSet<UnitId> = if brain.decisions.operations == 0 {
+        brain
+            .campaigns
+            .operation
+            .as_ref()
+            .filter(|op| {
+                op.running() && matches!(op.kind, crate::operation::OperationKind::Defend { .. })
+            })
+            .map(|op| {
+                op.roster
+                    .iter()
+                    .copied()
+                    .filter(|uid| !brain.allocation.protected_units.contains(uid))
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        BTreeSet::new()
+    };
+    let mut always_fixed: BTreeSet<UnitId> = BTreeSet::new();
     let me_faction = view.faction_of(view.me);
     for o in &scripted {
         if let Order::FoundCity { unit, .. }
         | Order::UpgradeUnit { unit, .. }
         | Order::UpgradeSiege { unit, .. } = o
         {
-            fixed_units.insert(*unit);
+            always_fixed.insert(*unit);
         }
     }
     if me_faction == legatum_core::Faction::Rome {
@@ -2566,11 +2591,13 @@ pub(crate) fn choose(
                         |o| matches!(o, Order::MoveUnit { unit, to } if *unit == uid && *to == site),
                     )
                 {
-                    fixed_units.insert(uid);
+                    always_fixed.insert(uid);
                 }
             }
         }
     }
+    let mut fixed_units: BTreeSet<UnitId> = allocation.protected_units.clone();
+    fixed_units.extend(always_fixed.iter().copied());
 
     let mut summary_options: Vec<SearchOption> = Vec::new();
     let mut any_changed = false;
@@ -2635,6 +2662,17 @@ pub(crate) fn choose(
             known: Vec::new(),
         };
 
+        let theater_fixed: BTreeSet<UnitId> =
+            if theater.kind != TheaterKind::Attack && !live_defend_roster.is_empty() {
+                fixed_units
+                    .iter()
+                    .copied()
+                    .filter(|uid| always_fixed.contains(uid) || !live_defend_roster.contains(uid))
+                    .collect()
+            } else {
+                fixed_units.clone()
+            };
+
         // Stage 1: Evaluate squad restarts on screen_samples (Hard + Sortie [+ Counter-Focus]).
         let mut restarts: Vec<(&'static str, Vec<Order>)> = Vec::new();
         for (name, cand) in squad_restarts(
@@ -2644,7 +2682,7 @@ pub(crate) fn choose(
             theater,
             &hard_unit_orders,
             &pinned_units,
-            &fixed_units,
+            &theater_fixed,
             profile,
         ) {
             // A shot the real game refuses keeps that unit's Hard order instead.
@@ -2687,7 +2725,7 @@ pub(crate) fn choose(
             .iter()
             .zip(&hard_unit_orders)
             .map(|(&uid, hard_o)| {
-                if fixed_units.contains(&uid) {
+                if theater_fixed.contains(&uid) {
                     return vec![hard_o.clone()];
                 }
                 let mut opts = unit_portfolio(
@@ -2780,7 +2818,7 @@ pub(crate) fn choose(
                 .iter()
                 .zip(best_orders.iter().zip(&hard_unit_orders))
             {
-                if fixed_units.contains(uid) || new_arena_order == orig_arena_order {
+                if theater_fixed.contains(uid) || new_arena_order == orig_arena_order {
                     continue;
                 }
                 let real_order = arena.order_out(new_arena_order);

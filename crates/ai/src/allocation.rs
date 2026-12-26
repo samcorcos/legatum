@@ -206,7 +206,7 @@ impl OperationAllocation {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use crate::search::{SearchConfig, joint_tactics, value_fn, win_plan};
@@ -315,7 +315,7 @@ mod tests {
 
     /// Audit all 4 `OperationAllocation` ownership invariants against the FINAL emitted `Vec<Order>`.
     /// Returns a list of any unexplained ownership violations (must be empty).
-    fn audit_final_order_ownership(
+    pub(crate) fn audit_final_order_ownership(
         view: &PlayerView,
         orders: &[Order],
         allocation: &OperationAllocation,

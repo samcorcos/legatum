@@ -579,12 +579,63 @@ struct ArmPositionStats {
     rusher_activation_rate: Option<f64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct OpRankerReportMeta {
+    weights_hash: String,
+    score_unit: String,
+    margin: i64,
+    op_turns: u32,
+    cooldown: u32,
+}
+
+fn op_ranker_weights_hash(weights: &legatum_ai::op_ranker::OpRankerWeights) -> String {
+    let canonical = serde_json::to_vec(weights).expect("serialize OpRankerWeights");
+    let digest = sha256(&canonical);
+    let mut hex = String::with_capacity(16);
+    for b in &digest[..8] {
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex
+}
+
+fn op_ranker_meta_from_config(
+    cfg: Option<&legatum_ai::op_ranker::OpRankerConfig>,
+) -> Option<OpRankerReportMeta> {
+    cfg.map(|c| OpRankerReportMeta {
+        weights_hash: op_ranker_weights_hash(&c.weights),
+        score_unit: c.weights.score_unit.label().to_string(),
+        margin: c.min_margin,
+        op_turns: c.op_turns,
+        cooldown: c.cooldown_turns,
+    })
+}
+
+fn format_op_ranker_meta(meta: Option<&OpRankerReportMeta>) -> String {
+    match meta {
+        Some(m) => format!(
+            "`sha256:{}`, unit=`{}`, margin=`{}`, op_turns=`{}`, cooldown=`{}`",
+            m.weights_hash, m.score_unit, m.margin, m.op_turns, m.cooldown
+        ),
+        None => "`off`".to_string(),
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct BenchReport {
     schema_version: u32,
     rules_version: u32,
     label: String,
     search_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op_ranker_weights_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op_ranker_score_unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op_ranker_margin: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op_ranker_op_turns: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op_ranker_cooldown: Option<u32>,
     all_seats: bool,
     suite: SuiteMode,
     rusher: RusherMode,
@@ -669,6 +720,14 @@ struct PairedDiffReport {
     rules_version: u32,
     baseline_label: String,
     candidate_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    baseline_search_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    candidate_search_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    baseline_op_ranker: Option<OpRankerReportMeta>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    candidate_op_ranker: Option<OpRankerReportMeta>,
     unmatched_baseline_records: usize,
     unmatched_candidate_records: usize,
     offense: Option<OffenseDiffSummary>,
@@ -2305,11 +2364,17 @@ fn build_report(
         })
         .collect();
 
+    let ranker_meta = op_ranker_meta_from_config(candidate_spec.op_ranker.as_ref());
     BenchReport {
         schema_version: BENCH_SCHEMA_VERSION,
         rules_version: legatum_core::RULES_VERSION,
         label,
         search_label: candidate_spec.search.label(),
+        op_ranker_weights_hash: ranker_meta.as_ref().map(|m| m.weights_hash.clone()),
+        op_ranker_score_unit: ranker_meta.as_ref().map(|m| m.score_unit.clone()),
+        op_ranker_margin: ranker_meta.as_ref().map(|m| m.margin),
+        op_ranker_op_turns: ranker_meta.as_ref().map(|m| m.op_turns),
+        op_ranker_cooldown: ranker_meta.as_ref().map(|m| m.cooldown),
         all_seats: cfg.all_seats,
         suite: cfg.suite,
         rusher: cfg.rusher,
@@ -3240,11 +3305,25 @@ fn diff_reports(
 
     let g5_automated_pass = g5_offense_pass && g5_defense_pass;
 
+    let report_ranker_meta = |r: &BenchReport| -> Option<OpRankerReportMeta> {
+        Some(OpRankerReportMeta {
+            weights_hash: r.op_ranker_weights_hash.clone()?,
+            score_unit: r.op_ranker_score_unit.clone()?,
+            margin: r.op_ranker_margin?,
+            op_turns: r.op_ranker_op_turns?,
+            cooldown: r.op_ranker_cooldown?,
+        })
+    };
+
     Ok(PairedDiffReport {
         schema_version: BENCH_SCHEMA_VERSION,
         rules_version: baseline.rules_version,
         baseline_label: baseline.label.clone(),
         candidate_label: candidate.label.clone(),
+        baseline_search_label: Some(baseline.search_label.clone()),
+        candidate_search_label: Some(candidate.search_label.clone()),
+        baseline_op_ranker: report_ranker_meta(baseline),
+        candidate_op_ranker: report_ranker_meta(candidate),
         unmatched_baseline_records: unmatched_base,
         unmatched_candidate_records: unmatched_cand,
         offense,
@@ -3320,6 +3399,17 @@ fn render_report_markdown(report: &BenchReport) -> String {
         report.op_turns,
         report.op_radius
     ));
+    if let (Some(h), Some(u), Some(m), Some(t), Some(c)) = (
+        &report.op_ranker_weights_hash,
+        &report.op_ranker_score_unit,
+        report.op_ranker_margin,
+        report.op_ranker_op_turns,
+        report.op_ranker_cooldown,
+    ) {
+        md.push_str(&format!(
+            "- **Op Ranker:** `sha256:{h}` | **Unit:** `{u}` | **Margin:** `{m}` | **Op turns:** `{t}` | **Cooldown:** `{c}`\n"
+        ));
+    }
     let distinct_games: BTreeSet<&str> = report
         .positions
         .iter()
@@ -3467,6 +3557,19 @@ fn render_diff_markdown(diff: &PairedDiffReport) -> String {
         "# G5 Paired Diff Report: `{}` vs `{}`\n\n",
         diff.baseline_label, diff.candidate_label
     ));
+    if diff.baseline_search_label.is_some()
+        || diff.candidate_search_label.is_some()
+        || diff.baseline_op_ranker.is_some()
+        || diff.candidate_op_ranker.is_some()
+    {
+        md.push_str(&format!(
+            "- **Baseline config:** search=`{}`, op_ranker={}\n- **Candidate config:** search=`{}`, op_ranker={}\n",
+            diff.baseline_search_label.as_deref().unwrap_or("unknown"),
+            format_op_ranker_meta(diff.baseline_op_ranker.as_ref()),
+            diff.candidate_search_label.as_deref().unwrap_or("unknown"),
+            format_op_ranker_meta(diff.candidate_op_ranker.as_ref()),
+        ));
+    }
     md.push_str(&format!(
         "- **`G5_OFFENSE_PASS`:** `{}`\n- **`G5_DEFENSE_PASS`:** `{}`\n- **`G5_AUTOMATED_PASS`:** `{}` *(automated benchmark suite only; full Consensus RFC Gate G5 also requires held-out Rules-166+ human inputs and the preregistered 10+ game prospective human series outside this harness)*\n\n",
         diff.gates.g5_offense_pass, diff.gates.g5_defense_pass, diff.gates.g5_automated_pass
@@ -4361,6 +4464,11 @@ fn make_synthetic_gate_reports() -> (BenchReport, BenchReport) {
             rules_version: legatum_core::RULES_VERSION,
             label: label.into(),
             search_label: SearchConfig::experimental_full().label(),
+            op_ranker_weights_hash: None,
+            op_ranker_score_unit: None,
+            op_ranker_margin: None,
+            op_ranker_op_turns: None,
+            op_ranker_cooldown: None,
             all_seats: false,
             suite: SuiteMode::Both,
             rusher: RusherMode::Both,
@@ -5678,8 +5786,74 @@ fn run_self_test() -> Result<(), String> {
         );
     }
 
+    // 6l. Op-ranker CLI validation, compare-params guard, report metadata round-trip, & diff display.
+    let err_opr = validate_op_ranker_cli(
+        Some(Path::new("/tmp/dummy_ranker.json")),
+        &SearchConfig::experimental_full(),
+    )
+    .expect_err("--op-ranker-weights without opr must fail loudly");
+    if !err_opr.contains("requires `opr`") {
+        return Err(format!("unexpected op-ranker CLI error message: {err_opr}"));
+    }
+    let opr_search = SearchConfig::parse("k=0,jt,vf,wp,opr")?;
+    validate_op_ranker_cli(Some(Path::new("/tmp/dummy_ranker.json")), &opr_search)?;
+    validate_compare_params_cli(
+        Some(Path::new("/tmp/cand.json")),
+        None,
+        None,
+        Some(Path::new("/tmp/dummy_ranker.json")),
+    )
+    .expect_err("--compare-params without --ai-params + --op-ranker-weights must fail loudly");
+    validate_compare_params_cli(
+        Some(Path::new("/tmp/cand.json")),
+        Some(Path::new("/tmp/base.json")),
+        Some("k=0,jt,vf,wp,opr"),
+        Some(Path::new("/tmp/dummy_ranker.json")),
+    )?;
+    let mut sample_w = legatum_ai::op_ranker::OpRankerWeights::ZERO;
+    sample_w.strike.bias = 42;
+    let sample_cfg = legatum_ai::op_ranker::OpRankerConfig::new(sample_w, 15);
+    let sample_meta = op_ranker_meta_from_config(Some(&sample_cfg)).expect("ranker meta");
+    let mut c_ranker = cand_ok.clone();
+    c_ranker.search_label = opr_search.label();
+    c_ranker.op_ranker_weights_hash = Some(sample_meta.weights_hash.clone());
+    c_ranker.op_ranker_score_unit = Some(sample_meta.score_unit.clone());
+    c_ranker.op_ranker_margin = Some(sample_meta.margin);
+    c_ranker.op_ranker_op_turns = Some(sample_meta.op_turns);
+    c_ranker.op_ranker_cooldown = Some(sample_meta.cooldown);
+    let rt_json =
+        serde_json::to_string(&c_ranker).map_err(|e| format!("ser ranker report: {e}"))?;
+    let c_ranker_rt: BenchReport =
+        serde_json::from_str(&rt_json).map_err(|e| format!("de ranker report: {e}"))?;
+    if c_ranker_rt.op_ranker_weights_hash != Some(sample_meta.weights_hash.clone())
+        || c_ranker_rt.op_ranker_score_unit.as_deref() != Some("bps")
+        || c_ranker_rt.op_ranker_margin != Some(15)
+        || c_ranker_rt.op_ranker_op_turns != Some(sample_cfg.op_turns)
+        || c_ranker_rt.op_ranker_cooldown != Some(sample_cfg.cooldown_turns)
+    {
+        return Err("op_ranker metadata failed BenchReport JSON round-trip".into());
+    }
+    let rep_md = render_report_markdown(&c_ranker_rt);
+    if !rep_md.contains(&sample_meta.weights_hash) || !rep_md.contains("**Margin:** `15`") {
+        return Err("render_report_markdown missing op_ranker metadata".into());
+    }
+    let d_ranker = diff_reports(&base_ok, &c_ranker_rt)?;
+    if d_ranker.baseline_op_ranker.is_some()
+        || d_ranker.candidate_op_ranker != Some(sample_meta.clone())
+    {
+        return Err(
+            "diff_reports did not preserve baseline=None vs candidate=Some op_ranker meta".into(),
+        );
+    }
+    let diff_md = render_diff_markdown(&d_ranker);
+    if !diff_md.contains("op_ranker=`off`") || !diff_md.contains(&sample_meta.weights_hash) {
+        return Err(
+            "render_diff_markdown missing baseline/candidate op_ranker config lines".into(),
+        );
+    }
+
     println!(
-        "[PASS] All positive & negative G5 gate tests (evidence floor, unfinished, CI exclusion, comparability & position-identity Err, rusher activation >=50%, standard G5 window, Pin-vs-Strike masking, razed-city defense failure)"
+        "[PASS] All positive & negative G5 gate tests (evidence floor, unfinished, CI exclusion, comparability & position-identity Err, rusher activation >=50%, standard G5 window, Pin-vs-Strike masking, razed-city defense failure, op_ranker CLI/metadata/diff)"
     );
     println!("=== SELF-TEST PASS ===");
     Ok(())
@@ -5706,6 +5880,39 @@ fn write_text(path: &Path, text: &str) -> Result<(), String> {
             .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
     std::fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+fn validate_op_ranker_cli(
+    op_ranker_weights: Option<&Path>,
+    search: &SearchConfig,
+) -> Result<(), String> {
+    if op_ranker_weights.is_some() && !search.op_ranker {
+        return Err(
+            "--op-ranker-weights requires `opr` in --search (e.g. --search k=0,jt,vf,wp,opr)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+fn validate_compare_params_cli(
+    compare_params: Option<&Path>,
+    ai_params: Option<&Path>,
+    search: Option<&str>,
+    op_ranker_weights: Option<&Path>,
+) -> Result<(), String> {
+    if compare_params.is_some()
+        && ai_params.is_none()
+        && (search.is_some() || op_ranker_weights.is_some())
+    {
+        return Err(
+            "--compare-params without --ai-params uses stock shipped-hard as baseline; \
+             pass --ai-params (or omit --search/--op-ranker-weights) so baseline and candidate \
+             do not silently mix a params change with a search/op-ranker change"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -5824,12 +6031,13 @@ fn run(cli: Cli) -> Result<(), String> {
         Some(spec) => SearchConfig::parse(spec)?,
         None => SearchConfig::experimental_full(),
     };
-    if cli.op_ranker_weights.is_some() && !search.op_ranker {
-        return Err(
-            "--op-ranker-weights requires `opr` in --search (e.g. --search k=0,jt,vf,wp,opr)"
-                .into(),
-        );
-    }
+    validate_op_ranker_cli(cli.op_ranker_weights.as_deref(), &search)?;
+    validate_compare_params_cli(
+        cli.compare_params.as_deref(),
+        cli.ai_params.as_deref(),
+        cli.search.as_deref(),
+        cli.op_ranker_weights.as_deref(),
+    )?;
     let op_ranker = match &cli.op_ranker_weights {
         Some(path) => {
             let text = std::fs::read_to_string(path)

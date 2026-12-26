@@ -1920,11 +1920,10 @@ impl Planner<'_> {
     fn hold_or_upgrade_inner(&mut self, u: &UnitView, owned_by_active_op: bool) {
         self.mil_dest.insert(u.pos);
         let reserve = if owned_by_active_op
-            && self.active_defend_operation().is_some()
+            && let Some((_, explicit_reserve, _)) = self.active_defend_operation()
             && !self.defend_unwalled_needs_emergency_buy_active()
         {
-            self.ordinary_gold_reserve().max(self.allocation.gold_floor)
-                + self.air_guard_upgrade_gold()
+            self.gold_reserve_without_operation().max(explicit_reserve)
         } else {
             self.gold_reserve()
         };

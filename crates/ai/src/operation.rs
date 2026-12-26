@@ -238,6 +238,12 @@ impl Operation {
     pub fn running(&self) -> bool {
         self.outcome == OperationOutcome::Running
     }
+
+    /// True when a `Defend` operation uses dynamic threat-cleared release, half-HP pivot review,
+    /// and bounded roster sizing (both live auto-`Defend` and `op_ranker`-started `Defend`).
+    pub fn is_dynamic_defend(&self) -> bool {
+        self.auto || self.ranker_attribution.is_some()
+    }
 }
 
 impl Planner<'_> {
@@ -456,7 +462,11 @@ impl Planner<'_> {
                 self.campaign_withdraw.retain(|id| !op.roster.contains(id));
             }
         } else if let OperationKind::Defend { city, .. } = op.kind {
-            self.defend_city_review(city, op.auto);
+            self.defend_city_review(
+                city,
+                op.is_dynamic_defend(),
+                op.ranker_attribution.is_some(),
+            );
         }
     }
 
@@ -536,7 +546,7 @@ impl Planner<'_> {
             return;
         };
         if let OperationKind::Defend { city, .. } = op.kind {
-            self.defend_city_update_roster(city, op.radius, op.auto);
+            self.defend_city_update_roster(city, op.radius, op.is_dynamic_defend());
             return;
         }
         let OperationKind::Strike { target, .. } = op.kind else {
