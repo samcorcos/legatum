@@ -66,7 +66,7 @@ pub struct AirPage {
     pub status: String,
     /// A ready Fighter's guard radius in a line; None otherwise (its status says it).
     pub reach: Option<String>,
-    /// "No Oil: half strength".
+    /// "Short of Oil. Strength reduced by 25%." (or Steel, or both).
     pub unsupplied: Option<String>,
     /// Its order this turn, as the status says it; Cancel order takes it back.
     pub ordered: bool,
@@ -269,6 +269,25 @@ fn defence_line(view: &PlayerView, c: &CityView) -> String {
 
 fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+fn air_unsupplied_line(
+    unsupplied: Option<legatum_core::resources::Resource>,
+    unsupplied_steel: bool,
+) -> Option<String> {
+    let pct = legatum_core::resources::UNSUPPLIED_STRENGTH_PERCENT;
+    match (unsupplied, unsupplied_steel) {
+        (Some(r), true) => Some(format!(
+            "Short of {} and Steel. Strength reduced by {pct}%.",
+            legatum_core::resources::name(r)
+        )),
+        (Some(r), false) => Some(format!(
+            "Short of {}. Strength reduced by {pct}%.",
+            legatum_core::resources::name(r)
+        )),
+        (None, true) => Some(format!("Short of Steel. Strength reduced by {pct}%.")),
+        (None, false) => None,
+    }
 }
 
 impl ClientSession {
@@ -692,14 +711,7 @@ impl ClientSession {
             fighter,
             status: air_headline(view, plane, city, &state, orders),
             reach,
-            unsupplied: plane
-                .unsupplied
-                .map(|r| format!("No {}: half strength", legatum_core::resources::name(r)))
-                .or_else(|| {
-                    plane
-                        .unsupplied_steel
-                        .then(|| "No Steel (working Factory): −25% strength".to_string())
-                }),
+            unsupplied: air_unsupplied_line(plane.unsupplied, plane.unsupplied_steel),
             ordered,
             held: held.contains(&plane.id),
             hangar,
@@ -2206,5 +2218,67 @@ mod tests {
         // Never built.
         c.walls = false;
         assert!(defence_line(view, &c).ends_with(", health"));
+    }
+
+    #[test]
+    fn air_page_unsupplied_reports_single_25_percent_penalty_for_raw_steel_and_combined_shortages()
+    {
+        use legatum_core::resources::{Resource, UNSUPPLIED_STRENGTH_PERCENT};
+
+        let mut w = world(5);
+        call(
+            &mut w.session,
+            json!({"m": "open_air", "plane": w.bomber.0}),
+        );
+        let expected_pct = format!("Strength reduced by {UNSUPPLIED_STRENGTH_PERCENT}%.");
+        let check = |w: &mut World, raw: Option<Resource>, steel: bool, expected: Option<&str>| {
+            let plane = w
+                .session
+                .view
+                .aircraft
+                .iter_mut()
+                .find(|a| a.id == w.bomber)
+                .unwrap();
+            plane.unsupplied = raw;
+            plane.unsupplied_steel = steel;
+            let got = w.session.air_page().unwrap().unsupplied;
+            assert_eq!(got.as_deref(), expected);
+            if let Some(line) = got.as_deref() {
+                assert!(!line.contains("half strength"), "stale copy: {line}");
+                assert!(line.contains(&expected_pct), "missing 25% copy: {line}");
+            }
+        };
+
+        check(&mut w, None, false, None);
+        check(
+            &mut w,
+            Some(Resource::Oil),
+            false,
+            Some(&format!("Short of Oil. {expected_pct}")),
+        );
+        check(
+            &mut w,
+            Some(Resource::Silicon),
+            false,
+            Some(&format!("Short of Silicon. {expected_pct}")),
+        );
+        check(
+            &mut w,
+            None,
+            true,
+            Some(&format!("Short of Steel. {expected_pct}")),
+        );
+        check(
+            &mut w,
+            Some(Resource::Oil),
+            true,
+            Some(&format!("Short of Oil and Steel. {expected_pct}")),
+        );
+        check(
+            &mut w,
+            Some(Resource::Silicon),
+            true,
+            Some(&format!("Short of Silicon and Steel. {expected_pct}")),
+        );
     }
 }

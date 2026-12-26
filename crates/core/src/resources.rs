@@ -1375,6 +1375,40 @@ pub fn add_unsupplied_with_steel(
     b.add(label, -unsupplied_penalty(base));
 }
 
+/// Stable priority order within one resource (and for `Steel` in `industry` mode):
+/// Buildings first, then units (`Unit` and `Machines` both compare by `UnitId` so upgrading a
+/// `Machines`-using unit into a Future form never changes same-turn tie-break priority), then
+/// Siege.
+fn supply_priority_key(user: SupplyUser) -> (u8, u32, Option<BuildingKind>) {
+    match user {
+        SupplyUser::Building { city, building } => (0, city.0, Some(building)),
+        SupplyUser::Unit { unit } | SupplyUser::Machines { unit } => (1, unit.0, None),
+        SupplyUser::Siege { unit } => (2, unit.0, None),
+    }
+}
+
+/// Previous turn `user` started using `resource`, preserving continuity when a `Machines`-using
+/// unit upgrades into a Future form (moving its `Oil` entry from `Unit` to `Machines` while its
+/// new `Silicon` entry starts at the current turn).
+fn previous_since(player: &Player, user: SupplyUser, resource: Resource) -> Option<u32> {
+    if let Some(r) = record(player, user).filter(|r| r.resource == resource) {
+        return Some(r.since);
+    }
+    if resource == Resource::Oil {
+        let alt = match user {
+            SupplyUser::Machines { unit } => Some(SupplyUser::Unit { unit }),
+            SupplyUser::Unit { unit } => Some(SupplyUser::Machines { unit }),
+            _ => None,
+        };
+        if let Some(alt_user) = alt
+            && let Some(r) = record(player, alt_user).filter(|r| r.resource == Resource::Oil)
+        {
+            return Some(r.since);
+        }
+    }
+    None
+}
+
 /// Count supply at the end of a turn: every user keeps its `since`, new ones start now, and
 /// for each resource the newest users beyond the supply go idle until it returns.
 pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
@@ -1396,54 +1430,51 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             .map(|&(user, resource)| SupplyRecord {
                 user,
                 resource,
-                // A unit that upgraded into another era's resource is a new user of it.
-                since: record(player, user)
-                    .filter(|r| r.resource == resource)
-                    .map_or(turn, |r| r.since),
+                // A unit that upgraded into another era's resource is a new user of it, while a
+                // Machines-using unit upgrading into a Future form preserves its Oil start turn.
+                since: previous_since(player, user, resource).unwrap_or(turn),
                 idle: false,
             })
             .collect();
         let mut changes = Vec::new();
         let mut cached_supply: Option<ViewSupply> = None;
         let mut steel_idle: Vec<UnitId> = Vec::new();
-        if state.setup.rule_experiments.industry {
-            // In `industry` mode, resolve every raw strategic resource (Iron, Niter, Coal, Oil,
-            // Silicon) against its true raw supply so a Steel/Factory bottleneck never fabricates
-            // a false "0 Oil supplied" shortage when Oil deposits are plentiful. Then derive
-            // `steel_supply` from working Factories (neither Forge nor Factory idle) and record
-            // Steel-short Machines-using units separately in `Player::steel_idle` with
-            // `Event::SteelShortage`.
-            for resource in Resource::STRATEGIC {
-                let mut order: Vec<usize> = (0..records.len())
-                    .filter(|i| records[*i].resource == resource)
-                    .collect();
-                let was = player
-                    .supply
-                    .iter()
-                    .filter(|r| r.resource == resource && r.idle)
-                    .count() as u32;
-                if order.is_empty() && was == 0 {
-                    continue;
-                }
-                let supply = cached_supply
-                    .get_or_insert_with(|| ViewSupply::new(state, p))
-                    .supplied(p, resource);
-                debug_assert_eq!(supply, supplied(state, p, resource));
-                order.sort_by_key(|i| (records[*i].since, records[*i].user));
-                for (rank, i) in order.iter().enumerate() {
-                    records[*i].idle = rank as i32 >= supply;
-                }
-                let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
-                if idle != was {
-                    changes.push(Event::SupplyShortage {
-                        player: p,
-                        resource,
-                        idle,
-                        supplied: supply,
-                        used: order.len() as u32,
-                    });
-                }
+        // Resolve every raw strategic resource against its true raw supply. In `industry` mode,
+        // `steel_supply` is derived below from working Factories and tracked separately in
+        // `Player::steel_idle` with `Event::SteelShortage`, so a Steel/Factory bottleneck never
+        // fabricates a false "0 Oil supplied" shortage when Oil deposits are plentiful.
+        for resource in Resource::STRATEGIC {
+            let mut order: Vec<usize> = (0..records.len())
+                .filter(|i| records[*i].resource == resource)
+                .collect();
+            let was = player
+                .supply
+                .iter()
+                .filter(|r| r.resource == resource && r.idle)
+                .count() as u32;
+            if order.is_empty() && was == 0 {
+                continue;
             }
+            let supply = cached_supply
+                .get_or_insert_with(|| ViewSupply::new(state, p))
+                .supplied(p, resource);
+            debug_assert_eq!(supply, supplied(state, p, resource));
+            order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
+            for (rank, i) in order.iter().enumerate() {
+                records[*i].idle = rank as i32 >= supply;
+            }
+            let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
+            if idle != was {
+                changes.push(Event::SupplyShortage {
+                    player: p,
+                    resource,
+                    idle,
+                    supplied: supply,
+                    used: order.len() as u32,
+                });
+            }
+        }
+        if state.setup.rule_experiments.industry {
             let building_idle = |city: CityId, building: BuildingKind| -> bool {
                 let target = SupplyUser::Building { city, building };
                 records
@@ -1482,7 +1513,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                     }
                 })
                 .collect();
-            steel_order.sort_by_key(|&(since, user, _)| (since, user));
+            steel_order.sort_by_key(|&(since, user, _)| (since, supply_priority_key(user)));
             for (rank, &(_, _, unit)) in steel_order.iter().enumerate() {
                 if rank as i32 >= steel_supply {
                     steel_idle.push(unit);
@@ -1498,38 +1529,6 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                     supplied: steel_supply,
                     used: steel_order.len() as u32,
                 });
-            }
-        } else {
-            for resource in Resource::STRATEGIC {
-                let mut order: Vec<usize> = (0..records.len())
-                    .filter(|i| records[*i].resource == resource)
-                    .collect();
-                let was = player
-                    .supply
-                    .iter()
-                    .filter(|r| r.resource == resource && r.idle)
-                    .count() as u32;
-                if order.is_empty() && was == 0 {
-                    continue;
-                }
-                let supply = cached_supply
-                    .get_or_insert_with(|| ViewSupply::new(state, p))
-                    .supplied(p, resource);
-                debug_assert_eq!(supply, supplied(state, p, resource));
-                order.sort_by_key(|i| (records[*i].since, records[*i].user));
-                for (rank, i) in order.iter().enumerate() {
-                    records[*i].idle = rank as i32 >= supply;
-                }
-                let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
-                if idle != was {
-                    changes.push(Event::SupplyShortage {
-                        player: p,
-                        resource,
-                        idle,
-                        supplied: supply,
-                        used: order.len() as u32,
-                    });
-                }
             }
         }
         let player_mut = state.player_mut(p);
@@ -2272,7 +2271,7 @@ pub(crate) fn supply_views_detail(
                 .iter()
                 .filter(|x| x.resource == resource && x.idle)
                 .collect();
-            idle.sort_by_key(|x| std::cmp::Reverse((x.since, x.user)));
+            idle.sort_by_key(|x| std::cmp::Reverse((x.since, supply_priority_key(x.user))));
             let reserved_items = reserved(state, p, resource, None);
             let reserved_len = reserved_items.len() as i32;
             let held: Vec<String> = reserved_items

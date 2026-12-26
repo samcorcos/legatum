@@ -1823,3 +1823,246 @@ fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_even
     assert!(uv_b.unsupplied_steel);
     assert!(uv_b.unsupplied_loss.is_some_and(|l| l > 0));
 }
+
+#[test]
+fn future_upgrade_preserves_machine_priority_across_turns_ties_and_air_ground_mix() {
+    // Regression for PR #3349 R4: upgrading a supplied Machines-using unit into a Future form
+    // moves its Oil record from `SupplyUser::Unit` to `SupplyUser::Machines` (while `Unit` takes
+    // Silicon). That must NOT reset its Oil/Steel `since` turn or lose same-turn tie-break order
+    // to another Machines-using unit, and the unsupplied second unit must remain refused next turn.
+    let make_two_factory_world = || {
+        let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        s.player_mut(p0).techs.extend(TechId::ALL);
+        s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+        let c1 = CityId(1);
+        let c2 = CityId(2);
+        let enemy = CityId(3);
+        s.cities
+            .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 8));
+        s.cities
+            .insert(c2, bare_city(2, p0, Hex::from_offset(10, 6), false, 8));
+        s.cities
+            .insert(enemy, bare_city(3, p1, Hex::from_offset(18, 6), true, 8));
+        claim_ring(&mut s, c1);
+        claim_ring(&mut s, c2);
+        claim_ring(&mut s, enemy);
+        for (c, x, y, r) in [
+            (c1, 4, 6, Resource::Iron),
+            (c1, 6, 6, Resource::Coal),
+            (c1, 5, 5, Resource::Oil),
+            (c1, 5, 7, Resource::Silicon),
+            (c2, 9, 6, Resource::Iron),
+            (c2, 11, 6, Resource::Coal),
+        ] {
+            put_deposit(&mut s, p0, c, Hex::from_offset(x, y), r);
+        }
+        economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+        economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Factory);
+        (s, p0, p1, c1, c2)
+    };
+
+    // Case 1: Turn-ordered ground EarlyTanks (A on turn 1, B on turn 2; c2 lost on turn 3).
+    // Submitting just A's upgrade, or [A, B], or [B, A], must keep A supplied after resolution and
+    // keep B unsupplied & refused on the following turn.
+    let (mut s, p0, p1, _c1, c2) = make_two_factory_world();
+    s.turn = 1;
+    let a = spawn_unit(&mut s, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+    s.turn = 2;
+    let b = spawn_unit(&mut s, p0, UnitKind::EarlyTank, Hex::from_offset(4, 5));
+    resources::update_supply(&mut s, &mut Vec::new());
+    s.turn = 3;
+    s.cities.get_mut(&c2).unwrap().owner = p1;
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert!(!resources::unit_unsupplied_steel(&s, &s.units[&a]));
+    assert!(resources::unit_unsupplied_steel(&s, &s.units[&b]));
+
+    for orders in [
+        vec![crate::Order::UpgradeUnit { unit: a }],
+        vec![
+            crate::Order::UpgradeUnit { unit: a },
+            crate::Order::UpgradeUnit { unit: b },
+        ],
+        vec![
+            crate::Order::UpgradeUnit { unit: b },
+            crate::Order::UpgradeUnit { unit: a },
+        ],
+    ] {
+        let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+        assert_eq!(after.units[&a].kind, UnitKind::AutonomousArmour);
+        assert_eq!(after.units[&b].kind, UnitKind::EarlyTank);
+        let v_after = player_view(&after, p0);
+        let ua = v_after.units.iter().find(|u| u.id == a).unwrap();
+        let ub = v_after.units.iter().find(|u| u.id == b).unwrap();
+        assert_eq!(ua.unsupplied, None);
+        assert!(!ua.unsupplied_steel);
+        assert_eq!(ua.unsupplied_loss, None);
+        assert!(ub.unsupplied_steel);
+        assert!(ub.upgrade_supply_blocker.is_some());
+        assert_eq!(ub.upgrade_cost, None);
+        // Following turn: B must still be refused!
+        let next_b = vec![crate::Order::UpgradeUnit { unit: b }];
+        assert!(!crate::rules::validate_orders(&after, p0, &next_b).is_empty());
+        let (turn4, _) = resolve_turn(&after, &BTreeMap::from([(p0, next_b)]));
+        assert_eq!(turn4.units[&b].kind, UnitKind::EarlyTank);
+    }
+
+    // Case 2a: Same-turn Steel tie (A and B both enter on turn 1; lower UnitId A holds the
+    // single Steel slot after c2 is lost on turn 2).
+    {
+        let (mut tie, p0, p1, _c1, c2) = make_two_factory_world();
+        tie.turn = 1;
+        let a = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
+        let b = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(4, 5));
+        resources::update_supply(&mut tie, &mut Vec::new());
+        tie.turn = 2;
+        tie.cities.get_mut(&c2).unwrap().owner = p1;
+        resources::update_supply(&mut tie, &mut Vec::new());
+        assert!(!resources::unit_is_unsupplied(&tie, &tie.units[&a]));
+        assert!(resources::unit_unsupplied_steel(&tie, &tie.units[&b]));
+
+        let up_a = vec![crate::Order::UpgradeUnit { unit: a }];
+        assert!(crate::rules::validate_orders(&tie, p0, &up_a).is_empty());
+        let (after, _) = resolve_turn(&tie, &BTreeMap::from([(p0, up_a)]));
+        assert_eq!(after.units[&a].kind, UnitKind::AutonomousArmour);
+        assert!(
+            !resources::unit_is_unsupplied(&after, &after.units[&a]),
+            "upgraded A must keep its Machine on a same-turn Steel tie"
+        );
+        assert!(
+            resources::unit_unsupplied_steel(&after, &after.units[&b]),
+            "B must remain Steel-unsupplied after A upgrades"
+        );
+        let next_b = vec![crate::Order::UpgradeUnit { unit: b }];
+        assert!(!crate::rules::validate_orders(&after, p0, &next_b).is_empty());
+        let (turn3, _) = resolve_turn(&after, &BTreeMap::from([(p0, next_b)]));
+        assert_eq!(turn3.units[&b].kind, UnitKind::EarlyTank);
+    }
+
+    // Case 2b: Same-turn Oil tie (unimproved Oil = 2 supply, 3 Factories = 3 Steel, 3 EarlyTanks
+    // A/B/C all enter on turn 1 so A & B hold Oil while C is Oil-idle; upgrading B moves B to
+    // `SupplyUser::Machines` and must keep B ahead of C on the same-turn tie).
+    {
+        let (mut tie, p0, _p1, c1, _c2) = make_two_factory_world();
+        let c3 = CityId(4);
+        tie.cities
+            .insert(c3, bare_city(4, p0, Hex::from_offset(5, 11), false, 8));
+        claim_ring(&mut tie, c3);
+        put_deposit(&mut tie, p0, c3, Hex::from_offset(4, 11), Resource::Iron);
+        put_deposit(&mut tie, p0, c3, Hex::from_offset(6, 11), Resource::Coal);
+        economy::install_building(tie.cities.get_mut(&c3).unwrap(), BuildingKind::Factory);
+        // Unimproved Oil deposit provides 2 Oil supply while 3 Factories provide 3 Steel.
+        tie.map.get_mut(Hex::from_offset(5, 5)).unwrap().improved = false;
+        let _ = c1;
+
+        tie.turn = 1;
+        let a = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
+        let b = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(4, 6));
+        let c = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(6, 6));
+        resources::update_supply(&mut tie, &mut Vec::new());
+        assert!(!resources::unit_is_unsupplied(&tie, &tie.units[&a]));
+        assert!(!resources::unit_is_unsupplied(&tie, &tie.units[&b]));
+        assert_eq!(
+            resources::unit_unsupplied(&tie, &tie.units[&c]),
+            Some(Resource::Oil)
+        );
+
+        tie.turn = 2;
+        let up_b = vec![crate::Order::UpgradeUnit { unit: b }];
+        assert!(crate::rules::validate_orders(&tie, p0, &up_b).is_empty());
+        let (after, _) = resolve_turn(&tie, &BTreeMap::from([(p0, up_b)]));
+        assert_eq!(after.units[&b].kind, UnitKind::AutonomousArmour);
+        assert!(
+            !resources::unit_is_unsupplied(&after, &after.units[&b]),
+            "upgraded B must keep its Oil/Machine ahead of same-turn C"
+        );
+        assert_eq!(
+            resources::unit_unsupplied(&after, &after.units[&c]),
+            Some(Resource::Oil)
+        );
+        let v_after = player_view(&after, p0);
+        let uc = v_after.units.iter().find(|u| u.id == c).unwrap();
+        assert!(uc.upgrade_supply_blocker.is_some());
+        assert_eq!(uc.upgrade_cost, None);
+        let next_c = vec![crate::Order::UpgradeUnit { unit: c }];
+        assert!(!crate::rules::validate_orders(&after, p0, &next_c).is_empty());
+        let (turn3, _) = resolve_turn(&after, &BTreeMap::from([(p0, next_c)]));
+        assert_eq!(turn3.units[&c].kind, UnitKind::EarlyTank);
+    }
+
+    // Case 3: Mixed Biplane + EarlyTank (both directions: Biplane older vs EarlyTank older).
+    for air_first in [true, false] {
+        let (mut mix, p0, p1, c1, c2) = make_two_factory_world();
+        mix.turn = 1;
+        let (plane_id, tank_id) = if air_first {
+            let pid = mix.alloc_unit_id();
+            mix.aircraft.push(crate::state::Aircraft {
+                id: pid,
+                kind: UnitKind::Biplane,
+                city: c1,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            resources::update_supply(&mut mix, &mut Vec::new());
+            mix.turn = 2;
+            let tid = spawn_unit(&mut mix, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
+            resources::update_supply(&mut mix, &mut Vec::new());
+            (pid, tid)
+        } else {
+            let tid = spawn_unit(&mut mix, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
+            resources::update_supply(&mut mix, &mut Vec::new());
+            mix.turn = 2;
+            let pid = mix.alloc_unit_id();
+            mix.aircraft.push(crate::state::Aircraft {
+                id: pid,
+                kind: UnitKind::Biplane,
+                city: c1,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            resources::update_supply(&mut mix, &mut Vec::new());
+            (pid, tid)
+        };
+        mix.turn = 3;
+        mix.cities.get_mut(&c2).unwrap().owner = p1;
+        resources::update_supply(&mut mix, &mut Vec::new());
+
+        let first_order = if air_first {
+            vec![crate::Order::UpgradeAircraft {
+                plane: plane_id,
+                to: Some(UnitKind::Fighter),
+            }]
+        } else {
+            vec![crate::Order::UpgradeUnit { unit: tank_id }]
+        };
+        assert!(crate::rules::validate_orders(&mix, p0, &first_order).is_empty());
+        let (after, _) = resolve_turn(&mix, &BTreeMap::from([(p0, first_order)]));
+        let plane = after.aircraft.iter().find(|x| x.id == plane_id).unwrap();
+        let tank = &after.units[&tank_id];
+        if air_first {
+            assert_eq!(plane.kind, UnitKind::StealthFighter);
+            assert!(!resources::aircraft_is_unsupplied(&after, plane));
+            assert!(resources::unit_unsupplied_steel(&after, tank));
+            let next_tank = vec![crate::Order::UpgradeUnit { unit: tank_id }];
+            assert!(!crate::rules::validate_orders(&after, p0, &next_tank).is_empty());
+        } else {
+            assert_eq!(tank.kind, UnitKind::AutonomousArmour);
+            assert!(!resources::unit_is_unsupplied(&after, tank));
+            assert!(resources::aircraft_unsupplied_steel(&after, plane));
+            let next_plane = vec![crate::Order::UpgradeAircraft {
+                plane: plane_id,
+                to: Some(UnitKind::Fighter),
+            }];
+            assert!(!crate::rules::validate_orders(&after, p0, &next_plane).is_empty());
+        }
+    }
+}
