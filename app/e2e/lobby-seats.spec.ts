@@ -1,6 +1,7 @@
 // Choosing a map size snaps the number of empires into that size's recommended range; a new
 // Single Player lobby starts at Standard's default of 6 (you and 5 AIs).
 import { test, expect } from './fixtures';
+import { FACTIONS, FACTION_INFO } from '../src/data';
 
 test('lobby: size changes reset untouched seats to 4, 6 or 8 empires, and the warning clears', async ({ page }) => {
   await page.goto('/?client=wasm');
@@ -181,5 +182,43 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.keyboard.press('Enter');
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(new RegExp(picked.trim()));
+  });
+
+  test(`lobby: every faction on a seat row fits the row and the panel at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    const pick = async (seat: number, faction: (typeof FACTIONS)[number]) => {
+      await page.getByRole('button', { name: new RegExp(`^Seat ${seat} faction:`) }).click();
+      await page.getByRole('option', { name: FACTION_INFO[faction].name }).click();
+      await page.getByRole('button', { name: 'Close faction picker' }).click();
+    };
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '+ Add an AI empire' }).click();
+    const SEATS = 8;
+    const check = () => page.evaluate(() => {
+      const out: string[] = [];
+      const card = document.querySelector('.seat-table')!.closest('.lobby-card')!.getBoundingClientRect();
+      for (const row of document.querySelectorAll<HTMLElement>('.seat-row:not(.head)')) {
+        const r = row.getBoundingClientRect();
+        if (row.scrollWidth > row.clientWidth + 1) out.push(`row overflows (${row.scrollWidth} > ${row.clientWidth})`);
+        if (r.right > card.right + 1) out.push('row passes the panel edge');
+        const button = row.querySelector<HTMLElement>('.faction-current');
+        if (!button) continue;
+        const b = button.getBoundingClientRect();
+        for (const el of button.querySelectorAll<HTMLElement>('.faction-current-name, .faction-current-identity')) {
+          const e = el.getBoundingClientRect();
+          if (e.right > b.right - 4 || e.bottom > b.bottom + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent}" is clipped in its button`);
+        }
+      }
+      return out;
+    });
+    for (const [i, faction] of FACTIONS.slice(0, SEATS).entries()) await pick(i + 1, faction);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const issues = await check();
+    for (const faction of FACTIONS.slice(SEATS)) {
+      await pick(1, faction);
+      issues.push(...await check());
+    }
+    expect(issues).toEqual([]);
   });
 }
