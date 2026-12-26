@@ -31,7 +31,7 @@ Initial paired `tools/sim/human_bench.py run --mode all` (`master-1ed75cd16` vs 
 
 ## Verification
 
-### Defense Scenario Benchmarks (`war_suite --dir scenarios/lab --brain hard`, 16 runs/scenario)
+### Defense Scenario Benchmarks (`war_suite --dir scenarios/lab --brain hard`, 16 runs/scenario; measured pre-#3315 before `#3315` retired `war_suite` on `master`)
 
 | Scenario | Baseline Goal | Candidate Goal | Baseline Cities Lost | Candidate Cities Lost |
 |---|---:|---:|---:|---:|
@@ -68,7 +68,9 @@ Initial paired `tools/sim/human_bench.py run --mode all` (`master-1ed75cd16` vs 
 - **Eliminations:** **`434 -> 373` (`-61` fewer eliminations, `-14.1%`)**.
 - **VP share & rank:** VP share `16.48% -> 16.86%` (`+0.37 pp`), avg rank `3.35 -> 3.29` (`-0.06`).
 - **Turn time:** `avg 1.6 ms -> 1.6 ms` (`100%` throughput preserved).
-- **Standouts:** Byzantium `+8.9 pp` (`p = 0.032`), Rome `+7.8 pp`, Sparta `+5.8 pp`, Mongols `+4.5 pp`.
+- **Per-faction breakdown (no per-faction p-value is corrected for 13 comparisons):**
+  - **Gainers:** Byzantium `+8.9 pp` (`p = 0.032`), Rome `+7.8 pp`, Sparta `+5.8 pp`, Mongols `+4.5 pp`.
+  - **Decliners:** Inca `30/159 (18.9%) -> 19/159 (11.9%)` (`-6.9 pp`, flips `+8/-19`, `p = 0.052`); other decliners: Switzerland `-3.9 pp`, Russia `-3.8 pp`, Athens `-2.7 pp`, Egypt `-1.9 pp`, Celts `-0.6 pp`.
 
 ### Unit, Integration, Determinism, WASM, `hard_vs_human` & Pin Checks
 
@@ -76,5 +78,5 @@ Initial paired `tools/sim/human_bench.py run --mode all` (`master-1ed75cd16` vs 
 - `cargo test -p legatum-ai --release`: all 1,163 lib tests (including 21 `defend_op::tests`, adding regression coverage for `fund_campaign_clock` Walls protection, damaged-city post-threat auto-release & resistance non-trigger, soon-blocked Walls switching, exposed ring-1 safe-ring repositioning, and healthy-city `<3`-attacker support skip) + all integration test binaries passed (`0` failed).
 - `cargo test -p legatum-wasm --release`: all 153 lib + integration tests passed (`0` failed).
 - `cargo test -p legatum-sim --release --test determinism`: 12/12 passed.
-- `cargo test -p legatum-sim --release --example hard_vs_human`: 4/4 passed (`first_map_game` updated to `2/2/2` cities, `0/0` VP at T60/T100, no win).
+- `cargo test -p legatum-sim --release --example hard_vs_human`: 4/4 passed (`first_map_game(true)`: `0/1` VP at T60/T100 [down from 2 VP at T100 on master]; `first_map_game(false)`: `2/2/2` cities, `0/0` VP at T60/T100 [down from 1 VP at T100 on master, and the prior T500 `vp_hold` win is gone]).
 - `cargo test -p legatum-sim --release --bin legatum-sim pinned`: 2/2 passed; Easy/Normal `default_ai_tapes` byte-identical (`16639271000105285493`, `6600005418703886323`, `3440990279385391656`); Hard-only `scripted_hard_city_fire_tape` repinned (`13002936143699056197 -> 6078096463640891547`).
