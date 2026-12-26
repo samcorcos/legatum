@@ -1508,13 +1508,20 @@ extension NativeGame {
         guard screen == .watch else { return }
         switch result {
         case .success(let next):
+            let before = watch
             problem = nil
             watch = next
+            if let feel = next.feel, !feel.isEmpty {
+                Feel.turn(feel)
+            } else if before?.turn != next.turn || before?.map != next.map {
+                Feel.stopTurn()
+            }
             scheduleWatchStep(next)
         case .failure(let error):
             // A request the session could not read is a bug, not a refusal: say so, and stop playing.
             watchTimer?.cancel()
             watchTimer = nil
+            Feel.stopTurn()
             Feel.invalid()
             NSLog("Watch: %@", error.message)
             problem = "The game stopped working."
@@ -1533,6 +1540,7 @@ extension NativeGame {
 
     /// Stop watching: the game closes and the title opens.
     func stopWatching() {
+        Feel.stopTurn()
         Feel.select()
         watchTimer?.cancel()
         watchTimer = nil

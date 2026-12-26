@@ -25,6 +25,8 @@ struct WatchSnapshot: Decodable {
     let map: UInt32
     let notice: String?
     let music: MusicChoice?
+    /// What the last stepped turn sounds and feels like, in order (`sound::observer_turn`).
+    let feel: [TurnSound]?
 }
 
 /// Whose eyes the map is seen through: God view (no `who`), or one empire.

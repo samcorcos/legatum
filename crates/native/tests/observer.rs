@@ -243,3 +243,101 @@ fn the_playback_stops_at_the_games_end() {
     let s = watch.call(json!({ "m": "step" }));
     assert_eq!(s["finished"], true);
 }
+
+#[test]
+fn watching_plays_turn_beats_on_step_and_hushes_at_timelapse_and_rewind() {
+    let (_, setup) = watch_setup("31");
+    let mut parsed: Value = serde_json::from_str(&setup).unwrap();
+    parsed["turn_limit"] = json!(4);
+    let watch = Watch::new(&parsed.to_string()).unwrap();
+
+    // Non-step requests carry no turn beats.
+    let initial = watch.call(json!({ "m": "snapshot" }));
+    assert_eq!(initial["feel"], json!([]));
+    assert_eq!(
+        watch.call(json!({ "m": "play", "on": true }))["feel"],
+        json!([])
+    );
+    assert_eq!(
+        watch.call(json!({ "m": "play", "on": false }))["feel"],
+        json!([])
+    );
+
+    // Stepping forward at 1× plays turnResolved (and any turn beats for the perspective), all with buzz=true.
+    let step1 = watch.call(json!({ "m": "step" }));
+    let beats1 = step1["feel"].as_array().unwrap();
+    assert!(!beats1.is_empty(), "step 1 should emit turn beats");
+    assert_eq!(beats1[0]["feel"], "turnResolved");
+    assert_eq!(beats1[0]["sound"], "turnResolved");
+    assert_eq!(beats1[0]["buzz"], true);
+    assert!(beats1.len() <= 4);
+
+    // Asking for a snapshot right after does not replay the step's beats.
+    assert_eq!(watch.call(json!({ "m": "snapshot" }))["feel"], json!([]));
+
+    // Stepping back is silent; stepping forward again replays the kept turn's beats.
+    let back = watch.call(json!({ "m": "back" }));
+    assert_eq!(back["feel"], json!([]));
+    let replay = watch.call(json!({ "m": "step" }));
+    assert_eq!(replay["feel"], step1["feel"]);
+
+    // Switching perspective to a specific empire is silent, and stepping uses that empire's fog-filtered view.
+    let switched = watch.call(json!({ "m": "perspective", "who": 1 }));
+    assert_eq!(switched["feel"], json!([]));
+    let empire_step = watch.call(json!({ "m": "step" }));
+    let empire_beats = empire_step["feel"].as_array().unwrap();
+    assert!(!empire_beats.is_empty());
+    assert_eq!(empire_beats[0]["feel"], "turnResolved");
+
+    // At 8× (timelapse), stepping emits no turn beats (matching fights and web observer mode).
+    for _ in 0..3 {
+        let s = watch.call(json!({ "m": "speed" }));
+        assert_eq!(s["feel"], json!([]));
+    }
+    let fast = watch.call(json!({ "m": "step" }));
+    assert_eq!(fast["speed"], "8×");
+    assert_eq!(fast["feel"], json!([]));
+
+    // Back to normal speed (½× -> 1×): stepping onto the final turn emits no turnResolved, and matches winner/draw.
+    watch.call(json!({ "m": "speed" }));
+    watch.call(json!({ "m": "speed" }));
+    let mut ended = Value::Null;
+    for _ in 0..10 {
+        let s = watch.call(json!({ "m": "step" }));
+        if s["finished"] == true {
+            ended = s;
+            break;
+        }
+    }
+    assert_eq!(ended["finished"], true);
+    let end_beats = ended["feel"].as_array().unwrap();
+    assert!(
+        end_beats.iter().all(|b| b["feel"] != "turnResolved"),
+        "finished turn should not play turnResolved: {end_beats:?}"
+    );
+    match watch.session().view().winner {
+        Some(winner) => {
+            let expected = if winner == watch.session().view().team {
+                "victory"
+            } else {
+                "defeat"
+            };
+            assert!(
+                end_beats.iter().any(|b| b["feel"] == expected),
+                "finished turn with winner should play {expected}: {end_beats:?}"
+            );
+        }
+        None => {
+            assert!(
+                end_beats
+                    .iter()
+                    .all(|b| b["feel"] != "victory" && b["feel"] != "defeat"),
+                "draw turn should not play victory or defeat: {end_beats:?}"
+            );
+        }
+    }
+
+    // Stepping again once already at the end emits nothing.
+    let past_end = watch.call(json!({ "m": "step" }));
+    assert_eq!(past_end["feel"], json!([]));
+}

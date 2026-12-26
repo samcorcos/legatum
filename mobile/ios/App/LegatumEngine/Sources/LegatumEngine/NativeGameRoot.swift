@@ -25,9 +25,12 @@ public enum NativeScreens {
     /// The native screens' root. `onClassic` is called on the main thread to go back to the classic screens, with
     /// the reason when the native side failed (nil when the player chose to).
     public static func makeRoot(onClassic: @escaping (String?) -> Void) -> UIViewController {
-        // Every way off these screens passes here: the native music stops, so the classic screens' music plays alone
-        // and the app-return and interruption observers find no track to resume.
+        // Every way off these screens passes here: the native music, land loop, battle sounds and queued turn beats
+        // stop immediately, so the classic screens' audio plays alone and the app-return and interruption observers
+        // find nothing to resume.
         let game = NativeGame(onClassic: { reason in
+            Feel.stopTurn()
+            NativeSound.shared.stopMap()
             NativeSound.shared.stopMusic()
             onClassic(reason)
         })
