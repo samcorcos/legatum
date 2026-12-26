@@ -527,3 +527,15 @@ it('Russia opens the Scorched Earth confirm dialog, explains improvement and sup
   expect(useGame.getState().goalDialog).toBeNull();
   expect(host.querySelector('[data-goal-action="ScorchedEarth"]')!.textContent).toContain('Ordered');
 });
+
+it('the race panel counts a goal of several steps and never shows 0/1 for a goal of one (#2428)', () => {
+  seat(swarmState());
+  const v = useGame.getState().views![0];
+  const meta = (target: number) => {
+    const view = { ...v, actions: undefined, players: v.players.map((p) => p.id === v.me ? { ...p, faction: 'Mongols' as const } : p), faction_goal: { ...v.faction_goal!, value: 0, target, done: false } };
+    render(<SidebarFactionGoal view={view} />);
+    return host.querySelector('.goal-chip-meta')!.textContent;
+  };
+  expect(meta(1)).toBe('+2 VP');
+  expect(meta(4)).toBe('0/4 · +2 VP');
+});
