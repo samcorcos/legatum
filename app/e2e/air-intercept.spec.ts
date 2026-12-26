@@ -25,7 +25,7 @@ const BERA = 2;
 const BOMBER = 900, FIGHTER = 901;
 
 /** Waypost Seven with a Jet Bomber in its hangar; the rival's Berea, next to your Spearman, with a Fighter on guard. */
-async function start(page: Page, bomberHp: number, fx = true) {
+async function start(page: Page, bomberHp: number, fx = true, escort = false) {
   const setup = siegeFixture({ approach: true });
   // Your empire is in the jet age, so the rival keeps its Fighter home on guard against your bombers (ai::air `bombers_likely`).
   const jet = TECH_ERA.JetEngines;
@@ -33,6 +33,7 @@ async function start(page: Page, bomberHp: number, fx = true) {
   const aircraft = JSON.stringify([
     { id: BOMBER, kind: 'JetBomber', city: setup.own, hp: bomberHp },
     { id: FIGHTER, kind: 'Fighter', city: BERA, hp: 100 },
+    ...(escort ? [{ id: 902, kind: 'JetFighter', city: setup.own, hp: 100 }] : []),
   ]);
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
   const game = save.replace(/^\{/, `{"aircraft":${aircraft},`);
@@ -80,6 +81,22 @@ for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
+    test('a covering Jet Fighter occupies the defender before the Bomber strikes', async ({ page }) => {
+      test.setTimeout(180_000);
+      await start(page, 100, true, true);
+      const plan = await strikeAndResolve(page);
+      const fights = await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        return (s.report?.events?.[s.seat] ?? []).flatMap((e) =>
+          e.type === 'Battle' && e.air_strike ? [e.attacker] : []);
+      });
+      expect(fights).toEqual([902, BOMBER]);
+      expect(plan?.intercepts).toHaveLength(1);
+      expect(plan!.intercepts[0].fighterHit).toBe(true);
+      await page.clock.runFor(plan!.intercepts[0].tMeet + 400);
+      await frame(page, path.join(SHOTS, size.name, 'dogfight.png'));
+    });
+
     for (const [name, hp, down] of [['shot-down', 25, true], ['turned-back', 100, false]] as const) {
       test(`a Jet Bomber intercepted by a Fighter: ${name}`, async ({ page }) => {
         test.setTimeout(240_000);
@@ -91,6 +108,7 @@ for (const size of SIZES) {
         if (plan!.intercepts.length !== 1) console.log('events', JSON.stringify(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.report?.events?.[s.seat] ?? []).filter((e) => e.type !== 'UnitMoved').map((e) => ({ ...e, attacker_strength: undefined, defender_strength: undefined })); })).slice(0, 4000));
         expect(plan!.intercepts).toHaveLength(1);
         const x = plan!.intercepts[0];
+        expect(x.fighterHit).toBe(false);
         expect([x.striker, x.fighter, x.strikerDown]).toEqual(['JetBomber', 'Fighter', down]);
         // Centre the camera over the meeting, a little above it where the aircraft fly.
         // The map only: the turn report opens over it after a costly turn, and the film is of the map.

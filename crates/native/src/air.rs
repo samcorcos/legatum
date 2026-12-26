@@ -46,7 +46,7 @@ pub(super) struct AirUi {
     aim: Option<Aim>,
     /// The strike target tapped while aiming: its forecast shows until Strike or a second tap.
     target: Option<Hex>,
-    /// Aircraft kept as they are this turn ("Stay on guard", "Wait"), and the turn.
+    /// Aircraft kept as they are this turn ("Air Superiority", "Wait"), and the turn.
     held: (u32, Vec<UnitId>),
     /// Campaign offers answered Not now: the city and the units it named.
     declined: Vec<(CityId, Vec<UnitId>)>,
@@ -62,15 +62,18 @@ pub struct AirPage {
     pub city_name: String,
     pub hp: i32,
     pub fighter: bool,
+    /// Health restored by Heal, only for a damaged aircraft with no order.
+    pub heal_amount: Option<i32>,
+    pub healing: bool,
     /// What it is doing, in a line ("2 targets within 8 tiles").
     pub status: String,
-    /// A ready Fighter's guard radius in a line; None otherwise (its status says it).
+    /// A ready Fighter's Air Superiority range; None otherwise (its status says it).
     pub reach: Option<String>,
     /// "No Oil: half strength".
     pub unsupplied: Option<String>,
     /// Its order this turn, as the status says it; Cancel order takes it back.
     pub ordered: bool,
-    /// Held this turn (Stay on guard or Wait answered).
+    /// Held this turn (Air Superiority or Wait answered).
     pub held: bool,
     /// The aircraft in the same hangar, this one included.
     pub hangar: Vec<HangarRow>,
@@ -92,7 +95,7 @@ pub struct AirPage {
     pub scouts: Vec<TargetRow>,
     pub rebases: Vec<legatum_client::air::RebaseOption>,
     pub upgrades: Vec<legatum_client::air::UpgradeRow>,
-    /// "Stay on guard" for a Fighter, "Wait" for a Bomber; None when it has an order.
+    /// "Air Superiority" for a Fighter, "Wait" for a Bomber; None when it has an order.
     pub hold_label: Option<String>,
     /// The air perks it holds, and the one chosen this turn.
     pub perks: Vec<crate::session::unit_orders::unit_page::HeldPerk>,
@@ -450,6 +453,7 @@ impl ClientSession {
             Request::AirStrike { plane, target } => {
                 self.give_air(plane, Order::AirStrike { plane, target })?
             }
+            Request::AirHeal { plane } => self.give_air(plane, Order::AirHeal { plane })?,
             Request::AirRecon { plane, target } => {
                 self.give_air(plane, Order::AirRecon { plane, target })?
             }
@@ -658,10 +662,10 @@ impl ClientSession {
             .filter(|s| has_unlimited_air_range(plane.kind) || scoutable.contains(&s.at))
             .map(|s| self.target_row(city, s, String::new(), false, false))
             .collect();
-        // Only beside "2 targets within 5 tiles": the guard line otherwise repeats the status ("On guard: covers …").
+        // Only beside "2 targets within 5 tiles": otherwise the status gives the range.
         let reach = (fighter && matches!(state, AirState::Ready { .. })).then(|| {
             format!(
-                "Guards {} tiles around {}",
+                "Air Superiority within {} tiles of {}",
                 fighter_guard_radius(plane.kind),
                 city.name
             )
@@ -690,6 +694,14 @@ impl ClientSession {
             city_name: city.name.clone(),
             hp: plane.hp,
             fighter,
+            heal_amount: (!ordered && plane.hp < legatum_core::data::UNIT_HP && !view.finished)
+                .then(|| legatum_client::air::heal_amount(plane)),
+            healing: matches!(
+                state,
+                AirState::Ordered {
+                    order: Order::AirHeal { .. }
+                }
+            ),
             status: air_headline(view, plane, city, &state, orders),
             reach,
             unsupplied: plane
@@ -715,7 +727,7 @@ impl ClientSession {
             },
             upgrades: air_upgrades(view, plane, orders),
             hold_label: (!ordered)
-                .then(|| if fighter { "Stay on guard" } else { "Wait" }.to_string()),
+                .then(|| if fighter { "Air Superiority" } else { "Wait" }.to_string()),
             perks: self.air_perks(plane),
             promotion: plane
                 .promotion_choices
@@ -1024,7 +1036,7 @@ impl ClientSession {
             .filter(|a| a.city == city.id && a.owner == view.me)
             .map(|a| a.kind)
             .collect();
-        // While aiming, only the aiming aircraft's ring (a Fighter's guards as far as it strikes); on its page, the
+        // While aiming, only the aiming aircraft's ring (a Fighter covers its strike range); on its page, the
         // whole hangar's rings.
         let kinds = if self.air.aim.is_some() {
             vec![plane.kind]
@@ -1888,6 +1900,48 @@ mod tests {
     }
 
     #[test]
+    fn heal_stands_down_a_damaged_aircraft_for_one_turn_and_can_be_cancelled() {
+        let mut w = world_with(5, legatum_core::diplomacy::RelationState::War, |s, _| {
+            for plane in &mut s.aircraft {
+                plane.hp = 91;
+            }
+        });
+        for id in [w.biplane, w.bomber] {
+            let s = &mut w.session;
+            let open = call(s, json!({"m": "open_air", "plane": id}))
+                .air_page
+                .unwrap();
+            assert_eq!(open.heal_amount, Some(9));
+            let page = call(s, json!({"m": "air_heal", "plane": id}))
+                .air_page
+                .unwrap();
+            assert!(page.ordered && page.healing);
+            assert_eq!(page.heal_amount, None);
+            assert!(page.status.contains("Healing 9 health"));
+            assert_eq!(page.status.contains("no Air Superiority"), id == w.biplane);
+            assert_eq!(air_orders(s, id), [Order::AirHeal { plane: id }]);
+            let resumed = call(s, json!({"m": "cancel_air_order", "plane": id}))
+                .air_page
+                .unwrap();
+            assert!(!resumed.ordered && !resumed.healing);
+            assert!(air_orders(s, id).is_empty());
+            if id == w.biplane {
+                assert_eq!(resumed.hold_label.as_deref(), Some("Air Superiority"));
+            }
+            call(s, json!({"m": "air_heal", "plane": id}));
+        }
+        let s = &mut w.session;
+        call(s, json!({"m":"end_turn"}));
+        for id in [w.biplane, w.bomber] {
+            let page = call(s, json!({"m": "open_air", "plane": id}))
+                .air_page
+                .unwrap();
+            assert_eq!(page.hp, 100);
+            assert!(page.heal_amount.is_none() && !page.healing);
+        }
+    }
+
+    #[test]
     fn rebase_recon_upgrade_and_hold() {
         let mut w = world(5);
         let snap = call(
@@ -1969,7 +2023,7 @@ mod tests {
             &mut w.session,
             json!({"m": "cancel_air_order", "plane": w.biplane.0}),
         );
-        // Stay on guard answers the Biplane for this turn only.
+        // Air Superiority answers the Biplane for this turn only.
         let snap = call(
             &mut w.session,
             json!({"m": "hold_air", "plane": w.biplane.0, "on": true}),

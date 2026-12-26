@@ -4002,6 +4002,36 @@ fn interception_report_lines_and_helper_formatters() {
         "Your Fighter from Bern intercepted Athens' air strike: the strike did not land."
     );
 
+    // Mobile fighters meet over the raid tile. An escort duel says nothing about whether the Bomber got through.
+    let mut over_bern = duel(UnitId(999), 1, 0);
+    if let Event::Battle {
+        meeting,
+        damage_to_attacker,
+        damage_to_defender,
+        ..
+    } = &mut over_bern
+    {
+        *meeting = true;
+        *damage_to_attacker = 50;
+        *damage_to_defender = 50;
+    }
+    let escort = format_one(&v, over_bern.clone());
+    assert_eq!(
+        escort.text,
+        "Dogfight over Bern: Athens' Fighter (−50 health) and your Fighter (−50 health)."
+    );
+    if let Event::Battle {
+        damage_to_defender, ..
+    } = &mut over_bern
+    {
+        *damage_to_defender = 0;
+    }
+    let stopped = format_one(&v, over_bern);
+    assert_eq!(
+        stopped.text,
+        "Your Fighter over Bern intercepted Athens' air strike: the strike did not land."
+    );
+
     // Public helper utilities in `report`.
     assert_eq!(UNKNOWN_EMPIRE, "an unknown empire");
     assert_eq!(cap("the Celts"), "The Celts");

@@ -61,7 +61,7 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
   };
 }
 
-/** What the player answered for the aircraft. `planes`: kept as they are for `turn` only. `asleep`: kept until an enemy comes in reach (any turn).
+/** What the player answered for the aircraft. `planes`: kept as they are for `turn` only. `asleep`: Fighters stay active until damaged, Bombers wait until a target appears.
  * `healing`: resting in the hangar until full health (Heal, H), whatever comes in reach; it asks for orders again once full.
  * `healed`: planes whose Heal ended at full health when this turn's view arrived (the "Healed to full" cue, this turn only). */
 export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[]; healed?: number[] }
@@ -76,17 +76,30 @@ export const healedToFull = (held: Hold | undefined, plane: AircraftView) => !!h
 
 /** When a turn's views arrive, end each Heal that reached full health (or whose plane is gone), so a plane
  * damaged again later is not silently put back on Heal; the finished ones keep the "Healed to full" cue for this turn. */
-export function settleHealing(airHeld: Record<number, Hold>, views: PlayerView[]): Record<number, Hold> {
+export function settleHealing(airHeld: Record<number, Hold>, views: PlayerView[], previous: PlayerView[] = []): Record<number, Hold> {
   let out = airHeld;
   for (const v of views) {
     const hold = out[v.me];
-    if (!hold?.healing?.length && !hold?.healed?.length) continue;
+    if (!hold?.healing?.length && !hold?.healed?.length && !hold?.asleep?.length) continue;
+    const before = previous.find((view) => view.me === v.me);
+    const asleep = hold.asleep?.filter((id) => {
+      const plane = v.aircraft?.find((a) => a.id === id);
+      return plane && (!isFighter(plane.kind) || plane.hp >= (before?.aircraft?.find((a) => a.id === id)?.hp ?? 0));
+    });
     const hp = new Map((v.aircraft ?? []).map((a) => [a.id, a.hp]));
     const healing = (hold.healing ?? []).filter((id) => (hp.get(id) ?? 100) < 100);
     const healed = (hold.healing ?? []).filter((id) => (hp.get(id) ?? 0) >= 100);
-    out = { ...out, [v.me]: { ...hold, healing, healed } };
+    out = { ...out, [v.me]: { ...hold, asleep, healing, healed } };
   }
   return out;
+}
+
+/** An idle Fighter would otherwise fly. Send a stand-down order every turn of its local Heal. */
+export function withAirHealing(view: PlayerView, orders: Order[], held?: Hold): Order[] {
+  if (!held?.healing?.length) return orders;
+  const healing = (view.aircraft ?? []).filter((a) => a.owner === view.me && isFighter(a.kind)
+    && isHealing(held, a) && !pendingAirOrder(orders, a.id));
+  return [...orders, ...healing.map((a): Order => ({ type: 'AirHeal', plane: a.id }))];
 }
 
 /** What a resting aircraft heals a turn, with a Ground Crew promotion queued this turn counted: the engine
@@ -114,7 +127,7 @@ export type AirState =
   /** A Bomber with no target (or one the player chose to hold). `healing`: on a Heal order, held until full health. */
   | { kind: 'idle'; targets: number; held: boolean; asleep: boolean; healing: boolean; peaceful: Spot[] };
 
-/** The state of one aircraft this turn. `held`: the player chose "stay on guard" / "hold" for it. */
+/** The state of one aircraft this turn. `held`: the player chose "establish air superiority" / "hold" for it. */
 export function airState(view: PlayerView, city: CityView, plane: AircraftView, orders: Order[], held: Hold | undefined): AirState {
   const order = pendingAirOrder(orders, plane.id);
   if (order) return { kind: 'ordered', order };
@@ -125,7 +138,7 @@ export function airState(view: PlayerView, city: CityView, plane: AircraftView, 
   // An empty camp can be struck from the picker but never asks for an answer on its own.
   const hostile = struck.filter((s) => !s.camp && !(spared && isBarbarian(s.owner)));
   // Asleep until an enemy is in reach; held for this turn only.
-  const asleep = isAsleep(held, plane.id) && !hostile.length;
+  const asleep = isAsleep(held, plane.id) && (isFighter(plane.kind) || !hostile.length);
   // Healing holds it until full health even with a target in reach: the point is to sit the fight out.
   const healing = isHealing(held, plane);
   const isHold = isHeld(held, view, plane.id) || asleep || healing;
@@ -141,6 +154,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function airHeadline(plane: AircraftView, city: CityView, state: AirState, view?: PlayerView, orders: Order[] = []): string {
   const name = city.name;
   const unlimited = hasUnlimitedAirRange(plane.kind);
+  if (state.kind === 'ordered' && state.order.type === 'AirHeal') return 'Healing in the hangar';
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if (state.kind === 'ordered' && state.order.type === 'AirStrike') {
     // What the Air Defence does matters more than the guard it gives up, and a phone's hangar row has no room for both.
@@ -150,12 +164,12 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
     const turns = airTurnsToHeal(plane, orders);
     const full = turns ? `: full in ${plural(turns, 'turn')}` : '';
-    return isFighter(plane.kind) ? `Healing on guard${full}` : `Healing${full}`;
+    return isFighter(plane.kind) ? `Healing in the hangar${full}` : `Healing${full}`;
   }
   if (isFighter(plane.kind)) {
-    if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
+    if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Patrolling from this city before rebasing';
     if (state.kind === 'ready') return `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
-    return state.kind === 'guard' && state.asleep ? `Waiting on guard: covers ${guardRange(plane.kind)} tiles around ${name}` : `On guard: covers ${guardRange(plane.kind)} tiles around ${name}`;
+    return `Air superiority: covers ${guardRange(plane.kind)} tiles around ${name}`;
   }
   if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
   if (state.kind === 'ready') return unlimited ? `${plural(state.targets, 'target')} visible` : `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
@@ -246,13 +260,13 @@ export function aircraftNeedingOrders(view: PlayerView, orders: Order[], held: H
   }).sort((a, b) => a.plane.id - b.plane.id);
 }
 
-/** Your Fighters that are on guard now (answered "stay on guard", asleep, or with no strike ordered), by city: This Turn lists them so the player knows they are active. */
+/** Your Fighters that are on guard now (answered "establish air superiority", asleep, or with no strike ordered), by city: This Turn lists them so the player knows they are active. */
 export function fightersOnGuard(view: PlayerView, orders: Order[], held: Hold | undefined): { plane: AircraftView; city: CityView }[] {
   return (view.aircraft ?? []).filter((a) => a.owner === view.me && isFighter(a.kind)).flatMap((plane) => {
     const city = view.cities.find((c) => c.id === plane.city && c.owner === view.me);
     if (!city) return [];
     const state = airState(view, city, plane, orders, held);
-    return state.kind === 'guard' && state.held ? [{ plane, city }] : [];
+    return state.kind === 'guard' && state.held && !state.healing ? [{ plane, city }] : [];
   }).sort((a, b) => a.plane.id - b.plane.id);
 }
 
@@ -414,7 +428,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   // The target list only says why when nothing in it can be struck, so the answer that led before it opened still leads (#2805).
   const picking = !!shown && !(shown === 'strike' && !canStrike);
   const healPrimary = healOffered && !healing && unanswered && !canStrike && !picking;
-  const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
+  const holdLabel = fighter ? 'Air superiority' : asleep ? 'Wake' : 'Wait for target';
   // Hold and Skip end in the same order when a target is in reach, so only the one that names the aircraft's job shows.
   const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
@@ -438,7 +452,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `${upperFirst(peaceWord(view, state.peaceful))} with ${peaceWith(view, state.peaceful).join(' and ').replace(/(an|\d+) unknown/, '$1\u00a0unknown')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
-  const holdSleeps = asleep || (unanswered && !ready);
+  const holdSleeps = fighter || asleep || (unanswered && !ready);
   return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, canStrike, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }
 

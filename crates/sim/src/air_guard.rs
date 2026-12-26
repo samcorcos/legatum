@@ -439,6 +439,7 @@ impl AirGuard {
                 | Order::SetResearchGoal { .. } => hold_research,
                 Order::AirStrike { plane, .. }
                 | Order::AirRecon { plane, .. }
+        | Order::AirHeal { plane }
                 | Order::Rebase { plane, .. }
                 | Order::UpgradeAircraft { plane, .. }
                     if self.parts.hold && guard_ids.contains(plane) =>

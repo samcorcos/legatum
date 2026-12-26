@@ -611,7 +611,7 @@ impl Arena {
                 && view.at_war(me, owner)
         };
 
-        // Never hijack aircraft that scripted `air.rs` assigned to Rebase, AirRecon, or Upgrade,
+        // Never hijack aircraft that scripted `air.rs` assigned to rebase, heal, scout or upgrade,
         // nor planes assigned to strike a target OUTSIDE this arena window (excluding them before
         // inserting into `self.state.aircraft` ensures a Fighter striking elsewhere never acts as
         // a phantom idle CAP guard inside this theater).
@@ -619,6 +619,7 @@ impl Arena {
             .iter()
             .filter_map(|o| match *o {
                 Order::Rebase { plane, .. }
+                | Order::AirHeal { plane }
                 | Order::AirRecon { plane, .. }
                 | Order::UpgradeAircraft { plane, .. } => Some(plane),
                 Order::AirStrike { plane, target } if !self.window.holds(target) => Some(plane),
@@ -632,6 +633,7 @@ impl Arena {
             .filter_map(|o| match *o {
                 Order::AirStrike { plane, .. }
                 | Order::Rebase { plane, .. }
+                | Order::AirHeal { plane }
                 | Order::AirRecon { plane, .. }
                 | Order::UpgradeAircraft { plane, .. } => Some(plane),
                 _ => None,

@@ -86,7 +86,7 @@ pub(super) fn prize_guard_value(
         .unwrap_or(0)
 }
 
-fn covers(view: &PlayerView, city: CityId, target: Hex, kind: UnitKind) -> bool {
+pub(super) fn covers(view: &PlayerView, city: CityId, target: Hex, kind: UnitKind) -> bool {
     view.cities
         .iter()
         .any(|c| c.id == city && c.pos.distance(target) <= data::fighter_guard_radius(kind))
@@ -99,7 +99,7 @@ fn covered(view: &PlayerView, target: Hex, except: Option<UnitId>, orders: &[Ord
             && except.is_none_or(|id| a.id < id)
             && !orders
                 .iter()
-                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == a.id))
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } | Order::AirHeal { plane } if *plane == a.id))
             && covers(
                 view,
                 orders
@@ -257,10 +257,10 @@ pub(super) fn rebase(
         {
             continue;
         }
-        // One order per aircraft a turn: a strike or an upgrade already holds it (the engine
+        // One order per aircraft a turn: a strike, rest or upgrade already holds it (the engine
         // refuses a second), unless the base must be left.
         let has_order = |o: &Order| {
-            matches!(o, Order::AirStrike { plane: id, .. } | Order::UpgradeAircraft { plane: id, .. }
+            matches!(o, Order::AirStrike { plane: id, .. } | Order::AirHeal { plane: id } | Order::UpgradeAircraft { plane: id, .. }
                 if *id == plane.id)
         };
         if !evacuate && (data::has_unlimited_air_range(plane.kind) || orders.iter().any(has_order))
@@ -399,7 +399,7 @@ fn front_rebase(
     let busy = |orders: &[Order], id: UnitId| {
         excluded_planes.contains(&id)
             || orders.iter().any(|o| {
-                matches!(o, Order::AirStrike { plane, .. } | Order::UpgradeAircraft { plane, .. }
+                matches!(o, Order::AirStrike { plane, .. } | Order::AirHeal { plane } | Order::UpgradeAircraft { plane, .. }
                     | Order::Rebase { plane, .. } if *plane == id)
             })
     };

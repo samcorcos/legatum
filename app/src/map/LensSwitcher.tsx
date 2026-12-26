@@ -15,8 +15,10 @@ import './lenses.css';
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
  * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
-export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler', founderInHand = true, shell = false }: {
+export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler', founderInHand = true, shell = false }: {
   shell?: boolean;
+  hasFighters?: boolean;
+  hasCoverage?: boolean;
   lens: MapLens; onChange(lens: MapLens): void; sites: SettlementScore[]; onInspect(hex: Hex): void; settlerId: number | null; players: PlayerPublic[]; me?: number; collapsed?: boolean; docked?: boolean;
   /** Rome: the selected unit founds the Colonia Victrix on a site that counts; the legend names the gilt ring, or says what a site needs when none is in view. */
   coloniaFounder?: boolean;
@@ -25,6 +27,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   /** That founder is the selected unit ("this Settler"), not the first one on the map ("your Settler"). */
   founderInHand?: boolean;
 }) {
+  const choices = LENSES.filter((id) => id !== 'air' || hasFighters || lens === 'air');
   const overlays = useOverlays();
   const overlaysOn = OVERLAYS.filter((o) => overlays[o]);
   const panel = useRef<HTMLElement>(null);
@@ -115,11 +118,11 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
       const step = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 0;
       if (!step && e.key !== 'Home' && e.key !== 'End') return;
       e.preventDefault();
-      const index = e.key === 'Home' ? 0 : e.key === 'End' ? LENSES.length - 1 : (LENSES.indexOf(lens) + step + LENSES.length) % LENSES.length;
-      onChange(LENSES[index]);
+      const index = e.key === 'Home' ? 0 : e.key === 'End' ? choices.length - 1 : (choices.indexOf(lens) + step + choices.length) % choices.length;
+      onChange(choices[index]);
       e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[index].focus();
     }}>
-      {LENSES.map((id) => <button key={id} type="button" role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
+      {choices.map((id) => <button key={id} type="button" title={id === 'air' ? 'Air superiority' : undefined} role="radio"  aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
     {phone ? yieldsToggle : <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
     </div>
@@ -127,7 +130,10 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
         sheet is about sites, so the line stays only as the key to icons already on the map. */}
     {phone && (overlays.yields || lens !== 'settle') && <p className="lens-note" data-testid="lens-note">{overlays.yields ? OVERLAY_LEGENDS.yields : 'Yields shows what each tile gives.'}</p>}
     {!isDocked && !phone && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => (k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt') && (k !== 'gold' || players.find((p) => p.id === me)?.faction !== 'Inca')).map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
-    {lens === 'settle' && <div className="lens-legend" aria-live="polite">
+    {lens === 'air' && <div className="lens-legend" aria-live="polite">
+      <p>{hasCoverage ? 'Blue shows your Fighter coverage. Deeper blue means more Fighters in reach. Each can fight once.' : 'No Fighters available for air superiority this turn.'}</p>
+    </div>}
+    {lens === 'settle' && <div className="lens-legend"  aria-live="polite">
       <>
         {!persistentLegend && settleLegend}
         {best.length ? <><p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? `Top three Colonia sites for ${whose} veteran, marked on the map:` : `Top three for ${whose} ${founderName}, marked on the map:`}</p><div className="settle-recommendations" aria-label="Recommended settlement sites">{best.map((s) => <button className={`btn${s.colonia ? ' colonia' : ''}`} key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (s.colonia ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (s.colonia ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>

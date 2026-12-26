@@ -85,7 +85,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
     c.unlimited ? 'Strikes and scouts anywhere on the map.' : c.fighter ? `Strikes up to ${stats.range} tiles from ${city.name}, and guards ${guardRange(plane.kind)} tiles around it.`
       : `Strikes up to ${stats.range} tiles from ${city.name}, +${siegeBonusOf(plane.kind)} against city health.`,
     'The target can’t hit back.',
-    plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop it.' : c.fighter ? 'A Fighter that strikes does not intercept that turn.' : 'A Fighter on guard can intercept it.',
+    plane.kind === 'StealthBomber' ? 'Only a Stealth Fighter on guard can stop it.' : c.fighter ? 'Fighters duel over raids first, then intercept Bombers. Strike or Heal takes this Fighter off patrol.' : 'After dogfights, a free Fighter can stop this strike without taking damage.',
   ];
   if (mine && rest && plane.hp < 100 && !c.healing && rest.total > 0) rules.push(`Heals ${Math.min(rest.total, 100 - plane.hp)} health a turn while it rests in its hangar.`);
   for (const u of upgrades) if (u.blocker) rules.push(`Can’t upgrade to ${u.name}. ${u.blocker}`);

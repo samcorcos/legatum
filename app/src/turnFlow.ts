@@ -190,7 +190,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // An aircraft with no order, hold or sleep yet needs orders like any unit, with a target in reach or not.
     ...aircraftNeedingOrders(view, valid, local?.airHeld?.[view.me]).map(({ plane, city, targets }): PendingDecision => {
       const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === view.me)?.faction);
-      const found = `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'}`, stay = isFighter(plane.kind) ? 'stay on guard' : 'hold';
+      const found = `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'}`, stay = isFighter(plane.kind) ? 'establish air superiority' : 'hold';
       return { kind: 'air', id: plane.id, city: city.id,
         label: !targets ? `${name} in ${city.name}: needs orders`
           : hasUnlimitedAirRange(plane.kind) ? `${found} visible, strike or ${stay}`

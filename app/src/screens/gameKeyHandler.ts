@@ -5,7 +5,7 @@ import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
 import { useAdvisor } from '../ui/advisorModel';
 import { toggleOverlay } from '../map/overlays';
-import { airState, rebaseOptions, reconBlocker } from '../airWing';
+import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
 import { pendingAirOrder } from '../orders';
 import {
@@ -48,7 +48,7 @@ export function handleAircraftKey(e: KeyboardEvent) {
         e.stopPropagation();
         if (!hasOrder) {
           const state = airState(view, selectedCity, plane, validOrders, s.airHeld[view.me]);
-          (key === 'f' && state.kind !== 'ready' ? s.sleepAir : s.holdAir)(plane.id);
+          (key === 'f' && (isFighter(plane.kind) || state.kind !== 'ready') ? s.sleepAir : s.holdAir)(plane.id);
         }
         return;
       }

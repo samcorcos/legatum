@@ -344,7 +344,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         {!inspectedSite && (() => {
           const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
-              ? settleTileNote(view, touchInfo.hex) : undefined} />;
+              ? settleTileNote(view, touchInfo.hex) : lens === 'air' ? blockedSiteNote : undefined} />;
           // In an order preview the tile's details are reference, not the decision: folded, the card fits at 1000x600
           // instead of cutting the nested tile card off mid-row (#1651 item 3, #1632 item 5).
           return activePreview ? <details className="touch-tile-details" data-testid="touch-tile-details"><summary>Tile details</summary>{tile}</details> : tile;

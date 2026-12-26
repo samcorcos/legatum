@@ -346,6 +346,7 @@ pub(super) fn plan_for(
             damage_to_defender,
             attacker_hp_after,
             defender_hp_after,
+            meeting,
             ..
         } = e
         else {
@@ -357,7 +358,8 @@ pub(super) fn plan_for(
         let striker = attacker_unit(attacker);
         let (meet, base) = (world(meet_hex), world(*at));
         // A city's Air Defence fights in a Jet Fighter's place and takes no damage.
-        let air_defence = *unit_kind == UnitKind::JetFighter
+        let air_defence = !*meeting
+            && *unit_kind == UnitKind::JetFighter
             && *damage_to_defender == 0
             && city_at(*at).is_some_and(|c| c.has_air_defence);
         // An unseen base: the striker comes in from a little way off, on the side away from the Fighter's base.
@@ -380,6 +382,9 @@ pub(super) fn plan_for(
         let t_meet = t0 + INTERCEPT_APPROACH_MS;
         plan.intercepts.push(Intercept {
             striker: as_craft(striker.and_then(|id| craft_of.get(&id).copied()), || {
+                if *meeting && *damage_to_defender > 0 {
+                    return UnitKind::Fighter;
+                }
                 rival_strike_craft(*attacker_owner, *attacker_at, before, after)
             }),
             fighter: (!air_defence).then(|| as_craft(Some(*unit_kind), || UnitKind::Fighter)),

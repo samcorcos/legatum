@@ -145,7 +145,7 @@ for (const size of SIZES) {
       const bomber = plane(page, 900);
       await expect(bomber).toContainText('no targets within 8 tiles');
       await expect(bomber).toContainText('No enemy unit or city is visible within 8 tiles of Waypost Seven');
-      await expect(bomber.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(bomber.getByRole('button', { name: /^(Recon|Wait for target|Air superiority|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(bomber.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       await shot(page, size.name, 'queue-idle-bomber');
       await bomber.locator('button[aria-keyshortcuts="Space"]').click();
@@ -155,19 +155,19 @@ for (const size of SIZES) {
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter).toContainText('Needs orders · on guard over 5 tiles around Waypost Seven');
-      await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
+      await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Air superiority|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Air superiorityF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       // The map rings what they cover: the Bomber's 8, the Fighter's 5 (it guards as far as it strikes), widest first, each labelled.
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter guards and strikes 5 tiles']]);
-      await fighter.getByRole('button', { name: 'Stay on guard' }).click();
-      await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
+      await fighter.getByRole('button', { name: 'Air superiority' }).click();
+      await expect(page.getByTestId('air-watch')).toContainText('Fighter · Air superiority');
       await expect(page.getByTestId('air-watch')).toContainText('Waypost Seven');
       await expect(page.getByTestId('air-watch')).toContainText('covers 5 tiles');
       await movedOn(page, 901);
       await expect.poll(async () => (await airMarks(page)).wings[setup.own]).toBe('guard');
       // Reopened, its card keeps the answer.
       await openPlane(page, 901);
-      await expect(fighter.locator('.up-status')).toHaveText('Waiting on guard: covers 5 tiles around Waypost Seven');
+      await expect(fighter.locator('.up-status')).toHaveText('Air superiority: covers 5 tiles around Waypost Seven');
       await fighter.scrollIntoViewIfNeeded();
       expect(await noSideways(page, '[data-testid="air-wing"]')).toBe(true);
       await shot(page, size.name, 'city-air-wing-guard');
@@ -204,7 +204,7 @@ for (const size of SIZES) {
       await plane(page, 901).getByRole('button', { name: /^Heal/ }).click();
       await movedOn(page, 901);
       await openPlane(page, 901);
-      await expect(plane(page, 901).locator('.up-status')).toHaveText('Healing on guard: full in 4 turns');
+      await expect(plane(page, 901).locator('.up-status')).toHaveText('Healing in the hangar: full in 4 turns');
       await shot(page, size.name, 'heal-fighter-healing');
       // A rival Peace offer may stand in the way of ending the turn.
       await page.keyboard.press('Escape');
@@ -321,7 +321,7 @@ for (const size of SIZES) {
       await page.keyboard.press('Shift+Enter');
       const asking = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
       await expect(asking).toContainText('Bomber in Waypost Seven: 3 targets within 8 tiles, strike or hold');
-      await expect(asking).toContainText('Fighter in Waypost Seven: 2 targets within 5 tiles, strike or stay on guard');
+      await expect(asking).toContainText('Fighter in Waypost Seven: 2 targets within 5 tiles, strike or establish air superiority');
       await shot(page, size.name, 'end-turn-asks');
       await page.keyboard.press('Escape');
       await expect(asking).toBeHidden();
@@ -366,13 +366,13 @@ for (const size of SIZES) {
       await shot(page, size.name, 'bomber-struck-moved-on');
       const fighter = plane(page, 901);
       await expect(fighter).toContainText(/2 targets within 5 tiles/);
-      await expect(fighter).toContainText('stay on guard to intercept');
+      await expect(fighter).toContainText('establish air superiority');
       await shot(page, size.name, 'fighter-ready');
-      await fighter.getByRole('button', { name: 'Stay on guard' }).click();
-      await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
+      await fighter.getByRole('button', { name: 'Air superiority' }).click();
+      await expect(page.getByTestId('air-watch')).toContainText('Fighter · Air superiority');
       await movedOn(page, 901);
       await openPlane(page, 901);
-      await expect(fighter).toContainText('On guard: covers 5 tiles around Waypost Seven');
+      await expect(fighter).toContainText('Air superiority: covers 5 tiles around Waypost Seven');
       // Nothing left to decide about the air wing: ending the turn no longer names it.
       await page.keyboard.press('Shift+Enter');
       await expect(asking).not.toContainText('strike or');
@@ -401,7 +401,7 @@ for (const size of SIZES) {
       await expect(fighter).toContainText('within reach: declare War to strike');
       await expect(fighter).not.toContainText('Nothing to strike');
       await shot(page, size.name, 'fighter-peace-target');
-      // Under a Peace guarantee nothing in the list can be struck: Stay on guard stays filled with it open, as tall as Skip beside it.
+      // Under a Peace guarantee nothing in the list can be struck: Air superiority stays filled with it open, as tall as Skip beside it.
       const guarantee = (reason: string | null) => page.evaluate((reason) => {
         const g = (window as unknown as GameWindow).legatum;
         const s = g.getState();
@@ -416,7 +416,7 @@ for (const size of SIZES) {
       await shot(page, size.name, 'fighter-peace-guarantee');
       await fighter.getByRole('button', { name: /^Strike/ }).click();
       await expect(fighter.locator('.air-target').first()).toContainText('No War before turn 8');
-      await expect(fighter.locator('.act.primary')).toHaveText(/^Stay on guard/);
+      await expect(fighter.locator('.act.primary')).toHaveText(/^Air superiority/);
       const heights = await fighter.locator('.act-pair .act').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.6);
       await shot(page, size.name, 'fighter-peace-guarantee-list');
@@ -425,7 +425,7 @@ for (const size of SIZES) {
       await fighter.getByRole('button', { name: 'Skip this turn' }).click();
       await movedOn(page, 901);
       await openPlane(page, 901);
-      await expect(fighter.getByRole('button', { name: 'Stay on guard' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(fighter.getByRole('button', { name: 'Air superiority' })).toHaveAttribute('aria-pressed', 'true');
       await shot(page, size.name, 'fighter-held');
     });
 
@@ -453,7 +453,7 @@ for (const size of SIZES) {
       await intro.getByRole('button', { name: /^Continue/ }).click();
       const card = page.locator('.moment-card', { hasText: 'Fighter ready' });
       await expect(card).toContainText('Aircraft ready · Waypost Seven', { timeout: 25_000 });
-      const guardRole = 'On guard it intercepts enemy air strikes within 5 tiles of its city';
+      const guardRole = 'On air superiority duty it intercepts enemy air strikes within 5 tiles of its city';
       const strikeRole = 'Order it to strike enemies within 5 tiles instead';
       await expect(card).toContainText(guardRole);
       await expect(card).toContainText(strikeRole);
@@ -469,7 +469,7 @@ for (const size of SIZES) {
       }
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
       await shot(page, size.name, 'ready-card');
-      // The new Fighter is a unit in the Return queue: its card offers Stay on guard, and answering it lists it on guard.
+      // The new Fighter is a unit in the Return queue: its card offers Air superiority, and answering it lists it on guard.
       await expect(page.getByTestId('air-watch')).toHaveCount(0);
       // The rival Byzantium AI opens with a Peace offer (it can no longer buy peace), and a decision to respond comes first: answer it through the panel, as a player does.
       await page.keyboard.press('Escape');
@@ -480,8 +480,8 @@ for (const size of SIZES) {
       const fighterId = await store(page, (s) => s.views![s.seat].aircraft?.[0]?.id ?? null);
       expect(fighterId).not.toBeNull();
       expect(await store(page, (s) => s.air.plane)).toBe(fighterId);
-      await plane(page, fighterId!).getByRole('button', { name: 'Stay on guard' }).click();
-      await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
+      await plane(page, fighterId!).getByRole('button', { name: 'Air superiority' }).click();
+      await expect(page.getByTestId('air-watch')).toContainText('Fighter · Air superiority');
       await page.getByRole('button', { name: /^Turn report/ }).click();
       const report = page.getByRole('complementary', { name: 'Turn report' });
       await report.getByRole('button', { name: /Waypost Seven completed Fighter/ }).click();
@@ -515,13 +515,13 @@ test.describe('the 8.9.2 save', () => {
         await page.keyboard.press('Shift+Enter');
         await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: needs orders/);
         await page.keyboard.press('Escape');
-        await card.getByRole('button', { name: 'Stay on guard' }).click();
-        await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
+        await card.getByRole('button', { name: 'Air superiority' }).click();
+        await expect(page.getByTestId('air-watch')).toContainText('Fighter · Air superiority');
       } else {
         // Enemies in reach: it asks, in the Return queue and when ending the turn.
         await expect(card).toContainText(/\d+ targets? within 5 tiles/);
         await page.keyboard.press('Shift+Enter');
-        await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: \d+ targets? within 5 tiles, strike or stay on guard/);
+        await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: \d+ targets? within 5 tiles, strike or establish air superiority/);
         await page.keyboard.press('Escape');
       }
       await card.scrollIntoViewIfNeeded();

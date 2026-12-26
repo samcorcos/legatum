@@ -3,6 +3,7 @@ import type { CityView, Hex, PlayerView, SettlementScore, UnitView } from '../ty
 import { createState, FixtureClient, makeStandardSetup } from '../test/fixtureEngine';
 import { coreFixture } from '../test/coreFixture';
 import { hexAt, neighbors, tileIndex } from '../hex';
+import { airCoverage } from './airCoverage';
 import { buildLensTiles, LENSES, lensMetrics } from './lenses';
 import { settleTileNote, withProxySettler } from './settleAdvice';
 import { isFounderCandidate, isReadyFounder, knownLegalSite, reservedSettlements, settlementScores, settlementSites } from '../settlement';
@@ -28,12 +29,26 @@ const settler = (v: PlayerView): UnitView => ({ ...unitTemplate, id: 1, owner: 0
 const city = (id: number, pos: Hex): CityView => ({ id, owner: 0, name: 'Home', is_capital: true, pos,
   population: 2, hp: 200, max_hp: 200, strength: 20, walls: false, great_works: [], visible: true, detail: null });
 
-it('offers only Default and Settle, and leaves unknown terrain unmarked', () => {
+it('offers Air alongside Default and Settle, and leaves unknown terrain unmarked', () => {
   const v = fixture();
   v.tiles[0] = { explored: false, visible: false, terrain: null, ruin: false, owner: null };
-  expect(LENSES).toEqual(['default', 'settle']);
+  expect(LENSES).toEqual(['default', 'settle', 'air']);
   expect(buildLensTiles(v, 'default')).toEqual([]);
   expect(buildLensTiles(v, 'settle', [{ pos: hexAt(0, v.width), band: 'Good', rank: 1 } as SettlementScore])).toEqual([]);
+});
+it('counts available friendly Fighters at their pre-combat bases, without exposing unknown tiles or enemy planes', () => {
+  const v = fixture();
+  const home = hexAt(49, v.width);
+  v.cities = [city(1, home), city(2, hexAt(58, v.width))];
+  const fighter = { id: 1, city: 1, owner: v.me, kind: 'Fighter' as const, hp: 50 };
+  v.aircraft = [fighter, { ...fighter, id: 2, city: 2 }, { ...fighter, id: 3, owner: 1 }, { ...fighter, id: 4, kind: 'Bomber' }];
+  v.tiles[50].explored = false;
+  const coverage = airCoverage(v, [{ type: 'Rebase', plane: 1, to: 2 }, { type: 'AirRecon', plane: 2, target: home }]);
+  expect(coverage.find((t) => t.index === 49)?.fighters).toBe(1);
+  expect(coverage.find((t) => t.index === 50)).toBeUndefined();
+  expect(coverage.find((t) => t.index === 53)?.fighters).toBe(2);
+  expect(airCoverage(v, [{ type: 'AirStrike', plane: 1, target: home }, { type: 'AirHeal', plane: 2 }])).toEqual([]);
+  expect(airCoverage(v, [{ type: 'DisbandUnit', unit: 1 }], { turn: v.turn, planes: [], healing: [2] })).toEqual([]);
 });
 it('shows every legal site by band with top-three markers, no map scores, and no unreachable recommendations', () => {
   const v = fixture(), u = settler(v); v.units = [u];

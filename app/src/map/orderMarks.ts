@@ -109,7 +109,7 @@ export function wingMarksFor(view: PlayerView | null, orders: readonly Order[], 
     const o = orders[index];
     let mark: WingMark | null = null;
     if (o && errors?.some((e) => e.index === index)) mark = 'invalid';
-    else if (o) mark = ({ DisbandUnit: 'disband', UpgradeAircraft: 'upgrade', AirStrike: 'ranged', AirRecon: 'explore', Rebase: 'move' } as Record<string, WingMark>)[o.type] ?? null;
+    else if (o) mark = ({ DisbandUnit: 'disband', UpgradeAircraft: 'upgrade', AirStrike: 'ranged', AirHeal: 'heal', AirRecon: 'explore', Rebase: 'move' } as Record<string, WingMark>)[o.type] ?? null;
     else {
       const state = airState(view, city, plane, accepted, held);
       if (state.kind === 'guard' || state.kind === 'idle') {

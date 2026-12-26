@@ -1,4 +1,4 @@
-//! The map's lens on the native screens: the player's choice (Default or Settle; a selected founder brings Settle by
+//! The map's lens on the native screens: the player's choice (Default, Settle or Air; a selected founder brings Settle by
 //! itself), the Settle lens's marks for the map's overlay, and what the lens sheet says (the web's `LensSwitcher` on a
 //! phone: `app/src/map/LensSwitcher.tsx`). The rules are `legatum_client::lens`; the sites are the core's.
 
@@ -18,6 +18,7 @@ use serde::Serialize;
 pub struct LensSnapshot {
     /// The lens on the map now.
     pub lens: Lens,
+    pub has_fighters: bool,
     /// Settle: the top three sites, best first.
     pub best: Vec<BestSite>,
     /// Settle: the sites are scored for a stand-in Settler at the capital (no founder on the map).
@@ -129,6 +130,48 @@ impl LensState {
         out.into_iter().map(|(_, m)| m).collect()
     }
 
+    /// A plane in reach can spend its engagement at any of the marked tiles. No enemy data.
+    pub fn coverage(
+        &self,
+        view: &PlayerView,
+        selected: Option<UnitId>,
+        orders: &[Order],
+    ) -> Vec<(Hex, u16)> {
+        if self.resolve(view, selected) != Lens::Air {
+            return Vec::new();
+        }
+        let mut counts = std::collections::BTreeMap::new();
+        for plane in &view.aircraft {
+            if plane.owner != view.me
+                || !legatum_core::data::is_fighter(plane.kind)
+                || matches!(
+                    legatum_client::air::pending_air_order(view, orders, plane.id),
+                    Some(
+                        Order::AirStrike { .. } | Order::AirHeal { .. } | Order::DisbandUnit { .. }
+                    )
+                )
+            {
+                continue;
+            }
+            let Some(city) = view
+                .cities
+                .iter()
+                .find(|c| c.owner == view.me && c.id == plane.city)
+            else {
+                continue;
+            };
+            for hex in city
+                .pos
+                .within_iter(legatum_core::data::fighter_guard_radius(plane.kind))
+            {
+                if view.index(hex).is_some_and(|i| view.tiles[i].explored) {
+                    *counts.entry(hex).or_default() += 1;
+                }
+            }
+        }
+        counts.into_iter().collect()
+    }
+
     /// What the lens sheet says now.
     pub fn snapshot(
         &self,
@@ -172,6 +215,10 @@ impl LensState {
         });
         LensSnapshot {
             lens,
+            has_fighters: view
+                .aircraft
+                .iter()
+                .any(|a| a.owner == view.me && legatum_core::data::is_fighter(a.kind)),
             best,
             from_capital: lens == Lens::Settle && sites.founder.is_none(),
             founder: founder

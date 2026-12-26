@@ -940,6 +940,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             }
             Order::AirStrike { plane, .. }
             | Order::Rebase { plane, .. }
+            | Order::AirHeal { plane }
             | Order::AirRecon { plane, .. }
             | Order::UpgradeAircraft { plane, .. } => {
                 assert!(

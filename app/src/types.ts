@@ -1447,6 +1447,7 @@ export type Order =
   /** An aircraft in a city's hangar strikes a tile within its range: a Bomber's 5, a Fighter's 3 (core `rules::air`). A striking Fighter does not intercept that turn. */
   | { type: 'AirStrike'; plane: UnitId; target: Hex }
   /** An aircraft scouts a tile within its strike range: the tiles within `RULES.reconRadius` of it are visible next turn only, so a strike can be ordered then (core `rules::air`). It uses the aircraft's one order. */
+  | { type: 'AirHeal'; plane: UnitId }
   | { type: 'AirRecon'; plane: UnitId; target: Hex }
   /** An aircraft moves to another own city's hangar. */
   | { type: 'Rebase'; plane: UnitId; to: CityId }

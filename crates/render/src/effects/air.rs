@@ -301,7 +301,7 @@ impl Fx<'_> {
         };
         let c = pt(c.x + side, c.y - up - (1.0 - shown) * 5.0);
         let caption = intercept_caption(x);
-        let title = "Intercepted";
+        let title = if x.fighter_hit { "Dogfight" } else { "Intercepted" };
         let Some(width) = self.art.display_width(title, size) else {
             return;
         };

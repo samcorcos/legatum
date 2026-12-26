@@ -292,7 +292,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     const width = view?.width ?? 0;
     const settle = lensTiles.flatMap((t) => t.band ? [{ hex: fromOffset(t.index % width, Math.floor(t.index / width)), band: t.band,
       ...(t.rank ? { rank: t.rank } : {}), ...(t.colonia ? { colonia: true } : {}), ...(t.faded ? { faded: true } : {}) }] : []);
-    send.current({ type: 'lens', json: JSON.stringify({ settle, yields: overlays.yields }) });
+    const coverage = lensTiles.flatMap((t) => t.fighters ? [[fromOffset(t.index % width, Math.floor(t.index / width)), t.fighters]] : []);
+    send.current({ type: 'lens', json: JSON.stringify({ settle, ...(coverage.length ? { coverage } : {}), yields: overlays.yields }) });
   }, [lensTiles, overlays.yields, view?.width, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What the player has in hand: the worker draws its marks.

@@ -140,7 +140,7 @@ pub(crate) fn front(view: &PlayerView, by_era: u8) -> Option<Front> {
     })
 }
 
-/// A Fighter that guards well: not the Biplane, which guards two tiles and loses to a Bomber.
+/// Prefer the longer guard radius of Fighters to the Biplane on the front.
 pub(crate) fn is_guard(kind: UnitKind) -> bool {
     data::is_fighter(kind) && kind != UnitKind::Biplane
 }
@@ -248,6 +248,84 @@ mod tests {
             "an enemy two tiles from our city is struck"
         );
         assert!(!struck(&afield, 2), "one further out is left alone");
+    }
+
+    #[test]
+    fn only_a_ready_escort_in_range_opens_a_remembered_target() {
+        let target = off(19, 8);
+        let mut view = ViewBuilder::new(40, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(4, 8), 3)
+            .city(2, ME, off(14, 8), 3)
+            .city(3, RIVAL, target, 3)
+            .aircraft(30, UnitKind::Fighter, 2)
+            .aircraft(31, UnitKind::Bomber, 2)
+            .build();
+        let plan = |v, existing: &[Order]| {
+            air_orders_with_offense(
+                v,
+                true,
+                true,
+                existing,
+                100,
+                true,
+                true,
+                false,
+                FrontPolicy {
+                    avoid: vec![target],
+                    ..Default::default()
+                },
+            )
+        };
+        let strike = Order::AirStrike {
+            plane: UnitId(31),
+            target,
+        };
+        let rest = Order::AirHeal { plane: UnitId(30) };
+        assert_eq!(plan(&view, &[]), vec![strike.clone()]);
+        assert!(plan(&view, std::slice::from_ref(&rest)).is_empty());
+        view.aircraft[0].hp = 50;
+        assert_eq!(plan(&view, &[]), vec![rest]);
+        view.aircraft[0].hp = 100;
+        view.aircraft[0].city = CityId(1);
+        assert!(!plan(&view, &[]).contains(&strike));
+        view.aircraft[0].city = CityId(2);
+        view.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(3))
+            .unwrap()
+            .visible = false;
+        assert!(!plan(&view, &[]).contains(&strike));
+    }
+
+    #[test]
+    fn a_fighter_escorts_instead_of_striking_elsewhere_regardless_of_id() {
+        for id in [29, 31] {
+            let target = off(18, 8);
+            let view = ViewBuilder::new(40, 16)
+                .faction(Faction::India)
+                .city(1, ME, off(22, 8), 3)
+                .city(2, ME, off(14, 8), 3)
+                .city(3, RIVAL, target, 3)
+                .aircraft(id, UnitKind::Fighter, 2)
+                .aircraft(30, UnitKind::Bomber, 1)
+                .unit(9, RIVAL, UnitKind::Spearman, off(10, 8))
+                .build();
+            let planned = orders(
+                &view,
+                FrontPolicy {
+                    avoid: vec![target],
+                    ..Default::default()
+                },
+            );
+            assert_eq!(
+                planned,
+                vec![Order::AirStrike {
+                    plane: UnitId(30),
+                    target
+                }]
+            );
+        }
     }
 
     #[test]

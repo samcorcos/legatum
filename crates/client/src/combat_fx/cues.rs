@@ -86,6 +86,7 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
                 attacker_owner,
                 defender: Defender::Unit { unit, owner, .. },
                 damage_to_defender,
+                meeting,
                 attacker_hp_after,
                 defender_hp_after,
                 ..
@@ -100,6 +101,8 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
         let fighter_lost = *defender_hp_after <= 0 && *damage_to_defender > 0;
         let text = if striker_lost || fighter_lost {
             "Shot down"
+        } else if *meeting && *damage_to_defender > 0 {
+            "Dogfight"
         } else {
             "Intercepted"
         };

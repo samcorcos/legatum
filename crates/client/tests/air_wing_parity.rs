@@ -68,7 +68,7 @@ fn war_action(against: u8, effective_turn: u32, blocked_reason: Option<&str>) ->
 }
 
 #[test]
-fn fighter_with_nothing_to_strike_is_on_guard_and_bomber_is_idle() {
+fn fighter_with_nothing_to_strike_provides_air_superiority_and_bomber_is_idle() {
     let (v, city_id, f_id, b_id) = wing(None, RelationState::War);
     let city = city_view(&v, city_id);
     let fighter = aircraft_view(&v, f_id);
@@ -77,14 +77,14 @@ fn fighter_with_nothing_to_strike_is_on_guard_and_bomber_is_idle() {
     let f_state = air_state(&v, city, fighter, &[], false);
     assert_eq!(
         f_state,
-        AirState::Guard {
+        AirState::Superiority {
             targets: 0,
             held: false
         }
     );
     assert_eq!(
         air_headline(&v, fighter, city, &f_state, &[]),
-        "On guard: covers 5 tiles around Bern"
+        "Air Superiority within 5 tiles of Bern"
     );
 
     let b_state = air_state(&v, city, bomber, &[], false);
@@ -129,7 +129,7 @@ fn fighter_reaches_5_tiles_bomber_8_and_teammate_is_never_a_target() {
     let (v6, c6, f6, b6) = wing(Some(6), RelationState::War);
     assert_eq!(
         air_state(&v6, city_view(&v6, c6), aircraft_view(&v6, f6), &[], false),
-        AirState::Guard {
+        AirState::Superiority {
             targets: 0,
             held: false
         }
@@ -434,7 +434,7 @@ fn celts_spare_barbarians_and_headline_never_says_no_targets_at_peace() {
     vc.units.iter_mut().find(|u| u.id == u_foe).unwrap().owner = PlayerId::BARBARIAN;
     assert_eq!(
         air_state(&vc, city_view(&vc, cc), aircraft_view(&vc, cf), &[], false),
-        AirState::Guard {
+        AirState::Superiority {
             targets: 0,
             held: false
         }
@@ -491,7 +491,7 @@ fn ordered_strikes_air_defence_priority_and_teammate_ordering() {
             &f_ord,
             &orders
         ),
-        "Striking the Spearman this turn, so it will not intercept"
+        "Striking the Spearman this turn, no Air Superiority"
     );
     let b_ord = air_state(
         &v,
@@ -616,7 +616,7 @@ fn ordered_strikes_air_defence_priority_and_teammate_ordering() {
             &f_reb,
             &[reb]
         ),
-        "Moving to Bern this turn, so it will not intercept"
+        "Moving to Bern this turn"
     );
     let dis = Order::DisbandUnit { unit: b_id };
     assert_eq!(air_order_plane(&v, &dis), Some(b_id));
@@ -689,7 +689,7 @@ fn recon_targets_edges_headlines_and_blockers() {
             &air_state(&v, city, fighter, std::slice::from_ref(&r_f), false),
             &[r_f]
         ),
-        "Scouting this turn; it still guards"
+        "Scouting with Air Superiority this turn"
     );
     assert_eq!(
         air_headline(
@@ -745,7 +745,10 @@ fn stealth_bomber_map_wide_reach_rings_and_strike_picker() {
     assert_eq!(ov_st.rings.len(), 1);
     assert_eq!(
         (ov_st.rings[0].radius, ov_st.rings[0].label.as_str()),
-        (7, "Stealth Fighter guards and strikes 7 tiles")
+        (
+            7,
+            "Stealth Fighter Air Superiority and strikes within 7 tiles"
+        )
     );
     let sb = aircraft_view(&v_st, sb_id);
     let c_stv = city_view(&v_st, c_st);
@@ -1043,7 +1046,7 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
 
     assert_eq!(
         upgrade_effect(UnitKind::StealthFighter),
-        "Guards against Stealth Bombers"
+        "Intercepts Stealth Bombers"
     );
     assert!(upgrade_effect(UnitKind::StealthBomber).contains("anywhere on the map"));
     assert_eq!(strike_range(UnitKind::Fighter), 5);

@@ -310,6 +310,9 @@ pub enum Request {
         plane: UnitId,
         target: Hex,
     },
+    AirHeal {
+        plane: UnitId,
+    },
     AirRecon {
         plane: UnitId,
         target: Hex,
@@ -323,7 +326,7 @@ pub enum Request {
         #[serde(default)]
         to: Option<legatum_core::UnitKind>,
     },
-    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that (`on` false).
+    /// Keep the aircraft as it is this turn (Air Superiority, Wait), or undo that (`on` false).
     HoldAir {
         plane: UnitId,
         on: bool,
@@ -2137,6 +2140,7 @@ impl ClientSession {
             | Request::AimAir { .. }
             | Request::StopAim
             | Request::AirStrike { .. }
+            | Request::AirHeal { .. }
             | Request::AirRecon { .. }
             | Request::Rebase { .. }
             | Request::UpgradeAircraft { .. }
@@ -2996,6 +3000,9 @@ impl ClientSession {
         Marks {
             advisor,
             air: self.air_marks(),
+            coverage: self
+                .lens
+                .coverage(&self.view, unit.map(|u| u.id), &self.plan.orders),
             campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
             camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no

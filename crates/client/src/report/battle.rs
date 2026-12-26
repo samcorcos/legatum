@@ -484,15 +484,53 @@ fn city_shot(ctx: &Ctx, b: &Battle, city: CityId) -> ReportLine {
         .whole(true)
 }
 
-/// TS `interceptionLine`: a Fighter on guard met an air strike.
+/// Mobile aircraft meet over the target. Only a battery defends from its home city.
 fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> ReportLine {
     let (guard, raider) = (b.defender_owner(), b.attacker_owner);
+    let dogfight = b.air_strike && b.meeting && b.damage_to_defender > 0;
     let home = ctx
         .place(b.at)
         .filter(|p| !p.contains(" of "))
-        .map(|p| format!(" from {p}"))
+        .map(|p| {
+            if b.meeting {
+                format!(" over {p}")
+            } else {
+                format!(" from {p}")
+            }
+        })
         .unwrap_or_default();
     let kind = ctx.unit_kind(attacker);
+    if dogfight {
+        let craft = |owner, kind, hp: i32, damage| {
+            let name = legatum_core::data::unit_name(kind);
+            let outcome = if hp <= 0 {
+                "shot down".into()
+            } else {
+                format!("−{damage} health")
+            };
+            format!("{} {name} ({outcome})", ctx.whose(owner))
+        };
+        let first = craft(
+            raider,
+            kind.unwrap_or(UnitKind::Fighter),
+            b.attacker_hp_after,
+            b.damage_to_attacker,
+        );
+        let second = craft(guard, fighter, b.defender_hp_after, b.damage_to_defender);
+        return line(
+            Category::Combat,
+            format!("Dogfight{home}: {first} and {second}."),
+        )
+        .at(b.at)
+        .players([raider, guard])
+        .weight(if ctx.mine(guard) || ctx.mine(raider) {
+            2
+        } else {
+            1
+        })
+        .tone(battle_tone(ctx, b))
+        .whole(true);
+    }
     let strike = lower(match kind {
         Some(_) => ctx.unit(attacker, raider, kind),
         None => format!("{} air strike", ctx.possessive(raider)),

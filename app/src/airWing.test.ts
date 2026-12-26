@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, peaceWord, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
+import { settleHealing, withAirHealing, aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, peaceWord, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -43,7 +43,7 @@ describe('what an aircraft is doing, in plain words', () => {
     const { v, city, fighter } = wing();
     const state = airState(v, city, fighter, [], undefined);
     expect(state).toMatchObject({ kind: 'guard', targets: 0, held: false });
-    expect(airHeadline(fighter, city, state)).toBe('On guard: covers 5 tiles around Bern');
+    expect(airHeadline(fighter, city, state)).toBe('Air superiority: covers 5 tiles around Bern');
     // Unanswered it is a decision (like any idle unit); "stay on guard" moves it to This Turn.
     expect(fightersOnGuard(v, [], undefined)).toEqual([]);
     expect(aircraftNeedingOrders(v, [], undefined).map((a) => [a.plane.id, a.targets])).toEqual([[50, 0], [51, 0]]);
@@ -51,7 +51,7 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(aircraftNeedingOrders(v, [], held(v, 50, 51))).toEqual([]);
   });
 
-  it('sleeping keeps an aircraft quiet on later turns until an enemy comes in reach', () => {
+  it('a patrolling Fighter stays active across raids while a waiting Bomber wakes for targets', () => {
     const { v, city, fighter, bomber } = wing();
     const asleep: Hold = { turn: v.turn - 3, planes: [], asleep: [50, 51] };
     expect(airState(v, city, fighter, [], asleep)).toMatchObject({ kind: 'guard', held: true, asleep: true });
@@ -59,10 +59,26 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(airHeadline(bomber, city, airState(v, city, bomber, [], asleep))).toBe('Waiting: wakes when an enemy is within reach');
     expect(aircraftNeedingOrders(v, [], asleep)).toEqual([]);
     expect(fightersOnGuard(v, [], asleep).map((g) => g.plane.id)).toEqual([50]);
-    // An enemy in reach wakes it.
+    // An enemy in reach wakes only the Bomber.
     const near = wing(2);
     expect(airState(near.v, near.city, near.bomber, [], asleep)).toMatchObject({ kind: 'ready', targets: 1 });
-    expect(aircraftNeedingOrders(near.v, [], asleep).map((a) => a.plane.id)).toEqual([50, 51]);
+    expect(aircraftNeedingOrders(near.v, [], asleep).map((a) => a.plane.id)).toEqual([51]);
+    const before = structuredClone(near.v);
+    near.fighter.hp -= 50;
+    const after = settleHealing({ [near.v.me]: asleep }, [near.v], [before]);
+    expect(aircraftNeedingOrders(near.v, [], after[near.v.me]).map((a) => a.plane.id)).toEqual([50, 51]);
+  });
+
+  it('stands healing Fighters down every turn and never replaces an explicit order', () => {
+    const { v, fighter } = wing(2);
+    fighter.hp = 50;
+    const healing: Hold = { turn: v.turn, planes: [], healing: [50] };
+    expect(fightersOnGuard(v, [], healing)).toEqual([]);
+    expect(withAirHealing(v, [], healing)).toEqual([{ type: 'AirHeal', plane: 50 }]);
+    const orders: Order[] = [{ type: 'AirRecon', plane: 50, target: HOME }];
+    expect(withAirHealing(v, orders, healing)).toEqual(orders);
+    fighter.hp = 100;
+    expect(withAirHealing(v, [], healing)).toEqual([]);
   });
 
   it('a Fighter reaches 5 tiles, a Bomber 8: an enemy at 6 tiles is only the Bomber\'s target', () => {
@@ -306,12 +322,12 @@ describe('the Return queue', () => {
     const { v } = wing(2);
     const list = pendingDecisions(v, [], []);
     expect(list.filter((d) => d.kind === 'air').map((d) => d.id)).toEqual([50, 51]);
-    expect(list.find((d) => d.kind === 'air')).toMatchObject({ kind: 'air', city: v.cities[0].id, label: 'Fighter in Bern: 1 target within 5 tiles, strike or stay on guard' });
+    expect(list.find((d) => d.kind === 'air')).toMatchObject({ kind: 'air', city: v.cities[0].id, label: 'Fighter in Bern: 1 target within 5 tiles, strike or establish air superiority' });
     expect(list.filter((d) => d.kind === 'air')[1].label).toBe('Bomber in Bern: 1 target within 8 tiles, strike or hold');
     // A Stealth Bomber reaches the whole map; every kind of fighter can stay on guard.
     v.aircraft![0].kind = 'StealthFighter'; v.aircraft![1].kind = 'StealthBomber';
     expect(pendingDecisions(v, [], []).filter((d) => d.kind === 'air').map((d) => d.label)).toEqual([
-      'Stealth Fighter in Bern: 1 target within 7 tiles, strike or stay on guard', 'Stealth Bomber in Bern: 1 target visible, strike or hold']);
+      'Stealth Fighter in Bern: 1 target within 7 tiles, strike or establish air superiority', 'Stealth Bomber in Bern: 1 target visible, strike or hold']);
     // Nothing in reach: it is still in the queue, so the player knows it exists.
     const idle = pendingDecisions(wing().v, [], []).filter((d) => d.kind === 'air');
     expect(idle.map((d) => d.id)).toEqual([50, 51]);
@@ -463,7 +479,7 @@ describe('the map', () => {
 
 describe('the moment an aircraft is ready', () => {
   it('states the job in one plain line', () => {
-    expect(readyNotice('Fighter', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Fighter ready', effect: 'On guard it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Order it to strike enemies within 5 tiles instead; that uses its turn.' });
+    expect(readyNotice('Fighter', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Fighter ready', effect: 'On air superiority duty it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s. Fighters duel first. Each remaining Fighter stops one Bomber without taking damage. Order it to strike enemies within 5 tiles instead; that uses its turn.' });
     expect(readyNotice('Bomber', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Bomber ready', effect: "Order it to strike enemies within 8 tiles of Bern each turn. Its targets can't hit back, and it gets +28 against city health. A Fighter on guard or an Air Defence can intercept the strike." });
   });
 
@@ -484,26 +500,26 @@ describe('the turn report', () => {
   const duel = (at: PlayerView['cities'][number], striker: number, strikerOwner: number, fighterOwner: number): Event => ({
     type: 'Battle', attacker: striker, attacker_owner: strikerOwner, defender: { kind: 'Unit', unit: 77, owner: fighterOwner, unit_kind: 'Fighter' },
     at: at.pos, attacker_strength: { total: 36, parts: [['Bomber', 36]] }, defender_strength: { total: 58, parts: [['Fighter', 58]] },
-    damage_to_attacker: 21, damage_to_defender: 12, attacker_roll: 90, defender_roll: 100, attacker_hp_after: 79, defender_hp_after: 88, ranged: false, meeting: false,
+    damage_to_attacker: 21, damage_to_defender: 0, attacker_roll: 100, defender_roll: 100, attacker_hp_after: 79, defender_hp_after: 100, ranged: false, meeting: true, air_strike: true,
   } as Event);
 
   it('says a Fighter of yours intercepted, with the damage, and that the strike did not land', () => {
     const { v, city } = wing();
     const ctx = { ...contextFromViews(v, v), unitKind: (id: number) => (id === 61 ? 'Bomber' as const : null) };
     const line = formatEvent(duel(city, 61, 2, 0), ctx);
-    expect(line.text).toMatch(/^Your Fighter from Bern intercepted Athens' Bomber: the strike did not land\.$/);
+    expect(line.text).toMatch(/^Your Fighter intercepted Athens' Bomber: the strike did not land\.$/);
     expect(line.tone).toBe('good');
-    expect(line.details[0]).toContain('traded damage');
-    expect(line.hp?.map((h) => h.text)).toEqual(['−12 health', '−21 health']);
+    expect(line.details[0]).toContain('Bombers cannot fire back');
+    expect(line.hp?.at(-1)?.text).toBe('−21 health');
   });
 
   it('says your Bomber was intercepted, and names an unseen striker as an air strike', () => {
     const { v, city } = wing();
     const ctx = { ...contextFromViews(v, v), unitKind: (id: number) => (id === 51 ? 'Bomber' as const : null) };
     const mine = formatEvent(duel(city, 51, 0, 2), ctx);
-    expect(mine.text).toMatch(/^Your Bomber was intercepted by Athens' Fighter from Bern: the strike did not land\.$/);
+    expect(mine.text).toMatch(/^Your Bomber was intercepted by Athens' Fighter: the strike did not land\.$/);
     expect(mine.tone).toBe('bad');
-    expect(formatEvent(duel(city, 61, 2, 0), contextFromViews(v, v)).text).toMatch(/^Your Fighter from Bern intercepted Athens' air strike: the strike did not land\.$/);
+    expect(formatEvent(duel(city, 61, 2, 0), contextFromViews(v, v)).text).toMatch(/^Your Fighter intercepted Athens' air strike: the strike did not land\.$/);
   });
 
   it('a finished aircraft carries its job on the report line', () => {

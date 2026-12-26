@@ -13,8 +13,10 @@ struct AirWingPage: Decodable {
     let cityName: String
     let hp: Int
     let fighter: Bool
+    let healAmount: Int?
+    let healing: Bool
     let status: String
-    /// A Fighter's guard and reach; nil for other aircraft.
+    /// A Fighter's Air Superiority range; nil for other aircraft.
     let reach: String?
     let unsupplied: String?
     let ordered: Bool
@@ -139,6 +141,7 @@ extension NativeGame {
     func upgradeAircraft(_ plane: UInt32, to via: String) {
         send(["m": "upgrade_aircraft", "plane": Int(plane), "to": via])
     }
+    func airHeal(_ plane: UInt32) { send(["m": "air_heal", "plane": Int(plane)]) }
     func holdAir(_ plane: UInt32, on: Bool) { send(["m": "hold_air", "plane": Int(plane), "on": on]) }
     func cancelAirOrder(_ plane: UInt32) { send(["m": "cancel_air_order", "plane": Int(plane)]) }
     func promoteAircraft(_ plane: UInt32, _ perk: String) {
@@ -184,6 +187,32 @@ struct AirWingPageView: View {
             onBack: { game.closePage() }
         ) {
             status
+            if page.fighter && !page.ordered {
+                Text("Fighters duel one on one over Bomber targets in reach. Each remaining defender can stop one Bomber without taking damage.")
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let amount = page.healAmount {
+                Button {
+                    game.airHeal(page.plane)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Heal +\(amount) health")
+                            .font(Atlas.strong(16))
+                            .foregroundColor(Atlas.ink)
+                        Text(page.fighter ? "Skip Air Superiority this turn." : "Rest in the hangar this turn.")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowStyle())
+                .disabled(over)
+                .rowGroup()
+            }
             // A waiting promotion first: it is free and never takes its order.
             if let promotion = page.promotion { promotionCard(promotion) }
             if page.hangar.count > 1 { hangar }
@@ -242,7 +271,8 @@ struct AirWingPageView: View {
         if draft != nil || perkPicked != nil {
             EmptyView()
         } else if page.ordered {
-            Button("Cancel order") { game.cancelAirOrder(page.plane) }
+            Button(page.healing && page.fighter ? "Resume" : "Cancel order") { game.cancelAirOrder(page.plane) }
+                .accessibilityLabel(page.healing && page.fighter ? "Resume Air Superiority" : "Cancel order")
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
         } else if page.held, choice == nil, let hold = page.holdLabel {
@@ -471,6 +501,10 @@ struct AirWingPageView: View {
                     .foregroundColor(Atlas.muted)
             }
             if !page.targets.isEmpty {
+                Text("Damage assumes the strike gets through. Enemy Fighters may intercept.")
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 0) {
                     ForEach(Array(page.targets.enumerated()), id: \.offset) { index, row in
                         if index > 0 { RowSeparator() }
@@ -661,7 +695,7 @@ struct AirAimBar: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Health \(t.defenderHp) to \(t.defenderHpAfter)")
                 }
-                Text(t.intercept ?? (t.safe ? "\(t.note ?? "It can't hit back") · tap the target again" : "Tap the target again to strike"))
+                Text(t.intercept ?? (t.safe ? "\(t.note ?? "Enemy Fighters may intercept") · tap the target again" : "Tap the target again to strike"))
                     .font(Atlas.body(13))
                     .foregroundColor(t.intercept == nil ? Atlas.muted : Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)

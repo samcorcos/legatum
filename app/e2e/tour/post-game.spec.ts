@@ -183,7 +183,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(wing).toBeVisible();
     await expect(wing.getByRole('button', { name: /^Rebase/ })).toBeDisabled();
     await expect(wing).toContainText('Rebase unavailable:');
-    for (const name of [/^Recon/, /^Stay on guard/, /^Skip this turn/, /^Rebase/]) {
+    for (const name of [/^Recon/, /^Air superiority/, /^Skip this turn/, /^Rebase/]) {
       await expect(wing.getByRole('button', { name }), 'main aircraft actions fit without scrolling').toBeInViewport({ ratio: 1 });
     }
     const head = await wing.locator('.up-head').evaluate((el) => ({ scroll: el.scrollHeight, visible: el.clientHeight }));

@@ -38,11 +38,22 @@ export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: 
   const badges: { rank: number; x: number; y: number; below: number; colonia?: boolean }[] = [];
   for (const tile of tiles) {
     // Yield clusters are drawn separately.
-    if (!tile.band) continue;
+    if (!tile.band && !tile.fighters) continue;
     const p = at(tile.index);
     const x = p.x, center = p.y;
     const y = center;
     if (x < -r || x > width + r || y < -r || y > height + r) continue;
+    if (tile.fighters) {
+      if (pass === 'tint') {
+        ctx.beginPath(); hexPath(ctx, x, y, r * 0.96);
+        ctx.fillStyle = tile.fighters === 1 ? '#57c5ed' : '#1353a1';
+        ctx.globalAlpha = Math.min(0.7, 0.26 + 0.12 * tile.fighters);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      continue;
+    }
+    if (!tile.band) continue;
     if (pass === 'tint') {
       ctx.beginPath(); hexPath(ctx, x, y, r * 0.93);
       const tier = washes![tile.band];

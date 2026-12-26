@@ -38,7 +38,7 @@ import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
-import { aircraftNeedingOrders, effectiveRange, settleHealing, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { buildCombatPlan, captureTime, planAttackers, replayPlan, skipQueue, type CombatPlan, type FxBeat } from './map/combatFx';
@@ -1664,7 +1664,7 @@ export const useGame = create<State>((set, get) => {
     if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
     set({
       views: next,
-      airHeld: settleHealing(get().airHeld, next),
+      airHeld: settleHealing(get().airHeld, next, prev),
       unitIntros,
       goalDecisionSeen: seenGoalsAfterTurn(prev, get().goalDecisionSeen),
       unlockReopen: null,
@@ -2131,7 +2131,7 @@ export const useGame = create<State>((set, get) => {
       const view0 = views?.[0];
       if (!client || !views || !view0 || seq !== turnSeq || get().client !== client) return;
       if (get().screen !== 'game') { set({ busy: null }); return; }
-      const submitted = humans.map((_, i) => { const v = views[i]; return !v || isEliminated(v) || withoutOrders ? [] : (orders[i] ?? []); });
+      const submitted = humans.map((_, i) => { const v = views[i]; return !v || isEliminated(v) || withoutOrders ? [] : withAirHealing(v, orders[i] ?? [], get().airHeld[v.me]); });
       const map = mapViewport();
       const era = view0.players.find((player) => player.id === view0.me)?.era ?? 1;
       const continued = !!view0.continued_after_victory;
@@ -2192,7 +2192,7 @@ export const useGame = create<State>((set, get) => {
       let result: TurnResult;
       const spec = get().spectator;
       const specFor = (i: number) => seatSpectator(spec, i, views.length);
-      const submitted = humans.map((_, i) => { const v = views[i]; return !v || isSeatEliminated(v, specFor(i)) || withoutOrders ? [] : (orders[i] ?? []); });
+      const submitted = humans.map((_, i) => { const v = views[i]; return !v || isSeatEliminated(v, specFor(i)) || withoutOrders ? [] : withAirHealing(v, orders[i] ?? [], get().airHeld[v.me]); });
       const resolvedTurn = view0.turn;
       const tWasm0 = perfNow();
       try {
@@ -2970,7 +2970,7 @@ export const useGame = create<State>((set, get) => {
       if (!v) return;
       const now = airHeld[v.me];
       const asleep = now?.asleep ?? [];
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: now?.planes ?? [], asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
       get().airAnswered(plane);
     },
 
@@ -3088,7 +3088,7 @@ export const useGame = create<State>((set, get) => {
         // Online: the server resolves the turn once every human seat is Ready.
         if (s !== 0 || remote.state !== 'open') return;
         r[s] = !r[s];
-        remote.syncOrders(observer ? [] : (submitted[s] ?? []));
+        remote.syncOrders(observer ? [] : withAirHealing(seatView, submitted[s] ?? [], get().airHeld[seatView.me]));
         if (!remote.setReady(r[s])) return;
         set({ ready: r, ...(observer ? { orders: [[]], errors: [[]] } : {}) });
         return;

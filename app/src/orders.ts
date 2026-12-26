@@ -441,6 +441,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${unit(o.unit)}: pillage${gain}`;
     }
     case 'AirStrike': return `${plane(o.plane)}: air strike on ${target(o.target)}`;
+    case 'AirHeal': return `${plane(o.plane)}: healing in the hangar`;
     case 'AirRecon': return `${plane(o.plane)}: recon of ${target(o.target)}`;
     case 'Rebase': return `${plane(o.plane)}: rebase to ${city(o.to)}`;
     case 'UpgradeAircraft': {

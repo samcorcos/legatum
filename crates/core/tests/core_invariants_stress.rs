@@ -71,6 +71,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::Pillage { .. } => "Pillage",
         Order::AirStrike { .. } => "AirStrike",
         Order::Rebase { .. } => "Rebase",
+        Order::AirHeal { .. } => "AirHeal",
         Order::AirRecon { .. } => "AirRecon",
         Order::UpgradeAircraft { .. } => "UpgradeAircraft",
         Order::Action { action } => match action {
@@ -123,6 +124,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "Pillage",
     "AirStrike",
     "Rebase",
+    "AirHeal",
     "AirRecon",
     "UpgradeAircraft",
     "Action::Swarm",
@@ -1360,6 +1362,7 @@ fn generate_exhaustive_fuzz_orders(
             plane: sample_plane,
             to: pick_city(&mut rng, &own_cities),
         });
+        list.push(Order::AirHeal { plane: sample_plane });
         list.push(Order::AirRecon {
             plane: sample_plane,
             target: pick_hex(&mut rng, sample_city_pos),

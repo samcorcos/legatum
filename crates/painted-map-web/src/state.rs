@@ -92,6 +92,7 @@ pub struct Lens {
     /// The Settle lens's sites, as the page scores them for its lens bar (`useMapLens` `lensTiles`): empty unless
     /// Settle is on.
     pub settle: Vec<SettleMark>,
+    pub coverage: Vec<(Hex, u16)>,
     /// The Yields overlay is on.
     pub yields: bool,
 }
@@ -369,6 +370,12 @@ pub fn parse_lens(json: &str) -> Result<Lens, String> {
     }
     for s in &lens.settle {
         check_hex(s.hex, "settle mark")?;
+    }
+    if lens.coverage.len() > MAX_MAP_TILES {
+        return Err("too many air coverage marks".into());
+    }
+    for &(hex, _) in &lens.coverage {
+        check_hex(hex, "air coverage mark")?;
     }
     Ok(lens)
 }
@@ -1092,6 +1099,7 @@ impl MapSession {
         };
         let mut marks = Marks {
             settle: self.lens.settle.clone(),
+            coverage: self.lens.coverage.clone(),
             yields,
             camps: legatum_render::overlay::camp_marks(view),
             air,
