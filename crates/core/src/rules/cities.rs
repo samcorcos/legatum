@@ -1259,6 +1259,7 @@ pub(crate) fn found_city_at(
                 t.terrain_improvement = None;
                 t.pillaged = false;
             }
+            crate::landmarks::attach_city(state, h, id);
         }
     }
     events.push(Event::CityFounded {
@@ -2553,6 +2554,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
     let t = state.map.get_mut(tile).expect("on map");
     t.owner = Some(owner);
     t.city = Some(id);
+    crate::landmarks::attach_city(state, tile, id);
     events.push(Event::TileClaimed {
         city: id,
         owner,
