@@ -4679,4 +4679,415 @@ mod tests {
             }
         }
     }
+
+    /// R9 regression: `ChooseFreeTechs([FusionPower])` waives Factory's Coal supply in Phase 1
+    /// actions while retaining Forge's Iron requirement (`resources::idle_tier_with`). Restoring
+    /// an idle Factory (+5 Production) and its Assembly Line bonus (+2 Production) lets the
+    /// razing city finish its Settler this turn and burn the incoming Fighter.
+    ///
+    /// Covers both:
+    /// 1) Reproducer 1 (Russia seed-9 Emigration + Athens Broadcast + Factory + Settler 93/108 +
+    ///    Iron at `(2,7)` + no Coal + `ChooseFreeTechs([FusionPower])`) and its controls (omit
+    ///    Fusion Power, missing Iron so Forge stays idle, supplied Coal).
+    /// 2) Reproducer 2 (no purchase/payment: seed 7, dest pop 6 57/108 -> raze 4 turns with
+    ///    Athens broadcasting on the fourth -> pop 2 93/108) across every remaining cost `14..=22`
+    ///    plus missing-Iron and supplied-Coal controls.
+    #[test]
+    fn rebase_options_accounts_for_fusion_power_waking_idle_factory() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::objectives::{Objective, card_of};
+        use legatum_core::orders::Action;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, TechId, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let pay_emigration = Order::Action {
+            action: Action::PayAgeCard {
+                era: 2,
+                units: Vec::new(),
+            },
+        };
+        let choose_fusion = Order::Action {
+            action: Action::ChooseFreeTechs {
+                techs: vec![TechId::FusionPower],
+            },
+        };
+
+        // --- Reproducer 1 + controls ---
+        for (label, has_iron, has_coal, pick_fusion, expect_available) in [
+            (
+                "R9 Reproducer 1: Fusion Power wakes Coal-idle Factory (+5) & Assembly Line (+2) -> Settler finishes (21 >= 15) -> destroys Fighter",
+                true,
+                false,
+                true,
+                false,
+            ),
+            (
+                "R9 control: omit Fusion Power -> Factory stays idle (9 < 15) -> Fighter survives",
+                true,
+                false,
+                false,
+                true,
+            ),
+            (
+                "R9 control: missing Iron -> Forge stays idle -> Fusion Power does not wake Factory (14 < 15) -> Fighter survives",
+                false,
+                false,
+                true,
+                true,
+            ),
+            (
+                "R9 control: Coal already supplied -> Factory already active (21 >= 15) -> destroys Fighter",
+                true,
+                true,
+                true,
+                false,
+            ),
+        ] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = 9;
+            assert_eq!(card_of(&s.setup, 2), Some(Objective::Emigration));
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let base = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+            assert_eq!(settler_cost, 108, "{label}: expected Settler cost 108");
+            {
+                let b = s.cities.get_mut(&base).unwrap();
+                b.population = 4;
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 5;
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(settler);
+                c.production_stored = 93;
+            }
+            {
+                let t = s.map.get_mut(hex(3, 8)).unwrap();
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            if has_iron {
+                let t = s.map.get_mut(hex(2, 7)).unwrap();
+                t.resource = Some(Resource::Iron);
+                t.improved = false;
+            }
+            if has_coal {
+                let t = s.map.get_mut(hex(1, 8)).unwrap();
+                t.resource = Some(Resource::Coal);
+                t.improved = false;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: base,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::rules::actions::apply_actions(
+                &mut s,
+                p1,
+                &[Order::Action {
+                    action: Action::Broadcast,
+                }],
+                &mut Vec::new(),
+            );
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            check_state(&s).expect("R9 reproducer 1 fixture must satisfy check_state");
+
+            let view = player_view(&s, p0);
+            let mut plan_orders = vec![
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                pay_emigration.clone(),
+            ];
+            if pick_fusion {
+                plan_orders.push(choose_fusion.clone());
+            }
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, base, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            if !expect_available {
+                assert_eq!(projected_lost, vec![plane], "{label}");
+            }
+            assert_eq!(survived, expect_available, "{label}");
+        }
+
+        // --- Reproducer 2 (no purchase or payment, remaining costs 14..=22 + controls) ---
+        let build_no_purchase_turn4 = |has_iron: bool, has_coal: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.seed = 7;
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+
+            let _athens_cap = city(&mut s, 1, hex(10, 8));
+            let base = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            {
+                let b = s.cities.get_mut(&base).unwrap();
+                b.population = 4;
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 6;
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(settler);
+                c.production_stored = 57;
+            }
+            {
+                let t = s.map.get_mut(hex(3, 8)).unwrap();
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            if has_iron {
+                let t = s.map.get_mut(hex(2, 7)).unwrap();
+                t.resource = Some(Resource::Iron);
+                t.improved = false;
+            }
+            if has_coal {
+                let t = s.map.get_mut(hex(1, 8)).unwrap();
+                t.resource = Some(Resource::Coal);
+                t.improved = false;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: base,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+
+            for turn_idx in 0..4 {
+                let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+                if turn_idx == 0 {
+                    orders.insert(
+                        p0,
+                        vec![Order::Raze {
+                            city: dest,
+                            razing: true,
+                        }],
+                    );
+                }
+                if turn_idx == 3 {
+                    orders.insert(
+                        p1,
+                        vec![Order::Action {
+                            action: Action::Broadcast,
+                        }],
+                    );
+                }
+                let (next, _) = resolve_turn(&s, &orders);
+                s = next;
+            }
+            check_state(&s).expect("R9 reproducer 2 fixture must satisfy check_state");
+            (s, base, dest, plane)
+        };
+
+        let (base_state, base, dest, plane) = build_no_purchase_turn4(true, false);
+        assert_eq!(base_state.cities[&dest].population, 2);
+        let settler_cost = legatum_core::economy::production_cost(&base_state, p0, settler);
+        assert_eq!(settler_cost, 108);
+        assert_eq!(base_state.cities[&dest].production_stored, 93);
+
+        // Sweep every remaining cost 14..=22 (and also verify missing Iron / supplied Coal controls).
+        for remaining in 14..=22 {
+            let mut s = base_state.clone();
+            s.cities.get_mut(&dest).unwrap().production_stored = settler_cost - remaining;
+            let view = player_view(&s, p0);
+            let plan_orders = vec![choose_fusion.clone()];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(
+                errs.is_empty(),
+                "R9 no-purchase remaining={remaining}: validate_orders = {errs:?}"
+            );
+
+            let opt = rebase_options(&view, base, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            // With Fusion Power waking Factory (+5) and Assembly Line (+2), dest produces 21:
+            // remaining <= 21 finishes the Settler and destroys the Fighter; remaining == 22 survives.
+            let expect_available = remaining > 21;
+            assert_eq!(
+                opt.available, expect_available,
+                "R9 no-purchase remaining={remaining}: rebase_options"
+            );
+            assert_eq!(
+                projected_lost.is_empty(),
+                expect_available,
+                "R9 no-purchase remaining={remaining}: projected_raze_lost_aircraft"
+            );
+            assert_eq!(
+                survived, expect_available,
+                "R9 no-purchase remaining={remaining}: resolve_turn"
+            );
+        }
+
+        // Missing-Iron, supplied-Coal, and omit-Fusion controls on the no-purchase pop-2 state.
+        for (label, has_iron, has_coal, pick_fusion, remaining, expect_available) in [
+            (
+                "R9 no-purchase omit Fusion control",
+                true,
+                false,
+                false,
+                15,
+                true,
+            ),
+            (
+                "R9 no-purchase missing Iron control",
+                false,
+                false,
+                true,
+                15,
+                true,
+            ),
+            (
+                "R9 no-purchase supplied Coal control",
+                true,
+                true,
+                true,
+                15,
+                false,
+            ),
+        ] {
+            let mut s = base_state.clone();
+            if !has_iron {
+                s.map.get_mut(hex(2, 7)).unwrap().resource = None;
+            }
+            if has_coal {
+                let t = s.map.get_mut(hex(1, 8)).unwrap();
+                t.resource = Some(Resource::Coal);
+                t.improved = false;
+            }
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            let cost = legatum_core::economy::production_cost(&s, p0, settler);
+            s.cities.get_mut(&dest).unwrap().production_stored = cost - remaining;
+            check_state(&s).expect("R9 control fixture must satisfy check_state");
+
+            let view = player_view(&s, p0);
+            let plan_orders = if pick_fusion {
+                vec![choose_fusion.clone()]
+            } else {
+                Vec::new()
+            };
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, base, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                projected_lost.is_empty(),
+                expect_available,
+                "{label}: projected_raze_lost_aircraft"
+            );
+            if !expect_available {
+                assert_eq!(projected_lost, vec![plane], "{label}");
+            }
+            assert_eq!(survived, expect_available, "{label}: resolve_turn");
+        }
+    }
 }

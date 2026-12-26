@@ -887,18 +887,14 @@ impl<'a> SimCity<'a> {
         self.buildings.push(building);
     }
 
-    fn is_idle_tier(&self, tier: BuildingKind) -> bool {
+    fn is_idle_tier(&self, known_techs: &KindSet<TechId>, tier: BuildingKind) -> bool {
         let Some(d) = self.view.detail.as_ref() else {
             return false;
         };
-        let mut at = Some(tier);
-        while let Some(building) = at {
-            if d.idle_buildings.iter().any(|ib| ib.building == building) {
-                return true;
-            }
-            at = data::building_predecessor(building);
-        }
-        false
+        resources::idle_tier_with(known_techs, tier, |building| {
+            d.idle_buildings.iter().any(|ib| ib.building == building)
+        })
+        .is_some()
     }
 }
 
@@ -1070,7 +1066,7 @@ fn sim_city_yields(
     for &b in &sim.buildings {
         let mut tier = Some(b);
         while let Some(building) = tier {
-            if !sim.is_idle_tier(building) {
+            if !sim.is_idle_tier(known_techs, building) {
                 total += view
                     .rule_experiments
                     .building_stats_for(faction, building)
@@ -1112,7 +1108,7 @@ fn sim_city_yields(
     }
     if knows(TechId::AssemblyLine)
         && data::has_building(&sim.buildings, BuildingKind::Factory)
-        && !sim.is_idle_tier(BuildingKind::Factory)
+        && !sim.is_idle_tier(known_techs, BuildingKind::Factory)
     {
         total.production += 2;
     }
@@ -1551,20 +1547,6 @@ fn sim_placement_blocked(
     spawn_tile_view(view, units, edits, sim.view.pos, unit).is_none()
 }
 
-/// Strategic resource needed to start or own `item` given `known_techs` (mirrors `resources::item_need_for`).
-fn item_supply_need_for(known_techs: &KindSet<TechId>, item: ProductionItem) -> Option<Resource> {
-    match item {
-        ProductionItem::Building { building } => {
-            if known_techs.contains(&TechId::FusionPower) && resources::fusion_waives(building) {
-                None
-            } else {
-                resources::building_need(building)
-            }
-        }
-        _ => resources::item_need(item),
-    }
-}
-
 /// Whether starting `item` in `sim` is blocked by strategic supply or an idle lower building tier
 /// (mirrors `legatum_core::resources::start_blocker`).
 fn sim_start_supply_blocked(
@@ -1573,12 +1555,12 @@ fn sim_start_supply_blocked(
     item: ProductionItem,
     supply: &SimSupply,
 ) -> bool {
-    let Some(new_need) = item_supply_need_for(known_techs, item) else {
+    let Some(new_need) = resources::item_need_with(known_techs, item) else {
         return false;
     };
     if let ProductionItem::Building { building } = item
         && let Some(below) = data::building_predecessor(building)
-        && sim.is_idle_tier(below)
+        && sim.is_idle_tier(known_techs, below)
     {
         return true;
     }
@@ -1587,7 +1569,7 @@ fn sim_start_supply_blocked(
     }
     let old_need = sim
         .producing
-        .and_then(|prev| item_supply_need_for(known_techs, prev));
+        .and_then(|prev| resources::item_need_with(known_techs, prev));
     let returned = i32::from(old_need == Some(new_need));
     !supply.revealed[new_need as usize] || supply.spare[new_need as usize] + returned < 1
 }
@@ -1631,7 +1613,7 @@ fn advance_sim_queue(
             continue;
         }
         if supply.has_supply
-            && let Some(r) = item_supply_need_for(known_techs, item)
+            && let Some(r) = resources::item_need_with(known_techs, item)
         {
             supply.spare[r as usize] -= 1;
         }
@@ -1676,7 +1658,8 @@ fn projected_population_for_raze_with_rebase(
     let mut gold = pre_city.gold;
 
     let mut air_cap = data::air_base_cap(&known_techs);
-    let mut has_military_science = known_techs.contains(&TechId::MilitaryScience);
+    let initial_has_military_science = known_techs.contains(&TechId::MilitaryScience);
+    let mut has_military_science = initial_has_military_science;
     let gold_percent = if faction == Faction::Switzerland
         && !view.rule_experiments.rule_off(FactionRule::SwissCheapBuys)
     {
@@ -1836,11 +1819,11 @@ fn projected_population_for_raze_with_rebase(
                     if supply.has_supply {
                         if let Some(old_r) = sim
                             .producing
-                            .and_then(|prev| item_supply_need_for(&known_techs, prev))
+                            .and_then(|prev| resources::item_need_with(&known_techs, prev))
                         {
                             supply.spare[old_r as usize] += 1;
                         }
-                        if let Some(new_r) = item_supply_need_for(&known_techs, *item) {
+                        if let Some(new_r) = resources::item_need_with(&known_techs, *item) {
                             supply.spare[new_r as usize] -= 1;
                         }
                     }
@@ -1900,12 +1883,12 @@ fn projected_population_for_raze_with_rebase(
                     if supply.has_supply {
                         if let Some(old_r) = sim
                             .producing
-                            .and_then(|prev| item_supply_need_for(&known_techs, prev))
+                            .and_then(|prev| resources::item_need_with(&known_techs, prev))
                         {
                             supply.spare[old_r as usize] += 1;
                         }
                         if let Some(new_r) =
-                            next.and_then(|item| item_supply_need_for(&known_techs, item))
+                            next.and_then(|item| resources::item_need_with(&known_techs, item))
                         {
                             supply.spare[new_r as usize] -= 1;
                         }
@@ -2000,7 +1983,7 @@ fn projected_population_for_raze_with_rebase(
                 if consumes_pop && sim.population < data::SETTLER_MIN_POP {
                     continue;
                 }
-                let need = item_supply_need_for(&known_techs, *item);
+                let need = resources::item_need_with(&known_techs, *item);
                 if supply.has_supply
                     && let Some(r) = need
                 {
@@ -2790,7 +2773,7 @@ fn projected_population_for_raze_with_rebase(
                     break;
                 }
                 if supply.has_supply
-                    && let Some(old_r) = item_supply_need_for(&known_techs, item)
+                    && let Some(old_r) = resources::item_need_with(&known_techs, item)
                 {
                     supply.spare[old_r as usize] += 1;
                 }
@@ -2814,7 +2797,7 @@ fn projected_population_for_raze_with_rebase(
                 && sim_placement_blocked(view, &units, &aircraft_counts, air_cap, sim, &edits, item)
             {
                 if supply.has_supply
-                    && let Some(old_r) = item_supply_need_for(&known_techs, item)
+                    && let Some(old_r) = resources::item_need_with(&known_techs, item)
                 {
                     supply.spare[old_r as usize] += 1;
                 }
@@ -2911,9 +2894,12 @@ fn projected_population_for_raze_with_rebase(
                     } else {
                         settler_cost(live_settlers, has_military_science)
                     }
-                } else if let Some(opt) = opt {
+                } else if has_military_science == initial_has_military_science
+                    && let Some(opt) = opt
+                {
                     opt.cost
-                } else if d.producing == Some(producing)
+                } else if has_military_science == initial_has_military_science
+                    && d.producing == Some(producing)
                     && let Some(cost) = d.production_cost
                 {
                     cost

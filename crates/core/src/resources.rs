@@ -747,20 +747,31 @@ pub fn fusion_waives(building: BuildingKind) -> bool {
 }
 
 /// Fusion releases the Factory, Stock Exchange and Research Lab tiers from their own Coal/Oil
-/// supply. Lower tiers continue to use their historical resources (Iron, Niter).
-pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Resource> {
-    if player.techs.contains(&TechId::FusionPower) && fusion_waives(building) {
+/// supply. Lower tiers continue to use their historical resources (Iron, Niter). Shared by
+/// [`building_need_for`] and client-side projections.
+pub fn building_need_with(techs: &KindSet<TechId>, building: BuildingKind) -> Option<Resource> {
+    if techs.contains(&TechId::FusionPower) && fusion_waives(building) {
         None
     } else {
         building_need(building)
     }
 }
 
-pub fn item_need_for(player: &Player, item: ProductionItem) -> Option<Resource> {
+pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Resource> {
+    building_need_with(&player.techs, building)
+}
+
+/// Strategic resource needed to start or own `item` given `techs` (shared by [`item_need_for`]
+/// and client-side projections).
+pub fn item_need_with(techs: &KindSet<TechId>, item: ProductionItem) -> Option<Resource> {
     match item {
-        ProductionItem::Building { building } => building_need_for(player, building),
+        ProductionItem::Building { building } => building_need_with(techs, building),
         _ => item_need(item),
     }
+}
+
+pub fn item_need_for(player: &Player, item: ProductionItem) -> Option<Resource> {
+    item_need_with(&player.techs, item)
 }
 
 /// The supply each Siege unit uses (`data::SIEGE_USES_IRON`), or none.
@@ -1069,19 +1080,33 @@ pub(crate) fn is_idle(player: &Player, user: SupplyUser) -> bool {
     record(player, user).is_some_and(|r| r.idle)
 }
 
-/// Why this building tier in `city` yields nothing this turn: the resource it is short of.
+/// Why `tier` yields nothing under `techs`, given whether each tier's own supply record is idle.
 /// A tier works only while every supplied tier below it does too (a Factory needs its Forge).
-pub fn idle_tier(player: &Player, city: CityId, tier: BuildingKind) -> Option<Resource> {
+/// Shared by [`idle_tier`] and client-side projections so Fusion Power tier waivers and lower-tier
+/// requirements stay identical.
+pub fn idle_tier_with(
+    techs: &KindSet<TechId>,
+    tier: BuildingKind,
+    mut tier_is_idle: impl FnMut(BuildingKind) -> bool,
+) -> Option<Resource> {
     let mut at = Some(tier);
     while let Some(building) = at {
-        if let Some(r) = building_need_for(player, building)
-            && is_idle(player, SupplyUser::Building { city, building })
+        if let Some(r) = building_need_with(techs, building)
+            && tier_is_idle(building)
         {
             return Some(r);
         }
         at = data::building_predecessor(building);
     }
     None
+}
+
+/// Why this building tier in `city` yields nothing this turn: the resource it is short of.
+/// A tier works only while every supplied tier below it does too (a Factory needs its Forge).
+pub fn idle_tier(player: &Player, city: CityId, tier: BuildingKind) -> Option<Resource> {
+    idle_tier_with(&player.techs, tier, |building| {
+        is_idle(player, SupplyUser::Building { city, building })
+    })
 }
 
 /// The idle building tiers of a city, lowest tier first.
