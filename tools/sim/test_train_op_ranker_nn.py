@@ -37,14 +37,14 @@ LANE6_HEADER = [
 
 def _lane6_row(
     gid: str, mseed: int, turn: int, seat: int, op: str, feats: dict[str, int],
-    dw: float, disc: float, conf: float | None, *, tid: int = -1, buy: int = 0, src: str = "selfplay",
-    finished_rate: float = 1.0, op_took: float = 1.0, extra: list[object] | None = None,
+    dw: float, disc: float | None, conf: float | None, *, tid: int = -1, buy: int = 0, src: str = "selfplay",
+    finished_rate: object = 1.0, op_took: object = 1.0, extra: list[object] | None = None,
 ) -> list[object]:
     row: list[object] = [
         gid, mseed, src, turn, seat, "Rome", op, tid, buy, 4,
         *(feats.get(c, 0) for c in mod.ALLOWED_FEATURES),
-        0.5, round(0.5 + dw, 6), round(dw, 6), round(disc, 6), "" if conf is None else round(conf, 6),
-        finished_rate, 0.2, 0.1, 120.0, 118.0, 0.0 if op == "continue" else op_took, "captured",
+        0.5, round(0.5 + dw, 6), round(dw, 6), "" if disc is None else round(disc, 6), "" if conf is None else round(conf, 6),
+        finished_rate, 0.2, 0.1, 120.0, 118.0, 0.0 if (op == "continue" and op_took == 1.0) else op_took, "captured",
     ]
     return row + (extra or [])
 
@@ -128,6 +128,40 @@ class TrainOpRankerTests(unittest.TestCase):
             ])
             with self.assertRaises(ValueError):
                 mod.load_counterfactual_csv([p_rv])
+
+            # Blank, >1, or NaN finished_rate / op_took must be rejected.
+            for idx, (fr, ot) in enumerate([("", 1.0), (1.2, 1.0), ("nan", 1.0), (1.0, ""), (1.0, 1.2), (1.0, "nan")]):
+                p_bad = os.path.join(tmp, f"badrate_{idx}.csv")
+                _write_csv(p_bad, LANE6_HEADER, [
+                    _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0),
+                    _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000}, 0.1, 0.1, 0.1, tid=1, finished_rate=fr, op_took=ot),
+                ])
+                with self.assertRaises(ValueError):
+                    mod.load_counterfactual_csv([p_bad])
+
+            # Blank disc_delta_win with valid conf_delta_win must NOT claim split_salt_confirmed.
+            p_nodisc = os.path.join(tmp, "nodisc.csv")
+            _write_csv(p_nodisc, LANE6_HEADER, [
+                _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, None, 0.0),
+                _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000}, 0.2, None, 0.2, tid=1),
+            ])
+            ds_nd = mod.load_counterfactual_csv([p_nodisc])
+            m_nd = mod.evaluate_ranker_scores(ds_nd, [0, 100])
+            self.assertFalse(m_nd["split_salt_confirmed"])
+            self.assertIsNone(m_nd["oracle_lift_pp"])
+
+            # Observed vs expected rules_version: versioned train paired with unversioned test must fail.
+            p_vtr = os.path.join(tmp, "vtr.csv")
+            _write_csv(p_vtr, LANE6_HEADER + ["rules_version"], [
+                _lane6_row("g0", 9001, 20, 0, "continue", {}, 0.0, 0.0, 0.0, extra=[167]),
+                _lane6_row("g0", 9001, 20, 0, "strike", {"f_op_is_strike": 1000}, 0.1, 0.1, 0.1, tid=1, extra=[167]),
+            ])
+            tr_v = mod.load_counterfactual_csv([p_vtr])
+            self.assertEqual(tr_v.rules_version, 167)
+            with self.assertRaises(ValueError):
+                mod.load_counterfactual_csv([p], expected_rules_version=tr_v.rules_version)
+            # Unversioned CSV has observed rules_version=None (never stamped with assumed version).
+            self.assertIsNone(ds.rules_version)
 
     def test_connected_components_split_seed_and_dynamic_leak_check(self):
         specs = [("g0", 9001, ""), ("g1", 9001, ""), ("g2", 9002, "alice"), ("g3", 9003, "alice")] + [(f"g{i}", 9000 + i, "") for i in range(4, 14)]
@@ -222,6 +256,21 @@ class TrainOpRankerTests(unittest.TestCase):
         )
         self.assertEqual(v_neg["verdict"], "INCONCLUSIVE")
         self.assertNotIn("ship", v_neg["recommendation"].lower())
+
+        # Wide direct CI [-2, +12] must keep verdict INCONCLUSIVE even when distilled CI [3, 5] clears 0.
+        v_wide_dir = mod.compute_distillation_verdict(
+            {"policy_lift_pp": 3.0, "components": 24},
+            {"policy_lift_pp": 8.0, "components": 24},
+            {"policy_lift_pp": 4.0, "components": 24},
+            {"top1_agreement_pct": 60.0, "pairwise_agreement_pct": 60.0, "pairwise_diff_r2": 0.4},
+            (4.0, 3.0, 5.0),
+            (5.0, -2.0, 12.0),
+            (4.0, 3.0, 5.0),
+            (8.0, 5.0, 11.0),
+            best_inc_ci=(4.0, 2.0, 6.0),
+        )
+        self.assertEqual(v_wide_dir["verdict"], "INCONCLUSIVE")
+        self.assertFalse(v_wide_dir["reopen_2026_12_08_prescreen"])
 
     def test_interaction_signal_monotone_and_diverged_loss(self):
         self.assertEqual(mod.rust_div_i64(-1023, 1024), 0)

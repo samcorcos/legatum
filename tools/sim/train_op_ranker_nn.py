@@ -106,7 +106,7 @@ class CandidateRow:
     target_id: int
     features_i32: tuple[int, ...]
     delta_win: float
-    disc_delta_win: float
+    disc_delta_win: float | None
     conf_delta_win: float | None
     group_key: str = ""
 
@@ -190,9 +190,19 @@ def load_counterfactual_csv(
             raise ValueError(f"{loc}: {label}={val!r} outside [-1.0, 1.0]")
         return max(-1.0, min(1.0, val))
 
+    def parse_unit_rate(raw: str | None, label: str, loc: str) -> float:
+        s = (raw or "").strip()
+        if not s:
+            raise ValueError(f"{loc}: blank required rate column {label!r}")
+        val = float(s)
+        if not math.isfinite(val) or val < 0.0 - 1e-9 or val > 1.0 + 1e-9:
+            raise ValueError(f"{loc}: {label}={raw!r} outside [0.0, 1.0]")
+        return max(0.0, min(1.0, val))
+
     resolved: tuple[str, ...] | None = None
     seen_keys: set[tuple[str, int, int, int, str, int, int]] = set()
     seen_rv: set[int] = set()
+    missing_rv_rows = 0
     hashes: dict[str, str] = {}
     rows: list[CandidateRow] = []
     for path in paths:
@@ -202,6 +212,7 @@ def load_counterfactual_csv(
             fields = [f.strip() for f in (reader.fieldnames or [])]
             if any(c not in fields for c in REQUIRED_COLUMNS) or ("op_took" not in fields and "op_took_rate" not in fields):
                 raise ValueError(f"CSV {path!r} missing required column(s) from {REQUIRED_COLUMNS} or op_took")
+            took_col = "op_took" if "op_took" in fields else "op_took_rate"
             cur_feats = tuple(feature_cols) if feature_cols is not None else ALLOWED_FEATURES
             if not cur_feats or any(c not in fields for c in cur_feats) or (resolved is not None and resolved != cur_feats):
                 raise ValueError(f"CSV {path!r} missing or mismatched allowlisted f_* features: {cur_feats}")
@@ -218,31 +229,35 @@ def load_counterfactual_csv(
                 if dkey in seen_keys:
                     raise ValueError(f"{loc}: duplicate candidate row {dkey}")
                 seen_keys.add(dkey)
-                fin_s = (rec.get("finished_rate") or "").strip()
-                if fin_s and (not math.isfinite(float(fin_s)) or float(fin_s) < 1.0 - 1e-9):
-                    raise ValueError(f"{loc}: incomplete rollout row finished_rate={fin_s!r} (< 1.0)")
-                took_s = (rec.get("op_took") or rec.get("op_took_rate") or "").strip()
-                if op != "continue" and took_s and float(took_s) < 1.0 - 1e-9:
+                fin_rate = parse_unit_rate(rec.get("finished_rate"), "finished_rate", loc)
+                if fin_rate < 1.0 - 1e-9:
+                    raise ValueError(f"{loc}: incomplete rollout row finished_rate={fin_rate!r} (< 1.0)")
+                took_rate = parse_unit_rate(rec.get(took_col), took_col, loc)
+                if op != "continue" and took_rate < 1.0 - 1e-9:
                     continue
                 rv_s = (rec.get("rules_version") or "").strip()
                 if rv_s:
                     seen_rv.add(int(rv_s))
                     if len(seen_rv) > 1:
                         raise ValueError(f"{loc}: mixed rules_version {sorted(seen_rv)}")
+                else:
+                    missing_rv_rows += 1
                 dw = parse_delta(rec["delta_win"], "delta_win", loc)
                 disc_s, conf_s = (rec.get("disc_delta_win") or "").strip(), (rec.get("conf_delta_win") or "").strip()
-                disc = parse_delta(disc_s, "disc_delta_win", loc) if disc_s else dw
+                disc = None if (not disc_s or disc_s.lower() in ("none", "null")) else parse_delta(disc_s, "disc_delta_win", loc)
                 conf = None if (not conf_s or conf_s.lower() in ("none", "null")) else parse_delta(conf_s, "conf_delta_win", loc)
                 feats = tuple(round_i32(float(rec[c]) * FEAT_SCALE, c) if float_features else check_i32(int(rec[c].strip()), c) for c in resolved)
                 rows.append(CandidateRow(
                     gid, mseed, (rec.get("source_kind") or "selfplay").strip(), turn, seat,
                     (rec.get("player_id") or "").strip(), op, tid, feats, dw, disc, conf,
                 ))
+    if seen_rv and missing_rv_rows > 0:
+        raise ValueError(f"mixed versioned ({sorted(seen_rv)}) and unversioned ({missing_rv_rows}) rows")
     csv_rv = next(iter(seen_rv)) if seen_rv else None
-    if expected_rules_version is not None and csv_rv is not None and csv_rv != expected_rules_version:
-        raise ValueError(f"CSV rules_version={csv_rv} != --rules-version={expected_rules_version}")
+    if expected_rules_version is not None and csv_rv != expected_rules_version:
+        raise ValueError(f"observed CSV rules_version={csv_rv!r} != expected_rules_version={expected_rules_version!r}")
     assert resolved is not None
-    return build_dataset(rows, resolved, rules_version=csv_rv if csv_rv is not None else expected_rules_version, input_hashes=hashes)
+    return build_dataset(rows, resolved, rules_version=csv_rv, input_hashes=hashes)
 
 
 def verify_leak_free(*splits: Dataset) -> dict[str, Any]:
@@ -527,8 +542,8 @@ def evaluate_ranker_scores(ds: Dataset, scores_bps: list[int], min_margin: float
         chosen = max(idxs, key=lambda i: (scores_bps[i], -i))
         pol.append(ds.rows[chosen].delta_win)
         naive_or.append(max(ds.rows[i].delta_win for i in idxs))
-        if all(ds.rows[i].conf_delta_win is not None for i in idxs):
-            dbest = max(idxs, key=lambda i: (ds.rows[i].disc_delta_win, -i))
+        if all(ds.rows[i].disc_delta_win is not None and ds.rows[i].conf_delta_win is not None for i in idxs):
+            dbest = max(idxs, key=lambda i: (float(ds.rows[i].disc_delta_win), -i))  # type: ignore[arg-type]
             conf_or.append(float(ds.rows[dbest].conf_delta_win))  # type: ignore[arg-type]
             conf_pol.append(float(ds.rows[chosen].conf_delta_win))  # type: ignore[arg-type]
         for a in range(len(idxs)):
@@ -613,7 +628,8 @@ def compute_distillation_verdict(
     powered = (
         (n_comp is None or n_comp >= min_test_components)
         and nn_best_ci[1] is not None and nn_best_ci[2] is not None
-        and nn_dist_ci[1] is not None
+        and nn_dist_ci[1] is not None and nn_dist_ci[2] is not None
+        and nn_dir_ci[1] is not None and nn_dir_ci[2] is not None
         and (nn_inc_ci is None or nn_inc_ci[1] is not None)
     )
     reopen = bool(
@@ -621,6 +637,7 @@ def compute_distillation_verdict(
         and nn_best >= reopen_gain_pp
         and nn_best_ci[1] is not None and nn_best_ci[1] > 0.0
         and nn_dist_ci[1] is not None and nn_dist_ci[1] > 0.0
+        and nn_dir_ci[1] is not None and nn_dir_ci[1] > 0.0
         and (True if nn_inc_ci is None else (nn_inc_ci[1] is not None and nn_inc_ci[1] > 0.0))
         and loss_f is not None and loss_f > distill_loss_frac_threshold
     )
@@ -691,7 +708,11 @@ def run_pipeline(
         raise AssertionError("readable Candidate.terms sum invariant violated")
     dist_te = [s for s, _ in dist_pairs]
     dist_m = evaluate_ranker_scores(test_ds, dist_te)
-    best_r = dist_te if dist_m["policy_lift_pp"] >= dir_m["policy_lift_pp"] else dir_te
+    # Select readable comparator strictly on validation before touching test labels.
+    dir_va_m = evaluate_ranker_scores(val_ds, [eval_readable_i64(direct, r.features_i32)[0] for r in val_ds.rows])
+    dist_va_m = evaluate_ranker_scores(val_ds, [eval_readable_i64(dist, r.features_i32)[0] for r in val_ds.rows])
+    comparator_name = "distilled_readable_i32" if dist_va_m["policy_lift_pp"] >= dir_va_m["policy_lift_pp"] else "direct_readable_i32"
+    best_r = dist_te if comparator_name == "distilled_readable_i32" else dir_te
     verdict = compute_distillation_verdict(
         dir_m, nn_m, dist_m, teacher_student_agreement(test_ds, nn_te, dist_te),
         cluster_bootstrap_diff_ci(test_ds, nn_te, dist_te, n_boot=n_boot, seed=seed),
@@ -702,12 +723,15 @@ def run_pipeline(
         best_inc_ci=cluster_bootstrap_diff_ci(test_ds, best_r, None, n_boot=n_boot, seed=seed + 4),
         n_test_components=len(test_ds.groups), min_test_components=int(cfg["min_test_components"]),
     )
+    verdict["val_selected_readable_comparator"] = comparator_name
     splits_meta = {
         f"{k}_{m}": v for k, ds in (("train", train_ds), ("val", val_ds), ("test", test_ds))
         for m, v in (("rows", len(ds.rows)), ("components", len(ds.groups)), ("positions", len(ds.positions)))
     }
     report = {
-        "rules_version": cfg["rules_version"] if cfg["rules_version"] is not None else train_ds.rules_version,
+        "observed_rules_version": train_ds.rules_version,
+        "assumed_rules_version": cfg["rules_version"] if train_ds.rules_version is None else None,
+        "rules_version": train_ds.rules_version,
         "elapsed_sec": round(time.time() - t0, 3), "config": {**cfg, "monotone_spec": nn_exp["monotone_spec"]},
         "input_files": dict(input_hashes or train_ds.input_hashes or {}), "trainer": tmeta,
         "splits": {**splits_meta, "leak_free_verified": leak["verified"], "leak_check": leak},
@@ -744,6 +768,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.train and args.test:
         raw_tr = load_counterfactual_csv(args.train, feature_cols=fcols, float_features=args.float_features, delta_scale=args.delta_scale, expected_rules_version=args.rules_version)
         te_ds = load_counterfactual_csv(args.test, feature_cols=list(raw_tr.feature_names), float_features=args.float_features, delta_scale=args.delta_scale, expected_rules_version=raw_tr.rules_version)
+        if raw_tr.rules_version is None and te_ds.rules_version is not None:
+            raise ValueError(f"unversioned --train paired with versioned --test (rules_version={te_ds.rules_version})")
         hashes = {**(raw_tr.input_hashes or {}), **(te_ds.input_hashes or {})}
         train_ds, val_ds, test_ds = split_train_val_test(raw_tr, val_frac=args.val_frac, split_seed=args.split_seed, pre_test_ds=te_ds)
     elif args.csv:
