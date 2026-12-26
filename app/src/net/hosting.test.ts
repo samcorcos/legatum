@@ -460,4 +460,16 @@ describe('hosting lifecycle', () => {
       recordGameHistoryMock.mockImplementation(async () => {});
     }
   });
+
+  it('refuses locked-room resume when the saved join code is whitespace-only without connecting', async () => {
+    const lockedAnnounce = { ...announce, locked: true };
+    const savedRecord = { relay: 'https://relay.test', announce: lockedAnnounce, room: { room: 'room-locked', host_key: 'k' } };
+    sessionStorage.setItem('legatum.online.hosting', JSON.stringify(savedRecord));
+    sessionStorage.setItem('legatum.online.joincode', '    ');
+
+    expect(hostedJoinCode()).toBeNull();
+    await expect(startHosting('https://relay.test', lockedAnnounce, savedRecord)).rejects.toThrow(/join code/i);
+    expect(createdTunnels).toHaveLength(0);
+    expect(createdEngines[0].freed).toBe(true);
+  });
 });

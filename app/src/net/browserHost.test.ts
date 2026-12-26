@@ -716,3 +716,46 @@ it('LoopbackSocket does not resurrect a socket closed synchronously during openL
   expect(closed2).toHaveBeenCalledTimes(1);
   host.stop();
 });
+
+it('rejects a synchronous re-entrant start() from onTunnel(connecting) on resume and creates only one socket', async () => {
+  let host!: BrowserHost;
+  let reentrantPromise: Promise<unknown> | null = null;
+  host = new BrowserHost(options({
+    room: { room: 'resumed-room', host_key: 'resumed-key' },
+    onTunnel: (state) => {
+      if (state === 'connecting' && !reentrantPromise) {
+        reentrantPromise = host.start();
+      }
+    },
+  }));
+
+  await host.start();
+  expect(reentrantPromise).not.toBeNull();
+  await expect(reentrantPromise).rejects.toThrow(/already started/i);
+  expect(tunnels).toHaveLength(1);
+  expect(host.tunnelPhase).toBe('connecting');
+  host.stop();
+});
+
+it('resets tunnelPhase back to idle if onTunnel(connecting) throws synchronously on resume', async () => {
+  let failOnce = true;
+  const host = new BrowserHost(options({
+    room: { room: 'resumed-room', host_key: 'resumed-key' },
+    onTunnel: (state) => {
+      if (state === 'connecting' && failOnce) {
+        failOnce = false;
+        throw new Error('listener boom');
+      }
+    },
+  }));
+
+  await expect(host.start()).rejects.toThrow('listener boom');
+  expect(host.tunnelPhase).toBe('idle');
+  expect(tunnels).toHaveLength(0);
+
+  // Subsequent start() succeeds cleanly.
+  await host.start();
+  expect(tunnels).toHaveLength(1);
+  expect(host.tunnelPhase).toBe('connecting');
+  host.stop();
+});

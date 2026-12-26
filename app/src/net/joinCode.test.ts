@@ -8,16 +8,20 @@ describe('join code text', () => {
     expect(typedJoinCode('a'.repeat(30))).toHaveLength(JOIN_CODE_MAX);
   });
 
-  it('accepts an empty box (an open game) and 4 or more characters, and says why a short code is not enough', () => {
+  it('accepts an empty or whitespace-only box (an open game) and trimmed 4-to-12-character codes', () => {
     expect(joinCodeProblem('')).toBeNull();
+    expect(joinCodeProblem('    ')).toBeNull();
     expect(joinCodeProblem('abcd')).toBeNull();
+    expect(joinCodeProblem(' WOLF42 ')).toBeNull();
     expect(joinCodeProblem('abc')).toMatch(/at least 4/);
+    expect(joinCodeProblem('  abc  ')).toMatch(/at least 4/);
   });
 
-  it('rejects codes over the max length or containing non-alphanumeric characters', () => {
+  it('rejects codes over the max length or containing internal spaces or non-alphanumeric characters', () => {
     expect(joinCodeProblem('a'.repeat(JOIN_CODE_MAX))).toBeNull();
+    expect(joinCodeProblem(` ${'a'.repeat(JOIN_CODE_MAX)} `)).toBeNull();
     expect(joinCodeProblem('a'.repeat(JOIN_CODE_MAX + 1))).toMatch(/at most 12/);
-    for (const bad of ['!!!!', 'wolf 42', 'abc\0def', 'éüöäß', 'ab-cd']) {
+    for (const bad of ['!!!!', 'wolf 42', 'WOLF 42', 'abc\0def', 'éüöäß', 'ab-cd']) {
       expect(joinCodeProblem(bad), bad).toMatch(/letters and digits/i);
     }
   });

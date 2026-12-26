@@ -5,7 +5,7 @@ import { useGame } from '../store';
 import { LOBBY_POLL_MS, fetchLobby, roomBase, versionProblem, type RoomInfo } from '../platform/relayLobby';
 import { buildForRoom, buildUrl, navigate } from '../platform/versions';
 import { useSiteBuilds } from '../ui/useSiteBuilds';
-import { keptSeat, rememberSeat } from '../remote';
+import { keptSeat, rememberSeat, serverBase } from '../remote';
 
 export type OpenGamesLoad = { kind: 'loading' } | { kind: 'ready'; rooms: RoomInfo[] } | { kind: 'failed' };
 
@@ -38,11 +38,15 @@ export function useOpenGames() {
   const builds = useSiteBuilds();
   const mountedRef = useRef(true);
   const joiningRef = useRef<string | null>(null);
+  const abandonedRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (joiningRef.current && useGame.getState().screen !== 'join') {
+        abandonedRef.current = true;
+      }
     };
   }, []);
 
@@ -50,12 +54,21 @@ export function useOpenGames() {
     if (!relay) return;
     let live = true;
     let reqId = 0;
+    let appliedReqId = 0;
     setLoad({ kind: 'loading' });
     const refresh = () => {
       const id = ++reqId;
       return fetchLobby(relay).then(
-        (rooms) => live && id === reqId && setLoad({ kind: 'ready', rooms }),
-        () => live && id === reqId && setLoad({ kind: 'failed' }),
+        (rooms) => {
+          if (!live || id < appliedReqId) return;
+          appliedReqId = id;
+          setLoad({ kind: 'ready', rooms });
+        },
+        () => {
+          if (!live || id < appliedReqId) return;
+          appliedReqId = id;
+          setLoad({ kind: 'failed' });
+        },
       );
     };
     void refresh();
@@ -86,6 +99,9 @@ export function useOpenGames() {
       // A game on another version the site still serves is joined there.
       const other = online && versionProblem(room, online) ? buildForRoom(builds, room) : null;
       if (other) { navigate(buildUrl(other.id, { join: room.room })); return; }
+      const targetBase = roomBase(relay, room.room);
+      const startedOnJoin = useGame.getState().screen === 'join';
+      abandonedRef.current = false;
       joiningRef.current = room.room;
       setJoining(room.room);
       setJoinError(null);
@@ -96,15 +112,19 @@ export function useOpenGames() {
         joiningRef.current = null;
         if (mountedRef.current) setJoining(null);
       }
-      if (!mountedRef.current) return;
       if (problem) {
-        setJoinError({ room: room.room, text: problem });
+        if (mountedRef.current) setJoinError({ room: room.room, text: problem });
         return;
       }
+      // When joinOnline itself transitioned the app onto the join screen, OpenGamesList unmounts
+      // before this promise resolves; still restore the kept seat unless the request was abandoned
+      // before reaching the join screen or another room took over.
+      if (!mountedRef.current && (abandonedRef.current || startedOnJoin)) return;
       // This device's own seat in a game under way: take it straight back, as a reload does.
-      const kept = room.phase === 'playing' ? keptSeat(roomBase(relay, room.room)) : null;
+      const kept = room.phase === 'playing' ? keptSeat(targetBase) : null;
       const g = useGame.getState();
-      if (kept && g.screen === 'join') {
+      const activeBase = serverBase();
+      if (kept && g.screen === 'join' && (!activeBase || activeBase === targetBase)) {
         rememberSeat({ seat: kept.seat, name: kept.name, gameId: null, token: kept.token, room: kept.room });
         g.joinSeat(kept.seat, kept.name);
       }

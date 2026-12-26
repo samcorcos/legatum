@@ -68,7 +68,7 @@ export type TunnelState = 'connecting' | 'open' | 'reconnecting' | 'closed';
 export type TunnelPhase =
   | { kind: 'idle' }
   | { kind: 'announcing' }
-  | { kind: 'connecting'; ws: TunnelSocket; reconnecting: boolean; backoff: number }
+  | { kind: 'connecting'; ws: TunnelSocket | null; reconnecting: boolean; backoff: number }
   | { kind: 'open'; ws: TunnelSocket; pingTimer: unknown }
   | { kind: 'reconnecting'; timer: unknown; backoff: number; neverOpened: boolean }
   | { kind: 'closed' };
@@ -270,9 +270,24 @@ export class BrowserHost {
       this.key = key;
       // Guard against stop() racing announce(): never leak tickTimer or open a tunnel once stopped.
       if (this.stopped) return key;
+    } else {
+      // Reserve startup before creating timers or invoking onTunnel('connecting') so a synchronous
+      // re-entrant start() cannot run while phase is still 'idle'.
+      this._phase = { kind: 'connecting', ws: null, reconnecting: false, backoff: MIN_BACKOFF_MS };
     }
-    if (!this.tickTimer) this.tickTimer = this.timers.every(() => this.tick(), TICK_MS);
-    this.connect(false, MIN_BACKOFF_MS);
+    try {
+      if (!this.tickTimer) this.tickTimer = this.timers.every(() => this.tick(), TICK_MS);
+      this.connect(false, MIN_BACKOFF_MS);
+    } catch (e) {
+      if (!this.stopped) {
+        if (this.tickTimer) {
+          this.timers.stop(this.tickTimer);
+          this.tickTimer = null;
+        }
+        this._phase = { kind: 'idle' };
+      }
+      throw e;
+    }
     return this.key;
   }
 
@@ -520,6 +535,7 @@ export class BrowserHost {
     if (this.stopped || !this.key) return;
     const key = this.key;
     const url = `${wsBase(this.relay)}/rooms/${encodeURIComponent(key.room)}/host?key=${encodeURIComponent(key.host_key)}`;
+    this._phase = { kind: 'connecting', ws: null, reconnecting, backoff };
     this.options.onTunnel?.(reconnecting ? 'reconnecting' : 'connecting', key);
     if (this.stopped) return;
     let ws: TunnelSocket;

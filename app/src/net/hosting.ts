@@ -89,8 +89,13 @@ function remember(record: HostingRecord | null) {
   }
 }
 
+function normalizeJoinCode(code: string | null | undefined): string | null {
+  const trimmed = code?.trim() ?? '';
+  return trimmed ? trimmed : null;
+}
+
 function savedJoinCode(): string | null {
-  return sessionGet(CODE_KEY);
+  return normalizeJoinCode(sessionGet(CODE_KEY));
 }
 
 function keepJoinCode(code: string | null) {
@@ -171,7 +176,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
         }
       }
       // A resumed tab gets its code back from the session; a locked game never reopens unlocked.
-      const code = joinCode ?? resumeCode;
+      const code = normalizeJoinCode(joinCode ?? resumeCode);
       if (resume?.announce.locked && !code) {
         throw new Error('The join code was lost');
       }

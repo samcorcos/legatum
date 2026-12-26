@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoomInfo } from '../platform/relayLobby';
+import { LOBBY_POLL_MS, type RoomInfo } from '../platform/relayLobby';
+import { setServerBase } from '../remote';
 import { useGame } from '../store';
 
 const fetchLobbyMock = vi.fn<(relay: string) => Promise<RoomInfo[]>>();
@@ -10,13 +12,13 @@ vi.mock('../platform/relayLobby', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../platform/relayLobby')>();
   return {
     ...actual,
-    LOBBY_POLL_MS: 50,
     fetchLobby: (relay: string) => fetchLobbyMock(relay),
   };
 });
 
 vi.mock('../ui/useSiteBuilds', () => ({ useSiteBuilds: () => null }));
 
+import { OpenGamesList } from '../ui/OpenGamesList';
 import { useOpenGames } from './openGames';
 
 const makeRoom = (room: string, overrides: Partial<RoomInfo> = {}): RoomInfo => ({
@@ -47,6 +49,8 @@ describe('useOpenGames hardening', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    setServerBase('');
+    localStorage.removeItem('legatum.online.kept-seat');
     useGame.setState(useGame.getInitialState(), true);
   });
 
@@ -61,7 +65,7 @@ describe('useOpenGames hardening', () => {
 
     // Trigger a second poll before the first one finishes.
     await act(async () => {
-      vi.advanceTimersByTime(50);
+      vi.advanceTimersByTime(LOBBY_POLL_MS);
     });
     expect(resolvers).toHaveLength(2);
 
@@ -78,6 +82,51 @@ describe('useOpenGames hardening', () => {
       await Promise.resolve();
     });
     expect(result.current.load).toEqual({ kind: 'ready', rooms: [makeRoom('fresh-room')] });
+    unmount();
+  });
+
+  it('reaches ready when repeated lobby responses take 3,500 ms (longer than the 3,000 ms poll interval)', async () => {
+    let seq = 0;
+    fetchLobbyMock.mockImplementation(() => new Promise((resolve) => {
+      const n = ++seq;
+      setTimeout(() => resolve([makeRoom(`slow-room-${n}`)]), 3500);
+    }));
+
+    const { result, unmount } = renderHook(() => useOpenGames());
+    expect(result.current.load).toEqual({ kind: 'loading' });
+
+    // Poll 2 fires at 3,000 ms, then poll 1 completes at 3,500 ms and must move out of loading.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    expect(result.current.load).toEqual({ kind: 'ready', rooms: [makeRoom('slow-room-1')] });
+
+    // Subsequent slow completions continue advancing cleanly without getting stuck.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(result.current.load).toEqual({ kind: 'ready', rooms: [makeRoom('slow-room-3')] });
+    unmount();
+  });
+
+  it('reaches failed when repeated lobby requests time out at 4,000 ms (longer than the 3,000 ms poll interval)', async () => {
+    fetchLobbyMock.mockImplementation(() => new Promise((_resolve, reject) => {
+      setTimeout(() => reject(new Error('timeout')), 4000);
+    }));
+
+    const { result, unmount } = renderHook(() => useOpenGames());
+    expect(result.current.load).toEqual({ kind: 'loading' });
+
+    // Poll 2 fires at 3,000 ms, then poll 1 times out at 4,000 ms and must show failed.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(result.current.load).toEqual({ kind: 'failed' });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6500);
+    });
+    expect(result.current.load).toEqual({ kind: 'failed' });
     unmount();
   });
 
@@ -137,6 +186,79 @@ describe('useOpenGames hardening', () => {
       await p;
     });
     expect(joinSeat).not.toHaveBeenCalled();
-    localStorage.removeItem('legatum.online.kept-seat');
+  });
+
+  it('restores the kept seat on Rejoin even when joinOnline switches screen and unmounts OpenGamesList', async () => {
+    vi.useRealTimers();
+    fetchLobbyMock.mockResolvedValue([makeRoom('room-live', { phase: 'playing', open_seats: 0 })]);
+    localStorage.setItem(
+      'legatum.online.kept-seat',
+      JSON.stringify({ seat: 1, name: 'Bo', token: 'tok-1', room: 'https://relay.test/rooms/room-live' }),
+    );
+
+    const joinSeat = vi.fn();
+    const joinOnline = vi.fn(async (relay: string, room: string) => {
+      setServerBase(`${relay}/rooms/${room}`);
+      // Mirror real store.ts: transitioning to screen='join' unmounts OpenGamesList before resolving.
+      useGame.setState({ screen: 'join' });
+      return null;
+    });
+    useGame.setState({ screen: 'title', joinOnline, joinSeat });
+
+    function ScreenSwitch() {
+      const screen = useGame((s) => s.screen);
+      return screen === 'join'
+        ? createElement('div', { 'data-testid': 'join-screen' }, 'Join screen')
+        : createElement(OpenGamesList);
+    }
+
+    const view = render(createElement(ScreenSwitch));
+    const rejoinBtn = await view.findByRole('button', { name: /Rejoin/i });
+    await act(async () => {
+      fireEvent.click(rejoinBtn);
+    });
+
+    await waitFor(() => expect(view.getByTestId('join-screen')).toBeTruthy());
+    expect(joinOnline).toHaveBeenCalledTimes(1);
+    expect(joinSeat).toHaveBeenCalledTimes(1);
+    expect(joinSeat).toHaveBeenCalledWith(1, 'Bo');
+    view.unmount();
+  });
+
+  it('does not restore the kept seat if the user navigates away before joinOnline finishes', async () => {
+    vi.useRealTimers();
+    fetchLobbyMock.mockResolvedValue([makeRoom('room-live', { phase: 'playing', open_seats: 0 })]);
+    localStorage.setItem(
+      'legatum.online.kept-seat',
+      JSON.stringify({ seat: 1, name: 'Bo', token: 'tok-1', room: 'https://relay.test/rooms/room-live' }),
+    );
+
+    let resolveJoin!: (problem: string | null) => void;
+    const joinSeat = vi.fn();
+    const joinOnline = vi.fn(() => new Promise<string | null>((resolve) => { resolveJoin = resolve; }));
+    useGame.setState({ screen: 'title', joinOnline, joinSeat });
+
+    function ScreenSwitch() {
+      const screen = useGame((s) => s.screen);
+      return screen === 'title' ? createElement(OpenGamesList) : createElement('div', null, screen);
+    }
+
+    const view = render(createElement(ScreenSwitch));
+    const rejoinBtn = await view.findByRole('button', { name: /Rejoin/i });
+    fireEvent.click(rejoinBtn);
+
+    // User leaves the lobby for another screen while joinOnline is still in flight.
+    await act(async () => {
+      useGame.setState({ screen: 'setup' });
+    });
+
+    // Even if the in-flight joinOnline subsequently sets screen='join' and resolves, seat is not restored.
+    await act(async () => {
+      useGame.setState({ screen: 'join' });
+      resolveJoin(null);
+      await Promise.resolve();
+    });
+    expect(joinSeat).not.toHaveBeenCalled();
+    view.unmount();
   });
 });
