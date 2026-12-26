@@ -18,8 +18,9 @@ export function wonderLostHeadline(rival: string, building: BuildingKind, city: 
 /** The refund sentence, or '' when nothing had been put into it. `faction` is the city owner's: Egypt builds with Food. */
 export function wonderLostRefund(production: number, gold: number, city: string, faction?: Faction): string {
   if (production <= 0) return '';
-  const spent = `${production.toLocaleString('en-US')} ${faction ? costYield(faction) : 'Production'} ${city} had put into it`;
-  return gold > 0 ? `You got ${gold.toLocaleString('en-US')} Gold back, half the ${spent}.` : `The ${spent} is lost.`;
+  const spent = `${production.toLocaleString('en-US')} ${faction ? costYield(faction) : 'Production'}`;
+  return gold > 0 ? `You got ${gold.toLocaleString('en-US')} Gold back, half the ${spent} ${city} had put into it.`
+    : `The ${spent} ${city} had put into it is lost.`;
 }
 
 /** The headline and refund as one line (report, moment card). */
