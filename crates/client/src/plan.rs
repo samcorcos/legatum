@@ -1236,13 +1236,9 @@ fn sim_item_invalid(
     let opt = d.options.iter().find(|o| o.item == item);
     let base_allowed = (!starting && d.producing == Some(item))
         || opt.is_some()
-        || (matches!(
-            item,
-            ProductionItem::Unit {
-                unit: UnitKind::Settler
-            }
-        ) && sim.population >= data::SETTLER_MIN_POP
-            && d.unavailable.iter().any(|u| u.item == item))
+        || d.population_unlocks
+            .iter()
+            .any(|u| u.item == item && sim.population >= u.population)
         || (matches!(
             item,
             ProductionItem::Building { .. } | ProductionItem::Wonder { .. }
@@ -2086,6 +2082,8 @@ fn projected_population_for_raze_with_rebase(
     let tomb_working = view.actions.tomb.as_ref().is_some_and(|t| t.working);
     let tomb_toggled = tomb_stopped != tomb_working;
     let conversion_changed = effective_conversion != original_conversion;
+    let decadence_percent = me_player.map_or(0, |p| p.decadence_percent);
+    let paying_food_tribute = me_player.is_some_and(|p| p.food_tribute.is_some());
 
     for c in &own_cities {
         if c.id > city.id {
@@ -2131,8 +2129,13 @@ fn projected_population_for_raze_with_rebase(
         let food = pre_yields.map_or(d.yields.total.food, |y| y.food);
         let surplus = (food - data::FOOD_PER_POP * sim.population).max(0);
         let razing = effective_razing(c, orders);
+        let growth_threshold = if sim.population == c.population {
+            d.growth_threshold
+        } else {
+            economy::decadence_growth(data::growth_threshold(sim.population), decadence_percent)
+        };
         let mut grew = false;
-        if !razing && d.growth_threshold > 0 {
+        if !razing && d.growth_threshold > 0 && growth_threshold > 0 {
             if egypt && gate_open && food < data::FOOD_PER_POP * sim.population {
                 let balance = d
                     .food_stored
@@ -2143,13 +2146,21 @@ fn projected_population_for_raze_with_rebase(
             } else if !egypt || !gate_open {
                 let food_total = i64::from(d.food_stored) + i64::from(food)
                     - i64::from(data::FOOD_PER_POP) * i64::from(sim.population);
-                if food_total >= i64::from(d.growth_threshold)
-                    && sim.population < legatum_core::validation::MAX_POPULATION
-                {
-                    sim.population += 1;
-                    grew = true;
-                } else if food_total < 0 && sim.population > 1 {
-                    sim.population -= 1;
+                if paying_food_tribute {
+                    if food_total < 0 && sim.population > 1 {
+                        sim.population -= 1;
+                    }
+                } else {
+                    let food_stored =
+                        food_total.clamp(0, i64::from(legatum_core::validation::MAX_STORED)) as i32;
+                    if food_stored >= growth_threshold
+                        && sim.population < legatum_core::validation::MAX_POPULATION
+                    {
+                        sim.population += 1;
+                        grew = true;
+                    } else if food_total < 0 && sim.population > 1 {
+                        sim.population -= 1;
+                    }
                 }
             }
         }

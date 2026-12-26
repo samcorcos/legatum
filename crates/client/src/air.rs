@@ -3733,4 +3733,350 @@ mod tests {
             assert_eq!(survived, expect_available, "{label}");
         }
     }
+
+    /// Blocker 1 (R7): City growth unlocks a queued population-gated unit (`EarlyTank` under
+    /// Russian Mass Conscription, absent from pre-growth `d.options` at pop 1). Starting from the
+    /// R6 Workshop fixture with `home` at pop 1, Workshop at 59/60, `EarlyTank` queued, and
+    /// `BuyItem(Spearman)` at `dest`: at 50–64 stored Food `home` grows 1 -> 2, completes
+    /// Workshop, and reserves the empire's last Oil for `EarlyTank`, causing `dest` to skip its
+    /// queued `EarlyTank`, finish its banked Settler, raze, and destroy the incoming Fighter.
+    /// At 49 Food (`49 + 15 < 65`), with Workshop at 0, or with improved Oil, both survive.
+    #[test]
+    fn rebase_options_accounts_for_growth_unlocking_queued_early_tank() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::types::{BuildingKind, ImprovementKind};
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let workshop = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let hill = hex(6, 2);
+        let desert = hex(10, 2);
+        let mine = ProductionItem::Improvement {
+            improvement: ImprovementKind::Mine,
+            tile: hill,
+        };
+        let p0 = PlayerId(0);
+
+        for (label, home_food, workshop_about_to_finish, oil_improved, expect_available) in [
+            (
+                "Home pop 1 with 64 Food grows to 2, finishes Workshop, reserves last Oil -> dest burns",
+                64,
+                true,
+                false,
+                false,
+            ),
+            (
+                "Boundary: home pop 1 with 50 Food (50 + 15 == 65) grows to 2 -> dest burns",
+                50,
+                true,
+                false,
+                false,
+            ),
+            (
+                "Control: home pop 1 with 49 Food (49 + 15 == 64 < 65) stays pop 1 -> EarlyTank discarded -> safe",
+                49,
+                true,
+                false,
+                true,
+            ),
+            (
+                "Control: home pop 1 with 64 Food but Workshop at 0 -> Oil stays free -> safe",
+                64,
+                false,
+                false,
+                true,
+            ),
+            (
+                "Control: home pop 1 with 64 Food and improved Oil -> both reserve Oil -> safe",
+                64,
+                true,
+                true,
+                true,
+            ),
+        ] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = oil_improved;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(p0);
+                t.city = Some(dest);
+            }
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
+            let workshop_cost = legatum_core::economy::production_cost(&s, p0, workshop);
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.population = 1;
+                h.food_stored = home_food;
+                h.producing = Some(workshop);
+                h.production_stored = if workshop_about_to_finish {
+                    workshop_cost - 1
+                } else {
+                    0
+                };
+                h.production_queue = vec![early_tank];
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.razing = true;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_stored = 0;
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: 107,
+                });
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("fixture must satisfy check_state");
+
+            let view = player_view(&s, p0);
+            let plan_orders = vec![Order::BuyItem {
+                city: dest,
+                item: spearman,
+            }];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+    }
+
+    /// Blocker 2 (R7): A Phase 1 conscript purchase drops `home` from pop 2 to pop 1, raising
+    /// its growth threshold from `data::growth_threshold(2) = 46` to `FIRST_GROWTH = 65` (scaled
+    /// by decadence). With founding rings only, both cities at pop 2 building Settlers at 107/108,
+    /// and `dest` razing: buying a Spearman at `home` with 31–49 Food leaves `home` at pop 1
+    /// (`food_stored + 15 < 65`), so `home` banks its Settler and `dest` finishes at 108, razes,
+    /// and destroys the incoming Fighter. Reusing the pre-purchase threshold (46) falsely regrew
+    /// `home` at 31–45 Food. Omitting the purchase, reaching 50 Food (65 total), or testing
+    /// decadence scaling (20% raises 65 to 81, so 50 burns and 66 survives) all match core.
+    #[test]
+    fn rebase_options_accounts_for_post_purchase_growth_threshold() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let p0 = PlayerId(0);
+
+        for (label, home_food, buy_home_spearman, decadence_pct, expect_available) in [
+            (
+                "30 Food + home Spearman (30 + 15 = 45 < 65) -> home stays pop 1 -> dest burns",
+                30,
+                true,
+                0,
+                false,
+            ),
+            (
+                "31 Food + home Spearman (31 + 15 = 46 < 65) -> home stays pop 1 -> dest burns",
+                31,
+                true,
+                0,
+                false,
+            ),
+            (
+                "45 Food + home Spearman (45 + 15 = 60 < 65) -> home stays pop 1 -> dest burns",
+                45,
+                true,
+                0,
+                false,
+            ),
+            (
+                "Boundary: 49 Food + home Spearman (49 + 15 = 64 < 65) -> home stays pop 1 -> dest burns",
+                49,
+                true,
+                0,
+                false,
+            ),
+            (
+                "Boundary: 50 Food + home Spearman (50 + 15 = 65 == 65) -> home regrows -> dest price rises -> safe",
+                50,
+                true,
+                0,
+                true,
+            ),
+            (
+                "Control: 31 Food, omit home Spearman -> home stays pop 2 and finishes Settler -> safe",
+                31,
+                false,
+                0,
+                true,
+            ),
+            (
+                "Decadence 20%: 50 Food + home Spearman (65 < 81) -> home stays pop 1 -> dest burns",
+                50,
+                true,
+                20,
+                false,
+            ),
+            (
+                "Decadence 20% boundary: 66 Food + home Spearman (66 + 15 = 81 >= 81) -> home regrows -> safe",
+                66,
+                true,
+                20,
+                true,
+            ),
+        ] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+            if decadence_pct > 0 {
+                s.setup.rule_experiments.decadence_slope = Some(100);
+                s.player_mut(p0).decadence_percent = decadence_pct;
+            }
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.population = 2;
+                h.food_stored = home_food;
+                h.producing = Some(settler);
+                h.production_stored = 107;
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(settler);
+                c.production_stored = 107;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("fixture must satisfy check_state");
+
+            let view = player_view(&s, p0);
+            let plan_orders = if buy_home_spearman {
+                vec![Order::BuyItem {
+                    city: home,
+                    item: spearman,
+                }]
+            } else {
+                Vec::new()
+            };
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+    }
 }
