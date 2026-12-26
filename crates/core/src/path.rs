@@ -863,15 +863,6 @@ impl Scratch {
         }
         const LIMIT: i32 = 1 << KEY_BITS;
         let min_step = (STEP_SCALE - 1).min(hscale);
-        let start_nbs = self.neighbors[start];
-        if let Some(d) = start_nbs.iter().position(|&n| n as usize == goal)
-            && let Some(step) = cost.edge_cost(start, goal, d)
-            && step < min_step.saturating_mul(2)
-            && step <= max_f
-            && (0..LIMIT).contains(&step)
-        {
-            return Some(Some(vec![to]));
-        }
         let h0 = from.distance(to).saturating_mul(hscale);
         if h0 >= LIMIT {
             return None;

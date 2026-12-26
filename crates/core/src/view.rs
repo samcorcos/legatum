@@ -2201,6 +2201,31 @@ impl PlayerView {
         if open_from && !entry.can_enter_packed(self, owners[to_idx]) {
             return None;
         }
+        #[inline(always)]
+        fn packed_movement_edge_cost(
+            packed: &[u16],
+            can_embark: bool,
+            ai: usize,
+            bi: usize,
+            dir: usize,
+        ) -> Option<i32> {
+            let pb = packed[bi];
+            let road_b = (pb & PACKED_ROAD) != 0;
+            if (pb & PACKED_COAST) != 0 {
+                return can_embark.then_some(crate::path::STEP_SCALE + 1 - i32::from(road_b));
+            }
+            let base = i32::from(pb >> PACKED_COST_SHIFT);
+            if base == 0 {
+                return None;
+            }
+            let pa = packed[ai];
+            if (pa & PACKED_COAST) != 0 {
+                return Some(crate::path::STEP_SCALE - i32::from(road_b));
+            }
+            let river =
+                i32::from((pa & (1u16 << dir)) != 0 && !((pa & PACKED_ROAD) != 0 && road_b));
+            Some((base + river) * crate::path::STEP_SCALE - i32::from(road_b))
+        }
         if open_from {
             struct OpenMovementCost<'a> {
                 view: &'a PlayerView,
@@ -2215,23 +2240,7 @@ impl PlayerView {
                     if !self.entry.can_enter_packed(self.view, self.owners[bi]) {
                         return None;
                     }
-                    let pb = self.packed[bi];
-                    if (pb & PACKED_COAST) != 0 {
-                        return self.can_embark.then_some(crate::path::STEP_SCALE + 1);
-                    }
-                    let base = i32::from(pb >> PACKED_COST_SHIFT);
-                    if base == 0 {
-                        return None;
-                    }
-                    let pa = self.packed[ai];
-                    let road_b = (pb & PACKED_ROAD) != 0;
-                    if (pa & PACKED_COAST) != 0 {
-                        return Some(crate::path::STEP_SCALE - i32::from(road_b));
-                    }
-                    let river = i32::from(
-                        (pa & (1u16 << dir)) != 0 && !((pa & PACKED_ROAD) != 0 && road_b),
-                    );
-                    Some((base + river) * crate::path::STEP_SCALE - i32::from(road_b))
+                    packed_movement_edge_cost(self.packed, self.can_embark, ai, bi, dir)
                 }
             }
             let edge_cost = OpenMovementCost {
@@ -2271,23 +2280,7 @@ impl PlayerView {
                     if !border_ok {
                         return None;
                     }
-                    let pb = self.packed[bi];
-                    if (pb & PACKED_COAST) != 0 {
-                        return self.can_embark.then_some(crate::path::STEP_SCALE + 1);
-                    }
-                    let base = i32::from(pb >> PACKED_COST_SHIFT);
-                    if base == 0 {
-                        return None;
-                    }
-                    let pa = self.packed[ai];
-                    let road_b = (pb & PACKED_ROAD) != 0;
-                    if (pa & PACKED_COAST) != 0 {
-                        return Some(crate::path::STEP_SCALE - i32::from(road_b));
-                    }
-                    let river = i32::from(
-                        (pa & (1u16 << dir)) != 0 && !((pa & PACKED_ROAD) != 0 && road_b),
-                    );
-                    Some((base + river) * crate::path::STEP_SCALE - i32::from(road_b))
+                    packed_movement_edge_cost(self.packed, self.can_embark, ai, bi, dir)
                 }
             }
             let edge_cost = EgressMovementCost {
@@ -6518,5 +6511,62 @@ pub(crate) mod tests {
         assert_eq!(v.tiles.packed_owners()[0], 1);
         assert_ne!(v.tiles.packed_tiles().0[0] & PACKED_ROAD, 0);
         assert!(v.tiles.packed_tiles().1);
+    }
+
+    #[test]
+    fn movement_path_with_roaded_coast_matches_tie_break_on_open_and_egress() {
+        let setup = GameSetup::all_ai(7_000_001);
+        let hexes = [
+            Hex::new(0, 0),
+            Hex::new(1, 0),
+            Hex::new(0, 1),
+            Hex::new(1, 1),
+        ];
+
+        for egress_start in [false, true] {
+            let mut s = crate::new_game(&setup);
+            s.player_mut(P0).techs.insert(TechId::Sailing);
+            for h in hexes {
+                let idx = s.map.index(h).expect("axial hex in bounds");
+                let t = &mut s.map.tiles[idx];
+                t.terrain = if h == Hex::new(0, 1) {
+                    Terrain::Coast
+                } else {
+                    Terrain::Grassland
+                };
+                t.owner = if egress_start && h == Hex::new(0, 0) {
+                    Some(P1)
+                } else {
+                    None
+                };
+                t.road = if h == Hex::new(0, 1) {
+                    crate::roads::NODE
+                } else {
+                    0
+                };
+                t.river = 0;
+                s.player_mut(P0).explored.set(idx);
+            }
+            s.map.roaded = true;
+
+            // Round-trip through JSON and `check_state`, matching save loading.
+            let json = serde_json::to_string(&s).expect("state serializes");
+            let loaded: GameState = serde_json::from_str(&json).expect("state deserializes");
+            crate::validation::check_state(&loaded).expect("saved state is valid");
+
+            let v = player_view(&loaded, P0);
+            let entry = v.entry_table(P0, UnitKind::Spearman);
+            assert_eq!(
+                entry.can_enter(&v, v.tile(Hex::new(0, 0)).unwrap().owner),
+                !egress_start,
+                "start tile openness must match egress_start={egress_start}"
+            );
+            let path = v.movement_path(P0, UnitKind::Spearman, Hex::new(0, 0), Hex::new(1, 1));
+            assert_eq!(
+                path,
+                Some(vec![Hex::new(0, 1), Hex::new(1, 1)]),
+                "road-marked Coast must cost 256 (egress_start={egress_start})"
+            );
+        }
     }
 }

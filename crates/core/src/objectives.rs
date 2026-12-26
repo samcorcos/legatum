@@ -332,29 +332,6 @@ impl Objective {
 
 use Objective as O;
 
-/// The cards a World Age (era 2..9) can draw from: the same seven kinds in every Age. What each
-/// asks for comes from the Age (`Objective::price`).
-pub fn age_pool(era: u8) -> Vec<Objective> {
-    if !(2..=data::era_count()).contains(&era) {
-        return Vec::new();
-    }
-    vec![
-        O::Tribute,
-        O::Treatise,
-        O::Triumph,
-        O::Levy,
-        O::Emigration,
-        O::HumbleTheMighty,
-        O::Breach,
-    ]
-}
-
-/// The Age's whole pool, in `age_pool` order (kept for callers that list the pool; the lobby
-/// size no longer changes a card).
-pub fn scaled_pool(_setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
-    age_pool(era)
-}
-
 const AGE_POOL_ITEMS: [Objective; 7] = [
     O::Tribute,
     O::Treatise,
@@ -364,6 +341,21 @@ const AGE_POOL_ITEMS: [Objective; 7] = [
     O::HumbleTheMighty,
     O::Breach,
 ];
+
+/// The cards a World Age (era 2..9) can draw from: the same seven kinds in every Age. What each
+/// asks for comes from the Age (`Objective::price`).
+pub fn age_pool(era: u8) -> Vec<Objective> {
+    if !(2..=data::era_count()).contains(&era) {
+        return Vec::new();
+    }
+    AGE_POOL_ITEMS.to_vec()
+}
+
+/// The Age's whole pool, in `age_pool` order (kept for callers that list the pool; the lobby
+/// size no longer changes a card).
+pub fn scaled_pool(_setup: &crate::state::GameSetup, era: u8) -> Vec<Objective> {
+    age_pool(era)
+}
 
 /// Compute the drawn `(pool_index, Objective)` for every era `2..=era_count()` for `seed`,
 /// cached per thread so repeated view/objective queries avoid repeated SHA-256 RNG derivations
