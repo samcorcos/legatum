@@ -226,9 +226,10 @@ export function buildQuickTradeRows(
   kind: TreatyKind,
   /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
   hostQuote?: (to: number) => DealSuggestion | null | undefined,
+  errors?: readonly { index: number }[],
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows = metTeams.map((standing): TradeRow => {
@@ -406,9 +407,9 @@ export function sellableResources(view: PlayerView, orders: readonly Order[]): S
 }
 
 /** Strategic resources at least one met living rival has public exportable spare supply for. */
-export function buyableResources(view: PlayerView, orders: readonly Order[]): BuyableResource[] {
+export function buyableResources(view: PlayerView, orders: readonly Order[], errors?: readonly { index: number }[]): BuyableResource[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const out: BuyableResource[] = [];
   for (const resource of STRATEGIC_RESOURCES) {
     let totalSpare = 0;
@@ -502,9 +503,10 @@ export function buildResourceTradeRows(
   side: TradeSide,
   resource: Resource,
   paymentMode: PaymentMode,
+  errors?: readonly { index: number }[],
 ): ResourceTradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const canQuery = typeof client?.suggestTradeGold === 'function';
   const sign: 1 | -1 = side === 'sell' ? 1 : -1;
   const terms: ResourceTerm[] = [{ resource, amount: sign }];

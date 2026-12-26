@@ -10,9 +10,11 @@ import { declareWarAndAttack } from './commands';
 import { withDeclaredWars } from './empires';
 import { captureBounty } from './foreignCity';
 import { blockerText } from './map/settleAdvice';
+import { RaceLayer } from './mobile/pages/race/RaceLayer';
 import { RacePage } from './mobile/pages/race/RacePage';
 import { seatLine } from './mobile/sheets/TurnExtras';
 import { CityLookTray } from './mobile/trays/CityLookTray';
+import { undoNotice } from './notice';
 import { seatRows } from './onlineSeats';
 import { foundCityBlocker, registerLiveView } from './settlement';
 import { useGame, type NetState, type State } from './store';
@@ -20,6 +22,7 @@ import { FakeSocket } from './test/fakeSocket';
 import { playerColor, playerInk, setSeatFactions } from './theme';
 import type { CityView, Order, OrderError, PlayerView } from './types';
 import { CityPanel } from './ui/CityPanel';
+import { DiplomacyPanel } from './ui/DiplomacyPanel';
 import { ForeignCityActions } from './ui/ForeignCityActions';
 import { TileCard } from './ui/TileCard';
 
@@ -30,7 +33,7 @@ const city = { id: 5, owner: 1, name: 'Thun', pos: hex, visible: false, walls: t
 const view = (met: number[], over: Partial<PlayerView> = {}) => ({
   me: 0, team: 0, turn: 9, width: 4, height: 4,
   tiles: Array.from({ length: 16 }, () => ({ explored: true, visible: false, terrain: 'Hills', ruin: false, owner: 1 })),
-  units: [], cities: [], research: { known: [] }, supply: [],
+  units: [], cities: [], research: { known: [], available: [] }, supply: [],
   players: [{ id: 0, team: 0, faction: 'India', name: 'You', alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true }],
   diplomacy: { met, relations: [], actions: [], proposals: [] },
   ...over,
@@ -169,14 +172,14 @@ function warFixture(extra: Partial<PlayerView> = {}) {
     cities: [city],
     economy: { gold: 0 } as unknown as PlayerView['economy'],
     players: [
-      { id: 0, team: 0, faction: 'India', name: 'You', alive: true, vp_sources: [], era: 1 },
-      { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true, vp_sources: [], era: 1 },
+      { id: 0, team: 0, faction: 'India', name: 'You', alive: true, vp_sources: [], era: 1, gold: 40, army: 50, cities: 1, science: 5 },
+      { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true, vp_sources: [], era: 1, gold: 250, army: 120, cities: 2, science: 12 },
     ] as unknown as PlayerView['players'],
     standings: [
       { team: 0, members: [0], vp: 0, target: 10, rank: 1 },
       { team: 1, members: [1], vp: 0, target: 10, rank: 1 },
     ] as unknown as PlayerView['standings'],
-    diplomacy: { met: [], relations: [{ a: 0, b: 1, state: 'Peace', effective_turn: 1, guarantee_until: 0 }], actions: [warAction], proposals: [] } as unknown as PlayerView['diplomacy'],
+    diplomacy: { met: [], relations: [{ a: 0, b: 1, state: 'Peace', effective_turn: 1, guarantee_until: 0 }], actions: [warAction], proposals: [], calls: [], queued: [], superseded: [], replies: [] } as unknown as PlayerView['diplomacy'],
     ...extra,
   });
 }
@@ -360,4 +363,110 @@ it('throwing validator (whole-plan index -1 error) grants zero contact and keeps
   }
   expect(tileText).toContain('Unknown empire');
   expect(tileText).toContain('Thun · Walls');
+});
+
+function connectFakeOnline(base: PlayerView): FakeSocket {
+  useGame.setState(useGame.getInitialState(), true);
+  const sockets: FakeSocket[] = [];
+  vi.stubGlobal('WebSocket', class extends FakeSocket {
+    constructor(url: string) { super(url); sockets.push(this); }
+  });
+  const status = { mode: 'server' as const, has_game: true, turn: 9, seats: [], is_local: false };
+  useGame.setState({ net: { status, mySeat: null, seats: [], conn: 'closed' } });
+  useGame.getState().joinSeat(0, 'Ada');
+  const socket = sockets[0]!;
+  socket.open();
+  socket.push({ type: 'welcome', seat: 0, game_id: 'g2805', orders: [] });
+  socket.push({ type: 'view', view: base });
+  return socket;
+}
+
+it('already-open desktop DiplomacyPanel and phone RaceLayer hide an unmet empire on async host rejection (index 0 and -1), while unrelated errors keep access', async () => {
+  const base = warFixture();
+  for (const rejection of [
+    [{ index: 0, message: 'Host refused War' }],
+    [{ index: -1, message: 'Whole plan refused' }],
+  ]) {
+    // Desktop DiplomacyPanel already open before host validation returns.
+    const dSocket = connectFakeOnline(base);
+    declareWarAndAttack(null, city.pos, 1);
+    useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
+    const dRoot = createRoot(host);
+    await act(async () => dRoot.render(<DiplomacyPanel />));
+    expect(host.textContent).toContain('Switzerland');
+
+    await act(async () => dSocket.push({ type: 'validation', errors: rejection }));
+    expect(host.textContent).not.toMatch(NAMES);
+    expect(host.textContent).toContain('1 empire not met yet');
+    expect(host.textContent).toContain('No empires met yet');
+    await act(async () => dRoot.unmount());
+    useGame.getState().leaveOnline();
+
+    // Phone RaceLayer / EmpirePage already open before host validation returns.
+    const pSocket = connectFakeOnline(base);
+    declareWarAndAttack(null, city.pos, 1);
+    useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
+    const pRoot = createRoot(host);
+    await act(async () => pRoot.render(<RaceLayer view={base} />));
+    expect(host.querySelector('[data-testid="empire-page"]')).not.toBeNull();
+    expect(host.textContent).toContain('Switzerland');
+    expect(host.textContent).toContain('250');
+    expect(host.textContent).toContain('120');
+    expect(host.textContent).toContain('War on Switzerland');
+
+    await act(async () => pSocket.push({ type: 'validation', errors: rejection }));
+    expect(host.querySelector('[data-testid="empire-page"]')).toBeNull();
+    expect(host.textContent).not.toMatch(NAMES);
+    expect(host.textContent).not.toContain('War on Switzerland');
+    expect(host.textContent).not.toContain('250');
+    expect(host.textContent).not.toContain('120');
+    expect(host.textContent).toContain('Unknown empire');
+    await act(async () => pRoot.unmount());
+    useGame.getState().leaveOnline();
+  }
+
+  // Mixed-error case: unrelated order fails at index 1 while DeclareWar at index 0 is valid -> stays open on both.
+  const mSocket = connectFakeOnline(base);
+  declareWarAndAttack(42, city.pos, 1);
+  useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
+  const mRoot = createRoot(host);
+  await act(async () => mRoot.render(<><DiplomacyPanel /><RaceLayer view={base} /></>));
+  await act(async () => mSocket.push({ type: 'validation', errors: [{ index: 1, message: 'Attack cannot reach' }] }));
+  expect(host.querySelector('[data-testid="diplomacy-takeover"]')?.textContent).toContain('Switzerland');
+  expect(host.querySelector('[data-testid="empire-page"]')?.textContent).toContain('Switzerland');
+  expect(host.querySelector('[data-testid="empire-page"]')?.textContent).toContain('War on Switzerland');
+  await act(async () => mRoot.unmount());
+});
+
+it('Declare -> Undo -> Redeclare identical order preserves the second notice and Undo against a stale rejection reply', () => {
+  const base = warFixture();
+  const socket = connectFakeOnline(base);
+
+  // 1. Declare War -> 2. Undo -> 3. Immediately redeclare the identical order.
+  declareWarAndAttack(null, city.pos, 1);
+  const firstNotice = useGame.getState().notice;
+  expect(firstNotice?.text).toBe('War declared on Switzerland; it starts this turn');
+  undoNotice();
+  expect(useGame.getState().orders[0]).toEqual([]);
+  declareWarAndAttack(null, city.pos, 1);
+  const secondNotice = useGame.getState().notice;
+  expect(secondNotice?.text).toBe('War declared on Switzerland; it starts this turn');
+
+  // Host replies in send order: [rejection for #1, success for #2, success for #3].
+  socket.push({ type: 'validation', errors: [{ index: 0, message: 'Stale refusal for first declare' }] });
+  expect(useGame.getState().notice).toBe(secondNotice);
+  expect(useGame.getState().error).toBeNull();
+  expect(useGame.getState().errors[0]).toEqual([]);
+
+  socket.push({ type: 'validation', errors: [] });
+  expect(useGame.getState().notice).toBe(secondNotice);
+
+  socket.push({ type: 'validation', errors: [] });
+  expect(useGame.getState().notice).toBe(secondNotice);
+  expect(useGame.getState().errors[0]).toEqual([]);
+  expect(useGame.getState().error).toBeNull();
+
+  // Undo on the surviving second notice still works cleanly.
+  undoNotice();
+  expect(useGame.getState().orders[0]).toEqual([]);
 });

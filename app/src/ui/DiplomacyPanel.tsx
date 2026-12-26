@@ -528,7 +528,7 @@ export function DiplomacyPanel() {
   const d = view.diplomacy;
   // An empire not met yet is hidden, as in the rivals table: one line counts them.
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const teams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const teams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const unmetCount = living.length - teams.length;
   const team = selected !== null && teams.some((s) => s.team === selected) ? selected : teams[0]?.team;
   const selectedStanding = team === undefined ? undefined : teams.find((s) => s.team === team);

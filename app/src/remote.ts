@@ -775,10 +775,15 @@ export class RemoteClient implements GameClient {
         this.seatsStatus = msg.seats;
         this.listeners.seats?.(msg.seats, msg.turn_seconds_left);
         break;
-      case 'validation':
+      case 'validation': {
+        const validated = this.validatingOrders.shift();
+        // A newer order list is still in flight on this ordered socket: drop the superseded reply
+        // even if its payload matches a later resubmission (e.g. Declare -> Undo -> Redeclare).
+        if (this.validatingOrders.length > 0) break;
         this.errors = msg.errors;
-        this.listeners.validation?.(msg.errors, this.validatingOrders.shift());
+        this.listeners.validation?.(msg.errors, validated);
         break;
+      }
       case 'forecast': {
         const key = this.forecastReq.get(msg.req_id);
         if (key === undefined) break;
