@@ -1934,4 +1934,435 @@ mod tests {
             prot.orders
         );
     }
+
+    /// Build a real `GameState` with two players (`me` = PlayerId(0), `rival` = PlayerId(1)),
+    /// fully explored for `me`, suitable for running `ScriptedBrain::orders` and validating the
+    /// final order list with core's `validate_city_orders`.
+    fn real_city_reservation_state(
+        faction: Faction,
+        pop: i32,
+        gold: i32,
+        turn: u32,
+        techs: &[TechId],
+        producing: Option<ProductionItem>,
+    ) -> (legatum_core::GameState, legatum_core::PlayerId, CityId) {
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::rules::cities::found_city;
+        use legatum_core::state::{GameSetup, Map};
+        use legatum_core::types::{PlayerId, Terrain};
+        use legatum_core::visibility::update_explored;
+
+        let mut setup = GameSetup::all_ai(7);
+        setup.barbarians = false;
+        setup.width = 24;
+        setup.height = 16;
+        setup.players.truncate(2);
+        setup.players[0].faction = faction;
+        setup.players[1].faction = Faction::Byzantium;
+        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+        let me = PlayerId(0);
+        let rival = PlayerId(1);
+        let mut state = blank_game(&setup, map);
+        state.turn = turn;
+        state.player_mut(me).gold = gold;
+        for &tech in techs {
+            state.player_mut(me).techs.insert(tech);
+        }
+        let s1 = spawn_unit(&mut state, me, UnitKind::Settler, off(4, 8));
+        let city_id = found_city(&mut state, s1, &mut Vec::new()).unwrap();
+        let s2 = spawn_unit(&mut state, rival, UnitKind::Settler, off(20, 8));
+        found_city(&mut state, s2, &mut Vec::new()).unwrap();
+        let city = state.cities.get_mut(&city_id).unwrap();
+        city.population = pop;
+        city.producing = producing;
+        for i in 0..state.map.len() {
+            state.player_mut(me).explored.set(i);
+        }
+        update_explored(&mut state);
+        (state, me, city_id)
+    }
+
+    #[test]
+    fn reserved_settler_reconciles_with_surviving_or_floor_cancelled_settler_buy() {
+        use legatum_core::rules::cities::validate_city_orders;
+        use legatum_core::view::player_view;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        // City at exact minimum Settler population (2) producing Spearman, with plenty of Gold
+        // and open land so Hard naturally buys a Settler this turn.
+        let (state, me, city_id) = real_city_reservation_state(
+            Faction::India,
+            data::SETTLER_MIN_POP,
+            600,
+            15,
+            &[],
+            Some(spearman),
+        );
+        let view = player_view(&state, me);
+
+        // (a) Surviving BuyItem(Settler) drops pop 2 -> 1: reservation Item(Settler) must NOT
+        //     re-append an illegal SetProduction(Settler), and final orders pass validate_city_orders.
+        let mut survive_alloc = OperationAllocation::default();
+        survive_alloc
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Item(settler));
+        let mut brain = full_hard(Faction::India, 7);
+        brain.set_allocation(survive_alloc);
+        let survive_orders = brain.orders(&view);
+        assert!(
+            survive_orders.contains(&Order::BuyItem {
+                city: city_id,
+                item: settler,
+            }),
+            "precondition: full Hard pipeline must buy Settler in pop-2 city: {survive_orders:?}"
+        );
+        assert!(
+            !survive_orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: settler,
+            }),
+            "surviving Settler buy at min pop must prevent illegal SetProduction(Settler): {survive_orders:?}"
+        );
+        let errors = validate_city_orders(&state, me, &survive_orders);
+        assert!(
+            errors.is_empty(),
+            "final orders with surviving Settler buy failed validate_city_orders: {errors:?}\norders={survive_orders:?}"
+        );
+
+        // Also confirm explicit fallback preservation when an idle city already chose a legal
+        // fallback SetProduction(Archer) before enforce_reserved_production runs after floor.
+        let (idle_state, _, idle_city) =
+            real_city_reservation_state(Faction::India, data::SETTLER_MIN_POP, 600, 15, &[], None);
+        let idle_view = player_view(&idle_state, me);
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let mut p = crate::fixture::planner(&idle_view, 7);
+        p.allocation
+            .reserved_production_cities
+            .insert(idle_city, ProductionConstraint::Item(settler));
+        p.orders = vec![
+            Order::BuyItem {
+                city: idle_city,
+                item: settler,
+            },
+            Order::SetProduction {
+                city: idle_city,
+                item: archer,
+            },
+        ];
+        let _ = p.allocation.enforce_gold_floor(&idle_view, &mut p.orders);
+        p.enforce_reserved_production();
+        assert!(
+            p.orders.contains(&Order::SetProduction {
+                city: idle_city,
+                item: archer,
+            }),
+            "must preserve legal fallback SetProduction(Archer) when Settler buy makes Item(Settler) illegal: {:?}",
+            p.orders
+        );
+        assert!(
+            !p.orders.contains(&Order::SetProduction {
+                city: idle_city,
+                item: settler,
+            }),
+            "must not emit illegal SetProduction(Settler): {:?}",
+            p.orders
+        );
+        assert!(
+            validate_city_orders(&idle_state, me, &p.orders).is_empty(),
+            "fallback orders failed validate_city_orders: {:?}",
+            validate_city_orders(&idle_state, me, &p.orders)
+        );
+
+        // (c) Inverse case: gold_floor cancels BuyItem(Settler) -> enforce_reserved_production
+        //     runs AFTER enforce_gold_floor, sees the buy did not survive, and legally emits
+        //     SetProduction(Settler), passing validate_city_orders.
+        let mut floor_alloc = OperationAllocation {
+            gold_floor: state.player(me).gold,
+            ..Default::default()
+        };
+        floor_alloc
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Item(settler));
+        let mut floor_brain = full_hard(Faction::India, 7);
+        floor_brain.set_allocation(floor_alloc);
+        let floor_orders = floor_brain.orders(&view);
+        assert!(
+            !floor_orders.contains(&Order::BuyItem {
+                city: city_id,
+                item: settler,
+            }),
+            "gold_floor must cancel BuyItem(Settler): {floor_orders:?}"
+        );
+        assert!(
+            floor_orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: settler,
+            }),
+            "after gold_floor cancels BuyItem(Settler), reservation must legally emit SetProduction(Settler): {floor_orders:?}"
+        );
+        let floor_errors = validate_city_orders(&state, me, &floor_orders);
+        assert!(
+            floor_errors.is_empty(),
+            "final orders after floor-cancelled Settler buy failed validate_city_orders: {floor_errors:?}\norders={floor_orders:?}"
+        );
+    }
+
+    #[test]
+    fn reserved_building_reconciles_with_surviving_or_floor_cancelled_building_buy() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::rules::cities::validate_city_orders;
+        use legatum_core::view::player_view;
+
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let (mut state, me, city_id) = real_city_reservation_state(
+            Faction::Athens,
+            5,
+            900,
+            35,
+            &[TechId::Irrigation, TechId::Masonry, TechId::Writing],
+            Some(spearman),
+        );
+        // Add garrison + settlers so the planner prefers buying a building rather than a Settler.
+        spawn_unit(&mut state, me, UnitKind::Spearman, off(4, 8));
+        spawn_unit(&mut state, me, UnitKind::Spearman, off(5, 8));
+        spawn_unit(&mut state, me, UnitKind::Settler, off(6, 8));
+        spawn_unit(&mut state, me, UnitKind::Settler, off(7, 8));
+        let view = player_view(&state, me);
+
+        // Identify the building that the planner itself buys in city_id (non-vacuous precondition).
+        let ctl = full_hard(Faction::Athens, 7);
+        let ctl_p = ctl.planner_with(&view, false);
+        let bought_building = ctl_p
+            .orders
+            .iter()
+            .find_map(|o| match *o {
+                Order::BuyItem {
+                    city,
+                    item: item @ ProductionItem::Building { .. },
+                } if city == city_id => Some(item),
+                _ => None,
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "precondition: planner must buy a Building in city {city_id:?}: {:?}",
+                    ctl_p.orders
+                )
+            });
+
+        // (b) Reserve Item(same building) + surviving BuyItem(same building): final orders must
+        //     keep BuyItem(building), NOT re-emit SetProduction(building), and pass validate_city_orders.
+        let mut survive_alloc = OperationAllocation::default();
+        survive_alloc
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Item(bought_building));
+        let mut brain = full_hard(Faction::Athens, 7);
+        brain.set_allocation(survive_alloc);
+        let survive_orders = brain.orders(&view);
+        assert!(
+            survive_orders.contains(&Order::BuyItem {
+                city: city_id,
+                item: bought_building,
+            }),
+            "precondition: surviving BuyItem({bought_building:?}) must be present: {survive_orders:?}"
+        );
+        assert!(
+            !survive_orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: bought_building,
+            }),
+            "surviving building buy must prevent illegal SetProduction({bought_building:?}): {survive_orders:?}"
+        );
+        let survive_errors = validate_city_orders(&state, me, &survive_orders);
+        assert!(
+            survive_errors.is_empty(),
+            "final orders with surviving building buy failed validate_city_orders: {survive_errors:?}\norders={survive_orders:?}"
+        );
+
+        // Also confirm explicit fallback preservation when an idle city chose a legal fallback
+        // SetProduction(Spearman) alongside a surviving BuyItem(bought_building).
+        let mut idle_state = state.clone();
+        idle_state.cities.get_mut(&city_id).unwrap().producing = None;
+        let idle_view = player_view(&idle_state, me);
+        let mut p = crate::fixture::planner(&idle_view, 7);
+        p.allocation
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Item(bought_building));
+        p.orders = vec![
+            Order::BuyItem {
+                city: city_id,
+                item: bought_building,
+            },
+            Order::SetProduction {
+                city: city_id,
+                item: spearman,
+            },
+        ];
+        let _ = p.allocation.enforce_gold_floor(&idle_view, &mut p.orders);
+        p.enforce_reserved_production();
+        assert!(
+            p.orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: spearman,
+            }),
+            "must preserve legal fallback SetProduction(Spearman) after buying reserved building: {:?}",
+            p.orders
+        );
+        assert!(
+            !p.orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: bought_building,
+            }),
+            "must not re-emit SetProduction for bought building: {:?}",
+            p.orders
+        );
+        assert!(
+            validate_city_orders(&idle_state, me, &p.orders).is_empty(),
+            "fallback orders after building buy failed validate_city_orders: {:?}",
+            validate_city_orders(&idle_state, me, &p.orders)
+        );
+
+        // (c) Inverse case: gold_floor cancels BuyItem(bought_building) -> enforce_reserved_production
+        //     runs AFTER enforce_gold_floor, sees the buy did not survive, and legally emits
+        //     SetProduction(bought_building), passing validate_city_orders.
+        let mut floor_alloc = OperationAllocation {
+            gold_floor: state.player(me).gold,
+            ..Default::default()
+        };
+        floor_alloc
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Item(bought_building));
+        let mut floor_brain = full_hard(Faction::Athens, 7);
+        floor_brain.set_allocation(floor_alloc);
+        let floor_orders = floor_brain.orders(&view);
+        assert!(
+            !floor_orders.contains(&Order::BuyItem {
+                city: city_id,
+                item: bought_building,
+            }),
+            "gold_floor must cancel BuyItem({bought_building:?}): {floor_orders:?}"
+        );
+        assert!(
+            floor_orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: bought_building,
+            }),
+            "after gold_floor cancels building buy, reservation must legally emit SetProduction({bought_building:?}): {floor_orders:?}"
+        );
+        let floor_errors = validate_city_orders(&state, me, &floor_orders);
+        assert!(
+            floor_errors.is_empty(),
+            "final orders after floor-cancelled building buy failed validate_city_orders: {floor_errors:?}\norders={floor_orders:?}"
+        );
+    }
+
+    #[test]
+    fn reserved_preserve_reconciles_with_surviving_or_floor_cancelled_buys() {
+        use legatum_core::rules::cities::validate_city_orders;
+        use legatum_core::view::player_view;
+
+        let library = ProductionItem::Building {
+            building: BuildingKind::Library,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let (state, me, city_id) = real_city_reservation_state(
+            Faction::Athens,
+            4,
+            600,
+            30,
+            &[TechId::Writing],
+            Some(library),
+        );
+        let view = player_view(&state, me);
+
+        // Surviving BuyItem(Library) completes the preserved Library: must strip any stale
+        // SetProduction(Library), keep the legal fallback SetProduction(Spearman), and pass
+        // validate_city_orders.
+        let mut p = crate::fixture::planner(&view, 7);
+        p.allocation
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Preserve);
+        p.orders = vec![
+            Order::BuyItem {
+                city: city_id,
+                item: library,
+            },
+            Order::SetProduction {
+                city: city_id,
+                item: library,
+            },
+            Order::SetProduction {
+                city: city_id,
+                item: spearman,
+            },
+        ];
+        let _ = p.allocation.enforce_gold_floor(&view, &mut p.orders);
+        p.enforce_reserved_production();
+        assert!(
+            p.orders.contains(&Order::BuyItem {
+                city: city_id,
+                item: library,
+            }) && p.orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: spearman,
+            }) && !p.orders.contains(&Order::SetProduction {
+                city: city_id,
+                item: library,
+            }),
+            "Preserve with surviving BuyItem(Library) must drop stale SetProduction(Library) and keep legal fallback: {:?}",
+            p.orders
+        );
+        assert!(
+            validate_city_orders(&state, me, &p.orders).is_empty(),
+            "Preserve surviving-buy orders failed validate_city_orders: {:?}",
+            validate_city_orders(&state, me, &p.orders)
+        );
+
+        // Inverse: gold_floor cancels BuyItem(Library) -> Preserve drops SetProduction(Spearman)
+        // so the city keeps its in-progress Library, passing validate_city_orders.
+        let mut p_floor = crate::fixture::planner(&view, 7);
+        p_floor.allocation.gold_floor = state.player(me).gold;
+        p_floor
+            .allocation
+            .reserved_production_cities
+            .insert(city_id, ProductionConstraint::Preserve);
+        p_floor.orders = vec![
+            Order::BuyItem {
+                city: city_id,
+                item: library,
+            },
+            Order::SetProduction {
+                city: city_id,
+                item: spearman,
+            },
+        ];
+        let dropped = p_floor
+            .allocation
+            .enforce_gold_floor(&view, &mut p_floor.orders);
+        assert_eq!(dropped.len(), 1, "gold_floor must cancel BuyItem(Library)");
+        p_floor.enforce_reserved_production();
+        assert!(
+            !p_floor
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { .. } | Order::SetProduction { .. })),
+            "after floor cancels BuyItem(Library), Preserve must keep in-progress Library untouched: {:?}",
+            p_floor.orders
+        );
+        assert!(
+            validate_city_orders(&state, me, &p_floor.orders).is_empty(),
+            "Preserve floor-cancelled orders failed validate_city_orders: {:?}",
+            validate_city_orders(&state, me, &p_floor.orders)
+        );
+    }
 }

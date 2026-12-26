@@ -964,7 +964,6 @@ impl ScriptedBrain {
         p.pass("finish_for_score");
         p.finish_for_score();
         p.release_retiring_units();
-        p.enforce_reserved_production();
         let dropped_for_floor = p.allocation.enforce_gold_floor(view, &mut p.orders);
         if !dropped_for_floor.is_empty()
             && let Some(trace) = &p.decision_trace
@@ -985,6 +984,7 @@ impl ScriptedBrain {
                 decisions.push(row);
             }
         }
+        p.enforce_reserved_production();
         p.pass("end");
         p
     }
