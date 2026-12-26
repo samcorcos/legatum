@@ -3,63 +3,15 @@
 // relay, what blocks Start, Back (closing an open room first), and Start (asking before a saved game is replaced).
 // No JSX: each side draws it in its own way.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FACTIONS } from './data';
 import { useGame } from './store';
 import { listAutosaves } from './platform/autosaveStore';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
 import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, type Lobby, type LobbyMode } from './lobby';
-import { closeStaging, configFromLobby, everyoneReady, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
+import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
 import { randomSeed } from './screens/lobby/randomSeed';
 
-export { randomSeed };
+export { isValidStagingSnapshot, randomSeed };
 import { rememberPlayerName, savedPlayerName } from './platform/online';
-
-const VALID_SEAT_KINDS = new Set(['host', 'open', 'ai', 'closed']);
-const VALID_DIFFICULTIES = new Set(['Easy', 'Normal', 'Hard']);
-const VALID_FACTIONS = new Set<string>(['Random', ...FACTIONS]);
-
-function isValidSeat(s: unknown): boolean {
-  if (!s || typeof s !== 'object') return false;
-  const seat = s as Record<string, unknown>;
-  return (
-    typeof seat.kind === 'string' && VALID_SEAT_KINDS.has(seat.kind) &&
-    typeof seat.name === 'string' &&
-    typeof seat.faction === 'string' && VALID_FACTIONS.has(seat.faction) &&
-    typeof seat.team === 'number' && Number.isFinite(seat.team) &&
-    typeof seat.difficulty === 'string' && VALID_DIFFICULTIES.has(seat.difficulty) &&
-    (seat.search === undefined || typeof seat.search === 'boolean')
-  );
-}
-
-function isValidOccupant(o: unknown): boolean {
-  if (o === null || o === undefined) return true;
-  if (typeof o !== 'object') return false;
-  const occ = o as Record<string, unknown>;
-  return (
-    typeof occ.name === 'string' &&
-    typeof occ.faction === 'string' && VALID_FACTIONS.has(occ.faction) &&
-    typeof occ.connected === 'boolean' &&
-    typeof occ.ready === 'boolean' &&
-    typeof occ.is_host === 'boolean'
-  );
-}
-
-/** Validate staging snapshot arrays and seat fields before exposing it to readiness checks or consumers. */
-export function isValidStagingSnapshot(st: unknown): st is StagingState {
-  if (!st || typeof st !== 'object') return false;
-  const snap = st as Record<string, unknown>;
-  if (typeof snap.room_id !== 'string' || !snap.room_id) return false;
-  if (snap.seed !== undefined && typeof snap.seed !== 'string') return false;
-  if (!snap.config || typeof snap.config !== 'object') return false;
-  const cfg = snap.config as Record<string, unknown>;
-  if (typeof cfg.width !== 'number' || !Number.isFinite(cfg.width) || cfg.width <= 0) return false;
-  if (typeof cfg.height !== 'number' || !Number.isFinite(cfg.height) || cfg.height <= 0) return false;
-  if (cfg.turn_timer_seconds !== undefined && (typeof cfg.turn_timer_seconds !== 'number' || !Number.isFinite(cfg.turn_timer_seconds))) return false;
-  if (!Array.isArray(cfg.seats) || cfg.seats.length < 2 || (cfg.seats[0] as Record<string, unknown> | undefined)?.kind !== 'host') return false;
-  if (!cfg.seats.every(isValidSeat)) return false;
-  if (!Array.isArray(snap.occupants) || !snap.occupants.every(isValidOccupant)) return false;
-  return true;
-}
 
 function forgetHostRoom(roomId: string | undefined) {
   const saved = rememberedSeat();
