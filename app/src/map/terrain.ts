@@ -24,7 +24,7 @@ import { saltpetreLayout, saltpetrePiecesReady } from './saltpetrePieces';
 import { oilLayout, oilPiecesReady } from './oilPieces';
 import { quartzLayout, quartzPiecesReady } from './quartzPieces';
 import { bannerShift, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
-import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
+import { encodeTerrain, reliefEpoch, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { RELIEF_SCALE, ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, type Regions } from './organicTerrain';
 import { COAST_GRID, COAST_LEVEL, COAST_MARGIN, COAST_SHIFT, COAST_SIGMA, landValue } from './shoreField';
@@ -342,6 +342,7 @@ export class TerrainCache {
   private rockDetail: AnyCanvas | null = null;
   private forest: Forest | null = null;
   private reliefWant = new Set<string>();
+  private seenReliefEpoch = -1;
   private sig: Int32Array;
   private cityAt = new Map<number, CityView>();
   /** Walled cities, and cities building Walls, by tile: the Swiss Alpine Redoubt has its own trace. */
@@ -667,9 +668,9 @@ export class TerrainCache {
     rects.push(reliefArea(patch));
   }
 
-  /** Drop patches nobody wants once nothing is still being built. */
+  /** Drop patches nobody wants once nothing this cache wants is still being built. */
   private retireRelief(rects: [number, number, number, number][]) {
-    if (reliefPending()) return;
+    if (reliefPending(this.reliefWant)) return;
     for (const [sig, old] of this.relief) {
       if (this.reliefWant.has(sig)) continue;
       this.relief.delete(sig);
@@ -679,12 +680,13 @@ export class TerrainCache {
     }
   }
 
-  /** Take relief that finished building; true when the map should repaint. */
+  /** Take relief that finished building for this cache; true when the map should repaint. */
   private landRelief(): boolean {
-    const got = takeRelief();
-    if (!got.length) return false;
+    const ep = reliefEpoch();
+    if (ep === this.seenReliefEpoch) return false;
+    this.seenReliefEpoch = ep;
     const rects: [number, number, number, number][] = [];
-    for (const p of got) if (this.reliefWant.has(p.sig)) this.addRelief(p, rects);
+    for (const p of takeRelief(this.reliefWant, this.relief)) this.addRelief(p, rects);
     this.retireRelief(rects);
     if (!rects.length) return false;
     // The chunk in flight was painted from the old relief: left to land, it would show a range cut off at its

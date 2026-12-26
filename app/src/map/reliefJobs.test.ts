@@ -4,15 +4,30 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 class FakeWorker {
   static last: FakeWorker | null = null;
+  static throwOnPost = false;
   posted: unknown[] = [];
-  private onMsg: ((ev: MessageEvent) => void) | null = null;
+  terminated = false;
+  private listeners = new Map<string, ((ev: Event) => void)[]>();
   constructor() { FakeWorker.last = this; }
-  addEventListener(_t: string, cb: (ev: MessageEvent) => void) { this.onMsg = cb; }
-  postMessage(m: unknown) { this.posted.push(m); }
-  reply(data: unknown) { this.onMsg?.({ data } as MessageEvent); }
+  addEventListener(type: string, cb: (ev: Event) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(cb);
+    this.listeners.set(type, list);
+  }
+  postMessage(m: unknown) {
+    if (FakeWorker.throwOnPost) throw new Error('clone failed');
+    this.posted.push(m);
+  }
+  terminate() { this.terminated = true; }
+  reply(data: unknown) {
+    for (const cb of this.listeners.get('message') ?? []) cb({ data } as MessageEvent);
+  }
+  emit(type: 'error' | 'messageerror') {
+    for (const cb of this.listeners.get(type) ?? []) cb(new Event(type));
+  }
 }
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+afterEach(() => { FakeWorker.last = null; FakeWorker.throwOnPost = false; vi.unstubAllGlobals(); vi.resetModules(); });
 
 describe('relief jobs', () => {
   it('reports pending work, then tells listeners when a patch lands late', async () => {
@@ -32,6 +47,68 @@ describe('relief jobs', () => {
     expect(jobs.reliefPending()).toBe(false);
     expect(jobs.takeRelief().map((p) => p.sig)).toEqual(['sig-a']);
     off();
+  });
+
+  it('keeps completed patches available for sibling caches without destructive splicing', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const jobs = await import('./reliefJobs');
+    expect(jobs.requestRelief(4, 4, new Uint8Array(16), [5], 'sig-shared')).toBeNull();
+    expect(jobs.requestRelief(4, 4, new Uint8Array(16), [6], 'sig-b-only')).toBeNull();
+    const [j1, j2] = FakeWorker.last!.posted as { id: number }[];
+    expect(jobs.reliefPending(new Set(['sig-shared']))).toBe(true);
+    expect(jobs.reliefPending(new Set(['sig-other']))).toBe(false);
+
+    FakeWorker.last!.reply({ id: j1.id, patch: { sig: 'sig-shared' } });
+    FakeWorker.last!.reply({ id: j2.id, patch: { sig: 'sig-b-only' } });
+
+    // Cache A only wants sig-shared; taking it does not steal sig-b-only or sig-shared from Cache B.
+    const cacheAHave = new Set<string>();
+    const forA = jobs.takeRelief(new Set(['sig-shared']), cacheAHave);
+    expect(forA.map((p) => p.sig)).toEqual(['sig-shared']);
+    for (const p of forA) cacheAHave.add(p.sig);
+    expect(jobs.takeRelief(new Set(['sig-shared']), cacheAHave)).toEqual([]);
+
+    const cacheBHave = new Set<string>();
+    const forB = jobs.takeRelief(new Set(['sig-shared', 'sig-b-only']), cacheBHave);
+    expect(forB.map((p) => p.sig)).toEqual(['sig-shared', 'sig-b-only']);
+
+    // A later request for a completed sig returns the cached patch immediately without posting again.
+    expect(jobs.requestRelief(4, 4, new Uint8Array(16), [5], 'sig-shared')?.sig).toBe('sig-shared');
+    expect(FakeWorker.last!.posted).toHaveLength(2);
+  });
+
+  it.each(['error', 'messageerror'] as const)('clears pending/asked and falls back synchronously on worker %s', async (eventType) => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const jobs = await import('./reliefJobs');
+    const heard = vi.fn();
+    const off = jobs.onReliefLoad(heard);
+    const codes = new Uint8Array(16).fill(3);
+    codes[5] = 9;
+    expect(jobs.requestRelief(4, 4, codes, [5], 'sig-fail')).toBeNull();
+    expect(jobs.reliefPending()).toBe(true);
+
+    FakeWorker.last!.emit(eventType);
+    expect(FakeWorker.last!.terminated).toBe(true);
+    expect(jobs.reliefPending()).toBe(false);
+    expect(jobs.reliefPending(new Set(['sig-fail']))).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    // Re-requesting the failed sig succeeds synchronously instead of staying wedged in `asked`.
+    const rebuilt = jobs.requestRelief(4, 4, codes, [5], 'sig-fail');
+    expect(rebuilt?.sig).toBe('sig-fail');
+    off();
+  });
+
+  it('recovers synchronously if worker postMessage throws', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    FakeWorker.throwOnPost = true;
+    const jobs = await import('./reliefJobs');
+    const codes = new Uint8Array(16).fill(3);
+    codes[5] = 9;
+    const patch = jobs.requestRelief(4, 4, codes, [5], 'sig-throw');
+    expect(patch?.sig).toBe('sig-throw');
+    expect(jobs.reliefPending()).toBe(false);
+    expect(FakeWorker.last!.terminated).toBe(true);
   });
 
   it('builds at the scale asked for, over the same ground', async () => {
