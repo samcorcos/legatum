@@ -209,7 +209,9 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     expect(workerSide.counts.loads).toBe(0);
 
     // Plan ahead runs in the Worker (syncing once via load), never calling main-thread plan_ahead.
+    expect(client.workerSynced).toBe(false);
     expect(await client.planAheadAsync()).toBe(1);
+    expect(client.workerSynced).toBe(true);
     expect(await client.planAheadAsync()).toBe(0);
     expect(workerSide.counts.loads).toBe(1);
     expect(workerSide.counts.planAheads).toBe(2);
@@ -254,8 +256,12 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     const client = new WasmClient(mainSide.FakeGame as never, null);
     client.load(JSON.stringify({ turn: 3 }));
     expect(client.usesWorker).toBe(false);
+    expect(client.workerSynced).toBe(false);
 
-    expect(await client.planAheadAsync()).toBe(1);
+    // planAheadAsync returns null when no Worker is available (never runs sync main-thread work).
+    expect(await client.planAheadAsync()).toBeNull();
+    expect(mainSide.counts.planAheads).toBe(0);
+    expect(client.planAhead()).toBe(1);
     expect(mainSide.counts.planAheads).toBe(1);
 
     const res = await client.endTurnAsync({}, { viewsFor: [0] });
@@ -319,8 +325,10 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
     expect(client.usesWorker).toBe(false);
     expect(terminated).toBe(true);
 
-    // Subsequent planAheadAsync uses main thread directly without retrying the dead worker.
-    expect(await client.planAheadAsync()).toBe(1);
+    // Subsequent planAheadAsync signals Worker unavailable (null) without running sync main-thread work.
+    expect(await client.planAheadAsync()).toBeNull();
+    expect(mainSide.counts.planAheads).toBe(0);
+    expect(client.planAhead()).toBe(1);
     expect(mainSide.counts.planAheads).toBe(1);
   });
 

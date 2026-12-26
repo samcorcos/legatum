@@ -1722,7 +1722,7 @@ impl Brain for ScriptedBrain {
         self.orders_staged(view, &mut OrderTrace::default())
     }
 
-    fn plan_profile(&self) -> crate::BrainProfile {
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         let feed = |h: &mut u64, bytes: &[u8]| {
             for &b in bytes {
@@ -1743,12 +1743,12 @@ impl Brain for ScriptedBrain {
         ))
         .expect("brain profile parameters serialize");
         feed(&mut hash, &payload);
-        crate::BrainProfile {
+        Some(crate::BrainProfile {
             model_revision: crate::PARAMS_SCHEMA,
             difficulty: Some(self.difficulty),
             search: self.search,
             params_fingerprint: hash,
-        }
+        })
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {

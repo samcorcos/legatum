@@ -228,6 +228,10 @@ export class WasmClient implements GameClient, TrainingEngine {
     return Boolean(this.worker?.available);
   }
 
+  get workerSynced(): boolean {
+    return Boolean(this.worker?.available && this.workerSyncedGen === this.generation && !this.workerLoadPromise);
+  }
+
   private syncMainNow(): void {
     if (this.mainSyncPending === null) return;
     const saveJson = this.mainSyncPending;
@@ -493,10 +497,10 @@ export class WasmClient implements GameClient, TrainingEngine {
     return this.g.plan_ahead?.() ?? 0;
   }
 
-  async planAheadAsync(): Promise<number> {
-    if (!this.worker?.available) return this.planAhead();
+  async planAheadAsync(): Promise<number | null> {
+    if (!this.worker?.available) return null;
     const gen = this.generation;
-    if (!(await this.ensureWorkerSynced())) return this.planAhead();
+    if (!(await this.ensureWorkerSynced())) return null;
     if (this.generation !== gen) throw new WasmWorkerCancelledError();
     const { left } = await this.worker.call('planAhead', undefined);
     if (this.generation !== gen) throw new WasmWorkerCancelledError();

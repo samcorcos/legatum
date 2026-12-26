@@ -1349,17 +1349,16 @@ fn determinize_preserves_byzantium_cities_bought_surcharge() {
 #[test]
 fn rollout_continuation_parse_label_and_non_recursive_invariants() {
     // Default config keeps LegacyPlain and leaves labels/JSON unchanged.
-    assert_eq!(SearchConfig::fast(), SearchConfig::experimental_full());
     assert_eq!(
         SearchConfig::experimental_full().rollout_continuation,
         RolloutContinuation::LegacyPlain
     );
     assert_eq!(
         SearchConfig::parse("k=0,jt,vf,wp").unwrap(),
-        SearchConfig::fast()
+        SearchConfig::experimental_full()
     );
     assert!(
-        !serde_json::to_string(&SearchConfig::fast())
+        !serde_json::to_string(&SearchConfig::experimental_full())
             .unwrap()
             .contains("rollout_continuation")
     );
@@ -1463,13 +1462,16 @@ fn rollout_continuation_parse_label_and_non_recursive_invariants() {
         fitted_plan: false,
         ..aggressive_outer
     });
-    assert_eq!(legacy_brain.rollout_copy().plan_profile().search, None);
+    assert_eq!(
+        legacy_brain.rollout_copy().plan_profile().unwrap().search,
+        None
+    );
     let macro_brain = make_base().with_search(SearchConfig {
         rollout_continuation: RolloutContinuation::MacroRefined,
         ..aggressive_outer
     });
     assert_eq!(
-        macro_brain.rollout_copy().plan_profile().search,
+        macro_brain.rollout_copy().plan_profile().unwrap().search,
         Some(macro_cont)
     );
     let full_brain = make_base().with_search(SearchConfig {
@@ -1477,52 +1479,24 @@ fn rollout_continuation_parse_label_and_non_recursive_invariants() {
         ..aggressive_outer
     });
     assert_eq!(
-        full_brain.rollout_copy().plan_profile().search,
+        full_brain.rollout_copy().plan_profile().unwrap().search,
         Some(full_cont)
     );
 }
 
 #[test]
-fn search_profiles_use_fixed_player_count_budgets_and_replay_deterministically() {
-    let fast = SearchConfig::for_profile(SearchProfile::Fast, 6);
-    assert_eq!(fast, SearchConfig::experimental_full());
-    assert_eq!(fast.candidates, 0);
+fn rollout_continuation_macro_refined_replays_deterministically() {
+    let cfg = SearchConfig::parse("k=3,h=6,d=2,t,z,r=4,a=1,jt,vf,wp,rc=macro").unwrap();
+    assert_eq!(cfg.rollout_continuation, RolloutContinuation::MacroRefined);
 
-    let live_op_4 = SearchConfig::for_profile(SearchProfile::LiveOperational, 4);
-    let live_op_6 = SearchConfig::for_profile(SearchProfile::LiveOperational, 6);
-    assert_eq!(live_op_4.candidates, 4);
-    assert_eq!(live_op_6.candidates, 3);
-    assert_eq!(live_op_4.horizon, 8);
-    assert_eq!(live_op_6.horizon, 6);
-    assert_eq!(live_op_6.samples, 2);
-    assert_eq!(live_op_6.proxy_rivals, 1);
-    assert!(live_op_6.triggers && live_op_6.stagger);
-    assert_eq!(live_op_6.rollout_policy, 4);
-    assert_eq!(
-        live_op_6.rollout_continuation,
-        RolloutContinuation::MacroRefined
-    );
-
-    let live_tac = SearchConfig::for_profile(SearchProfile::LiveTactical, 6);
-    assert_eq!(live_tac.candidates, 0);
-    assert!(live_tac.joint_tactics && live_tac.joint_tactics_budget == 200);
-
-    let live_comb = SearchConfig::for_profile(SearchProfile::LiveCombined, 4);
-    assert_eq!(live_comb.candidates, 4);
-    assert!(live_comb.joint_tactics && live_comb.joint_tactics_budget == 280);
-    assert_eq!(
-        live_comb.rollout_continuation,
-        RolloutContinuation::MacroRefined
-    );
-
-    // LiveOperational runs deterministically on a live position using MacroRefined continuation.
+    // MacroRefined continuation runs deterministically on a live position.
     let state = game_at(3_600_003, 18);
     let me = PlayerId(1);
     let view = player_view(&state, me);
     let make = || {
         let hard =
             ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);
-        SearchBrain::new(hard, SearchConfig::live_operational(state.players.len()))
+        SearchBrain::new(hard, cfg)
     };
     let mut a = make();
     let mut b = make();

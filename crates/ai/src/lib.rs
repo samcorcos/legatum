@@ -211,8 +211,11 @@ pub struct BrainProfile {
 
 pub trait Brain: Send {
     /// Configuration identity of this brain for background-plan adoption validation.
-    fn plan_profile(&self) -> BrainProfile {
-        BrainProfile::default()
+    /// Returns `None` for brains whose configuration/state cannot be validated for off-thread
+    /// adoption (e.g. stateful proxy or random brains); `Session::adopt_planned` refuses any
+    /// session containing a seat that returns `None`.
+    fn plan_profile(&self) -> Option<BrainProfile> {
+        None
     }
 
     /// None for brains that do not maintain the opponent-assessment layer.

@@ -104,25 +104,6 @@ impl RolloutContinuation {
     }
 }
 
-/// Selectable Hard AI compute profiles (`Fast` vs `Live` benchmark arms).
-///
-/// Every profile uses fixed rollout-count budgets derived solely from player count (never wall-
-/// clock timers or host hardware), preserving bit-for-bit native == WASM determinism.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SearchProfile {
-    /// Headless simulation, training, and CI (`k=0`, shipped fast stack).
-    #[default]
-    Fast,
-    /// Live operational lookahead arm: staggered review/trigger search with fixed rollout-count
-    /// budget, non-recursive macro continuation, and an aggressive human-style rival sample.
-    LiveOperational,
-    /// Live tactical challenger arm: deeper fixed `joint_tactics` budget without macro rollouts.
-    LiveTactical,
-    /// Live combined arm: operational lookahead + deeper `joint_tactics` with fixed budgets.
-    LiveCombined,
-}
-
 /// How hard a Hard+Search seat looks ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchConfig {
@@ -268,55 +249,6 @@ impl SearchConfig {
             value_fn: true,
             win_plan: true,
             ..Self::default()
-        }
-    }
-
-    /// Headless simulation / CI / training profile (`k=0`, bit-identical to `experimental_full`).
-    pub fn fast() -> Self {
-        Self::experimental_full()
-    }
-
-    /// Opt-in `Live` operational search arm: staggered selective lookahead with fixed rollout-
-    /// count budget (derived only from `players`), explicit non-recursive macro continuation, and
-    /// one aggressive human-playbook rival sample.
-    pub fn live_operational(players: usize) -> Self {
-        Self {
-            candidates: if players <= 4 { 4 } else { 3 },
-            horizon: if players <= 4 { 8 } else { 6 },
-            samples: 2,
-            triggers: true,
-            stagger: true,
-            rollout_policy: 4,
-            proxy_rivals: 1,
-            rollout_continuation: RolloutContinuation::MacroRefined,
-            ..Self::fast()
-        }
-    }
-
-    /// Opt-in `Live` tactical challenger arm: deeper fixed `joint_tactics` budget derived only
-    /// from `players`, with no macro plan rollouts (`k=0`).
-    pub fn live_tactical(players: usize) -> Self {
-        Self {
-            joint_tactics_budget: if players <= 4 { 280 } else { 200 },
-            ..Self::fast()
-        }
-    }
-
-    /// Opt-in `Live` combined arm: operational lookahead plus deeper fixed `joint_tactics` budget.
-    pub fn live_combined(players: usize) -> Self {
-        Self {
-            joint_tactics_budget: if players <= 4 { 280 } else { 200 },
-            ..Self::live_operational(players)
-        }
-    }
-
-    /// Build the fixed-budget `SearchConfig` for `profile` and `players`.
-    pub fn for_profile(profile: SearchProfile, players: usize) -> Self {
-        match profile {
-            SearchProfile::Fast => Self::fast(),
-            SearchProfile::LiveOperational => Self::live_operational(players),
-            SearchProfile::LiveTactical => Self::live_tactical(players),
-            SearchProfile::LiveCombined => Self::live_combined(players),
         }
     }
 
@@ -1050,7 +982,7 @@ impl SearchBrain {
 }
 
 impl Brain for SearchBrain {
-    fn plan_profile(&self) -> crate::BrainProfile {
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
         self.inner.plan_profile()
     }
 

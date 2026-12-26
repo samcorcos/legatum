@@ -34,8 +34,9 @@ const endTurn = async () => {
 };
 type Planner = {
   usesWorker?: boolean;
+  workerSynced?: boolean;
   planAhead?: () => number;
-  planAheadAsync?: () => Promise<number>;
+  planAheadAsync?: () => Promise<number | null>;
 };
 
 it('asks the engine for one empire at a time after a turn starts, until none is left', async () => {
@@ -107,13 +108,14 @@ it('starts Web Worker preplanning immediately on ordinary turns without the 1200
   expect(planner.planAhead).not.toHaveBeenCalled();
 });
 
-it('cancels stale Web Worker preplanning on End Turn and ignores cancellation errors without reloading', async () => {
+it('ignores WasmWorkerCancelledError from an in-flight planAheadAsync rejection without reloading and resumes on the next turn', async () => {
   await start();
   const client = useGame.getState().client!;
   const planner = client as unknown as Planner;
   const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   const load = vi.spyOn(client, 'load');
   Object.defineProperty(planner, 'usesWorker', { value: true, configurable: true });
+  Object.defineProperty(planner, 'workerSynced', { value: true, configurable: true });
   client.publicArchive = vi.fn(() => '{}');
   planner.planAhead = vi.fn(() => 0);
   let call = 0;
@@ -129,11 +131,133 @@ it('cancels stale Web Worker preplanning on End Turn and ignores cancellation er
   await endTurn();
   await vi.waitFor(() => expect(planner.planAheadAsync).toHaveBeenCalledTimes(1), { timeout: 600 });
 
-  // End Turn cancels the in-flight worker preplan and immediately starts the next turn's worker preplan.
+  // Simulate the Worker rejecting the superseded preplan with WasmWorkerCancelledError when End Turn advances.
   const nextTurn = endTurn();
   deferred.reject?.(new WasmWorkerCancelledError());
   await nextTurn;
   await vi.waitFor(() => expect(planner.planAheadAsync).toHaveBeenCalledTimes(2), { timeout: 600 });
   expect(load).not.toHaveBeenCalled();
   expect(errSpy).not.toHaveBeenCalled();
+});
+
+it('switches cleanly to main-thread idle scheduling when the Worker fails mid-turn instead of blocking at 0ms', async () => {
+  await start();
+  const client = useGame.getState().client!;
+  const planner = client as unknown as Planner;
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const load = vi.spyOn(client, 'load');
+  client.publicArchive = vi.fn(() => '{}');
+
+  vi.useFakeTimers();
+  try {
+    const idleQueue = new Map<number, () => void>();
+    let idleId = 1;
+    const requestIdle = vi.fn((cb: () => void) => {
+      const id = idleId++;
+      idleQueue.set(id, cb);
+      return id;
+    });
+    const cancelIdle = vi.fn((id: number) => { idleQueue.delete(id); });
+    vi.stubGlobal('requestIdleCallback', requestIdle);
+    vi.stubGlobal('cancelIdleCallback', cancelIdle);
+
+    let workerAvailable = true;
+    Object.defineProperty(client, 'usesWorker', { get: () => workerAvailable, configurable: true });
+    Object.defineProperty(client, 'workerSynced', { get: () => workerAvailable, configurable: true });
+
+    let syncLeft = 2;
+    planner.planAhead = vi.fn(() => (syncLeft = Math.max(0, syncLeft - 1)));
+    let workerCall = 0;
+    planner.planAheadAsync = vi.fn(async () => {
+      workerCall++;
+      if (workerCall === 1) return 2;
+      // Second step simulates Worker loss (e.g. init/sync failure or crash): Worker becomes unavailable.
+      workerAvailable = false;
+      return null;
+    });
+
+    const turnBefore = useGame.getState().views![0].turn;
+    void useGame.getState().toggleReady();
+    // Resolve turn (30 ms sync delay) and let the 0 ms Worker loop run both steps.
+    await vi.advanceTimersByTimeAsync(35);
+    expect(useGame.getState().views![0].turn).toBe(turnBefore + 1);
+    expect(planner.planAheadAsync).toHaveBeenCalledTimes(2);
+    // Worker loss must NOT have run synchronous main-thread planAhead() on the 0 ms Worker loop.
+    expect(planner.planAhead).not.toHaveBeenCalled();
+    expect(requestIdle).not.toHaveBeenCalled();
+
+    // Still waiting through the 1,200 ms main-thread playback grace window.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(planner.planAhead).not.toHaveBeenCalled();
+    expect(requestIdle).not.toHaveBeenCalled();
+
+    // After PLAN_AHEAD_START_MS (1,200 ms), main-thread planning schedules via requestIdleCallback.
+    await vi.advanceTimersByTimeAsync(250);
+    expect(requestIdle).toHaveBeenCalledTimes(1);
+    expect(planner.planAhead).not.toHaveBeenCalled();
+
+    // Flushing the first idle slice plans one seat; the second seat waits PLAN_AHEAD_GAP_MS (60 ms) + idle.
+    const firstIdle = [...idleQueue.values()][0];
+    idleQueue.clear();
+    firstIdle();
+    await Promise.resolve();
+    expect(planner.planAhead).toHaveBeenCalledTimes(1);
+    expect(requestIdle).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(60);
+    expect(requestIdle).toHaveBeenCalledTimes(2);
+    const secondIdle = [...idleQueue.values()][0];
+    idleQueue.clear();
+    secondIdle();
+    await Promise.resolve();
+    expect(planner.planAhead).toHaveBeenCalledTimes(2);
+    expect(load).not.toHaveBeenCalled();
+    expect(errSpy).not.toHaveBeenCalled();
+  } finally {
+    useGame.setState(useGame.getInitialState(), true);
+    vi.useRealTimers();
+  }
+});
+
+it('defers unsynced Worker preplanning until after requestAnimationFrame so save sync never blocks first paint', async () => {
+  await start();
+  const client = useGame.getState().client!;
+  const planner = client as unknown as Planner;
+  client.publicArchive = vi.fn(() => '{}');
+
+  vi.useFakeTimers();
+  try {
+    const frames = new Map<number, FrameRequestCallback>();
+    let frameId = 1;
+    vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => {
+      const id = frameId++;
+      frames.set(id, cb);
+      return id;
+    }));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn((id: number) => { frames.delete(id); }));
+
+    Object.defineProperty(client, 'usesWorker', { value: true, configurable: true });
+    Object.defineProperty(client, 'workerSynced', { value: false, configurable: true });
+    planner.planAhead = vi.fn(() => 0);
+    planner.planAheadAsync = vi.fn(async () => 0);
+
+    const turnBefore = useGame.getState().views![0].turn;
+    void useGame.getState().toggleReady();
+    // Turn resolves after 30 ms, but before any animation frame is drawn, unsynced Worker must wait.
+    await vi.advanceTimersByTimeAsync(150);
+    expect(useGame.getState().views![0].turn).toBe(turnBefore + 1);
+    expect(planner.planAheadAsync).not.toHaveBeenCalled();
+    expect(frames.size).toBeGreaterThan(0);
+
+    // Once the animation frame fires, the Worker sync + preplan starts on the next tick.
+    const pendingFrames = [...frames.values()];
+    frames.clear();
+    for (const cb of pendingFrames) cb(performance.now());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(planner.planAheadAsync).toHaveBeenCalledTimes(1);
+    expect(planner.planAhead).not.toHaveBeenCalled();
+  } finally {
+    useGame.setState(useGame.getInitialState(), true);
+    vi.useRealTimers();
+  }
 });

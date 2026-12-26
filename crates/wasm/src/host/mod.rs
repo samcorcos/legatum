@@ -574,23 +574,6 @@ impl Host {
             .map_or(0, |game| game.session.plan_ahead())
     }
 
-    /// Snapshot this turn's state and AI memory so a background thread or worker can plan all
-    /// AI seats off-thread for [`Host::adopt_planned`].
-    pub(crate) fn plan_source(&self) -> Option<crate::session::PlanSource> {
-        self.game
-            .as_ref()
-            .filter(|game| !game.session.state.finished)
-            .map(|game| game.session.plan_source())
-    }
-
-    /// Adopt a fully preplanned session for this turn's AI seats after validating exact state,
-    /// rules version, brain profile, and `OpponentMemory` commitment parity.
-    pub(crate) fn adopt_planned(&mut self, planner: Session) -> bool {
-        self.game
-            .as_mut()
-            .is_some_and(|game| game.session.adopt_planned(planner))
-    }
-
     /// Opens every seat but the first for guests to take, as in a game just hosted from a save file
     /// (a guest sees its saved name and takes the seat; the host's own seat 0 stays its own).
     /// Hosting a file starts a new game: the recording forks (a new game id, the file's as parent)
@@ -3902,14 +3885,14 @@ mod tests {
     }
 
     #[test]
-    fn host_incremental_preplanning_and_adoption_match_synchronous_resolution() {
+    fn host_incremental_preplanning_is_fog_safe_and_matches_sync() {
         let mut sync_host = ffa_two_human_host();
         let initial_save = sync_host.save_game().unwrap();
         let mut preplan_host = Host::new(Some(&initial_save), 5).unwrap();
         preplan_host.open_guest_seats();
 
         // Sync host starts with two humans + multiple AI seats.
-        let ai_count = sync_host
+        let ai_ids: Vec<PlayerId> = sync_host
             .game
             .as_ref()
             .unwrap()
@@ -3918,7 +3901,9 @@ mod tests {
             .players
             .iter()
             .filter(|p| !p.is_human)
-            .count();
+            .map(|p| p.id)
+            .collect();
+        let ai_count = ai_ids.len();
         assert!(ai_count >= 2, "need multiple AI seats in online host");
 
         let (sa, rsa) = peer(&mut sync_host);
@@ -3935,8 +3920,24 @@ mod tests {
         drain(&rpa);
         drain(&rpb);
 
+        let valid_research_order = |host: &Host| -> Order {
+            let state = &host.game.as_ref().unwrap().session.state;
+            let tech = legatum_core::TechId::ALL
+                .iter()
+                .copied()
+                .find(|&t| legatum_core::economy::tech_available(state, PlayerId(0), t))
+                .expect("at least one researchable tech for human seat 0");
+            let order = Order::SetResearch { tech };
+            assert!(
+                legatum_core::validate_orders(state, PlayerId(0), std::slice::from_ref(&order))
+                    .is_empty(),
+                "staged human order must validate cleanly"
+            );
+            order
+        };
+
         for turn in 0..8 {
-            match turn % 4 {
+            match turn % 3 {
                 0 => {
                     // Full incremental preplanning across all AI seats.
                     let mut left = ai_count;
@@ -3948,29 +3949,41 @@ mod tests {
                     assert_eq!(preplan_host.plan_ahead(), 0);
                 }
                 1 => {
-                    // Partial preplanning interleaved with a human staging an order:
-                    // AI preplanning must remain fog-safe and independent of staged human orders.
+                    // Partial preplanning interleaved with a REAL valid human order staged mid-turn:
+                    // some AI seats plan before staging, the rest plan after staging.
                     let left = preplan_host.plan_ahead();
                     assert_eq!(left, ai_count - 1);
-                    let game_id = preplan_host.game.as_ref().unwrap().id.clone();
+                    let human_order = valid_research_order(&preplan_host);
+                    let p_game_id = preplan_host.game.as_ref().unwrap().id.clone();
+                    let s_game_id = sync_host.game.as_ref().unwrap().id.clone();
                     let cur_turn = preplan_host.status(true).turn;
                     preplan_host
                         .message(
                             pa,
                             ClientMessage::Orders {
-                                game_id,
+                                game_id: p_game_id,
                                 turn: cur_turn,
-                                orders: Vec::new(),
+                                orders: vec![human_order.clone()],
                             },
                         )
                         .unwrap();
-                }
-                2 => {
-                    // Off-thread PlanSource -> planned_from -> adopt_planned.
-                    let source = preplan_host.plan_source().expect("live game plan_source");
-                    let planner = Session::planned_from(source);
-                    assert!(preplan_host.adopt_planned(planner), "turn {turn}");
-                    assert_eq!(preplan_host.plan_ahead(), 0);
+                    assert_eq!(
+                        preplan_host.game.as_ref().unwrap().seats[0].orders,
+                        vec![human_order.clone()]
+                    );
+                    // Plan another AI seat AFTER the real human order is staged.
+                    assert_eq!(preplan_host.plan_ahead(), ai_count - 2);
+                    // Stage the same human order on sync_host so both hosts resolve identically.
+                    sync_host
+                        .message(
+                            sa,
+                            ClientMessage::Orders {
+                                game_id: s_game_id,
+                                turn: cur_turn,
+                                orders: vec![human_order],
+                            },
+                        )
+                        .unwrap();
                 }
                 _ => {
                     // Zero preplanning: resolve_if_ready falls back to planning synchronously.
@@ -4003,9 +4016,52 @@ mod tests {
             drain(&rpb);
         }
 
-        // Empty host returns 0 cleanly for plan_ahead and None for plan_source.
+        // Fog-safety check: stage a REAL valid human order ONLY on `preplan_host` (leaving
+        // `sync_host` with no human orders), run `plan_ahead()` across all AI seats AFTER
+        // staging, resolve both hosts, and verify every AI seat's orders are identical.
+        let fog_order = valid_research_order(&preplan_host);
+        let p_game_id = preplan_host.game.as_ref().unwrap().id.clone();
+        let cur_turn = preplan_host.status(true).turn;
+        preplan_host
+            .message(
+                pa,
+                ClientMessage::Orders {
+                    game_id: p_game_id,
+                    turn: cur_turn,
+                    orders: vec![fog_order.clone()],
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            preplan_host.game.as_ref().unwrap().seats[0].orders,
+            vec![fog_order]
+        );
+        while preplan_host.plan_ahead() > 0 {}
+        sync_host.message(sa, ready(&sync_host, true)).unwrap();
+        sync_host.message(sb, ready(&sync_host, true)).unwrap();
+        preplan_host
+            .message(pa, ready(&preplan_host, true))
+            .unwrap();
+        preplan_host
+            .message(pb, ready(&preplan_host, true))
+            .unwrap();
+        let sync_orders = sync_host.game.as_ref().unwrap().session.last_orders();
+        let preplan_orders = preplan_host.game.as_ref().unwrap().session.last_orders();
+        assert_ne!(
+            preplan_orders.get(&PlayerId(0)),
+            sync_orders.get(&PlayerId(0)),
+            "human seat 0 must have actually staged a different order on preplan_host"
+        );
+        for id in &ai_ids {
+            assert_eq!(
+                preplan_orders.get(id),
+                sync_orders.get(id),
+                "AI seat {id:?} orders must not depend on staged human orders"
+            );
+        }
+
+        // Empty host returns 0 cleanly for plan_ahead.
         let mut empty = Host::new(None, 5).unwrap();
         assert_eq!(empty.plan_ahead(), 0);
-        assert!(empty.plan_source().is_none());
     }
 }

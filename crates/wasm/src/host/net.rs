@@ -277,17 +277,6 @@ impl NetHost {
     pub fn plan_ahead(&mut self) -> Result<usize, String> {
         guarded(|| Ok(self.host.plan_ahead()))
     }
-
-    /// Snapshot this turn's state and AI memory so another thread or worker can plan AI seats
-    /// off-thread for [`NetHost::adopt_planned`].
-    pub fn plan_source(&self) -> Option<crate::session::PlanSource> {
-        self.host.plan_source()
-    }
-
-    /// Adopt a fully preplanned session for this turn's AI seats.
-    pub fn adopt_planned(&mut self, planner: crate::session::Session) -> bool {
-        self.host.adopt_planned(planner)
-    }
 }
 
 fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {

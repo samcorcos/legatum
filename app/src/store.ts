@@ -1179,44 +1179,76 @@ export const useGame = create<State>((set, get) => {
   // The AI empires decide while the player plans: one empire per step (off the main thread in the WASM Worker when
   // available, or one per idle moment on the main thread otherwise), so End Turn only has to resolve.
   let planAheadTimer: ReturnType<typeof setTimeout> | null = null;
+  let planAheadFrame: number | null = null;
   let planAheadIdle: number | null = null;
   let planAheadSeq = 0;
   const stopPlanningAhead = () => {
     planAheadSeq++;
     if (planAheadTimer !== null) clearTimeout(planAheadTimer);
+    if (planAheadFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(planAheadFrame);
     if (planAheadIdle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(planAheadIdle);
-    planAheadTimer = planAheadIdle = null;
+    planAheadTimer = planAheadFrame = planAheadIdle = null;
   };
   const startPlanningAhead = (immediate = false) => {
     stopPlanningAhead();
     const client = get().client;
     if (!client || client.kind !== 'wasm' || typeof client.planAhead !== 'function') return;
     const mySeq = planAheadSeq;
-    const useWorker = Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
-    if (immediate && !useWorker) return;
-    const next = (delay: number) => {
+    const workerReady = () => Boolean(client.usesWorker && typeof client.planAheadAsync === 'function');
+    if (immediate && !workerReady()) return;
+    const schedule = (delay: number, workerPath: boolean) => {
       planAheadTimer = setTimeout(() => {
         planAheadTimer = null;
         if (mySeq !== planAheadSeq) return;
-        if (!useWorker && typeof requestIdleCallback === 'function') {
+        // Re-check Worker availability right before running so a Worker lost mid-turn never runs
+        // synchronous main-thread planning on the 0 ms Worker schedule.
+        const useWorkerNow = workerReady();
+        if (workerPath && !useWorkerNow) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
+        if (!useWorkerNow && typeof requestIdleCallback === 'function') {
           planAheadIdle = requestIdleCallback(() => { planAheadIdle = null; void one(); }, { timeout: PLAN_AHEAD_IDLE_TIMEOUT_MS });
         } else {
           void one();
         }
       }, delay);
     };
+    const scheduleAfterPaint = (workerPath: boolean) => {
+      if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.hidden) {
+        schedule(PLAN_AHEAD_WORKER_START_MS, workerPath);
+        return;
+      }
+      planAheadFrame = requestAnimationFrame(() => {
+        planAheadFrame = null;
+        if (mySeq !== planAheadSeq) return;
+        if (workerPath && !workerReady()) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
+        schedule(PLAN_AHEAD_WORKER_START_MS, workerPath);
+      });
+    };
     const one = async () => {
       if (mySeq !== planAheadSeq) return;
       const s = get();
       if (s.client !== client) return;
       if (immediate && (s.screen !== 'game' || !s.observer.active || !s.observer.playing)) return;
+      const useWorker = workerReady();
+      if (immediate && !useWorker) return;
       // Not now (the game is still opening, or a turn is resolving): look again shortly.
-      if (s.busy || s.screen !== 'game') { next(PLAN_AHEAD_RETRY_MS); return; }
-      let left = 0;
+      if (s.busy || s.screen !== 'game') { schedule(PLAN_AHEAD_RETRY_MS, useWorker); return; }
+      let left: number | null = 0;
       try {
         left = useWorker ? await client.planAheadAsync!() : client.planAhead!();
       } catch (e) {
         if (isWorkerCancelledError(e) || mySeq !== planAheadSeq) return;
+        // Worker crashed/disabled mid-call: the main-thread engine is untouched, so switch cleanly
+        // to the main-thread idle schedule instead of restoring or blocking at 0 ms.
+        if (useWorker && !workerReady()) {
+          if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+          return;
+        }
         // A failure here would have been End Turn's: restore the engine and let End Turn meet it, where the
         // player is told and offered a way on. Nothing more is decided ahead this turn.
         console.error('legatum: deciding an AI empire ahead of End Turn failed', e);
@@ -1226,11 +1258,31 @@ export const useGame = create<State>((set, get) => {
       const after = get();
       if (mySeq !== planAheadSeq || after.client !== client) return;
       if (immediate && (after.screen !== 'game' || !after.observer.active || !after.observer.playing)) return;
-      if (left > 0) next(useWorker ? PLAN_AHEAD_WORKER_GAP_MS : PLAN_AHEAD_GAP_MS);
+      if (left === null) {
+        // Worker became unavailable before/during sync without running synchronous main-thread work.
+        if (!immediate) schedule(PLAN_AHEAD_START_MS, false);
+        return;
+      }
+      if (left > 0) {
+        const stillWorker = workerReady();
+        if (immediate && !stillWorker) return;
+        if (useWorker && !stillWorker) {
+          schedule(PLAN_AHEAD_START_MS, false);
+        } else {
+          schedule(stillWorker ? PLAN_AHEAD_WORKER_GAP_MS : PLAN_AHEAD_GAP_MS, stillWorker);
+        }
+      }
     };
-    // With a Web Worker, start planning AI seats off the main thread immediately after yielding for the turn transition;
-    // main-thread fallback waits so turn playback animations keep the frames to themselves.
-    next(useWorker ? PLAN_AHEAD_WORKER_START_MS : PLAN_AHEAD_START_MS);
+    // With an already-synced Web Worker, start planning AI seats off the main thread immediately after
+    // yielding for the turn transition. When the Worker still needs its first save sync (`workerSynced === false`),
+    // wait for the next animation frame (like `queueAutosave`) so main-thread `save()` never blocks first paint.
+    // Main-thread fallback waits `PLAN_AHEAD_START_MS` so turn playback animations keep the frames to themselves.
+    if (workerReady()) {
+      if (client.workerSynced === false) scheduleAfterPaint(true);
+      else schedule(PLAN_AHEAD_WORKER_START_MS, true);
+    } else {
+      schedule(PLAN_AHEAD_START_MS, false);
+    }
   };
 
   // The autosave is written in the task after the new turn is drawn, not in End Turn's own: making the save text
