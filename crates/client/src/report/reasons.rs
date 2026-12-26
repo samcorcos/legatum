@@ -40,7 +40,7 @@ impl Ctx<'_> {
     pub fn rename(&self, text: &str) -> String {
         let mut out = self.rename_subject(text);
         for p in self.seats() {
-            let owner = if p.id == self.me() {
+            let owner = if self.is_me(p.id) {
                 "your ".to_string()
             } else {
                 format!(
@@ -72,7 +72,7 @@ impl Ctx<'_> {
             if seats.iter().filter(|o| o.name == p.name).count() != 1 {
                 return text.into();
             }
-            let (name, plural) = if p.id == self.me() {
+            let (name, plural) = if self.is_me(p.id) {
                 ("you".into(), true)
             } else {
                 let empire = empire_if_met(self.after, p.id);
@@ -138,7 +138,7 @@ impl Ctx<'_> {
             return format!("{unit}{colon} {}", self.name_units(rest, player));
         }
         let named = self.name_units(reason, player);
-        if player == self.me() {
+        if self.is_me(player) {
             format!("Order failed: {named}")
         } else {
             format!("{}: order failed: {named}", self.who(player))

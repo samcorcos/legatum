@@ -84,10 +84,12 @@ enum Request {
         times: Vec<f64>,
     },
     /// The turn report's lines, each with its phone row's sentence and the rest, for each turn's events in `turns`,
-    /// with this view as the one after it (`legatum_client::report::format_events`).
+    /// with this view as the one after it (`legatum_client::report::format_events_watching`).
     ReportLines {
         before: Option<Box<PlayerView>>,
         turns: Vec<Vec<VisibleEvent>>,
+        #[serde(default)]
+        watching: bool,
     },
     /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
     UnitFacts,
@@ -291,14 +293,23 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             skip_at,
             &times,
         ),
-        Request::ReportLines { before, turns } => json!(
+        Request::ReportLines {
+            before,
+            turns,
+            watching,
+        } => json!(
             turns
                 .iter()
                 .map(|events| {
-                    legatum_client::report::format_events(before.as_deref(), &view, events)
-                        .iter()
-                        .map(|l| json!({ "line": l, "short": l.short() }))
-                        .collect::<Vec<_>>()
+                    legatum_client::report::format_events_watching(
+                        before.as_deref(),
+                        &view,
+                        events,
+                        watching,
+                    )
+                    .iter()
+                    .map(|l| json!({ "line": l, "short": l.short() }))
+                    .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>()
         ),
@@ -518,4 +529,104 @@ fn combat_fx(
         },
         "frames": frames,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::state::{GameSetup, Map};
+    use legatum_core::view::{observer_view, observer_view_for, player_view};
+    use legatum_core::{Faction, PlayerId, Terrain, UnitKind, game};
+
+    /// WASM `report_lines` formats real `observer_view()` and `observer_view_for(anchor)` JSON in
+    /// third-person watcher mode (naming the losing empire, including the anchor seat itself),
+    /// while seated `player_view()` preserves `"You got ..."` unless `watching: true` is passed.
+    #[test]
+    fn report_lines_handles_real_observer_views_and_explicit_watching() {
+        let mut setup = GameSetup::standard(7, [Faction::Switzerland, Faction::Mongols]);
+        let mut rome = setup.players[1].clone();
+        rome.name = "Rome".into();
+        rome.faction = Faction::Rome;
+        rome.team = TeamId(2);
+        setup.players.push(rome);
+        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+        let mut s = game::blank_game(&setup, map);
+        let found = |s: &mut legatum_core::GameState, p: u8, q: i32, r: i32, name: &str| {
+            let u = game::spawn_unit(s, PlayerId(p), UnitKind::Settler, Hex::from_offset(q, r));
+            let cid = legatum_core::rules::cities::found_city(s, u, &mut Vec::new()).unwrap();
+            s.cities.get_mut(&cid).unwrap().name = name.into();
+            cid
+        };
+        let bern = found(&mut s, 0, 2, 2, "Bern");
+        let tithe = found(&mut s, 1, 7, 2, "Tithe Station");
+        let _rome = found(&mut s, 2, 12, 2, "Rome");
+        legatum_core::visibility::update_explored(&mut s);
+
+        let lost = |city: CityId, owner: u8, winner: u8| {
+            json!([[{
+                "type": "WonderRaceLost",
+                "city": city.0,
+                "owner": owner,
+                "winner": winner,
+                "building": "GreatLibrary",
+                "production": 30,
+                "gold": 15,
+                "active": true
+            }]])
+        };
+
+        let run = |view: &PlayerView, req: Value| -> String {
+            let raw = client_call(&serde_json::to_string(view).unwrap(), &req.to_string()).unwrap();
+            let parsed: Value = serde_json::from_str(&raw).unwrap();
+            parsed[0][0]["line"]["text"].as_str().unwrap().to_string()
+        };
+
+        // Seated player_view preserves "You got ...".
+        let seated = player_view(&s, PlayerId(0));
+        let seated_text = run(
+            &seated,
+            json!({ "m": "report_lines", "before": null, "turns": lost(bern, 0, 2) }),
+        );
+        assert!(
+            seated_text
+                .contains(". You got 15 Gold back, half the 30 Production Bern had put into it."),
+            "{seated_text}"
+        );
+
+        // Seated player_view with explicit `watching: true` switches to third-person naming.
+        let explicit_text = run(
+            &seated,
+            json!({ "m": "report_lines", "before": null, "turns": lost(bern, 0, 2), "watching": true }),
+        );
+        assert!(
+            explicit_text.contains(
+                ". Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
+            ),
+            "{explicit_text}"
+        );
+
+        // Real observer_view() (anchored on seat 0) and observer_view_for(1) work with no extra flag.
+        for obs in [observer_view(&s), observer_view_for(&s, PlayerId(1))] {
+            let mongols_text = run(
+                &obs,
+                json!({ "m": "report_lines", "before": null, "turns": lost(tithe, 1, 2) }),
+            );
+            assert!(
+                mongols_text.contains(". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."),
+                "anchor={:?}: {mongols_text}",
+                obs.me
+            );
+            let swiss_text = run(
+                &obs,
+                json!({ "m": "report_lines", "before": null, "turns": lost(bern, 0, 2) }),
+            );
+            assert!(
+                swiss_text.contains(
+                    ". Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
+                ),
+                "anchor={:?}: {swiss_text}",
+                obs.me
+            );
+        }
+    }
 }

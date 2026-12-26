@@ -514,28 +514,22 @@ fn option_production_and_turns(
     (prod, turns)
 }
 
-/// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`): projected population entering this
-/// turn's raze tick, accounting for queued population-consuming purchases (e.g. Settler) and
-/// completing population-consuming production.
-fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[Order]) -> i32 {
+/// Population of `city` after applying queued population-consuming `Order::BuyItem` orders.
+fn pop_after_buys(city: &CityView, orders: &[Order]) -> i32 {
     let mut pop = city.population;
-    let mut extra_settlers: i32 = 0;
     for o in orders {
         let Order::BuyItem { city: c, item } = o else {
             continue;
         };
+        if *c != city.id {
+            continue;
+        }
         let is_settler = matches!(
             item,
             ProductionItem::Unit {
                 unit: UnitKind::Settler
             }
         );
-        if is_settler {
-            extra_settlers += 1;
-        }
-        if *c != city.id {
-            continue;
-        }
         let opt = city
             .detail
             .as_ref()
@@ -545,6 +539,28 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
             pop -= 1;
         }
     }
+    pop
+}
+
+/// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`): projected population entering this
+/// turn's raze tick, accounting for queued population-consuming purchases (e.g. Settler) and
+/// completing population-consuming production.
+fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[Order]) -> i32 {
+    let mut pop = pop_after_buys(city, orders);
+    let mut extra_settlers: i32 = orders
+        .iter()
+        .filter(|o| {
+            matches!(
+                o,
+                Order::BuyItem {
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Settler
+                    },
+                    ..
+                }
+            )
+        })
+        .count() as i32;
     let tomb_stopped = crate::empire_lists::tomb_on(view, orders);
     let tomb_working = view.actions.tomb.as_ref().is_some_and(|t| t.working);
     let tomb_toggled = city.owner == view.me && tomb_stopped != tomb_working;
@@ -560,7 +576,7 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
     let Some(opt) = d.options.iter().find(|x| x.item == producing) else {
         return pop;
     };
-    if !opt.consumes_population {
+    if !opt.consumes_population || opt.no_room || opt.resource_blocker.is_some() {
         return pop;
     }
     let is_settler = matches!(
@@ -582,34 +598,26 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
             .players
             .iter()
             .find(|p| p.id == view.me)
-            .map(|p| p.faction);
+            .map_or(Faction::Switzerland, |p| p.faction);
         let has_military_science = view.research.known.contains(&TechId::MilitaryScience);
         let settler_cost = |extra: i32| {
             let scale = (own_cities.len() as i32 + live_settlers + extra - 1).max(0);
-            let base = legatum_core::data::unit_stats(UnitKind::Settler).cost
-                + legatum_core::data::SETTLER_COST_STEP * scale;
-            let full = if faction == Some(Faction::Sparta) {
-                (base * 3 + 1) / 2
-            } else {
-                base
-            };
-            let discounted = if has_military_science {
-                (full * 90) / 100
-            } else {
-                full
-            };
-            if scale == 0 {
-                (discounted * legatum_core::data::FIRST_SETTLER_PERCENT) / 100
-            } else {
-                discounted
-            }
+            legatum_core::economy::settler_production_cost_for(
+                &view.rule_experiments,
+                faction,
+                has_military_science,
+                scale,
+            )
         };
         let settler_completes =
             |o: &ProductionOption, resistance: i32, toggled: bool, extra: i32| {
+                if o.no_room || o.resource_blocker.is_some() {
+                    return false;
+                }
                 let (prod, turns) =
                     option_production_and_turns(o, resistance, tomb_stopped, toggled);
                 if extra > 0 {
-                    o.production_stored + prod >= settler_cost(extra) && turns > 0
+                    o.production_stored.saturating_add(prod) >= settler_cost(extra) && turns > 0
                 } else if tomb_stopped {
                     o.production_stored >= o.cost
                 } else {
@@ -623,7 +631,10 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
             let Some(od) = other.detail.as_ref() else {
                 continue;
             };
-            if od.resistance > 0 || other.occupation_lock.is_some() || other.population < 2 {
+            if od.resistance > 0
+                || other.occupation_lock.is_some()
+                || pop_after_buys(other, orders) < 2
+            {
                 continue;
             }
             let Some(other_prod) = effective_production(orders, other.id, od.producing) else {

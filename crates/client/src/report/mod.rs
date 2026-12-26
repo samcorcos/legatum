@@ -227,6 +227,9 @@ struct Ctx<'a> {
     after: &'a PlayerView,
     events: &'a [VisibleEvent],
     battles: Vec<Battle<'a>>,
+    /// True when formatting for a spectator (`observer_view` / `observer_view_for`, explicit
+    /// `format_events_watching(..., true)`, or an unseated view whose `me` is not in `players`).
+    watching: bool,
 }
 
 impl<'a> Ctx<'a> {
@@ -243,17 +246,22 @@ impl<'a> Ctx<'a> {
         std::iter::once(self.after).chain(self.before)
     }
 
-    fn me(&self) -> PlayerId {
-        self.after.me
+    /// The seated viewer's player id, or `None` when watching as a spectator.
+    fn me(&self) -> Option<PlayerId> {
+        (!self.watching).then_some(self.after.me)
     }
 
-    /// Whether the viewer is an active seat in `players` (false for a spectator / unseated view).
-    fn seated(&self) -> bool {
-        self.after.players.iter().any(|p| p.id == self.me())
+    fn is_me(&self, p: PlayerId) -> bool {
+        self.me() == Some(p)
     }
 
-    fn own_team(&self) -> TeamId {
-        self.after.team
+    /// The seated viewer's team id, or `None` when watching as a spectator.
+    fn own_team(&self) -> Option<TeamId> {
+        (!self.watching).then_some(self.after.team)
+    }
+
+    fn is_own_team(&self, team: TeamId) -> bool {
+        self.own_team() == Some(team)
     }
 
     fn team_players(&self, team: TeamId) -> Vec<PlayerId> {
@@ -265,14 +273,15 @@ impl<'a> Ctx<'a> {
             .collect()
     }
 
-    /// The player or a teammate.
+    /// The player or a teammate (always false while watching).
     fn mine(&self, p: PlayerId) -> bool {
-        p == self.me()
-            || self
-                .after
-                .players
-                .iter()
-                .any(|q| q.id == p && q.team == self.own_team())
+        self.is_me(p)
+            || self.own_team().is_some_and(|team| {
+                self.after
+                    .players
+                    .iter()
+                    .any(|q| q.id == p && q.team == team)
+            })
     }
 
     /// Good (or bad) news when it is the player's side's, neutral otherwise.
@@ -352,10 +361,11 @@ impl<'a> Ctx<'a> {
 
     /// The player's own city on this tile: a move into it was support.
     fn own_city_at(&self, h: Hex) -> Option<&'a str> {
+        let me = self.me()?;
         self.after
             .cities
             .iter()
-            .find(|c| c.owner == self.me() && c.pos == h)
+            .find(|c| c.owner == me && c.pos == h)
             .map(|c| c.name.as_str())
     }
 
@@ -366,10 +376,12 @@ impl<'a> Ctx<'a> {
 
     /// Whether the player's team had or has an Alliance with `team`.
     fn allied(&self, team: TeamId) -> bool {
+        let Some(own) = self.own_team() else {
+            return false;
+        };
         self.views().any(|v| {
             v.diplomacy.relations.iter().any(|r| {
-                r.state == legatum_core::diplomacy::RelationState::Alliance
-                    && r.between(self.own_team(), team)
+                r.state == legatum_core::diplomacy::RelationState::Alliance && r.between(own, team)
             })
         })
     }
@@ -390,16 +402,35 @@ fn kind_in(view: &PlayerView, id: UnitId) -> Option<UnitKind> {
 
 /// TS `formatEvents`: the turn's lines, in the order it happened, own cities attacked first. `before` is the
 /// player's view as the turn was planned, when there is one; `after` the view now.
+///
+/// Real observer views (`observer_view` / `observer_view_for`, where `after.observer` is true) and
+/// unseated views automatically format in neutral third-person watcher mode.
 pub fn format_events(
     before: Option<&PlayerView>,
     after: &PlayerView,
     events: &[VisibleEvent],
 ) -> Vec<ReportLine> {
+    format_events_watching(before, after, events, after.observer)
+}
+
+/// Same as [`format_events`], with explicit `watching` intent (TS `watcherContext` / `watcherLine`).
+/// When `watching` is true (or `after.observer` is true, or `after.me` is not a seat in
+/// `after.players`), every empire — including the anchor seat — is named in third person and every
+/// line has [`Tone::Neutral`].
+pub fn format_events_watching(
+    before: Option<&PlayerView>,
+    after: &PlayerView,
+    events: &[VisibleEvent],
+    watching: bool,
+) -> Vec<ReportLine> {
+    let seated = after.players.iter().any(|p| p.id == after.me);
+    let watching = watching || after.observer || !seated;
     let ctx = Ctx {
         before,
         after,
         events,
         battles: battle::battles(events),
+        watching,
     };
     let mut out = battle::siege_lines(&ctx);
     let assaults = battle::combined_assaults(&ctx);
@@ -461,6 +492,7 @@ pub fn format_events(
         };
         out.extend(l.map(|l| ReportLine {
             event: Some(i),
+            tone: if watching { Tone::Neutral } else { l.tone },
             ..l
         }));
     }

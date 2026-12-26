@@ -335,7 +335,7 @@ fn target_name(ctx: &Ctx, b: &Battle) -> String {
 /// name. Two units with one name are told apart by their owners.
 fn sides(ctx: &Ctx, b: &Battle, attacker: UnitId) -> (String, String) {
     let short = |owner: PlayerId, name: &str| {
-        format!("{} {name}", if owner == ctx.me() { "your" } else { "the" })
+        format!("{} {name}", if ctx.is_me(owner) { "your" } else { "the" })
     };
     let atk = ctx.unit_name(attacker, b.attacker_owner, None);
     let def = match *b.defender {
@@ -448,7 +448,7 @@ fn battle_tone(ctx: &Ctx, b: &Battle) -> Tone {
 /// TS `cityShotLine`: a city's automatic shot.
 fn city_shot(ctx: &Ctx, b: &Battle, city: CityId) -> ReportLine {
     let name = ctx.city(city);
-    let shooter = if b.attacker_owner == ctx.me() {
+    let shooter = if ctx.is_me(b.attacker_owner) {
         name
     } else {
         format!("{} city {name}", ctx.whose(b.attacker_owner))
@@ -950,7 +950,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             };
             format!(
                 "{}{} {} a combined assault by {force}; {split}",
-                if owner == ctx.me() { "Your city " } else { "" },
+                if ctx.is_me(owner) { "Your city " } else { "" },
                 ctx.city(city),
                 if hp_after <= 0 {
                     "fell to 0 health under".into()
@@ -1069,7 +1069,7 @@ fn siege_line(ctx: &Ctx, city: CityId, owner: PlayerId, hits: &[&Battle]) -> Rep
         }
     }
     let mut kinds: Vec<(String, usize)> = Vec::new();
-    let mut players = vec![ctx.me()];
+    let mut players: Vec<PlayerId> = ctx.me().into_iter().collect();
     let mut owners: Vec<PlayerId> = Vec::new();
     for (unit, p) in attackers {
         let name = ctx
@@ -1133,7 +1133,7 @@ pub fn killer(ctx: &Ctx, b: &Battle) -> String {
             from_where(ctx, b)
         ),
         Attacker::City { city } => {
-            let whose = if b.attacker_owner == ctx.me() {
+            let whose = if ctx.is_me(b.attacker_owner) {
                 String::new()
             } else {
                 format!("{} city ", ctx.whose(b.attacker_owner))

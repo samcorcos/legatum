@@ -177,7 +177,7 @@ impl Ctx<'_> {
 
     /// "You", or the empire as a sentence names it: "the Celts", "Sparta".
     pub fn who(&self, p: PlayerId) -> String {
-        if p == self.me() {
+        if self.is_me(p) {
             "You".into()
         } else {
             with_the(&self.empire_of(p))
@@ -186,7 +186,7 @@ impl Ctx<'_> {
 
     /// The same as an object ("from you").
     pub fn whom(&self, p: PlayerId) -> String {
-        if p == self.me() {
+        if self.is_me(p) {
             "you".into()
         } else {
             with_the(&self.empire_of(p))
@@ -197,7 +197,7 @@ impl Ctx<'_> {
     pub fn possessive(&self, p: PlayerId) -> String {
         if p.is_barbarian() {
             "Barbarian".into()
-        } else if p == self.me() {
+        } else if self.is_me(p) {
             "Your".into()
         } else {
             self.whose(p)
@@ -206,7 +206,7 @@ impl Ctx<'_> {
 
     /// "your", "Sparta's", "the Mongols'", "Barbarians'".
     pub fn whose(&self, p: PlayerId) -> String {
-        if p == self.me() {
+        if self.is_me(p) {
             "your".into()
         } else {
             possessive_of(&with_the(&self.empire_of(p)))
@@ -229,7 +229,7 @@ impl Ctx<'_> {
 
     /// The same, "you" for the player's own (TS `ctx.teamName`).
     pub fn side(&self, team: TeamId) -> String {
-        if team == self.own_team() {
+        if self.is_own_team(team) {
             "you".into()
         } else {
             self.empire(team)
