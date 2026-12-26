@@ -117,6 +117,8 @@ pub struct RemoteTurn {
     pub seconds_left: Option<u32>,
     /// This seat is Ready (as the host last said, or as just asked).
     pub ready: bool,
+    /// The player tapped Ready this turn: a turn can also end on the timer (the advisor's practice).
+    pub readied: bool,
     /// Ready (or not) to send to the host.
     pub want_ready: Option<bool>,
     /// The orders last sent for this turn, and the lists the host has not validated yet, in order.
@@ -155,6 +157,7 @@ impl RemoteTurn {
             seats: Vec::new(),
             seconds_left: None,
             ready: false,
+            readied: false,
             want_ready: None,
             sent: None,
             submit: None,
@@ -225,6 +228,7 @@ impl RemoteTurn {
     /// A new turn, or a new game: nothing sent, validated or forecast for it yet.
     pub fn new_turn(&mut self) {
         self.ready = false;
+        self.readied = false;
         self.want_ready = None;
         self.sent = Some(Vec::new());
         self.submit = None;
@@ -269,6 +273,7 @@ impl RemoteTurn {
     /// Ready, or back to planning (the turn button).
     pub fn set_ready(&mut self, ready: bool) {
         self.ready = ready;
+        self.readied = ready;
         self.want_ready = Some(ready);
     }
 

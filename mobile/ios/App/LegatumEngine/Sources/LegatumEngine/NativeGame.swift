@@ -1098,6 +1098,8 @@ final class EngineSide: NSObject {
         endGame()
         self.lent = lent
         self.afterCall = afterCall
+        // Before the first snapshot, which gives the memory back to keep: a new session's is blank.
+        _ = call(["m": "advisor_memory", "memory": AdvisorStore.load()])
         showGame()
         return call(["m": "snapshot"])
     }

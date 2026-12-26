@@ -34,6 +34,8 @@ fn ask(
         memory,
         skipped: &[],
         extra: &[],
+        online: false,
+        has_report: true,
     })
 }
 
@@ -300,6 +302,8 @@ fn a_city_after_the_first_decision_is_reached_through_its_page() {
         memory: &schooled(),
         skipped: &[format!("unit:{}", u.0)],
         extra: &[],
+        online: false,
+        has_report: true,
     })
     .unwrap();
     assert_eq!(card.title, "Build Settler in City 1");
@@ -600,6 +604,28 @@ fn lessons_come_first_and_end_turn_last() {
     let card = ask(&view, &done, None, Screen::default(), &memory).unwrap();
     assert_eq!(card.id, "endTurn");
     assert_eq!(card.steps[0].instruction, "Tap End turn.");
+    assert_eq!(control_of(&card, 0), Some(Control::Turn));
+
+    // Online the same button reads Ready, and the turn waits for everyone.
+    let card = advisor_suggestion(&AdvisorInput {
+        view: &view,
+        orders: &done,
+        plan: None,
+        screen: Screen::default(),
+        memory: &memory,
+        skipped: &[],
+        extra: &[],
+        online: true,
+        has_report: true,
+    })
+    .unwrap();
+    assert_eq!(card.id, "endTurn");
+    assert_eq!(card.title, "Get ready");
+    assert_eq!(
+        card.why,
+        "Your orders are set. The turn ends when everyone is Ready."
+    );
+    assert_eq!(card.steps[0].instruction, "Tap Ready.");
     assert_eq!(control_of(&card, 0), Some(Control::Turn));
 
     // Turned off: nothing.
@@ -1042,6 +1068,8 @@ fn aircraft_are_left_to_their_own_page() {
             memory,
             skipped: &[],
             extra: &air,
+            online: false,
+            has_report: true,
         })
     };
     // With an idle city as well, the card is about the city.

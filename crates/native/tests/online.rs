@@ -482,11 +482,8 @@ fn two_humans_play_turns_through_the_relay() {
     );
     assert!(s["last_turn"]["lines"].is_array(), "{}", s["last_turn"]);
     assert_eq!(s["online"]["ready"], false);
-    // The advisor is off in online games for now, and leaves the phone's memory alone.
-    assert!(
-        s["advisor"].is_null() && s["advisor_memory"].is_null(),
-        "{s}"
-    );
+    // The advisor counts the turn's practice, for the phone to keep.
+    assert_eq!(s["advisor_memory"]["practice"]["endTurn"], 1);
 
     // Ready asked for twice is Ready once; it can be taken back before everyone is Ready.
     w.play(0, json!({ "m": "end_turn", "ready": true }));
@@ -1290,6 +1287,47 @@ fn a_refused_ready_is_forgotten_once_connected_again() {
 }
 
 #[test]
+fn the_advisor_says_ready_online_and_is_quiet_once_ready_or_offline() {
+    let mut unit = UnitId(0);
+    let mut w = staged_online(false, |state| {
+        unit = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+    });
+    let memory = json!({ "seen": ["report", "howToWin"] });
+    w.play(1, json!({ "m": "advisor_memory", "memory": memory }));
+    w.play(1, json!({ "m": "skip", "unit": unit.0, "on": true }));
+    let snap = w.play(1, json!({ "m": "open_research" }));
+    let eras = snap["research_page"]["eras"].as_array().unwrap().iter();
+    let tech = eras
+        .flat_map(|e| e["techs"].as_array().unwrap())
+        .find(|t| t["state"] == "open")
+        .unwrap()["tech"]
+        .clone();
+    w.play(1, json!({ "m": "research", "tech": tech }));
+    w.play(1, json!({ "m": "close_picker" }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["decisions"], json!([]));
+    let step = |snap: &Value| snap["advisor"]["steps"][0].clone();
+    // The turn button reads Ready, so the step does too.
+    assert_eq!(step(&snap)["instruction"], "Tap Ready.", "{snap}");
+    assert_eq!(step(&snap)["target"]["name"], "turn");
+    // Ready, and the host is not: the button would take Ready back, so nothing points at it.
+    let snap = w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(snap["online"]["ready"], true);
+    assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
+    let snap = w.play(1, json!({ "m": "end_turn", "ready": false }));
+    assert_eq!(step(&snap)["instruction"], "Tap Ready.");
+    // The button is off without the host, and back with it.
+    w.lose_network(1);
+    let snap = w.snapshot(1);
+    assert_ne!(snap["online"]["connection"], "open");
+    assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
+    w.wait(3000.0);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["online"]["connection"], "open");
+    assert_eq!(step(&snap)["instruction"], "Tap Ready.");
+}
+
+#[test]
 fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
     let mut team = 0;
     let mut w = staged_online(false, |state| {
@@ -1928,14 +1966,22 @@ fn when_every_human_has_fallen_the_first_seat_moves_the_game_on() {
     );
     assert!(host["watch"]["line"].is_null());
     assert_eq!(host["ready"], false, "the host moves it on");
+    // Through a living empire's eyes the host is not Ready, but that empire's decisions are not its own: no advice.
+    w.play(0, json!({ "m": "watch_perspective", "who": FOE.0 }));
+    let snap = w.snapshot(0);
+    assert_eq!(snap["online"]["ready"], false);
+    assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
+    assert_eq!(snap["advisor_pending"], false);
+    let practice = snap["advisor_memory"]["practice"].clone();
     let guest = w.snapshot(1)["online"].clone();
     assert_eq!(guest["watch"]["paces"], false, "{guest}");
     assert_eq!(guest["watch"]["line"], "Ada controls the remaining turns.");
     assert_eq!(guest["ready"], true);
 
-    // One turn.
+    // One turn. Moving a watched turn on is no practice of End turn.
     w.play(0, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(0), 3);
+    assert_eq!(w.snapshot(0)["advisor_memory"]["practice"], practice);
     assert_eq!(w.turn(1), 3);
     assert!(w.snapshot(1)["moment"].is_null());
     // Play: the turn stays its time, then Ready goes.

@@ -95,7 +95,7 @@ impl AdvisorMemory {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Control {
-    /// The turn button, bottom right ("Choose production", "End turn").
+    /// The turn button, bottom right ("Choose production", "End turn"; "Ready" online).
     Turn,
     /// The research button on the top bar.
     Research,
@@ -215,6 +215,10 @@ pub struct AdvisorInput<'a> {
     /// Decisions the screens add to the core's (the native turn button's "Aircraft ready"): never taught, but while
     /// one waits the turn is not over, so the advisor never says End turn.
     pub extra: &'a [Decision],
+    /// An online game: the turn button reads Ready, and the turn ends when everyone is.
+    pub online: bool,
+    /// This turn lists a Turn report: false when the game was joined or opened and no turn has ended since.
+    pub has_report: bool,
 }
 
 const RESEARCH_FALLBACK: &str = "Research gives your empire new choices.";
@@ -1167,6 +1171,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         return None;
     }
     if view.turn > 1
+        && input.has_report
         && !memory.seen("report")
         && !screen.picker_open()
         && screen.city_page.is_none()
@@ -1186,7 +1191,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     }
     if view.turn >= 3
         && !view.continued_after_victory
-        && memory.seen("report")
+        && (memory.seen("report") || !input.has_report)
         && !memory.seen("howToWin")
         && !screen.picker_open()
         && screen.city_page.is_none()
@@ -1357,12 +1362,25 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     if covered || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
         return None;
     }
+    let (title, why, tap) = if input.online {
+        (
+            "Get ready",
+            "Your orders are set. The turn ends when everyone is Ready.",
+            "Tap Ready.",
+        )
+    } else {
+        (
+            "End the turn",
+            "Your orders are set. Every empire’s orders happen together.",
+            "Tap End turn.",
+        )
+    };
     Some(Suggestion {
         id: "endTurn".into(),
-        title: "End the turn".into(),
-        why: "Your orders are set. Every empire’s orders happen together.".into(),
+        title: title.into(),
+        why: why.into(),
         detail: None,
-        steps: vec![step("Tap End turn.", control(Control::Turn))],
+        steps: vec![step(tap, control(Control::Turn))],
         current: 0,
         acknowledge: false,
     })
