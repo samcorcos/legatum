@@ -87,7 +87,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const moveBonus = moveBonusSource(view, unit);
   const level = unit.level ?? 0;
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
-  const idleLoss = unit.unsupplied ? unit.unsupplied_loss ?? 0 : 0;
+  const idleLoss = (unit.unsupplied || unit.unsupplied_steel) ? unit.unsupplied_loss ?? 0 : 0;
   const fullStrength = unit.strength + strengthBonus(unit.strength, level);
   const teammate = !mine && !observerActive && owner?.team === view.team;
   const exploring = isExploring(unit, orders);

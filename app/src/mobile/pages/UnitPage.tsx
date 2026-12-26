@@ -70,7 +70,9 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (m.locked) { const lock = occupationNote(view, unit); if (lock) notes.push(lock); }
     if (m.onWater) notes.push('Embarked on Coast: no terrain defence or fortification bonus.');
     if (m.closed) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
-    if (unit.unsupplied) notes.push(`Short of ${unit.unsupplied}: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
+    if (unit.unsupplied && unit.unsupplied_steel) notes.push(`Short of ${unit.unsupplied} and Steel (needs a working Factory): it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
+    else if (unit.unsupplied) notes.push(`Short of ${unit.unsupplied}: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
+    else if (unit.unsupplied_steel) notes.push(`−${UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply — needs a working Factory.`);
     if (m.onRoad) notes.push(`The open road: ${possessiveName(ownerName(view, m.roadOwner!))} Yam Relay Station lets every empire cross their land at Peace.`);
     const colonia = isColoniaFounder(view, unit.id), wounded = unit.hp < 100;
     if (colonia) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${wounded ? ' once at full health' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);

@@ -850,7 +850,7 @@ function isMarketLine(building: BuildingKind): boolean {
   return false;
 }
 
-export function availableToFaction(faction: Faction, item: ProductionItem): boolean {
+export function availableToFaction(faction: Faction, item: ProductionItem, industry = false): boolean {
   // Nile Egypt grows with Grow, so it has no Food project (core `available_to_faction_rules`).
   if (item.kind === 'Project') {
     if (item.project === 'Grow') return faction === 'Egypt';
@@ -858,8 +858,9 @@ export function availableToFaction(faction: Faction, item: ProductionItem): bool
     if (item.project === 'Gold') return faction !== 'Inca';
     return true;
   }
-  // The Nile: Egypt has no Production, so the Workshop line would do nothing.
-  if (faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) return false;
+  // The Nile: Egypt has no Production, so the Workshop line would do nothing — except in Industry (Beta),
+  // where Workshop/Forge/Factory unlock Steel, Machines, tanks and aircraft at 0 Production.
+  if (faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) return industry;
   // Mit'a: Inca uses no Gold, so Market/Bank/Stock Exchange and Suez Canal are unavailable.
   if (faction === 'Inca' && (item.kind === 'Building' || item.kind === 'Wonder') && (isMarketLine(item.building) || item.building === 'SuezCanal')) return false;
   if (item.kind === 'Unit') return (faction !== 'Aztecs' || !HORSE_MOUNTED.includes(item.unit)) && (faction !== 'Rome' || item.unit !== 'Settler');
@@ -872,8 +873,8 @@ export function availableToFaction(faction: Faction, item: ProductionItem): bool
 }
 
 /** Core `data::available_to_player`: no rule reads the era since the Mongols' Walls stopped opening in the Medieval era (rules 57). */
-export function availableToPlayer(faction: Faction, item: ProductionItem): boolean {
-  return availableToFaction(faction, item);
+export function availableToPlayer(faction: Faction, item: ProductionItem, industry = false): boolean {
+  return availableToFaction(faction, item, industry);
 }
 
 /** The building families named in effect lines. Only the Workshop family changes with the faction: Germany's Forge is the Ruhr Foundry. */
@@ -918,8 +919,11 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
 };
 
 /** What a production card says about an item: a faction piece's own short line, else the description. */
-export function itemCardText(item: ProductionItem, faction?: Faction): string {
-  return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction);
+export function itemCardText(item: ProductionItem, faction?: Faction, industry = false): string {
+  if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
+    return itemDescription(item, faction, true);
+  }
+  return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction, industry);
 }
 
 /** A build card's More adds detail: drop the text's first sentence when it only restates a line the card already shows. */
@@ -944,7 +948,10 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 }
 
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
-export function itemSummary(item: ProductionItem, faction?: Faction): string {
+export function itemSummary(item: ProductionItem, faction?: Faction, industry = false): string {
+  if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
+    return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
+  }
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
@@ -957,7 +964,10 @@ export function itemSummary(item: ProductionItem, faction?: Faction): string {
   return projectCopy(item.project, faction).summary;
 }
 
-export function itemDescription(item: ProductionItem, faction?: Faction): string {
+export function itemDescription(item: ProductionItem, faction?: Faction, industry = false): string {
+  if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
+    return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft.';
+  }
   if (item.kind === 'Improvement') {
     const info = IMPROVEMENT_INFO[item.improvement];
     const upgradeNote = info.upgradeTech

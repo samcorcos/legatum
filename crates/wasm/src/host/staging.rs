@@ -93,6 +93,10 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
+    /// Industry (Beta) (`GameSetup::industry`, #3333): contested Coal/Oil fields, Steel & Machines,
+    /// and road corridors. Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -142,6 +146,8 @@ pub struct StagingSettings {
     pub ai_alliances: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -310,6 +316,7 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
+                industry: self.config.industry,
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -619,7 +626,7 @@ impl Room {
             rule_experiments: legatum_core::experiments::RuleExperiments::default(),
             deals: self.config.deals,
             blitz: false,
-            industry: false,
+            industry: self.config.industry,
         }
     }
 }
@@ -666,6 +673,7 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
+                industry: false,
                 seats,
             },
         );
@@ -766,6 +774,7 @@ mod faction_tests {
             barbarians: true,
             ai_alliances: false,
             deals: false,
+            industry: false,
             seats: vec![
                 StagingSeat {
                     kind: SeatKind::Host,

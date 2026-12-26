@@ -20,7 +20,8 @@ import { Amounts } from '../../ui/Amounts';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
-import { chipSupplies, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { showIndustryChips } from '../../industry';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { compactNumber, tinyNumber } from '../kit/format';
@@ -167,6 +168,7 @@ function Research({ view }: { view: PlayerView }) {
 }
 
 function SupplyRail({ view, chips, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; extras?: ReactNode }) {
+  const ind = showIndustryChips(view) ? industryChips(view) : null;
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
@@ -179,6 +181,20 @@ function SupplyRail({ view, chips, extras }: { view: PlayerView; chips: ReturnTy
           </span>
         </Tip>;
       })}
+      {ind && <>
+        <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
+          <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>
+            <Icon name="building-factory" size={20} label="Steel" />
+            <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.used}/{ind.steel.supply}</i>
+          </span>
+        </Tip>
+        <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
+          <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>
+            <Icon name="yield-production" size={20} label="Machines" />
+            <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.used}/{ind.machines.supply}</i>
+          </span>
+        </Tip>
+      </>}
     </div>
   );
 }

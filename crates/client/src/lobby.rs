@@ -171,6 +171,9 @@ pub struct Lobby {
     /// What picking Blitz set, so picking Standard again undoes it only if unchanged since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blitz_applied: Option<BlitzApplied>,
+    /// Industry (Beta): contested Coal/Oil fields, Steel & Machines supply, and road corridors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
 }
 
 fn default_name(kind: SlotKind, index: usize) -> String {
@@ -232,6 +235,7 @@ pub fn new_lobby_with_search(
         observer: false,
         blitz: false,
         blitz_applied: None,
+        industry: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
     let seats = MapSizeId::Standard.spec().4.max(humans);
@@ -453,6 +457,7 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     if on {
         let mut blitz = l.clone();
         blitz.blitz = true;
+        blitz.industry = false;
         let mut next = set_map_size(&blitz, MapSizeId::Small);
         next.blitz_applied = Some(BlitzApplied {
             map_size: MapSizeId::Small,
@@ -471,6 +476,17 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     } else {
         off
     }
+}
+
+/// Toggle Industry (Beta) mode (Standard games only; disabled under Blitz).
+pub fn set_industry(l: &Lobby, on: bool) -> Lobby {
+    let want = on && !l.blitz;
+    if want == l.industry {
+        return l.clone();
+    }
+    let mut next = l.clone();
+    next.industry = want;
+    next
 }
 
 fn size_fits(size: MapSizeId, players: usize) -> bool {
@@ -751,6 +767,7 @@ pub fn build_setup_with(
     setup.barbarians = true;
     setup.deals = true;
     setup.blitz = l.blitz;
+    setup.industry = l.industry && !l.blitz;
     Ok(setup)
 }
 
@@ -930,6 +947,9 @@ pub enum Change {
     SetBlitz {
         on: bool,
     },
+    SetIndustry {
+        on: bool,
+    },
     SetSeed {
         seed: String,
     },
@@ -973,6 +993,7 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::SetDifficulty { level, search } => set_difficulty_with_search(l, level, search),
         Change::SetMapSize { size } => set_map_size(l, size),
         Change::SetBlitz { on } => set_blitz(l, on),
+        Change::SetIndustry { on } => set_industry(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
             next.seed = seed.trim().to_string();
@@ -1425,5 +1446,22 @@ mod tests {
             assert!(problems(&l).is_empty());
             assert_eq!(build_setup(&l).unwrap().players[0].name, expected);
         }
+    }
+
+    #[test]
+    fn industry_toggle_is_standard_only_and_sets_setup_flag() {
+        let base = solo();
+        assert!(!base.industry);
+        assert!(!build_setup(&base).unwrap().industry);
+
+        let on = set_industry(&base, true);
+        assert!(on.industry);
+        assert!(build_setup(&on).unwrap().industry);
+
+        // Enabling Blitz clears Industry, and Industry stays off while Blitz is active.
+        let blitz = set_blitz(&on, true);
+        assert!(blitz.blitz && !blitz.industry);
+        assert!(!set_industry(&blitz, true).industry);
+        assert!(!build_setup(&blitz).unwrap().industry);
     }
 }

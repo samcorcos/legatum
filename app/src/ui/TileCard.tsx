@@ -28,6 +28,7 @@ import { capitalMark, isUnseated, replacementTileLine, unseated } from '../capit
 import { CapitalNote, ReplacementNote } from './CapitalStar';
 import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tombSiteLine } from '../goalCities';
 import { cityBuyTileLines } from '../buyCity';
+import { blockedCorridorsAt, cityCorridors, corridorCityName } from '../industry';
 
 /** "Mongol Scout", but a faction's own piece already carries its name ("Spartan Hoplite"). */
 const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
@@ -225,6 +226,26 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       </div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
       {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
+      {blockedCorridorsAt(view, hex).map((c) => (
+        <div key={`cut-${c.from}-${c.to}`} className="tilecard-row bad" data-testid="tile-corridor-blocked">
+          <Icon name="ui-alert" size={12} className="ui-mark" /> Supply to {corridorCityName(view, c.to)} interrupted at this pass
+        </div>
+      ))}
+      {city && city.owner === view.me && (() => {
+        const { incoming, outgoing } = cityCorridors(view, city.id);
+        return <>
+          {incoming.filter((c) => !c.blocked_at && c.production > 0).map((c) => (
+            <div key={`cin-${c.from}`} className="tilecard-row good" data-testid="tile-corridor-in">
+              <Amounts text={`+${c.production} Production by road from ${corridorCityName(view, c.from)}`} />
+            </div>
+          ))}
+          {outgoing.filter((c) => !c.blocked_at && c.production > 0).map((c) => (
+            <div key={`cout-${c.to}`} className="tilecard-row" data-testid="tile-corridor-out">
+              <Amounts text={`Sending ${c.production} Production by road to ${corridorCityName(view, c.to)}`} />
+            </div>
+          ))}
+        </>;
+      })()}
       {(camp || units.some((u) => isBarbarian(u.owner))) && faction === 'Celts' && <div className="tilecard-row good">Barbarians don't attack {watching ? 'the Celts' : 'you'}.</div>}
       {city && view.players.find((p) => p.id === view.me)?.faction === 'Celts' && owner?.id !== view.me && city.founder !== view.me && !city.original_capital && <div className="tilecard-row bad">Celts sack this city when they capture it.</div>}
       {t.ruin && <div className="tilecard-row ruin"><Icon name="ruin" size={15} color="currentColor" /> ancient ruin: unexplored</div>}

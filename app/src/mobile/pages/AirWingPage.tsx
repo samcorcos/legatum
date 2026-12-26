@@ -99,9 +99,9 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   const tiles = [
     { key: 'hp', icon: 'mark-heal', word: 'Health', value: `${plane.hp}`, bad: plane.hp < 35, tip: `Health ${plane.hp} of 100.` },
     { key: 'range', icon: 'mark-move', word: 'Range', value: c.unlimited ? 'Map' : `${stats.range}`, tip: c.unlimited ? 'Strikes and scouts anywhere on the map.' : `Strikes up to ${stats.range} tiles from its city.` },
-    { key: 'str', icon: 'title-strongest-army', word: 'Strength', value: plane.unsupplied ? `${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)}` : `${stats.ranged}`, bad: !!plane.unsupplied,
-      tip: c.fighter && stats.strength !== stats.ranged && !plane.unsupplied ? `Strikes use strength ${stats.ranged}, with no city bonus. Against other aircraft, its strength is ${stats.strength}.`
-        : `Air strike strength ${stats.ranged}${plane.unsupplied ? ` (${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)} while you are short of ${plane.unsupplied})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
+    { key: 'str', icon: 'title-strongest-army', word: 'Strength', value: (plane.unsupplied || plane.unsupplied_steel) ? `${Math.round((stats.ranged * (100 - UNSUPPLIED_STRENGTH_PERCENT)) / 100)}` : `${stats.ranged}`, bad: !!(plane.unsupplied || plane.unsupplied_steel),
+      tip: c.fighter && stats.strength !== stats.ranged && !plane.unsupplied && !plane.unsupplied_steel ? `Strikes use strength ${stats.ranged}, with no city bonus. Against other aircraft, its strength is ${stats.strength}.`
+        : `Air strike strength ${stats.ranged}${(plane.unsupplied || plane.unsupplied_steel) ? ` (${Math.round((stats.ranged * (100 - UNSUPPLIED_STRENGTH_PERCENT)) / 100)} while you are short of ${plane.unsupplied && plane.unsupplied_steel ? `${plane.unsupplied} or Steel` : plane.unsupplied ?? 'Steel'})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
     { key: 'hangar', icon: 'unit-bomber', word: 'Hangar', value: `${based.length}/${cap}`, tip: `Aircraft based in ${city.name}: ${based.length} of ${cap} hangar slots used.` },
     // Supply is a cost, so it reads as one: −1 Oil.
     ...(supply ? [{ key: 'supply', icon: `resource-${supply.toLowerCase()}`, word: supply, value: '−1', tip: `Uses 1 ${supply} supply while based.` }] : []),
@@ -138,7 +138,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
             <small>{t.word}</small>
           </Tip>)}
         </div>
-        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied ? ` · No ${plane.unsupplied}: half strength` : ''}</p>}
+        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied && plane.unsupplied_steel ? ` · No ${plane.unsupplied} or Steel: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied ? ` · No ${plane.unsupplied}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied_steel ? ` · −${UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply` : ''}</p>}
         {((plane.promotions?.length ?? 0) > 0 || (plane.record?.battles ?? 0) > 0) && <div className="m-unit-record" data-testid="air-record">
           {(plane.promotions?.length ?? 0) > 0 && <ul className="m-chips">
             {plane.promotions!.map((perk) => <li key={perk}><Tip as="span" className="m-chip" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>{perkName(perk)}</Tip></li>)}
