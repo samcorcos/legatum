@@ -1069,13 +1069,18 @@ impl Planner<'_> {
         let cities: Vec<legatum_core::Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
         // A long trip from the empty capital would be recalled on the very next turn
         // under the same pressure (#1716). Keep short founding trips and moves to safety.
-        for s in self
+        let capital_settlers: Vec<&UnitView> = self
             .ctx
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.kind == UnitKind::Settler && u.pos == capital)
-        {
+            .filter(|u| {
+                u.kind == UnitKind::Settler
+                    && u.pos == capital
+                    && !self.unit_protected_by_allocation(u.id)
+            })
+            .collect();
+        for s in capital_settlers {
             if self.settler_arrival(s).is_some_and(|stop| {
                 stop.distance(capital) <= CAPITAL_RECALL && !cities.contains(&stop)
             }) && let Some(order) = self.orders.iter_mut().find(|o| {
@@ -1092,6 +1097,7 @@ impl Planner<'_> {
             .copied()
             .filter(|u| {
                 u.kind == UnitKind::Settler
+                    && !self.unit_protected_by_allocation(u.id)
                     && !cities.contains(&u.pos)
                     && u.pos.distance(capital) <= CAPITAL_RECALL
                     && !self
@@ -1375,13 +1381,14 @@ impl Planner<'_> {
         self.campaigns
             .settler_escorts
             .retain(|settler, escort| alive.contains(settler) && alive.contains(escort));
-        for s in self
+        let settlers: Vec<&UnitView> = self
             .ctx
             .own_units
-            .clone()
-            .into_iter()
-            .filter(|u| u.kind == UnitKind::Settler)
-        {
+            .iter()
+            .copied()
+            .filter(|u| u.kind == UnitKind::Settler && !self.unit_protected_by_allocation(u.id))
+            .collect();
+        for s in settlers {
             let found = self
                 .orders
                 .iter()

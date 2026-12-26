@@ -133,7 +133,12 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && u.level >= r.level && u.kind != legatum_core::UnitKind::Scout)
+            .filter(|u| {
+                u.military
+                    && u.level >= r.level
+                    && u.kind != legatum_core::UnitKind::Scout
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .collect();
         let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
         if need == 0
@@ -148,7 +153,7 @@ impl Planner<'_> {
         }
         let mut chosen: Vec<_> = veterans
             .into_iter()
-            .filter(|u| !self.has_acted(u.id) && !self.allocation.protected_units.contains(&u.id))
+            .filter(|u| !self.has_acted(u.id))
             .filter_map(|u| {
                 let to = shrines
                     .iter()

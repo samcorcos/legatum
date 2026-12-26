@@ -853,6 +853,13 @@ impl Brain for SearchBrain {
         }
     }
 
+    fn protected_units(
+        &self,
+        view: &PlayerView,
+    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
+        self.inner.protected_units(view)
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         self.inner.add_air_orders(view, orders);
     }

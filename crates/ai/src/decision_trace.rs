@@ -141,6 +141,63 @@ fn classify_roster_action(
     }
 }
 
+fn is_defensive_production_item(item: legatum_core::types::ProductionItem) -> bool {
+    match item {
+        legatum_core::types::ProductionItem::Unit { unit } => {
+            legatum_core::data::unit_stats(unit).military && unit != legatum_core::UnitKind::Scout
+        }
+        legatum_core::types::ProductionItem::Building { building } => matches!(
+            building,
+            legatum_core::types::BuildingKind::Walls
+                | legatum_core::types::BuildingKind::UpgradeWalls
+                | legatum_core::types::BuildingKind::Castle
+                | legatum_core::types::BuildingKind::StarFort
+                | legatum_core::types::BuildingKind::AirDefence
+                | legatum_core::types::BuildingKind::WallsOfConstantinople
+        ),
+        legatum_core::types::ProductionItem::Wonder { .. }
+        | legatum_core::types::ProductionItem::Project { .. }
+        | legatum_core::types::ProductionItem::Improvement { .. } => false,
+    }
+}
+
+fn is_snipe_engaging_or_advancing(
+    view: &PlayerView,
+    order: &Order,
+    unit: UnitId,
+    settler_pos: Option<Hex>,
+) -> bool {
+    match order {
+        Order::RangedAttack { unit: u, .. } if *u == unit => true,
+        Order::MoveUnit { unit: u, to } | Order::MoveUnitPath { unit: u, to, .. } if *u == unit => {
+            let attacks_hostile = view
+                .units
+                .iter()
+                .any(|e| e.pos == *to && !view.same_team(view.me, e.owner))
+                || view
+                    .cities
+                    .iter()
+                    .any(|c| c.pos == *to && !view.same_team(view.me, c.owner));
+            if attacks_hostile {
+                return true;
+            }
+            let Some(target_pos) = settler_pos else {
+                return true;
+            };
+            let Some(u_pos) = view.units.iter().find(|v| v.id == unit).map(|v| v.pos) else {
+                return false;
+            };
+            let step_dest = match order {
+                Order::MoveUnitPath { path, .. } => path.first().copied().unwrap_or(*to),
+                _ => *to,
+            };
+            let before = u_pos.distance(target_pos);
+            to.distance(target_pos) < before || step_dest.distance(target_pos) < before
+        }
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn reconcile_war_plan(
     option: &mut DecisionOption,
@@ -284,14 +341,38 @@ fn reconcile_plan(
                 "containment campaign",
             );
         }
-        PlanKind::Snipe { against, by, .. } => {
-            let acted = orders.iter().any(|o| {
-                matches!(o, Order::DeclareWar { against: team, .. } if *team == *against)
-                    || is_active_unit_order(o, *by)
-            });
-            if acted {
+        PlanKind::Snipe {
+            against,
+            settler,
+            by,
+        } => {
+            let declared_war = orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against: team, .. } if *team == *against));
+            let settler_pos = view.units.iter().find(|u| u.id == *settler).map(|u| u.pos);
+            let mut raider_engaged = false;
+            let mut raider_acted = false;
+            for o in orders {
+                if !is_active_unit_order(o, *by) {
+                    continue;
+                }
+                raider_acted = true;
+                if is_snipe_engaging_or_advancing(view, o, *by, settler_pos) {
+                    raider_engaged = true;
+                    break;
+                }
+            }
+            if raider_engaged {
                 option.outcome = "executed";
                 option.commitment = Some("orders_emitted".into());
+            } else if declared_war {
+                option.outcome = "executed";
+                option.commitment = Some("war_declared".into());
+            } else if raider_acted {
+                option.outcome = "selected_not_executed";
+                option.commitment = Some("retreated".into());
+                option.displaced_by =
+                    Some("selected snipe raider retreated or moved away from snipe target".into());
             } else {
                 option.outcome = "selected_not_executed";
                 option.commitment = Some("no_orders".into());
@@ -340,8 +421,9 @@ fn reconcile_plan(
                 .find(|c| c.id == *city && c.owner == view.me);
             let emitted_hold_action = own_city.is_some_and(|c| {
                 orders.iter().any(|o| match o {
-                    Order::BuyItem { city: cid, .. } | Order::SetProduction { city: cid, .. } => {
-                        *cid == *city
+                    Order::BuyItem { city: cid, item }
+                    | Order::SetProduction { city: cid, item } => {
+                        *cid == *city && is_defensive_production_item(*item)
                     }
                     Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => *to == c.pos,
                     _ => false,
@@ -699,7 +781,28 @@ mod tests {
         );
         assert_eq!(opts[0].outcome, "selected_not_executed");
 
-        // Snipe with raider move -> executed.
+        // Snipe with raider retreating away from settler -> NOT executed.
+        let mut opts = vec![DecisionOption::new(
+            "plan",
+            format!("{snipe:?}"),
+            "selected",
+        )];
+        reconcile(
+            &mut opts,
+            &view,
+            &[Order::MoveUnit {
+                unit: UnitId(10),
+                to: off(5, 5),
+            }],
+            &[],
+            &empty_passes,
+            &empty_passes,
+            &res,
+        );
+        assert_eq!(opts[0].outcome, "selected_not_executed");
+        assert_eq!(opts[0].commitment.as_deref(), Some("retreated"));
+
+        // Snipe with raider move attacking/advancing onto settler -> executed.
         let mut opts = vec![DecisionOption::new(
             "plan",
             format!("{snipe:?}"),
@@ -718,6 +821,57 @@ mod tests {
             &res,
         );
         assert_eq!(opts[0].outcome, "executed");
+
+        // Hold with economic SetProduction (Granary) and no garrison -> NOT executed.
+        let hold = PlanKind::Hold { city: CityId(1) };
+        let res_hold = PlanResolution {
+            selected: Some(hold.clone()),
+            ..Default::default()
+        };
+        let mut opts = vec![DecisionOption::new("plan", format!("{hold:?}"), "selected")];
+        reconcile(
+            &mut opts,
+            &view,
+            &[Order::SetProduction {
+                city: CityId(1),
+                item: legatum_core::types::ProductionItem::Building {
+                    building: legatum_core::types::BuildingKind::Granary,
+                },
+            }],
+            &[],
+            &empty_passes,
+            &empty_passes,
+            &res_hold,
+        );
+        assert_eq!(opts[0].outcome, "selected_not_executed");
+
+        // Hold with defensive SetProduction (Walls or military unit) -> executed.
+        for item in [
+            legatum_core::types::ProductionItem::Building {
+                building: legatum_core::types::BuildingKind::Walls,
+            },
+            legatum_core::types::ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        ] {
+            let mut opts = vec![DecisionOption::new("plan", format!("{hold:?}"), "selected")];
+            reconcile(
+                &mut opts,
+                &view,
+                &[Order::SetProduction {
+                    city: CityId(1),
+                    item,
+                }],
+                &[],
+                &empty_passes,
+                &empty_passes,
+                &res_hold,
+            );
+            assert_eq!(
+                opts[0].outcome, "executed",
+                "Hold with defensive item {item:?} should be executed"
+            );
+        }
 
         // Peace at war with no treaty offer -> selected_not_executed; with offer -> executed.
         let peace = PlanKind::Peace { with: TeamId(1) };

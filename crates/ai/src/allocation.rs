@@ -254,6 +254,65 @@ mod tests {
             .or(view.research.current)
     }
 
+    /// Whether `order` consumes, moves, upgrades, strikes with, rebases, or retires `uid`.
+    /// Free non-consuming actions (`PromoteUnit`, `RenameUnit`) are excluded.
+    fn order_affects_unit(order: &Order, uid: UnitId) -> bool {
+        use legatum_core::orders::Action;
+        if order_unit(order) == Some(uid) {
+            return true;
+        }
+        match order {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => *plane == uid,
+            Order::SetCampaign { unit, .. } => *unit == uid,
+            Order::Action { action } => match action {
+                Action::RetireVeteran { unit } => *unit == uid,
+                Action::PayAgeCard { units, .. } => units.contains(&uid),
+                Action::Swarm
+                | Action::Sakoku { .. }
+                | Action::Tomb { .. }
+                | Action::Broadcast
+                | Action::ChooseFreeTechs { .. }
+                | Action::CallTheWild
+                | Action::ScorchedEarth => false,
+            },
+            Order::DeclareWar { .. }
+            | Order::BreakTreaty { .. }
+            | Order::ProposeTreaty { .. }
+            | Order::Coalition { .. }
+            | Order::RespondToProposal { .. }
+            | Order::WithdrawProposal { .. }
+            | Order::SetAutomation { .. }
+            | Order::SetAutoFire { .. }
+            | Order::MoveUnit { .. }
+            | Order::MoveUnitPath { .. }
+            | Order::SleepUnit { .. }
+            | Order::SkipUnit { .. }
+            | Order::FoundCity { .. }
+            | Order::DisbandUnit { .. }
+            | Order::Raze { .. }
+            | Order::SetProduction { .. }
+            | Order::SetCityAutomation { .. }
+            | Order::SetProductionQueue { .. }
+            | Order::BuyItem { .. }
+            | Order::BuyTile { .. }
+            | Order::SetResearch { .. }
+            | Order::SetResearchQueue { .. }
+            | Order::SetResearchGoal { .. }
+            | Order::SetScienceConversion { .. }
+            | Order::RangedAttack { .. }
+            | Order::UpgradeUnit { .. }
+            | Order::UpgradeSiege { .. }
+            | Order::PromoteUnit { .. }
+            | Order::RenameUnit { .. }
+            | Order::Pillage { .. }
+            | Order::GiveGold { .. }
+            | Order::BuyCity { .. } => false,
+        }
+    }
+
     /// Audit all 4 `OperationAllocation` ownership invariants against the FINAL emitted `Vec<Order>`.
     /// Returns a list of any unexplained ownership violations (must be empty).
     fn audit_final_order_ownership(
@@ -284,15 +343,12 @@ mod tests {
             }
         }
 
-        // 2. Protected units invariant (never disbanded, upgrade-hijacked, or silently reassigned
-        //    by unrelated non-operation passes).
+        // 2. Protected units invariant (never disbanded, upgrade-hijacked, retired, aircraft-
+        //    ordered, or silently reassigned by unrelated non-operation passes).
         for &uid in &allocation.protected_units {
-            if let Some(order) = orders
-                .iter()
-                .find(|o| order_unit(o) == Some(uid) && !matches!(o, Order::PromoteUnit { .. }))
-            {
+            if let Some(order) = orders.iter().find(|o| order_affects_unit(o, uid)) {
                 violations.push(format!(
-                    "protected unit {uid:?} was silently ordered/reassigned: {order:?}"
+                    "protected unit {uid:?} was silently ordered/consumed: {order:?}"
                 ));
             }
         }
@@ -1441,5 +1497,441 @@ mod tests {
         v.turn = 30;
         alloc.prune_stale(&v);
         assert!(alloc.is_empty(), "expired allocation must clear: {alloc:?}");
+    }
+
+    #[test]
+    fn audit_final_order_ownership_catches_actions_and_aircraft_orders() {
+        use legatum_core::orders::Action;
+
+        let v = ViewBuilder::new(20, 14)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ME, off(10, 5), 4)
+            .unit(10, ME, UnitKind::Spearman, off(4, 5))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        let mut alloc = OperationAllocation::default();
+        alloc.protected_units.insert(UnitId(10));
+        alloc.protected_units.insert(UnitId(30));
+
+        let violating_orders = [
+            Order::Action {
+                action: Action::RetireVeteran { unit: UnitId(10) },
+            },
+            Order::Action {
+                action: Action::PayAgeCard {
+                    era: 2,
+                    units: vec![UnitId(10)],
+                },
+            },
+            Order::AirStrike {
+                plane: UnitId(30),
+                target: off(8, 5),
+            },
+            Order::Rebase {
+                plane: UnitId(30),
+                to: CityId(2),
+            },
+            Order::AirRecon {
+                plane: UnitId(30),
+                target: off(8, 5),
+            },
+            Order::UpgradeAircraft {
+                plane: UnitId(30),
+                to: None,
+            },
+        ];
+        for ord in violating_orders {
+            let violations = audit_final_order_ownership(&v, std::slice::from_ref(&ord), &alloc);
+            assert!(
+                !violations.is_empty(),
+                "audit must flag protected unit/aircraft violation for {ord:?}"
+            );
+        }
+
+        // Free PromoteUnit remains allowed.
+        let promo = Order::PromoteUnit {
+            unit: UnitId(10),
+            perk: legatum_core::VeteranPerk::Dogfighter,
+        };
+        assert!(audit_final_order_ownership(&v, &[promo], &alloc).is_empty());
+    }
+
+    #[test]
+    fn hard_rome_founder_and_castrum_paths_skip_protected_veterans() {
+        let home = Hex::new(10, 8);
+        let site_a = Hex::new(home.q, home.r + 4);
+        let site_b = Hex::new(home.q + 4, home.r + 4);
+
+        // 1. Full-HP veteran on legal site (`plan_rome_found_now`) + wounded veteran in walled
+        //    Castrum (`rome_castrum_upgrade_heals`) + safe wounded veteran (`healing`) +
+        //    exposed wounded veteran (`exposed`).
+        let mut v = ViewBuilder::new(40, 24)
+            .faction(Faction::Rome)
+            .gold(600)
+            .city(1, ME, home, 4)
+            .walled(1)
+            .city(2, ME, Hex::new(home.q + 4, home.r), 4)
+            .unit(100, ME, UnitKind::Spearman, Hex::new(home.q + 4, home.r))
+            .unit(101, ME, UnitKind::Spearman, Hex::new(home.q + 5, home.r))
+            .unit(10, ME, UnitKind::Spearman, site_a) // full-HP founder
+            .unit_hp(11, ME, UnitKind::Spearman, home, 70) // wounded in Castrum
+            .unit_hp(12, ME, UnitKind::Spearman, site_b, 70) // safe wounded veteran
+            .unit_hp(
+                13,
+                ME,
+                UnitKind::Spearman,
+                Hex::new(home.q + 10, home.r),
+                60,
+            ) // exposed wounded
+            .unit(
+                200,
+                ENEMY,
+                UnitKind::Spearman,
+                Hex::new(home.q + 11, home.r),
+            )
+            .build();
+        v.economy.gold_per_turn.total = 40;
+        for id in [10, 11, 12, 13] {
+            let u = v.units.iter_mut().find(|u| u.id == UnitId(id)).unwrap();
+            u.level = 1;
+            u.xp = Some(20);
+        }
+        if let Some(u) = v.units.iter_mut().find(|u| u.id == UnitId(11)) {
+            u.upgrade_cost = Some(100);
+            u.upgrade_to = Some(UnitKind::Phalangite);
+        }
+
+        // Control: all 4 paths act on unprotected veterans (found, castrum upgrade, skip heal, retreat).
+        let mut ctl = crate::fixture::planner(&v, 7);
+        ctl.difficulty = AiDifficulty::Hard;
+        ctl.decisions.rome_found_now = 1;
+        ctl.plan_settlers();
+        for id in [10, 11, 12, 13] {
+            assert!(
+                ctl.orders.iter().any(|o| order_affects_unit(o, UnitId(id))),
+                "control must exercise Hard Rome path on UnitId({id}): {:?}",
+                ctl.orders
+            );
+        }
+
+        // Protected: NONE of the 4 protected veterans receive orders in `plan_settlers`.
+        let mut prot_alloc = OperationAllocation::default();
+        for id in [10, 11, 12, 13] {
+            prot_alloc.protected_units.insert(UnitId(id));
+        }
+        let mut prot = crate::fixture::planner(&v, 7);
+        prot.difficulty = AiDifficulty::Hard;
+        prot.decisions.rome_found_now = 1;
+        prot.allocation = prot_alloc.clone();
+        prot.plan_settlers();
+        let violations = audit_final_order_ownership(&v, &prot.orders, &prot_alloc);
+        assert!(
+            violations.is_empty(),
+            "Hard Rome plan_settlers violated protected veterans: {violations:?}\norders={:?}",
+            prot.orders
+        );
+
+        // 2. Legacy `founders` branch (`rome_found_now = 0`): control founds/moves UnitId(10),
+        //    protected leaves UnitId(10) untouched.
+        let mut v_legacy = v.clone();
+        v_legacy.diplomacy.legacy = false;
+        let mut ctl_leg = crate::fixture::planner(&v_legacy, 7);
+        ctl_leg.difficulty = AiDifficulty::Hard;
+        ctl_leg.decisions.rome_found_now = 0;
+        ctl_leg.plan_settlers();
+        assert!(
+            ctl_leg
+                .orders
+                .iter()
+                .any(|o| order_affects_unit(o, UnitId(10))),
+            "control legacy Rome founder must order UnitId(10): {:?}",
+            ctl_leg.orders
+        );
+        let mut prot_leg = crate::fixture::planner(&v_legacy, 7);
+        prot_leg.difficulty = AiDifficulty::Hard;
+        prot_leg.decisions.rome_found_now = 0;
+        prot_leg.allocation = prot_alloc.clone();
+        prot_leg.plan_settlers();
+        assert!(
+            audit_final_order_ownership(&v_legacy, &prot_leg.orders, &prot_alloc).is_empty(),
+            "legacy Rome founders violated protected veterans: {:?}",
+            prot_leg.orders
+        );
+
+        // 3. Full Hard pipeline end-to-end check on protected Rome veterans.
+        let mut brain = full_hard(Faction::Rome, 7);
+        brain.set_allocation(prot_alloc.clone());
+        let full_orders = brain.orders(&v);
+        let full_violations = audit_final_order_ownership(&v, &full_orders, &prot_alloc);
+        assert!(
+            full_violations.is_empty(),
+            "full Hard Rome pipeline violated protected veterans: {full_violations:?}\norders={full_orders:?}"
+        );
+    }
+
+    #[test]
+    fn sparta_retire_veteran_skips_protected_units() {
+        use legatum_core::orders::Action;
+        use legatum_core::rules::actions::{RetireVeteranView, RetireView};
+        use legatum_core::view::TeamStanding;
+        use legatum_core::{PlayerId, TeamId};
+
+        let mut v = ViewBuilder::new(30, 20)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(3, 3), 6)
+            .city(2, ME, off(3, 10), 6)
+            .city(3, ENEMY, off(24, 10), 6)
+            .unit(90, ME, UnitKind::Spearman, off(3, 3))
+            .unit(91, ME, UnitKind::Spearman, off(3, 10))
+            .unit(10, ME, UnitKind::Spearman, off(3, 3))
+            .build();
+        v.turn = 200;
+        v.turn_limit = None;
+        v.players[0].faction_goal_done = false;
+        v.standings = vec![TeamStanding {
+            team: TeamId(0),
+            members: vec![ME, PlayerId(1)],
+            vp: 18,
+            target: 20,
+            victory_hold: None,
+        }]
+        .into();
+        v.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Agoge);
+        let u10 = v.units.iter_mut().find(|u| u.id == UnitId(10)).unwrap();
+        u10.level = legatum_core::goals::SPARTA_RETIRE_LEVEL;
+        v.actions.retire = Some(RetireView {
+            retired: 2,
+            target: 3,
+            level: legatum_core::goals::SPARTA_RETIRE_LEVEL,
+            shrines: vec![CityId(1)],
+            veterans: vec![RetireVeteranView {
+                unit: UnitId(10),
+                level: legatum_core::goals::SPARTA_RETIRE_LEVEL,
+                blocker: None,
+            }],
+        });
+
+        // Control: unprotected veteran 10 IS retired in full pipeline.
+        let mut ctl = full_hard(Faction::Sparta, 7);
+        let ctl_orders = ctl.orders(&v);
+        assert!(
+            ctl_orders.contains(&Order::Action {
+                action: Action::RetireVeteran { unit: UnitId(10) },
+            }),
+            "control Sparta must retire unprotected veteran 10: {ctl_orders:?}"
+        );
+
+        // Protected: veteran 10 is NOT retired in ScriptedBrain::orders or SearchBrain::orders.
+        let mut alloc = OperationAllocation::default();
+        alloc.protected_units.insert(UnitId(10));
+
+        let mut prot = full_hard(Faction::Sparta, 7);
+        prot.set_allocation(alloc.clone());
+        let prot_orders = prot.orders(&v);
+        let violations = audit_final_order_ownership(&v, &prot_orders, &alloc);
+        assert!(
+            violations.is_empty(),
+            "Sparta ScriptedBrain retired/ordered protected veteran 10: {violations:?}\norders={prot_orders:?}"
+        );
+
+        let mut sb_inner = full_hard(Faction::Sparta, 7);
+        sb_inner.set_allocation(alloc.clone());
+        let mut sb = crate::search::SearchBrain::new(sb_inner, SearchConfig::experimental_full());
+        let sb_orders = sb.orders(&v);
+        let sb_violations = audit_final_order_ownership(&v, &sb_orders, &alloc);
+        assert!(
+            sb_violations.is_empty(),
+            "Sparta SearchBrain retired/ordered protected veteran 10: {sb_violations:?}\norders={sb_orders:?}"
+        );
+    }
+
+    #[test]
+    fn triumph_age_card_skips_protected_veterans() {
+        use crate::fixture::{age_card, set_armies};
+        use legatum_core::objectives::Objective;
+        use legatum_core::orders::Action;
+
+        let mut v = ViewBuilder::new(30, 16)
+            .city(1, ME, off(4, 8), 6)
+            .walled(1)
+            .city(2, ENEMY, off(12, 8), 5)
+            .unit(10, ME, UnitKind::Pikeman, off(4, 8))
+            .unit(11, ME, UnitKind::Pikeman, off(5, 9))
+            .unit(12, ME, UnitKind::Spearman, off(3, 9))
+            .unit(13, ME, UnitKind::Pikeman, off(3, 7))
+            .build();
+        v.diplomacy.legacy = false;
+        age_card(&mut v, 2, Objective::Triumph, 3, 1);
+        v.objective_progress[0].veterans = vec![UnitId(10), UnitId(11), UnitId(12)];
+        set_armies(&mut v, &[(ME, 400), (ENEMY, 200)]);
+
+        // Control: weakest field veteran UnitId(12) IS retired by Triumph.
+        let mut ctl = full_hard(Faction::India, 7);
+        let ctl_orders = ctl.orders(&v);
+        assert!(
+            ctl_orders.contains(&Order::Action {
+                action: Action::PayAgeCard {
+                    era: 2,
+                    units: vec![UnitId(12)],
+                },
+            }),
+            "control Triumph must retire unprotected veteran 12: {ctl_orders:?}"
+        );
+
+        // Protect UnitId(12) only: Triumph skips 12 and uses unprotected UnitId(11) instead.
+        let mut alloc_one = OperationAllocation::default();
+        alloc_one.protected_units.insert(UnitId(12));
+        let mut prot_one = full_hard(Faction::India, 7);
+        prot_one.set_allocation(alloc_one.clone());
+        let orders_one = prot_one.orders(&v);
+        assert!(
+            orders_one.contains(&Order::Action {
+                action: Action::PayAgeCard {
+                    era: 2,
+                    units: vec![UnitId(11)],
+                },
+            }),
+            "Triumph should pick unprotected fallback veteran 11 when 12 is protected: {orders_one:?}"
+        );
+        assert!(
+            audit_final_order_ownership(&v, &orders_one, &alloc_one).is_empty(),
+            "protected veteran 12 violated: {:?}",
+            audit_final_order_ownership(&v, &orders_one, &alloc_one)
+        );
+
+        // Protect ALL 3 Triumph candidates: Triumph is NOT paid at all.
+        let mut alloc_all = OperationAllocation::default();
+        for id in [10, 11, 12] {
+            alloc_all.protected_units.insert(UnitId(id));
+        }
+        let mut prot_all = full_hard(Faction::India, 7);
+        prot_all.set_allocation(alloc_all.clone());
+        let orders_all = prot_all.orders(&v);
+        assert!(
+            !orders_all.iter().any(|o| matches!(
+                o,
+                Order::Action {
+                    action: Action::PayAgeCard { .. }
+                }
+            )),
+            "Triumph must not fire when all candidate veterans are protected: {orders_all:?}"
+        );
+        assert!(
+            audit_final_order_ownership(&v, &orders_all, &alloc_all).is_empty(),
+            "protected Triumph veterans violated: {:?}",
+            audit_final_order_ownership(&v, &orders_all, &alloc_all)
+        );
+    }
+
+    #[test]
+    fn extend_air_skips_protected_aircraft_for_upgrades_strikes_and_rebases() {
+        let mut v = ViewBuilder::new(22, 14)
+            .faction(Faction::Athens)
+            .gold(800)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::Writing,
+                TechId::Feudalism,
+                TechId::Flight,
+                TechId::AirPower,
+            ])
+            .city(1, ME, off(4, 5), 6)
+            .city(2, ENEMY, off(10, 5), 5)
+            .unit(20, ENEMY, UnitKind::Spearman, off(9, 5))
+            .aircraft(30, UnitKind::Biplane, 1)
+            .aircraft(31, UnitKind::Bomber, 1)
+            .build();
+        v.diplomacy.legacy = true;
+        v.turn = 80;
+        v.economy.gold_per_turn.total = 40;
+        if let Some(a) = v.aircraft.iter_mut().find(|a| a.id == UnitId(30)) {
+            a.upgrade_cost = Some(150);
+            a.upgrade_options
+                .push(legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Fighter,
+                    to: UnitKind::Fighter,
+                    cost: 150,
+                });
+        }
+
+        // Control: Biplane(30) upgrades and Bomber(31) strikes.
+        let mut ctl = full_hard(Faction::Athens, 7);
+        let ctl_orders = ctl.orders(&v);
+        assert!(
+            ctl_orders.iter().any(|o| order_affects_unit(o, UnitId(30)))
+                && ctl_orders.iter().any(|o| order_affects_unit(o, UnitId(31))),
+            "control must order both aircraft 30 and 31: {ctl_orders:?}"
+        );
+
+        // Protected: neither protected aircraft is upgraded, struck with, or rebased.
+        let mut alloc = OperationAllocation::default();
+        alloc.protected_units.insert(UnitId(30));
+        alloc.protected_units.insert(UnitId(31));
+        let mut prot = full_hard(Faction::Athens, 7);
+        prot.set_allocation(alloc.clone());
+        let prot_orders = prot.orders(&v);
+        let violations = audit_final_order_ownership(&v, &prot_orders, &alloc);
+        assert!(
+            violations.is_empty(),
+            "extend_air ordered protected aircraft: {violations:?}\norders={prot_orders:?}"
+        );
+
+        // Split plan + add_air_orders path (used by SearchBrain) also skips protected aircraft.
+        let mut split = full_hard(Faction::Athens, 7);
+        split.set_allocation(alloc.clone());
+        let mut split_orders = split.plan(&v);
+        split.add_air_orders(&v, &mut split_orders);
+        let split_violations = audit_final_order_ownership(&v, &split_orders, &alloc);
+        assert!(
+            split_violations.is_empty(),
+            "add_air_orders ordered protected aircraft: {split_violations:?}\norders={split_orders:?}"
+        );
+    }
+
+    #[test]
+    fn hold_capital_guard_skips_protected_settlers() {
+        let mut v = ViewBuilder::new(20, 14)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ENEMY, off(14, 5), 4)
+            .unit(10, ME, UnitKind::Settler, off(6, 5))
+            .unit(20, ENEMY, UnitKind::Spearman, off(6, 7))
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities[0].is_capital = true;
+        v.cities[0].original_capital = true;
+        v.cities[0].original_capital_of = Some(ME);
+
+        // Control: hold_capital_guard recalls unprotected Settler(10) to the empty capital.
+        let mut ctl = crate::fixture::planner(&v, 7);
+        ctl.difficulty = AiDifficulty::Hard;
+        ctl.decisions.capitals = 1;
+        ctl.guard_exposed_settlers(&[]);
+        assert!(
+            ctl.orders.contains(&Order::MoveUnit {
+                unit: UnitId(10),
+                to: off(4, 5),
+            }),
+            "control hold_capital_guard must recall unprotected Settler(10): {:?}",
+            ctl.orders
+        );
+
+        // Protected: hold_capital_guard does NOT touch protected Settler(10).
+        let mut alloc = OperationAllocation::default();
+        alloc.protected_units.insert(UnitId(10));
+        let mut prot = crate::fixture::planner(&v, 7);
+        prot.difficulty = AiDifficulty::Hard;
+        prot.decisions.capitals = 1;
+        prot.allocation = alloc.clone();
+        prot.guard_exposed_settlers(&[]);
+        assert!(
+            audit_final_order_ownership(&v, &prot.orders, &alloc).is_empty(),
+            "hold_capital_guard must skip protected Settler(10): {:?}",
+            prot.orders
+        );
     }
 }

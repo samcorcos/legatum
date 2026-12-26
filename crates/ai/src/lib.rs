@@ -301,18 +301,29 @@ pub trait Brain: Send {
         (DecisionParams::default(), false)
     }
 
+    /// Units protected by the active operational allocation for `view.turn`, honored by
+    /// post-plan passes such as `goal_actions::retire_units`.
+    fn protected_units(
+        &self,
+        _view: &PlayerView,
+    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
+        std::collections::BTreeSet::new()
+    }
+
     /// Every brain sees only production it has strategic supply for and never starts more
     /// supply users than are spare, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
         let (decisions, hard) = self.goal_action_context();
+        let protected = self.protected_units(&view);
         goal_actions::with_goal_actions_for_difficulty(
             &view,
             &mut orders,
             decisions.goal_open_end > 0,
             &decisions,
             hard,
+            &protected,
         );
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);

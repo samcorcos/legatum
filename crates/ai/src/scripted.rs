@@ -159,9 +159,11 @@ pub struct ScriptedBrain {
     air_memory: std::sync::Mutex<crate::air::AirMemory>,
     /// Persistent operational resource allocation threaded through all downstream refinements.
     pub allocation: crate::OperationAllocation,
-    /// Ephemeral per-turn merged gold floor (`(turn, floor)`) computed by `plan_staged_with_allocation`
-    /// so `Brain::add_air_orders(&self, ...)` honors the same merged reserve as `orders_staged`.
-    last_turn_gold_floor: Option<(u32, i32)>,
+    /// Ephemeral per-turn merged allocation (`(turn, allocation)`) computed by
+    /// `plan_staged_with_allocation` so `Brain::add_air_orders(&self, ...)` and
+    /// `Brain::protected_units(&self, ...)` honor the same merged gold floor and protected
+    /// units as `orders_staged`.
+    last_turn_allocation: Option<(u32, crate::OperationAllocation)>,
 }
 
 #[cfg(test)]
@@ -782,7 +784,7 @@ impl ScriptedBrain {
             win_plan: Default::default(),
             air_memory: Default::default(),
             allocation: Default::default(),
-            last_turn_gold_floor: None,
+            last_turn_allocation: None,
         }
     }
 
@@ -797,6 +799,7 @@ impl ScriptedBrain {
     /// the start of every turn in `plan_staged_with_allocation`.
     pub fn set_allocation(&mut self, allocation: crate::OperationAllocation) {
         self.allocation = allocation;
+        self.last_turn_allocation = None;
     }
 
     /// Read the currently active operational resource allocation.
@@ -857,7 +860,7 @@ impl ScriptedBrain {
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
-            last_turn_gold_floor: self.last_turn_gold_floor,
+            last_turn_allocation: self.last_turn_allocation.clone(),
         }
     }
 
@@ -1292,7 +1295,7 @@ impl ScriptedBrain {
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
-            last_turn_gold_floor: self.last_turn_gold_floor,
+            last_turn_allocation: self.last_turn_allocation.clone(),
         }
     }
 
@@ -1464,14 +1467,23 @@ impl ScriptedBrain {
     }
 }
 
-fn extend_air(view: &PlayerView, orders: &mut Vec<Order>, air: Vec<Order>, gold_floor: i32) {
+fn extend_air(
+    view: &PlayerView,
+    orders: &mut Vec<Order>,
+    air: Vec<Order>,
+    allocation: &crate::OperationAllocation,
+) {
     let ordered: BTreeSet<UnitId> = orders
         .iter()
         .filter_map(|o| match o {
-            Order::AirStrike { plane, .. } => Some(*plane),
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => Some(*plane),
             _ => None,
         })
         .collect();
+    let gold_floor = allocation.gold_floor;
     let enforce_floor = gold_floor > 0
         && !legatum_core::data::no_gold_rules(
             view.rule_experiments.faction_rules_off,
@@ -1483,13 +1495,14 @@ fn extend_air(view: &PlayerView, orders: &mut Vec<Order>, air: Vec<Order>, gold_
         0
     };
     for order in air {
-        let already_ordered = match &order {
+        let plane = match &order {
             Order::AirStrike { plane, .. }
             | Order::Rebase { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => ordered.contains(plane),
-            _ => false,
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => Some(*plane),
+            _ => None,
         };
-        if already_ordered {
+        if plane.is_some_and(|p| ordered.contains(&p) || allocation.protected_units.contains(&p)) {
             continue;
         }
         if enforce_floor {
@@ -1506,15 +1519,20 @@ fn extend_air(view: &PlayerView, orders: &mut Vec<Order>, air: Vec<Order>, gold_
 }
 
 impl ScriptedBrain {
-    /// Effective gold floor for air upgrades on `view.turn`, combining any explicit
-    /// `self.allocation.gold_floor` with the merged per-turn floor (`city_buy_savings` /
-    /// `operation_reserve`) cached by `plan_staged_with_allocation`.
-    fn effective_air_gold_floor(&self, view: &PlayerView) -> i32 {
-        let cached = self
-            .last_turn_gold_floor
-            .filter(|(turn, _)| *turn == view.turn)
-            .map_or(0, |(_, floor)| floor);
-        self.allocation.gold_floor.max(cached)
+    /// Effective merged allocation for `view.turn`, combining any explicit `self.allocation`
+    /// with the per-turn merged `gold_floor` and active operation roster cached by
+    /// `plan_staged_with_allocation`.
+    fn effective_turn_allocation(&self, view: &PlayerView) -> crate::OperationAllocation {
+        match &self.last_turn_allocation {
+            Some((turn, cached)) if *turn == view.turn => {
+                let mut merged = self.allocation.with_min_gold_floor(cached.gold_floor);
+                merged
+                    .protected_units
+                    .extend(cached.protected_units.iter().copied());
+                merged
+            }
+            _ => self.allocation.clone(),
+        }
     }
 
     /// The one live order path, optionally traced: plan, goal actions, air, budget, allied-city
@@ -1529,6 +1547,7 @@ impl ScriptedBrain {
             self.decisions.goal_open_end > 0,
             &self.decisions,
             self.difficulty == AiDifficulty::Hard,
+            &turn_allocation.protected_units,
         );
         trace.stage(
             "goal-actions",
@@ -1550,7 +1569,7 @@ impl ScriptedBrain {
                 self.front_policy(view),
             );
             let before = trace.before(&orders);
-            extend_air(&affordable, &mut orders, air, turn_allocation.gold_floor);
+            extend_air(&affordable, &mut orders, air, &turn_allocation);
             trace.stage("air", "", before, &orders);
         }
         self.remember_strikes(view, &orders);
@@ -1693,7 +1712,7 @@ impl ScriptedBrain {
         self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
-        self.last_turn_gold_floor = Some((view.turn, allocation.gold_floor));
+        self.last_turn_allocation = Some((view.turn, allocation.clone()));
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
         let orders = match self
             .search
@@ -1772,6 +1791,10 @@ impl Brain for ScriptedBrain {
             (self.orders(view), None)
         }
     }
+    fn protected_units(&self, view: &PlayerView) -> BTreeSet<UnitId> {
+        self.effective_turn_allocation(view).protected_units
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
         if self.difficulty == AiDifficulty::Easy {
             return;
@@ -1788,7 +1811,7 @@ impl Brain for ScriptedBrain {
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
         );
-        extend_air(view, orders, air, self.effective_air_gold_floor(view));
+        extend_air(view, orders, air, &self.effective_turn_allocation(view));
         self.remember_strikes(view, orders);
     }
 

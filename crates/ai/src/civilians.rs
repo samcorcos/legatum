@@ -472,9 +472,7 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| {
-                u.kind == UnitKind::Settler && !self.allocation.protected_units.contains(&u.id)
-            })
+            .filter(|u| u.kind == UnitKind::Settler && !self.unit_protected_by_allocation(u.id))
             .collect();
         for s in settlers {
             self.plan_settler(s);
@@ -552,6 +550,7 @@ impl Planner<'_> {
                     wounded(u)
                         && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         && !self.has_acted(u.id)
+                        && !self.unit_protected_by_allocation(u.id)
                         && self.exposure_at(u.pos) == 0
                         && !self.defending(u.pos)
                         && !in_siege(u)
@@ -572,6 +571,7 @@ impl Planner<'_> {
                     wounded(u)
                         && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         && !self.has_acted(u.id)
+                        && !self.unit_protected_by_allocation(u.id)
                         && self.exposure_at(u.pos) > 0
                         && self.roman_unit_can_leave(u)
                         && !in_siege(u)
@@ -610,6 +610,7 @@ impl Planner<'_> {
                         && u.level >= 1
                         && legatum_core::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         && !self.has_acted(u.id)
+                        && !self.unit_protected_by_allocation(u.id)
                         && self.roman_unit_can_leave(u)
                         && siege.as_ref().is_none_or(|(city, ids)| {
                             !ids.contains(&u.id) || {
@@ -2114,9 +2115,7 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| {
-                u.kind == UnitKind::Scout && !self.allocation.protected_units.contains(&u.id)
-            })
+            .filter(|u| u.kind == UnitKind::Scout && !self.unit_protected_by_allocation(u.id))
             .collect();
         if scouts.is_empty() {
             return;

@@ -230,7 +230,7 @@ impl Planner<'_> {
             .ctx
             .own_units
             .iter()
-            .filter(|u| candidates.contains(&u.id))
+            .filter(|u| candidates.contains(&u.id) && !self.unit_protected_by_allocation(u.id))
             .map(|u| {
                 let city = self.ctx.own_cities.iter().position(|c| c.pos == u.pos);
                 let need = match city {
