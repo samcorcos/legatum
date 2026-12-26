@@ -219,15 +219,15 @@ own finds and eras under Your empire), and leaves moves out. A long row is cut t
 phone (`ReportLine::short`, after `turnRows.ts::short`, in the same parity test); a line that shows a health change or
 opens with a unit's own name stays whole. The rest opens under the row, with Show on map if it has a place. Three more
 differences from the web's phone (UI review of #2378): a siege is told once, by the city's "was attacked" line without
-its battles, or by the capture if the city fell; a city of yours at 0 health leads War; and every victory line that
+its battles, or by the capture if the city fell; a city of yours or a teammate's at 0 health leads War (yours first); and every victory line that
 names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
 report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
-your cities at 0 health, the first two whatever their length, then a victory hold or the game's end, which always
+your and your teammates' cities at 0 health (yours first), the first two whatever their length, then a victory hold or the game's end, which always
 show, then the report's other major news, any offer to you included, then its routine news (your cities' own shots,
 and goal steps that win or lose no VP, are routine): four at most (more only if the lines that always show run past
 that), fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
-lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
-a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
+other lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games; a
+teammate's besieged city is listed under their name and leads War and the summary when at 0 health); any sign of how many lines the summary left out; short rows
 without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
 turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
 an objective or victory close).
