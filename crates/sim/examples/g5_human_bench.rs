@@ -855,8 +855,12 @@ fn load_tape_from_str(raw: &str) -> Result<LoadedTape, TapeError> {
     let value: Value = serde_json::from_str(raw)
         .map_err(|e| TapeError::new(RejectCategory::InvalidJson, format!("invalid JSON: {e}")))?;
     if value.get("version").is_some() && value.get("turns").is_some() {
+        let stand_in_turns = parse_stand_ins(value.get("stand_ins"))?;
         let tape = Tape::from_json(raw).map_err(classify_tape_from_json_err)?;
-        return Ok(LoadedTape::from_tape(tape));
+        return Ok(LoadedTape {
+            tape,
+            stand_in_turns,
+        });
     }
     if let Some(tape_val) = value.get("tape") {
         let stand_in_turns = parse_stand_ins(value.get("stand_ins"))?;
@@ -2562,6 +2566,43 @@ fn position_identity_mismatch(base: &PositionMeta, cand: &PositionMeta) -> Optio
     }
 }
 
+/// Enforce 1-to-1 `game_id <-> source_game_key` consistency across any set of positions
+/// (single report or paired baseline+candidate reports chained together), while allowing
+/// `source_game_key` to be omitted (`None`) on any individual position.
+fn validate_source_game_key_bijection<'a>(
+    scope: &str,
+    positions: impl IntoIterator<Item = &'a PositionMeta>,
+    errors: &mut Vec<String>,
+) {
+    let mut gid_to_source_key: BTreeMap<&'a str, &'a str> = BTreeMap::new();
+    let mut source_key_to_gid: BTreeMap<&'a str, &'a str> = BTreeMap::new();
+    for pos in positions {
+        let Some(ref sk) = pos.source_game_key else {
+            continue;
+        };
+        if let Some(&prev_sk) = gid_to_source_key.get(pos.game_id.as_str())
+            && prev_sk != sk.as_str()
+        {
+            errors.push(format!(
+                "{scope} has conflicting source_game_key for `{}` (`{prev_sk}` vs `{sk}`)",
+                pos.game_id
+            ));
+        } else {
+            gid_to_source_key.insert(pos.game_id.as_str(), sk.as_str());
+        }
+        if let Some(&prev_gid) = source_key_to_gid.get(sk.as_str())
+            && prev_gid != pos.game_id.as_str()
+        {
+            errors.push(format!(
+                "{scope} maps identical source_game_key `{sk}` to multiple game_ids (`{prev_gid}` and `{}`)",
+                pos.game_id
+            ));
+        } else {
+            source_key_to_gid.insert(sk.as_str(), pos.game_id.as_str());
+        }
+    }
+}
+
 /// Validate a single `BenchReport` BEFORE pairing:
 /// 1. Schema version and non-empty positions.
 /// 2. Unique `position_id`, unique `(game_id, branch_turn, attacker, defender, target_city)` tuples,
@@ -2596,8 +2637,6 @@ fn validate_report(side: &str, report: &BenchReport) -> Result<(), String> {
     let mut pos_map: BTreeMap<&str, &PositionMeta> = BTreeMap::new();
     let mut seen_tuples: BTreeSet<(&str, u32, u8, u8, u32)> = BTreeSet::new();
     let mut seen_branch_ids: BTreeSet<&str> = BTreeSet::new();
-    let mut gid_to_source_key: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut source_key_to_gid: BTreeMap<&str, &str> = BTreeMap::new();
 
     for pos in &report.positions {
         if pos.position_id.is_empty() {
@@ -2642,27 +2681,8 @@ fn validate_report(side: &str, report: &BenchReport) -> Result<(), String> {
                 pos.branch_state_id
             ));
         }
-        if let Some(ref sk) = pos.source_game_key {
-            if let Some(&prev_sk) = gid_to_source_key.get(pos.game_id.as_str())
-                && prev_sk != sk.as_str()
-            {
-                errors.push(format!(
-                    "{side} report has conflicting source_game_key for `{}` (`{prev_sk}` vs `{sk}`)",
-                    pos.game_id
-                ));
-            }
-            gid_to_source_key.insert(pos.game_id.as_str(), sk.as_str());
-            if let Some(&prev_gid) = source_key_to_gid.get(sk.as_str())
-                && prev_gid != pos.game_id.as_str()
-            {
-                errors.push(format!(
-                    "{side} report maps identical source_game_key `{sk}` to multiple game_ids (`{prev_gid}` and `{}`)",
-                    pos.game_id
-                ));
-            }
-            source_key_to_gid.insert(sk.as_str(), pos.game_id.as_str());
-        }
     }
+    validate_source_game_key_bijection(&format!("{side} report"), &report.positions, &mut errors);
 
     let mut expected_keys: BTreeSet<PairKey> = BTreeSet::new();
     for pos in pos_map.values() {
@@ -2826,6 +2846,11 @@ fn validate_comparable_reports(
             mismatches.push(format!("extra candidate position `{pid}`"));
         }
     }
+    validate_source_game_key_bijection(
+        "paired reports",
+        baseline.positions.iter().chain(candidate.positions.iter()),
+        &mut mismatches,
+    );
 
     if !mismatches.is_empty() {
         return Err(format!(
@@ -4630,6 +4655,58 @@ fn run_self_test() -> Result<(), String> {
     if !loaded_save_stand_in.is_stand_in(p0.meta.branch_turn, p0.meta.attacker) {
         return Err(".legatum archive stand_ins metadata was not preserved on load!".into());
     }
+    // Raw `Tape` JSON carrying an extra top-level `stand_ins` array must ALSO preserve `stand_ins`
+    // (never silently discard it), and malformed top-level `stand_ins` must be rejected.
+    let mut raw_with_stand_in = war1_val.clone();
+    raw_with_stand_in
+        .as_object_mut()
+        .ok_or("war1 json was not an object")?
+        .insert(
+            "stand_ins".into(),
+            serde_json::json!([{"turn": p0.meta.branch_turn, "seats": [p0.meta.attacker]}]),
+        );
+    let loaded_raw_stand_in = load_tape_from_str(&raw_with_stand_in.to_string())
+        .map_err(|e| format!("load raw tape with stand_ins: {}", e.format(true)))?;
+    if !loaded_raw_stand_in.is_stand_in(p0.meta.branch_turn, p0.meta.attacker) {
+        return Err("raw tape top-level stand_ins metadata was not preserved on load!".into());
+    }
+    let raw_stand_in_auto = extract_positions_from_tape(
+        "secret_human_tape_01.json",
+        &loaded_raw_stand_in,
+        &extract_cfg,
+        None,
+    )?;
+    if !raw_stand_in_auto.positions.is_empty() {
+        return Err(
+            "raw tape top-level stand-in AI turn unexpectedly qualified in auto mode!".into(),
+        );
+    }
+    if extract_positions_from_tape(
+        "secret_human_tape_01.json",
+        &loaded_raw_stand_in,
+        &extract_cfg,
+        Some(&valid_manifest),
+    )
+    .is_ok()
+    {
+        return Err(
+            "raw tape top-level stand-in AI turn was not rejected in manifest mode!".into(),
+        );
+    }
+    let mut raw_with_bad_stand_in = war1_val.clone();
+    raw_with_bad_stand_in
+        .as_object_mut()
+        .ok_or("war1 json was not an object")?
+        .insert("stand_ins".into(), serde_json::json!("not_an_array"));
+    let bad_raw_stand_in = load_tape_from_str(&raw_with_bad_stand_in.to_string())
+        .err()
+        .ok_or("raw tape with malformed top-level stand_ins did not return Err!")?;
+    if bad_raw_stand_in.category != RejectCategory::InvalidStandIns {
+        return Err(format!(
+            "malformed raw tape stand_ins returned wrong category: {:?}",
+            bad_raw_stand_in.category
+        ));
+    }
     let stand_in_auto = extract_positions_from_tape(
         "secret_human_tape_01.json",
         &loaded_stand_in,
@@ -5382,6 +5459,51 @@ fn run_self_test() -> Result<(), String> {
     c_src_key.positions[0].source_game_key = Some("3333333333333333_4444444444444444".into());
     if diff_reports(&b_src_key, &c_src_key).is_ok() {
         return Err("conflicting source_game_key across paired reports did not return Err!".into());
+    }
+
+    // (g) Split duplicate `source_game_key` across different positions & reports:
+    //     baseline `pos_07/game_05` = K (candidate `pos_07` = None) and
+    //     candidate `pos_08/game_06` = K (baseline `pos_08` = None) -> MUST return Err!
+    let mut b_split_dup = base_ok.clone();
+    let mut c_split_dup = cand_ok.clone();
+    for (idx, key) in [
+        (0, "aaaa1111_00000001"),
+        (1, "aaaa1111_00000001"),
+        (2, "aaaa2222_00000002"),
+        (3, "aaaa2222_00000002"),
+        (4, "aaaa3333_00000003"),
+        (5, "aaaa4444_00000004"),
+    ] {
+        b_split_dup.positions[idx].source_game_key = Some(key.into());
+        c_split_dup.positions[idx].source_game_key = Some(key.into());
+    }
+    b_split_dup.positions[6].source_game_key = Some("aaaa5555_00000005".into());
+    c_split_dup.positions[6].source_game_key = None;
+    b_split_dup.positions[7].source_game_key = None;
+    c_split_dup.positions[7].source_game_key = Some("aaaa5555_00000005".into());
+    if diff_reports(&b_split_dup, &c_split_dup).is_ok() {
+        return Err(
+            "split duplicate source_game_key across pos_07/game_05 and pos_08/game_06 did not return Err!"
+                .into(),
+        );
+    }
+
+    // (h) Split conflicting `source_game_key` for the same `game_id` across different positions & reports:
+    //     baseline `pos_01/game_01` = K1 (candidate `pos_01` = None) and
+    //     candidate `pos_02/game_01` = K2 (baseline `pos_02` = None) -> MUST return Err!
+    let mut b_split_conflict = base_ok.clone();
+    let mut c_split_conflict = cand_ok.clone();
+    b_split_conflict.positions[0].source_game_key =
+        Some("1111111111111111_2222222222222222".into());
+    c_split_conflict.positions[0].source_game_key = None;
+    b_split_conflict.positions[1].source_game_key = None;
+    c_split_conflict.positions[1].source_game_key =
+        Some("3333333333333333_4444444444444444".into());
+    if diff_reports(&b_split_conflict, &c_split_conflict).is_ok() {
+        return Err(
+            "split conflicting source_game_key for game_01 across pos_01 and pos_02 did not return Err!"
+                .into(),
+        );
     }
 
     // 6j. Negative: Low rusher activation (`op_took = false`) -> G5_DEFENSE_PASS MUST FAIL.
