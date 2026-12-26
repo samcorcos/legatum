@@ -253,7 +253,7 @@ export function adoptCloudRevision(campaignId: string, revision: number): void {
   uncertainWrites.delete(campaignId);
   clearPendingSyncEntry(campaignId);
   setKnownCloudRevision(campaignId, revision);
-  updateSnapshot({ pendingCount: pendingUploads.size });
+  updateSnapshot({ pendingCount: pendingCampaignCount() });
   // An upload already on its way settles later: undo what it leaves behind before this game's own upload goes.
   const gen = sessionGeneration;
   uploadChain = uploadChain.then(() => {
@@ -417,9 +417,52 @@ let sessionGeneration = 0;
  */
 let deleteInDoubt: object | null = null;
 let uploadChain: Promise<void> = Promise.resolve();
+/** Number of upload / retry tasks currently executing or queued on `uploadChain` for this session. */
+let queuedUploads = 0;
 const pendingUploads = new Map<string, PendingUpload>();
 /** Separate from pendingUploads: tracks any in-flight write whose server outcome became uncertain (network/5xx). */
 const uncertainWrites = new Map<string, UncertainWrite>();
+
+function pendingCampaignCount(): number {
+  if (uncertainWrites.size === 0) return pendingUploads.size;
+  if (pendingUploads.size === 0) return uncertainWrites.size;
+  let count = pendingUploads.size;
+  for (const cid of uncertainWrites.keys()) {
+    if (!pendingUploads.has(cid)) count++;
+  }
+  return count;
+}
+
+function hasPersistedPendingForAccount(accountId: string): boolean {
+  const persisted = readPendingSyncMap();
+  return Object.entries(persisted).some(
+    ([cid, entry]) => entry.accountId === accountId && getCampaignOwner(cid) === accountId,
+  );
+}
+
+function computeSyncState(
+  accountId: string,
+  options: { hasUnresolvedPersisted?: boolean; hasQueuedAfter?: boolean } = {},
+): SyncState {
+  if (options.hasQueuedAfter) return 'syncing';
+  if (
+    pendingUploads.size > 0 ||
+    uncertainWrites.size > 0 ||
+    (options.hasUnresolvedPersisted ?? hasPersistedPendingForAccount(accountId))
+  ) {
+    return 'offline';
+  }
+  return 'synced';
+}
+
+function finishRefreshOnUploadChain(gen: number, accountId: string, apply: () => void): Promise<void> {
+  const run = uploadChain.then(() => {
+    if (!isCurrentSession(gen, accountId)) return;
+    apply();
+  });
+  uploadChain = run.then(() => undefined, () => undefined);
+  return run;
+}
 
 let snapshot: AccountSnapshot = {
   session: readStoredSession(),
@@ -462,6 +505,7 @@ function setSession(next: AccountSession | null, byPlayer = false): void {
   endedByPlayer = byPlayer;
   sessionGeneration++;
   deleteInDoubt = null;
+  queuedUploads = 0;
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
@@ -492,6 +536,7 @@ export function getAccountSession(): AccountSession | null {
 /** Reset in-memory state from localStorage (for tests). */
 export function resetAccountStateForTest(): void {
   sessionGeneration++;
+  queuedUploads = 0;
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
@@ -734,7 +779,7 @@ function forgetCloudCopy(campaignId: string): void {
   clearKnownCloudRevision(campaignId);
   updateSnapshot({
     cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
-    pendingCount: pendingUploads.size,
+    pendingCount: pendingCampaignCount(),
   });
 }
 
@@ -784,7 +829,9 @@ async function performUpload(
         // to sync it.
         forgetCloudCopy(draft.campaign);
         localSet(REMOVED_ELSEWHERE_STORAGE, JSON.stringify({ ...readRemovedElsewhere(), [draft.campaign]: current.account.id }));
-        updateSnapshot({ syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced' });
+        updateSnapshot({
+          syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 1 }),
+        });
         return false;
       }
       // A replayed predecessor that is stale is settled: its successor, still pending, goes next.
@@ -796,8 +843,8 @@ async function performUpload(
         const nextSaves = withCloudSave(data.save);
         updateSnapshot({
           cloudSaves: nextSaves,
-          pendingCount: pendingUploads.size,
-          syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced',
+          pendingCount: pendingCampaignCount(),
+          syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 1 }),
         });
         return true;
       }
@@ -805,7 +852,7 @@ async function performUpload(
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline' });
       return false;
     }
     if (!resp.ok) {
@@ -814,7 +861,7 @@ async function performUpload(
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline' });
       return false;
     }
     // Require a valid JSON body with an integer save.revision before acknowledging; truncated/corrupt 200s are uncertain.
@@ -826,24 +873,34 @@ async function performUpload(
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline' });
       return false;
     }
     setKnownCloudRevision(draft.campaign, ackRev);
     setRecordBaseRevision(draft.campaign, draft.turn, draft.savedAt, ackRev);
     clearUncertainWriteIfMatches(draft.campaign, draft);
     // Only clear the pending entry and persistent sync marker if no newer draft replaced it while in flight.
-    if (pendingUploads.get(draft.campaign)?.draft === draft) {
+    const pending = pendingUploads.get(draft.campaign);
+    if (pending?.draft === draft) {
       pendingUploads.delete(draft.campaign);
       clearPendingSyncEntry(draft.campaign);
+    } else if (!pending) {
+      const persisted = readPendingSyncMap()[draft.campaign];
+      if (
+        persisted &&
+        ((persisted.turn === draft.turn && persisted.savedAt === draft.savedAt) ||
+          (!persisted.rewind && persisted.turn <= draft.turn))
+      ) {
+        clearPendingSyncEntry(draft.campaign);
+      }
     }
     const nextSaves = data.save
       ? withCloudSave(data.save)
       : snapshot.cloudSaves;
     updateSnapshot({
       cloudSaves: nextSaves,
-      pendingCount: pendingUploads.size,
-      syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced',
+      pendingCount: pendingCampaignCount(),
+      syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 1 }),
     });
     return true;
   } catch {
@@ -853,7 +910,7 @@ async function performUpload(
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline', answered });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline', answered });
     }
     return false;
   }
@@ -991,10 +1048,17 @@ export function uploadCloudSave(
 
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
   pendingUploads.set(draft.campaign, { draft, rewind, baseRevision, accountId: current.account.id });
-  updateSnapshot({ pendingCount: pendingUploads.size });
+  updateSnapshot({ pendingCount: pendingCampaignCount() });
 
   const gen = sessionGeneration;
-  const run = uploadChain.then(() => flushCampaignUpload(draft.campaign, draft, current, gen));
+  queuedUploads++;
+  const run = uploadChain.then(async () => {
+    try {
+      return await flushCampaignUpload(draft.campaign, draft, current, gen);
+    } finally {
+      if (gen === sessionGeneration) queuedUploads = Math.max(0, queuedUploads - 1);
+    }
+  });
   uploadChain = run.then(() => undefined, () => undefined);
   return run;
 }
@@ -1006,12 +1070,33 @@ export function retryPendingUploads(): Promise<void> {
   }
   const gen = sessionGeneration;
   // Serialize retries on the same uploadChain as normal writes and share flushCampaignUpload reconciliation.
+  queuedUploads++;
   const run = uploadChain.then(async () => {
-    if (!isCurrentSession(gen, current.account.id)) return;
-    const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
-    for (const entry of entries) {
+    try {
       if (!isCurrentSession(gen, current.account.id)) return;
-      await flushCampaignUpload(entry.draft.campaign, entry.draft, current, gen);
+      const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
+      for (const entry of entries) {
+        if (!isCurrentSession(gen, current.account.id)) return;
+        await flushCampaignUpload(entry.draft.campaign, entry.draft, current, gen);
+      }
+      // Also replay/reconcile any uncertain writes that have no matching pendingUploads entry so they do not stay permanently offline.
+      const orphanUncertain = Array.from(uncertainWrites.entries()).filter(
+        ([cid, u]) => u.accountId === current.account.id && !pendingUploads.has(cid),
+      );
+      for (const [cid, uncertain] of orphanUncertain) {
+        if (!isCurrentSession(gen, current.account.id)) return;
+        if (pendingUploads.has(cid) || uncertainWrites.get(cid) !== uncertain) continue;
+        await performUpload(
+          uncertain.draft,
+          uncertain.rewind,
+          uncertain.baseRevision,
+          current,
+          gen,
+          uncertain.predecessorHash,
+        );
+      }
+    } finally {
+      if (gen === sessionGeneration) queuedUploads = Math.max(0, queuedUploads - 1);
     }
   });
   uploadChain = run.then(() => undefined, () => undefined);
@@ -1065,8 +1150,8 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
         });
       }
     }
-    if (pendingUploads.size > 0) {
-      updateSnapshot({ pendingCount: pendingUploads.size });
+    if (pendingUploads.size > 0 || uncertainWrites.size > 0) {
+      updateSnapshot({ pendingCount: pendingCampaignCount() });
     }
   } catch {
     // Ignore local IndexedDB errors; persistent markers remain intact.
@@ -1111,8 +1196,8 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   await restorePendingSyncFromLocal(current, gen);
   if (!isCurrentSession(gen, current.account.id)) return null;
 
-  // Retry any pending uploads first so a list refresh never masks unsynced progress.
-  if (pendingUploads.size > 0) {
+  // Retry any pending or uncertain uploads first so a list refresh never masks unsynced progress.
+  if (pendingUploads.size > 0 || uncertainWrites.size > 0) {
     await retryPendingUploads();
     if (!isCurrentSession(gen, current.account.id)) return null;
   }
@@ -1131,7 +1216,14 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     answered = true;
     updateSnapshot({ answered });
     if (!resp.ok) {
-      updateSnapshot({ loadingSaves: false, lastList: 'refused', syncState: 'offline' });
+      await finishRefreshOnUploadChain(gen, current.account.id, () => {
+        updateSnapshot({
+          loadingSaves: false,
+          lastList: 'refused',
+          pendingCount: pendingCampaignCount(),
+          syncState: queuedUploads > 0 ? 'syncing' : 'offline',
+        });
+      });
       return null;
     }
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
@@ -1143,36 +1235,52 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], lastList: Array.isArray(data.saves) ? 'loaded' : 'refused' });
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;
-    const saves = snapshot.cloudSaves;
 
     // Reconcile persisted pending markers whose local draft was pruned from IndexedDB:
     // clear if the server already has >= turn (for non-rewinds), or if this device holds no turn of that game, since
     // then no refresh can ever send it. Otherwise keep offline so unresolved progress is visible.
     const keptHere = await gamesKeptHere();
     if (!isCurrentSession(gen, current.account.id)) return null;
-    const persisted = readPendingSyncMap();
-    let hasUnresolvedPersisted = false;
-    for (const [cid, entry] of Object.entries(persisted)) {
-      if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
-      const serverSave = saves.find((s) => s.campaignId === cid);
-      const caughtUp = !entry.rewind && !!serverSave && serverSave.turn >= entry.turn;
-      const nothingToSend = keptHere !== null && !keptHere.has(cid) && !uncertainWrites.has(cid);
-      if (!pendingUploads.has(cid) && (caughtUp || nothingToSend)) {
-        clearPendingSyncEntry(cid);
-      } else {
-        hasUnresolvedPersisted = true;
-      }
-    }
 
-    updateSnapshot({
-      loadingSaves: false,
-      pendingCount: pendingUploads.size,
-      syncState: pendingUploads.size > 0 || hasUnresolvedPersisted ? 'offline' : 'synced',
+    let finalSaves: CloudSaveSummary[] | null = null;
+    await finishRefreshOnUploadChain(gen, current.account.id, () => {
+      const saves = snapshot.cloudSaves;
+      const persisted = readPendingSyncMap();
+      let hasUnresolvedPersisted = false;
+      for (const [cid, entry] of Object.entries(persisted)) {
+        if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
+        const serverSave = saves.find((s) => s.campaignId === cid);
+        const caughtUp = !entry.rewind && !!serverSave && serverSave.turn >= entry.turn;
+        const nothingToSend = keptHere !== null && !keptHere.has(cid) && !uncertainWrites.has(cid);
+        if (!pendingUploads.has(cid) && (caughtUp || nothingToSend)) {
+          clearPendingSyncEntry(cid);
+        } else {
+          hasUnresolvedPersisted = true;
+        }
+      }
+
+      updateSnapshot({
+        loadingSaves: false,
+        pendingCount: pendingCampaignCount(),
+        syncState: computeSyncState(current.account.id, {
+          hasUnresolvedPersisted,
+          hasQueuedAfter: queuedUploads > 0,
+        }),
+      });
+      finalSaves = saves;
     });
-    return saves;
+    return finalSaves;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ loadingSaves: false, lastList: answered ? 'refused' : 'unreached', syncState: 'offline', answered });
+      await finishRefreshOnUploadChain(gen, current.account.id, () => {
+        updateSnapshot({
+          loadingSaves: false,
+          lastList: answered ? 'refused' : 'unreached',
+          pendingCount: pendingCampaignCount(),
+          syncState: queuedUploads > 0 ? 'syncing' : 'offline',
+          answered,
+        });
+      });
     }
     return null;
   }
@@ -1251,6 +1359,10 @@ async function performDelete(campaignId: string, current: AccountSession, gen: n
     }
     if (!resp.ok) return false;
     forgetCloudCopy(campaignId);
+    updateSnapshot({
+      answered: true,
+      syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 0 }),
+    });
     return true;
   } catch {
     return false;

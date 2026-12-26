@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
 import { getAccountSession, getAccountSnapshot, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
+import { useGame } from '../store';
 import { settled } from '../test/settled';
 
 let root: Root;
@@ -617,5 +618,137 @@ describe('AccountDialog', () => {
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
     await settled(() => expect(host.textContent).toContain('Tap Refresh to try again.'));
     expect(host.textContent).not.toContain('Click');
+  });
+
+  it('guards Escape, Done, and conflicting mutations while importing a local save', async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    const save = { campaignId: 'camp-1', revision: 1, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    let resolveImport!: (r: Response) => void;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(input).includes('camp-local')) {
+        return new Promise<Response>((r) => { resolveImport = r; });
+      }
+      return Promise.resolve(Response.json({ saves: [save] }));
+    }) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    await settled(() => expect(offered()).toContain('Turn 7 on this device'));
+    await settled(() => expect(button('Continue')).toBeTruthy());
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="import-local-save"] button')!.click());
+    expect(button('Syncing…').disabled).toBe(true);
+    // Conflicting async mutations and closing controls are mutually excluded during import.
+    expect(button('Continue').disabled).toBe(true);
+    expect(removeButton().disabled).toBe(true);
+    expect(button('Delete account').disabled).toBe(true);
+    expect(button('Sign out').disabled).toBe(true);
+    expect(button('Done').disabled).toBe(true);
+
+    // Escape (cancel) and Chrome's forced close cannot close the dialog during importing.
+    const dialog = host.querySelector('dialog')!;
+    await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    await act(async () => { dialog.removeAttribute('open'); dialog.dispatchEvent(new Event('close')); });
+    expect(dialog.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => resolveImport(Response.json({
+      save: { campaignId: 'camp-local', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 2 },
+    })));
+    await settled(() => expect(offered()).toBeUndefined());
+    expect(button('Done').disabled).toBe(false);
+    await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('mutually excludes conflicting mutations while removing a synced save and guards Escape', async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    const save = { campaignId: 'camp-1', revision: 1, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    let resolveDelete!: (r: Response) => void;
+    globalThis.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return new Promise<Response>((r) => { resolveDelete = r; });
+      return Promise.resolve(Response.json({ saves: [save] }));
+    }) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    await settled(() => expect(offered()).toContain('Turn 7 on this device'));
+    await settled(() => expect(removeButton()).toBeTruthy());
+
+    await act(async () => removeButton().click());
+    await pause(380);
+    await act(async () => removeButton().click());
+
+    expect(button('Continue').disabled).toBe(true);
+    expect(button('Sync game').disabled).toBe(true);
+    expect(button('Delete account').disabled).toBe(true);
+    expect(button('Sign out').disabled).toBe(true);
+    expect(button('Done').disabled).toBe(true);
+    await act(async () => { host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => resolveDelete(Response.json({ ok: true })));
+    await settled(() => expect(button('Done').disabled).toBe(false));
+  });
+
+  it('cleanly resets signed-in errors and importable UI on signOut without flashing signed-in content', async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === 'PUT' ? new Response(null, { status: 503 }) : Response.json({ saves: [] })
+    )) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(offered()).toContain('Turn 7 on this device'));
+
+    // Produce a signed-in error before signing out.
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="import-local-save"] button')!.click());
+    await settled(() => expect(alertText()).toContain('Could not sync this game right now'));
+
+    // Sign out must clear the signed-in error and never render signed-in importable UI on the sign-in view.
+    await act(async () => button('Sign out').click());
+    expect(host.querySelector('#account-email-input')).toBeTruthy();
+    expect(alertText()).toBeUndefined();
+    expect(offered()).toBeUndefined();
+    expect(button('Delete permanently')).toBeUndefined();
+  });
+
+  it('never traps the modal when an async action rejects unexpectedly', async () => {
+    signIn();
+    const save = { campaignId: 'camp-crash', revision: 1, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    const validSaveText = JSON.stringify({
+      version: 1,
+      turn: 18,
+      savedAt: '2026-12-13T12:00:00.000Z',
+      names: ['Player'],
+      game: '{}',
+    });
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => (
+      String(input).endsWith('/v1/saves')
+        ? Response.json({ saves: [save] })
+        : new Response(validSaveText, { status: 200 })
+    )) as unknown as typeof fetch;
+
+    const origContinue = useGame.getState().continueAutosave;
+    useGame.setState({ continueAutosave: vi.fn().mockRejectedValue(new Error('storage exploded')) });
+    try {
+      const onClose = vi.fn();
+      await act(async () => root.render(<AccountDialog onClose={onClose} />));
+      await settled(() => expect(button('Continue')).toBeTruthy());
+
+      await act(async () => button('Continue').click());
+      await settled(() => expect(alertText()).toBe('Something went wrong. Try again in a moment.'));
+      expect(button('Continue').disabled).toBe(false);
+      expect(button('Done').disabled).toBe(false);
+      await act(async () => { host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      useGame.setState({ continueAutosave: origContinue });
+    }
   });
 });

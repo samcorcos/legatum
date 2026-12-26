@@ -1802,4 +1802,179 @@ describe('platform/accounts', () => {
     expect(kept).toContain('late');
     expect(kept).not.toContain('first-up');
   });
+
+  it('reconciles orphan uncertainWrites entries without a matching pendingUploads entry via retryPendingUploads and refreshCloudSaves', async () => {
+    const origIdb = globalThis.indexedDB;
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    try {
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-orphan', 'acc-A');
+
+      // Seed turn 11 in IndexedDB and mark it skipped so listNewestTurns/listAutosaves omit it while readAutosaveText still reads it.
+      await writeAutosave({
+        campaign: 'camp-orphan',
+        turn: 11,
+        savedAt: '2026-12-13T12:11:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":11}',
+      });
+      globalThis.localStorage.setItem('legatum.autosave.skipped.v1', JSON.stringify(['camp-orphan:11']));
+      globalThis.localStorage.setItem(
+        'legatum.pendingSync.v1',
+        JSON.stringify({
+          'camp-orphan': {
+            accountId: 'acc-A',
+            turn: 11,
+            savedAt: '2026-12-13T12:11:00.000Z',
+            rewind: false,
+            baseRevision: 1,
+            uncertainTurn: 11,
+            uncertainSavedAt: '2026-12-13T12:11:00.000Z',
+            uncertainRewind: false,
+            uncertainBaseRevision: 1,
+          },
+        }),
+      );
+
+      // First refresh fails the PUT so the orphan uncertain write remains in memory; then retryPendingUploads reconciles it.
+      let failPut = true;
+      const putBases: Array<string | null> = [];
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/saves/camp-orphan') && init?.method === 'PUT') {
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          putBases.push(h['X-Save-Base-Revision'] ?? null);
+          if (failPut) return new Response('busy', { status: 503 });
+          return Response.json({
+            save: {
+              campaignId: 'camp-orphan',
+              revision: 2,
+              turn: 11,
+              savedAt: '2026-12-13T12:11:00.000Z',
+              label: 'A',
+              rulesVersion: 148,
+              sizeBytes: 12,
+              updatedAt: 2,
+            },
+          });
+        }
+        return Response.json({ saves: [] });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(putBases).toEqual(['1']);
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      expect(getAccountSnapshot().pendingCount).toBe(1);
+
+      // Reload again into the exact orphan-uncertain state (in uncertainWrites without pendingUploads) and recover via refreshCloudSaves.
+      resetAccountStateForTest();
+      failPut = false;
+      await refreshCloudSaves();
+      expect(putBases).toEqual(['1', '1']);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+      expect(getAccountSnapshot().pendingCount).toBe(0);
+      expect(globalThis.localStorage.getItem('legatum.pendingSync.v1')).toBeNull();
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
+  });
+
+  it('serializes refreshCloudSaves sync-state updates with uploadChain so an in-flight upload is not overwritten to synced', async () => {
+    for (const putOutcome of ['fail', 'succeed'] as const) {
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-race', 'acc-A');
+
+      let resolveGet!: (r: Response) => void;
+      let resolvePut!: (r: Response) => void;
+      let getStarted = false;
+      let putStarted = false;
+      globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT' && String(input).endsWith('/v1/saves/camp-race')) {
+          putStarted = true;
+          return new Promise<Response>((r) => { resolvePut = r; });
+        }
+        getStarted = true;
+        return new Promise<Response>((r) => { resolveGet = r; });
+      }) as unknown as typeof fetch;
+
+      // Start refresh (GET in-flight), then start an upload while GET is still pending.
+      const refreshing = refreshCloudSaves();
+      await vi.waitFor(() => expect(getStarted).toBe(true));
+
+      const uploading = uploadCloudSave({
+        campaign: 'camp-race',
+        turn: 4,
+        savedAt: '2026-12-13T12:04:00.000Z',
+        label: 'A',
+        text: '{"turn":4}',
+      });
+      await vi.waitFor(() => expect(putStarted).toBe(true));
+      expect(getAccountSnapshot().syncState).toBe('syncing');
+
+      // GET completes BEFORE PUT finishes: syncState must stay 'syncing', never overwritten to 'synced' or 'offline'.
+      resolveGet(Response.json({ saves: [] }));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(getAccountSnapshot().syncState).toBe('syncing');
+
+      // Now settle PUT and confirm both promises finish with the authoritative post-upload syncState.
+      if (putOutcome === 'fail') {
+        resolvePut(new Response('busy', { status: 503 }));
+      } else {
+        resolvePut(Response.json({
+          save: {
+            campaignId: 'camp-race',
+            revision: 1,
+            turn: 4,
+            savedAt: '2026-12-13T12:04:00.000Z',
+            label: 'A',
+            rulesVersion: 148,
+            sizeBytes: 12,
+            updatedAt: 1,
+          },
+        }));
+      }
+      const [uploaded, saves] = await Promise.all([uploading, refreshing]);
+      expect(uploaded).toBe(putOutcome === 'succeed');
+      expect(getAccountSnapshot().syncState).toBe(putOutcome === 'succeed' ? 'synced' : 'offline');
+      expect(getAccountSnapshot().loadingSaves).toBe(false);
+      if (putOutcome === 'succeed') {
+        expect(saves?.map((s) => s.campaignId)).toContain('camp-race');
+      }
+    }
+  });
+
+  it('recomputes syncState in deleteCloudSave when deleting pending saves clears or preserves offline state', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-1', 'acc-A');
+    setCampaignOwner('camp-2', 'acc-A');
+
+    // Both saves fail to upload -> offline with 2 pending.
+    globalThis.fetch = vi.fn(async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-1', turn: 3, savedAt: '2026-12-13T12:03:00.000Z', label: 'A', text: '{"turn":3}' })).toBe(false);
+    expect(await uploadCloudSave({ campaign: 'camp-2', turn: 5, savedAt: '2026-12-13T12:05:00.000Z', label: 'A', text: '{"turn":5}' })).toBe(false);
+    expect(getAccountSnapshot()).toMatchObject({ syncState: 'offline', pendingCount: 2 });
+
+    // Deleting camp-1 leaves camp-2 pending -> still offline with 1 pending.
+    globalThis.fetch = vi.fn(async () => Response.json({ ok: true })) as unknown as typeof fetch;
+    expect(await deleteCloudSave('camp-1')).toBe(true);
+    expect(getAccountSnapshot()).toMatchObject({ syncState: 'offline', pendingCount: 1 });
+
+    // Deleting camp-2 clears the last pending/uncertain write -> immediately recomputes to synced.
+    expect(await deleteCloudSave('camp-2')).toBe(true);
+    expect(getAccountSnapshot()).toMatchObject({ syncState: 'synced', pendingCount: 0, answered: true });
+  });
 });

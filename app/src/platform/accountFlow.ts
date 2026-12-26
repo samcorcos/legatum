@@ -15,6 +15,7 @@ import {
   signOut as endSession,
   useAccount,
   verifySignInCode,
+  type AccountSession,
   type AccountSnapshot,
   type CloudSaveSummary,
   type SyncState,
@@ -120,16 +121,18 @@ export const SYNC_FAILED = 'Could not sync this game right now. Try again in a m
 /** The game on this device that the signed-in account does not have, for the Account page to offer and Settings to count. */
 export function useUnsyncedGame() {
   const { session, syncState, loadingSaves, cloudSaves } = useAccount();
-  const [game, setGame] = useState<AutosaveRecord | null>(null);
-  const account = session?.account.id;
+  const [found, setFound] = useState<{ accountId: string; record: AutosaveRecord } | null>(null);
+  const account = session?.account.id ?? null;
 
   useEffect(() => {
     if (!account) {
-      setGame(null);
+      setFound(null);
       return;
     }
     let live = true;
-    void findImportableLocalSave().then((found) => { if (live) setGame(found); });
+    void findImportableLocalSave().then((record) => {
+      if (live) setFound(record ? { accountId: account, record } : null);
+    });
     return () => { live = false; };
   }, [account]);
 
@@ -140,10 +143,17 @@ export function useUnsyncedGame() {
   useEffect(() => {
     if (!account || !synced) return;
     let live = true;
-    void findImportableLocalSave().then((found) => { if (live) setGame(found); });
+    void findImportableLocalSave().then((record) => {
+      if (live) setFound(record ? { accountId: account, record } : null);
+    });
     return () => { live = false; };
   }, [account, synced, cloudSaves]);
 
+  // Scope synchronously to the active account so sign-out or account switches never flash a stale save.
+  const game = account && found?.accountId === account ? found.record : null;
+  const setGame = (record: AutosaveRecord | null) => {
+    setFound(record && account ? { accountId: account, record } : null);
+  };
   return [game, setGame] as const;
 }
 
@@ -157,95 +167,335 @@ export function useFocusAfterWait(busy: boolean, target: RefObject<HTMLElement |
   }, [busy, target]);
 }
 
+export type AccountFlowPhase =
+  | { kind: 'signedOutEmail'; error: string | null }
+  | { kind: 'sendingCode' }
+  | { kind: 'signedOutCode'; devCode: string | null; error: string | null }
+  | { kind: 'verifyingCode'; devCode: string | null }
+  | { kind: 'signedIn'; error: string | null }
+  | { kind: 'confirmDeleteAccount'; error: string | null }
+  | { kind: 'resumingSave'; campaignId: string }
+  | { kind: 'importingSave' }
+  | { kind: 'removingSave'; campaignId: string }
+  | { kind: 'deletingAccount'; fromConfirm: boolean };
+
+type InFlightActionKind =
+  | 'sendingCode'
+  | 'verifyingCode'
+  | 'resumingSave'
+  | 'importingSave'
+  | 'removingSave'
+  | 'deletingAccount';
+
+const UNEXPECTED_ERROR = 'Something went wrong. Try again in a moment.';
+
+function defaultPhaseForSession(session: AccountSession | null): AccountFlowPhase {
+  return session ? { kind: 'signedIn', error: null } : { kind: 'signedOutEmail', error: null };
+}
+
+/** True while a form submission or account/save mutation is in flight (blocks Sign out and refocuses when done). */
+export function isFlowBusy(phase: AccountFlowPhase): boolean {
+  return (
+    phase.kind === 'sendingCode' ||
+    phase.kind === 'verifyingCode' ||
+    phase.kind === 'importingSave' ||
+    phase.kind === 'removingSave' ||
+    phase.kind === 'deletingAccount'
+  );
+}
+
+/** True while any async account action (including resuming a cloud save) is in flight. */
+export function isFlowMutating(phase: AccountFlowPhase): boolean {
+  return isFlowBusy(phase) || phase.kind === 'resumingSave';
+}
+
+/** False while any async action is in flight so Escape / Done / Back cannot close the dialog mid-request. */
+export function canCloseAccountFlow(phase: AccountFlowPhase): boolean {
+  return !isFlowMutating(phase);
+}
+
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
 export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; onHostSave?: (save: SaveFile) => void }) {
   const account = useAccount();
   const { session } = account;
-  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [flowState, setFlowState] = useState<{ session: AccountSession | null; phase: AccountFlowPhase }>(() => ({
+    session,
+    phase: defaultPhaseForSession(session),
+  }));
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [devCode, setDevCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [resumingId, setResumingId] = useState<string | null>(null);
+  const [importable, setImportable] = useUnsyncedGame();
+  // Synchronous lock + generation token so conflicting async mutations are mutually excluded and stale completions
+  // after signOut() or an external session change never clobber the active phase.
+  const activeAction = useRef<InFlightActionKind | null>(null);
+  const flowToken = useRef(0);
   // The synced game being opened. Signing out here forgets it, so its download, ending later, says nothing.
   const opening = useRef<CloudSaveSummary | null>(null);
-  const [importable, setImportable] = useUnsyncedGame();
-  const [importing, setImporting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  // Signed out while a game was downloading: nothing here waits for it any more, so Back works at once.
-  useEffect(() => { if (session) void refreshCloudSaves(); else setResumingId(null); }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Project synchronously against the live session so signed-out views cannot flash signed-in state or importable UI.
+  const phase: AccountFlowPhase = flowState.session === session ? flowState.phase : defaultPhaseForSession(session);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  // Signed out while a game was downloading: nothing here waits for it any more, so Back/Escape works at once.
+  useEffect(() => {
+    setFlowState((prev) => (prev.session === session ? prev : { session, phase: defaultPhaseForSession(session) }));
+    if (activeAction.current === 'resumingSave') activeAction.current = null;
+    if (session) void refreshCloudSaves();
+    else setCode('');
+  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCode = async () => {
-    if (!email.trim()) return setError(EMAIL_MISSING);
-    setBusy(true);
-    setError(null);
-    const res = await requestSignInCode(email);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    setDevCode(res.devCode ?? null);
-    setStep('code');
+    if (activeAction.current !== null || getAccountSession() !== null) return;
+    if (!email.trim()) {
+      setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: EMAIL_MISSING } });
+      return;
+    }
+    const token = ++flowToken.current;
+    activeAction.current = 'sendingCode';
+    setFlowState({ session: null, phase: { kind: 'sendingCode' } });
+    let nextPhase: AccountFlowPhase = { kind: 'signedOutEmail', error: UNEXPECTED_ERROR };
+    try {
+      const res = await requestSignInCode(email);
+      nextPhase = res.ok
+        ? { kind: 'signedOutCode', devCode: res.devCode ?? null, error: null }
+        : { kind: 'signedOutEmail', error: res.error };
+    } catch {
+      nextPhase = { kind: 'signedOutEmail', error: UNEXPECTED_ERROR };
+    } finally {
+      if (flowToken.current === token) {
+        activeAction.current = null;
+        if (getAccountSession() === null) {
+          setFlowState({ session: null, phase: nextPhase });
+        }
+      }
+    }
   };
 
   const submitCode = async () => {
+    if (activeAction.current !== null || getAccountSession() !== null) return;
+    const currentPhase = phaseRef.current;
+    const currentDevCode = currentPhase.kind === 'signedOutCode' ? currentPhase.devCode : null;
     const cleaned = signInCode(code);
-    if (!cleaned) return setError(CODE_INVALID);
-    setBusy(true);
-    setError(null);
-    const res = await verifySignInCode(email, cleaned);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    setCode('');
-    setDevCode(null);
-    setStep('email');
+    if (!cleaned) {
+      setFlowState({ session: null, phase: { kind: 'signedOutCode', devCode: currentDevCode, error: CODE_INVALID } });
+      return;
+    }
+    const token = ++flowToken.current;
+    activeAction.current = 'verifyingCode';
+    setFlowState({ session: null, phase: { kind: 'verifyingCode', devCode: currentDevCode } });
+    let nextSession: AccountSession | null = null;
+    let nextPhase: AccountFlowPhase = { kind: 'signedOutCode', devCode: currentDevCode, error: UNEXPECTED_ERROR };
+    try {
+      const res = await verifySignInCode(email, cleaned);
+      if (res.ok) {
+        setCode('');
+        nextSession = res.session;
+        nextPhase = { kind: 'signedIn', error: null };
+      } else {
+        nextPhase = { kind: 'signedOutCode', devCode: currentDevCode, error: res.error };
+      }
+    } catch {
+      nextPhase = { kind: 'signedOutCode', devCode: currentDevCode, error: UNEXPECTED_ERROR };
+    } finally {
+      if (flowToken.current === token) {
+        activeAction.current = null;
+        const liveSession = getAccountSession();
+        if (liveSession) {
+          setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: null } });
+        } else {
+          setFlowState({ session: nextSession, phase: nextPhase });
+        }
+      }
+    }
   };
 
-  const changeEmail = () => { setStep('email'); setCode(''); setError(null); };
+  const changeEmail = () => {
+    if (activeAction.current !== null || getAccountSession() !== null) return;
+    setCode('');
+    setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
+  };
+
+  const promptDeleteAccount = () => {
+    const liveSession = getAccountSession();
+    if (!liveSession || activeAction.current !== null) return;
+    setFlowState({ session: liveSession, phase: { kind: 'confirmDeleteAccount', error: null } });
+  };
+
+  const cancelDeleteAccount = () => {
+    const liveSession = getAccountSession();
+    if (!liveSession || activeAction.current !== null) return;
+    setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: null } });
+  };
 
   const resume = async (summary: CloudSaveSummary) => {
+    const startedSession = getAccountSession();
+    if (!startedSession || activeAction.current !== null) return;
+    const token = ++flowToken.current;
+    activeAction.current = 'resumingSave';
     opening.current = summary;
-    setResumingId(summary.campaignId);
-    setError(null);
-    const result = await openCloudSave(summary, {
-      onHostSave: onHostSave ? (save) => { onClose(); onHostSave(save); } : undefined,
-    });
-    if (!result.ok && opening.current !== summary) return;
-    setResumingId(null);
-    if (result.ok) onClose();
-    else if (result.signedOut !== 'player') setError(result.error);
+    setFlowState({ session: startedSession, phase: { kind: 'resumingSave', campaignId: summary.campaignId } });
+    let result: { ok: true } | { ok: false; error: string; signedOut?: 'player' | 'server' } = {
+      ok: false,
+      error: UNEXPECTED_ERROR,
+    };
+    try {
+      result = await openCloudSave(summary, {
+        onHostSave: onHostSave ? (save) => { onClose(); onHostSave(save); } : undefined,
+      });
+    } catch {
+      result = { ok: false, error: UNEXPECTED_ERROR };
+    } finally {
+      if (flowToken.current === token) {
+        activeAction.current = null;
+        const staleAfterSignOut = !result.ok && opening.current !== summary;
+        if (!staleAfterSignOut) {
+          const liveSession = getAccountSession();
+          if (result.ok) {
+            setFlowState({ session: liveSession, phase: defaultPhaseForSession(liveSession) });
+            onClose();
+          } else if (result.signedOut === 'player') {
+            if (liveSession === startedSession) {
+              setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: null } });
+            }
+          } else if (liveSession === startedSession) {
+            setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: result.error } });
+          } else if (!liveSession) {
+            setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: result.error } });
+          }
+        }
+      }
+    }
   };
 
-  const signOut = () => { opening.current = null; void endSession(); };
+  const signOut = () => {
+    // Allow Sign out during idle, delete-confirm, or a stalled download; exclude conflicting mutations.
+    if (activeAction.current !== null && activeAction.current !== 'resumingSave') return;
+    flowToken.current++;
+    activeAction.current = null;
+    opening.current = null;
+    setCode('');
+    setImportable(null);
+    setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
+    void endSession();
+  };
 
   const importLocal = async () => {
-    if (!importable) return;
-    setImporting(true);
-    setError(null);
-    const ok = await importLocalSaveToAccount(importable);
-    setImporting(false);
-    if (ok) setImportable(null);
-    else setError(SYNC_FAILED);
+    const startedSession = getAccountSession();
+    if (!startedSession || !importable || activeAction.current !== null) return;
+    const token = ++flowToken.current;
+    activeAction.current = 'importingSave';
+    setFlowState({ session: startedSession, phase: { kind: 'importingSave' } });
+    let ok = false;
+    try {
+      ok = await importLocalSaveToAccount(importable);
+    } catch {
+      ok = false;
+    } finally {
+      if (flowToken.current === token) {
+        activeAction.current = null;
+        const liveSession = getAccountSession();
+        if (ok) setImportable(null);
+        if (liveSession === startedSession) {
+          setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: ok ? null : SYNC_FAILED } });
+        } else if (!liveSession) {
+          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
+        }
+      }
+    }
   };
 
   const removeSave = async (id: string) => {
-    setError(null);
-    // Signed out instead (an expired session): the sign-in page shows, and nothing there is about this game.
-    if (!await deleteCloudSave(id) && getAccountSession()) setError(REMOVE_FAILED);
+    const startedSession = getAccountSession();
+    if (!startedSession || activeAction.current !== null) return;
+    const token = ++flowToken.current;
+    activeAction.current = 'removingSave';
+    setFlowState({ session: startedSession, phase: { kind: 'removingSave', campaignId: id } });
+    let ok = false;
+    try {
+      ok = await deleteCloudSave(id);
+    } catch {
+      ok = false;
+    } finally {
+      if (flowToken.current === token) {
+        activeAction.current = null;
+        const liveSession = getAccountSession();
+        // Signed out instead (an expired session): the sign-in page shows, and nothing there is about this game.
+        if (liveSession === startedSession) {
+          setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: ok ? null : REMOVE_FAILED } });
+        } else if (!liveSession) {
+          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
+        }
+      }
+    }
   };
 
   /** True once the account is gone. */
   const removeAccount = async (): Promise<boolean> => {
-    setBusy(true);
-    setError(null);
-    const res = await deleteAccount();
-    setBusy(false);
-    if (!res.ok) { setError(res.error); return false; }
-    opening.current = null;
-    return true;
+    const startedSession = getAccountSession();
+    if (!startedSession || activeAction.current !== null) return false;
+    const fromConfirm = phaseRef.current.kind === 'confirmDeleteAccount';
+    const token = ++flowToken.current;
+    activeAction.current = 'deletingAccount';
+    setFlowState({ session: startedSession, phase: { kind: 'deletingAccount', fromConfirm } });
+    let res: { ok: true } | { ok: false; error: string } = { ok: false, error: UNEXPECTED_ERROR };
+    try {
+      res = await deleteAccount();
+    } catch {
+      res = { ok: false, error: UNEXPECTED_ERROR };
+    } finally {
+      if (flowToken.current === token) {
+        activeAction.current = null;
+        const liveSession = getAccountSession();
+        if (res.ok) {
+          opening.current = null;
+          setCode('');
+          setImportable(null);
+          setFlowState({ session: liveSession, phase: defaultPhaseForSession(liveSession) });
+        } else if (liveSession === startedSession) {
+          setFlowState({
+            session: liveSession,
+            phase: fromConfirm ? { kind: 'confirmDeleteAccount', error: res.error } : { kind: 'signedIn', error: res.error },
+          });
+        } else if (!liveSession) {
+          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: res.error } });
+        }
+      }
+    }
+    return res.ok;
   };
 
+  const step: 'email' | 'code' = phase.kind === 'signedOutCode' || phase.kind === 'verifyingCode' ? 'code' : 'email';
+  const devCode = phase.kind === 'signedOutCode' || phase.kind === 'verifyingCode' ? phase.devCode : null;
+  const busy = isFlowBusy(phase);
+  const resumingId = phase.kind === 'resumingSave' ? phase.campaignId : null;
+  const importing = phase.kind === 'importingSave';
+  const error = 'error' in phase ? phase.error : null;
+
   return {
-    ...account, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error,
-    sendCode, submitCode, changeEmail, resume, signOut, importLocal, removeSave, removeAccount,
+    ...account,
+    phase,
+    canClose: canCloseAccountFlow(phase),
+    step,
+    email,
+    setEmail,
+    code,
+    setCode,
+    devCode,
+    busy,
+    resumingId,
+    importable: session ? importable : null,
+    importing,
+    error,
+    sendCode,
+    submitCode,
+    changeEmail,
+    promptDeleteAccount,
+    cancelDeleteAccount,
+    resume,
+    signOut,
+    importLocal,
+    removeSave,
+    removeAccount,
   };
 }
