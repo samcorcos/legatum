@@ -356,10 +356,14 @@ export function tileMoveCost(t: Terrain | null, road?: number | null): number | 
   return c !== null && road ? 1 : c;
 }
 
+export function alpinePassesEnabled(view: Pick<PlayerView, 'rule_experiments'>): boolean {
+  return !view.rule_experiments?.faction_rules_off?.includes('swiss_alpine_passes');
+}
+
 /** Core PlayerView::can_cross_mountains. Roads alone never grant passage. */
 export function canCrossMountains(view: Pick<PlayerView, 'me' | 'players' | 'rule_experiments'>, owner = view.me): boolean {
   return view.players?.find((p) => p.id === owner)?.faction === 'Switzerland'
-    && !view.rule_experiments?.faction_rules_off?.includes('swiss_alpine_passes');
+    && alpinePassesEnabled(view);
 }
 
 /** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Sailing`. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { unitTileMoveCost } from './data';
 import { fromOffset, tileIndex } from './hex';
 import { reachTiles } from './map/reach';
-import { planTurns, previewPath, shelterNotice, suresToClear } from './path';
+import { peakAttackCost, planTurns, previewPath, shelterNotice, suresToClear } from './path';
 import { addUnit, arenaView } from './test/arenaView';
 
 describe('Alpine Passes', () => {
@@ -19,6 +19,28 @@ describe('Alpine Passes', () => {
     v.rule_experiments = { ...v.rule_experiments, faction_rules_off: ['swiss_alpine_passes'] };
     expect(unitTileMoveCost(v, 'Mountains', 64)).toBeNull();
     expect(previewPath(v, start, beyond, [], u.id)).toBeNull();
+  });
+
+  it('prices a hostile attack from the attacker’s perspective, including rough ground and disembarkation', async () => {
+    const v = await arenaView('Switzerland');
+    const foe = v.players.find((p) => p.id === 2)!;
+    foe.faction = 'Egypt';
+    const u = addUnit(v, 2, 'Archer', start);
+    addUnit(v, 0, 'Spearman', peak);
+    const origin = v.tiles[tileIndex(start, v.width, v.height)];
+    const tile = v.tiles[tileIndex(peak, v.width, v.height)];
+    tile.terrain = 'Mountains';
+    tile.river = origin.river = 0;
+    expect(peakAttackCost(v, u, peak, start)).toBe(u.max_moves + 1);
+    origin.terrain = 'Coast';
+    expect(peakAttackCost(v, u, peak, start)).toBe(1);
+    origin.terrain = 'Plains';
+    foe.faction = 'Inca';
+    expect(peakAttackCost(v, u, peak, start)).toBe(1);
+    foe.faction = 'Germany';
+    expect(peakAttackCost(v, u, peak, start)).toBe(2);
+    foe.faction = 'Switzerland';
+    expect(peakAttackCost(v, u, peak, start)).toBeNull();
   });
 
   it('offers an attack on the escort without promising an advance or capturing the Settler', async () => {

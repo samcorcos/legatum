@@ -3,7 +3,7 @@
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
+import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, alpinePassesEnabled, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
 import type { MoveBonus } from './moveWords';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
@@ -110,7 +110,8 @@ export type Mover = Pick<UnitView, 'kind' | 'owner' | 'max_moves'>;
 
 /** Core `GameState::is_chariot_archer`: an Archer Egypt fields. */
 export function isChariotArcher(view: PlayerView, u: Mover): boolean {
-  return u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt';
+  return u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt'
+    && !view.rule_experiments?.faction_rules_off?.includes('egypt_chariot_archer');
 }
 
 /** Core `GameState::is_warakaq`: an Archer the Inca field (+20% ranged strength from Hills). */
@@ -154,18 +155,27 @@ export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
 /** Mirrors core shelter_notice. A military escort can still be attacked. */
 export function shelterNotice(view: PlayerView, h: Hex): string | null {
   const tile = view.tiles?.[tileIndex(h, view.width, view.height)];
-  return tile?.terrain === 'Mountains' && tile.visible && !canCrossMountains(view)
+  return tile?.terrain === 'Mountains' && tile.visible && alpinePassesEnabled(view) && !canCrossMountains(view)
     && view.units.some((u) => u.kind === 'Settler' && hexEq(u.pos, h) && atWar(view, u.owner))
     && !view.units.some((u) => u.military && hexEq(u.pos, h))
     ? 'The Settler is sheltered in the Mountains. Only Swiss units can capture it there.' : null;
 }
 
 /** Price the final melee attack only. It never makes a peak available as a waypoint. */
-export function peakAttackCost(view: PlayerView, kind: UnitView['kind'], h: Hex, from?: Hex): number | null {
+export function peakAttackCost(view: PlayerView, mover: Pick<Mover, 'kind' | 'max_moves'> & { owner?: number }, h: Hex, from?: Hex): number | null {
   const tile = view.tiles?.[tileIndex(h, view.width, view.height)];
-  if (tile?.terrain !== 'Mountains' || !tile.visible || !UNIT_STATS[kind].military || canCrossMountains(view)
-    || !view.units?.some((u) => u.military && hexEq(u.pos, h) && atWar(view, u.owner))) return null;
-  return tileMoveCost('Hills', tile.road)! + (from && hasUnbridgedRiver(view, from, h) ? 1 : 0);
+  const owner = mover.owner ?? view.me;
+  if (tile?.terrain !== 'Mountains' || !tile.visible || !UNIT_STATS[mover.kind].military || canCrossMountains(view, owner)
+    || !view.units?.some((u) => u.military && hexEq(u.pos, h) && atWar(view, u.owner, owner))) return null;
+  const unit = { ...mover, owner };
+  const cost = ignoresRoughTerrain(view, unit) ? 1 : tileMoveCost('Hills', tile.road)!;
+  return pricedStep(view, h, from, cost, isChariotArcher(view, unit) ? unit.max_moves : undefined);
+}
+
+function pricedStep(view: PlayerView, h: Hex, from: Hex | undefined, cost: number, chariotMoves?: number): number {
+  if (from && view.tiles[tileIndex(from, view.width, view.height)]?.terrain === 'Coast') return 1;
+  const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
+  return (chariotMoves === undefined ? cost : chariotStepCost(cost, chariotMoves)!) + river;
 }
 
 /** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost_from`). */
@@ -178,16 +188,10 @@ function viewCost(view: PlayerView, mover?: Mover, target?: Hex): CostFn {
     const t = view.tiles[i];
     if (!t.explored || neutralBlocker(view, h)) return null;
     const cost = unitTileMoveCost(view, t.terrain, t.road, mover?.owner);
-    if (cost === null) return mover && target && hexEq(h, target) ? peakAttackCost(view, mover.kind, h, from) : null;
+    if (cost === null) return mover && target && hexEq(h, target) ? peakAttackCost(view, mover, h, from) : null;
     if (t.terrain === 'Coast') return 1;
-    if (from) {
-      const fi = tileIndex(from, view.width, view.height);
-      if (fi >= 0 && view.tiles[fi]?.terrain === 'Coast') return 1;
-    }
-    const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
     const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : cost;
-    const moved = chariot ? chariotStepCost(terrainCost, mover.max_moves) : terrainCost;
-    return moved === null ? null : moved + river;
+    return pricedStep(view, h, from, terrainCost, chariot ? mover.max_moves : undefined);
   };
 }
 
@@ -425,7 +429,7 @@ export interface RouteOptions {
 export function suresToClear(view: PlayerView, forecast: (unit: number, at: Hex) => BattleForecast | null) {
   return (friend: UnitView, target: Hex): boolean => {
     if (friend.owner !== view.me || !friend.military || !attacksInMelee(friend.kind) || distance(friend.pos, target) !== 1) return false;
-    if (peakAttackCost(view, friend.kind, target) !== null) return false;
+    if (peakAttackCost(view, friend, target) !== null) return false;
     if ((view.cities ?? []).some((c) => hexEq(c.pos, target) && c.hp > 0)) return false;
     if (!(view.units ?? []).some((v) => hexEq(v.pos, target) && v.military && atWar(view, v.owner))) return false;
     try {
@@ -780,7 +784,7 @@ export function routeMovesLeft(view: PlayerView, unit: Pick<UnitView, 'kind' | '
   let left = unit.max_moves;
   let prev = unit.pos;
   for (const h of path) {
-    if (peakAttackCost(view, unit.kind, h, prev) !== null) return 0;
+    if (peakAttackCost(view, unit, h, prev) !== null) return 0;
     const c = cost(h, prev) ?? 1;
     if (left <= 0 || (left < unit.max_moves && left < c)) return 0;
     left = Math.max(0, left - c);

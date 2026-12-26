@@ -1,12 +1,11 @@
-// "After the attack": what waits for a melee winner on the tile it advances into (p881 horseman,
-// 2026-10-11). A melee unit that kills its defender moves onto the defender's tile (core
-// `rules/movement.rs`, module doc step 5), so the fight's own numbers say nothing about the next
-// turn. This evaluates that tile with what the viewer knows: walled enemy cities that can fire there
+// "After the attack": what waits for a melee winner where it ends the turn (p881 horseman,
+// 2026-10-11). Usually it advances onto the defender’s tile. A peak it cannot enter leaves it
+// on the last approach tile. Evaluate what the viewer knows about that position: walled enemy cities
 // (core `forecast_city_strike` at that tile) and visible enemy units that can reach it, each with its
 // expected damage including the class bonus. Fog is never read: a unit out of sight is not counted.
 import type { BattleForecast, Hex, PlayerView, UnitKind, UnitView } from './types';
 import { cityCanFire, exactOdds, fightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from './combat';
-import { distance, tileIndex } from './hex';
+import { distance, hexEq, tileIndex } from './hex';
 import { atWar, isThreat } from './diplomacy';
 import { factionIfMet } from './empires';
 import { firesIndirect, itemName, pluralUnit, unitClass } from './data';
@@ -33,7 +32,7 @@ interface AftermathSource {
 }
 
 export interface Aftermath {
-  /** The tile the winner advances into. */
+  /** Where the winner ends the attack. */
   tile: Hex;
   /** "Archer": what it kills, for the sentence. */
   defenderName: string;
@@ -60,11 +59,11 @@ const expectedHit = (attack: number, defense: number, cap: number) =>
  * `canWin` is false when no roll kills the defender even without its fortification (the p881
  * Archer's forecast said 0% and the charge still killed it, so the default is the forecast's own
  * chance and callers add the unfortified one).
- * Null when the attack cannot advance: ranged, a city target, or no chance to kill.
+ * Ranged attacks, cities and fights with no chance to kill have no aftermath here.
  */
-export function attackAftermath(view: PlayerView, unit: UnitView, target: Hex, forecast: BattleForecast, hpAfter: number, canWin = forecast.win_chance > 0, firesFirstWin: number | null = null): Aftermath | null {
-  if (forecast.ranged || !canWin || view.cities.some((c) => c.pos.q === target.q && c.pos.r === target.r)) return null;
-  const defender = view.units.find((u) => u.pos.q === target.q && u.pos.r === target.r && u.military && atWar(view, u.owner));
+export function attackAftermath(view: PlayerView, unit: UnitView, defenderTile: Hex, forecast: BattleForecast, hpAfter: number, canWin = forecast.win_chance > 0, firesFirstWin: number | null = null, target = defenderTile): Aftermath | null {
+  if (forecast.ranged || !canWin || view.cities.some((c) => hexEq(c.pos, defenderTile))) return null;
+  const defender = view.units.find((u) => hexEq(u.pos, defenderTile) && u.military && atWar(view, u.owner));
   if (!defender) return null;
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const tile = view.tiles[tileIndex(target, view.width, view.height)];
@@ -120,6 +119,10 @@ export function attackAftermath(view: PlayerView, unit: UnitView, target: Hex, f
   const unseen = view.cities.filter((c) => !c.visible && atWar(view, c.owner) && distance(c.pos, target) <= UNSEEN_CITY_RANGE).map((c) => c.name);
   const risk: AftermathRisk = total >= hp && hits.length ? 'Likely lost' : hits.length || unseen.length ? 'Exposed' : 'Safe';
 
+  // The peak notice already explains the stop. Add an aftermath only if there is danger.
+  const advances = hexEq(target, defenderTile);
+  if (!advances && risk === 'Safe') return null;
+
   // Group units of one kind so "2 Spearmen" reads once.
   const sources: AftermathSource[] = [];
   for (const h of hits) {
@@ -134,15 +137,15 @@ export function attackAftermath(view: PlayerView, unit: UnitView, target: Hex, f
   return {
     tile: target, defenderName, unitName, sources, unseen, hp, total, risk,
     severe: risk === 'Likely lost' || (risk === 'Exposed' && total * 2 >= hp),
-    line: aftermathLine(unitName, defenderName, sources, risk, unseen, forecast.win_chance === 0 ? firesFirstWin : null),
+    line: aftermathLine(unitName, defenderName, advances, sources, risk, unseen, forecast.win_chance === 0 ? firesFirstWin : null),
   };
 }
 
 /** "If it destroys the Archer, your Horseman moves into its tile: next turn Nara's walls (−42) and 2 Spearmen (−63 each, +8 vs mounted) can reach it. Likely lost." */
-function aftermathLine(unitName: string, defenderName: string, sources: AftermathSource[], risk: AftermathRisk, unseen: string[] = [], firesFirstWin: number | null = null): string {
+function aftermathLine(unitName: string, defenderName: string, advances: boolean, sources: AftermathSource[], risk: AftermathRisk, unseen: string[] = [], firesFirstWin: number | null = null): string {
   // The card's own word for the event is "destroy"; when the forecast says 0%, the line carries the chance it does hold under.
   const condition = firesFirstWin ? ' (if it fires first)' : '';
-  const move = `If it destroys the ${defenderName}${condition}, your ${unitName} moves into its tile`;
+  const move = `If it destroys the ${defenderName}${condition}, your ${unitName} ${advances ? 'moves into its tile' : 'stays beside the Mountain'}`;
   const word = risk === 'Safe' ? 'Safe as far as you can see' : risk;
   const hidden = unseen.length ? ` Units you cannot see in ${unseen.join(' and ')} are not counted.` : '';
   if (!sources.length) return `${move}: no visible enemy can reach it next turn.${hidden} ${word}.`;

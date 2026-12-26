@@ -24,6 +24,22 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(forecastWhy(f, m, v, me, target, { ranged: false }).notes.find((n) => n.key === 'peak')?.text).toContain('stays beside the Mountain');
   });
 
+  it('checks exposure on the last approach tile when a charge cannot advance onto the peak', async () => {
+    const v = await arenaView('Germany');
+    const me = addUnit(v, 0, 'Horseman', { q: 5, r: 5 });
+    const target = addUnit(v, 2, 'Archer', { q: 7, r: 5 }, { hp: 1 }).pos;
+    v.tiles[tileIndex(target, v.width, v.height)].terrain = 'Mountains';
+    v.tiles[tileIndex(target, v.width, v.height)].road = 64;
+    const landing = { q: 6, r: 6 };
+    const path = [{ q: 5, r: 6 }, landing, target];
+    addCity(v, 2, 'Nara', { q: 6, r: 8 });
+    const f = fight({ ranged: false, win_chance: 100, defender_hp: 1 });
+    const m = forecastModel(f, false, v, me, target, [{ type: 'MoveUnitPath', unit: me.id, to: target, path }]);
+    expect(m.aftermath?.tile).toEqual(landing);
+    expect(m.aftermath?.line).toContain("Nara's walls");
+    expect(m.aftermath?.line).toContain('stays beside the Mountain');
+  });
+
   it('lists each strength term with an icon and its value, and both sides’ health before and after', async () => {
     const v = await arenaView('Mongols');
     const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });

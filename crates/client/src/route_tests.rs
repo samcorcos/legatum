@@ -341,9 +341,18 @@ fn peak_melee_is_a_destination_only_and_never_promises_a_free_tile() {
         terrain(&mut s, hex(5, row), Terrain::Mountains);
     }
     unit(&mut s, 1, UnitKind::Settler, peak);
-    let v = seen(s.clone(), 0);
+    let mut v = seen(s.clone(), 0);
     assert!(preview_route(&v, &[], me, peak).path.is_none());
-    assert!(rules::units::shelter_notice(&v, peak).is_some());
+    let look = crate::look::tile_look(&v, peak, false).unwrap();
+    assert_eq!(
+        look.lines[0].text,
+        rules::units::shelter_notice(&v, peak).unwrap()
+    );
+    v.rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::SwissAlpinePasses);
+    let look = crate::look::tile_look(&v, peak, false).unwrap();
+    assert_eq!(look.lines[0].text, "Land units can't enter");
     let archer = unit(&mut s, 1, UnitKind::Archer, peak);
     s.units.get_mut(&archer).unwrap().hp = 1;
     let v = seen(s, 0);
@@ -355,4 +364,34 @@ fn peak_melee_is_a_destination_only_and_never_promises_a_free_tile() {
     let reach = crate::reach::reach_tiles(&v, attacker, None);
     assert!(reach.contains(&v.index(peak).unwrap()));
     assert!(!reach.contains(&v.index(hex(6, 5)).unwrap()));
+}
+
+#[test]
+fn peak_attack_reach_prices_the_final_step_like_hills() {
+    let at = hex(4, 5);
+    let peak = hex(5, 5);
+    for (faction, origin, moves, reachable) in [
+        (Faction::Germany, Terrain::Grassland, 1, false),
+        (Faction::Inca, Terrain::Grassland, 1, true),
+        (Faction::Egypt, Terrain::Grassland, 2, false),
+        (Faction::Egypt, Terrain::Coast, 1, true),
+    ] {
+        let mut s = game_with(
+            &[0, 1],
+            &[faction, Faction::Switzerland],
+            RelationState::War,
+        );
+        terrain(&mut s, at, origin);
+        terrain(&mut s, peak, Terrain::Mountains);
+        let me = unit(&mut s, 0, UnitKind::Archer, at);
+        unit(&mut s, 1, UnitKind::Spearman, peak);
+        let v = seen(s, 0);
+        let attacker = unit_view(&v, me);
+        let reach = crate::reach::reach_tiles(&v, attacker, Some(moves));
+        assert_eq!(
+            reach.contains(&v.index(peak).unwrap()),
+            reachable,
+            "{faction:?} from {origin:?}"
+        );
+    }
 }

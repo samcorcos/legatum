@@ -32,7 +32,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
       if (baseCost === null) {
-        const attack = peakAttackCost(view, u.kind, hexAt(nb, W), hexAt(i, W));
+        const attack = peakAttackCost(view, u, hexAt(nb, W), hexAt(i, W));
         if (attack !== null && (mv === u.max_moves || mv >= attack)) out.add(nb);
         continue;
       }

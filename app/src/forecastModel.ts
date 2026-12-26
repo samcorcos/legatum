@@ -9,7 +9,7 @@ import { attacksInMelee, itemName } from './data';
 import { capitalMark } from './capitalMark';
 import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
-import { peakAttackCost } from './path';
+import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
 import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
@@ -155,7 +155,7 @@ export function tradeMark(t: ForecastHeadline['tradeTone']): string {
 /** Another of your units queued to attack the same tile in melee, with its own core forecast there. */
 export type PartnerForecast = { unit: number; forecast: BattleForecast };
 
-export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, _orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null, combined: CombinedUnitForecast | null = null) {
+export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null, combined: CombinedUnitForecast | null = null) {
   const { city, unit: defUnit, owner: defOwner, name: defName } = defenderAt(view, target);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitLabel = itemName({ kind: 'Unit', unit: unit.kind }, faction);
@@ -346,9 +346,12 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? exactOdds(f.attacker_strength.total, f.defender_strength.total - fortified, Math.max(1, f.attacker_hp - (fire?.fire ?? 0)), f.defender_hp, false).win
     : null;
   // A unit its own fight destroys (or that is skipped after lethal earlier waves) never advances, so it has no aftermath.
-  const peak = !ranged && peakAttackCost(view, unit.kind, target) !== null
+  const peak = !ranged && peakAttackCost(view, unit, target) !== null
     ? 'Your unit stays beside the Mountain even if it wins.' : null;
-  const aftermath = ranged || peak || loss >= 100 || skippedAfterLethal ? null : attackAftermath(view, unit, target, f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified);
+  const approach = peak ? previewPath(view, unit.pos, target, orders, unit.id) : null;
+  const landing = !peak ? target : approach?.length === 1 ? unit.pos : approach?.at(-2);
+  const aftermath = ranged || !landing || loss >= 100 || skippedAfterLethal ? null
+    : attackAftermath(view, unit, target, f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified, landing);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
   const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city) : null;
