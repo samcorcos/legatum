@@ -411,21 +411,19 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     <div className="cp-sub">Raze</div>
     {d.raze_blocker && !city.razing && <p role="note" className="prod-blocked">{d.raze_blocker}</p>}
     {razeConfirm && !effectiveRazing ? <div role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
-      <p>{projectedRazePop <= 1
-        ? `Raze ${city.name}? Destroys it at the end of this turn (unless retaken):`
-        : `Raze ${city.name}? Loses 1 population each turn (${turnLabel} to destroy, growth paused). At 0 population it destroys:`}</p>
-      <ul className="raze-loses">
-        {lossLines.length ? lossLines.map((line, i) => <li key={line} className={i < razeWorks.length ? 'raze-vp' : undefined}>{line}</li>) : <li>the city</li>}
-      </ul>
+      <p><b>Raze {city.name}?</b> {projectedRazePop <= 1 ? 'It is destroyed at the end of this turn.' : `It loses 1 population a turn and is destroyed in ${turnLabel}.`}{lossLines.length > 0 && ' It also destroys:'}</p>
+      {lossLines.length > 0 && <ul className="raze-loses">
+        {lossLines.map((line, i) => <li key={line} className={i < razeWorks.length ? 'raze-vp' : undefined}>{line}</li>)}
+      </ul>}
       {noGold
         ? <p>Its tiles are released at 0 population. Turning Raze off or losing the city stops razing.</p>
         : <p>You gain 10 Gold per population removed (+{razeGold} Gold total if completed). Turning Raze off or losing the city stops razing.</p>}
       <div className="raze-buttons">
-        <button className="btn" onClick={() => setRazeConfirm(false)}>Cancel</button>
-        <button className="btn danger confirm" autoFocus onClick={() => {
+        <button className="btn" data-testid="raze-keep" autoFocus onClick={() => setRazeConfirm(false)}>Keep it</button>
+        <button className="btn danger" data-testid="raze-confirm-go" onClick={() => {
           editOrders((list) => withRaze(list, city.id, true), 'commit');
           setRazeConfirm(false);
-        }}>Confirm Raze</button>
+        }}>Raze {city.name}</button>
       </div>
     </div> : razeToggleRow}
   </section>;

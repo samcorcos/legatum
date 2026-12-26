@@ -238,25 +238,10 @@ mod tests {
         assert!(feet.distance("mine", 3. * FRAC_PI_3, [0., 27.]) <= 0.);
         assert_eq!(feet.distance("camp", 0., [0., 0.]), f32::MAX);
     }
-    /// Packs are not in Git, so this reads the one built on this machine.
     #[test]
-    fn the_built_pack_has_every_work_inside_its_hex_with_room_for_a_unit() {
+    fn the_pack_has_every_work_inside_its_hex_with_room_for_a_unit() {
         use {ImprovementKind::*, SiteKind::*};
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../app/public/map-gpu/board/works");
-        let Ok(list) = std::fs::read_dir(folder) else {
-            return;
-        };
-        let files = list
-            .flatten()
-            .map(|f| {
-                (
-                    f.file_name().into_string().unwrap(),
-                    std::fs::read(f.path()).unwrap(),
-                )
-            })
-            .collect();
-        let pack = Pack::read(&files).unwrap();
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         let feet = Feet::read(&pack).unwrap();
         let kinds = [
             Farm,

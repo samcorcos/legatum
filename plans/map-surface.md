@@ -18,7 +18,7 @@ For the hosted test, run `cd app && LEGATUM_WEB_MAP=1 npm run e2e:hosted -- mapS
 
 For the dev server, run `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-map-web.sh --stage`, then `cd app && VITE_LEGATUM_MAP_PREVIEW=1 npm run dev`.
 
-The models go in `app/public/map-gpu/board/`, one folder a pack, which Git ignores and `scripts/build-web.sh` clears. They are not in the repository yet. A model that isn't there, or hasn't arrived yet, is replaced by its 2D painting standing on the board: towns, wonders, land works and units. The woods are painted once their models have failed to load. A model that fails to load is asked for again after 2, 8, 30 and 120 seconds, and whenever the browser comes back online or the page is shown again.
+The models are in `assets/tabletop/`, one folder a pack. `scripts/build-map-web.sh --stage` copies them to `app/public/map-gpu/board/`, where the page asks for them; an ordinary build deletes that folder. A model that isn't there, or hasn't arrived yet, is replaced by its 2D painting standing on the board: towns, wonders, land works and units. The woods are painted once their models have failed to load. A model that fails to load is asked for again after 2, 8, 30 and 120 seconds, and whenever the browser comes back online or the page is shown again.
 
 ## Keeping 3D out of what players get
 

@@ -65,8 +65,8 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
   if (action) return <section className="sidebar-goal sidebar-goal-action goal-chip" data-testid="faction-goal-chip">
     <GoalActionRow />
   </section>;
-  // A goal of one step has no count to show: its words are in the body.
-  const badge = p.done ? (p.live ? 'Held' : 'Scored') : p.target > 1 ? `${thousands(Math.min(p.value, p.target))}/${thousands(p.target)}` : null;
+  // A held goal can be lost, so it is never "Scored". A goal of one step has no count to show: its words are in the body.
+  const badge = p.done ? (p.live || goal.held ? 'Held' : 'Scored') : p.target > 1 ? `${thousands(Math.min(p.value, p.target))}/${thousands(p.target)}` : null;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule(me.faction)}.</p><p className="muted">{cappedGoalLabel(p.label)}</p></>;
   return <details className={`sidebar-goal goal-chip${p.done ? ' is-done' : ''}`} data-testid="faction-goal-chip">
     <summary>
