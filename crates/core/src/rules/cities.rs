@@ -568,7 +568,7 @@ pub(crate) fn validate_city_orders_with_evacuations(
     (errors, sim, BTreeSet::new())
 }
 
-/// Build the order list that Confirm Raze submits for `city`: replace any existing `Order::Raze`
+/// Build the order list that the Raze confirm submits for `city`: replace any existing `Order::Raze`
 /// for `city` with `Order::Raze { city, razing: true }`, or append it if absent.
 fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
     let mut prospective: Vec<Order> = orders

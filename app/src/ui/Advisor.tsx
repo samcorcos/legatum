@@ -493,7 +493,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       if (target.kind === 'control' && bring) {
         const control = targetElement(target);
         if (next) revealed = control;
-        else if (control !== revealed && brings < 6 && performance.now() - broughtAt > 500) { brings++; broughtAt = performance.now(); bring(); }
+        else if ((control ? control !== revealed : !revealed) && brings < 6 && performance.now() - broughtAt > 500) { brings++; broughtAt = performance.now(); bring(); }
       }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
       if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }

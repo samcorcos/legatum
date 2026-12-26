@@ -4412,6 +4412,8 @@ dialog.gameover::backdrop {
 .cp-raze .raze-loses .raze-vp { color: var(--bad); font-weight: 700; }
 .cp-raze .raze-buttons { display: flex; gap: 8px; margin-top: 2px; }
 .btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn.danger.confirm { color: #fff; background: var(--bad); }
+@media (hover: hover) { .btn.danger.confirm:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); } }
 /* A wonder card is a normal build card. Its tile and what the tile gives up are short lines under the name and wrap in the narrow dock. */
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
 .production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }

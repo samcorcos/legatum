@@ -191,6 +191,21 @@ it('leaves the scroll to the player once a phone\'s build has had its ring (issu
   } finally { vi.useRealTimers(); }
 });
 
+it('opens the phone sheet that holds a control, also when the sheet comes after the first tries', () => {
+  vi.useFakeTimers();
+  try {
+    render(<div className="game mobile-game" />);
+    render(<AdvisorRing target={{ kind: 'control', name: 'automate' }} still />);
+    act(() => { vi.advanceTimersByTime(700); });
+    const host = document.createElement('div'), open = vi.fn();
+    host.setAttribute('data-advisor-expand', '');
+    host.addEventListener('advisor-expand', open);
+    document.querySelector('.mobile-game')!.append(host);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
 it('draws the ring on an Improve button\'s edge, so it stays off the heading above (issue 2522)', () => {
   render(<div className="unit-panel"><div className="improve-row"><button className="act">Upgrade to Stealth Fighter</button></div></div>);
   const button = screen.getByText('Upgrade to Stealth Fighter');
