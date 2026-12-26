@@ -540,6 +540,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   };
   const banks = d.production_banked ?? [];
   const costOf = (item: ProductionItem) => d.options.find((o) => sameItem(o.item, item))?.cost ?? unavailable.find((u) => sameItem(u.item, item))?.cost ?? null;
+  /** "120/360", or "120" alone for a build this city can't be quoted a cost for (another of your cities is making that wonder). */
+  const ofCost = (progress: number, item: ProductionItem) => { const cost = costOf(item); return cost === null ? `${progress}` : `${progress}/${cost}`; };
   const bankOf = (item: ProductionItem) => banks.find((b) => sameItem(b.item, item))?.progress ?? 0;
   // Only a different unit can receive the active unit's progress. The engine's preview already
   // accounts for upgrade branches and excludes legacy purchased progress; don't rebuild that graph here.
@@ -951,9 +953,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const missing = missingForQueue(path, d?.buildings ?? [], queue, wallsUpgradesLeft);
     return <div className="upgrade-branch" key={itemKey(locked.item)}>
       <div className="upgrade-line">
-        <Tip as="span" className="upgrade-detail" placement="right" summary={`${name} · ${locked.cost} Production`} content={<><p><Amounts text={`${descriptionOf(locked.item, faction)} ${whyUnavailable(locked).full}`} /></p><WhereToBuildLine item={locked.item} /></>}>
+        <Tip as="span" className="upgrade-detail" placement="right" summary={`${name} · ${costInFactionYield(faction ?? 'India', locked.cost)} ${costYield(faction ?? 'India')}`} content={<><p><Amounts text={`${descriptionOf(locked.item, faction)} ${whyUnavailable(locked).full}`} /></p><WhereToBuildLine item={locked.item} /></>}>
           <ItemArt item={locked.item} faction={owner?.faction} size={14} />
-          <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({locked.cost} <YieldIcon k="production" size={11} />)</span></span>
+          <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({costInFactionYield(faction ?? 'India', locked.cost)} <YieldIcon k={costYield(faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} />)</span></span>
         </Tip>
         <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : queue.length + missing.length > 50 ? 'Queue full' : `+ Queue after ${parentName}`}</button>
       </div>
@@ -1166,7 +1168,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city keeps this progress for later. Switch an active unit to a newer form to carry its progress over.">
-          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${placedName(b.item)}\u00a0${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
+          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${placedName(b.item)}\u00a0${ofCost(b.progress, b.item)}`).join(' · ')}</span>
         </Tip>}
       </div>
   </>;
@@ -1297,7 +1299,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 // "Its Forge is idle (no Iron)" is about the lower building, so the item's own resource isn't what it waits for.
                 const idle = !!blocker && shortReason(blocker, queued.supply_need).startsWith('Its ');
                 const waitsFor = blocker && !idle ? queued.supply_need : null;
-                const note = bankOf(item) > 0 ? `${bankOf(item)}/${costOf(item) ?? '?'} kept` : null;
+                const note = bankOf(item) > 0 ? `${ofCost(bankOf(item), item)} kept` : null;
                 const underAttack = !!d.walls_blocked && isWallsWork(item);
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 return <li key={`${i}-${itemKey(item)}`}>
