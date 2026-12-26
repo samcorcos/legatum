@@ -29,6 +29,7 @@ const PEACE_CITY_REASON: &str = "at Peace: foreign city occupied";
 /// - P1 (team 0, India): teammate ("India")
 /// - P2 (team 1, Mongols): rival
 /// - P3 (team 2, Rome): rival
+///
 /// With city id 1 ("Tithe Station") at (2, 2), unit 7 (Spearman, P0), unit 9 (Scout, P2).
 fn base_view(factions: [Faction; 4], teams: [u8; 4]) -> (PlayerView, CityId, UnitId, UnitId) {
     let mut s = game_with(&teams, &factions, RelationState::War);
@@ -604,12 +605,12 @@ fn faction_specific_names_in_production_purchases_and_losses() {
             Event::ProductionCompleted {
                 city,
                 owner: PlayerId(2),
-                item: item.clone(),
+                item: *item,
             },
             Event::ItemBought {
                 city,
                 owner: PlayerId(2),
-                item: item.clone(),
+                item: *item,
                 gold: 80,
             },
             match *item {
@@ -661,7 +662,7 @@ fn improvement_named_by_bearing_and_walls_upgrade_vs_repair() {
         Event::ProductionCompleted {
             city,
             owner: PlayerId(0),
-            item: mine.clone(),
+            item: mine,
         },
     );
     assert!(
@@ -718,7 +719,7 @@ fn improvement_named_by_bearing_and_walls_upgrade_vs_repair() {
         &complete(vec![Event::ProductionCompleted {
             city,
             owner: PlayerId(0),
-            item: item.clone(),
+            item,
         }]),
     );
     assert_eq!(
@@ -731,7 +732,7 @@ fn improvement_named_by_bearing_and_walls_upgrade_vs_repair() {
         &complete(vec![Event::ItemBought {
             city,
             owner: PlayerId(0),
-            item: item.clone(),
+            item,
             gold: 480,
         }]),
     );
