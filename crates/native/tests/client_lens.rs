@@ -139,6 +139,14 @@ fn settle_lens_stays_on_for_campaign_offer_promotion_forecast_and_look_surfaces(
     // Campaign offer (lists-long, turn 140: send 3 combat units toward hostile Essen (13, 16)).
     let mut offer = load(LISTS_LONG);
     call(&mut offer, json!({ "m": "set_lens", "lens": "settle" }));
+    // Ordinary Close without a pending offer emits no sheet cue (header X falls back to select; quiet redraws are silent).
+    call(&mut offer, json!({ "m": "open_rivals" }));
+    let ordinary_close = call(&mut offer, json!({ "m": "close_rivals" }));
+    assert!(ordinary_close["campaign_offer"].is_null());
+    assert!(
+        ordinary_close["feel"].is_null(),
+        "ordinary close without offer must not emit sheet"
+    );
     let mut third = Value::Null;
     for unit in [153, 155, 157] {
         call(&mut offer, json!({ "m": "select_unit", "unit": unit }));

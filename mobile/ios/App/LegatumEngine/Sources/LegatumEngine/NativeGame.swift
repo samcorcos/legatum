@@ -835,6 +835,7 @@ final class NativeGame: ObservableObject {
     /// A request no tap asked for, or one that may always go.
     private func post(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
+        let fallbackSelect = Feel.claimBackTap()
         _ = showWaitingMoment()
         let engine = self.engine
         unanswered += 1
@@ -842,7 +843,7 @@ final class NativeGame: ObservableObject {
             let result = engine.call(request)
             DispatchQueue.main.async { [weak self] in
                 self?.unanswered -= 1
-                self?.apply(result, haptic: true)
+                self?.apply(result, haptic: true, fallbackSelect: fallbackSelect)
             }
         }
     }
@@ -889,10 +890,11 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false) {
+    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false,
+                       fallbackSelect: Bool = false) {
         switch result {
         case .success(let next):
-            if haptic { Feel.after(snapshot, next) }
+            if haptic { Feel.after(snapshot, next, fallbackSelect: fallbackSelect) }
             if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }

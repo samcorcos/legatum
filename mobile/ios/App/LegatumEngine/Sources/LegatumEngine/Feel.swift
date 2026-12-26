@@ -147,8 +147,37 @@ enum Feel {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
+    // MARK: PageFrame Back / Close
+
+    private static var inBackTap = false
+    private static var backTapClaimed = false
+
+    /// Run a page header's Back/Close action so only one path gives feedback: if the action sends a session request,
+    /// `NativeGame.post` claims the tap and `Feel.after` plays either the response's cue (e.g. `sheet`) or `select`;
+    /// otherwise (a pure-SwiftUI page or a no-op) `select` plays here.
+    static func backTap(_ action: () -> Void) {
+        let wasIn = inBackTap
+        let wasClaimed = backTapClaimed
+        inBackTap = true
+        backTapClaimed = false
+        action()
+        let claimed = backTapClaimed
+        inBackTap = wasIn
+        backTapClaimed = wasClaimed
+        if !claimed { select() }
+    }
+
+    /// Called by `NativeGame.post` when a session request is dispatched synchronously from a `PageFrame` back/close tap.
+    static func claimBackTap() -> Bool {
+        guard inBackTap, !backTapClaimed else { return false }
+        backTapClaimed = true
+        return true
+    }
+
     /// The one haptic for what a tap or button did, read from the snapshot before and after it.
-    static func after(_ before: Snapshot?, _ after: Snapshot) {
+    /// When `fallbackSelect` is true (a `PageFrame` header Back/Close tap that sent a session request), an ordinary
+    /// close with no other cue falls back to `select`, while a revealed sheet or other response cue plays only itself.
+    static func after(_ before: Snapshot?, _ after: Snapshot, fallbackSelect: Bool = false) {
         if after.notice != nil {
             invalid()
         } else if after.orders != before?.orders || (after.feel != nil && after.feel != "sheet") {
@@ -177,6 +206,8 @@ enum Feel {
         } else if let preview = after.preview, preview.to != before?.preview?.to {
             Feel.preview()
         } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {
+            select()
+        } else if fallbackSelect {
             select()
         }
     }
