@@ -10,6 +10,8 @@ let portraitPages: [TourPage] = [
     TourPage("setup-random", save: nil, open: { $0.showRandomSetup() }, shown: { $0.setup.page?.lobby.slots.first?.faction == "Random" }),
     TourPage("people-card-random", save: nil, open: { $0.showPeopleCard("Random", own: false) }, shown: { !$0.factions.isEmpty }),
     TourPage("rival-offer", open: { await $0.openRival { $0.waiting == true } }, shown: { $0.snapshot?.empire?.waiting != nil }),
+    TourPage("rival-offer-price", save: nil, open: { await $0.showPricedOffer() },
+             shown: { game in game.snapshot?.empire?.waiting?.lines.contains { $0.contains("Gold") } == true }),
     TourPage("rival-answered", open: { await $0.acceptOffer() }, shown: { $0.snapshot?.empire?.answers.first?.answered == true }),
     TourPage("rival-war", save: "p892-blue-rects-t117.current.legatum", open: { await $0.openRival { $0.relation == "War" } }, shown: { $0.snapshot?.empire?.relation == "War" }),
     TourPage("race-queued", save: "p892-blue-rects-t117.current.legatum", open: { await $0.queueWar() }, shown: { $0.snapshot?.rivals?.rows.contains { $0.queued != nil } == true }),
@@ -55,7 +57,33 @@ extension NativeGame {
         await wait { self.snapshot?.empire != nil }
     }
 
-    /// A rival's page once you accepted its offer: the queued answer in the offer's card.
+    /// Switzerland's Alliance offer in the turn 20 save with a Gold price (no fixture save carries one).
+    @MainActor
+    func showPricedOffer() async {
+        guard let url = Bundle.main.url(forResource: "saves", withExtension: nil)?
+                  .appendingPathComponent("p892-alliance-loop-t20.current.legatum"),
+              let raw = try? Data(contentsOf: url),
+              var save = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
+              let text = save["game"] as? String,
+              var played = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              var setup = played["setup"] as? [String: Any],
+              var diplomacy = played["diplomacy"] as? [String: Any],
+              var proposals = diplomacy["proposals"] as? [[String: Any]],
+              !proposals.isEmpty else { return }
+        setup["deals"] = true
+        played["setup"] = setup
+        proposals[0]["gold"] = -40
+        diplomacy["proposals"] = proposals
+        played["diplomacy"] = diplomacy
+        guard let changed = try? JSONSerialization.data(withJSONObject: played) else { return }
+        save["game"] = String(decoding: changed, as: UTF8.self)
+        guard let data = try? JSONSerialization.data(withJSONObject: save) else { return }
+        launch { $0.openFile(data) }
+        await wait { self.screen == .game }
+        await openRival { $0.waiting == true }
+    }
+
+    /// A rival's page once you accepted its offer: one queued line in place of the offer's card.
     @MainActor
     func acceptOffer() async {
         await openRival { $0.waiting == true }

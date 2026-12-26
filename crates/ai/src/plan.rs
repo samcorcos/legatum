@@ -2766,9 +2766,6 @@ impl Planner<'_> {
     /// runaway signs of 20 or more counting its hollowness (`threat::runaway_signs`). It is
     /// containable without a strict VP lead (8.9.15 Swiss review rec 2).
     pub(crate) fn hollow_leader(&self) -> Option<TeamId> {
-        if self.decisions.hollow_read == 0 {
-            return None;
-        }
         let v = self.view();
         v.standings
             .iter()

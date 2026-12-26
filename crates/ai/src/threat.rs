@@ -134,9 +134,6 @@ pub struct ThreatTracker {
     /// The current top threat. Once named it stays until its score falls 20 below
     /// `TOP_THREAT`, so one lost sighting does not flip alliances and wars on and off.
     top_rival: Option<PlayerId>,
-    /// Gene `hollow_read`, set by the brain before each observation (never saved).
-    #[serde(skip)]
-    pub hollow_read: i32,
 }
 
 /// Public signs that the strict VP leader `team` is running away economically (gene
@@ -448,9 +445,7 @@ impl ThreatTracker {
         self.last_alive = alive;
         self.last_wars = now_wars;
         self.observed_turn = Some(view.turn);
-        if self.hollow_read > 0 {
-            self.read_hollow(view);
-        }
+        self.read_hollow(view);
         self.score(view, rivals);
     }
 
@@ -750,15 +745,7 @@ impl ThreatTracker {
                 .into_iter()
                 .flatten()
                 .min();
-                let signs = runaway_signs(
-                    view,
-                    p.team,
-                    if self.hollow_read > 0 {
-                        self.hollow_floor(p.team)
-                    } else {
-                        0
-                    },
-                );
+                let signs = runaway_signs(view, p.team, self.hollow_floor(p.team));
                 // The strict VP leader's race is everyone's problem, so it
                 // is not discounted by distance (the Swiss leader stood 22 hexes from Sparta).
                 let proximity = match distance {

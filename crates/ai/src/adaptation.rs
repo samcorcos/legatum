@@ -29,7 +29,6 @@ pub(crate) fn early(v: &PlayerView) -> bool {
 
 impl ScriptedBrain {
     pub(crate) fn assess_opponents(&mut self, v: &PlayerView) {
-        self.opponents.threats.hollow_read = self.decisions.hollow_read;
         self.opponents.update(v);
         let threat = self.opponents.threatening_neighbor();
         let known_targets = self.opponents.rivals.values().any(|r| !r.cities.is_empty());

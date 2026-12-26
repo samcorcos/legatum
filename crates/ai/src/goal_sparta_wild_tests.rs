@@ -646,7 +646,7 @@ fn calls_with(v: &PlayerView, playbook: i32) -> bool {
         celts_playbook: playbook,
         ..Default::default()
     };
-    crate::goal_actions::with_goal_actions(v, &mut orders, true, &d);
+    crate::goal_actions::with_goal_actions(v, &mut orders, &d);
     orders.contains(&Order::Action {
         action: Action::CallTheWild,
     })

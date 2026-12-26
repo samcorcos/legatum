@@ -139,12 +139,10 @@ impl Planner<'_> {
             return false;
         };
         let points = goals::spec(Faction::Mongols).vp;
-        let open_end = self.decisions.goal_open_end > 0;
-        let late = is_late(v, HALL_LATE_PERCENT, open_end);
+        let late = is_late(v, HALL_LATE_PERCENT);
         let hold = if late { 0 } else { hold_turns(v) as i32 };
-        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT, open_end)
-            && i64::from(v.turn) + i64::from(build) + i64::from(hold)
-                <= i64::from(last_turn(v, open_end))
+        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT)
+            && i64::from(v.turn) + i64::from(build) + i64::from(hold) <= i64::from(last_turn(v))
     }
 
     /// The Station's 2 VP take the team to its target. Then no check of the open land's exposure
@@ -255,8 +253,7 @@ impl Planner<'_> {
             };
             let build = self.hall_build_turns(site);
             let wanted = if building.is_some() {
-                i64::from(self.view().turn) + i64::from(build)
-                    <= i64::from(last_turn(self.view(), self.decisions.goal_open_end > 0))
+                i64::from(self.view().turn) + i64::from(build) <= i64::from(last_turn(self.view()))
             } else {
                 self.hall_pays(build)
             };
