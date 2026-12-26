@@ -214,6 +214,17 @@ export function canCloseAccountFlow(phase: AccountFlowPhase): boolean {
   return !isFlowMutating(phase);
 }
 
+/** False while a refresh or any async account mutation is in flight so manual Refresh cannot race or retry writes mid-action. */
+export function canRefreshAccountFlow(phase: AccountFlowPhase, loadingSaves: boolean): boolean {
+  return !loadingSaves && !isFlowMutating(phase);
+}
+
+interface ActiveAction {
+  kind: InFlightActionKind;
+  token: number;
+  session: AccountSession | null;
+}
+
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
 export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; onHostSave?: (save: SaveFile) => void }) {
   const account = useAccount();
@@ -225,34 +236,47 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [importable, setImportable] = useUnsyncedGame();
-  // Synchronous lock + generation token so conflicting async mutations are mutually excluded and stale completions
-  // after signOut() or an external session change never clobber the active phase.
-  const activeAction = useRef<InFlightActionKind | null>(null);
+  // Synchronous session-bound lock + generation token so conflicting async mutations are mutually excluded,
+  // external session loss releases the lock immediately, and stale completions never clobber a new flow.
+  const activeAction = useRef<ActiveAction | null>(null);
   const flowToken = useRef(0);
   // The synced game being opened. Signing out here forgets it, so its download, ending later, says nothing.
   const opening = useRef<CloudSaveSummary | null>(null);
+
+  const liveLock = (liveSession: AccountSession | null): ActiveAction | null =>
+    activeAction.current && activeAction.current.session === liveSession ? activeAction.current : null;
+  const releaseLock = (token: number) => {
+    if (activeAction.current?.token === token) activeAction.current = null;
+  };
+
+  // Release any lock from an ended session synchronously before handlers can observe it.
+  if (activeAction.current && activeAction.current.session !== session) {
+    activeAction.current = null;
+  }
 
   // Project synchronously against the live session so signed-out views cannot flash signed-in state or importable UI.
   const phase: AccountFlowPhase = flowState.session === session ? flowState.phase : defaultPhaseForSession(session);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
-  // Signed out while a game was downloading: nothing here waits for it any more, so Back/Escape works at once.
+  // External session changes drop stale locks and reset phase; signed-in loads saves and signed-out clears the code.
   useEffect(() => {
     setFlowState((prev) => (prev.session === session ? prev : { session, phase: defaultPhaseForSession(session) }));
-    if (activeAction.current === 'resumingSave') activeAction.current = null;
+    if (activeAction.current && activeAction.current.session !== session) {
+      activeAction.current = null;
+    }
     if (session) void refreshCloudSaves();
     else setCode('');
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCode = async () => {
-    if (activeAction.current !== null || getAccountSession() !== null) return;
+    if (getAccountSession() !== null || liveLock(null) !== null) return;
+    const token = ++flowToken.current;
     if (!email.trim()) {
       setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: EMAIL_MISSING } });
       return;
     }
-    const token = ++flowToken.current;
-    activeAction.current = 'sendingCode';
+    activeAction.current = { kind: 'sendingCode', token, session: null };
     setFlowState({ session: null, phase: { kind: 'sendingCode' } });
     let nextPhase: AccountFlowPhase = { kind: 'signedOutEmail', error: UNEXPECTED_ERROR };
     try {
@@ -263,17 +287,16 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     } catch {
       nextPhase = { kind: 'signedOutEmail', error: UNEXPECTED_ERROR };
     } finally {
-      if (flowToken.current === token) {
-        activeAction.current = null;
-        if (getAccountSession() === null) {
-          setFlowState({ session: null, phase: nextPhase });
-        }
+      releaseLock(token);
+      if (flowToken.current === token && getAccountSession() === null) {
+        setFlowState({ session: null, phase: nextPhase });
       }
     }
   };
 
   const submitCode = async () => {
-    if (activeAction.current !== null || getAccountSession() !== null) return;
+    if (getAccountSession() !== null || liveLock(null) !== null) return;
+    const token = ++flowToken.current;
     const currentPhase = phaseRef.current;
     const currentDevCode = currentPhase.kind === 'signedOutCode' ? currentPhase.devCode : null;
     const cleaned = signInCode(code);
@@ -281,8 +304,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
       setFlowState({ session: null, phase: { kind: 'signedOutCode', devCode: currentDevCode, error: CODE_INVALID } });
       return;
     }
-    const token = ++flowToken.current;
-    activeAction.current = 'verifyingCode';
+    activeAction.current = { kind: 'verifyingCode', token, session: null };
     setFlowState({ session: null, phase: { kind: 'verifyingCode', devCode: currentDevCode } });
     let nextSession: AccountSession | null = null;
     let nextPhase: AccountFlowPhase = { kind: 'signedOutCode', devCode: currentDevCode, error: UNEXPECTED_ERROR };
@@ -298,8 +320,8 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     } catch {
       nextPhase = { kind: 'signedOutCode', devCode: currentDevCode, error: UNEXPECTED_ERROR };
     } finally {
+      releaseLock(token);
       if (flowToken.current === token) {
-        activeAction.current = null;
         const liveSession = getAccountSession();
         if (liveSession) {
           setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: null } });
@@ -311,28 +333,31 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   };
 
   const changeEmail = () => {
-    if (activeAction.current !== null || getAccountSession() !== null) return;
+    if (getAccountSession() !== null || liveLock(null) !== null) return;
+    flowToken.current++;
     setCode('');
     setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
   };
 
   const promptDeleteAccount = () => {
     const liveSession = getAccountSession();
-    if (!liveSession || activeAction.current !== null) return;
+    if (!liveSession || liveLock(liveSession) !== null) return;
+    flowToken.current++;
     setFlowState({ session: liveSession, phase: { kind: 'confirmDeleteAccount', error: null } });
   };
 
   const cancelDeleteAccount = () => {
     const liveSession = getAccountSession();
-    if (!liveSession || activeAction.current !== null) return;
+    if (!liveSession || liveLock(liveSession) !== null) return;
+    flowToken.current++;
     setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: null } });
   };
 
   const resume = async (summary: CloudSaveSummary) => {
     const startedSession = getAccountSession();
-    if (!startedSession || activeAction.current !== null) return;
+    if (!startedSession || liveLock(startedSession) !== null) return;
     const token = ++flowToken.current;
-    activeAction.current = 'resumingSave';
+    activeAction.current = { kind: 'resumingSave', token, session: startedSession };
     opening.current = summary;
     setFlowState({ session: startedSession, phase: { kind: 'resumingSave', campaignId: summary.campaignId } });
     let result: { ok: true } | { ok: false; error: string; signedOut?: 'player' | 'server' } = {
@@ -346,8 +371,8 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     } catch {
       result = { ok: false, error: UNEXPECTED_ERROR };
     } finally {
+      releaseLock(token);
       if (flowToken.current === token) {
-        activeAction.current = null;
         const staleAfterSignOut = !result.ok && opening.current !== summary;
         if (!staleAfterSignOut) {
           const liveSession = getAccountSession();
@@ -360,7 +385,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
             }
           } else if (liveSession === startedSession) {
             setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: result.error } });
-          } else if (!liveSession) {
+          } else if (!liveSession && result.signedOut === 'server') {
             setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: result.error } });
           }
         }
@@ -370,7 +395,8 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
 
   const signOut = () => {
     // Allow Sign out during idle, delete-confirm, or a stalled download; exclude conflicting mutations.
-    if (activeAction.current !== null && activeAction.current !== 'resumingSave') return;
+    const lock = liveLock(getAccountSession());
+    if (lock !== null && lock.kind !== 'resumingSave') return;
     flowToken.current++;
     activeAction.current = null;
     opening.current = null;
@@ -382,9 +408,9 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
 
   const importLocal = async () => {
     const startedSession = getAccountSession();
-    if (!startedSession || !importable || activeAction.current !== null) return;
+    if (!startedSession || !importable || liveLock(startedSession) !== null) return;
     const token = ++flowToken.current;
-    activeAction.current = 'importingSave';
+    activeAction.current = { kind: 'importingSave', token, session: startedSession };
     setFlowState({ session: startedSession, phase: { kind: 'importingSave' } });
     let ok = false;
     try {
@@ -392,14 +418,12 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     } catch {
       ok = false;
     } finally {
+      releaseLock(token);
       if (flowToken.current === token) {
-        activeAction.current = null;
         const liveSession = getAccountSession();
-        if (ok) setImportable(null);
+        if (ok && liveSession === startedSession) setImportable(null);
         if (liveSession === startedSession) {
           setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: ok ? null : SYNC_FAILED } });
-        } else if (!liveSession) {
-          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
         }
       }
     }
@@ -407,9 +431,9 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
 
   const removeSave = async (id: string) => {
     const startedSession = getAccountSession();
-    if (!startedSession || activeAction.current !== null) return;
+    if (!startedSession || liveLock(startedSession) !== null) return;
     const token = ++flowToken.current;
-    activeAction.current = 'removingSave';
+    activeAction.current = { kind: 'removingSave', token, session: startedSession };
     setFlowState({ session: startedSession, phase: { kind: 'removingSave', campaignId: id } });
     let ok = false;
     try {
@@ -417,14 +441,12 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     } catch {
       ok = false;
     } finally {
+      releaseLock(token);
       if (flowToken.current === token) {
-        activeAction.current = null;
         const liveSession = getAccountSession();
         // Signed out instead (an expired session): the sign-in page shows, and nothing there is about this game.
         if (liveSession === startedSession) {
           setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: ok ? null : REMOVE_FAILED } });
-        } else if (!liveSession) {
-          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: null } });
         }
       }
     }
@@ -433,19 +455,19 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   /** True once the account is gone. */
   const removeAccount = async (): Promise<boolean> => {
     const startedSession = getAccountSession();
-    if (!startedSession || activeAction.current !== null) return false;
+    if (!startedSession || liveLock(startedSession) !== null) return false;
     const fromConfirm = phaseRef.current.kind === 'confirmDeleteAccount';
     const token = ++flowToken.current;
-    activeAction.current = 'deletingAccount';
+    activeAction.current = { kind: 'deletingAccount', token, session: startedSession };
     setFlowState({ session: startedSession, phase: { kind: 'deletingAccount', fromConfirm } });
-    let res: { ok: true } | { ok: false; error: string } = { ok: false, error: UNEXPECTED_ERROR };
+    let res: { ok: true } | { ok: false; error: string; signedOut?: 'server' } = { ok: false, error: UNEXPECTED_ERROR };
     try {
       res = await deleteAccount();
     } catch {
       res = { ok: false, error: UNEXPECTED_ERROR };
     } finally {
+      releaseLock(token);
       if (flowToken.current === token) {
-        activeAction.current = null;
         const liveSession = getAccountSession();
         if (res.ok) {
           opening.current = null;
@@ -457,7 +479,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
             session: liveSession,
             phase: fromConfirm ? { kind: 'confirmDeleteAccount', error: res.error } : { kind: 'signedIn', error: res.error },
           });
-        } else if (!liveSession) {
+        } else if (!liveSession && res.signedOut === 'server') {
           setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: res.error } });
         }
       }

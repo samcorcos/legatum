@@ -5,6 +5,7 @@ import { refreshCloudSaves } from '../platform/accounts';
 import {
   accountStatusBad,
   accountStatusLabel,
+  canRefreshAccountFlow,
   cloudPeoplesLabel,
   isFlowBusy,
   isFlowMutating,
@@ -48,6 +49,9 @@ export function AccountDialog({
 
   // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
   const remove = useTwoTap<string>();
+  useEffect(() => {
+    remove.disarm();
+  }, [session, remove.disarm]);
   // A removed game takes its × away with it: the keyboard's focus then goes to Refresh, the nearest button that stays.
   const refreshButton = useRef<HTMLButtonElement>(null);
   const removing = useRef(false);
@@ -66,6 +70,7 @@ export function AccountDialog({
   // A tablet gets this window too, and is told to tap.
   const press = useCoarsePointer() ? 'Tap' : 'Click';
   const mutating = isFlowMutating(phase);
+  const refreshDisabled = !canRefreshAccountFlow(phase, loadingSaves);
   const error = 'error' in phase ? phase.error : null;
 
   const isSignedOutPhase =
@@ -188,8 +193,8 @@ export function AccountDialog({
               type="button"
               className="btn"
               // Not `disabled`, which would drop the keyboard's focus.
-              aria-disabled={loadingSaves}
-              onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}
+              aria-disabled={refreshDisabled}
+              onClick={() => { if (!refreshDisabled) void refreshCloudSaves(); }}
             >
               {loadingSaves ? 'Refreshing…' : 'Refresh'}
             </button>

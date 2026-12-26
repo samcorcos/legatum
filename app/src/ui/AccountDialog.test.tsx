@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
-import { getAccountSession, getAccountSnapshot, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
+import { getAccountSession, getAccountSnapshot, refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 import { useGame } from '../store';
 import { settled } from '../test/settled';
@@ -689,12 +689,69 @@ describe('AccountDialog', () => {
     expect(button('Delete account').disabled).toBe(true);
     expect(button('Sign out').disabled).toBe(true);
     expect(button('Done').disabled).toBe(true);
+    // Manual Refresh is also guarded during an active mutation.
+    expect(button('Refresh').getAttribute('aria-disabled')).toBe('true');
+    const callsBeforeRefresh = vi.mocked(globalThis.fetch).mock.calls.length;
+    await act(async () => button('Refresh').click());
+    expect(vi.mocked(globalThis.fetch).mock.calls.length).toBe(callsBeforeRefresh);
     await act(async () => { host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
     expect(onClose).not.toHaveBeenCalled();
 
     await settled(() => expect(typeof resolveDelete).toBe('function'));
     await act(async () => resolveDelete(Response.json({ ok: true })));
     await settled(() => expect(button('Done').disabled).toBe(false));
+    expect(button('Refresh').getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('allows starting a new sign-in immediately after external 401 during stalled DELETE and ignores late DELETE completion', async () => {
+    signIn();
+    const save = { campaignId: 'camp-1', revision: 1, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    let resolveDelete!: (r: Response) => void;
+    let expireNextGet = false;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'DELETE' && url.endsWith('/v1/saves/camp-1')) {
+        return new Promise<Response>((r) => { resolveDelete = r; });
+      }
+      if (url.endsWith('/v1/saves')) {
+        return Promise.resolve(expireNextGet ? new Response('unauthorized', { status: 401 }) : Response.json({ saves: [save] }));
+      }
+      if (url.endsWith('/v1/auth/request-code')) {
+        return Promise.resolve(Response.json({ ok: true, dev_code: '987654' }));
+      }
+      return Promise.resolve(new Response('not found', { status: 404 }));
+    }) as unknown as typeof fetch;
+
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(removeButton()).toBeTruthy());
+
+    // Start removing camp-1 so DELETE is stalled.
+    await act(async () => removeButton().click());
+    await pause(380);
+    await act(async () => removeButton().click());
+    await settled(() => expect(typeof resolveDelete).toBe('function'));
+
+    // External list GET returns 401 while DELETE is still stalled.
+    expireNextGet = true;
+    await act(async () => { await refreshCloudSaves(); });
+    await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
+
+    // Send code must work immediately before the old DELETE settles.
+    const emailInput = host.querySelector<HTMLInputElement>('#account-email-input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(emailInput, 'next@example.com');
+      emailInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await settled(() => expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('987654'));
+    expect(host.querySelector('#account-code-input')).toBeTruthy();
+
+    // Late completion of the old stalled DELETE must not reset or clobber the active sign-in flow.
+    await act(async () => resolveDelete(new Response('error', { status: 500 })));
+    await flush();
+    expect(host.querySelector('#account-code-input')).toBeTruthy();
+    expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('987654');
+    expect(alertText()).toBeUndefined();
   });
 
   it('cleanly resets signed-in errors and importable UI on signOut without flashing signed-in content', async () => {
