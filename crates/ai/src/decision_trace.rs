@@ -14,11 +14,11 @@ pub struct DecisionOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gate: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<i32>,
+    pub score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub winner_score: Option<i32>,
+    pub winner_score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub runner_up_score: Option<i32>,
+    pub runner_up_score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub displaced_by: Option<String>,
     /// Lifecycle status for strategic `plan` selections: distinguishes selection ->
@@ -29,6 +29,8 @@ pub struct DecisionOption {
     pub refusal: Option<CampaignRefusal>,
     #[serde(skip)]
     pub selected_order: Option<Order>,
+    #[serde(skip)]
+    pub(crate) selected_op: Option<crate::operation::OperationKind>,
 }
 
 /// Snapshot of how the turn's selected strategic plan resolved into commitments or refusals.
@@ -58,6 +60,7 @@ impl DecisionOption {
             commitment: None,
             refusal: None,
             selected_order: None,
+            selected_op: None,
         }
     }
 }
@@ -445,6 +448,7 @@ fn reconcile_plan(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn reconcile(
     options: &mut [DecisionOption],
     view: &PlayerView,
@@ -453,9 +457,41 @@ pub(crate) fn reconcile(
     passes: &std::collections::BTreeMap<u32, Vec<&'static str>>,
     city_passes: &std::collections::BTreeMap<u32, Vec<&'static str>>,
     plan: &PlanResolution,
+    operation: Option<&crate::operation::Operation>,
 ) {
     for option in options {
         if option.outcome != "selected" {
+            continue;
+        }
+        if option.domain == "op_ranker" {
+            match &option.selected_op {
+                None => {
+                    // `Continue` keeps the incumbent behavior with no new operation to review.
+                    option.outcome = "executed";
+                }
+                Some(expected_kind) => match operation {
+                    Some(op) if op.kind == *expected_kind && op.running() => {
+                        option.outcome = "executed";
+                    }
+                    Some(op) if op.kind == *expected_kind => {
+                        option.outcome = "aborted";
+                        option.displaced_by =
+                            Some(format!("operation ended during turn: {:?}", op.outcome));
+                    }
+                    Some(other) => {
+                        option.outcome = "aborted";
+                        option.displaced_by = Some(format!(
+                            "operation replaced by {:?} ({:?})",
+                            other.kind, other.outcome
+                        ));
+                    }
+                    None => {
+                        option.outcome = "aborted";
+                        option.displaced_by =
+                            Some("committed operation did not survive turn review".into());
+                    }
+                },
+            }
             continue;
         }
         let Some(order) = &option.selected_order else {
@@ -674,6 +710,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &refused,
+            None,
         );
         assert_eq!(opts[0].outcome, "refused");
         assert_eq!(opts[0].refusal, Some(CampaignRefusal::CannotTake));
@@ -703,6 +740,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &committed,
+            None,
         );
         assert_eq!(opts[0].outcome, "executed");
         assert_eq!(opts[0].commitment.as_deref(), Some("committed_with_orders"));
@@ -719,6 +757,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &committed,
+            None,
         );
         assert_eq!(opts[0].outcome, "committed_no_orders");
         assert_eq!(opts[0].commitment.as_deref(), Some("committed"));
@@ -739,6 +778,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &uncommitted,
+            None,
         );
         assert_eq!(opts[0].outcome, "selected_not_executed");
         assert_eq!(opts[0].commitment.as_deref(), Some("uncommitted"));
@@ -778,6 +818,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &res,
+            None,
         );
         assert_eq!(opts[0].outcome, "selected_not_executed");
 
@@ -798,6 +839,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &res,
+            None,
         );
         assert_eq!(opts[0].outcome, "selected_not_executed");
         assert_eq!(opts[0].commitment.as_deref(), Some("retreated"));
@@ -819,6 +861,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &res,
+            None,
         );
         assert_eq!(opts[0].outcome, "executed");
 
@@ -842,6 +885,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &res_hold,
+            None,
         );
         assert_eq!(opts[0].outcome, "selected_not_executed");
 
@@ -866,6 +910,7 @@ mod tests {
                 &empty_passes,
                 &empty_passes,
                 &res_hold,
+                None,
             );
             assert_eq!(
                 opts[0].outcome, "executed",
@@ -892,6 +937,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &res_peace,
+            None,
         );
         assert_eq!(opts[0].outcome, "selected_not_executed");
 
@@ -914,6 +960,7 @@ mod tests {
             &empty_passes,
             &empty_passes,
             &res_peace,
+            None,
         );
         assert_eq!(opts[0].outcome, "executed");
     }
@@ -1116,6 +1163,7 @@ mod tests {
             &empty,
             &empty,
             &op_res,
+            None,
         );
         assert_eq!(opts[0].outcome, "committed_no_orders");
         assert_eq!(opts[0].commitment.as_deref(), Some("committed"));
@@ -1134,6 +1182,7 @@ mod tests {
             &empty,
             &empty,
             &op_res,
+            None,
         );
         assert_eq!(opts[0].outcome, "committed_retreating");
         assert_eq!(opts[0].commitment.as_deref(), Some("retreated"));
@@ -1152,6 +1201,7 @@ mod tests {
             &empty,
             &empty,
             &op_res,
+            None,
         );
         assert_eq!(opts[0].outcome, "executed");
         assert_eq!(opts[0].commitment.as_deref(), Some("committed_with_orders"));

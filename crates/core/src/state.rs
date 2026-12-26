@@ -319,6 +319,7 @@ impl Map {
         }
     }
 
+    #[inline]
     pub fn index(&self, h: Hex) -> Option<usize> {
         let (c, r) = h.to_offset();
         if c < 0 || r < 0 || c >= self.width || r >= self.height {
@@ -328,27 +329,33 @@ impl Map {
         }
     }
 
+    #[inline]
     pub fn contains(&self, h: Hex) -> bool {
         self.index(h).is_some()
     }
 
+    #[inline]
     pub fn get(&self, h: Hex) -> Option<&Tile> {
         self.index(h).map(|i| &self.tiles[i])
     }
 
+    #[inline]
     pub fn get_mut(&mut self, h: Hex) -> Option<&mut Tile> {
         self.index(h).map(|i| &mut self.tiles[i])
     }
 
+    #[inline]
     pub fn hex_at(&self, index: usize) -> Hex {
         let i = index as i32;
         Hex::from_offset(i % self.width, i / self.width)
     }
 
+    #[inline]
     pub fn len(&self) -> usize {
         self.tiles.len()
     }
 
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.tiles.is_empty()
     }
@@ -360,6 +367,7 @@ impl Map {
 
     /// Movement cost for a land unit entering `h`, or `None` if impassable or off-map. A road
     /// tile costs 1 whatever its terrain (`crate::roads`).
+    #[inline]
     pub fn move_cost(&self, h: Hex) -> Option<i32> {
         self.index(h).and_then(|i| self.move_cost_at(i))
     }
@@ -374,6 +382,7 @@ impl Map {
     }
 
     /// Whether any tile carries a road.
+    #[inline]
     pub fn has_roads(&self) -> bool {
         self.roaded
     }
@@ -1647,6 +1656,7 @@ impl GameState {
             )
     }
 
+    #[inline]
     pub fn player(&self, id: PlayerId) -> &Player {
         if id.is_barbarian() {
             return &BARBARIAN_PLAYER;
@@ -1654,14 +1664,17 @@ impl GameState {
         &self.players[id.0 as usize]
     }
 
+    #[inline]
     pub fn player_mut(&mut self, id: PlayerId) -> &mut Player {
         &mut self.players[id.0 as usize]
     }
 
+    #[inline]
     pub fn team_of(&self, id: PlayerId) -> TeamId {
         self.player(id).team
     }
 
+    #[inline]
     pub fn same_team(&self, a: PlayerId, b: PlayerId) -> bool {
         self.team_of(a) == self.team_of(b)
     }

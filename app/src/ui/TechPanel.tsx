@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useId, useRef } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
@@ -6,7 +6,8 @@ import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearch
 import { firstScienceForecast, researchTitle } from '../research';
 import { thousands } from '../score';
 import { Icon, YieldIcon } from './index';
-import { closeTips, Tip } from './Tip';
+import { Tip } from './Tip';
+import { useModalDialog } from './useModalDialog';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
 import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, unpaidTreatise, researchFirst, withOrderedTreatise } from './eraResearch';
@@ -20,38 +21,11 @@ export function TechPanel() {
   const errors = useGame((s) => s.errors[s.seat]);
   const set = useGame((s) => s.set);
   const editOrders = useGame((s) => s.editOrders);
-  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closing = useRef(false);
   const titleId = useId();
   const visible = open && !!view;
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!visible || !el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeTips();
-    el.showModal();
-    closeButton.current?.focus({ preventScroll: true });
-    return () => {
-      // Cleanup is not a user dismissal (including StrictMode's effect replay).
-      closing.current = true;
-      el.close();
-      closing.current = false;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [visible]);
-  // Clearing a queue can remove the focused control and leave focus on <body>.
-  // Keep Escape available even when focus has fallen outside the dialog.
-  useEffect(() => {
-    if (!visible) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || dialog.current?.contains(e.target as Node)) return;
-      e.preventDefault();
-      set({ techOpen: false });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [visible, set]);
+  const close = () => set({ techOpen: false });
+  const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });
   if (!visible || !view) return null;
   const r = view.research;
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
@@ -99,25 +73,7 @@ export function TechPanel() {
     editOrders((current) => setResearchGoal(current, tech, r), 'queue');
   };
 
-  return <dialog ref={dialog} className="modal tech-modal research-takeover" data-game-overlay aria-labelledby={titleId} data-dismissible="research"
-    onCancel={(e) => { e.preventDefault(); set({ techOpen: false }); }}
-    onClose={(e) => { if (!closing.current && !e.currentTarget.open) set({ techOpen: false }); }}
-    onPointerDown={(e) => {
-      if (e.target !== e.currentTarget) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) set({ techOpen: false });
-    }}
-    onKeyDown={(e) => {
-      // Keep game shortcuts out of the modal, but retain native control keys.
-      e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); set({ techOpen: false }); }
-      if (e.key !== 'Tab') return;
-      const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), summary, [tabindex="0"]')]
-        .filter((el) => !el.closest('[hidden], [inert]') && (!el.closest('details:not([open])') || (el.tagName === 'SUMMARY' && el.parentElement?.matches('details:not([open])'))));
-      const first = stops[0], last = stops.at(-1);
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-    }}>
+  return <dialog {...dialogProps} className="modal tech-modal research-takeover" data-game-overlay aria-labelledby={titleId} data-dismissible="research">
       <div className="modal-head">
         <div className="research-head-main"><h2 id={titleId}>{researchTitle(view, observerActive)}</h2><div className="muted"><Amount n={thousands(science)} unit="Science" /> per turn · <Amount n={thousands(r.progress)} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? `, going to ${observerActive ? 'the' : 'your'} Treatise` : ''} · {knownCount} of {catalog.length} technologies known</div>
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>

@@ -236,6 +236,10 @@ private struct LookTileCard: View {
                 if details { LookScroll(most: 90) { facts } }
             } else {
                 LookScroll(most: game.lookRoom) { facts }
+                if let lens = game.snapshot?.lens, lens.settle {
+                    SettleTrayKey(lens: lens)
+                        .padding(.trailing, 10)
+                }
             }
         }
     }
@@ -298,6 +302,9 @@ private struct LookPreview: View {
                     .foregroundColor(preview.riskCalm == true ? Atlas.muted : Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+            }
             HStack(spacing: 10) {
                 if let when {
                     Text(when)
@@ -341,6 +348,10 @@ private struct LookCityCard: View {
                     }
                     LookRows(rows: city.garrison, pictures: city.rows, game: game)
                 }
+            }
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+                    .padding(.trailing, 10)
             }
             buttons
         }
@@ -455,7 +466,7 @@ private struct LookCityCard: View {
 
 private struct LookUnitCard: View {
     let unit: LookUnit
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
     /// What its class does in a fight, a tap away.
     @State private var explained = false
 
@@ -507,6 +518,10 @@ private struct LookUnitCard: View {
                     }
                     LookLines(lines: unit.lines)
                 }
+            }
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+                    .padding(.trailing, 10)
             }
         }
     }

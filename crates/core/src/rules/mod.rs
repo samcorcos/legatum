@@ -481,7 +481,8 @@ pub fn resolve_turn(
         return (s, events);
     }
     let capture_vp = crate::objectives::CaptureVpSnapshot::new(state);
-    let turn_start: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
+    let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
+        state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
     crate::wonders::discover(&mut s, &mut events);
     // A coalition pact that is due launches now: its members' declarations join their orders.
@@ -584,7 +585,7 @@ pub fn resolve_turn(
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
-        Some(&turn_start),
+        Some(movement::TurnStart::Flat(&turn_start)),
         held,
         &standby,
         true,
@@ -791,7 +792,8 @@ fn tactical_phases(
     remember: bool,
     events: &mut Vec<Event>,
 ) {
-    let turn_start: BTreeMap<UnitId, Hex> = s.units.values().map(|u| (u.id, u.pos)).collect();
+    let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
+        s.units.values().map(|u| (u.id, u.pos)).collect();
     let orders = live_orders(s, orders);
     let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
@@ -801,7 +803,7 @@ fn tactical_phases(
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
-        Some(&turn_start),
+        Some(movement::TurnStart::Flat(&turn_start)),
         held,
         &BTreeMap::new(),
         remember,

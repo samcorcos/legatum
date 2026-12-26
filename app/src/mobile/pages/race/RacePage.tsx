@@ -8,7 +8,7 @@ import { ageCards, priceWords } from '../../../ageCards';
 import { recommendedCard } from '../../../pointsAvailable';
 import { dealsOn } from '../../../deals';
 import { isNoGoldPlayer } from '../../../data';
-import { empireTitle, unmetTeam } from '../../../empires';
+import { empireTitle, unmetTeam, withDeclaredWars } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { callHeadline, queuedCallText } from '../../../diplomacyTerms';
@@ -52,7 +52,10 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
 }) {
   // Someone watching AI empires has no side: every empire goes by its name, and there is nothing to deal.
   const watching = useGame((s) => s.observer.active);
-  const model = useMemo(() => buildVpModel(view, { neutral: watching }), [view, watching]);
+  const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
+  // A War declaration queued this turn names the empire here too, as on the desktop race and Diplomacy (#2805).
+  const model = useMemo(() => buildVpModel(watching ? view : withDeclaredWars(view, orders, errors), { neutral: watching }), [view, orders, errors, watching]);
   const mine = model.rows.find((r) => r.isMine);
   const showDeals = !watching && !view.diplomacy.legacy && dealsOn(view);
   const current: RaceTab = tab === 'deals' && !showDeals ? 'race' : tab;

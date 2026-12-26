@@ -69,6 +69,7 @@ mod knobs;
 mod military;
 mod modernization;
 mod movement;
+pub mod op_ranker;
 pub mod operation;
 mod opportunity;
 mod params;

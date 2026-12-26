@@ -246,7 +246,7 @@ struct UnitTrayPicture: View {
 struct UnitOrderPromotionTray: View {
     let unit: Selected
     let promotion: UnitOrderPromotion
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
     @State private var picked: String?
 
     var body: some View {
@@ -266,6 +266,11 @@ struct UnitOrderPromotionTray: View {
                 game.unitOrder("promote", unit: unit.id, ["perk": perk])
             }
             .padding(.trailing, 10)
+            // The promotion chooser hides the map tools and their key, so it carries the Settle key while Settle is on.
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+                    .padding(.trailing, 10)
+            }
             HStack(alignment: .center, spacing: 8) {
                 Text(promotion.note)
                     .font(Atlas.body(13))

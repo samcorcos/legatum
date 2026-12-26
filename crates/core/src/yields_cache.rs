@@ -15,6 +15,7 @@
 //! input fails loudly in tests instead of drifting silently.
 use crate::data::CITY_WORK_RADIUS;
 use crate::economy;
+use crate::flat_map::FlatMap;
 use crate::hex::Hex;
 use crate::kind_set::KindSet;
 use crate::resources::Resource;
@@ -24,14 +25,13 @@ use crate::types::{
     Yields,
 };
 use crate::wonders::Wonder;
-use std::collections::BTreeMap;
 
 /// City yield results carried from one view build to the next. Hold one per game (or per
 /// rollout); it never changes results, only how often they are computed.
 #[derive(Debug, Default)]
 pub struct ViewCache {
     rules: Option<crate::experiments::RuleExperiments>,
-    cities: BTreeMap<CityId, CityCache>,
+    cities: FlatMap<CityId, Option<CityCache>>,
     /// Counts view builds: within one build the state is fixed, so an entry checked against
     /// it once (`CityCache::checked`) needs no second check.
     build: u64,
@@ -222,6 +222,25 @@ impl ViewCache {
     /// Call at the start of each view build: forgets everything if the rules differ, and
     /// drops cities that no longer exist.
     pub(crate) fn begin(&mut self, state: &GameState) {
+        self.begin_common(state);
+        for (i, tile) in state.map.tiles.iter().enumerate() {
+            if let Some(wonder) = tile.wonder {
+                self.wonders.push((i, state.map.hex_at(i), wonder));
+            }
+        }
+    }
+
+    /// Like [`Self::begin`], reusing map wonders already collected in `PublicView`.
+    pub(crate) fn begin_with_wonders(
+        &mut self,
+        state: &GameState,
+        wonders: &[(usize, Hex, Wonder)],
+    ) {
+        self.begin_common(state);
+        self.wonders.extend_from_slice(wonders);
+    }
+
+    fn begin_common(&mut self, state: &GameState) {
         self.build += 1;
         if self.rules != Some(state.setup.rule_experiments) {
             self.rules = Some(state.setup.rule_experiments);
@@ -230,11 +249,6 @@ impl ViewCache {
         self.cities.retain(|id, _| state.cities.contains_key(id));
         self.wonders.clear();
         self.denials.clear();
-        for (i, tile) in state.map.tiles.iter().enumerate() {
-            if let Some(wonder) = tile.wonder {
-                self.wonders.push((i, state.map.hex_at(i), wonder));
-            }
-        }
     }
 
     fn ensure_denials(&mut self, state: &GameState, owner: PlayerId) -> usize {
@@ -259,7 +273,7 @@ impl ViewCache {
                 }
             }
         }
-        let existing = self.cities.remove(&city.id);
+        let existing = self.cities.get_mut(&city.id).and_then(Option::take);
         let d_idx = self.ensure_denials(state, city.owner);
         let denials = &self.denials[d_idx].1;
         let wonders = &self.wonders;
@@ -292,7 +306,11 @@ impl ViewCache {
     }
 
     pub(crate) fn put(&mut self, city: CityId, entry: CityCache) {
-        self.cities.insert(city, entry);
+        if let Some(slot) = self.cities.get_mut(&city) {
+            *slot = Some(entry);
+        } else {
+            self.cities.insert(city, Some(entry));
+        }
     }
 }
 

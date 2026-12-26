@@ -127,15 +127,16 @@ function ResourceTradeSection({
   onOpenDeal: (team: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[]) => void;
 }) {
   const client = useGame((s) => s.client);
+  const errors = useGame((s) => s.errors[s.seat]);
   const sellable = useMemo(() => sellableResources(view, orders), [view, orders]);
-  const buyable = useMemo(() => buyableResources(view, orders), [view, orders]);
+  const buyable = useMemo(() => buyableResources(view, orders, errors), [view, orders, errors]);
   const items = side === 'sell' ? sellable.map((x) => x.resource) : buyable.map((x) => x.resource);
   const [picked, setPicked] = useState<Resource | null>(null);
   const activeResource: Resource | null = picked && items.includes(picked) ? picked : (items[0] ?? null);
 
   const rows = useMemo(
-    () => (activeResource ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode) : []),
-    [view, orders, client, side, activeResource, paymentMode],
+    () => (activeResource ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, errors) : []),
+    [view, orders, errors, client, side, activeResource, paymentMode],
   );
 
   if (!activeResource) {
@@ -346,9 +347,10 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   const touch = useCoarsePointer();
   const [subTab, setSubTab] = useState<QuickDealsTab>('treaties');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
+  const errors = useGame((s) => s.errors[s.seat]);
   const rows = useTradeRows(view, orders);
   const sellableCount = useMemo(() => sellableResources(view, orders).length, [view, orders]);
-  const buyableCount = useMemo(() => buyableResources(view, orders).length, [view, orders]);
+  const buyableCount = useMemo(() => buyableResources(view, orders, errors).length, [view, orders, errors]);
 
   // Empires in the rivals table's order (VP), one row each.
   const firstTreaty = TRADE_TREATIES[0];

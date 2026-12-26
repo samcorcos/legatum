@@ -2127,17 +2127,47 @@ impl PlayerView {
         open: impl Fn(Hex) -> bool,
     ) -> Vec<i32> {
         let can_embark = self.can_embark_coast(owner);
-        let cities: std::collections::BTreeSet<Hex> = self.cities.iter().map(|c| c.pos).collect();
-        crate::path::exit_distances_with_passable(
-            map,
-            |h| {
-                map.index(h).is_some_and(|i| {
-                    (can_embark && map.tiles[i].terrain == Terrain::Coast)
-                        || map.move_cost_at(i).is_some()
-                })
+        let mut city_bits = crate::bitset::BitSet::new(map.len());
+        for c in self.cities.iter() {
+            if let Some(ci) = map.index(c.pos) {
+                city_bits.set(ci);
+            }
+        }
+        crate::path::exit_distances_on_grid(
+            map.width,
+            map.height,
+            |i| {
+                (can_embark && map.tiles[i].terrain == Terrain::Coast)
+                    || map.move_cost_at(i).is_some()
             },
-            open,
-            |h| cities.contains(&h),
+            |i| open(map.hex_at(i)),
+            |i| city_bits.get(i),
+        )
+    }
+
+    /// Indexed `exit_distances` over L1-packed tiles, avoiding `terrain_map` and `Hex` conversions.
+    fn exit_distances_packed(
+        &self,
+        owner: PlayerId,
+        packed: &[u16],
+        open_idx: impl Fn(usize) -> bool,
+    ) -> Vec<i32> {
+        let can_embark = self.can_embark_coast(owner);
+        let mut city_bits = crate::bitset::BitSet::new(packed.len());
+        for c in self.cities.iter() {
+            if let Some(ci) = self.index(c.pos) {
+                city_bits.set(ci);
+            }
+        }
+        crate::path::exit_distances_on_grid(
+            self.width,
+            self.height,
+            |i| {
+                let p = packed[i];
+                (can_embark && (p & PACKED_COAST) != 0) || (p >> PACKED_COST_SHIFT) != 0
+            },
+            open_idx,
+            |i| city_bits.get(i),
         )
     }
 
@@ -2160,53 +2190,116 @@ impl PlayerView {
             return Some(Vec::new());
         }
         let to_idx = self.index(to)?;
-        let map = self.tiles.terrain_map(self.width, self.height);
-        let tiles = self.tiles.as_slice();
+        let (packed, has_roads) = self.tiles.packed_tiles();
+        let owners = self.tiles.packed_owners();
         let can_embark = self.can_embark_coast(entry.player);
-        if !(can_embark && map.tiles[to_idx].terrain == Terrain::Coast)
-            && map.move_cost_at(to_idx).is_none()
-        {
+        let p_to = packed[to_idx];
+        if !(can_embark && (p_to & PACKED_COAST) != 0) && (p_to >> PACKED_COST_SHIFT) == 0 {
             return None;
         }
-        let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
-        let open_from = open_idx(from_idx);
-        if open_from && !open_idx(to_idx) {
+        let open_from = entry.can_enter_packed(self, owners[from_idx]);
+        if open_from && !entry.can_enter_packed(self, owners[to_idx]) {
             return None;
         }
-        let exits = (!open_from).then(|| {
-            self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx))
-        });
+        #[inline(always)]
+        fn packed_movement_edge_cost(
+            packed: &[u16],
+            can_embark: bool,
+            ai: usize,
+            bi: usize,
+            dir: usize,
+        ) -> Option<i32> {
+            let pb = packed[bi];
+            let road_b = (pb & PACKED_ROAD) != 0;
+            if (pb & PACKED_COAST) != 0 {
+                return can_embark.then_some(crate::path::STEP_SCALE + 1 - i32::from(road_b));
+            }
+            let base = i32::from(pb >> PACKED_COST_SHIFT);
+            if base == 0 {
+                return None;
+            }
+            let pa = packed[ai];
+            if (pa & PACKED_COAST) != 0 {
+                return Some(crate::path::STEP_SCALE - i32::from(road_b));
+            }
+            let river =
+                i32::from((pa & (1u16 << dir)) != 0 && !((pa & PACKED_ROAD) != 0 && road_b));
+            Some((base + river) * crate::path::STEP_SCALE - i32::from(road_b))
+        }
         if open_from {
-            crate::path::find_path_by_index_dir(map, from, to, |ai, bi, dir| {
-                if !open_idx(bi) {
-                    return None;
+            struct OpenMovementCost<'a> {
+                view: &'a PlayerView,
+                entry: &'a EntryTable,
+                packed: &'a [u16],
+                owners: &'a [u16],
+                can_embark: bool,
+            }
+            impl crate::path::IndexedCost for OpenMovementCost<'_> {
+                #[inline(always)]
+                fn edge_cost(&self, ai: usize, bi: usize, dir: usize) -> Option<i32> {
+                    if !self.entry.can_enter_packed(self.view, self.owners[bi]) {
+                        return None;
+                    }
+                    packed_movement_edge_cost(self.packed, self.can_embark, ai, bi, dir)
                 }
-                if can_embark && map.tiles[bi].terrain == Terrain::Coast {
-                    return Some(1);
-                }
-                if map.tiles[ai].terrain == Terrain::Coast {
-                    let _ = map.move_cost_at(bi)?;
-                    return Some(1);
-                }
-                map.step_cost_dir(ai, bi, dir)
-            })
+            }
+            let edge_cost = OpenMovementCost {
+                view: self,
+                entry,
+                packed,
+                owners,
+                can_embark,
+            };
+            crate::path::find_path_on_grid_scaled_dir_within_cost(
+                self.width,
+                self.height,
+                has_roads,
+                from,
+                to,
+                i32::MAX,
+                &edge_cost,
+            )
         } else {
-            let exits_ref = exits.as_deref();
-            crate::path::find_path_by_index_dir(map, from, to, |ai, bi, dir| {
-                let border_ok =
-                    open_idx(bi) || (!open_idx(ai) && exits_ref.is_some_and(|d| d[bi] < d[ai]));
-                if !border_ok {
-                    return None;
+            let exits = self.exit_distances_packed(entry.player, packed, |i| {
+                entry.can_enter_packed(self, owners[i])
+            });
+            struct EgressMovementCost<'a> {
+                view: &'a PlayerView,
+                entry: &'a EntryTable,
+                packed: &'a [u16],
+                owners: &'a [u16],
+                exits: &'a [i32],
+                can_embark: bool,
+            }
+            impl crate::path::IndexedCost for EgressMovementCost<'_> {
+                #[inline(always)]
+                fn edge_cost(&self, ai: usize, bi: usize, dir: usize) -> Option<i32> {
+                    let border_ok = self.entry.can_enter_packed(self.view, self.owners[bi])
+                        || (!self.entry.can_enter_packed(self.view, self.owners[ai])
+                            && self.exits[bi] < self.exits[ai]);
+                    if !border_ok {
+                        return None;
+                    }
+                    packed_movement_edge_cost(self.packed, self.can_embark, ai, bi, dir)
                 }
-                if can_embark && map.tiles[bi].terrain == Terrain::Coast {
-                    return Some(1);
-                }
-                if map.tiles[ai].terrain == Terrain::Coast {
-                    let _ = map.move_cost_at(bi)?;
-                    return Some(1);
-                }
-                map.step_cost_dir(ai, bi, dir)
-            })
+            }
+            let edge_cost = EgressMovementCost {
+                view: self,
+                entry,
+                packed,
+                owners,
+                exits: &exits,
+                can_embark,
+            };
+            crate::path::find_path_on_grid_scaled_dir_within_cost(
+                self.width,
+                self.height,
+                has_roads,
+                from,
+                to,
+                i32::MAX,
+                &edge_cost,
+            )
         }
     }
 
@@ -2303,17 +2396,17 @@ impl PlayerView {
             return false;
         };
         let entry = self.entry_table(owner, kind);
-        let tiles = self.tiles.as_slice();
-        let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
-        if open_idx(bi) {
+        let owners = self.tiles.packed_owners();
+        if entry.can_enter_packed(self, owners[bi]) {
             return true;
         }
-        if open_idx(ai) {
+        if entry.can_enter_packed(self, owners[ai]) {
             return false;
         }
-        let map = self.tiles.terrain_map(self.width, self.height);
-        let exits =
-            self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx));
+        let (packed, _) = self.tiles.packed_tiles();
+        let exits = self.exit_distances_packed(entry.player, packed, |i| {
+            entry.can_enter_packed(self, owners[i])
+        });
         exits[bi] < exits[ai]
     }
 
@@ -2483,6 +2576,17 @@ impl EntryTable {
                 .unwrap_or_else(|| view.passage_allowed(self.player, self.kind, owner)),
         }
     }
+
+    #[inline(always)]
+    pub(crate) fn can_enter_packed(&self, view: &PlayerView, owner: u16) -> bool {
+        if owner == PACKED_NO_OWNER {
+            true
+        } else {
+            self.open[owner as usize].unwrap_or_else(|| {
+                view.passage_allowed(self.player, self.kind, Some(PlayerId(owner as u8)))
+            })
+        }
+    }
 }
 
 /// `ceil(amount / per_turn)`, at least 1. Already funded work resolves next turn even at zero
@@ -2634,7 +2738,16 @@ pub struct PublicView {
     /// Per-player `economy::player_income` computed once in `public_view` and reused by
     /// `build_player_view` (empty for `tactical_public_view`).
     player_incomes: Arc<Vec<Option<economy::PlayerIncome>>>,
+    /// Map wonders computed once in `public_view` and reused by `ViewCache::begin_with_wonders`.
+    wonders: Arc<Vec<(usize, Hex, crate::wonders::Wonder)>>,
+    /// Per-city territory hexes gathered in one map pass and shared across all seats.
+    city_territories: Arc<std::sync::OnceLock<crate::flat_map::FlatMap<CityId, Vec<Hex>>>>,
+    /// Pre-sorted `(Hex, tile_idx)` tiles within the standard city gap of any city, shared across
+    /// all seats with that gap so `city_gap_blocked` builds via linear sorted `BTreeSet` append.
+    default_gap_tiles: Arc<std::sync::OnceLock<GapTilesCache>>,
 }
+
+type GapTilesCache = (i32, Vec<(Hex, usize)>);
 
 pub fn public_view(state: &GameState) -> PublicView {
     let wonders = economy::map_wonders(state);
@@ -2756,6 +2869,14 @@ pub fn public_view(state: &GameState) -> PublicView {
         visible_by_team: Default::default(),
         diplomacy_shared: Default::default(),
         player_incomes: Arc::new(incomes),
+        wonders: Arc::new(
+            wonders
+                .into_iter()
+                .map(|(i, w)| (i, state.map.hex_at(i), w))
+                .collect(),
+        ),
+        city_territories: Default::default(),
+        default_gap_tiles: Default::default(),
     }
 }
 
@@ -2963,6 +3084,9 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         visible_by_team: Default::default(),
         diplomacy_shared: Default::default(),
         player_incomes: Default::default(),
+        wonders: Default::default(),
+        city_territories: Default::default(),
+        default_gap_tiles: Default::default(),
     }
 }
 
@@ -3139,7 +3263,11 @@ fn build_player_view(
         ViewDetail::Decisions
     };
     if !lightweight && let Some(c) = cache.as_deref_mut() {
-        c.begin(state);
+        if !public.wonders.is_empty() || !public.player_incomes.is_empty() {
+            c.begin_with_wonders(state, &public.wonders);
+        } else {
+            c.begin(state);
+        }
     }
     let player = state.player(me);
     let income = (!lightweight).then(|| {
@@ -3178,7 +3306,7 @@ fn build_player_view(
         }
     };
     let tile_count = state.map.tiles.len();
-    let mut own_city_ids: Vec<CityId> = Vec::new();
+    let mut own_city_count: usize = 0;
     let blocked_hexes: Vec<bool> = if tactical {
         Vec::new()
     } else {
@@ -3188,7 +3316,7 @@ fn build_player_view(
                 own_centres[i] = true;
             }
             if !lightweight {
-                own_city_ids.push(c.id);
+                own_city_count += 1;
             }
         }
         let mut blocked = vec![false; tile_count];
@@ -3334,32 +3462,73 @@ fn build_player_view(
         Shared::default()
     } else {
         let gap = state.setup.rule_experiments.min_city_gap(player.faction);
-        let mut seen = vec![false; tile_count];
-        let mut blocked = BTreeSet::new();
-        let w = state.map.width;
-        let h = state.map.height;
-        for city in state.cities.values() {
-            let Some(ci) = state.map.index(city.pos) else {
-                continue;
-            };
-            crate::settlement::for_each_within(w, h, ci, gap, |i| {
-                if seen[i] {
-                    return;
-                }
-                seen[i] = true;
-                let tile = &tiles[i];
-                if tile.explored
-                    && tile.wonder.is_none()
-                    && tile
-                        .terrain
-                        .is_some_and(|t| t.is_land() && t.move_cost().is_some())
-                    && tile.owner.is_none_or(|owner| owner == me)
-                {
-                    blocked.insert(state.map.hex_at(i));
-                }
-            });
+        let (std_gap, std_tiles) = public.default_gap_tiles.get_or_init(|| {
+            let g = state
+                .setup
+                .rule_experiments
+                .min_city_gap(Faction::Switzerland);
+            let mut seen = crate::bitset::BitSet::new(tile_count);
+            let mut out = Vec::new();
+            let w = state.map.width;
+            let h = state.map.height;
+            for city in state.cities.values() {
+                let Some(ci) = state.map.index(city.pos) else {
+                    continue;
+                };
+                crate::settlement::for_each_within(w, h, ci, g, |i| {
+                    if !seen.get(i) {
+                        seen.set(i);
+                        let t = &state.map.tiles[i];
+                        if t.wonder.is_none()
+                            && t.terrain.is_land()
+                            && t.terrain.move_cost().is_some()
+                        {
+                            out.push((state.map.hex_at(i), i));
+                        }
+                    }
+                });
+            }
+            out.sort_unstable_by_key(|&(hex, _)| hex);
+            (g, out)
+        });
+        if gap == *std_gap {
+            std_tiles
+                .iter()
+                .filter_map(|&(hex, i)| {
+                    let tile = &tiles[i];
+                    (tile.explored && tile.owner.is_none_or(|owner| owner == me)).then_some(hex)
+                })
+                .collect::<BTreeSet<Hex>>()
+                .into()
+        } else {
+            let mut seen = crate::bitset::BitSet::new(tile_count);
+            let mut hexes = Vec::new();
+            let w = state.map.width;
+            let h = state.map.height;
+            for city in state.cities.values() {
+                let Some(ci) = state.map.index(city.pos) else {
+                    continue;
+                };
+                crate::settlement::for_each_within(w, h, ci, gap, |i| {
+                    if seen.get(i) {
+                        return;
+                    }
+                    seen.set(i);
+                    let tile = &tiles[i];
+                    if tile.explored
+                        && tile.wonder.is_none()
+                        && tile
+                            .terrain
+                            .is_some_and(|t| t.is_land() && t.move_cost().is_some())
+                        && tile.owner.is_none_or(|owner| owner == me)
+                    {
+                        hexes.push(state.map.hex_at(i));
+                    }
+                });
+            }
+            hexes.sort_unstable();
+            hexes.into_iter().collect::<BTreeSet<Hex>>().into()
         }
-        blocked.into()
     };
     let is_visible = |h: Hex| state.map.index(h).is_some_and(|i| visible.get(i));
 
@@ -3380,20 +3549,24 @@ fn build_player_view(
         })
         .collect();
 
-    // Territory of the viewer's own cities, in map order, gathered in one pass.
-    let mut territory: Vec<Vec<Hex>> = if lightweight {
-        Vec::new()
-    } else {
-        let mut territory: Vec<Vec<Hex>> = vec![Vec::new(); own_city_ids.len()];
-        for (i, t) in state.map.tiles.iter().enumerate() {
-            if let Some(cid) = t.city
-                && let Some(pos) = own_city_ids.iter().position(|&id| id == cid)
-            {
-                territory[pos].push(state.map.hex_at(i));
+    // Territory of all cities in map order, gathered once per fixed state in `PublicView`.
+    let all_territories = (!lightweight).then(|| {
+        public.city_territories.get_or_init(|| {
+            let mut map: crate::flat_map::FlatMap<CityId, Vec<Hex>> = state
+                .cities
+                .keys()
+                .map(|&id| (id, Vec::with_capacity(8)))
+                .collect();
+            for (i, t) in state.map.tiles.iter().enumerate() {
+                if let Some(cid) = t.city
+                    && let Some(v) = map.get_mut(&cid)
+                {
+                    v.push(state.map.hex_at(i));
+                }
             }
-        }
-        territory
-    };
+            map
+        })
+    });
 
     let mut cities: Vec<CityView> = state
         .cities
@@ -3435,10 +3608,9 @@ fn build_player_view(
                     Some(city_detail(
                         state,
                         c,
-                        own_city_ids
-                            .iter()
-                            .position(|&id| id == c.id)
-                            .map(|pos| std::mem::take(&mut territory[pos]))
+                        all_territories
+                            .and_then(|m| m.get(&c.id))
+                            .cloned()
                             .unwrap_or_default(),
                         forecasts.production_costs.remove(&c.id),
                         forecasts.stalls.remove(&c.id),
@@ -3562,6 +3734,9 @@ fn build_player_view(
         visible_by_team: _,
         diplomacy_shared,
         player_incomes: _,
+        wonders: _,
+        city_territories: _,
+        default_gap_tiles: _,
     } = public.clone();
     // A future Age's card stays hidden from every view until an empire enters it. The Inca read
     // a Tribute in Food (`objectives::price_in_kind`).
@@ -3612,7 +3787,7 @@ fn build_player_view(
     let stored = player.science_stored;
     let closed = crate::goals::is_closed(state, me);
     let has_education = player.techs.contains(&TechId::Education);
-    let extra_cities = (own_city_ids.len() as i32 - 2).max(0);
+    let extra_cities = (own_city_count as i32 - 2).max(0);
     let current_cost = player.researching.map(|t| {
         let known_by = if closed {
             0
@@ -4519,7 +4694,7 @@ fn city_detail(
         })
         .filter(|item| {
             !matches!(item, ProductionItem::Building { building }
-                if data::has_building(&c.buildings, *building))
+                if c.buildings.has_building(*building))
         })
         // Walls at the top level: nothing more to build, so the upgrade leaves the list. Before
         // the empire can build Walls at all, the upgrade is not listed either.
@@ -4553,7 +4728,7 @@ fn city_detail(
                     } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
                     ProductionItem::Building { building } => {
                         crate::data::building_predecessor(building)
-                            .filter(|previous| !crate::data::has_building(&c.buildings, *previous))
+                            .filter(|previous| !c.buildings.has_building(*previous))
                     }
                     _ => None,
                 },
@@ -6336,5 +6511,62 @@ pub(crate) mod tests {
         assert_eq!(v.tiles.packed_owners()[0], 1);
         assert_ne!(v.tiles.packed_tiles().0[0] & PACKED_ROAD, 0);
         assert!(v.tiles.packed_tiles().1);
+    }
+
+    #[test]
+    fn movement_path_with_roaded_coast_matches_tie_break_on_open_and_egress() {
+        let setup = GameSetup::all_ai(7_000_001);
+        let hexes = [
+            Hex::new(0, 0),
+            Hex::new(1, 0),
+            Hex::new(0, 1),
+            Hex::new(1, 1),
+        ];
+
+        for egress_start in [false, true] {
+            let mut s = crate::new_game(&setup);
+            s.player_mut(P0).techs.insert(TechId::Sailing);
+            for h in hexes {
+                let idx = s.map.index(h).expect("tile in bounds");
+                let t = &mut s.map.tiles[idx];
+                t.terrain = if h == Hex::new(0, 1) {
+                    Terrain::Coast
+                } else {
+                    Terrain::Grassland
+                };
+                t.owner = if egress_start && h == Hex::new(0, 0) {
+                    Some(P1)
+                } else {
+                    None
+                };
+                t.road = if h == Hex::new(0, 1) {
+                    crate::roads::NODE
+                } else {
+                    0
+                };
+                t.river = 0;
+                s.player_mut(P0).explored.set(idx);
+            }
+            s.map.roaded = true;
+
+            // Round-trip through JSON and `check_state`, matching save loading.
+            let json = serde_json::to_string(&s).expect("state serializes");
+            let loaded: GameState = serde_json::from_str(&json).expect("state deserializes");
+            crate::validation::check_state(&loaded).expect("saved state is valid");
+
+            let v = player_view(&loaded, P0);
+            let entry = v.entry_table(P0, UnitKind::Spearman);
+            assert_eq!(
+                entry.can_enter(&v, v.tile(Hex::new(0, 0)).unwrap().owner),
+                !egress_start,
+                "start tile openness must match egress_start={egress_start}"
+            );
+            let path = v.movement_path(P0, UnitKind::Spearman, Hex::new(0, 0), Hex::new(1, 1));
+            assert_eq!(
+                path,
+                Some(vec![Hex::new(0, 1), Hex::new(1, 1)]),
+                "road-marked Coast must cost 256 (egress_start={egress_start})"
+            );
+        }
     }
 }
