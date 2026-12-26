@@ -1111,6 +1111,215 @@ fn rapid_turn_transitions_and_chunk_determinism() {
     }
 }
 
+/// Regression (Blocker 1): wide campaign arrows at max supported zoom (4.78 dev / 2.39 CSS at
+/// DPR 2) must paint completely in BOTH directions without clipping either endpoint.
+#[test]
+fn campaign_arrow_unclipped_both_directions_at_max_zoom() {
+    let dpr = 2.0_f64;
+    let zoom = 4.78_f32;
+    let css = zoom as f64 / dpr;
+    let left_hex = Hex::from_offset(2, 2);
+    let right_hex = Hex::from_offset(30, 2);
+    let left_world = geom::hex_center(left_hex);
+    let right_world = geom::hex_center(right_hex);
+
+    let has_opaque_in_col = |pm: &tiny_skia::Pixmap, x: u32| -> bool {
+        let w = pm.width() as usize;
+        let x = x as usize;
+        (0..pm.height() as usize).any(|y| pm.data()[4 * (y * w + x) + 3] != 0)
+    };
+
+    for (name, from, to, expect_x0, expect_x1) in [
+        (
+            "forward (2,2)->(30,2)",
+            left_hex,
+            right_hex,
+            left_world[0] + 0.45 * geom::HEX_SIZE,
+            right_world[0] - 0.7 * geom::HEX_SIZE + (3.0 / css) as f32,
+        ),
+        (
+            "reverse (30,2)->(2,2)",
+            right_hex,
+            left_hex,
+            left_world[0] + 0.7 * geom::HEX_SIZE - (3.0 / css) as f32,
+            right_world[0] - 0.45 * geom::HEX_SIZE,
+        ),
+    ] {
+        let mut ov = Overlay::new(None, dpr);
+        ov.set(Marks {
+            campaign_arrows: vec![CampaignArrow {
+                from: vec![from],
+                to,
+                label: "March".into(),
+                tag: "Marching".into(),
+            }],
+            ..Marks::default()
+        });
+        let (_m, quads) = ov.build(zoom);
+        assert_eq!(quads.len(), 1, "{name}: expected 1 campaign arrow quad");
+        let q = &quads[0];
+        let (pw, ph) = (q.pixels.width(), q.pixels.height());
+        assert_eq!(
+            (pw, ph),
+            (8157, 151),
+            "{name}: unexpected finished sprite dimensions"
+        );
+        assert!(
+            (q.rect[0] - expect_x0).abs() < 1.5,
+            "{name}: left world bound {} missed expected {expect_x0}",
+            q.rect[0]
+        );
+        assert!(
+            (q.rect[2] - expect_x1).abs() < 1.5,
+            "{name}: right world bound {} missed expected {expect_x1}",
+            q.rect[2]
+        );
+        // Pen::finish keeps 1px transparent padding on each side, so non-zero pixels sit at x=1 and x=pw-2.
+        assert!(
+            has_opaque_in_col(&q.pixels, 1),
+            "{name}: missing painted pixels at left end"
+        );
+        assert!(
+            has_opaque_in_col(&q.pixels, pw - 2),
+            "{name}: missing painted pixels at right end"
+        );
+    }
+}
+
+/// Regression (Blocker 2): replacing or clearing campaign arrows must evict unused pixmaps so
+/// memory stays bounded to active arrows, while hover-only mark changes still hit the cache.
+#[test]
+fn campaign_arrow_cache_evicts_removed_and_reuses_on_hover() {
+    let mut ov = Overlay::new(None, 2.0);
+    let zoom = 2.4_f32;
+    let mut weaks = Vec::new();
+
+    for i in 1..=5 {
+        ov.set(Marks {
+            campaign_arrows: vec![CampaignArrow {
+                from: vec![Hex::from_offset(i, 2)],
+                to: Hex::from_offset(24, 16),
+                label: "March".into(),
+                tag: "Marching".into(),
+            }],
+            ..Marks::default()
+        });
+        let (_m, quads) = ov.build(zoom);
+        assert_eq!(quads.len(), 1);
+        weaks.push(Arc::downgrade(&quads[0].pixels));
+        drop(quads);
+        // Every previously replaced arrow must already be evicted.
+        for (j, w) in weaks[..weaks.len() - 1].iter().enumerate() {
+            assert!(
+                w.upgrade().is_none(),
+                "arrow {} leaked after replacement by arrow {i}",
+                j + 1
+            );
+        }
+    }
+
+    // Clearing marks and rebuilding must evict the final arrow as well (zero retained bytes).
+    ov.set(Marks::default());
+    let (_m, quads) = ov.build(zoom);
+    assert!(quads.is_empty());
+    for (j, w) in weaks.iter().enumerate() {
+        assert!(
+            w.upgrade().is_none(),
+            "arrow {} still retained after clearing marks",
+            j + 1
+        );
+    }
+
+    // Hover-only changes must reuse the cached campaign arrow pixmap without repainting.
+    let arrow = CampaignArrow {
+        from: vec![Hex::from_offset(2, 2)],
+        to: Hex::from_offset(24, 16),
+        label: "March".into(),
+        tag: "Marching".into(),
+    };
+    ov.set(Marks {
+        campaign_arrows: vec![arrow.clone()],
+        hover: None,
+        ..Marks::default()
+    });
+    let (_m1, q1) = ov.build(zoom);
+    ov.set(Marks {
+        campaign_arrows: vec![arrow],
+        hover: Some(HoverMark {
+            hex: Hex::from_offset(10, 10),
+            select: None,
+        }),
+        ..Marks::default()
+    });
+    let (_m2, q2) = ov.build(zoom);
+    assert_eq!(q1.len(), 1);
+    assert_eq!(q2.len(), 1);
+    assert!(
+        Arc::ptr_eq(&q1[0].pixels, &q2[0].pixels),
+        "hover-only mark update should reuse cached campaign arrow pixmap"
+    );
+}
+
+/// Regression (Blocker 3): adjacent f32 zooms that previously rounded to the same `(hex_px as f32)`
+/// key must never collide in Overlay's cache.
+#[test]
+fn campaign_arrow_zoom_cache_no_collision_for_adjacent_f32_zooms() {
+    let marks = Marks {
+        campaign_arrows: vec![CampaignArrow {
+            from: vec![Hex::from_offset(2, 2)],
+            to: Hex::from_offset(10, 5),
+            label: "March".into(),
+            tag: "Marching".into(),
+        }],
+        ..Marks::default()
+    };
+
+    let mut warm = Overlay::new(None, 2.0);
+    warm.set(marks.clone());
+    let _ = warm.build(1.800_001_5_f32);
+    let (_wm, wq) = warm.build(1.800_001_6_f32);
+
+    let mut fresh = Overlay::new(None, 2.0);
+    fresh.set(marks);
+    let (_fm, fq) = fresh.build(1.800_001_6_f32);
+
+    assert_eq!(wq.len(), 1);
+    assert_eq!(fq.len(), 1);
+    assert_eq!(wq[0].rect, fq[0].rect);
+    assert_eq!(
+        (wq[0].pixels.width(), wq[0].pixels.height()),
+        (fq[0].pixels.width(), fq[0].pixels.height())
+    );
+    assert_eq!(
+        wq[0].pixels.data(),
+        fq[0].pixels.data(),
+        "warm render at 1.8000016_f32 after 1.8000015_f32 must match fresh render byte-for-byte"
+    );
+}
+
+/// Regression (Blocker 4): `Chunks::new` / `TerrainPainter::new` must normalize non-finite and
+/// non-positive DPR rather than panicking in `hatch_tile` (`terrain/mod.rs`).
+#[test]
+fn chunks_new_normalizes_non_finite_and_non_positive_dpr() {
+    let art = common::art();
+    let view = common::view("p892-sea-rect-t141-air");
+    let cam = Camera::fit(view.width, view.height, 1000.0, 600.0);
+
+    for dpr in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 0.0, -2.0] {
+        let mut chunks = Chunks::new(&view, art.clone(), dpr, false);
+        let painted = chunks.visible(&cam, 1000.0, 600.0);
+        assert!(!painted.is_empty(), "dpr={dpr}: expected painted chunks");
+        for p in &painted {
+            assert!(
+                p.rect.iter().all(|v| v.is_finite()),
+                "dpr={dpr}: non-finite chunk rect {:?}",
+                p.rect
+            );
+            assert!(p.pixels.width() > 0 && p.pixels.height() > 0);
+        }
+    }
+}
+
 /// Dense late-game CPU microbenchmark + exact output hash check.
 /// Run with:
 /// `cargo test -p legatum-render --release --test render_invariants_stress benchmark_dense_lategame_hot_paths -- --ignored --nocapture`

@@ -432,8 +432,12 @@ pub fn svg_path(d: &str) -> Option<Path> {
     pb.finish()
 }
 
-/// Maximum offscreen canvas side (device px) for a painted piece or mark; prevents OOM/panics at extreme zooms.
-const MAX_PEN_DIM: u32 = 8192;
+/// Maximum single side (device px) of an offscreen [`Pen`] canvas.
+const MAX_PEN_DIM: u32 = 16_384;
+/// Maximum pixel area (`w * h`) of an offscreen [`Pen`] canvas (256 MiB RGBA), matching
+/// `8192 * 8192` for square canvases while letting wide/thin sprites (such as campaign arrows at
+/// max zoom) paint completely without clipping.
+const MAX_PEN_PIXELS: u64 = 64 * 1024 * 1024;
 
 impl Pen {
     /// A canvas covering CSS `x0..x1`, `y0..y1` around the origin, at `dpr`. The origin falls on a whole device
@@ -444,40 +448,37 @@ impl Pen {
         } else {
             1.0
         };
-        let ox = (-x0 * dpr).ceil().max(0.0);
-        let oy = (-y0 * dpr).ceil().max(0.0);
-        let w = ((ox + x1 * dpr).ceil().clamp(1.0, MAX_PEN_DIM as f64)) as u32;
-        let h = ((oy + y1 * dpr).ceil().clamp(1.0, MAX_PEN_DIM as f64)) as u32;
+        let finite_origin = |v: f64| {
+            if v.is_finite() && v > 0.0 && v <= 1e9 {
+                v
+            } else {
+                0.0
+            }
+        };
+        let ox = finite_origin((-x0 * dpr).ceil());
+        let oy = finite_origin((-y0 * dpr).ceil());
+        let bound_dim = |v: f64| -> u32 {
+            if !v.is_finite() || v <= 1.0 {
+                1
+            } else if v >= MAX_PEN_DIM as f64 {
+                MAX_PEN_DIM
+            } else {
+                v as u32
+            }
+        };
+        let mut w = bound_dim((ox + x1 * dpr).ceil());
+        let mut h = bound_dim((oy + y1 * dpr).ceil());
+        let pixels = u64::from(w) * u64::from(h);
+        if pixels > MAX_PEN_PIXELS {
+            let scale = (MAX_PEN_PIXELS as f64 / pixels as f64).sqrt();
+            w = ((w as f64 * scale).floor() as u32).max(1);
+            h = ((h as f64 * scale).floor() as u32).max(1);
+        }
         Pen {
             pm: Pixmap::new(w, h).expect("piece size"),
             origin: (ox, oy),
             dpr,
         }
-    }
-
-    /// Like [`Pen::new`], returning `None` when the canvas would exceed [`MAX_PEN_DIM`] or be non-finite.
-    pub fn try_new(x0: f64, y0: f64, x1: f64, y1: f64, dpr: f64) -> Option<Pen> {
-        if !x0.is_finite()
-            || !y0.is_finite()
-            || !x1.is_finite()
-            || !y1.is_finite()
-            || !dpr.is_finite()
-            || dpr <= 0.0
-        {
-            return None;
-        }
-        let ox = (-x0 * dpr).ceil().max(0.0);
-        let oy = (-y0 * dpr).ceil().max(0.0);
-        let wf = (ox + x1 * dpr).ceil().max(1.0);
-        let hf = (oy + y1 * dpr).ceil().max(1.0);
-        if wf > MAX_PEN_DIM as f64 || hf > MAX_PEN_DIM as f64 {
-            return None;
-        }
-        Some(Pen {
-            pm: Pixmap::new(wf as u32, hf as u32)?,
-            origin: (ox, oy),
-            dpr,
-        })
     }
 
     /// CSS px to device px.
@@ -720,5 +721,38 @@ mod tests {
             let ours = face.width(text, px);
             assert!((ours - web).abs() < 0.01, "{text}: {ours}, the web {web}");
         }
+    }
+
+    #[test]
+    fn pen_new_handles_non_finite_and_oversized_bounds() {
+        use super::{MAX_PEN_DIM, MAX_PEN_PIXELS, Pen};
+
+        for (x0, y0, x1, y1, dpr) in [
+            (0.0, 0.0, f64::NAN, 1.0, 1.0),
+            (0.0, 0.0, 1.0, f64::NAN, 1.0),
+            (f64::NAN, 0.0, 1.0, 1.0, 1.0),
+            (0.0, f64::NAN, 1.0, 1.0, 1.0),
+            (f64::NEG_INFINITY, 0.0, 1.0, 1.0, 1.0),
+            (0.0, f64::NEG_INFINITY, 1.0, 1.0, 1.0),
+            (0.0, 0.0, f64::INFINITY, 1.0, 1.0),
+            (0.0, 0.0, 1.0, f64::INFINITY, 1.0),
+            (0.0, 0.0, 10.0, 10.0, f64::NAN),
+            (0.0, 0.0, 10.0, 10.0, f64::INFINITY),
+            (0.0, 0.0, 10.0, 10.0, 0.0),
+            (0.0, 0.0, 10.0, 10.0, -2.0),
+        ] {
+            let pen = Pen::new(x0, y0, x1, y1, dpr);
+            assert!(pen.pm.width() >= 1 && pen.pm.height() >= 1);
+            assert!(pen.origin.0.is_finite() && pen.origin.1.is_finite());
+            assert!(pen.dpr.is_finite() && pen.dpr > 0.0);
+        }
+
+        let wide = Pen::new(-20.0, -100.0, 4200.0, 100.0, 2.0);
+        assert_eq!(wide.pm.width(), 8440);
+        assert_eq!(wide.pm.height(), 400);
+
+        let huge = Pen::new(0.0, 0.0, 50_000.0, 50_000.0, 1.0);
+        assert!(huge.pm.width() <= MAX_PEN_DIM && huge.pm.height() <= MAX_PEN_DIM);
+        assert!(u64::from(huge.pm.width()) * u64::from(huge.pm.height()) <= MAX_PEN_PIXELS);
     }
 }

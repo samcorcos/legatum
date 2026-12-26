@@ -413,6 +413,8 @@ impl Overlay {
         if *self.marks == marks {
             return false;
         }
+        self.campaign_arrows
+            .retain(|(k, _)| marks.campaign_arrows.contains(k));
         self.marks = Arc::new(marks);
         self.version += 1;
         true
@@ -451,7 +453,7 @@ impl Overlay {
         // World px per CSS px.
         let k = (self.dpr / zoom as f64) as f32;
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
-        let zoom_key = (hex_px as f32).to_bits();
+        let zoom_key = zoom.to_bits();
         if self.labels_zoom != zoom_key {
             self.labels_zoom = zoom_key;
             self.confirm.clear();
@@ -625,27 +627,37 @@ impl Overlay {
             );
         }
 
-        // The web's campaign arrows, under the order lines (`drawCampaignArrow`), cached per zoom.
-        if !marks.campaign_arrows.is_empty() {
+        // The web's campaign arrows, under the order lines (`drawCampaignArrow`), cached per zoom
+        // and bounded to the arrows active in the current marks.
+        if marks.campaign_arrows.is_empty() {
+            self.campaign_arrows.clear();
+        } else {
             let art = self.art.clone();
             let face = art
                 .as_ref()
                 .and_then(|a| a.pieces.faces.as_ref())
                 .map(|f| &f.sans);
+            let mut prev = std::mem::take(&mut self.campaign_arrows);
+            let mut next: Vec<CachedCampaignArrow> =
+                Vec::with_capacity(marks.campaign_arrows.len());
             for c in &marks.campaign_arrows {
-                let painted =
-                    if let Some((_, cached)) = self.campaign_arrows.iter().find(|(k, _)| k == c) {
-                        cached.clone()
+                let painted = if let Some((_, cached)) = next.iter().find(|(k, _)| k == c) {
+                    cached.clone()
+                } else {
+                    let painted = if let Some(pos) = prev.iter().position(|(k, _)| k == c) {
+                        prev.swap_remove(pos).1
                     } else {
-                        let made = paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
-                            .map(|(p, at)| (Arc::new(p), at));
-                        self.campaign_arrows.push((c.clone(), made.clone()));
-                        made
+                        paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
+                            .map(|(p, at)| (Arc::new(p), at))
                     };
+                    next.push((c.clone(), painted.clone()));
+                    painted
+                };
                 if let Some((p, at)) = painted {
                     quads.push(quad(&p, at, zoom));
                 }
             }
+            self.campaign_arrows = next;
         }
 
         // Pending moves of other units: a dashed line and a dot. The reach left the round cap set (render.ts).
@@ -752,7 +764,7 @@ impl Overlay {
 
         // The selection mark, over the route.
         if let Some(at) = marks.selected {
-            let p = self.selection(hex_px);
+            let p = self.selection(hex_px, zoom_key);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
 
@@ -832,7 +844,7 @@ impl Overlay {
 
         // The advisor's ring, over everything it points at.
         if let Some(at) = marks.advisor {
-            let p = self.advisor_ring(hex_px);
+            let p = self.advisor_ring(hex_px, zoom_key);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
         self.top = Some((t, tq));
@@ -845,7 +857,7 @@ impl Overlay {
         if marks.yields.is_empty() || crate::yields::detail(hex_px) == crate::yields::Detail::None {
             return;
         }
-        let key = (hex_px as f32).to_bits();
+        let key = zoom.to_bits();
         if self.yields_zoom != key {
             self.yields_zoom = key;
             self.yield_clusters.clear();
@@ -958,8 +970,7 @@ impl Overlay {
             .clone()
     }
 
-    fn advisor_ring(&mut self, hex_px: f64) -> Arc<Painted> {
-        let key = (hex_px as f32).to_bits();
+    fn advisor_ring(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.advisor {
             Some((k, p)) if *k == key => p.clone(),
             _ => {
@@ -970,8 +981,7 @@ impl Overlay {
         }
     }
 
-    fn selection(&mut self, hex_px: f64) -> Arc<Painted> {
-        let key = (hex_px as f32).to_bits();
+    fn selection(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.selection {
             Some((k, p)) if *k == key => p.clone(),
             _ => {

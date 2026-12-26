@@ -424,6 +424,11 @@ pub type WorldRect = [f64; 4];
 
 impl TerrainPainter {
     pub fn new(view: &PlayerView, art: Arc<TerrainArt>, dpr: f64) -> TerrainPainter {
+        let dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
         let (w, h) = (view.width, view.height);
         let bounds = [
             -HEX_W / 2.0,
