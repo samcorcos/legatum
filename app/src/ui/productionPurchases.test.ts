@@ -558,4 +558,52 @@ describe('tile purchases', () => {
     const idlePrereq = { ...c2Musket, resource_blocker: "This city's Forge is idle (no Iron). A Factory needs a working Forge" };
     expect(liveResourceBlocker(view, c2, idlePrereq, freed)).toBe(idlePrereq.resource_blocker);
   });
+
+  it('blocks a second remote city purchase when the last strategic resource is already committed, while keeping cancellation and active-building buys open (#3347)', () => {
+    const { client, s } = fixture();
+    s.cities[0]!.buildings.push('Workshop');
+    const view = client.view(0);
+    view.economy.gold = 2000;
+    const niter = view.supply!.find((entry) => entry.resource === 'Niter')!;
+    niter.revealed = true;
+    niter.supplied = { total: 1, parts: [['Niter near City 1', 1]] };
+    niter.used = { total: 0, parts: [] };
+    niter.held = [];
+    niter.spare = 1;
+    const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
+    const c1 = view.cities.find((c) => c.id === 1)!;
+    const c2 = view.cities.find((c) => c.id === 2)!;
+    const c1Musket = c1.detail!.options.find((o) => sameItem(o.item, musket))!;
+    const c2Musket = c2.detail!.options.find((o) => sameItem(o.item, musket))!;
+    c1Musket.buy_blocker = null;
+    c1Musket.buy_block = null;
+    c1Musket.resource_blocker = null;
+    c2Musket.buy_blocker = null;
+    c2Musket.buy_block = null;
+    c2Musket.resource_blocker = null;
+
+    const buyC1: Order[] = [{ type: 'BuyItem', city: 1, item: musket }];
+    // Before buying in City 1, City 2 can buy Musketman.
+    expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();
+    // After queueing BuyItem in City 1, City 2's Buy is blocked, while City 1's selected Buy stays cancellable.
+    expect(purchasePreviews(remote(), c2, view, buyC1, []).options.get(itemKey(musket))?.reason).toBe('No Niter to spare after your queued orders.');
+    expect(purchasePreviews(remote(), c1, view, buyC1, []).options.get(itemKey(musket))).toMatchObject({ selected: true, reason: null });
+    // Cancelling City 1's Buy restores City 2's Buy.
+    expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();
+
+    // Active-building exception: buying a Forge that City 1 is already queued to build does not self-block.
+    const iron = view.supply!.find((entry) => entry.resource === 'Iron')!;
+    iron.revealed = true;
+    iron.supplied = { total: 1, parts: [['Iron near City 1', 1]] };
+    iron.used = { total: 0, parts: [] };
+    iron.held = [];
+    iron.spare = 1;
+    const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+    const c1Forge = c1.detail!.options.find((o) => sameItem(o.item, forge))!;
+    c1Forge.buy_blocker = null;
+    c1Forge.buy_block = null;
+    c1Forge.resource_blocker = null;
+    const buildForge: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [forge] }];
+    expect(purchasePreviews(remote(), c1, view, buildForge, []).options.get(itemKey(forge))?.reason).toBeNull();
+  });
 });
