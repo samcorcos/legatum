@@ -294,6 +294,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 supply: Default::default(),
+                industry: None,
                 research: ResearchView {
                     science_conversion: Default::default(),
                     era: 0,

@@ -89,6 +89,12 @@ pub struct GameSetup {
     /// save, tape and hash is unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blitz: bool,
+    /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
+    /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
+    /// contestable road production corridors. Omitted when false, so every existing setup,
+    /// save, tape and hash is unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
 }
 
 impl GameSetup {
@@ -178,6 +184,7 @@ impl GameSetup {
             ai_alliances: false,
             deals: false,
             blitz: false,
+            industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
         }
@@ -207,6 +214,7 @@ impl GameSetup {
             ai_alliances: false,
             deals: false,
             blitz: false,
+            industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
         }

@@ -957,7 +957,12 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
                 .yields;
             y.add(data::building_name_for(owner.faction, building), yields);
             // Short of strategic supply, the tier yields nothing until supply returns.
-            if let Some(r) = crate::resources::idle_tier(owner, city.id, building) {
+            if let Some(r) = crate::resources::idle_tier_in(
+                state.setup.rule_experiments,
+                owner,
+                city.id,
+                building,
+            ) {
                 y.add(
                     || {
                         format!(
@@ -1017,12 +1022,25 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     if knows(TechId::CropRotation) && city.buildings.has_building(BuildingKind::Granary) {
         y.add("Crop Rotation: Granary", Yields::new(1, 0, 0, 0));
     }
-    if knows(TechId::Guilds) && city.buildings.has_building(BuildingKind::Workshop) {
+    let egypt_stripped_workshop = state.setup.rule_experiments.industry
+        && owner.faction == Faction::Egypt
+        && state.setup.rule_experiments.egypt_nile();
+    if !egypt_stripped_workshop
+        && knows(TechId::Guilds)
+        && city.buildings.has_building(BuildingKind::Workshop)
+    {
         y.add("Guilds: Workshop", Yields::new(0, 1, 0, 0));
     }
-    if knows(TechId::AssemblyLine)
+    if !egypt_stripped_workshop
+        && knows(TechId::AssemblyLine)
         && city.buildings.has_building(BuildingKind::Factory)
-        && crate::resources::idle_tier(owner, city.id, BuildingKind::Factory).is_none()
+        && crate::resources::idle_tier_in(
+            state.setup.rule_experiments,
+            owner,
+            city.id,
+            BuildingKind::Factory,
+        )
+        .is_none()
     {
         y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
@@ -2484,6 +2502,11 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
+    if let ProductionItem::Unit { unit } = item
+        && let Some(reason) = crate::industry::factory_blocker(state, city, unit)
+    {
+        return Some((BuyBlock::NotBuyable, R::word(|| reason.into())));
+    }
     let Some(cost) = buy_cost else {
         return Some((
             BuyBlock::NotBuyable,
@@ -2916,10 +2939,10 @@ pub(crate) fn production_check_at_era<R: Reason>(
             )
         }));
     }
-    let off = state.setup.rule_experiments.faction_rules_off;
-    if !data::available_to_player_rules(off, faction, era, item) {
+    let rules = state.setup.rule_experiments;
+    if !data::available_to_player_for(rules, faction, era, item) {
         return Some(R::word(|| {
-            data::player_unavailable_reason_rules(off, item, faction, era)
+            data::player_unavailable_reason_for(rules, item, faction, era)
                 .expect("unavailable item")
         }));
     }
@@ -2990,6 +3013,11 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 )
             }))
         }
+        ProductionItem::Unit { unit }
+            if crate::industry::factory_blocker(state, city, unit).is_some() =>
+        {
+            Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()))
+        }
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }
@@ -3009,12 +3037,11 @@ pub(crate) fn wonder_building_allowed_at_era(
 ) -> bool {
     let player = state.player(city.owner);
     let faction = player.faction;
-    let off = state.setup.rule_experiments.faction_rules_off;
     let probe = ProductionItem::Wonder {
         building,
         tile: city.pos,
     };
-    if !data::available_to_player_rules(off, faction, era, probe) {
+    if !data::available_to_player_for(state.setup.rule_experiments, faction, era, probe) {
         return false;
     }
     if data::item_requires_for_rules(state.setup.rule_experiments, probe)

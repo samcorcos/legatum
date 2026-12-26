@@ -9,19 +9,34 @@ use legatum_core::{
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-/// Supply an item needs for this view's owner (matching core `resources::item_need_for`).
+/// Supply an item needs for this view's owner (matching core `resources::item_need_in`).
 pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Option<Resource> {
+    let rules = view.rule_experiments;
     match item {
-        ProductionItem::Building { building }
-            if view
+        ProductionItem::Building { building } => {
+            if rules.industry {
+                match building {
+                    legatum_core::BuildingKind::Forge => Some(Resource::Iron),
+                    legatum_core::BuildingKind::Factory => (!view
+                        .research
+                        .known
+                        .contains(&legatum_core::TechId::FusionPower))
+                    .then_some(Resource::Coal),
+                    _ => None,
+                }
+            } else if view
                 .research
                 .known
                 .contains(&legatum_core::TechId::FusionPower)
-                && resources::fusion_waives(building) =>
-        {
-            None
+                && resources::fusion_waives(building)
+            {
+                None
+            } else {
+                resources::building_need(building)
+            }
         }
-        _ => resources::item_need(item),
+        ProductionItem::Unit { unit } => resources::unit_need_in(rules, unit),
+        _ => None,
     }
 }
 
@@ -343,6 +358,11 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         }
     }
     let mut keep = vec![true; orders.len()];
+    let mut machines_spare = view
+        .industry
+        .as_ref()
+        .map_or(i32::MAX, |ind| ind.machines_spare());
+    let industry = view.rule_experiments.industry;
     let take = |spare: &mut BTreeMap<Resource, i32>, need: Option<Resource>| {
         let Some(r) = need else { return true };
         let left = spare.entry(r).or_default();
@@ -353,15 +373,26 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         true
     };
     for (i, order) in orders.iter().enumerate() {
-        let need = match order {
-            Order::UpgradeUnit { unit } => view
-                .units
-                .iter()
-                .find(|u| u.id == *unit)
-                .and_then(|u| u.upgrade_need),
-            _ => continue,
+        let Order::UpgradeUnit { unit } = order else {
+            continue;
         };
-        keep[i] = take(&mut spare, need);
+        let u = view.units.iter().find(|u| u.id == *unit);
+        let need = u.and_then(|u| u.upgrade_need);
+        let needs_machines = industry
+            && u.is_some_and(|u| {
+                !legatum_core::industry::unit_machines_need(u.kind)
+                    && u.upgrade_to
+                        .is_some_and(legatum_core::industry::unit_machines_need)
+            });
+        if needs_machines {
+            if machines_spare < 1 || !take(&mut spare, need) {
+                keep[i] = false;
+            } else {
+                machines_spare -= 1;
+            }
+        } else {
+            keep[i] = take(&mut spare, need);
+        }
     }
     // Core reserves supply for unit upgrades before Siege purchases, regardless of their
     // position in the order list. The Siege pass must spend from the same remaining budget.
@@ -390,20 +421,52 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         if current == item && !(buy && matches!(item, Some(ProductionItem::Unit { .. }))) {
             continue;
         }
+        let item_machines =
+            industry && item.is_some_and(legatum_core::industry::item_machines_need);
         if buy {
-            keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+            if item_machines {
+                if machines_spare < 1
+                    || !take(&mut spare, item.and_then(|it| item_need_for_view(view, it)))
+                {
+                    keep[i] = false;
+                } else {
+                    machines_spare -= 1;
+                }
+            } else {
+                keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+            }
             continue;
         }
         // Replacing a held build gives its supply back before the new one takes some.
         let freed = current.and_then(|it| item_need_for_view(view, it));
+        let freed_machines =
+            industry && current.is_some_and(legatum_core::industry::item_machines_need);
         if let Some(r) = freed {
             *spare.entry(r).or_default() += 1;
         }
-        keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+        if freed_machines {
+            machines_spare += 1;
+        }
+        if item_machines {
+            if machines_spare < 1
+                || !take(&mut spare, item.and_then(|it| item_need_for_view(view, it)))
+            {
+                keep[i] = false;
+            } else {
+                machines_spare -= 1;
+            }
+        } else {
+            keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+        }
         if keep[i] {
             producing.insert(id, item);
-        } else if let Some(r) = freed {
-            *spare.entry(r).or_default() -= 1;
+        } else {
+            if let Some(r) = freed {
+                *spare.entry(r).or_default() -= 1;
+            }
+            if freed_machines {
+                machines_spare -= 1;
+            }
         }
     }
     // Aircraft upgrade in the ranged phase, after city orders, in aircraft id order.

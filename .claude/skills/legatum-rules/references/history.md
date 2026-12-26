@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 170 (2026-12-26).** Industry (Beta) opt-in mode (`industry`, `GameSetup::industry`, `RuleExperiments::industry`, #3333; `setup.md`, `economy-and-purchases.md`, `factions.md`): uneven borderland Coal/Oil fields, simplified building supply (`Forge`/`Factory` only), continuous `Steel`/`Machines` chain, working-Factory requirement for Armour & Aircraft, `Iron` foot infantry & artillery, World Age `Levy` counting working `Forge`/`Factory` buildings, Egypt stripped 0-Production Workshop/Forge/Factory utility, contestable road corridors (`roads::connected_unblocked`, `industry::corridors_for_player`, `PlayerView::industry`), and `--industry` simulator flag + Hard AI support. Standard (`industry: false`) games are behaviorally unchanged; new setup/view fields are omitted when off.
+
 **Rules 169 (2026-12-25).** A city that takes an unclaimed Yam Relay Station's tile when it is founded, or with its Code of Laws claim, holds the Station (`landmarks::attach_city`, #3231; `factions.md` "The Open Road"). Save shape is unchanged.
 
 **Rules 168 (2026-12-25).** Mounted Tier 3 *Pursuit* rose from `+15%` to `+25%` attack against wounded units (`rules/promotion.rs::attack_perk_bonuses,perk_summary`, `combat.md`, #3242), so it is no longer strictly dominated by *Outflank* (`+15%` attack). Save shape is unchanged.

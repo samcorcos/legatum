@@ -1371,6 +1371,8 @@ pub(crate) fn process_cities_recorded(
         }
     }
 
+    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(state, &yields);
+
     for id in &wonder_race_order(state, &yields) {
         let y = &yields[id];
         if state.cities[id].resistance > 0 {
@@ -1423,16 +1425,16 @@ pub(crate) fn process_cities_recorded(
         if super::occupation::city_freeze(state, &state.cities[id]).is_none()
             && (!egypt || (gate_open && surplus > 0))
         {
-            produce(
-                state,
-                *id,
-                if egypt {
-                    surplus.saturating_mul(2)
-                } else {
-                    y.production
-                },
-                events,
-            );
+            let base_prod = if egypt {
+                surplus.saturating_mul(2)
+            } else {
+                y.production
+            };
+            let net_prod = base_prod
+                .saturating_add(corridor_in.get(id).copied().unwrap_or(0))
+                .saturating_sub(corridor_out.get(id).copied().unwrap_or(0))
+                .max(0);
+            produce(state, *id, net_prod, events);
         }
         // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
         // Running this after `produce` ensures the next item never uses the Grow turn's yield

@@ -129,7 +129,8 @@ impl CityKey {
             && self.freeze == crate::rules::occupation::city_freeze(state, city)
             && self.decadence == crate::scoring::decadence_percent(state, owner.id)
             && self.buildings == city.buildings
-            && self.idle == crate::resources::idle_tiers(owner, city)
+            && self.idle
+                == crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city)
             && self.techs == owner.techs
             && self.science_conversion == owner.science_conversion
             && self.tomb_work == owner.tomb_work
@@ -178,7 +179,7 @@ impl CityKey {
             freeze: crate::rules::occupation::city_freeze(state, city),
             decadence: crate::scoring::decadence_percent(state, owner.id),
             buildings: city.buildings.clone(),
-            idle: crate::resources::idle_tiers(owner, city),
+            idle: crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city),
             techs: owner.techs.clone(),
             science_conversion: owner.science_conversion,
             tomb_work: owner.tomb_work,

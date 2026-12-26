@@ -26,6 +26,7 @@ pub mod goals;
 pub mod hex;
 pub mod history;
 pub mod improvements;
+pub mod industry;
 pub mod kind_set;
 pub mod landmarks;
 pub mod los;
@@ -167,7 +168,8 @@ pub mod rules;
 /// 167: A Jet Fighter's strike design strength 58 becomes 52 (84 to 75 on the era curve), so a level-3 one no longer destroys a full-health level-1 Mechanised Infantry in one strike (#2292). Its strength in a duel, interception included, stays 84, and so does Air Defence's. Save shape is unchanged.
 /// 168: Mounted Tier 3 Pursuit raised from +15% to +25% attack against wounded units so it is no longer strictly dominated by Outflank (+15% attack; #3242). Save shape is unchanged.
 /// 169: A city that takes an unclaimed Yam Relay Station's tile by being founded, or by its Code of Laws claim, now holds the Station (`landmarks::attach_city`), as a growing or buying city already did (#3231). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 169;
+/// 170: Industry (Beta) opt-in mode (`industry`, `GameSetup::industry`, `RuleExperiments::industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and contestable road production corridors. Standard (`industry: false`) games are behaviorally unchanged; new setup/view fields are omitted when off.
+pub const RULES_VERSION: u32 = 170;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -233,6 +235,8 @@ pub use yields_cache::ViewCache;
 
 #[cfg(test)]
 mod aztecs_tests;
+#[cfg(test)]
+mod industry_tests;
 #[cfg(test)]
 mod pillage_tests;
 #[cfg(test)]

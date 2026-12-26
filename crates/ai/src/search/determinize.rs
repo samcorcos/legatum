@@ -78,6 +78,7 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
         barbarians: !view.diplomacy.legacy,
         deals: false,
         blitz: false,
+        industry: false,
     }
 }
 
@@ -1185,8 +1186,10 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 /// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
 fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     use legatum_core::resources::{
-        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, fusion_waives, unit_need,
+        Resource, SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, fusion_waives,
+        unit_need_in,
     };
+    let rules = view.rule_experiments;
     let has_fusion = view
         .research
         .known
@@ -1195,10 +1198,18 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     for c in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(d) = c.detail.as_ref() else { continue };
         for tier in SUPPLY_TIERS {
-            if has_fusion && fusion_waives(tier) {
-                continue;
-            }
-            let Some(resource) = building_need(tier) else {
+            let resource = if rules.industry {
+                match tier {
+                    legatum_core::BuildingKind::Forge => Some(Resource::Iron),
+                    legatum_core::BuildingKind::Factory => (!has_fusion).then_some(Resource::Coal),
+                    _ => None,
+                }
+            } else if has_fusion && fusion_waives(tier) {
+                None
+            } else {
+                building_need(tier)
+            };
+            let Some(resource) = resource else {
                 continue;
             };
             if !d
@@ -1224,7 +1235,7 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
         }
     }
     for u in view.units.iter().filter(|u| u.owner == view.me) {
-        if let Some(resource) = unit_need(u.kind) {
+        if let Some(resource) = unit_need_in(rules, u.kind) {
             out.push(SupplyRecord {
                 user: SupplyUser::Unit { unit: u.id },
                 resource,

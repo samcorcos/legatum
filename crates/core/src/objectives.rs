@@ -457,19 +457,51 @@ pub struct Levy {
 /// Units of empire `p` (land/sea units and hangared aircraft) that a Levy on `resources` would
 /// leave unsupplied: those that use one of the resources the empire has supply of now. A unit
 /// whose resource the empire has no deposit of is unsupplied already and gives nothing up.
+/// In `industry` mode, also counts working `Forge`/`Factory` buildings using the levied resource
+/// (and `Machines`-using units when Oil is levied) so Coal and Oil Levies genuinely shut down
+/// industry when paid.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
     let held: Vec<Resource> = resources
         .iter()
         .copied()
         .filter(|r| supply_before_levy(state, p, *r) > 0)
         .collect();
-    // Land/sea units and hangared aircraft (`SupplyUser::Unit`), not siege loads or buildings.
-    crate::resources::current_users(state, p)
-        .into_iter()
-        .filter(|(user, r)| {
-            matches!(user, crate::resources::SupplyUser::Unit { .. }) && held.contains(r)
-        })
-        .count() as u32
+    if held.is_empty() {
+        return 0;
+    }
+    let industry = state.setup.rule_experiments.industry;
+    let player = state.player(p);
+    let mut count = 0u32;
+    for (user, r) in crate::resources::current_users(state, p) {
+        match user {
+            crate::resources::SupplyUser::Unit { unit } => {
+                let uses_held = held.contains(&r)
+                    || (industry
+                        && held.contains(&Resource::Oil)
+                        && state
+                            .units
+                            .get(&unit)
+                            .map(|u| u.kind)
+                            .or_else(|| {
+                                state.aircraft.iter().find(|a| a.id == unit).map(|a| a.kind)
+                            })
+                            .is_some_and(crate::industry::unit_machines_need));
+                if uses_held {
+                    count += 1;
+                }
+            }
+            crate::resources::SupplyUser::Building { building, .. }
+                if industry
+                    && matches!(building, BuildingKind::Forge | BuildingKind::Factory)
+                    && held.contains(&r)
+                    && !crate::resources::is_idle(player, user) =>
+            {
+                count += 1;
+            }
+            _ => {}
+        }
+    }
+    count
 }
 
 /// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.

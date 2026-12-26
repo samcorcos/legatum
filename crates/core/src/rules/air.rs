@@ -315,8 +315,9 @@ fn validate_upgrade(
             data::unit_name(to)
         ));
     }
-    if let Some(need) = crate::resources::unit_need(to)
-        && crate::resources::unit_need(find(state, plane).expect("owned aircraft").kind)
+    let rules = state.setup.rule_experiments;
+    if let Some(need) = crate::resources::unit_need_in(rules, to)
+        && crate::resources::unit_need_in(rules, find(state, plane).expect("owned aircraft").kind)
             != Some(need)
         && let Some(reason) = crate::resources::shortage::<String>(state, player, need, None)
     {

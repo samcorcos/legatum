@@ -459,6 +459,7 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
         proxy.configure(&mut setup, index);
     }
     setup.rule_experiments = opts.rule_experiments;
+    setup.industry = opts.rule_experiments.industry;
     setup.barbarians = opts.barbarians;
     setup.turn_limit = opts.turn_limit;
     setup

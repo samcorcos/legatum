@@ -1139,12 +1139,13 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     })
                     .collect(),
 
-                unsupplied: crate::resources::unit_need(a.kind).filter(|_| {
-                    crate::resources::is_idle(
-                        state.player(owner),
-                        crate::resources::SupplyUser::Unit { unit: a.id },
-                    )
-                }),
+                unsupplied: crate::resources::unit_need_in(state.setup.rule_experiments, a.kind)
+                    .filter(|_| {
+                        crate::resources::is_idle(
+                            state.player(owner),
+                            crate::resources::SupplyUser::Unit { unit: a.id },
+                        )
+                    }),
                 resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
@@ -1772,6 +1773,10 @@ pub struct PlayerView {
     /// Strategic supply, one per strategic resource, revealed or not.
     #[serde(default)]
     pub supply: Shared<Vec<crate::resources::SupplyView>>,
+    /// Industry (Beta) supply & road-corridor state (`industry`, #3333). Present only when
+    /// `rule_experiments.industry` is enabled; omitted in standard games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub industry: Option<crate::industry::IndustryView>,
     pub research: Shared<ResearchView>,
     /// Own ground army's exact contributions; omitted from the AI's lightweight view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2052,6 +2057,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             supply: Shared::default(),
+            industry: None,
             research: self.research.clone(),
             army_breakdown: Vec::new(),
             eras: self.eras.clone(),
@@ -3686,6 +3692,7 @@ fn build_player_view(
             }
             .into(),
             supply: Shared::default(),
+            industry: None,
             research: ResearchView {
                 known: player.techs.iter().copied().collect(),
                 ..Default::default()
@@ -3934,6 +3941,11 @@ fn build_player_view(
         players,
         economy: economy.into(),
         supply: crate::resources::supply_views_detail(state, me, supply.as_ref(), full).into(),
+        industry: state
+            .setup
+            .rule_experiments
+            .industry
+            .then(|| crate::industry::view(state, me)),
         research: research.into(),
         army_breakdown: if full {
             crate::army::breakdown(state, me)
@@ -4302,9 +4314,9 @@ fn unit_view(
             Vec::new()
         },
         upgrade_breakdown: plan.as_ref().map(|plan| plan.2.clone().into()),
-        upgrade_need: plan
-            .as_ref()
-            .and_then(|plan| crate::resources::unit_upgrade_need_to(u, plan.0)),
+        upgrade_need: plan.as_ref().and_then(|plan| {
+            crate::resources::unit_upgrade_need_to_in(state.setup.rule_experiments, u, plan.0)
+        }),
         upgrade_held_back: (full && own)
             .then(|| {
                 crate::rules::units::upgrade_held_back_with_supply(
@@ -4592,7 +4604,8 @@ fn city_detail(
             .map_or((None, None), |(b, _)| (Some(b), Some(String::new())))
         };
         let preview = yields_for(Some(item));
-        let supply_need = crate::resources::item_need_for(owner_player, item);
+        let supply_need =
+            crate::resources::item_need_in(state.setup.rule_experiments, owner_player, item);
         options.push(ProductionOption {
             item,
             cost,
@@ -4620,15 +4633,18 @@ fn city_detail(
             yields: preview,
             supply_need,
             no_room: full && economy::placement_blocker(state, c, item).is_some(),
-            resource_blocker: (!is_producing && supply_need.is_some())
-                .then(|| {
-                    worded(
-                        full,
-                        || crate::resources::start_check_with_supply(state, c, item, Some(supply)),
-                        || crate::resources::start_check_with_supply(state, c, item, Some(supply)),
-                    )
-                })
-                .flatten(),
+            resource_blocker: (!is_producing
+                && (supply_need.is_some()
+                    || (state.setup.rule_experiments.industry
+                        && crate::industry::item_machines_need(item))))
+            .then(|| {
+                worded(
+                    full,
+                    || crate::resources::start_check_with_supply(state, c, item, Some(supply)),
+                    || crate::resources::start_check_with_supply(state, c, item, Some(supply)),
+                )
+            })
+            .flatten(),
             upkeep: full
                 .then(|| unit_upkeep_preview(state, c, item, military_units, gold_per_turn))
                 .flatten(),
@@ -4803,10 +4819,14 @@ fn city_detail(
         building_rate,
         buy_cost: economy::buy_cost(state, c),
         buildings: c.buildings.iter().copied().collect(),
-        idle_buildings: crate::resources::idle_tiers(state.player(c.owner), c)
-            .into_iter()
-            .map(|(building, resource)| IdleBuilding { building, resource })
-            .collect(),
+        idle_buildings: crate::resources::idle_tiers_in(
+            state.setup.rule_experiments,
+            state.player(c.owner),
+            c,
+        )
+        .into_iter()
+        .map(|(building, resource)| IdleBuilding { building, resource })
+        .collect(),
         options,
         unavailable,
         production_banked: c.production_banked.clone(),

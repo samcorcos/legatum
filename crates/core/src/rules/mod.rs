@@ -249,7 +249,31 @@ pub(crate) fn project_unit_orders_before_cities(
         else {
             continue;
         };
-        if let Some(need) = crate::resources::unit_upgrade_need_to(u, to) {
+        let rules = state.setup.rule_experiments;
+        let needs_new_machines = rules.industry
+            && crate::industry::unit_machines_need(to)
+            && !crate::industry::unit_machines_need(u.kind);
+        if needs_new_machines {
+            let earlier = taken.entry(crate::resources::Resource::Oil).or_default();
+            if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, *earlier)
+            {
+                errors.push(OrderError {
+                    index,
+                    message: format!(
+                        "upgrading to {}: {}",
+                        data::unit_name(to),
+                        units::lowercase_first(&reason)
+                    ),
+                });
+                continue;
+            }
+            *earlier += 1;
+            if let Some(need) = crate::resources::unit_upgrade_need_to_in(rules, u, to)
+                && need != crate::resources::Resource::Oil
+            {
+                *taken.entry(need).or_default() += 1;
+            }
+        } else if let Some(need) = crate::resources::unit_upgrade_need_to_in(rules, u, to) {
             let earlier = taken.entry(need).or_default();
             if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, *earlier)
             {
@@ -958,6 +982,7 @@ pub(crate) mod test_support {
             rule_experiments: Default::default(),
             deals: false,
             blitz: false,
+            industry: false,
         };
         let mut state =
             crate::game::blank_game(&setup, Map::new(width, height, Terrain::Grassland));

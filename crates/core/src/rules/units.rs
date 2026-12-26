@@ -318,12 +318,27 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     earlier: impl Fn(crate::resources::Resource) -> i32,
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    let rules = state.setup.rule_experiments;
     let (newest, steps, price) = upgrade_plan(state, player, unit.kind)?;
     for k in (1..=steps.len()).rev() {
         let to = steps[k - 1];
-        let supplied = crate::resources::unit_upgrade_need_to(unit, to).is_none_or(|need| {
-            crate::resources::upgrade_has_supply(state, player, unit, to, earlier(need), supply)
-        });
+        let needs_new_machines = rules.industry
+            && crate::industry::unit_machines_need(to)
+            && !crate::industry::unit_machines_need(unit.kind);
+        let supplied = if needs_new_machines {
+            crate::resources::upgrade_has_supply(
+                state,
+                player,
+                unit,
+                to,
+                earlier(crate::resources::Resource::Oil),
+                supply,
+            )
+        } else {
+            crate::resources::unit_upgrade_need_to_in(rules, unit, to).is_none_or(|need| {
+                crate::resources::upgrade_has_supply(state, player, unit, to, earlier(need), supply)
+            })
+        };
         if supplied {
             if k == steps.len() {
                 return Some((newest, steps, price));
@@ -359,7 +374,8 @@ pub(crate) fn upgrade_held_back_with_supply(
     if to == newest {
         return None;
     }
-    let need = crate::resources::unit_upgrade_need_to(unit, newest)?;
+    let need =
+        crate::resources::unit_upgrade_need_to_in(state.setup.rule_experiments, unit, newest)?;
     let reason =
         crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
     Some((newest, need, supply_headline(&reason)))
