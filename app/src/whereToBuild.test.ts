@@ -216,7 +216,7 @@ describe('plain reasons', () => {
 });
 
 describe('ordering', () => {
-  const site = (name: string, turns: number | null, stored = 0): BuildSite => ({ cityId: 1, name, state: 'ready', turns, stored, cost: 100, reason: null, replaces: null, idle: false, pending: false, position: null });
+  const site = (name: string, turns: number | null, stored = 0): BuildSite => ({ cityId: 1, name, state: 'ready', turns, stored, banked: 0, cost: 100, reason: null, replaces: null, idle: false, pending: false, position: null });
   it('puts the fastest first, cities with no answer last', () => {
     const sites = [site('C', null), site('B', 12), site('A', 5), site('D', 12, 30)];
     expect(sortSites(sites).map((s) => s.name)).toEqual(['A', 'D', 'B', 'C']);
