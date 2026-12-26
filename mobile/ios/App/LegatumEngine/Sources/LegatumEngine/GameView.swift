@@ -11,13 +11,17 @@ struct GameView: View {
     /// The Undo notice whose timer has finished: `turnList.undo` stays set in the snapshot for the rest of the turn,
     /// so tracking dismissal here lets the news strip wait while Undo is on screen and then appear once it hides.
     @State private var undoGone: Int? = nil
+    /// The Undo notice already spoken to VoiceOver, kept here so tapping Ready then Keep planning on the same turn
+    /// does not re-announce the same notice ID.
+    @State private var undoAnnounced: Int? = nil
 
-    /// Whether the Undo notice is currently visible over the map.
-    private func undoVisible(_ snapshot: Snapshot) -> Bool {
-        guard let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true else {
-            return false
+    /// The Undo notice currently visible over the map, shared between the Undo line and the waiting news strip.
+    private func shownUndo(_ snapshot: Snapshot) -> UndoNotice? {
+        guard let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true,
+              undoGone != undo.id else {
+            return nil
         }
-        return undoGone != undo.id
+        return undo
     }
 
     /// A page covers the map: everything under it leaves VoiceOver's reach. (In parts, which the compiler checks fast.)
@@ -81,9 +85,10 @@ struct GameView: View {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
                         if bar.shown { bar.coversMap() }
                     }
+                    let undo = shownUndo(snapshot)
                     // After the turn's summary and any visible Undo notice: stacking them with the supply coins and an
                     // alarm pushes a small screen's top bar and turn button off it, or overlaps the Undo line.
-                    if let strip = game.strip, game.summary.isEmpty, !undoVisible(snapshot), !pageOpen, !game.fighting {
+                    if let strip = game.strip, game.summary.isEmpty, undo == nil, !pageOpen, !game.fighting {
                         MomentStrip(strip: strip, more: game.stripsMore, game: game)
                             .coversMap()
                             .transition(.opacity)
@@ -96,9 +101,15 @@ struct GameView: View {
                         .coversMap()
                         .transition(.opacity)
                     }
-                    if let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true {
+                    if let undo {
                         // What the last order did, with Undo (NativeTurnList.swift).
-                        UndoNoticeLine(notice: undo, covered: pageOpen || game.guideOpen, gone: $undoGone, game: game)
+                        UndoNoticeLine(
+                            notice: undo,
+                            covered: pageOpen || game.guideOpen,
+                            gone: $undoGone,
+                            announced: $undoAnnounced,
+                            game: game
+                        )
                     }
                     // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
                     // the lower third of the screen.
@@ -172,7 +183,12 @@ struct GameView: View {
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
         .onChange(of: pageOpen) { if $0 { mapTool = nil } }
-        .onChange(of: game.snapshot?.turnList?.undo?.id) { if $0 == nil { undoGone = nil } }
+        .onChange(of: game.snapshot?.turnList?.undo?.id) {
+            if $0 == nil {
+                undoGone = nil
+                undoAnnounced = nil
+            }
+        }
         .modifier(SettlesUnderPages(game: game, covers: [pageOpen, game.guideOpen, mapTool != nil]))
         .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
         .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }

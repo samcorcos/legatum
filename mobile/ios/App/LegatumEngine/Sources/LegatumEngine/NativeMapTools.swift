@@ -218,9 +218,15 @@ struct SettleTrayKey: View {
 
 /// The five bands, each a swatch over its name.
 struct SettleScale: View {
+    /// Measured row width: below 360 pt five equal columns squeeze "Exceptional" (~68 pt with Bold Text) below 12 pt,
+    /// so we give "Exceptional" its intrinsic width and let the four shorter bands share the rest.
+    @State private var width: CGFloat = 0
+
     var body: some View {
+        let tight = width < 360
         HStack(alignment: .top, spacing: 4) {
             ForEach(settleBands, id: \.name) { band in
+                let wide = tight && band.name == "Exceptional"
                 VStack(alignment: .leading, spacing: 2) {
                     Rectangle()
                         .fill(Atlas.vellum)
@@ -230,11 +236,17 @@ struct SettleScale: View {
                         .font(Atlas.body(12))
                         .foregroundColor(Atlas.ink)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .fixedSize()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: wide, vertical: false)
+                .layoutPriority(wide ? 1 : 0)
             }
         }
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { width = proxy.size.width }
+                .onChange(of: proxy.size.width) { width = $0 }
+        })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Site quality, from poor to exceptional")
     }

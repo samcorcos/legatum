@@ -333,9 +333,9 @@ struct UndoNoticeLine: View {
     let covered: Bool
     /// The notice whose time is up, shared with `GameView` so the news strip waits while Undo is on screen.
     @Binding var gone: Int?
+    /// The notice already spoken to VoiceOver, kept in `GameView` so Ready -> Keep planning does not repeat it.
+    @Binding var announced: Int?
     @ObservedObject var game: NativeGame
-    /// The notice already spoken to VoiceOver.
-    @State private var announced: Int? = nil
 
     private struct Showing: Equatable {
         let id: Int
@@ -343,32 +343,28 @@ struct UndoNoticeLine: View {
     }
 
     var body: some View {
-        Group {
-            if gone != notice.id {
-                HStack(spacing: 4) {
-                    Text(notice.text)
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.ink)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button { game.send(["m": "undo", "id": notice.id]) } label: {
-                        Text("Undo")
-                            .font(Atlas.number(14))
-                            .foregroundColor(Atlas.accent)
-                            .padding(.horizontal, 12)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(FloatingStyle())
-                    .fixedSize()
-                    .disabled(game.busy)
-                    .accessibilityLabel("Undo: \(notice.text)")
-                }
-                .padding(.leading, 14)
-                .plaque(corner: 14)
-                .accessibilityElement(children: .contain)
+        HStack(spacing: 4) {
+            Text(notice.text)
+                .font(Atlas.body(13))
+                .foregroundColor(Atlas.ink)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { game.send(["m": "undo", "id": notice.id]) } label: {
+                Text("Undo")
+                    .font(Atlas.number(14))
+                    .foregroundColor(Atlas.accent)
+                    .padding(.horizontal, 12)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(FloatingStyle())
+            .fixedSize()
+            .disabled(game.busy)
+            .accessibilityLabel("Undo: \(notice.text)")
         }
+        .padding(.leading, 14)
+        .plaque(corner: 14)
+        .accessibilityElement(children: .contain)
         // A new notice starts its own 6 seconds once the player can see it (longer for VoiceOver).
         .task(id: Showing(id: notice.id, covered: covered)) {
             guard !covered, gone != notice.id else { return }

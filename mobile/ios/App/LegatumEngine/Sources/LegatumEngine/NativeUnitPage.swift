@@ -205,6 +205,9 @@ struct UnitPageView: View {
     @State private var picked: String?
     /// The name being typed; nil: the field is closed.
     @State private var draft: String?
+    /// Measured width of the stat-tile row: below 316 pt a 5-tile row gives "strength" its full 12 pt width without
+    /// scaling and shares the rest across the four shorter tiles.
+    @State private var figuresWidth: CGFloat = 0
 
     init(page: UnitPageSnapshot, snapshot: Snapshot, game: NativeGame) {
         self.page = page
@@ -326,12 +329,18 @@ struct UnitPageView: View {
 
     private var figures: some View {
         let five = page.tiles.count >= 5
+        let tight = five && figuresWidth < 316
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: five ? 4 : 6) {
+            HStack(spacing: tight ? 4 : 6) {
                 ForEach(page.tiles, id: \.key) { tile in
-                    figure(tile, compact: five)
+                    figure(tile, tight: tight)
                 }
             }
+            .background(GeometryReader { proxy in
+                Color.clear
+                    .onAppear { figuresWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { figuresWidth = $0 }
+            })
             if let key = open, let tile = page.tiles.first(where: { $0.key == key }) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tile.tip)
@@ -345,31 +354,33 @@ struct UnitPageView: View {
         }
     }
 
-    private func figure(_ tile: UnitPageTile, compact: Bool) -> some View {
+    private func figure(_ tile: UnitPageTile, tight: Bool) -> some View {
         let selected = open == tile.key
+        let wide = tight && tile.key == "strength"
         return Button {
             Feel.select()
             open = selected ? nil : tile.key
         } label: {
             VStack(spacing: 2) {
-                // Five tiles fit 288 pt at 320 pt with inner padding so "+100" and "strength" stay clear of the box.
+                // Five tiles fit 288 pt at 320 pt with 4 pt padding and full 12 pt labels: "strength" takes its
+                // intrinsic width (~57 pt, ~58 pt with Bold Text) and the four shorter tiles share the rest (~54 pt).
                 HStack(spacing: 2) {
-                    GameIcon(name: tile.icon, size: compact ? 12 : 14)
+                    GameIcon(name: tile.icon, size: tight ? 12 : 14)
                         .foregroundColor(Atlas.ink)
                     Text(tile.value)
-                        .font(Atlas.number(compact ? 15 : 17))
+                        .font(Atlas.number(tight ? 15 : 17))
                         .foregroundColor(tile.bad ? Atlas.bad : Atlas.ink)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .fixedSize()
                 }
                 Text(tile.word)
                     .font(Atlas.body(12))
                     .foregroundColor(Atlas.muted)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize()
             }
             .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: wide ? nil : .infinity, minHeight: 56)
             .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
@@ -378,6 +389,8 @@ struct UnitPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(UnitOrderOrbStyle())
+        .fixedSize(horizontal: wide, vertical: false)
+        .layoutPriority(wide ? 1 : 0)
         .accessibilityLabel(tile.key == "ranged" ? "Ranged strength \(tile.value), \(tile.word)" : "\(tile.word.capitalized) \(tile.value)")
         .accessibilityHint(tile.parts.isEmpty ? "Shows what it means" : "Shows what it means and what adds up to it")
         .accessibilityAddTraits(selected ? .isSelected : [])
