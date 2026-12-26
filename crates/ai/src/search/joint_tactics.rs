@@ -4499,4 +4499,168 @@ mod tests {
         assert_eq!(o2, o3, "repositioned hidden enemy must not alter orders");
         assert_eq!(e2, e3, "repositioned hidden enemy must not alter event");
     }
+
+    #[test]
+    fn live_defend_roster_editable_in_defend_and_field_but_fixed_in_attack_and_explicit_allocation()
+    {
+        use crate::operation::{Operation, OperationKind};
+
+        // 1. Defend theater: our 15-HP city(1) is adjacent to a 25-HP enemy Spearman(10) that
+        //    will capture it if we skip. With SkipUnit scripted, jt finds the city-saving kill
+        //    when our units are in a live Defend roster (decisions.operations == 0), stays fixed
+        //    when they are ALSO explicitly frozen in brain.allocation.protected_units, and stays
+        //    fixed when scripted has Order::UpgradeUnit (always_fixed).
+        let mut v_def = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 6), 3)
+            .unit(1, ME, UnitKind::Pikeman, off(6, 7))
+            .unit(2, ME, UnitKind::Archer, off(5, 5))
+            .unit(10, ENEMY, UnitKind::Spearman, off(6, 6))
+            .build();
+        v_def.diplomacy.legacy = true;
+        v_def.cities[0].hp = 15;
+        v_def
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(10))
+            .unwrap()
+            .hp = 25;
+        let def_theaters = find_theaters(&v_def, TacticsProfile::from_depth(1));
+        assert_eq!(
+            def_theaters.first().map(|t| t.kind),
+            Some(TheaterKind::Defend),
+            "expected TheaterKind::Defend: {def_theaters:?}"
+        );
+
+        let mut def_op = Operation::new(
+            OperationKind::Defend {
+                city: CityId(1),
+                reserve: 0,
+            },
+            25,
+            12,
+            6,
+        );
+        def_op.auto = true;
+        def_op.roster = vec![UnitId(1), UnitId(2)];
+
+        let mut brain = ScriptedBrain::with_difficulty(Faction::India, 77, ME, AiDifficulty::Hard);
+        assert_eq!(brain.decisions.operations, 0);
+        brain.campaigns.operation = Some(def_op.clone());
+        let mut turn_alloc = crate::OperationAllocation::default();
+        turn_alloc.protected_units.insert(UnitId(1));
+        turn_alloc.protected_units.insert(UnitId(2));
+
+        let mut cfg = SearchConfig::experimental_tactics();
+        cfg.joint_tactics_depth = 1;
+        let skip_scripted = vec![
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+        ];
+
+        // (a) Live Defend roster units ARE editable in TheaterKind::Defend -> jt replaces SkipUnit.
+        let (orders_def, _) = choose(&brain, &cfg, &v_def, skip_scripted.clone(), &turn_alloc);
+        assert!(
+            orders_def != skip_scripted,
+            "live Defend roster units must be editable by jt in TheaterKind::Defend: {orders_def:?}"
+        );
+
+        // (b) Explicit brain.allocation.protected_units MUST stay fixed even in TheaterKind::Defend.
+        let mut explicit_brain =
+            ScriptedBrain::with_difficulty(Faction::India, 77, ME, AiDifficulty::Hard);
+        explicit_brain.campaigns.operation = Some(def_op);
+        explicit_brain.allocation.protected_units.insert(UnitId(1));
+        explicit_brain.allocation.protected_units.insert(UnitId(2));
+        let (orders_exp, _) = choose(
+            &explicit_brain,
+            &cfg,
+            &v_def,
+            skip_scripted.clone(),
+            &turn_alloc,
+        );
+        assert_eq!(
+            orders_exp, skip_scripted,
+            "explicit brain.allocation.protected_units must stay fixed in jt: {orders_exp:?}"
+        );
+
+        // (c) Order::UpgradeUnit (always_fixed) MUST stay fixed even for live Defend roster.
+        let upg_scripted = vec![
+            Order::UpgradeUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+        ];
+        let (orders_upg, _) = choose(&brain, &cfg, &v_def, upg_scripted, &turn_alloc);
+        assert!(
+            orders_upg
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit: UnitId(1) })),
+            "Order::UpgradeUnit must stay always_fixed even for live Defend roster: {orders_upg:?}"
+        );
+
+        // 2. Field theater (no own city nearby, >=2 friendly units): enemy Spearman threatens our
+        //    low-HP Archer; live Defend roster IS editable and replaces SkipUnit.
+        let mut v_field = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .unit(1, ME, UnitKind::Pikeman, off(6, 6))
+            .unit(2, ME, UnitKind::Archer, off(5, 6))
+            .unit(10, ENEMY, UnitKind::Spearman, off(5, 5))
+            .build();
+        v_field.diplomacy.legacy = true;
+        v_field
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(2))
+            .unwrap()
+            .hp = 25;
+        v_field
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(10))
+            .unwrap()
+            .hp = 25;
+        let field_theaters = find_theaters(&v_field, TacticsProfile::from_depth(1));
+        assert_eq!(
+            field_theaters.first().map(|t| t.kind),
+            Some(TheaterKind::Field),
+            "expected TheaterKind::Field: {field_theaters:?}"
+        );
+        let (orders_field, _) = choose(&brain, &cfg, &v_field, skip_scripted.clone(), &turn_alloc);
+        assert!(
+            orders_field != skip_scripted,
+            "live Defend roster unit must remain editable in TheaterKind::Field: {orders_field:?}"
+        );
+
+        // 3. Attack theater (enemy 0-HP city nearby, no own city nearby): unprotected units capture
+        //    the city, while live Defend roster units stay FIXED so an Attack theater cannot pull
+        //    a Defend roster unit off defense.
+        let mut v_atk = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(2, ENEMY, off(7, 6), 3)
+            .unit(1, ME, UnitKind::Pikeman, off(6, 6))
+            .unit(2, ME, UnitKind::Pikeman, off(6, 7))
+            .build();
+        v_atk.diplomacy.legacy = true;
+        v_atk.cities[0].hp = 0;
+        let atk_theaters = find_theaters(&v_atk, TacticsProfile::from_depth(1));
+        assert_eq!(
+            atk_theaters.first().map(|t| t.kind),
+            Some(TheaterKind::Attack),
+            "expected TheaterKind::Attack: {atk_theaters:?}"
+        );
+        let (orders_atk_free, _) = choose(
+            &brain,
+            &cfg,
+            &v_atk,
+            skip_scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        assert!(
+            orders_atk_free != skip_scripted,
+            "control: unprotected units should capture the 0-HP enemy city: {orders_atk_free:?}"
+        );
+        let (orders_atk, _) = choose(&brain, &cfg, &v_atk, skip_scripted.clone(), &turn_alloc);
+        assert_eq!(
+            orders_atk, skip_scripted,
+            "live Defend roster units must stay fixed in TheaterKind::Attack: {orders_atk:?}"
+        );
+    }
 }

@@ -183,6 +183,10 @@ pub struct Operation {
     /// cleanly as soon as the rush clears.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
+    /// Dynamic `Defend` lifecycle shared by both `op_ranker` runtime and `op_opportunity_bench`
+    /// counterfactual rollouts (threat-cleared release, half-HP pivot, and capped roster).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dynamic_defend: bool,
     pub outcome: OperationOutcome,
     pub log: OperationLog,
     /// Optional Pillar 5 score & feature terms when committed by `op_ranker.rs`.
@@ -215,6 +219,7 @@ impl Operation {
             blocked_turns: 0,
             at_war_seen: false,
             auto: false,
+            dynamic_defend: false,
             outcome: OperationOutcome::Running,
             log: OperationLog::default(),
             ranker_attribution: None,
@@ -240,9 +245,10 @@ impl Operation {
     }
 
     /// True when a `Defend` operation uses dynamic threat-cleared release, half-HP pivot review,
-    /// and bounded roster sizing (both live auto-`Defend` and `op_ranker`-started `Defend`).
+    /// and bounded roster sizing (live auto-`Defend`, `op_ranker` `Defend`, and `op_opportunity_bench`
+    /// counterfactual `Defend`).
     pub fn is_dynamic_defend(&self) -> bool {
-        self.auto || self.ranker_attribution.is_some()
+        self.auto || self.dynamic_defend || self.ranker_attribution.is_some()
     }
 }
 
@@ -284,18 +290,24 @@ impl Planner<'_> {
             return;
         }
         let home_endangered = self.endangered();
+        let veto_reason = |spec: &crate::op_ranker::CandidateSpec| match spec {
+            crate::op_ranker::CandidateSpec::Expand if home_endangered => Some("home_endangered"),
+            crate::op_ranker::CandidateSpec::Defend { city }
+                if !self.defend_survives_review(*city, true) =>
+            {
+                Some("defend_not_viable")
+            }
+            _ => None,
+        };
         let (chosen, ranked) = crate::op_ranker::choose_ranked_operation_detailed(
             self.view(),
             &self.campaigns,
             &self.decisions,
             &cfg,
-            home_endangered,
+            &veto_reason,
         );
         if self.decision_trace.is_some() && !ranked.is_empty() {
             let chosen_spec = chosen.as_ref().map(|(spec, _)| spec);
-            let is_vetoed = |spec: &crate::op_ranker::CandidateSpec| {
-                home_endangered && matches!(spec, crate::op_ranker::CandidateSpec::Expand)
-            };
             let selected_idx = ranked.iter().position(|cand| match chosen_spec {
                 Some(spec) => spec == &cand.spec,
                 None => matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue),
@@ -306,30 +318,32 @@ impl Planner<'_> {
             let runner_up_score = ranked
                 .iter()
                 .enumerate()
-                .filter(|(idx, cand)| Some(*idx) != selected_idx && !is_vetoed(&cand.spec))
+                .filter(|(idx, cand)| {
+                    Some(*idx) != selected_idx && veto_reason(&cand.spec).is_none()
+                })
                 .map(|(_, cand)| cand.score)
                 .max();
             let continue_score = i64::from(cfg.weights.continue_bias);
             for (idx, cand) in ranked.iter().enumerate() {
                 let is_selected = selected_idx == Some(idx);
-                let vetoed = is_vetoed(&cand.spec);
+                let veto = veto_reason(&cand.spec);
                 let advantage = i128::from(cand.score) - i128::from(continue_score);
                 let below_margin = !is_selected
-                    && !vetoed
+                    && veto.is_none()
                     && !matches!(cand.spec, crate::op_ranker::CandidateSpec::Continue)
                     && advantage > 0
                     && advantage < i128::from(cfg.min_margin);
                 let outcome = if is_selected {
                     "selected"
-                } else if vetoed || below_margin {
+                } else if veto.is_some() || below_margin {
                     "refused"
                 } else {
                     "considered_rejected"
                 };
                 let mut row =
                     crate::DecisionOption::new("op_ranker", cand.format_trace_label(), outcome);
-                if vetoed {
-                    row.gate = Some("home_endangered".into());
+                if let Some(reason) = veto {
+                    row.gate = Some(reason.into());
                 } else if below_margin {
                     let unit = cfg.weights.score_unit.label();
                     row.gate = Some(if continue_score == 0 {
@@ -465,7 +479,7 @@ impl Planner<'_> {
             self.defend_city_review(
                 city,
                 op.is_dynamic_defend(),
-                op.ranker_attribution.is_some(),
+                op.dynamic_defend || op.ranker_attribution.is_some(),
             );
         }
     }

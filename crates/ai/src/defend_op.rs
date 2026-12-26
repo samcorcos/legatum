@@ -43,11 +43,33 @@ pub(crate) const DEFEND_AUTO_TURNS: u32 = 12;
 pub(crate) const DEFEND_RESTART_COOLDOWN: u32 = 6;
 /// Visible at-war enemy radius that triggers and retains an auto-started Hard `Defend` operation.
 const DEFEND_TRIGGER_RADIUS: i32 = 5;
-/// Visible at-war enemy radius that retains a ranker-started `Defend` operation (matches
+/// Visible at-war enemy radius that retains a ranker/bench dynamic `Defend` operation (matches
 /// `op_ranker::enumerate_candidates`'s `d <= 7` threat window before releasing once cleared).
-const DEFEND_RANKER_KEEP_RADIUS: i32 = 7;
+pub(crate) const DEFEND_RANKER_KEEP_RADIUS: i32 = 7;
 /// Maximum frontline units upgraded per turn by `defend_city_buys` (matches upgrade budget cap).
 const MAX_DEFEND_FRONTLINE_UPGRADES: usize = 3;
+
+/// Fog-safe `PlayerView` check matching `defend_visible_foes` (minus reachability): true when
+/// at least one visible non-barbarian at-war combat unit outside its own city stands within
+/// `radius` of `city`. Shared with `op_ranker::enumerate_candidates` so neither
+/// `op_opportunity_bench` nor runtime `op_ranker` emits unviable `Defend` candidates.
+pub(crate) fn defend_has_viable_foes_view(
+    view: &legatum_core::PlayerView,
+    city: &CityView,
+    radius: i32,
+) -> bool {
+    view.units.iter().any(|e| {
+        e.military
+            && composition::is_combat(e.kind)
+            && !e.owner.is_barbarian()
+            && view.at_war(view.me, e.owner)
+            && e.pos.distance(city.pos) <= radius
+            && !view
+                .cities
+                .iter()
+                .any(|c| c.pos == e.pos && view.same_team(e.owner, c.owner))
+    })
+}
 /// Radius around the defended city within which visible at-war foes are counter-targeted.
 const DEFEND_ENGAGE_RADIUS: i32 = 4;
 /// Defensive ring radius around the defended city.
@@ -290,6 +312,46 @@ impl<'a> Planner<'a> {
         self.campaigns.operation = Some(op);
     }
 
+    /// Single shared predicate for whether a dynamic `Defend` on `city_id` would survive
+    /// `defend_city_review` this turn. Used by BOTH `defend_city_review` and `op_ranker`
+    /// selection (`start_ranked_operation`) so unviable `Defend` candidates are vetoed BEFORE
+    /// committing and never immediately abort or burn `DEFAULT_OP_COOLDOWN`.
+    pub(crate) fn defend_survives_review(&self, city_id: CityId, from_ranker: bool) -> bool {
+        let v = self.view();
+        let Some(city) = v.cities.iter().find(|c| c.id == city_id) else {
+            return false;
+        };
+        if city.owner != v.me && !v.same_team(v.me, city.owner) {
+            return false;
+        }
+        let keep_radius = if from_ranker {
+            DEFEND_RANKER_KEEP_RADIUS
+        } else {
+            DEFEND_TRIGGER_RADIUS
+        };
+        let foes = self.defend_visible_foes(city, keep_radius);
+        let risk = self.defense_risk(city, None);
+        if foes.is_empty() && !risk.threatened {
+            return false;
+        }
+        // Pivot check: if this city is not falling and >= 50% HP while another own city is
+        // forecast to fall, dynamic Defend releases so Hard defense / op_ranker can pivot.
+        if !risk.falls
+            && city.hp * 2 >= city.max_hp.max(1)
+            && let Some(other_id) = self.defend_auto_target()
+            && other_id != city_id
+            && self
+                .ctx
+                .own_cities
+                .iter()
+                .find(|other| other.id == other_id)
+                .is_some_and(|other| self.defense_risk(other, None).falls)
+        {
+            return false;
+        }
+        true
+    }
+
     /// Review a running `Defend` operation before plan selection: abort if the city is lost,
     /// and release an auto-started or ranker-started `Defend` once the rush clears or a different
     /// city is falling.
@@ -311,34 +373,7 @@ impl<'a> Planner<'a> {
         if !dynamic_release {
             return;
         }
-        let keep_radius = if from_ranker {
-            DEFEND_RANKER_KEEP_RADIUS
-        } else {
-            DEFEND_TRIGGER_RADIUS
-        };
-        let foes = self.defend_visible_foes(city, keep_radius);
-        let risk = self.defense_risk(city, None);
-        // Release immediately once the threat clears — never stay sticky just because a healed
-        // or freshly captured city is still below max HP (that would freeze the roster and block
-        // counter-attacks for 10+ turns after the rush is gone).
-        if foes.is_empty() && !risk.threatened {
-            self.end_operation(OperationOutcome::PlanEnded);
-            return;
-        }
-        // If this city is not falling while another own city is forecast to fall AND
-        // `defend_auto_target` would actually pivot to it (consistent major-civ filter),
-        // release immediately so Hard defense / op_ranker can pivot cleanly.
-        if !risk.falls
-            && city.hp * 2 >= city.max_hp.max(1)
-            && let Some(other_id) = self.defend_auto_target()
-            && other_id != city_id
-            && self
-                .ctx
-                .own_cities
-                .iter()
-                .find(|other| other.id == other_id)
-                .is_some_and(|other| self.defense_risk(other, None).falls)
-        {
+        if !self.defend_survives_review(city_id, from_ranker) {
             self.end_operation(OperationOutcome::PlanEnded);
         }
     }

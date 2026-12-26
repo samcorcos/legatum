@@ -173,15 +173,22 @@ impl CandidateSpec {
                 op_turns,
                 strike_radius,
             )),
-            Self::Defend { city } => Some(Operation::new(
-                OperationKind::Defend {
-                    city: *city,
-                    reserve: 0,
-                },
-                turn,
-                op_turns,
-                strike_radius.min(crate::defend_op::DEFEND_AUTO_RADIUS),
-            )),
+            Self::Defend { city } => {
+                let mut op = Operation::new(
+                    OperationKind::Defend {
+                        city: *city,
+                        reserve: 0,
+                    },
+                    turn,
+                    op_turns,
+                    strike_radius.min(crate::defend_op::DEFEND_AUTO_RADIUS),
+                );
+                // Ensure both `op_opportunity_bench` counterfactual rollouts and runtime
+                // `op_ranker` execute the exact same dynamic `Defend` lifecycle (threat-cleared
+                // release, half-HP pivot, and capped roster).
+                op.dynamic_defend = true;
+                Some(op)
+            }
             Self::Expand => Some(Operation::new(
                 OperationKind::Pin {
                     plan: PlanKind::Economy,
@@ -910,9 +917,19 @@ pub fn enumerate_candidates(view: &PlayerView, cfg: EnumConfig) -> Vec<Candidate
         }
     }
 
-    // 2. Feasible Defend(threatened_city) candidates: own cities with nearby hostile military or active war threat.
+    // 2. Feasible Defend(threatened_city) candidates: own cities with visible at-war foes that
+    //    pass the shared Defend review viability predicate (so neither `op_opportunity_bench` nor
+    //    runtime `op_ranker` enumerates unviable cities that would immediately abort and burn
+    //    cooldown).
     let mut defend_ranked: Vec<(i32, CityId)> = Vec::new();
     for city in &own_cities {
+        if !crate::defend_op::defend_has_viable_foes_view(
+            view,
+            city,
+            crate::defend_op::DEFEND_RANKER_KEEP_RADIUS,
+        ) {
+            continue;
+        }
         let mut threat = 0i32;
         for u in view.units.iter().filter(|u| {
             !u.owner.is_barbarian() && !view.same_team(view.me, u.owner) && is_land_combat(u)
@@ -1212,7 +1229,7 @@ pub fn choose_ranked_operation_with_config(
     params: &DecisionParams,
     config: &OpRankerConfig,
 ) -> Option<Operation> {
-    choose_ranked_operation_detailed(view, memory, params, config, false)
+    choose_ranked_operation_detailed(view, memory, params, config, |_| None)
         .0
         .map(|(_, op)| op)
 }
@@ -1221,16 +1238,19 @@ pub fn choose_ranked_operation_with_config(
 /// attribution attached), returning both the chosen `(CandidateSpec, Operation)` and the full
 /// ranked candidate list for `decision_trace`.
 ///
-/// When `home_endangered` is true, [`CandidateSpec::Expand`] is vetoed during candidate selection
-/// so the planner picks the next-best legal candidate (such as `Defend` or `Continue`) without
-/// committing-then-aborting `Expand` or burning `cooldown_turns`.
-pub(crate) fn choose_ranked_operation_detailed(
+/// `veto_reason` vetoes any candidate that would immediately abort in `review_operation` (such as
+/// `Expand` when `home_endangered`, or `Defend` when `!defend_survives_review`) so the planner
+/// picks the next-best legal candidate without committing-then-aborting or burning `cooldown_turns`.
+pub(crate) fn choose_ranked_operation_detailed<F>(
     view: &PlayerView,
     memory: &CampaignMemory,
     _params: &DecisionParams,
     config: &OpRankerConfig,
-    home_endangered: bool,
-) -> (Option<(CandidateSpec, Operation)>, Vec<RankedCandidate>) {
+    mut veto_reason: F,
+) -> (Option<(CandidateSpec, Operation)>, Vec<RankedCandidate>)
+where
+    F: FnMut(&CandidateSpec) -> Option<&'static str>,
+{
     if config.weights.is_zero() {
         return (None, Vec::new());
     }
@@ -1256,7 +1276,7 @@ pub(crate) fn choose_ranked_operation_detailed(
         if matches!(cand.spec, CandidateSpec::Continue) {
             continue;
         }
-        if home_endangered && matches!(cand.spec, CandidateSpec::Expand) {
+        if veto_reason(&cand.spec).is_some() {
             continue;
         }
         if cand.score > best_score {
@@ -2458,6 +2478,8 @@ mod tests {
         assert_eq!(op.until, 42 + DEFAULT_OP_TURNS);
         assert_eq!(op.radius, crate::defend_op::DEFEND_AUTO_RADIUS);
         assert!(!op.auto);
+        assert!(op.dynamic_defend);
+        assert!(op.is_dynamic_defend());
 
         // Smaller explicit caller radius is respected rather than widened.
         let small = CandidateSpec::Defend { city }
@@ -2543,5 +2565,139 @@ mod tests {
             crate::operation::OperationOutcome::PlanEnded,
             "ranker Defend must release once threat clears: {ended_op:?}"
         );
+    }
+
+    #[test]
+    fn unviable_defend_damaged_or_war_neighbor_without_foes_never_commits_or_burns_cooldown() {
+        let mut state = advance_game(9001, 6, 15);
+        let pid = PlayerId(0);
+        let enemy = state
+            .players
+            .iter()
+            .find(|p| p.alive && !state.same_team(pid, p.id))
+            .map(|p| p.id)
+            .expect("alive enemy");
+        let own_team = state.team_of(pid);
+        let enemy_team = state.team_of(enemy);
+        for rel in &mut state.diplomacy.as_mut().expect("diplomacy").relations {
+            if rel.between(own_team, enemy_team) {
+                rel.state = legatum_core::diplomacy::RelationState::War;
+            }
+        }
+        // Remove all at-war enemy units so NO visible hostile combat units threaten our capital.
+        let war_enemies: std::collections::BTreeSet<PlayerId> = state
+            .players
+            .iter()
+            .filter(|p| state.at_war(pid, p.id))
+            .map(|p| p.id)
+            .collect();
+        state.units.retain(|_, u| !war_enemies.contains(&u.owner));
+
+        let cap_id = state.cities_of(pid).next().expect("own city").id;
+        let cap_pos = state.cities.get(&cap_id).expect("cap").pos;
+
+        let mut weights = OpRankerWeights::ZERO;
+        weights.defend = OpFamilyWeights::new(400, [0; NUM_FEATURES]);
+
+        // Case (a): Damaged own city with zero visible foes -> must NOT enumerate/commit Defend
+        // and must leave NO ended operation or 5-turn cooldown.
+        let mut damaged_state = state.clone();
+        damaged_state.cities.get_mut(&cap_id).expect("cap").hp = 90;
+        let damaged_view = player_view(&damaged_state, pid);
+        assert!(
+            !enumerate_candidates(&damaged_view, EnumConfig::default())
+                .iter()
+                .any(|c| matches!(c.spec, CandidateSpec::Defend { .. })),
+            "damaged city with zero visible foes must not enumerate unviable Defend"
+        );
+        let mut brain_dmg =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights, 0);
+        let _ = brain_dmg.orders(&damaged_view);
+        assert_eq!(
+            brain_dmg
+                .opponent_memory()
+                .and_then(|m| m.campaigns.operation),
+            None,
+            "damaged city with no foes must leave no ended operation or burned cooldown"
+        );
+
+        // Case (b): Nearby at-war enemy city (within <= 10 hexes) with zero visible foes ->
+        // must NOT commit Defend and must leave NO ended operation or burned cooldown.
+        let mut near_city_state = state.clone();
+        if let Some(ec) = near_city_state
+            .cities
+            .values_mut()
+            .find(|c| c.owner == enemy)
+        {
+            // Place enemy city 6 tiles from cap_pos on an unoccupied tile if needed.
+            if let Some(spot) = cap_pos
+                .within_iter(6)
+                .find(|h| h.distance(cap_pos) == 6 && near_city_state.map.get(*h).is_some())
+            {
+                ec.pos = spot;
+            }
+        }
+        let near_view = player_view(&near_city_state, pid);
+        assert!(
+            !enumerate_candidates(&near_view, EnumConfig::default())
+                .iter()
+                .any(|c| matches!(c.spec, CandidateSpec::Defend { .. })),
+            "nearby war enemy city with zero visible foes must not enumerate unviable Defend"
+        );
+        let mut brain_near =
+            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Hard)
+                .with_op_ranker(weights, 0);
+        let _ = brain_near.orders(&near_view);
+        assert_eq!(
+            brain_near
+                .opponent_memory()
+                .and_then(|m| m.campaigns.operation),
+            None,
+            "nearby enemy city with no foes must leave no ended operation or burned cooldown"
+        );
+
+        // Case (c): Even if an enemy unit is within 7 tiles on an unreachable island (passes the
+        // cheap PlayerView filter, fails Planner::defend_survives_review reachability),
+        // start_ranked_operation vetoes it cleanly without committing or burning cooldown.
+        let mut island_state = state;
+        let island_spot = cap_pos.within_iter(6).find(|h| {
+            h.distance(cap_pos) >= 3
+                && island_state
+                    .map
+                    .get(*h)
+                    .is_some_and(|t| t.terrain.is_land())
+                && !island_state.cities.values().any(|c| c.pos == *h)
+                && !island_state.units.values().any(|u| u.pos == *h)
+        });
+        if let Some(spot) = island_spot {
+            for nb in spot.neighbors() {
+                if nb != cap_pos
+                    && !island_state.cities.values().any(|c| c.pos == nb)
+                    && !island_state.units.values().any(|u| u.pos == nb)
+                    && let Some(t) = island_state.map.get_mut(nb)
+                {
+                    t.terrain = Terrain::Ocean;
+                }
+            }
+            spawn_unit(&mut island_state, enemy, UnitKind::Spearman, spot);
+            legatum_core::visibility::update_explored(&mut island_state);
+            let island_view = player_view(&island_state, pid);
+            let mut brain_isl = ScriptedBrain::with_difficulty(
+                island_state.player(pid).faction,
+                42,
+                pid,
+                AiDifficulty::Hard,
+            )
+            .with_op_ranker(weights, 0);
+            let _ = brain_isl.orders(&island_view);
+            assert_eq!(
+                brain_isl
+                    .opponent_memory()
+                    .and_then(|m| m.campaigns.operation),
+                None,
+                "unreachable foe must be vetoed at selection without burning cooldown"
+            );
+        }
     }
 }

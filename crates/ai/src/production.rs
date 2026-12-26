@@ -661,9 +661,22 @@ impl Planner<'_> {
                         ProductionItem::Unit { unit: wanted },
                     );
                 }
+                if self
+                    .active_defend_operation()
+                    .is_some_and(|(id, _, _)| id == *city)
+                {
+                    self.defend_spent_this_turn =
+                        (self.defend_spent_this_turn - old_cost + cost).max(0);
+                }
                 *unit = wanted;
                 gold = available - cost;
             } else {
+                if self
+                    .active_defend_operation()
+                    .is_some_and(|(id, _, _)| id == *city)
+                {
+                    self.defend_spent_this_turn = (self.defend_spent_this_turn - old_cost).max(0);
+                }
                 removed.insert(index);
                 gold = available;
             }
@@ -6643,6 +6656,12 @@ impl Planner<'_> {
                 if let Some((_, cost, item)) = best {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
+                    if self
+                        .active_defend_operation()
+                        .is_some_and(|(id, _, _)| id == c.id)
+                    {
+                        self.defend_spent_this_turn += cost;
+                    }
                     return true;
                 }
             }
@@ -6701,6 +6720,12 @@ impl Planner<'_> {
                 if let Some((_, std::cmp::Reverse(cost), item)) = shooter {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
+                    if self
+                        .active_defend_operation()
+                        .is_some_and(|(id, _, _)| id == c.id)
+                    {
+                        self.defend_spent_this_turn += cost;
+                    }
                     return true;
                 }
             }
