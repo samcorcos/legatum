@@ -182,14 +182,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Seal(banners::SealLook { r2: 0, ..s.clone() }),
             s.r2 as f64,
         ),
-        Piece::Pip(p) => (
-            Piece::Pip(units::PipLook {
-                hp: 0,
-                has_strength: false,
-                ..p.clone()
-            }),
-            1.0,
-        ),
+        Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
         Piece::Name(_)
         | Piece::Wing(_)
         | Piece::Wonder(_)
@@ -224,7 +217,11 @@ fn kin(piece: &Piece) -> Option<Piece> {
             embarked: false,
             ..u
         })),
-        Piece::Pip(p) => Some(Piece::Pip(units::PipLook { rank: 0, ..p })),
+        Piece::Pip(p) => Some(Piece::Pip(units::PipLook {
+            rank: 0,
+            has_strength: false,
+            ..p
+        })),
         Piece::Banner(b) => Some(Piece::Banner(banners::BannerLook {
             spec: named(&b.spec),
             ..b
@@ -612,11 +609,21 @@ impl Pieces {
     fn request(&mut self, piece: Piece) {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
-        // The small marks (a bar, an alarm, a padlock, a tag, a strength mark) paint here at once: one that appears or changes never
-        // leaves a gap for a frame, and there is no earlier painting of it to stand in.
+        // The small marks (a bar, an alarm, a padlock, a tag, a strength mark) and a marked far pip
+        // paint here at once: one that appears or changes never leaves a gap for a frame, and a
+        // marked pip never falls back to a cached unmarked pip that still wears its rank badge
+        // beneath `Piece::Strength`.
         let small = matches!(
             piece,
-            Piece::Bar(_) | Piece::Alarm(_) | Piece::Lock(_) | Piece::Tag(_) | Piece::Strength(_)
+            Piece::Bar(_)
+                | Piece::Alarm(_)
+                | Piece::Lock(_)
+                | Piece::Tag(_)
+                | Piece::Strength(_)
+                | Piece::Pip(units::PipLook {
+                    has_strength: true,
+                    ..
+                })
         );
         if self.background && !small {
             crate::work::spawn_first(move || {

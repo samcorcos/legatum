@@ -13,11 +13,35 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
 
-use legatum_render::pieces::Piece;
+use legatum_render::pieces::{Piece, SpriteQuad};
 use legatum_render::{Camera, Chunks, Headless, Pieces, build_with, work};
+
+fn composite_quads(quads: &[SpriteQuad], cam: &Camera, w: u32, h: u32) -> tiny_skia::Pixmap {
+    let mut canvas = tiny_skia::Pixmap::new(w, h).unwrap();
+    for q in quads {
+        let [x0, y0] = cam.world_to_screen(q.rect[0], q.rect[1], w as f32, h as f32);
+        let [x1, y1] = cam.world_to_screen(q.rect[2], q.rect[3], w as f32, h as f32);
+        let sx = (x1 - x0) / q.pixels.width() as f32;
+        let sy = (y1 - y0) / q.pixels.height() as f32;
+        let paint = tiny_skia::PixmapPaint {
+            opacity: q.alpha,
+            quality: tiny_skia::FilterQuality::Nearest,
+            ..Default::default()
+        };
+        canvas.draw_pixmap(
+            0,
+            0,
+            tiny_skia::Pixmap::as_ref(&q.pixels),
+            &paint,
+            tiny_skia::Transform::from_row(sx, 0.0, 0.0, sy, x0, y0),
+            None,
+        );
+    }
+    canvas
+}
 
 #[test]
 fn units_and_banners_match_the_web_map() {
@@ -420,26 +444,7 @@ fn a_far_strength_mark_draws_over_a_neighbour_to_the_right() {
     // Composite every SpriteQuad in exact GPU draw order and verify the pixel where unit A's strength mark overlaps
     // unit B's roundel shows unit A's red strength chip rather than unit B's roundel.
     let quads = pieces.visible(&cam, w as f32, h as f32);
-    let mut canvas = tiny_skia::Pixmap::new(w, h).unwrap();
-    for q in &quads {
-        let [x0, y0] = cam.world_to_screen(q.rect[0], q.rect[1], w as f32, h as f32);
-        let [x1, y1] = cam.world_to_screen(q.rect[2], q.rect[3], w as f32, h as f32);
-        let sx = (x1 - x0) / q.pixels.width() as f32;
-        let sy = (y1 - y0) / q.pixels.height() as f32;
-        let paint = tiny_skia::PixmapPaint {
-            opacity: q.alpha,
-            quality: tiny_skia::FilterQuality::Nearest,
-            ..Default::default()
-        };
-        canvas.draw_pixmap(
-            0,
-            0,
-            tiny_skia::Pixmap::as_ref(&q.pixels),
-            &paint,
-            tiny_skia::Transform::from_row(sx, 0.0, 0.0, sy, x0, y0),
-            None,
-        );
-    }
+    let canvas = composite_quads(&quads, &cam, w, h);
 
     let [ax, ay] = cam.world_to_screen(
         legatum_render::geom::hex_center(hex_a)[0],
@@ -479,6 +484,160 @@ fn a_far_strength_mark_draws_over_a_neighbour_to_the_right() {
         px.blue(),
         px.alpha()
     );
+}
+
+/// In background-painting mode (native and painted-map web), the first frame that shows a far strength mark must
+/// never fall back to the cached unmarked pip with its gold rank badge protruding beneath the synchronous strength
+/// arrow: the first marked frame must match the settled frame pixel-for-pixel (arrow + rank 5+ gilt rim only).
+#[test]
+fn a_far_strength_mark_replaces_the_rank_badge_on_its_first_background_frame() {
+    use legatum_client::marks::StrengthMark;
+    use legatum_core::hex::Hex;
+    use legatum_core::types::{PlayerId, UnitKind};
+    use legatum_render::pieces::layout::Focus;
+
+    let mut view = common::view("p892-sea-rect-t141");
+    view.cities.clear();
+    view.units.truncate(1);
+    let u = &mut view.units[0];
+    u.owner = PlayerId(1);
+    u.kind = UnitKind::Knight;
+    u.military = true;
+    u.level = 5;
+    u.hp = 100;
+    u.pos = Hex::from_offset(18, 18);
+    let unit_id = u.id;
+
+    let (w, h) = (1000u32, 600u32);
+    let cam = Camera::on_tile(18, 18, 0.3);
+    let mut pieces = Pieces::new(common::art(), 1.0, true);
+    pieces.update(&view);
+    let mut unmarked_quads = pieces.visible(&cam, w as f32, h as f32);
+    while !pieces.settled() {
+        std::thread::sleep(Duration::from_millis(5));
+        unmarked_quads = pieces.visible(&cam, w as f32, h as f32);
+    }
+    let unmarked_expected = pieces.placed(&cam, w as f32, h as f32).len();
+    assert_eq!(
+        unmarked_quads.len(),
+        unmarked_expected,
+        "unmarked unit pip (and any wonder badges) must be cached"
+    );
+
+    // Hold both `work::spawn_first` piece-painting workers on a barrier so any background repaint cannot finish
+    // before we capture the first marked frame.
+    let entered = Arc::new(Barrier::new(3));
+    let release = Arc::new(Barrier::new(3));
+    struct Release(Option<Arc<Barrier>>);
+    impl Drop for Release {
+        fn drop(&mut self) {
+            if let Some(b) = self.0.take() {
+                b.wait();
+            }
+        }
+    }
+    for _ in 0..2 {
+        let entered = entered.clone();
+        let release = release.clone();
+        work::spawn_first(move || {
+            entered.wait();
+            release.wait();
+        });
+    }
+    entered.wait();
+    let guard = Release(Some(release));
+
+    pieces.set_focus(Focus {
+        strength: vec![StrengthMark {
+            unit: unit_id,
+            theirs: 36,
+            yours: 18,
+            neutral: false,
+        }],
+        ..Focus::default()
+    });
+    let first_quads = pieces.visible(&cam, w as f32, h as f32);
+    drop(guard);
+
+    let mut settled_quads = pieces.visible(&cam, w as f32, h as f32);
+    while !pieces.settled() {
+        std::thread::sleep(Duration::from_millis(5));
+        settled_quads = pieces.visible(&cam, w as f32, h as f32);
+    }
+    assert_eq!(
+        first_quads.len(),
+        unmarked_expected + 1,
+        "first marked frame must include the marked pip + strength chip"
+    );
+    assert_eq!(
+        settled_quads.len(),
+        unmarked_expected + 1,
+        "settled marked frame must include the marked pip + strength chip"
+    );
+
+    let unmarked_canvas = composite_quads(&unmarked_quads, &cam, w, h);
+    let first_canvas = composite_quads(&first_quads, &cam, w, h);
+    let settled_canvas = composite_quads(&settled_quads, &cam, w, h);
+    assert_ne!(
+        first_canvas.data(),
+        unmarked_canvas.data(),
+        "marked frame must differ from the unmarked rank-badge frame"
+    );
+    let diff_pixels = first_canvas
+        .pixels()
+        .iter()
+        .zip(settled_canvas.pixels())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        diff_pixels, 0,
+        "first marked frame differed from settled frame by {diff_pixels} pixels (cached unmarked rank badge leaked under strength arrow)"
+    );
+
+    // Clearing the strength mark on a unit never seen unmarked before must also keep the pip on screen via kin
+    // while the unmarked pip paints in the background.
+    let mut fresh = Pieces::new(common::art(), 1.0, true);
+    fresh.update(&view);
+    fresh.set_focus(Focus {
+        strength: vec![StrengthMark {
+            unit: unit_id,
+            theirs: 36,
+            yours: 18,
+            neutral: false,
+        }],
+        ..Focus::default()
+    });
+    let mut marked_only = fresh.visible(&cam, w as f32, h as f32);
+    while !fresh.settled() {
+        std::thread::sleep(Duration::from_millis(5));
+        marked_only = fresh.visible(&cam, w as f32, h as f32);
+    }
+    assert_eq!(marked_only.len(), unmarked_expected + 1);
+
+    let entered = Arc::new(Barrier::new(3));
+    let release = Arc::new(Barrier::new(3));
+    for _ in 0..2 {
+        let entered = entered.clone();
+        let release = release.clone();
+        work::spawn_first(move || {
+            entered.wait();
+            release.wait();
+        });
+    }
+    entered.wait();
+    let guard = Release(Some(release));
+    fresh.set_focus(Focus::default());
+    let deselected = fresh.visible(&cam, w as f32, h as f32);
+    drop(guard);
+    assert_eq!(
+        deselected.len(),
+        unmarked_expected,
+        "deselecting a unit first seen marked must keep its pip visible while the unmarked pip repaints"
+    );
+    while !fresh.settled() {
+        std::thread::sleep(Duration::from_millis(5));
+        fresh.visible(&cam, w as f32, h as f32);
+    }
 }
 
 /// Before contact an empire wears no colour, emblem or Alpine Redoubt anywhere on the map, and the land it holds
